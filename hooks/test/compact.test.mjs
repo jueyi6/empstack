@@ -127,6 +127,12 @@ test("PostCompact appends each summary to the session digest and prints nothing"
   assert.equal(readFileSync(file, "utf8"), "## manual compaction\n\nFirst summary.\n\n## auto compaction\n\nSecond summary.\n\n");
 });
 
+test("PostCompact keeps the <summary> block and drops the <analysis> draft", () => {
+  const { env, run } = lab();
+  run("PostCompact", { trigger: "auto", compact_summary: "<analysis>\ndraft\n</analysis>\n\n<summary>\n1. Goal: ship.\n</summary>" });
+  assert.equal(readFileSync(digestPath("C:\\work\\my app", "s-1", env), "utf8"), "## auto compaction\n\n1. Goal: ship.\n\n");
+});
+
 test("PostCompact with an empty summary writes no digest", () => {
   const { env, run } = lab();
   run("PostCompact", { compact_summary: "" });

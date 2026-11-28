@@ -50,8 +50,11 @@ function recentSkills(lines) {
   return [...new Set(skillsUsed(lines, since).map(mpstackSkill).filter(Boolean))];
 }
 
+// Only these lines matter to recentSkills; skipping the rest avoids parsing tool output.
+const skillOrBoundary = (raw) => raw.includes("compact_boundary") || (raw.includes('"tool_use"') && /skill/i.test(raw));
+
 export function PreCompact(input) {
-  openStore(input.session_id).save("compact", { skills: recentSkills(readJsonl(input.transcript_path)) });
+  openStore(input.session_id).save("compact", { skills: recentSkills(readJsonl(input.transcript_path, { match: skillOrBoundary })) });
   return { stdout: SCHEMA };
 }
 
@@ -74,5 +77,7 @@ export function PostCompact(input) {
   if (!input.compact_summary) return;
   const file = digestPath(input.cwd, input.session_id);
   mkdirSync(dirname(file), { recursive: true });
-  appendFileSync(file, `## ${input.trigger} compaction\n\n${input.compact_summary.trim()}\n\n`);
+  // The summarizer drafts in <analysis> and answers in <summary>. Keep the answer.
+  const summary = /<summary>([\s\S]*?)<\/summary>/.exec(input.compact_summary)?.[1] ?? input.compact_summary;
+  appendFileSync(file, `## ${input.trigger} compaction\n\n${summary.trim()}\n\n`);
 }

@@ -1,17 +1,36 @@
 // Reads Claude Code session transcripts (JSONL, one entry per line).
-import { readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 
-export function readJsonl(path) {
+// Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
+// one took 16.9 s to read whole), so only the last TAIL_BYTES are read. A line
+// cut by the window start is dropped. `match` filters raw lines before parsing.
+export const TAIL_BYTES = 16 * 1024 * 1024;
+
+function readTail(path, tailBytes) {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const start = Math.max(0, size - tailBytes);
+    const buf = Buffer.alloc(size - start);
+    readSync(fd, buf, 0, buf.length, start);
+    const text = buf.toString("utf8");
+    return start === 0 ? text : text.slice(text.indexOf("\n") + 1);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   let text;
   try {
-    text = readFileSync(path, "utf8");
+    text = readTail(path, tailBytes);
   } catch {
     return [];
   }
   const lines = [];
   for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
+    if (!line.trim() || (match && !match(line))) continue;
     try {
       lines.push(JSON.parse(line));
     } catch {}

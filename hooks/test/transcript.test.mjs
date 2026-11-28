@@ -54,3 +54,15 @@ test("planState: wrap_up closes every item", () => {
   const items = plan({ items: [{ content: "a", status: "in_progress" }] });
   assert.deepEqual(open([items, call("mcp__ccd_turn__wrap_up", { recap: "done" })]), []);
 });
+
+test("readJsonl reads only the tail window, drops the cut line, and filters raw lines", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mpstack-tail-"));
+  const file = join(dir, "t.jsonl");
+  const first = JSON.stringify({ type: "user", message: { content: "x".repeat(200) } });
+  writeFileSync(file, [first, JSON.stringify(user), JSON.stringify(boundary)].join("
+") + "
+");
+  const tail = JSON.stringify(user).length + JSON.stringify(boundary).length + 10;
+  assert.deepEqual(readJsonl(file, { tailBytes: tail }), [user, boundary]);
+  assert.deepEqual(readJsonl(file, { match: (raw) => raw.includes("compact_boundary") }), [boundary]);
+});
