@@ -6,7 +6,9 @@ const RUNS = 20;
 const MEDIAN_MS = 80;
 const MAX_MS = 150;
 
-test(`guard.mjs on PreToolUse: ${RUNS} runs, median <= ${MEDIAN_MS} ms, max <= ${MAX_MS} ms`, (t) => {
+const skip = process.env.CI ? "shared CI runners have no stable timing" : false;
+
+test(`guard.mjs on PreToolUse: ${RUNS} runs, median <= ${MEDIAN_MS} ms, max <= ${MAX_MS} ms`, { skip }, (t) => {
   runGuard(events.PreToolUse); // warm the disk cache; not counted
   const ms = [];
   for (let i = 0; i < RUNS; i++) {

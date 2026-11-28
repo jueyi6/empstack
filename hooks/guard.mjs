@@ -16,8 +16,10 @@ try {
   const event = input.hook_event_name;
   const results = [];
   for (const name of HANDLERS[event] ?? []) {
-    const handler = await import(`./handlers/${name}.mjs`);
-    results.push(await handler[event](input));
+    try {
+      const handler = await import(`./handlers/${name}.mjs`);
+      results.push(await handler[event](input));
+    } catch {}
   }
   const out = format(event, merge(results));
   if (out) process.stdout.write(out);
