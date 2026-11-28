@@ -7,10 +7,13 @@ import { merge, format } from "./lib/result.mjs";
 // a function named after the event.
 const HANDLERS = {
   SessionStart: ["entry", "compact"],
+  UserPromptSubmit: ["finish", "route"],
   PreToolUse: ["repeat", "route"],
   PostToolUse: ["repeat"],
   PostToolUseFailure: ["repeat"],
-  UserPromptSubmit: ["route"],
+  Stop: ["finish"],
+  SubagentStart: ["contract"],
+  SubagentStop: ["finish"],
   PreCompact: ["compact"],
   PostCompact: ["compact"],
 };

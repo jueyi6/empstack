@@ -16,7 +16,8 @@ for (const source of ["startup", "resume", "clear"]) {
   });
 }
 
-for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreCompact", "PostCompact"].includes(e))) {
+// PreCompact, PostCompact and SubagentStart print by design; their own test files cover them.
+for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreCompact", "PostCompact", "SubagentStart"].includes(e))) {
   test(`${event} prints nothing`, () => {
     const r = runGuard(events[event]);
     assert.equal(r.code, 0);
