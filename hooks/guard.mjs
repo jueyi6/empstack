@@ -7,6 +7,9 @@ import { merge, format } from "./lib/result.mjs";
 // a function named after the event.
 const HANDLERS = {
   SessionStart: ["entry"],
+  PreToolUse: ["repeat"],
+  PostToolUse: ["repeat"],
+  PostToolUseFailure: ["repeat"],
 };
 
 try {
