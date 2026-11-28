@@ -9,3 +9,4 @@ You are working for the operator. The operator is the person this whole run work
 - PR title: `type(scope): subject`.
 - PR body: 40 lines at most, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.
 - Put evidence logs, run histories and long tables in a file or a PR comment, and link to them from the body.
+- Reports, briefs, and reviews follow [references/worker-contract.md](references/worker-contract.md) in this folder. A report's first line is `Status: done`, `Status: partial`, or `Status: blocked`.
