@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { lastBoundaryIndex, planState, readJsonl, skillsUsed } from "../lib/transcript.mjs";
+
+const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] } });
+const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
+const user = { type: "user", message: { content: "hi" } };
+const plan = (input) => call("mcp__ccd_turn__update_plan", input);
+const open = (lines) => planState(lines).map((t) => `${t.content}:${t.status}`);
+
+test("readJsonl skips blank and broken lines, and a missing file is empty", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mpstack-tx-"));
+  const file = join(dir, "t.jsonl");
+  writeFileSync(file, `${JSON.stringify(user)}\n\n{broken\r\n${JSON.stringify(boundary)}\r\n`);
+  assert.deepEqual(readJsonl(file), [user, boundary]);
+  assert.deepEqual(readJsonl(join(dir, "missing.jsonl")), []);
+});
+
+test("lastBoundaryIndex finds the last compaction boundary", () => {
+  assert.equal(lastBoundaryIndex([user, boundary, user, boundary, user]), 3);
+  assert.equal(lastBoundaryIndex([user]), -1);
+});
+
+test("skillsUsed lists Skill calls and SKILL.md reads after the boundary", () => {
+  const lines = [
+    call("Skill", { skill: "mpstack:mpstack" }),
+    boundary,
+    call("Skill", { skill: "mpstack:mpstack" }),
+    call("Read", { file_path: "C:\\p\\skills\\grill\\SKILL.md" }),
+    call("Read", { file_path: "/p/src/index.js" }),
+    call("Skill", { skill: "mpstack:mpstack" }),
+  ];
+  assert.deepEqual(skillsUsed(lines), ["mpstack:mpstack", "C:/p/skills/grill/SKILL.md"]);
+  assert.deepEqual(skillsUsed([call("Skill", { skill: "a" }), boundary, call("Skill", { skill: "b" })], 1), ["b"]);
+});
+
+test("planState: the latest TodoWrite list's open items", () => {
+  const todos = (...s) => call("TodoWrite", { todos: s.map((status, i) => ({ content: `t${i + 1}`, status, activeForm: "x" })) });
+  assert.deepEqual(open([todos("completed", "in_progress", "pending")]), ["t2:in_progress", "t3:pending"]);
+  assert.deepEqual(open([todos("pending"), todos("completed")]), []);
+});
+
+test("planState replays update_plan items, advance, done and start", () => {
+  const items = plan({ items: ["a", "b", "c", "d"].map((content, i) => ({ content, status: i ? "pending" : "in_progress" })) });
+  assert.deepEqual(open([items]), ["a:in_progress", "b:pending", "c:pending", "d:pending"]);
+  assert.deepEqual(open([items, plan({ advance: true })]), ["b:in_progress", "c:pending", "d:pending"]);
+  assert.deepEqual(open([items, plan({ done: [1, 2], start: 4 })]), ["c:pending", "d:in_progress"]);
+});
+
+test("planState: wrap_up closes every item", () => {
+  const items = plan({ items: [{ content: "a", status: "in_progress" }] });
+  assert.deepEqual(open([items, call("mcp__ccd_turn__wrap_up", { recap: "done" })]), []);
+});

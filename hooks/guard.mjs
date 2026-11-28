@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+// The one hook command. Runs the handlers registered for the event in order,
+// merges their Results and prints one output. Any failure prints nothing.
+import { merge, format } from "./lib/result.mjs";
+
+// event -> handler modules under handlers/, in run order. Each module exports
+// a function named after the event.
+const HANDLERS = {
+  SessionStart: ["entry"],
+};
+
+try {
+  let raw = "";
+  for await (const chunk of process.stdin) raw += chunk;
+  const input = JSON.parse(raw);
+  const event = input.hook_event_name;
+  const results = [];
+  for (const name of HANDLERS[event] ?? []) {
+    const handler = await import(`./handlers/${name}.mjs`);
+    results.push(await handler[event](input));
+  }
+  const out = format(event, merge(results));
+  if (out) process.stdout.write(out);
+} catch {}

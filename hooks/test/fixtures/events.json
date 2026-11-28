@@ -1,0 +1,149 @@
+{
+  "SessionStart": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+  },
+  "UserPromptSubmit": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "Say hello in one word."
+  },
+  "PreToolUse": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls /definitely-missing-dir",
+      "description": "List a missing directory (attempt 1)"
+    },
+    "tool_use_id": "toolu_01"
+  },
+  "PostToolUse": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls",
+      "description": "List files"
+    },
+    "tool_response": {
+      "stdout": "a\nb",
+      "stderr": "",
+      "interrupted": false
+    },
+    "tool_use_id": "toolu_02",
+    "duration_ms": 40
+  },
+  "PostToolUseFailure": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUseFailure",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls /definitely-missing-dir",
+      "description": "List a missing directory (attempt 1)"
+    },
+    "tool_use_id": "toolu_03",
+    "error": "Exit code 2\nls: cannot access /definitely-missing-dir: No such file or directory",
+    "is_interrupt": false,
+    "duration_ms": 857
+  },
+  "Stop": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "Stop",
+    "stop_hook_active": false,
+    "last_assistant_message": "Hello.",
+    "background_tasks": [],
+    "session_crons": []
+  },
+  "SubagentStart": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "agent_id": "a0000000000000001",
+    "agent_type": "general-purpose",
+    "hook_event_name": "SubagentStart"
+  },
+  "SubagentStop": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "agent_id": "a0000000000000001",
+    "agent_type": "general-purpose",
+    "hook_event_name": "SubagentStop",
+    "stop_hook_active": false,
+    "agent_transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001/subagents/agent-a0000000000000001.jsonl",
+    "last_assistant_message": "done",
+    "background_tasks": [
+      {
+        "id": "a0000000000000001",
+        "type": "subagent",
+        "status": "running",
+        "description": "Echo done",
+        "agent_type": "general-purpose"
+      }
+    ],
+    "session_crons": []
+  },
+  "PreCompact": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "hook_event_name": "PreCompact",
+    "trigger": "manual",
+    "custom_instructions": null
+  },
+  "PostCompact": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+    "hook_event_name": "PostCompact",
+    "trigger": "manual",
+    "compact_summary": "The user asked for a greeting."
+  }
+}

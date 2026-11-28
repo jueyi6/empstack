@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY = "mpstack";
@@ -137,6 +138,13 @@ for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"
     fail(join(root, f), `invalid JSON: ${e.message}`);
   }
 }
+
+// The hook tests. Files are listed one by one because Node 20 and Node 22+
+// treat a directory argument to --test differently.
+const testDir = join(root, "hooks", "test");
+const tests = readdirSync(testDir).filter((f) => f.endsWith(".test.mjs")).map((f) => join(testDir, f));
+const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit" });
+if (testRun.status !== 0) fail(testDir, "node --test failed");
 
 if (problems.length) {
   console.log(problems.join("\n"));
