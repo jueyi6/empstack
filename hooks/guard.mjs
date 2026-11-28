@@ -7,6 +7,10 @@ import { merge, format } from "./lib/result.mjs";
 // a function named after the event.
 const HANDLERS = {
   SessionStart: ["entry"],
+  UserPromptSubmit: ["finish"],
+  Stop: ["finish"],
+  SubagentStop: ["finish"],
+  SubagentStart: ["contract"],
 };
 
 try {

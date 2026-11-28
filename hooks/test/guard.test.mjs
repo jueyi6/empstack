@@ -16,7 +16,8 @@ for (const source of ["startup", "resume", "clear", "compact"]) {
   });
 }
 
-for (const event of Object.keys(events).filter((e) => e !== "SessionStart")) {
+// SubagentStart's worker contract is covered in contract.test.mjs.
+for (const event of Object.keys(events).filter((e) => e !== "SessionStart" && e !== "SubagentStart")) {
   test(`${event} prints nothing`, () => {
     const r = runGuard(events[event]);
     assert.equal(r.code, 0);
