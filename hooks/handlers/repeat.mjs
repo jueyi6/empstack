@@ -1,7 +1,9 @@
 // Refuses a call that already failed 3 times, identically, with no success by
-// the same agent since. Each failure and each success is its own fact file,
-// because the hooks for parallel calls run at the same time. Failures are
-// filed per agent and call signature, so a call that never failed reads none.
+// the same agent since. Each failure is its own fact file, because the hooks
+// for parallel calls run at the same time, filed per agent and call signature
+// so a call that never failed reads none. Only the latest success matters, so
+// it is one small doc per agent; parallel writers all store "now", and
+// whichever lands last loses nothing.
 import { agentKey, callSignature } from "../lib/identity.mjs";
 import { openStore } from "../lib/store.mjs";
 
@@ -17,13 +19,13 @@ export function PostToolUseFailure(input) {
 }
 
 export function PostToolUse(input) {
-  openStore(input.session_id).fact("ok", agentKey(input), input.tool_use_id, { at: Date.now() });
+  openStore(input.session_id).save(`ok-${agentKey(input)}`, { at: Date.now() });
 }
 
 export function PreToolUse(input) {
   const store = openStore(input.session_id);
   const fails = store.facts("fail", failKey(input));
   if (fails.length < LIMIT) return;
-  const lastOk = store.facts("ok", agentKey(input)).reduce((max, f) => Math.max(max, f.at), -Infinity);
+  const lastOk = store.doc(`ok-${agentKey(input)}`)?.at ?? -Infinity;
   if (fails.filter((f) => f.at > lastOk).length >= LIMIT) return { deny: REASON };
 }
