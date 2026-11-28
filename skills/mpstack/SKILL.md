@@ -99,7 +99,7 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 - Read-only: `subagent_type: "Explore"`, "do not edit files" in the brief, `git status` afterward.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief.
 
-**Models.** A role value `<model> <effort>` is passed as `model` and `effort` on every call. `inherit-parent` or `auto` → omit both and spawn `general-purpose`. Lines in `~/.claude/rules/mpstack-models.md` (already in context) override the defaults here and in routed skills.
+**Models.** A role value `<model> <effort>` is passed as `model` and `effort` on every call. `inherit-parent` or `auto` → omit both and spawn `general-purpose`. Lines in `~/.claude/rules/mpstack-models.md` (already in context) override the defaults here and in routed skills. Every brief carries a `Role: <role>` line naming one role from that file, and a hook fills any unset `model` and `effort` from it.
 
 - Code, prose, judgment: `opus xhigh`. Lines `feature, refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `judgment and prose`.
 - Trivial mechanical edits and all verification: `opus high`. Line `swarm workers`.
