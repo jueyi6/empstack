@@ -6,7 +6,9 @@ import { merge, format } from "./lib/result.mjs";
 // event -> handler modules under handlers/, in run order. Each module exports
 // a function named after the event.
 const HANDLERS = {
-  SessionStart: ["entry"],
+  SessionStart: ["entry", "compact"],
+  PreCompact: ["compact"],
+  PostCompact: ["compact"],
 };
 
 try {

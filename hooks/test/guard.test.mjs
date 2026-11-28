@@ -8,7 +8,7 @@ const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected
 
 const hooksJson = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8"));
 
-for (const source of ["startup", "resume", "clear", "compact"]) {
+for (const source of ["startup", "resume", "clear"]) {
   test(`SessionStart(${source}) prints the old entry output byte for byte`, () => {
     const r = runGuard({ ...events.SessionStart, source });
     assert.equal(r.code, 0);
@@ -16,7 +16,7 @@ for (const source of ["startup", "resume", "clear", "compact"]) {
   });
 }
 
-for (const event of Object.keys(events).filter((e) => e !== "SessionStart")) {
+for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreCompact", "PostCompact"].includes(e))) {
   test(`${event} prints nothing`, () => {
     const r = runGuard(events[event]);
     assert.equal(r.code, 0);
