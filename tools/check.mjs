@@ -125,6 +125,18 @@ for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^
   if (!skills.includes(leaf)) fail(join(skillsDir, ENTRY, "SKILL.md"), `principle leaf ${leaf} missing`);
 }
 
+// The tracker seeds share every heading and Wayfinding label, so a skill that
+// names one finds it in whichever seed a repo copied.
+const seedShape = (seed) => {
+  const text = readFileSync(join(skillsDir, "setup-tracker", seed), "utf8").replace(/\r/g, "");
+  const wayfinding = text.split("\n## Wayfinding operations\n")[1] ?? "";
+  return JSON.stringify([text.match(/^## .+$/gm), wayfinding.match(/^- \*\*[^*]+\*\*/gm)]);
+};
+const seeds = ["issue-tracker-github.md", "issue-tracker-gitlab.md", "issue-tracker-local.md"];
+for (const seed of seeds.slice(1))
+  if (seedShape(seed) !== seedShape(seeds[0]))
+    fail(join(skillsDir, "setup-tracker", seed), `headings or Wayfinding labels differ from ${seeds[0]}`);
+
 // Every spawn point names its switch, and the switchboard lists exactly these.
 const SWITCHES = {
   "bug-fix": ["skills/empstack/playbooks/bug-fix.md"],

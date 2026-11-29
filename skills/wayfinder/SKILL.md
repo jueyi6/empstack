@@ -22,7 +22,7 @@ The Build rules of **empstack** hold here with one change. A **HITL** ticket is 
 
 ## The map
 
-The map is one issue labelled `wayfinder:map`. Its tickets are child issues. Read `docs/agents/issue-tracker.md`, section "Wayfinding operations", for how this repo creates the map, links children, sets blocking, queries the frontier, claims and resolves. With no tracker doc, run **setup-tracker** first, choosing local markdown when there is no remote.
+The map is one item on the tracker, and each ticket is a child of it. Read the "Wayfinding operations" section of `docs/agents/issue-tracker.md` for how this repo's tracker does each step on the map and its tickets. With no tracker doc, run **setup-tracker** first, choosing local markdown when there is no remote. A step the doc lacks is in the seed for its tracker in `../setup-tracker/`, and another tracker gets it from a rerun of **setup-tracker**.
 
 The map is an index, not a store. A decision lives in one place, its ticket. The map gists it in one line and links. In everything the user reads, name a ticket by its title, with the link inside the name, never by a bare number.
 
@@ -60,7 +60,7 @@ A ticket body is the question, sized to one session:
 <the decision or investigation this ticket resolves>
 ```
 
-Each ticket carries one `wayfinder:<type>` label and no other label. Blocking uses the tracker's native dependency link so the user sees the frontier in the tracker's own UI. A ticket is unblocked when every blocker is closed. The **frontier** is the open, unblocked, unclaimed children. A session **claims** a ticket by assigning it, before any work, so parallel sessions skip it.
+Each ticket records one type, as the tracker doc's **Child ticket** says. A ticket is unblocked when every blocker is done. The **frontier** is the open, unblocked, unclaimed children. A session **claims** a ticket before any work, so parallel sessions skip it.
 
 | Type | Who | Resolve it with |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Other sessions may be editing the tracker at the same time.
 
 ## Arrival
 
-The way is clear when the frontier and the fog are both empty. Do not build inside the map. Hand the route to the tool that fits the destination, and tell it the map's Decisions so far are settled input, not questions to reopen. Then close the map: close its issue, or put `Status: closed` under the title of a local `map.md`.
+The way is clear when the frontier and the fog are both empty. Do not build inside the map. Hand the route to the tool that fits the destination, and tell it the map's Decisions so far are settled input, not questions to reopen. Then close the map as the tracker doc's **Close the map** says.
 
 - A spec → **to-spec**, then **to-tickets**. Each build ticket then takes one Build playbook run.
 - A large or cross-cutting change made in place → **figure-it-out**. Its Phase A frame is read off the map.

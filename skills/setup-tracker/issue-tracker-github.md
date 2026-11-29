@@ -26,11 +26,18 @@ Create a GitHub issue.
 
 Read it as in **Read an issue** above.
 
+## When a build works a ticket
+
+End the PR's `## Why` with `Closes #<n>`, so merging it closes the ticket.
+
 ## Wayfinding operations
 
-Used by `/empstack:wayfinder`. The **map** is a single issue with **child** issues as tickets.
+The **map** is a single issue with **child** issues as tickets.
 
 - **Map**: a single issue labelled `wayfinder:map`, holding the Destination / Notes / Decisions-so-far / fog body. `gh issue create --label wayfinder:map`.
+- **Open maps**: **List issues** with `--label wayfinder:map`.
+- **Close the map**: **Close** it.
+- **Reopen the map**: `gh issue reopen <map>`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
 - **Blocking**: see **Blocking** under Conventions.
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (see **Count open blockers**, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.

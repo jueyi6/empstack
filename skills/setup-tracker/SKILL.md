@@ -1,6 +1,6 @@
 ---
 name: setup-tracker
-description: Configure this repo for the spec and ticket skills. Records where issues live and where the glossary and ADRs live. Run once per repo.
+description: Configure this repo for the spec and ticket skills. Records where issues live and where the glossary and ADRs live. Run once per repo, and again to switch trackers or add a newer seed's sections.
 disable-model-invocation: true
 ---
 
@@ -21,7 +21,7 @@ Write the per-repo files that **to-spec**, **to-tickets**, **wayfinder**, and ti
 
 Lead each section with the recommended answer so the user can accept it in a word. Skip a section exploration already settled.
 
-**Issue tracker.** A remote on GitHub → propose GitHub (`gh`). On GitLab → GitLab (`glab`). No remote → local markdown under `.scratch/<feature>/`. Another tracker (Jira, Linear) → have the user describe how it creates, links, blocks, assigns and closes issues, and ask for any piece they leave out.
+**Issue tracker.** A remote on GitHub → propose GitHub (`gh`). On GitLab → GitLab (`glab`). No remote → local markdown under `.scratch/<feature>/`. Another tracker (Jira, Linear) → have the user say how it does each operation in [issue-tracker-github.md](./issue-tracker-github.md), and ask for any they leave out.
 
 A GitHub or GitLab tracker needs a reachable repo. Done when `gh repo view` or `glab repo view` prints the project from this directory. If it cannot, stop and say what is missing.
 
@@ -47,8 +47,8 @@ Edit `CLAUDE.md` if it exists, else `AGENTS.md`, else create `CLAUDE.md`. Update
 [single-context or multi-context]. See `docs/agents/domain.md`.
 ```
 
-Write the docs from the seed templates in this folder: [issue-tracker-github.md](./issue-tracker-github.md), [issue-tracker-gitlab.md](./issue-tracker-gitlab.md), [issue-tracker-local.md](./issue-tracker-local.md), [domain.md](./domain.md). For another tracker, write `docs/agents/issue-tracker.md` from the user's description, with the GitHub seed's sections, Wayfinding operations included.
+Write the docs from the seed templates in this folder: [issue-tracker-github.md](./issue-tracker-github.md), [issue-tracker-gitlab.md](./issue-tracker-gitlab.md), [issue-tracker-local.md](./issue-tracker-local.md), [domain.md](./domain.md). For another tracker, write `docs/agents/issue-tracker.md` from the user's description, keeping every heading and bold label of the GitHub seed and replacing its commands. On a rerun with the doc already there, add only the headings and labels it lacks, ask the user only about those, and keep its hand edits.
 
 ## 5. Done
 
-Say which files were written and that they can be edited by hand. Rerun this skill only to switch trackers.
+Say which files were written and that they can be edited by hand. Rerun this skill to switch trackers or to add a newer seed's sections to an existing doc.

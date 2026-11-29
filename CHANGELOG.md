@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29: tracker steps live in the tracker docs
+
+- Steps that differ by tracker moved from `references/tickets.md`, Session pickup and **wayfinder** into the tracker seed docs: a new "When a build works a ticket" section, and **Open maps**, **Close the map** and **Reopen the map** under Wayfinding operations. The skills point to those sections. A ticket build fetches its ticket through the tracker doc, so the doc is read once for every step.
+- A repo whose `docs/agents/issue-tracker.md` predates a section reads it from the plugin's seed for its tracker. For Jira or Linear, **setup-tracker** asks how the tracker does each operation in the GitHub seed and keeps every heading and bold label. A rerun adds only what an existing doc lacks and keeps its hand edits.
+- `tools/check.mjs` fails when the three seeds differ in their headings or Wayfinding labels. The local seed's **Frontier** became **Frontier query**, as in the others.
+
 ## 2026-11-29: one throwaway folder
 
 - Throwaway files go in `.empstack/`: prototypes, arena candidates, interrogate's patch and repros, the pause note, **maintain-verification-skill**'s run notes, and autopilot's store. After every tool call, a new PostToolUse handler, `hooks/handlers/throwaway.mjs`, writes a `.gitignore` of `*` into each `.empstack/` from the working folder up to the checkout root, so git never lists it. The six skills no longer add their paths to the repo's local exclude file. `.scratch/` keeps only the local tracker.
