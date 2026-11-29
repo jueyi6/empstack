@@ -33,10 +33,10 @@ For a call between options, give every option the work weighed, each with what i
 
 ## Visuals
 
-A visual is a picture: a screenshot, a video, a Mermaid diagram, a chart or diagram from the app's visualize tool where it has one, or a generated image. A Markdown table is not a visual, even with before and after columns.
+A visual is a picture: a screenshot, a video, a diagram drawn with **diagram**, a chart from the app's visualize tool where it has one, or a generated image. A Markdown table is not a visual, even with before and after columns.
 
 When something is easier to grasp as a picture than as sentences, draw it: how a design or system works, a PR stack or dependency chain with each PR's state, a before and after of a fix, or options side by side. Never draw a status list, a list of action items, or boxes with nothing connecting them. Never give a fact twice, in text or across visuals.
 
 Keep each visual small enough to read at a glance: at most six boxes, with at most eight words in each. Write labels as plain words a person would say, not tags like "Tests: pass". A fact that needs a sentence belongs in the text, or nowhere.
 
-Show screenshots and videos when the change is visible, not only as links. A local file path in the reply shows no picture, so send each file with the app's tool for showing files in the chat where there is one, such as the desktop app's `SendUserFile`, and give its path otherwise. If a visible change has none, mark its summary line "No screenshot yet," and say there what changed on screen. Draw diagrams and charts from facts you have: a Mermaid diagram for how things connect and a chart for numbers, from the visualize tool where there is one. Never invent a number, and never draw or generate a picture of a screen you did not capture. Link only artifacts that exist.
+Show screenshots and videos when the change is visible, not only as links. A local file path in the reply shows no picture, so send each file with the app's tool for showing files in the chat where there is one, such as the desktop app's `SendUserFile`, and give its path otherwise. If a visible change has none, mark its summary line "No screenshot yet," and say there what changed on screen. Draw diagrams and charts from facts you have: a diagram drawn with **diagram** for how things connect, and a chart for numbers from the visualize tool where there is one. Never invent a number, and never draw or generate a picture of a screen you did not capture. Link only artifacts that exist.

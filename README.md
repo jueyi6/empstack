@@ -37,6 +37,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input is refused on the 4th try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 - **Tool pruning.** A tool a repository leaves unused over several sessions is no longer loaded there. When the model later searches for it, a hook gives it back in the same session.
 - **Deferred tools.** Tools few tasks call, such as `Artifact`, `PowerShell` and `Workflow` and the desktop app's browser, artifacts and docs tools, are listed by name only, and ToolSearch loads one when the model needs it. A CLI request drops from about 39,800 prompt tokens to 18,000.
+- **Color diagrams.** Asked for a picture, the model writes Mermaid text and the `diagram` skill draws it as a color SVG that follows the light or dark theme. The desktop app shows it in the file pane, and a terminal opens it in the browser. The renderer, Pele, installs on first use into `~/.claude/empstack/diagram` (2.3 MB from npm). The desktop app's file-sending tool is told that a `.mmd` file shows as plain text.
 - **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
@@ -50,7 +51,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ## Small by design
 
-The model's skill listing shows four skills: the entry skill, plus `help`, `recall` and `ketchup` for questions asked outside a task. The other 68 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250) and the session-start note (560).
+The model's skill listing shows five skills: the entry skill, plus `help`, `recall`, `ketchup` and `diagram` for requests made outside a task. The other 68 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250) and the session-start note (560).
 
 ## How it is built
 
@@ -66,14 +67,14 @@ The model's skill listing shows four skills: the entry skill, plus `help`, `reca
 | `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `skills/<name>/` | Every other skill and command. |
 | `agents/` | `poteto-agent` (delegate) and `comment-sicko` (comment review). |
-| `hooks/` | `guard.mjs` and its handlers, `defer-tools.ts`, and the hook tests. |
+| `hooks/` | `guard.mjs` and its handlers, `tools.ts`, and the hook tests. |
 | `vendor/tokeneconomizer/` | TokenEconomizer, unmodified. |
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |
 | `tools/check.mjs` | Lint, size budgets and the hook tests. |
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
 | `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/`. |
-| `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/defer-tools.ts` saves. |
+| `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/tools.ts` saves. |
 | `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's routes, and which listed skill a real session starts. |
 
 ## Updating

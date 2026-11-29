@@ -146,3 +146,5 @@
 {"id":"r146","lang":"en","expected":"agent:comment-sicko","text":"Lead agent situation: In the pre-review cleanup step, I need to spawn the dedicated subagent type that hunts down every source annotation in the diff, deletes them, and flags symbols to reshape, without writing any application code itself."}
 {"id":"r147","lang":"ko","expected":"agent:poteto-agent","text":"리드 에이전트 상황: 이 엔지니어링 워크플로를 이끄는 중에 코드 작성 일부를 하위 에이전트에 맡기려 한다. 그 에이전트는 시작 전에 작업자 규칙과 원칙 목록부터 읽어야 한다."}
 {"id":"r148","lang":"en","expected":"agent:poteto-agent","text":"Lead agent situation: While leading this run, I need to hand an implementation slice to a subagent that loads the run's rules for helpers and the catalog of principles before it starts, rather than a bare helper that would skip them."}
+{"id":"r149","lang":"ko","expected":"skill:diagram","text":"방금 설명한 결제 승인 흐름을 상자랑 화살표로 된 컬러 그림으로 그려서 보여줘. 터미널에서도 열어볼 수 있으면 좋겠어."}
+{"id":"r150","lang":"en","expected":"skill:diagram","text":"Can you turn the way the sync worker, the queue and the API talk to each other into a picture I can look at, with colors for each part?"}

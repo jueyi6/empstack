@@ -1,5 +1,5 @@
 {
-  "modules": ["./defer-tools.ts"],
+  "modules": ["./tools.ts"],
   "hooks": {
     "SessionStart": [
       {

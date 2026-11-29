@@ -15,6 +15,8 @@ const CASES = [
   ["help-en", "empstack:help", "Which empstack skill should I use to have several models review a diff?"],
   ["recall-ko", "empstack:recall", "이 저장소에서 지난 며칠 동안 내가 뭘 하다 멈췄는지 정리해줘."],
   ["recall-en", "empstack:recall", "Where did I leave off on the watch-pr work over the last few sessions?"],
+  ["diagram-ko", "empstack:diagram", "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘."],
+  ["diagram-en", "empstack:diagram", "Draw me a picture of how a request moves from the browser through the API to the database."],
   ["entry-en", "empstack:empstack", "Add a --json flag to tools/check.mjs that prints the problems as a JSON array."],
   ["control-en", "none", "What is the capital of France?"],
 ];

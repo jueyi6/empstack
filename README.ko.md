@@ -41,6 +41,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 - **루프 가드, 2단계.** 1단계: 같은 입력으로 3번 실패한 호출은 4번째에 바로 거부합니다. 모델 호출이 없습니다. 2단계: 도구 호출이 18번쯤 쌓인 뒤에는 TokenEconomizer의 판정 모델이 더 큰 루프(같은 수정과 같은 실패의 반복)를 찾아 턴의 방향을 한 번 돌립니다. 턴을 멈추지는 않습니다.
 - **도구 가지치기.** 저장소에서 여러 세션 동안 쓰지 않은 도구는 그 저장소에서 더 싣지 않습니다. 나중에 모델이 그 도구를 찾으면 훅이 같은 세션 안에서 되살려 줍니다.
 - **도구 지연 로드.** `Artifact`, `PowerShell`, `Workflow`처럼 쓰는 작업이 드문 도구와 데스크톱 앱의 브라우저, 아티팩트, 문서 도구는 이름만 싣고, 모델이 필요할 때 ToolSearch로 불러옵니다. CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다.
+- **컬러 다이어그램.** 그림을 요청하면 모델이 Mermaid 글을 쓰고, `diagram` 스킬이 라이트와 다크 테마를 따르는 컬러 SVG로 그립니다. 데스크톱 앱은 파일 창에 띄우고, 터미널은 브라우저로 엽니다. 그리는 도구인 Pele는 처음 쓸 때 `~/.claude/empstack/diagram`에 설치됩니다 (npm에서 2.3MB). 데스크톱 앱의 파일 보내기 도구 설명에는 `.mmd` 파일이 글자 그대로 보인다는 사실을 덧붙입니다.
 - **저장소 사실.** 여러 세션에서 되풀이되는 실패(예: `pytest`는 없고 `python -m pytest`는 됨)를 사실로 기록해 세션 시작 때 알려 줍니다. 최대 4개, 150토큰이고 모델 호출은 없습니다. 저장소의 첫 세션에서는 그 저장소의 예전 Claude Code 세션을 한 번 읽어서, 학습을 0이 아닌 상태에서 시작합니다.
 - **마무리 점검.** 계획 항목이 남은 채 끝나는 턴, 빈 보고나 `Status:` 줄 없는 보고로 끝나는 서브에이전트는 마저 끝내도록 돌려보냅니다.
 - **압축.** 요약을 인계서 형식으로 쓰게 하고, 압축 뒤에는 다시 읽을 스킬과 전체 기록 위치를 알려 줍니다.
@@ -54,7 +55,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 ## 작게 만든 이유
 
-모델의 스킬 목록에는 네 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 묻는 질문에 쓰는 `help`, `recall`, `ketchup`입니다. 나머지 스킬과 명령 68개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `tools/check.mjs`가 실패합니다. 항상 실리는 글도 `tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 560자입니다.
+모델의 스킬 목록에는 다섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `ketchup`, `diagram`입니다. 나머지 스킬과 명령 68개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `tools/check.mjs`가 실패합니다. 항상 실리는 글도 `tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 560자입니다.
 
 ## 어떻게 만들었나
 
@@ -94,14 +95,14 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `skills/empstack/` | 진입 스킬, 플레이북, `worker.md`, PR 스크립트 |
 | `skills/<이름>/` | 그 밖의 스킬과 명령 |
 | `agents/` | `poteto-agent`(위임 작업), `comment-sicko`(주석 리뷰) |
-| `hooks/` | `guard.mjs`와 핸들러, `defer-tools.ts`, 훅 테스트 |
+| `hooks/` | `guard.mjs`와 핸들러, `tools.ts`, 훅 테스트 |
 | `vendor/tokeneconomizer/` | 고치지 않은 TokenEconomizer |
 | `UPSTREAM.json` | 원본의 버전과 커밋 |
 | `tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 것을 보여 주는 읽기 전용 도구 |
 | `tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
 | `tools/port.mjs` | pstack과 Matt 스킬을 옮길 때 기계적 치환을 보여 주는 보조 도구 |
 | `tools/vendor-tokeneconomizer.mjs` | TokenEconomizer 묶음을 `vendor/`로 복사 |
-| `tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `hooks/defer-tools.ts`가 줄이는 양을 재는 도구 |
+| `tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 경로, 실제 세션이 여는 목록 스킬을 재는 벤치마크 |
 
 ## 출처와 라이선스

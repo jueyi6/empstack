@@ -1,5 +1,8 @@
 import type { Register } from 'claude-code'
 
+// Every change empstack makes to the tools the model sees. Claude Code loads
+// one hooks module per plugin and refuses the whole plugin over a second one.
+
 // Tools whose full schema every request carries, though few tasks call them.
 // A deferred tool is listed by name and ToolSearch loads its schema when the
 // model needs it. Claude Code defers most other tools itself and lists every
@@ -28,6 +31,15 @@ export const DEFER: (string | RegExp)[] = [
 // Whether DEFER names a tool, matched the way the `tool` filter matches.
 export const defers = (name: string) => DEFER.some(m => (typeof m === 'string' ? m === name : m.test(name)))
 
+// The desktop app's SendUserFile says its render display shows Mermaid, but the
+// file pane previews only .md, .html, .htm, .svg, .jsx and .tsx files, so a .mmd
+// file shows as plain text.
+export const MERMAID_NOTE = ' A .mmd or .mermaid file shows as plain text, so draw a diagram as an .svg with the empstack:diagram skill.'
+
 export const register: Register = on => {
   on('tool.describe', { tool: DEFER }, async ($, e, next) => ({ ...(await next(e)), isDeferred: true }))
+  on('tool.describe', { tool: ['SendUserFile'] }, async ($, e, next) => {
+    const described = await next(e)
+    return described.description?.includes('Mermaid') ? { ...described, description: described.description + MERMAID_NOTE } : described
+  })
 }

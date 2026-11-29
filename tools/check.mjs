@@ -16,7 +16,7 @@ const SESSION_START_BUDGET = 560; // the session-start hook's note
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
-const LISTED = new Set([ENTRY, "help", "recall", "ketchup"]);
+const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
   "setup", "language", "te-config", "te-toolprune", "te-repos",
@@ -271,7 +271,8 @@ for (const file of textFiles) {
 
 for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "hooks/hooks.json", "UPSTREAM.json"]) {
   try {
-    JSON.parse(readFileSync(join(root, f), "utf8"));
+    const json = JSON.parse(readFileSync(join(root, f), "utf8"));
+    if (json.modules?.length > 1) fail(join(root, f), "Claude Code loads one hooks module per plugin; put every handler in hooks/tools.ts");
   } catch (e) {
     fail(join(root, f), `invalid JSON: ${e.message}`);
   }
@@ -293,6 +294,7 @@ const testsIn = (dir, suffix) => readdirSync(dir).filter((f) => f.endsWith(suffi
 const tests = [
   ...testsIn(join(root, "hooks", "test"), ".test.mjs"),
   ...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"),
+  ...testsIn(join(root, "skills", "diagram", "scripts"), ".test.mjs"),
 ];
 const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit" });
 if (testRun.status !== 0) problems.push("node --test failed");

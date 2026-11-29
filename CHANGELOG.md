@@ -1,8 +1,17 @@
 # Changelog
 
+## 2026-11-30: diagrams as color pictures
+
+- A new listed skill, `diagram`, turns Mermaid text into a color SVG with `skills/diagram/scripts/diagram.mjs`. Nodes take colors from `class` lines (gray, purple, teal, coral, pink, blue, green, amber, red), and every color has a light and a dark value, so the picture follows the viewer's theme. With `--png` the script also screenshots the SVG with a local Chrome or Edge, and the skill has the model look at that before showing the picture. The desktop app shows the SVG in its file pane, and a terminal opens it in the browser.
+- The renderer is Pele, which needs no browser. When it is missing, the script exits with the command that installs it, and `--install` puts `pele@1.9.0` (2.3 MB, no dependencies) in `~/.claude/empstack/diagram`, or `EMPSTACK_DIAGRAM_HOME`.
+- In real sessions, a Korean and an English request for a picture started `diagram` 4 of 4 times, and the other listed skills kept their 12 of 12. Matching the 150 requests to descriptions stayed at a median of 100%.
+- **statechart** renders its charts with the same script, and **ketchup** and **teach** draw their diagrams with the skill.
+- In the desktop app, `SendUserFile` says its render display shows Mermaid, but the file pane previews only `.md`, `.html`, `.svg`, `.jsx` and `.tsx` files, so a `.mmd` file shows as plain text. `hooks/tools.ts` adds that to the description and points at the `diagram` skill. Once the description no longer names Mermaid, the module leaves it alone.
+- `hooks/defer-tools.ts` became `hooks/tools.ts`, the one module for every change empstack makes to the tools. Claude Code loads one hooks module per plugin and refuses the whole plugin over a second, so `tools/check.mjs` now fails when `hooks/hooks.json` names more than one.
+
 ## 2026-11-30: empstack defers tools few tasks call
 
-- A hooks module, `hooks/defer-tools.ts`, lists rarely called tools by name only, and ToolSearch loads one when the model needs it. A one-turn CLI session with empstack went from 39,723 prompt tokens to 18,347, 54% less on every request. It needs Claude Code 2.1.287 or newer, which runs hooks modules.
+- A hooks module, `hooks/tools.ts`, lists rarely called tools by name only, and ToolSearch loads one when the model needs it. A one-turn CLI session with empstack went from 39,723 prompt tokens to 18,347, 54% less on every request. It needs Claude Code 2.1.287 or newer, which runs hooks modules.
 - It replaces the separate `defer-tools` plugin, so uninstall that one if you have it. Its list carries over and adds `Artifact`, the CLI's built-in artifact tool, which at 12,616 tokens was the largest tool in the request. The rest of the CLI saving is `PowerShell` 3,870, `Workflow` 2,064, `ScheduleWakeup` 1,686, `ReportFindings` 906 and `ListAgents` 642. The desktop app's browser, artifacts, docs and session tools stay deferred as before. They could not be measured from the CLI.
 - The plugin's note naming the deferred tools is gone. Claude Code already lists every deferred tool by name, and in 3 of 3 sessions each with and without the note the model loaded `PowerShell` through ToolSearch and ran it.
 - `node tools/tool-cost.mjs` measures what each tool's schema costs per request and what the module saves, so the list can follow Claude Code's updates. On 2.1.332 only the core tools (`Task`, `Bash`, `Grep`, `Read`, `Skill`, `Edit`, `Glob`, `Write`) are still loaded in full, and Claude Code defers the other 16 itself.
