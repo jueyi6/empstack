@@ -100,6 +100,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
 | `tools/port.mjs` | pstack과 Matt 스킬을 옮길 때 기계적 치환을 보여 주는 보조 도구 |
 | `tools/vendor-tokeneconomizer.mjs` | TokenEconomizer 묶음을 `vendor/`로 복사 |
+| `tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 경로, 실제 세션이 여는 목록 스킬을 재는 벤치마크 |
 
 ## 출처와 라이선스
 

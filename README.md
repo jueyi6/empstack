@@ -72,6 +72,7 @@ The model's skill listing shows four skills: the entry skill, plus `help`, `reca
 | `tools/check.mjs` | Lint, size budgets and the hook tests. |
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
 | `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/`. |
+| `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's routes, and which listed skill a real session starts. |
 
 ## Updating
 

@@ -1,0 +1,40 @@
+{"id":"t01","lang":"en","text":"We want to turn our single-tenant app into a multi-tenant one across the web client, the mobile apps and the public API. I honestly don't know where to start, and there are a ton of open questions about data isolation, billing and migration."}
+{"id":"t02","lang":"ko","text":"회사 데이터 파이프라인을 배치 방식에서 스트리밍으로 전부 바꾸고 싶어. 규모도 크고 어디서부터 손대야 할지 감이 안 와."}
+{"id":"t03","lang":"en","text":"I want to add a dark mode toggle, but I haven't decided whether it follows the OS setting, is per device, or syncs to the user's account."}
+{"id":"t04","lang":"ko","text":"알림 기능 기획 좀 같이 하자. 뭘 만들지 아직 안 정했어. 나한테 하나씩 물어봐줘."}
+{"id":"t05","lang":"en","text":"Help me plan v2 of our CLI's plugin system and write it up as a spec. Don't build anything yet."}
+{"id":"t06","lang":"ko","text":"인증 토큰 갱신이 서버에서 어떤 흐름으로 처리되는지 설명해줘. 코드는 건드리지 말고."}
+{"id":"t07","lang":"en","text":"Clicking Save on the profile page sometimes does nothing in Safari. Fix it."}
+{"id":"t08","lang":"ko","text":"`mytool sync --dry-run`을 돌렸는데 실제로 파일이 지워졌어. 고쳐줘."}
+{"id":"t09","lang":"en","text":"The /search endpoint went from 120 ms to 900 ms at p95 after last week's deploy. Find out why and fix it."}
+{"id":"t10","lang":"ko","text":"앱 콜드 스타트 시간을 지금 3초에서 1초 아래로 줄이고 싶어. 하나씩 바꿔 보면서 측정하고 계속 개선해줘."}
+{"id":"t11","lang":"en","text":"Our Node worker's memory keeps climbing until it gets OOM-killed after about six hours in staging. Find out what's leaking from the running process."}
+{"id":"t12","lang":"ko","text":"어제 프로덕션에서 뽑은 CPU 프로파일(traces/prod-1128.cpuprofile)이 있어. 이걸로 어디서 시간이 새는지 찾아줘."}
+{"id":"t13","lang":"en","text":"Add a CSV export button to the reports table in our React + TypeScript dashboard."}
+{"id":"t14","lang":"ko","text":"API에 사용자별 요청 횟수 제한(rate limit) 기능을 추가해줘."}
+{"id":"t15","lang":"en","text":"src/billing/*.ts is a mess of nested ifs over invoice status. Restructure it without changing any behavior."}
+{"id":"t16","lang":"ko","text":"설정 화면을 탭형으로 할지 사이드바형으로 할지 고민이야. 둘 다 실제로 보고 고르고 싶어."}
+{"id":"t17","lang":"en","text":"We're moving our buttons and inputs from styled-components to Tailwind. They have to look pixel-identical to what ships today."}
+{"id":"t18","lang":"ko","text":"우리 팀 배포 절차를 Claude가 따를 수 있는 스킬(SKILL.md)로 만들어줘."}
+{"id":"t19","lang":"en","text":"Find out whether our new system prompt makes the agent follow the repo's testing rules more often than the old one, across a couple of models."}
+{"id":"t20","lang":"en","text":"Keep an eye on PR #482 and get it to merge-ready. Deal with the bot review comments too."}
+{"id":"t21","lang":"ko","text":"PR 517 지금 상태 어때? CI랑 리뷰 코멘트 한 번만 확인해줘."}
+{"id":"t22","lang":"en","text":"PRs #601 to #604 are a stack and they're all green. Land them."}
+{"id":"t23","lang":"ko","text":"나 이제 자러 갈게. 테스트가 전부 통과할 때까지 멈추지 말고 계속 고쳐줘."}
+{"id":"t24","lang":"en","text":"There are five tickets in the queue. Run it on full autopilot: build each as its own PR and merge each once it's proven."}
+{"id":"t25","lang":"ko","text":"이슈 세 개를 오토파일럿으로 PR까지 만들고 검증까지만 해줘. 머지는 내가 할게."}
+{"id":"t26","lang":"en","text":"Pick up where yesterday's chat on the importer branch left off."}
+{"id":"t27","lang":"ko","text":"지금 하던 작업 안전하게 멈춰줘. 내일 다른 에이전트가 이어받을 수 있게."}
+{"id":"t28","lang":"en","text":"Plan the move from REST to GraphQL as a series of PRs with their dependencies. Don't implement any of it."}
+{"id":"t29","lang":"ko","text":"디스크가 꽉 찼어. 안 쓰는 git worktree랑 iOS 시뮬레이터 좀 정리해줘."}
+{"id":"t30","lang":"en","text":"The fix on this branch is done and tested. Open a PR for it."}
+{"id":"t31","lang":"ko","text":"이슈 #77 티켓 내용대로 작업해줘."}
+{"id":"t32","lang":"en","text":"Break the onboarding redesign we agreed on into tickets on our tracker."}
+{"id":"t33","lang":"en","text":"Rewrite the getting-started section of the README. Right now it reads like marketing copy."}
+{"id":"t34","lang":"ko","text":"이번 릴리스 노트 초안 좀 다듬어줘. 너무 기계가 쓴 것 같아."}
+{"id":"t35","lang":"en","text":"Why do we retry webhook deliveries exactly 7 times? Was there a reason for that number?"}
+{"id":"t36","lang":"ko","text":"`parseConfig.ts`에서 환경변수가 없으면 undefined가 그대로 넘어가서 런타임에 터져. 고쳐줘."}
+{"id":"t37","lang":"ko","text":"이 브랜치 덕분에 빌드가 40% 빨라졌다고 PR 설명에 쓰려고 해. 숫자가 맞는지 확인하고 PR 올려줘."}
+{"id":"t38","lang":"en","text":"Implement the remaining three settings pages and don't stop until they're all done. I'll be offline all day."}
+{"id":"t39","lang":"en","text":"Add a `--json` output flag to our `deploy status` command, and make sure it actually works when you run it."}
+{"id":"t40","lang":"ko","text":"캐시를 Redis로 할지 인메모리로 할지 아직 못 정했어. 우리 서비스에 뭐가 맞을지 같이 정하자."}

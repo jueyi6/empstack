@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-29: the routing benchmarks are in tools/routing
+
+- The benchmarks that held the description cut now live in the repo, so a port can rerun them. Each judges the working tree with a signed-in `claude` CLI, sonnet by default, and writes nothing to the repo.
+- `node tools/routing/descriptions.mjs --base HEAD` has a judge match the 148 requests in `requests.jsonl` to one of the 74 items from their descriptions alone, for the working tree and for the descriptions at `HEAD`. It prints the median accuracy and every miss.
+- `node tools/routing/entry.mjs` has a judge read the entry skill and name, for 40 tasks, the route, the first playbook and the skills it would read. The file at `HEAD` is judged twice, so the report shows how far an unchanged file drifts next to how far the working tree's file does.
+- `node tools/routing/invoke.mjs` runs real Claude Code sessions with the checkout as the plugin and checks that questions start `help` and `recall`, an engineering task starts `empstack`, and a plain question starts none.
+- `tools/check.mjs` fails when a skill or agent has fewer than two requests in `requests.jsonl` or a request names an item that does not exist, so a newly ported skill joins the benchmark. **update-empstack** says when to run each one.
+- First runs from the repo, 3 per set. Descriptions: 99.3% for the working tree and for `f6546a5`, the commit before the cut. Entry skill against `bb417e1`, before the new skill routes: the working tree kept all 40 routes and playbooks, and its skill overlap fell to 0.75 against 0.83 for the unchanged file, because the new routes name more skills. Real sessions: 12 of 12. The three cost $1.41 together.
+
 ## 2026-11-29: shorter descriptions, same routing
 
 - The 72 skill and 2 agent descriptions are 4,920 characters, down from 13,699 (64% shorter). Each still says what the item does and the case that picks it over its nearest neighbor. The four in the model's listing are 59 to 90 characters, and the two agents 63 and 85.

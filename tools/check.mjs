@@ -108,11 +108,31 @@ for (const name of skills) {
 }
 for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join(root, "tools", "check.mjs"), `no skill named ${name}`);
 
-for (const name of readdirSync(join(root, "agents"))) {
-  const file = join(root, "agents", name);
+const agents = readdirSync(join(root, "agents")).map((f) => f.replace(/\.md$/, ""));
+for (const name of agents) {
+  const file = join(root, "agents", `${name}.md`);
   const length = frontmatter(readFileSync(file, "utf8"))?.description?.length ?? 0;
   if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
 }
+
+// The routing benchmark asks for every skill and agent at least twice, so a
+// description change that confuses one shows up in tools/routing/descriptions.mjs.
+const requestsFile = join(root, "tools", "routing", "requests.jsonl");
+const asked = new Map([...skills.map((n) => `skill:${n}`), ...agents.map((n) => `agent:${n}`)].map((id) => [id, 0]));
+const requestIds = new Set();
+readFileSync(requestsFile, "utf8").trim().split(/\r?\n/).forEach((line, i) => {
+  let r;
+  try {
+    r = JSON.parse(line);
+  } catch (e) {
+    return fail(requestsFile, `line ${i + 1}: ${e.message}`);
+  }
+  if (requestIds.has(r.id)) fail(requestsFile, `line ${i + 1}: id ${r.id} is used twice`);
+  requestIds.add(r.id);
+  if (!asked.has(r.expected)) fail(requestsFile, `line ${i + 1}: no skill or agent ${r.expected}`);
+  else asked.set(r.expected, asked.get(r.expected) + 1);
+});
+for (const [id, n] of asked) if (n < 2) fail(requestsFile, `${id} has ${n} request(s); add one in Korean and one in English`);
 
 const sessionStartFile = join(root, "hooks", "test", "fixtures", "session-start.expected");
 const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext;
@@ -243,7 +263,7 @@ for (const file of textFiles) {
     }
     // /empstack:name and empstack:name references must name a real skill or agent.
     for (const m of line.matchAll(/\bempstack:([a-z0-9-]+)/g)) {
-      if (!skills.includes(m[1]) && !["poteto-agent", "comment-sicko"].includes(m[1]))
+      if (!skills.includes(m[1]) && !agents.includes(m[1]))
         fail(file, `line ${i + 1}: no skill empstack:${m[1]}`);
     }
   });
