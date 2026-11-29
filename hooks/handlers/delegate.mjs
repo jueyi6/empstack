@@ -2,9 +2,9 @@ import { fileURLToPath } from "node:url";
 import { isPrompt, readJsonl, subagent, toolUses } from "../lib/transcript.mjs";
 
 const REFERENCE = fileURLToPath(new URL("../../skills/empstack/references/subagents.md", import.meta.url));
+const ENTRY = fileURLToPath(new URL("../../skills/empstack/SKILL.md", import.meta.url));
 const READ = `[empstack] Read ${REFERENCE} before this session's first subagent, then call Agent again.`;
-const APPROVE =
-  "[empstack] No subagent yet: show the delegation plan that references/subagents.md asks for and end your turn. Spawn after the user's yes.";
+const APPROVE = `[empstack] No subagent yet: show the delegation plan that **Approval** in ${ENTRY} asks for and end your turn. Spawn after the user's yes.`;
 const NESTED = (why) => `[empstack] ${why} Do the work yourself, or report what is left to your lead.`;
 
 // Loaded only for Agent calls. This handler runs on every tool call.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29: the approval denial names the right file
+
+- With `approval: on`, the hook that holds the first spawn told the model to show the plan `references/subagents.md` asks for, but that file does not say what a plan holds. It now names **Approval** in the entry skill by its full path, and a test reads the named file and finds the rule there.
+
 ## 2026-11-29: watch-pr runs on Node
 
 - The PR watcher used by Babysit and Shipping runs on Node 22.18 or later, which runs its TypeScript as is, so Bun is no longer needed. On an older Node it says which version it needs and exits 127.
