@@ -13,14 +13,14 @@
 
 ## 설치
 
-Claude Code, Node.js, Python 3.10 이상이 필요합니다. Python은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다. Babysit과 Shipping의 GitHub PR 감시에는 Bun도 필요합니다.
+Claude Code, Node.js, Python 3.10 이상이 필요합니다. Python은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다. Babysit과 Shipping의 GitHub PR 감시에는 Node.js 22.18 이상이 필요합니다.
 
 ```
 /plugin marketplace add jueyi6/empstack
 /plugin install empstack@empstack
 ```
 
-설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python이 있는지 확인하고, 없으면 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). Bun도 같은 방식으로 확인합니다(`npm install -g bun`). 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. 건너뛰면 모든 기본값이 적용됩니다.
+설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python이 있는지 확인하고, 없으면 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). PR 감시에 쓸 Node.js 버전도 확인합니다. 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. 건너뛰면 모든 기본값이 적용됩니다.
 
 `mpstack`, `pstack`, Matt Pocock의 skills, TokenEconomizer 플러그인이 이미 설치되어 있다면 먼저 지우세요. empstack에 각각의 복사본이 들어 있어서, 두 벌이 있으면 충돌합니다.
 

@@ -1,6 +1,7 @@
-#!/usr/bin/env bun
-import { ensureDependenciesInstalled } from "../bootstrap.ts";
-
-ensureDependenciesInstalled();
+#!/usr/bin/env node
+if (!process.features.typescript) {
+  process.stderr.write(`watch-pr needs Node 22.18 to 22.x, or Node 23.6 or later, to run TypeScript. This is Node ${process.versions.node}.\n`);
+  process.exit(127);
+}
 const { main } = await import("./cli.ts");
 process.exitCode = await main(process.argv.slice(2));

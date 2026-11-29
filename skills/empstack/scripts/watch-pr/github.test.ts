@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
   resolveReviewThreads,
 } from "./github.ts";
 import {
+  assertMatches,
   fakeReader,
   failedCheck,
   passingCheck,
@@ -36,9 +38,9 @@ describe("checks fallback chain", () => {
       fastPath: { kind: "checks", checks: [passingCheck("fast")] },
     });
     const read = await resolveChecks(reader, context);
-    expect(read.source).toBe("gh-pr-checks");
-    expect(read.checks.map((check) => check.name)).toEqual(["fast"]);
-    expect(reader.calls).toEqual(["checksFastPath"]);
+    assert.equal(read.source, "gh-pr-checks");
+    assert.deepEqual(read.checks.map((check) => check.name), ["fast"]);
+    assert.deepEqual(reader.calls, ["checksFastPath"]);
   });
 
   it("paginates GraphQL when the fast path is unusable", async () => {
@@ -50,9 +52,9 @@ describe("checks fallback chain", () => {
       ],
     });
     const read = await resolveChecks(reader, context);
-    expect(read.source).toBe("graphql-rollup");
-    expect(read.checks.map((check) => check.name)).toEqual(["first", "second"]);
-    expect(reader.calls).toEqual([
+    assert.equal(read.source, "graphql-rollup");
+    assert.deepEqual(read.checks.map((check) => check.name), ["first", "second"]);
+    assert.deepEqual(reader.calls, [
       "checksFastPath",
       "checkRollupPage:null",
       "checkRollupPage:next",
@@ -64,10 +66,11 @@ describe("checks fallback chain", () => {
       fastPath: { kind: "checks", checks: [] },
       rollupPages: [{ checks: [pendingCheck("fallback")], endCursor: null }],
     });
-    expect((await resolveChecks(reader, context)).checks[0].name).toBe(
+    assert.equal(
+      (await resolveChecks(reader, context)).checks[0].name,
       "fallback"
     );
-    expect(reader.calls).toEqual(["checksFastPath", "checkRollupPage:null"]);
+    assert.deepEqual(reader.calls, ["checksFastPath", "checkRollupPage:null"]);
   });
 
   it("fails closed when both paths are empty", async () => {
@@ -78,10 +81,8 @@ describe("checks fallback chain", () => {
         stderr: "credential cannot read checks",
       },
     });
-    await expect(resolveChecks(reader, context)).rejects.toBeInstanceOf(
-      ChecksUnavailable
-    );
-    expect(reader.calls).toEqual(["checksFastPath", "checkRollupPage:null"]);
+    await assert.rejects(resolveChecks(reader, context), ChecksUnavailable);
+    assert.deepEqual(reader.calls, ["checksFastPath", "checkRollupPage:null"]);
   });
 });
 
@@ -97,82 +98,90 @@ describe("rollup node mapping", () => {
       ["COMPLETED", "FUTURE_VALUE", "failed", "FAILURE"],
     ] as const;
     for (const [status, conclusion, kind, reportedState] of cases) {
-      expect(
+      assertMatches(
         mapRollupNode({
           __typename: "CheckRun",
           name: "ci",
           status,
           conclusion,
-        })
-      ).toMatchObject({ kind, reportedState });
+        }),
+        { kind, reportedState }
+      );
     }
   });
 
   it("classifies an in-progress Code Review Gate from the rollup as the gate", () => {
-    expect(
+    assertMatches(
       mapRollupNode({
         __typename: "CheckRun",
         name: "Code Review Gate",
         status: "IN_PROGRESS",
         conclusion: null,
-      })
-    ).toMatchObject({ kind: "code-review-gate" });
-    expect(
+      }),
+      { kind: "code-review-gate" }
+    );
+    assertMatches(
       mapRollupNode({
         __typename: "StatusContext",
         context: "Code Review Gate",
         state: "PENDING",
-      })
-    ).toMatchObject({ kind: "code-review-gate" });
+      }),
+      { kind: "code-review-gate" }
+    );
   });
 
   it("classifies a Code Review Gate waiting on an owner approval as the gate", () => {
-    expect(
+    assertMatches(
       mapRollupNode({
         __typename: "CheckRun",
         name: "Code Review Gate",
         status: "COMPLETED",
         conclusion: "ACTION_REQUIRED",
         description: "1 of 2 policies",
-      })
-    ).toMatchObject({
-      kind: "code-review-gate",
-      reportedState: "ACTION_REQUIRED",
-    });
+      }),
+      {
+        kind: "code-review-gate",
+        reportedState: "ACTION_REQUIRED",
+      }
+    );
   });
 
   it("classifies a fast-path Code Review Gate waiting on an owner approval as the gate", () => {
-    expect(
+    assertMatches(
       parseFastCheck({
         name: "Code Review Gate",
         state: "ACTION_REQUIRED",
         bucket: "fail",
-      })
-    ).toMatchObject({
-      kind: "code-review-gate",
-      reportedState: "ACTION_REQUIRED",
-    });
-    expect(
-      parseFastCheck({ name: "ci", state: "ACTION_REQUIRED", bucket: "fail" })
-    ).toMatchObject({ kind: "failed", reportedState: "ACTION_REQUIRED" });
+      }),
+      {
+        kind: "code-review-gate",
+        reportedState: "ACTION_REQUIRED",
+      }
+    );
+    assertMatches(
+      parseFastCheck({ name: "ci", state: "ACTION_REQUIRED", bucket: "fail" }),
+      { kind: "failed", reportedState: "ACTION_REQUIRED" }
+    );
   });
 
   it("maps StatusContext states and drops unknown typenames", () => {
-    expect(
+    assertMatches(
       mapRollupNode({
         __typename: "StatusContext",
         context: "ci",
         state: "EXPECTED",
-      })
-    ).toMatchObject({ kind: "pending", reportedState: "PENDING" });
-    expect(
+      }),
+      { kind: "pending", reportedState: "PENDING" }
+    );
+    assertMatches(
       mapRollupNode({
         __typename: "StatusContext",
         context: "ci",
         state: "FUTURE_VALUE",
-      })
-    ).toMatchObject({ kind: "failed", reportedState: "FUTURE_VALUE" });
-    expect(mapRollupNode({ __typename: "FutureNode" })).toBeNull();
+      }),
+      { kind: "failed", reportedState: "FUTURE_VALUE" }
+    );
+    assert.equal(mapRollupNode({ __typename: "FutureNode" }), null);
   });
 });
 
@@ -190,43 +199,47 @@ describe("closed enum parsing", () => {
   };
 
   it("accepts mergeStateStatus CONFLICTING", () => {
-    expect(
+    assert.equal(
       parsePullRequest(
         { ...rawPullRequest, mergeStateStatus: "CONFLICTING" },
         context
-      ).mergeStateStatus
-    ).toBe("CONFLICTING");
+      ).mergeStateStatus,
+      "CONFLICTING"
+    );
   });
 
   it("reads gh's empty reviewDecision as no decision rather than a parse failure", () => {
-    expect(
+    assert.equal(
       parsePullRequest({ ...rawPullRequest, reviewDecision: "" }, context)
-        .reviewDecision
-    ).toBeNull();
+        .reviewDecision,
+      null
+    );
   });
 
   it("still rejects an unknown reviewDecision", () => {
-    expect(() =>
-      parsePullRequest({ ...rawPullRequest, reviewDecision: "MAYBE" }, context)
-    ).toThrow(WatcherQueryError);
+    assert.throws(() =>
+      parsePullRequest({ ...rawPullRequest, reviewDecision: "MAYBE" }, context),
+      WatcherQueryError
+    );
   });
 
   it("rejects unknown enum values as retryable errors carrying the raw value", () => {
-    try {
-      parsePullRequest(
-        { ...rawPullRequest, mergeStateStatus: "FUTURE_STATE" },
-        context
-      );
-      throw new Error("expected parser to throw");
-    } catch (error) {
-      expect(error).toBeInstanceOf(WatcherQueryError);
-      if (!(error instanceof WatcherQueryError)) throw error;
-      expect(error.failure).toMatchObject({
-        kind: "missing-key",
-        retryable: true,
-        rawValue: '"FUTURE_STATE"',
-      });
-    }
+    assert.throws(
+      () =>
+        parsePullRequest(
+          { ...rawPullRequest, mergeStateStatus: "FUTURE_STATE" },
+          context
+        ),
+      (error) => {
+        assert.ok(error instanceof WatcherQueryError);
+        assertMatches(error.failure, {
+          kind: "missing-key",
+          retryable: true,
+          rawValue: '"FUTURE_STATE"',
+        });
+        return true;
+      }
+    );
   });
 });
 
@@ -290,9 +303,9 @@ it("annotates Bugbot threads with distinct review-pass counts", () => {
     },
   };
   const threads = buildReviewThreads(parseReviewThreadPage(response).threads);
-  expect(threads).toHaveLength(2);
-  expect(threads.map((thread) => thread.isBugbot)).toEqual([true, true]);
-  expect(threads.map((thread) => thread.bugbotReviewPasses)).toEqual([3, 3]);
+  assert.equal(threads.length, 2);
+  assert.deepEqual(threads.map((thread) => thread.isBugbot), [true, true]);
+  assert.deepEqual(threads.map((thread) => thread.bugbotReviewPasses), [3, 3]);
 });
 
 describe("review thread pagination", () => {
@@ -317,8 +330,8 @@ describe("review thread pagination", () => {
       ],
     });
     const threads = await resolveReviewThreads(reader, context);
-    expect(threads.map((item) => item.id)).toEqual(["one", "two", "three"]);
-    expect(reader.calls).toEqual([
+    assert.deepEqual(threads.map((item) => item.id), ["one", "two", "three"]);
+    assert.deepEqual(reader.calls, [
       "reviewThreadPage:null",
       "reviewThreadPage:next",
       "reviewThreadPage:last",
@@ -333,15 +346,15 @@ describe("review thread pagination", () => {
       ],
     });
     const threads = await resolveReviewThreads(reader, context);
-    expect(threads.map((item) => item.id)).toEqual(["late"]);
+    assert.deepEqual(threads.map((item) => item.id), ["late"]);
   });
 
   it("stops after a single page when the cursor is exhausted", async () => {
     const reader = fakeReader({
       threadPages: [{ threads: [thread("only")], endCursor: null }],
     });
-    expect((await resolveReviewThreads(reader, context)).length).toBe(1);
-    expect(reader.calls).toEqual(["reviewThreadPage:null"]);
+    assert.equal((await resolveReviewThreads(reader, context)).length, 1);
+    assert.deepEqual(reader.calls, ["reviewThreadPage:null"]);
   });
 
   it("counts Bugbot review passes across every page", async () => {
@@ -363,7 +376,7 @@ describe("review thread pagination", () => {
       ],
     });
     const threads = await resolveReviewThreads(reader, context);
-    expect(threads.map((item) => item.bugbotReviewPasses)).toEqual([2, 2]);
+    assert.deepEqual(threads.map((item) => item.bugbotReviewPasses), [2, 2]);
   });
 
   it("drops resolved threads from later pages too", async () => {
@@ -373,9 +386,10 @@ describe("review thread pagination", () => {
         { threads: [thread("two", true)], endCursor: null },
       ],
     });
-    expect(
-      (await resolveReviewThreads(reader, context)).map((item) => item.id)
-    ).toEqual(["one"]);
+    assert.deepEqual(
+      (await resolveReviewThreads(reader, context)).map((item) => item.id),
+      ["one"]
+    );
   });
 
   it("rejects a page that omits pageInfo instead of assuming one page", async () => {
@@ -386,35 +400,37 @@ describe("review thread pagination", () => {
         },
       },
     };
-    expect(() => parseReviewThreadPage(response)).toThrow(WatcherQueryError);
+    assert.throws(() => parseReviewThreadPage(response), WatcherQueryError);
   });
 });
 
 describe("context and stack discovery", () => {
   it("returns a fully explicit context without any reader call", async () => {
     const reader = fakeReader();
-    expect(
+    assert.deepEqual(
       await resolveContext({
         reader,
         owner: "explicit",
         repo: "repo",
         pr: context.number,
-      })
-    ).toEqual({ owner: "explicit", repo: "repo", number: context.number });
-    expect(reader.calls).toEqual([]);
+      }),
+      { owner: "explicit", repo: "repo", number: context.number }
+    );
+    assert.deepEqual(reader.calls, []);
   });
 
   it("uses the local origin before currentPr for an explicit number", async () => {
     const reader = fakeReader({ origin: { owner: "local", repo: "checkout" } });
-    expect(
+    assert.deepEqual(
       await resolveContext({
         reader,
         owner: null,
         repo: null,
         pr: context.number,
-      })
-    ).toEqual({ owner: "local", repo: "checkout", number: context.number });
-    expect(reader.calls).toEqual(["originRepo"]);
+      }),
+      { owner: "local", repo: "checkout", number: context.number }
+    );
+    assert.deepEqual(reader.calls, ["originRepo"]);
   });
 
   it("orders the connected stack bottom-to-top", () => {
@@ -438,14 +454,14 @@ describe("context and stack discovery", () => {
         baseRefName: "feature",
       },
     ]);
-    expect(ordered.map((item) => Number(item.number))).toEqual([41, 42, 43]);
+    assert.deepEqual(ordered.map((item) => Number(item.number)), [41, 42, 43]);
   });
   it("does not use a fork's same-named head as a stack parent", () => {
     const ordered = orderStack(context, [
       { number: parsePrNumber(41), headRefName: "base-feature", baseRefName: "main", isCrossRepository: true },
       { number: context.number, headRefName: "feature", baseRefName: "base-feature", isCrossRepository: false },
     ]);
-    expect(ordered.map((item) => Number(item.number))).toEqual([42]);
+    assert.deepEqual(ordered.map((item) => Number(item.number)), [42]);
   });
 
   it("does not attach upstream branch children to a fork head", () => {
@@ -453,23 +469,25 @@ describe("context and stack discovery", () => {
       { number: context.number, headRefName: "feature", baseRefName: "main", isCrossRepository: true },
       { number: parsePrNumber(43), headRefName: "upstack", baseRefName: "feature", isCrossRepository: false },
     ]);
-    expect(ordered.map((item) => Number(item.number))).toEqual([42]);
+    assert.deepEqual(ordered.map((item) => Number(item.number)), [42]);
   });
 
   it("terminates when an unrelated fork opens main against main", () => {
     // Bound the subprocess so this regression reports a failure instead of hanging the suite.
-    const program = `import { orderStack } from ${JSON.stringify(import.meta.dir + "/github.ts")};
+    const program = `import { orderStack } from ${JSON.stringify(new URL("./github.ts", import.meta.url).href)};
       console.log(JSON.stringify(orderStack(${JSON.stringify(context)}, [
         { number: 41, headRefName: "main", baseRefName: "main", isCrossRepository: true },
         { number: 42, headRefName: "feature", baseRefName: "main", isCrossRepository: false }
       ])));`;
     const child = spawnSync(process.execPath, ["-e", program], { encoding: "utf8", timeout: 2000 });
-    expect(child.error).toBeUndefined();
-    expect(child.status).toBe(0);
-    expect(JSON.parse(child.stdout).map((item: { number: number }) => item.number)).toEqual([42]);
+    assert.equal(child.error, undefined);
+    assert.equal(child.status, 0);
+    assert.deepEqual(JSON.parse(child.stdout).map((item: { number: number }) => item.number), [42]);
   });
 
-  it("requests and parses fork identity from gh before stack discovery", () => {
+  // Windows cannot run the fake gh, a shell script, so the real gh would answer.
+  const posixShell = process.platform === "win32" ? "needs a POSIX shell" : false;
+  it("requests and parses fork identity from gh before stack discovery", { skip: posixShell }, () => {
     const directory = mkdtempSync(join(tmpdir(), "watch-pr-fork-"));
     try {
       writeFileSync(join(directory, "gh"), `#!/bin/sh
@@ -479,15 +497,15 @@ case "$*" in
 esac
 printf '%s\\n' '[{"number":42,"headRefName":"feature","baseRefName":"main","isCrossRepository":true}]'
 `, { mode: 0o755 });
-      const program = `import { GhGitHubReader } from ${JSON.stringify(import.meta.dir + "/github.ts")};
+      const program = `import { GhGitHubReader } from ${JSON.stringify(new URL("./github.ts", import.meta.url).href)};
         console.log(JSON.stringify(await new GhGitHubReader().openPullRequests({ owner: "owner", repo: "repo" })));`;
       const child = spawnSync(process.execPath, ["-e", program], {
         encoding: "utf8", timeout: 2000,
         env: { ...process.env, PATH: directory + ":" + process.env.PATH },
       });
-      expect(child.error).toBeUndefined();
-      expect(child.status).toBe(0);
-      expect(JSON.parse(child.stdout)).toEqual([
+      assert.equal(child.error, undefined);
+      assert.equal(child.status, 0);
+      assert.deepEqual(JSON.parse(child.stdout), [
         { number: 42, headRefName: "feature", baseRefName: "main", isCrossRepository: true },
       ]);
     } finally {

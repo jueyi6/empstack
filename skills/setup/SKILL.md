@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Check Python for TokenEconomizer and Bun for the PR watcher, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
+description: Check Python for TokenEconomizer and Node for the PR watcher, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ A switch is one place where empstack starts subagents. Its value is one of these
 
 A panel switch (`arena runners`, `interrogate reviewers`) takes a comma-separated list, one entry per seat. A value the Agent tool would reject reads as `auto`.
 
-## 0. Python and Bun
+## 0. Python and Node
 
 TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `python3 --version`, then `python --version`, then on Windows `py -3 --version`. If none prints 3.10 or newer, ask with `AskUserQuestion` whether to install it, and on yes run the line for this OS:
 
@@ -24,9 +24,9 @@ TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothi
 - macOS: `brew install python@3.13`
 - Linux: the distribution's package, for example `sudo apt install python3`
 
-Babysit and Shipping watch GitHub PRs with `../empstack/scripts/watch-pr/watch-pr`, which runs on Bun. Run `bun --version`. If it fails, ask with `AskUserQuestion` whether to install it, and on yes run `npm install -g bun`.
+Babysit and Shipping watch GitHub PRs with `../empstack/scripts/watch-pr/watch-pr`, which needs a Node that runs TypeScript: 22.18 or newer. Run `node -p process.features.typescript`. If it prints neither `strip` nor `transform`, tell the user, and let them upgrade Node the way they installed it.
 
-Then tell the user what was installed applies to new sessions.
+Then tell the user that what was installed applies to new sessions.
 
 ## 1. Read what is there
 

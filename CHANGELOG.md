@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29: watch-pr runs on Node
+
+- The PR watcher used by Babysit and Shipping runs on Node 22.18 or later, which runs its TypeScript as is, so Bun is no longer needed. On an older Node it says which version it needs and exits 127.
+- A small option parser in `cli.ts` replaces `commander`, so the first run no longer installs packages. `bootstrap.ts` and `bun.lock` are gone. Help, usage errors and exit codes are unchanged, except that a mistyped option no longer gets a "(Did you mean ...)" line.
+- Its tests run on `node:test`, and `tools/check.mjs` runs them whenever Node can run TypeScript. CI adds Node 22.18.0, the oldest Node that runs them, and keeps Node 20 for the hooks. The fork-identity test is skipped on Windows, where its fake `gh` shell script cannot run and the real `gh` answered instead.
+- **setup** checks that Node can run TypeScript instead of installing Bun. **update-empstack** says how to merge upstream's Bun-based watcher changes, and `UPSTREAM.json` skips its `bootstrap.ts` and `bun.lock`.
+
 ## 2026-11-29: a skill's agent count yields to the brief test
 
 - `references/subagents.md` delegates a piece only when its brief is shorter than the work, and now says this holds even where a skill names how many agents to start, as the built-in `simplify` does. A 20-line diff gets `simplify`'s four angles from the lead, not four reviewers.

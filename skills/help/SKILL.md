@@ -20,7 +20,7 @@ This file maps questions to the files that hold the answers. Read the file you r
 ## Setup
 
 1. `/plugin marketplace add jueyi6/empstack`, then `/plugin install empstack@empstack`.
-2. `/empstack:setup` checks Python 3.10+ for TokenEconomizer and Bun for the PR watcher, offers to install what is missing, then writes the switchboard, `~/.claude/empstack/switches.md`, with every switch at `auto`. Without it every switch is `auto` and every setting keeps its default. Python and Bun apply to new sessions, the switchboard from the next spawn.
+2. `/empstack:setup` checks Python 3.10+ for TokenEconomizer and Node 22.18+ for the PR watcher, offers to install Python if it is missing, then writes the switchboard, `~/.claude/empstack/switches.md`, with every switch at `auto`. Without it every switch is `auto` and every setting keeps its default. Python applies to new sessions, the switchboard from the next spawn.
 3. Optional, per repo: `/empstack:setup-tracker` records where issues live. The spec and ticket skills need it.
 
 If cost is the worry, subagents and review panels are where the tokens go. Set `mode: solo` to start subagents only when asked, or pin a switch to a cheaper value, such as `swarm workers: sonnet high`.
@@ -81,7 +81,7 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Tell empstack where this repo's issues and domain docs live | [`/empstack:setup-tracker`](../setup-tracker/SKILL.md) |
 | Keep a glossary and ADRs | [`/empstack:domain-modeling`](../domain-modeling/SKILL.md) |
 | Research outside sources into a cited file | [`/empstack:research`](../research/SKILL.md) |
-| See or pin the model each subagent runs on, choose how much gets delegated, or check Python and Bun | [`/empstack:setup`](../setup/SKILL.md) |
+| See or pin the model each subagent runs on, choose how much gets delegated, or check Python and Node | [`/empstack:setup`](../setup/SKILL.md) |
 | Have replies that come out in English instead of their language (Korean, Japanese, Chinese, Russian, ...) sent back to be rewritten, or turn that off | [`/empstack:language`](../language/SKILL.md) |
 | See what TokenEconomizer learned and did in this repo | [`/empstack:te-status`](../te-status/SKILL.md) |
 | Turn a TokenEconomizer mechanism on or off, or tune it | [`/empstack:te-config`](../te-config/SKILL.md) |

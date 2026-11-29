@@ -1,2 +1,2 @@
-# The first watch-pr run installs its dependencies into skills/empstack/scripts/.
+# npm install in skills/empstack/scripts/ fetches the watch-pr typecheck tools.
 node_modules/

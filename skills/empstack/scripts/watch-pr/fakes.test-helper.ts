@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type {
   Check,
   ChecksFastPath,
@@ -13,6 +14,23 @@ import type {
   RollupPage,
 } from "./types.ts";
 import { parsePrNumber } from "./types.ts";
+
+// Jest's toMatchObject: every property of expected is in actual, and arrays match in full.
+export function assertMatches(actual: unknown, expected: unknown): void {
+  assert.deepEqual(project(actual, expected), expected);
+}
+
+function project(actual: unknown, expected: unknown): unknown {
+  if (Array.isArray(expected) && Array.isArray(actual) && actual.length === expected.length)
+    return actual.map((item, index) => project(item, expected[index]));
+  if (isRecord(expected) && isRecord(actual))
+    return Object.fromEntries(Object.keys(expected).map((key) => [key, project(actual[key], expected[key])]));
+  return actual;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 export interface FakeReaderOptions {
   readonly facts?: Partial<Omit<PullRequestFacts, "context">>;

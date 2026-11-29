@@ -44,7 +44,7 @@ const FORBIDDEN = [
   /\bsub-subagents?\b/i,
 ];
 // Files allowed to name upstream things: the maintainer runbook, the setup
-// skill (it migrates the old rule file), and upstream code carried unchanged.
+// skill (it migrates the old rule file), and the scripts taken from upstream.
 const EXEMPT = [/^skills\/update-empstack\//, /^skills\/setup\/SKILL\.md$/, /^skills\/[^/]+\/scripts\//];
 
 function walk(dir, out = []) {
@@ -237,10 +237,13 @@ for (const entry of index.split("\0")) {
 }
 
 // Node 20 and Node 22+ treat a directory argument to --test differently.
-const testDir = join(root, "hooks", "test");
-const tests = readdirSync(testDir).filter((f) => f.endsWith(".test.mjs")).map((f) => join(testDir, f));
+const testsIn = (dir, suffix) => readdirSync(dir).filter((f) => f.endsWith(suffix)).map((f) => join(dir, f));
+const tests = testsIn(join(root, "hooks", "test"), ".test.mjs");
+// watch-pr is TypeScript, which Node runs from 22.18 on.
+if (process.features.typescript) tests.push(...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"));
+else console.log(`watch-pr tests skipped: Node ${process.versions.node} cannot run TypeScript`);
 const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit" });
-if (testRun.status !== 0) fail(testDir, "node --test failed");
+if (testRun.status !== 0) problems.push("node --test failed");
 
 if (problems.length) {
   console.log(problems.join("\n"));

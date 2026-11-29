@@ -1,13 +1,13 @@
 {
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "module": "esnext",
-    "moduleResolution": "bundler",
+    "erasableSyntaxOnly": true,
+    "module": "nodenext",
     "noEmit": true,
     "skipLibCheck": true,
     "strict": true,
-    "target": "esnext",
-    "types": ["bun-types"]
+    "types": ["node"],
+    "verbatimModuleSyntax": true
   },
   "include": ["*.ts"]
 }
