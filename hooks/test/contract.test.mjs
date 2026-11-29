@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { events, runGuard } from "./run.mjs";
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const reference = join(pluginRoot, "skills", "mpstack", "references", "worker-contract.md");
+const reference = join(pluginRoot, "skills", "empstack", "references", "worker-contract.md");
 
 const contextFor = (agent_type) => {
   const r = runGuard({ ...events.SubagentStart, agent_type });
@@ -13,13 +13,13 @@ const contextFor = (agent_type) => {
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 };
 
-for (const agentType of ["mpstack:poteto-agent", "general-purpose", "Explore"]) {
+for (const agentType of ["empstack:poteto-agent", "general-purpose", "Explore"]) {
   test(`SubagentStart(${agentType}) gets the worker contract`, () => {
     const out = contextFor(agentType);
     assert.equal(out.hookEventName, "SubagentStart");
     assert.equal(
       out.additionalContext,
-      "[mpstack worker contract] Start your final report with a `Status: done|partial|blocked` line, then Result, Evidence and Open. " +
+      "[empstack worker contract] Start your final report with a `Status: done|partial|blocked` line, then Result, Evidence and Open. " +
         `When the same failure happens twice, stop and report it as a blocker. Full contract: ${reference}`,
     );
   });
@@ -31,7 +31,7 @@ test("the contract links the reference by absolute path under the plugin root", 
   assert.equal(link, reference);
 });
 
-for (const agentType of ["mpstack:comment-sicko", "Plan", "", undefined]) {
+for (const agentType of ["empstack:comment-sicko", "Plan", "", undefined]) {
   test(`SubagentStart(${JSON.stringify(agentType)}) gets nothing`, () => {
     assert.equal(contextFor(agentType), undefined);
   });

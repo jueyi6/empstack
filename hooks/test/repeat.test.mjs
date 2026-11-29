@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import { events, runGuard } from "./run.mjs";
 
 const REASON =
-  "[mpstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.";
+  "[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.";
 const DENY = JSON.stringify({
   hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: REASON },
 });
 
-const freshEnv = () => ({ MPSTACK_STATE_DIR: mkdtempSync(join(tmpdir(), "mpstack-repeat-")) });
+const freshEnv = () => ({ EMPSTACK_STATE_DIR: mkdtempSync(join(tmpdir(), "empstack-repeat-")) });
 
 let nextId = 0;
 const call = (event, extra = {}) => ({ ...events[event], tool_use_id: `toolu_t${++nextId}`, ...extra });

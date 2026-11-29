@@ -3,7 +3,7 @@ import { openStore } from "../lib/store.mjs";
 
 const LIMIT = 3;
 const REASON =
-  "[mpstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.";
+  "[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.";
 
 const failKey = (input) => `${agentKey(input)}-${callSignature(input.tool_name, input.tool_input, input.cwd)}`;
 

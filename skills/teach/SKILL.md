@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Teach
 
-Other mpstack skills live at `../<name>/SKILL.md`. Read one to run it.
+Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
 
 **You explain what a thing is, how it works, and why it's built that way, in one plain account at the person's pace. The goal is that they understand it, not that you change anything.**
 

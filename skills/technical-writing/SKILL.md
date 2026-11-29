@@ -1,12 +1,12 @@
 ---
 name: technical-writing
-description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, STE instruction rules, Global English syntax. Use for /mpstack:technical-writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
+description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, STE instruction rules, Global English syntax. Use for /empstack:technical-writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
 disable-model-invocation: true
 ---
 
 # Technical writing
 
-Other mpstack skills live at `../<name>/SKILL.md`. Read one to run it.
+Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
 
 Write so a tired engineer understands on the first read.
 

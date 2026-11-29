@@ -10,8 +10,8 @@ export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", im
 export function runGuard(stdin, env = {}) {
   const input = typeof stdin === "string" ? stdin : JSON.stringify(stdin);
   const isolated = {
-    MPSTACK_STATE_DIR: env.MPSTACK_STATE_DIR ?? mkdtempSync(join(tmpdir(), "mpstack-test-")),
-    MPSTACK_MODELS_FILE: join(tmpdir(), "mpstack-test-no-models-file.md"),
+    EMPSTACK_STATE_DIR: env.EMPSTACK_STATE_DIR ?? mkdtempSync(join(tmpdir(), "empstack-test-")),
+    EMPSTACK_MODELS_FILE: join(tmpdir(), "empstack-test-no-models-file.md"),
   };
   const r = spawnSync(process.execPath, [guard], { input, env: { ...process.env, ...isolated, ...env }, encoding: "utf8" });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };

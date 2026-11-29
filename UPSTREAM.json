@@ -5,7 +5,7 @@
     "version": "0.15.48",
     "commit": "b1fbf4b60ac6813b4583ccc356850dafcf492665",
     "rename": {
-      "poteto-mode": "mpstack",
+      "poteto-mode": "empstack",
       "poteto-help": "help",
       "setup-pstack": "setup"
     },

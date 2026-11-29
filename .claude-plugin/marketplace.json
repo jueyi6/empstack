@@ -1,11 +1,11 @@
 {
-  "name": "mpstack",
+  "name": "empstack",
   "owner": {
     "name": "jueyi6"
   },
   "plugins": [
     {
-      "name": "mpstack",
+      "name": "empstack",
       "source": "./",
       "description": "pstack and Matt Pocock's planning skills merged into one Claude-only workflow. Self-contained."
     }

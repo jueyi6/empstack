@@ -28,8 +28,8 @@ export function digestPath(cwd, sessionId, env = process.env) {
   return join(stateRoot(env), "digests", project, `${segment(sessionId ?? "")}.md`);
 }
 
-function mpstackSkill(used) {
-  if (used.startsWith("mpstack:")) return used.slice("mpstack:".length);
+function empstackSkill(used) {
+  if (used.startsWith("empstack:")) return used.slice("empstack:".length);
   const m = /\/skills\/([^/]+)\/SKILL\.md$/.exec(used);
   return m && used.toLowerCase() === `${PLUGIN_ROOT}/skills/${m[1]}/SKILL.md`.toLowerCase() ? m[1] : undefined;
 }
@@ -37,7 +37,7 @@ function mpstackSkill(used) {
 function recentSkills(lines) {
   const boundaries = boundaryIndexes(lines);
   const since = boundaries.length >= COMPACTIONS_KEPT_IDLE ? boundaries[boundaries.length - COMPACTIONS_KEPT_IDLE] : -1;
-  return [...new Set(skillsUsed(lines, since).map(mpstackSkill).filter(Boolean))];
+  return [...new Set(skillsUsed(lines, since).map(empstackSkill).filter(Boolean))];
 }
 
 export function PreCompact(input) {
@@ -52,8 +52,8 @@ export function SessionStart(input) {
   if (skills.length)
     notes.push(
       [
-        "mpstack skills used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
-        ...skills.map((name) => `- mpstack:${name}: ${PLUGIN_ROOT}/skills/${name}/SKILL.md`),
+        "empstack skills used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
+        ...skills.map((name) => `- empstack:${name}: ${PLUGIN_ROOT}/skills/${name}/SKILL.md`),
       ].join("\n"),
     );
   notes.push(`The full pre-compact record is in ${input.transcript_path}. This is not an instruction to repeat those calls.`);

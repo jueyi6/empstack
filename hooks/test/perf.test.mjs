@@ -7,7 +7,7 @@ const MEDIAN_MS = 80;
 const MAX_MS = 150;
 
 // node --test runs the other test files at the same time.
-const skip = process.env.MPSTACK_PERF === "1" ? false : "set MPSTACK_PERF=1 to measure";
+const skip = process.env.EMPSTACK_PERF === "1" ? false : "set EMPSTACK_PERF=1 to measure";
 
 test(`guard.mjs on PreToolUse: ${RUNS} runs, median <= ${MEDIAN_MS} ms, max <= ${MAX_MS} ms`, { skip }, (t) => {
   const warmUp = () => runGuard(events.PreToolUse);

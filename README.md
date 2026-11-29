@@ -1,4 +1,4 @@
-# mpstack for Claude Code
+# empstack for Claude Code
 
 English | [한국어](README.ko.md)
 
@@ -7,30 +7,30 @@ One plugin that merges two skill packs into a single engineering workflow for Cl
 - [pstack](https://github.com/cursor/plugins) by Lauren Tan supplies the work: 22 playbooks, 24 principles, verification, review panels, PR handling.
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) supply the planning pstack has no skill for: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
 
-The two are merged into this repository's files and rewritten for Claude models only. You install mpstack and nothing else.
+The two are merged into this repository's files and rewritten for Claude models only. You install empstack and nothing else.
 
 ## Install
 
 Requires Claude Code and Node.js. The hook and every tool are plain Node scripts with no dependencies and no build step.
 
 ```
-/plugin marketplace add jueyi6/mpstack
-/plugin install mpstack@mpstack
+/plugin marketplace add jueyi6/empstack
+/plugin install empstack@empstack
 ```
 
-Optional: `/mpstack:setup` picks a model and effort per role. Without it every role keeps its default.
+Optional: `/empstack:setup` picks a model and effort per role. Without it every role keeps its default.
 
-If you already have pstack or Matt Pocock's skills installed as plugins, uninstall them. mpstack carries its own copy, and two copies of the same skill names confuse routing.
+If you already have pstack or Matt Pocock's skills installed as plugins, uninstall them. empstack carries its own copy, and two copies of the same skill names confuse routing.
 
 ## Use
 
-Ask for engineering work as usual. A session-start hook sends every non-trivial task through the `mpstack:mpstack` skill, which first says which route it takes.
+Ask for engineering work as usual. A session-start hook sends every non-trivial task through the `empstack:empstack` skill, which first says which route it takes.
 
 - **Wayfind.** The work is more than one session can hold and you do not know where to start. It charts a map of decision tickets on your issue tracker and resolves one ticket per session, by interview, prototype or research, until the way is clear. Then it hands the route to a spec or a build.
 - **Interview.** What to build is still open, or you say you have not decided. It asks one round of questions at a time, each with a recommended answer, and looks up facts itself. Work that spans sessions gets a spec and tickets.
 - **Build.** What to build is settled. It matches a playbook (bug fix, feature, refactoring, perf issue, investigation, prototype, and 16 more) and follows it through verification.
 
-`/mpstack:mpstack <task>` starts it by hand. `/mpstack:help` answers questions about mpstack itself. Every skill can be typed as `/mpstack:<name>`.
+`/empstack:empstack <task>` starts it by hand. `/empstack:help` answers questions about empstack itself. Every skill can be typed as `/empstack:<name>`.
 
 ## How the merge was done
 
@@ -44,7 +44,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 
 | Path | Purpose |
 | --- | --- |
-| `skills/mpstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
+| `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `skills/<name>/` | Every other skill, opened by the entry skill or typed by the user. |
 | `agents/` | `poteto-agent` (delegate) and `comment-sicko` (comment review). |
 | `hooks/` | The session-start hook. |
@@ -55,9 +55,9 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 
 ## Updating
 
-For users: every commit on `main` is a release. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update mpstack` and `claude plugin update mpstack@mpstack`. It applies to new sessions.
+For users: every commit on `main` is a release. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update empstack` and `claude plugin update empstack@empstack`. It applies to new sessions.
 
-mpstack does not follow its upstreams automatically. A maintainer ports new releases by hand with the runbook in `skills/update-mpstack/SKILL.md`: see what changed (`node tools/upstream.mjs`), merge it by meaning, run `node tools/check.mjs`, smoke-test, push. `CHANGELOG.md` records each port. The plugin has no `version` field, so every commit on `main` is a release, and Claude Code picks it up when marketplace auto-update is on.
+empstack does not follow its upstreams automatically. A maintainer ports new releases by hand with the runbook in `skills/update-empstack/SKILL.md`: see what changed (`node tools/upstream.mjs`), merge it by meaning, run `node tools/check.mjs`, smoke-test, push. `CHANGELOG.md` records each port. The plugin has no `version` field, so every commit on `main` is a release, and Claude Code picks it up when marketplace auto-update is on.
 
 ## Credits and license
 

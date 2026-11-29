@@ -4,7 +4,7 @@ import { planLine, planState, readJsonl } from "../lib/transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
 const CYCLE_CAP = 8;
-const HEAD = "[mpstack finish check]";
+const HEAD = "[empstack finish check]";
 const STATUS_LINE = /^\s*(\*\*)?Status:(\*\*)?\s*(done|partial|blocked)\b/i;
 
 const EMPTY = "Your final message is empty. Write your report now as your final message.";

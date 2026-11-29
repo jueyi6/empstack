@@ -1,11 +1,11 @@
 {
-  "name": "mpstack",
+  "name": "empstack",
   "description": "pstack and Matt Pocock's planning skills merged into one workflow for Claude Code. Playbooks, principles, verification and review from pstack. Interview, spec, tickets, glossary and research from Matt Pocock's skills. Claude models only, one install, no other plugin needed.",
   "author": {
     "name": "jueyi6"
   },
-  "homepage": "https://github.com/jueyi6/mpstack",
-  "repository": "https://github.com/jueyi6/mpstack",
+  "homepage": "https://github.com/jueyi6/empstack",
+  "repository": "https://github.com/jueyi6/empstack",
   "license": "MIT",
   "keywords": [
     "pstack",

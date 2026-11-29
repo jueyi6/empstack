@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Read-only upstream check. Compares the pins in UPSTREAM.json with each
-// upstream's default branch and lists the changed files mpstack tracks.
+// upstream's default branch and lists the changed files empstack tracks.
 //   node tools/upstream.mjs                    summary
 //   node tools/upstream.mjs --diff <path>      print one upstream file's diff
 // Uses the public GitHub API. Set GITHUB_TOKEN to raise the rate limit.
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pins = JSON.parse(readFileSync(resolve(root, "UPSTREAM.json"), "utf8"));
-const headers = { "User-Agent": "mpstack-upstream-check", Accept: "application/vnd.github+json" };
+const headers = { "User-Agent": "empstack-upstream-check", Accept: "application/vnd.github+json" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
 async function api(path) {
@@ -19,7 +19,7 @@ async function api(path) {
   return res.json();
 }
 
-// Where an upstream file lands in mpstack, or null when mpstack does not carry it.
+// Where an upstream file lands in empstack, or null when empstack does not carry it.
 function target(key, file) {
   const pin = pins[key];
   if (!file.startsWith(pin.path + "/")) return null;
@@ -63,7 +63,7 @@ for (const key of Object.keys(pins)) {
     continue;
   }
   const tracked = files.map((f) => ({ ...f, to: target(key, f.filename) })).filter((f) => f.to);
-  // Matt skills mpstack does not take, listed so a new useful one is noticed.
+  // Matt skills empstack does not take, listed so a new useful one is noticed.
   const untaken = key === "matt" ? files.filter((f) => f.status === "added" && /SKILL\.md$/.test(f.filename) && !target(key, f.filename)) : [];
   if (!tracked.length && !untaken.length) {
     console.log(`${key}: up to date for tracked files (pin ${pin.version} @ ${pin.commit.slice(0, 8)}, ${total} upstream commit(s) since)`);

@@ -1,6 +1,6 @@
 ---
 name: wayfinder
-description: Plan work too big for one session as a shared map of decision tickets on the issue tracker. Resolve them one at a time with mpstack's own tools (grill, prototype, research, how, architect) until the way is clear, then hand the route to a build playbook.
+description: Plan work too big for one session as a shared map of decision tickets on the issue tracker. Resolve them one at a time with empstack's own tools (grill, prototype, research, how, architect) until the way is clear, then hand the route to a build playbook.
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 A loose idea has arrived, too big for one agent session and wrapped in fog: the way from here to the **destination** is not visible yet. Wayfinding finds that way. It does not charge at the destination. It charts the way as a **shared map** on the repo's issue tracker, then works its **decision tickets** one at a time until the route is clear. A decision ticket is a question whose resolution is a decision, not a slice of a build.
 
-Every other mpstack skill lives at `../<name>/SKILL.md`. Playbooks live at `../mpstack/playbooks/<title>.md`.
+Every other empstack skill lives at `../<name>/SKILL.md`. Playbooks live at `../empstack/playbooks/<title>.md`.
 
 The destination varies per effort, and naming it is the first act of charting. It might be a spec to hand off, a decision to lock before planning, or a change made in place such as a data-structure migration.
 
@@ -18,7 +18,7 @@ Each ticket resolves a decision, and the map is done when nothing is left to dec
 
 ## Who decides
 
-The Build rules of **mpstack** hold here with one change. A **HITL** ticket is the user's decision: put it to them and wait, however reversible it looks. An **AFK** ticket is yours: proceed without asking, as Never Block on the Human says. Never answer a HITL ticket for the user.
+The Build rules of **empstack** hold here with one change. A **HITL** ticket is the user's decision: put it to them and wait, however reversible it looks. An **AFK** ticket is yours: proceed without asking, as Never Block on the Human says. Never answer a HITL ticket for the user.
 
 ## The map
 

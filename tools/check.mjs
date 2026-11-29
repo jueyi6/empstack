@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Lint for the mpstack tree. Run from the repo root: node tools/check.mjs
+// Lint for the empstack tree. Run from the repo root: node tools/check.mjs
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ENTRY = "mpstack";
+const ENTRY = "empstack";
 const ENTRY_BUDGET = 13000; // characters, about 3.3k tokens
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);
@@ -35,7 +35,7 @@ const FORBIDDEN = [
 ];
 // Files allowed to name upstream things: the maintainer runbook, the setup
 // skill (it migrates the old rule file), and upstream code carried unchanged.
-const EXEMPT = [/^skills\/update-mpstack\//, /^skills\/setup\/SKILL\.md$/, /^skills\/[^/]+\/scripts\//];
+const EXEMPT = [/^skills\/update-empstack\//, /^skills\/setup\/SKILL\.md$/, /^skills\/[^/]+\/scripts\//];
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -123,10 +123,10 @@ for (const file of textFiles) {
     for (const m of line.matchAll(/\.\.\/([a-z0-9-]+)\/SKILL\.md/g)) {
       if (!skills.includes(m[1])) fail(file, `line ${i + 1}: no skill ${m[1]}`);
     }
-    // /mpstack:name and mpstack:name references must name a real skill or agent.
-    for (const m of line.matchAll(/\bmpstack:([a-z0-9-]+)/g)) {
+    // /empstack:name and empstack:name references must name a real skill or agent.
+    for (const m of line.matchAll(/\bempstack:([a-z0-9-]+)/g)) {
       if (!skills.includes(m[1]) && !["poteto-agent", "comment-sicko"].includes(m[1]))
-        fail(file, `line ${i + 1}: no skill mpstack:${m[1]}`);
+        fail(file, `line ${i + 1}: no skill empstack:${m[1]}`);
     }
   });
 }

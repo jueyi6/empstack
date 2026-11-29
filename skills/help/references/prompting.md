@@ -19,9 +19,9 @@ A prompt states the intent and the check for done. The playbook supplies the ste
 ## Load the context first
 
 - For a noisy report, ask the agent to restate the underlying issue in its own words and in plain English before it does anything else. A misreading shows up before any code exists.
-- In a fresh chat, `/mpstack:recall` earlier work on the topic. Old chats hold context that the new agent lacks.
-- Before a change to unfamiliar code, ask `/mpstack:how` for the mechanics and `/mpstack:why` for the reasons. An agent with no traced model fixes the symptom at the first plausible spot.
-- Ask `/mpstack:teach` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
+- In a fresh chat, `/empstack:recall` earlier work on the topic. Old chats hold context that the new agent lacks.
+- Before a change to unfamiliar code, ask `/empstack:how` for the mechanics and `/empstack:why` for the reasons. An agent with no traced model fixes the symptom at the first plausible spot.
+- Ask `/empstack:teach` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
 
 ## Design before the plan
 

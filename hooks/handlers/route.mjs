@@ -8,7 +8,7 @@ const MODELS = new Set(["sonnet", "opus", "haiku", "fable"]);
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 const modelsFile = () =>
-  process.env.MPSTACK_MODELS_FILE || join(homedir(), ".claude", "rules", "mpstack-models.md");
+  process.env.EMPSTACK_MODELS_FILE || join(homedir(), ".claude", "rules", "empstack-models.md");
 
 function readModels() {
   try {
@@ -82,7 +82,7 @@ export function UserPromptSubmit(input) {
   if (!diff.length) return;
   return {
     context: [
-      `[mpstack] ${modelsFile()} changed during this session. The copy loaded earlier is stale for these lines:`,
+      `[empstack] ${modelsFile()} changed during this session. The copy loaded earlier is stale for these lines:`,
       ...diff,
       "Use the + lines from now on. An Agent call with a `Role:` line gets its unset model and effort from the current file.",
     ].join("\n"),

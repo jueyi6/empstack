@@ -10,12 +10,12 @@ const kickoff = (text) => ({ type: "user", message: { role: "user", content: tex
 const todos = (...statuses) =>
   call("TodoWrite", { todos: statuses.map((status, i) => ({ content: `step ${i + 1}`, status, activeForm: "x" })) });
 
-const WORKER_KICKOFF = "Read /p/skills/mpstack/worker.md before anything else.\n\nGoal: fix it.";
+const WORKER_KICKOFF = "Read /p/skills/empstack/worker.md before anything else.\n\nGoal: fix it.";
 const GOOD_REPORT = "Status: done\n\nResult: fixed.";
 
 function lab() {
-  const dir = mkdtempSync(join(tmpdir(), "mpstack-finish-"));
-  const env = { MPSTACK_STATE_DIR: join(dir, "state") };
+  const dir = mkdtempSync(join(tmpdir(), "empstack-finish-"));
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
   let n = 0;
   const transcript = (lines) => writeTranscript(join(dir, `t${n++}.jsonl`), lines);
   const context = (stdin) => {
@@ -35,7 +35,7 @@ test("Stop: open plan items get the list and the closing sentence", () => {
   prompt("Do the thing.", "p1");
   assert.equal(
     stop([todos("completed", "in_progress", "pending")]),
-    "[mpstack finish check]\n\nYour plan still has open items:\n- step 2 (in_progress)\n- step 3 (pending)\nContinue them, or close each one with its status.",
+    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (in_progress)\n- step 3 (pending)\nContinue them, or close each one with its status.",
   );
 });
 
@@ -94,7 +94,7 @@ test("SubagentStop: an empty final message gets one continue asking for the repo
   const lines = [kickoff(WORKER_KICKOFF), said("")];
   assert.equal(
     subStop(lines, { last_assistant_message: "" }),
-    "[mpstack finish check]\n\nYour final message is empty. Write your report now as your final message.",
+    "[empstack finish check]\n\nYour final message is empty. Write your report now as your final message.",
   );
   assert.equal(subStop(lines, { last_assistant_message: "" }), undefined);
 });
@@ -112,7 +112,7 @@ test("SubagentStop: a worker.md worker without a Status line gets one continue",
   const lines = [kickoff(WORKER_KICKOFF)];
   assert.equal(
     subStop(lines, { last_assistant_message: "I fixed it." }),
-    "[mpstack finish check]\n\nYour report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.",
+    "[empstack finish check]\n\nYour report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.",
   );
   assert.equal(subStop(lines, { last_assistant_message: "I fixed it." }), undefined);
 });
@@ -131,7 +131,7 @@ test("SubagentStop: open items in the agent's own transcript get one continue", 
   const lines = [kickoff("Go."), todos("completed", "pending")];
   assert.equal(
     subStop(lines),
-    "[mpstack finish check]\n\nYour plan still has open items:\n- step 2 (pending)\nContinue them, or close each one with its status.",
+    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (pending)\nContinue them, or close each one with its status.",
   );
   assert.equal(subStop(lines), undefined);
 });

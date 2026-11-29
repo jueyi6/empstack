@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # How
 
-Other mpstack skills live at `../<name>/SKILL.md`. Read one to run it.
+Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
 
 Explore the codebase to answer "how does X work?" questions.
 

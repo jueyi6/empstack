@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { events, runGuard } from "./run.mjs";
 
 const MODELS = [
-  "# mpstack model configuration.",
+  "# empstack model configuration.",
   "# defaults: 3",
   "feature, refactoring: opus high",
   "bug-fix: sonnet medium",
@@ -18,16 +18,16 @@ const MODELS = [
 ].join("\n");
 
 function lab(models = MODELS) {
-  const dir = mkdtempSync(join(tmpdir(), "mpstack-route-"));
-  const file = join(dir, "mpstack-models.md");
+  const dir = mkdtempSync(join(tmpdir(), "empstack-route-"));
+  const file = join(dir, "empstack-models.md");
   if (models !== null) writeFileSync(file, models);
-  return { file, env: { MPSTACK_MODELS_FILE: file, MPSTACK_STATE_DIR: join(dir, "state") } };
+  return { file, env: { EMPSTACK_MODELS_FILE: file, EMPSTACK_STATE_DIR: join(dir, "state") } };
 }
 
 const agentCall = (toolInput) => ({
   ...events.PreToolUse,
   tool_name: "Agent",
-  tool_input: { description: "Fix the bug", subagent_type: "mpstack:poteto-agent", ...toolInput },
+  tool_input: { description: "Fix the bug", subagent_type: "empstack:poteto-agent", ...toolInput },
 });
 
 const brief = (role) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${role}\nTask: the rest.`;
@@ -46,7 +46,7 @@ test("a Role line fills model and effort and keeps the rest of the input", () =>
   const prompt = brief("Role: bug-fix");
   assert.deepEqual(updatedInput(runGuard(agentCall({ prompt }), env)), {
     description: "Fix the bug",
-    subagent_type: "mpstack:poteto-agent",
+    subagent_type: "empstack:poteto-agent",
     prompt,
     model: "sonnet",
     effort: "medium",
@@ -71,7 +71,7 @@ test("an explicit model or effort is never changed", () => {
   const prompt = brief("Role: bug-fix");
   assert.deepEqual(updatedInput(runGuard(agentCall({ prompt, model: "opus" }), env)), {
     description: "Fix the bug",
-    subagent_type: "mpstack:poteto-agent",
+    subagent_type: "empstack:poteto-agent",
     prompt,
     model: "opus",
     effort: "medium",
@@ -128,7 +128,7 @@ test("a models-file change is noticed once, with the same bytes for the same dif
   assert.equal(
     first,
     [
-      `[mpstack] ${file} changed during this session. The copy loaded earlier is stale for these lines:`,
+      `[empstack] ${file} changed during this session. The copy loaded earlier is stale for these lines:`,
       "- bug-fix: sonnet medium",
       "+ bug-fix: opus xhigh",
       "Use the + lines from now on. An Agent call with a `Role:` line gets its unset model and effort from the current file.",

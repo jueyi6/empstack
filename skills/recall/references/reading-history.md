@@ -4,13 +4,13 @@ These rules cover reading past work in transcripts, compaction digests, and the 
 
 ## Grep the digests first
 
-mpstack's PostCompact hook appends each compaction summary to a digest, one file per session:
+empstack's PostCompact hook appends each compaction summary to a digest, one file per session:
 
 ```
 ${CLAUDE_PLUGIN_DATA}/digests/<project>/<session_id>.md
 ```
 
-`${CLAUDE_PLUGIN_DATA}` is the plugin's data folder. For the marketplace install it is `~/.claude/plugins/data/mpstack-mpstack/`. Each summary sits under a `## <trigger> compaction` heading, and `<trigger>` is `manual` or `auto`.
+`${CLAUDE_PLUGIN_DATA}` is the plugin's data folder. For the marketplace install it is `~/.claude/plugins/data/empstack-empstack/`. Each summary sits under a `## <trigger> compaction` heading, and `<trigger>` is `manual` or `auto`.
 
 1. If the `digests/` folder exists, list it to find the current project's folder. Grep that folder for the topic before you open a transcript.
 2. A match names its session in the file name. Grep that session's transcript, `~/.claude/projects/<slug>/<session_id>.jsonl`, for the same terms, and read only those regions.

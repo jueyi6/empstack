@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Type System Discipline
 
-Other mpstack skills live at `../<name>/SKILL.md`. Read one to run it.
+Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
 
 Make the compiler reject impossible states, mismatched primitives, and unhandled variants.
 

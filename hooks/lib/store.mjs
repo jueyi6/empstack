@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export function stateRoot(env = process.env) {
-  return env.MPSTACK_STATE_DIR || env.CLAUDE_PLUGIN_DATA || join(tmpdir(), "mpstack");
+  return env.EMPSTACK_STATE_DIR || env.CLAUDE_PLUGIN_DATA || join(tmpdir(), "empstack");
 }
 
 export const segment = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_") || "_";

@@ -11,7 +11,7 @@ const plan = (input) => call("mcp__ccd_turn__update_plan", input);
 const open = (lines) => planState(lines).map((t) => `${t.content}:${t.status}`);
 
 test("readJsonl skips blank and broken lines, and a missing file is empty", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mpstack-tx-"));
+  const dir = mkdtempSync(join(tmpdir(), "empstack-tx-"));
   const file = join(dir, "t.jsonl");
   writeFileSync(file, `${JSON.stringify(user)}\n\n{broken\r\n${JSON.stringify(boundary)}\r\n`);
   assert.deepEqual(readJsonl(file), [user, boundary]);
@@ -25,14 +25,14 @@ test("boundaryIndexes finds every compaction boundary", () => {
 
 test("skillsUsed lists Skill calls and SKILL.md reads after the boundary", () => {
   const lines = [
-    call("Skill", { skill: "mpstack:mpstack" }),
+    call("Skill", { skill: "empstack:empstack" }),
     boundary,
-    call("Skill", { skill: "mpstack:mpstack" }),
+    call("Skill", { skill: "empstack:empstack" }),
     call("Read", { file_path: "C:\\p\\skills\\grill\\SKILL.md" }),
     call("Read", { file_path: "/p/src/index.js" }),
-    call("Skill", { skill: "mpstack:mpstack" }),
+    call("Skill", { skill: "empstack:empstack" }),
   ];
-  assert.deepEqual(skillsUsed(lines), ["mpstack:mpstack", "C:/p/skills/grill/SKILL.md"]);
+  assert.deepEqual(skillsUsed(lines), ["empstack:empstack", "C:/p/skills/grill/SKILL.md"]);
   assert.deepEqual(skillsUsed([call("Skill", { skill: "a" }), boundary, call("Skill", { skill: "b" })], 1), ["b"]);
 });
 
@@ -55,7 +55,7 @@ test("planState: wrap_up closes every item", () => {
 });
 
 test("readJsonl reads only the tail window, drops the cut line, and filters raw lines", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mpstack-tail-"));
+  const dir = mkdtempSync(join(tmpdir(), "empstack-tail-"));
   const file = join(dir, "t.jsonl");
   const first = JSON.stringify({ type: "user", message: { content: "x".repeat(200) } });
   writeFileSync(file, [first, JSON.stringify(user), JSON.stringify(boundary)].join("\n") + "\n");
@@ -98,12 +98,12 @@ test("planLine and skillLine keep every line planState and skillsUsed read", () 
     task("f1", "TaskCreate", { subject: "alpha" }),
     created("f1", "7"),
     task("f2", "TaskUpdate", { taskId: "7", status: "in_progress" }),
-    call("Skill", { skill: "mpstack:grill" }),
+    call("Skill", { skill: "empstack:grill" }),
     boundary,
     call("Read", { file_path: "/p/skills/wayfinder/SKILL.md" }),
     { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: "big output" }] } },
   ];
-  const file = join(mkdtempSync(join(tmpdir(), "mpstack-match-")), "t.jsonl");
+  const file = join(mkdtempSync(join(tmpdir(), "empstack-match-")), "t.jsonl");
   writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
   assert.deepEqual(planState(readJsonl(file, { match: planLine })), planState(lines));
   const skills = readJsonl(file, { match: skillLine });

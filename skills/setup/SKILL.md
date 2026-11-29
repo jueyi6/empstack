@@ -1,12 +1,12 @@
 ---
 name: setup
-description: Configure which Claude model and effort mpstack uses per role. Writes an always-loaded rule that overrides the skill defaults. Use for /mpstack:setup, "configure mpstack models", "mpstack budget".
+description: Configure which Claude model and effort empstack uses per role. Writes an always-loaded rule that overrides the skill defaults. Use for /empstack:setup, "configure empstack models", "empstack budget".
 disable-model-invocation: true
 ---
 
-# Set up mpstack models
+# Set up empstack models
 
-Write `~/.claude/rules/mpstack-models.md`. Claude Code loads it into every session, and its role lines override mpstack's defaults.
+Write `~/.claude/rules/empstack-models.md`. Claude Code loads it into every session, and its role lines override empstack's defaults.
 
 A value is `<model> <effort>`. `model` is `opus`, `sonnet`, `haiku`, or `fable`, an alias that always resolves to the newest version. `effort` is `low`, `medium`, `high`, or `xhigh`. `inherit-parent` or `auto` runs the role on the session's model.
 
@@ -33,7 +33,7 @@ Show every role with its value. Ask whether to accept or change specific roles. 
 Write the file with the user's own comment lines first, then this shape. Tell the user it applies to new sessions.
 
 ```
-# mpstack model configuration. One line per role. Delete a line to fall back to the skill default.
+# empstack model configuration. One line per role. Delete a line to fall back to the skill default.
 # Values are `<model> <effort>`, passed as Agent `model` and `effort`. `inherit-parent` or `auto`: the role runs on the session's model.
 # defaults: 3
 # budget: large (xhigh)

@@ -16,9 +16,9 @@ const skill = (name) => call("Skill", { skill: name });
 const readSkill = (name) => call("Read", { file_path: join(root, "skills", name, "SKILL.md") });
 
 function lab(lines = []) {
-  const dir = mkdtempSync(join(tmpdir(), "mpstack-compact-"));
+  const dir = mkdtempSync(join(tmpdir(), "empstack-compact-"));
   const transcript = writeTranscript(join(dir, "t.jsonl"), lines);
-  const env = { MPSTACK_STATE_DIR: join(dir, "state") };
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
   const base = { session_id: "s-1", transcript_path: transcript, cwd: "C:\\work\\my app" };
   const run = (event, extra = {}) => runGuard({ ...events[event], ...base, ...extra }, env);
   const afterCompact = () => {
@@ -31,8 +31,8 @@ function lab(lines = []) {
 
 const reloadList = (...names) =>
   [
-    "mpstack skills used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
-    ...names.map((n) => `- mpstack:${n}: ${rootSlash}/skills/${n}/SKILL.md`),
+    "empstack skills used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
+    ...names.map((n) => `- empstack:${n}: ${rootSlash}/skills/${n}/SKILL.md`),
   ].join("\n");
 
 const outrank = "Actual tool results outrank plans or claims in the summary. Where the two disagree, trust the tool result.";
@@ -63,26 +63,26 @@ test("PreCompact prints the seven-section handoff schema as plain text, the same
     assert.ok(a.stdout.includes(section), section);
 });
 
-test("after compaction: entry text first, then the notes and the mpstack skills since two boundaries back", () => {
+test("after compaction: entry text first, then the notes and the empstack skills since two boundaries back", () => {
   const { transcript, run, afterCompact } = lab([
-    skill("mpstack:mpstack"),
+    skill("empstack:empstack"),
     boundary,
     readSkill("grill"),
     call("Read", { file_path: "C:\\other\\skills\\grill\\SKILL.md" }),
     boundary,
-    readSkill("mpstack"),
+    readSkill("empstack"),
     readSkill("wayfinder"),
     skill("other-plugin:helper"),
     call("Read", { file_path: join(root, "README.md") }),
   ]);
   run("PreCompact");
   const context = afterCompact();
-  assert.equal(context, [entryContext, outrank, reloadList("mpstack", "grill", "wayfinder"), record(transcript)].join("\n\n"));
+  assert.equal(context, [entryContext, outrank, reloadList("empstack", "grill", "wayfinder"), record(transcript)].join("\n\n"));
   assert.equal(afterCompact(), context);
 });
 
 test("a skill unused for 3 compactions drops off the reload list", () => {
-  const history = [skill("mpstack:grill"), boundary, readSkill("architect"), boundary];
+  const history = [skill("empstack:grill"), boundary, readSkill("architect"), boundary];
   const third = lab(history);
   third.run("PreCompact");
   assert.equal(third.afterCompact(), [entryContext, outrank, reloadList("grill", "architect"), record(third.transcript)].join("\n\n"));
@@ -102,7 +102,7 @@ test("SessionStart(compact) with no recorded skills still gives both notes", () 
 });
 
 test("SessionStart for startup, resume and clear carries no compaction notes", () => {
-  const { run } = lab([skill("mpstack:mpstack")]);
+  const { run } = lab([skill("empstack:empstack")]);
   run("PreCompact");
   for (const source of ["startup", "resume", "clear"]) assert.equal(run("SessionStart", { source }).stdout, entryOutput);
 });
@@ -118,7 +118,7 @@ test("if the compact handler throws on SessionStart, the entry text still prints
 test("PostCompact appends each summary to the session digest and prints nothing", () => {
   const { env, run } = lab();
   const file = digestPath("C:\\work\\my app", "s-1", env);
-  assert.equal(file, join(env.MPSTACK_STATE_DIR, "digests", "C--work-my-app", "s-1.md"));
+  assert.equal(file, join(env.EMPSTACK_STATE_DIR, "digests", "C--work-my-app", "s-1.md"));
   assert.equal(run("PostCompact", { trigger: "manual", compact_summary: "First summary.\n" }).stdout, "");
   assert.equal(run("PostCompact", { trigger: "auto", compact_summary: "Second summary." }).stdout, "");
   assert.equal(readFileSync(file, "utf8"), "## manual compaction\n\nFirst summary.\n\n## auto compaction\n\nSecond summary.\n\n");
@@ -137,8 +137,8 @@ test("PostCompact with an empty summary writes no digest", () => {
 });
 
 test("digest path: state root as the store has it, cwd and session id each one path segment", () => {
-  assert.equal(digestPath("/home/u/lab", "s", { MPSTACK_STATE_DIR: "/a", CLAUDE_PLUGIN_DATA: "/b" }), join("/a", "digests", "-home-u-lab", "s.md"));
+  assert.equal(digestPath("/home/u/lab", "s", { EMPSTACK_STATE_DIR: "/a", CLAUDE_PLUGIN_DATA: "/b" }), join("/a", "digests", "-home-u-lab", "s.md"));
   assert.equal(digestPath("/home/u/lab", "s", { CLAUDE_PLUGIN_DATA: "/b" }), join("/b", "digests", "-home-u-lab", "s.md"));
-  assert.equal(digestPath("/home/u/lab", "s", {}), join(tmpdir(), "mpstack", "digests", "-home-u-lab", "s.md"));
-  assert.equal(digestPath("/x", "../../etc", { MPSTACK_STATE_DIR: "/a" }), join("/a", "digests", "-x", "______etc.md"));
+  assert.equal(digestPath("/home/u/lab", "s", {}), join(tmpdir(), "empstack", "digests", "-home-u-lab", "s.md"));
+  assert.equal(digestPath("/x", "../../etc", { EMPSTACK_STATE_DIR: "/a" }), join("/a", "digests", "-x", "______etc.md"));
 });

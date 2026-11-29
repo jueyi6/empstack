@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// First-pass port of upstream text into mpstack's vocabulary.
+// First-pass port of upstream text into empstack's vocabulary.
 //
 // A maintainer aid, not a build step. It applies only the mechanical renames
 // (tool names, model slugs, paths, skill names). Everything it writes is then
@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, copyFile
 import { join, dirname, basename, relative, sep } from "node:path";
 
 const PSTACK_SKIP = new Set(["make-bot-ui"]);
-const PSTACK_RENAME = { "poteto-mode": "mpstack", "poteto-help": "help", "setup-pstack": "setup" };
+const PSTACK_RENAME = { "poteto-mode": "empstack", "poteto-help": "help", "setup-pstack": "setup" };
 const MATT_TAKE = {
   "productivity/grilling": "grill",
   "engineering/domain-modeling": "domain-modeling",
@@ -25,7 +25,7 @@ const SKIP_PATHS = ["statechart/scripts/test/"];
 
 const ADAPTER_LINE =
   /In Claude Code, read \[the Claude Code adapter\]\([^)]*\) once per session before you follow this skill\. It maps the Cursor names in pstack skills to Claude Code\.\n\n?/g;
-const SIBLINGS = "Other mpstack skills live at `../<name>/SKILL.md`. Read one to run it.\n\n";
+const SIBLINGS = "Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.\n\n";
 
 const PLAIN = [
   ["claude-opus-5-5-xhigh-fast", "opus xhigh"],
@@ -34,8 +34,8 @@ const PLAIN = [
   ["claude-opus-5-5-low-fast", "opus low"],
   ["claude-fable-5-2-high", "fable high"],
   ["gemini-4-neon-xhigh", "sonnet high"],
-  ["~/.cursor/rules/pstack-models.mdc", "~/.claude/rules/mpstack-models.md"],
-  ["pstack-models.mdc", "mpstack-models.md"],
+  ["~/.cursor/rules/pstack-models.mdc", "~/.claude/rules/empstack-models.md"],
+  ["pstack-models.mdc", "empstack-models.md"],
   ["`AskQuestion`", "`AskUserQuestion`"],
   ["AskQuestion", "AskUserQuestion"],
   ["generalPurpose", "general-purpose"],
@@ -44,8 +44,8 @@ const PLAIN = [
   ["Task call", "Agent call"],
   ["Task spawn", "Agent spawn"],
   ["Task subagent", "subagent"],
-  ["`poteto-agent`", "`mpstack:poteto-agent`"],
-  ["`comment-sicko`", "`mpstack:comment-sicko`"],
+  ["`poteto-agent`", "`empstack:poteto-agent`"],
+  ["`comment-sicko`", "`empstack:comment-sicko`"],
   ["~/.cursor/skills/", "~/.claude/skills/"],
   [".cursor/skills/", ".claude/skills/"],
   ["~/.cursor/plugins/", "~/.claude/plugins/"],
@@ -64,9 +64,9 @@ function portText(text, names, isSkillMd, adapterNote) {
   for (const [from, to] of Object.entries(PSTACK_RENAME))
     text = text.replace(new RegExp(`(?<![\\w-])${escape(from)}(?![\\w-])`, "g"), to);
   const alt = [...names].sort((a, b) => b.length - a.length).map(escape).join("|");
-  text = text.replace(new RegExp(`(?<![\\w/:.\`-])/(${alt})(?![\\w-])`, "g"), "/mpstack:$1");
-  text = text.replace(new RegExp(`\`/(${alt})\``, "g"), "`/mpstack:$1`");
-  text = text.replace(/(?<![\w/.-])pstack(?![\w/-])/g, "mpstack");
+  text = text.replace(new RegExp(`(?<![\\w/:.\`-])/(${alt})(?![\\w-])`, "g"), "/empstack:$1");
+  text = text.replace(new RegExp(`\`/(${alt})\``, "g"), "`/empstack:$1`");
+  text = text.replace(/(?<![\w/.-])pstack(?![\w/-])/g, "empstack");
   if (isSkillMd) {
     const head = /^---\n[\s\S]*?\n---\n/.exec(text);
     if (head) text = head[0].replace(FRONTMATTER_DROP, "") + text.slice(head[0].length);
