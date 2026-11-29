@@ -1,16 +1,16 @@
 ---
 name: update-empstack
-description: Maintainer runbook. Port new pstack and Matt Pocock skills releases into empstack by hand. Use for "empstack 업데이트", "update empstack".
+description: Maintainer runbook. Port new pstack, Matt Pocock skills and TokenEconomizer releases into empstack. Use for "empstack 업데이트", "update empstack".
 disable-model-invocation: true
 ---
 
 # Update empstack
 
-empstack is a hand-merged copy of two upstreams, pinned in `UPSTREAM.json` at the repo root. An update ports what changed upstream since the pins. Nothing is generated. Work in a clone of the empstack repo, not in the plugin cache.
+empstack is a hand-merged copy of three upstreams, pinned in `UPSTREAM.json` at the repo root. An update ports what changed upstream since the pins. Nothing is generated. Work in a clone of the empstack repo, not in the plugin cache.
 
 ## 1. See what changed
 
-Run `node tools/upstream.mjs`. It compares each pin with the upstream default branch and prints the changed files that empstack tracks, each with the empstack path it lands in. "Up to date" for both → report that and stop.
+Run `node tools/upstream.mjs`. It compares each pin with the upstream default branch and prints the changed files that empstack tracks, each with the empstack path it lands in. "Up to date" for all → report that and stop.
 
 ## 2. Port each change
 
@@ -18,6 +18,7 @@ For every listed file, read the upstream diff (`node tools/upstream.mjs --diff <
 
 - **Skill bodies ported from pstack** (most of `skills/`): apply the diff, then make the new text Claude-native. `tools/port.mjs` holds the mechanical substitutions (tool names, model values, paths, skill prefixes) and can be run on a fresh checkout into a scratch folder to see what a mechanical port gives. Never overwrite the repo with its output.
 - **Hand-written files**: `skills/empstack/SKILL.md`, `skills/help/SKILL.md`, `skills/setup/SKILL.md`, `skills/grill/SKILL.md`, `skills/research/SKILL.md`, `skills/setup-tracker/SKILL.md`, `skills/wayfinder/SKILL.md`. Upstream changes to their sources (`poteto-mode`, `poteto-help`, `setup-pstack`, `grilling`, `grill-with-docs`, `research`, `setup-matt-pocock-skills`, `wayfinder`) are merged by meaning. Keep these files short.
+- **TokenEconomizer**: never edited by hand. In a clean export of the new upstream commit run `python scripts/build_plugin.py --out <bundle>`, then `node tools/vendor-tokeneconomizer.mjs <bundle>/tokeneconomizer`, and keep the executable bit on `scripts/te` and `scripts/te-hook` (`git update-index --chmod=+x`). If its hook events or command arguments changed, update `hooks/hooks.json` and the `te-*` skills to match.
 - **New upstream skill**: pstack → port it. Matt → take it only if it does a job pstack has no skill for, and say so in the report. Add it to `UPSTREAM.json` and to the table in `skills/help/SKILL.md`.
 - **Removed or renamed upstream skill**: do the same here and fix every reference.
 

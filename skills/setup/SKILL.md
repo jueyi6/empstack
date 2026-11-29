@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Configure which Claude model and effort empstack uses per role. Writes an always-loaded rule that overrides the skill defaults. Use for /empstack:setup, "configure empstack models", "empstack budget".
+description: Check Python for TokenEconomizer, and configure which Claude model and effort empstack uses per role.
 disable-model-invocation: true
 ---
 
@@ -9,6 +9,16 @@ disable-model-invocation: true
 Write `~/.claude/rules/empstack-models.md`. Claude Code loads it into every session, and its role lines override empstack's defaults.
 
 A value is `<model> <effort>`. `model` is `opus`, `sonnet`, `haiku`, or `fable`, an alias that always resolves to the newest version. `effort` is `low`, `medium`, `high`, or `xhigh`. `inherit-parent` or `auto` runs the role on the session's model.
+
+## 0. Python
+
+TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `python3 --version`, then `python --version`, then on Windows `py -3 --version`. If none prints 3.10 or newer, ask with `AskUserQuestion` whether to install it, and on yes run the line for this OS:
+
+- Windows: `winget install -e --id Python.Python.3.13`
+- macOS: `brew install python@3.13`
+- Linux: the distribution's package, for example `sudo apt install python3`
+
+Then tell the user it applies to new sessions.
 
 ## 1. Read the current rule
 

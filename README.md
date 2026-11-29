@@ -2,63 +2,78 @@
 
 English | [한국어](README.ko.md)
 
-One plugin that merges two skill packs into a single engineering workflow for Claude Code.
+One plugin, installed once, that makes Claude Code work through a full engineering workflow and costs fewer tokens doing it. You change no settings.
 
-- [pstack](https://github.com/cursor/plugins) by Lauren Tan supplies the work: 22 playbooks, 24 principles, verification, review panels, PR handling.
-- [Matt Pocock's skills](https://github.com/mattpocock/skills) supply the planning pstack has no skill for: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
-
-The two are merged into this repository's files and rewritten for Claude models only. You install empstack and nothing else.
+- [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: 22 playbooks, 24 principles, verification, review panels, PR handling.
+- [Matt Pocock's skills](https://github.com/mattpocock/skills) do the planning: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
+- [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) by Microsoft cuts what each session costs: it learns which tools a repository never uses and stops loading them, and it redirects a turn stuck in a loop.
+- empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs and model routing.
 
 ## Install
 
-Requires Claude Code and Node.js. The hook and every tool are plain Node scripts with no dependencies and no build step.
+Requires Claude Code, Node.js, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
 
 ```
 /plugin marketplace add jueyi6/empstack
 /plugin install empstack@empstack
 ```
 
-Optional: `/empstack:setup` picks a model and effort per role. Without it every role keeps its default.
+Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), and lets you pick a model and effort per role. Skip it and every default applies.
 
-If you already have pstack or Matt Pocock's skills installed as plugins, uninstall them. empstack carries its own copy, and two copies of the same skill names confuse routing.
+Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
 
 ## Use
 
 Ask for engineering work as usual. A session-start hook sends every non-trivial task through the `empstack:empstack` skill, which first says which route it takes.
 
-- **Wayfind.** The work is more than one session can hold and you do not know where to start. It charts a map of decision tickets on your issue tracker and resolves one ticket per session, by interview, prototype or research, until the way is clear. Then it hands the route to a spec or a build.
-- **Interview.** What to build is still open, or you say you have not decided. It asks one round of questions at a time, each with a recommended answer, and looks up facts itself. Work that spans sessions gets a spec and tickets.
+- **Wayfind.** The work is more than one session can hold and you do not know where to start. It charts a map of decision tickets and resolves one per session, by interview, prototype or research, until the way is clear.
+- **Interview.** What to build is still open. It asks one round of questions at a time, each with a recommended answer, and looks up facts itself.
 - **Build.** What to build is settled. It matches a playbook (bug fix, feature, refactoring, perf issue, investigation, prototype, and 16 more) and follows it through verification.
 
-`/empstack:empstack <task>` starts it by hand. `/empstack:help` answers questions about empstack itself. Every skill can be typed as `/empstack:<name>`.
+`/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack.
 
-## How the merge was done
+## What runs on its own
 
-- **pstack first.** Where the packs overlap (tests, bug diagnosis, prototypes, design, review, PR text), pstack's skill is the one that ships. Matt's overlapping skills are left out.
-- **Fused, not stacked.** Wayfinder's decision tickets are resolved with pstack's tools (prototype playbook, `how`, `why`, `architect`, `research`), and pstack's large-work skills read the finished map as settled input.
-- **Claude only.** Every agent runs on a Claude model. Other vendors' models, Cursor-only tools and Cursor paths are replaced with what Claude Code has. Review panels vary the lens per seat because every seat is the same vendor.
-- **Small at session start.** Only the entry skill is listed to the model. The other 65 are opened by path when a step needs them. The entry skill is held under a size budget by `tools/check.mjs`.
-- **Delegation plan.** Before a task's first subagent the agent shows what it will spawn and waits for one yes.
+- **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input is refused on the 4th try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
+- **Tool pruning.** A tool a repository leaves unused over several sessions is no longer loaded there. When the model later searches for it, a hook gives it back in the same session.
+- **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
+- **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
+- **Model routing.** A subagent brief with a `Role:` line gets its model and effort from your role settings.
+
+Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.
+
+## Small by design
+
+Only the entry skill is listed to the model, so the other 70 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (11,000 characters), its listing line (150), each agent description (250) and the session-start note (500).
+
+## How it is built
+
+- **pstack first.** Where pstack and Matt's skills overlap, pstack's skill ships. Matt's overlapping skills are left out.
+- **Fused, not stacked.** Wayfinder's tickets are resolved with pstack's tools, and pstack's large-work skills read the finished map as settled input.
+- **Claude only.** Every agent runs on a Claude model. Cursor-only tools and paths are replaced with what Claude Code has.
+- **TokenEconomizer unmodified.** Its Claude Code runtime is copied as is into `vendor/tokeneconomizer/`. empstack's glue lives in `hooks/handlers/te.mjs`.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
 | `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
-| `skills/<name>/` | Every other skill, opened by the entry skill or typed by the user. |
+| `skills/<name>/` | Every other skill and command. |
 | `agents/` | `poteto-agent` (delegate) and `comment-sicko` (comment review). |
-| `hooks/` | The session-start hook. |
-| `UPSTREAM.json` | The upstream versions and commits this tree was merged from. |
+| `hooks/` | `guard.mjs` and its handlers, and the hook tests. |
+| `vendor/tokeneconomizer/` | TokenEconomizer, unmodified. |
+| `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |
-| `tools/check.mjs` | Lint: frontmatter, links, skill references, wording, entry size. |
-| `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port. |
+| `tools/check.mjs` | Lint, size budgets and the hook tests. |
+| `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
+| `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/`. |
 
 ## Updating
 
 For users: every commit on `main` is a release. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update empstack` and `claude plugin update empstack@empstack`. It applies to new sessions.
 
-empstack does not follow its upstreams automatically. A maintainer ports new releases by hand with the runbook in `skills/update-empstack/SKILL.md`: see what changed (`node tools/upstream.mjs`), merge it by meaning, run `node tools/check.mjs`, smoke-test, push. `CHANGELOG.md` records each port. The plugin has no `version` field, so every commit on `main` is a release, and Claude Code picks it up when marketplace auto-update is on.
+For maintainers: `skills/update-empstack/SKILL.md` is the runbook. `node tools/upstream.mjs` shows what changed, pstack and Matt's skills are merged by meaning, TokenEconomizer is rebuilt and copied with `tools/vendor-tokeneconomizer.mjs`, then `node tools/check.mjs`, a smoke test, and a push. `CHANGELOG.md` records each port.
 
 ## Credits and license
 
-pstack is © Lauren Tan and Matt Pocock's skills are © Matt Pocock, both MIT. Their license texts are in `licenses/`. The merge, the rewrites and the tools are © jueyi6, MIT. See `LICENSE`.
+pstack is © Lauren Tan, Matt Pocock's skills are © Matt Pocock, and TokenEconomizer is © Microsoft, all MIT. Their license texts are in `licenses/`. The merge, the rewrites, the hooks and the tools are © jueyi6, MIT. See `LICENSE`.

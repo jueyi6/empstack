@@ -7,7 +7,7 @@
     {
       "name": "empstack",
       "source": "./",
-      "description": "pstack and Matt Pocock's planning skills merged into one Claude-only workflow. Self-contained."
+      "description": "pstack, Matt Pocock's skills and TokenEconomizer merged into one token-lean Claude Code workflow. Self-contained."
     }
   ]
 }

@@ -4,6 +4,17 @@
 
 The plugin, the repository (`jueyi6/empstack`), the command prefix (`/empstack:`), the entry skill, `update-empstack`, the models file (`~/.claude/rules/empstack-models.md`) and the `EMPSTACK_*` variables are renamed. There is no alias for the old names. To move over: uninstall `mpstack`, install `empstack`, and rename `~/.claude/rules/mpstack-models.md` if you have one.
 
+## 2026-11-29: TokenEconomizer bundled
+
+Upstream: TokenEconomizer 0.1.0 (`microsoft/TokenEconomizer` @ 747b8016, MIT), copied unmodified into `vendor/tokeneconomizer/`.
+
+- Tool pruning, micro-skills and TokenEconomizer's loop guard run with no separate install. Python 3.10+ is needed for them; `/empstack:setup` checks it and offers to install it.
+- A tool pruned from a repository comes back on its own: when a ToolSearch misses it, a hook restores it and the model searches again, in the same session.
+- empstack adds the tools its workflow needs to TokenEconomizer's protect list once, keeping your own entries.
+- Its commands are `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills` and `te-repos`, hidden from the model's skill listing. The old aliases `facts` and `untool` are gone.
+- The two loop guards are one feature: stage 1 refuses an identical call after 3 failures at once, stage 2 (TokenEconomizer) redirects a larger loop after about 18 tool calls.
+- Always-loaded text is smaller and budgeted: the entry skill's listing line 287 → 113 characters, the session-start note 551 → 451, `poteto-agent`'s description 486 → 185.
+
 ## 2026-11-29: hook checks
 
 empstack's hooks used to do one thing: print the entry text at session start. They now run checks on more events, all through one dispatcher (`hooks/guard.mjs`). Each check runs on its own, so one failing check cannot silence the others.

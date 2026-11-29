@@ -1,6 +1,6 @@
 {
   "name": "empstack",
-  "description": "pstack and Matt Pocock's planning skills merged into one workflow for Claude Code. Playbooks, principles, verification and review from pstack. Interview, spec, tickets, glossary and research from Matt Pocock's skills. Claude models only, one install, no other plugin needed.",
+  "description": "One install for Claude Code: pstack's playbooks, Matt Pocock's planning skills, Microsoft's TokenEconomizer and empstack's own hooks, merged into one token-lean workflow. Claude models only.",
   "author": {
     "name": "jueyi6"
   },
@@ -9,8 +9,8 @@
   "license": "MIT",
   "keywords": [
     "pstack",
-    "poteto-mode",
     "mattpocock",
+    "tokeneconomizer",
     "workflow",
     "claude-code"
   ]

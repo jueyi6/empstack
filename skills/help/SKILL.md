@@ -20,7 +20,7 @@ This file maps questions to the files that hold the answers. Read the file you r
 ## Setup
 
 1. `/plugin marketplace add jueyi6/empstack`, then `/plugin install empstack@empstack`.
-2. Optional: `/empstack:setup` picks a model and effort per role and writes `~/.claude/rules/empstack-models.md`. Without it every role keeps its default. The rule applies to new sessions.
+2. `/empstack:setup` checks Python 3.10+ for TokenEconomizer and offers to install it, then picks a model and effort per role and writes `~/.claude/rules/empstack-models.md`. Without it every role keeps its default. Both apply to new sessions.
 3. Optional, per repo: `/empstack:setup-tracker` records where issues live. The spec and ticket skills need it.
 
 If cost is the worry: subagents and review panels are where the tokens go. Rerun `/empstack:setup` with a smaller budget, or set a role to `auto` so it runs on the session's model.
@@ -70,7 +70,12 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Tell empstack where this repo's issues and domain docs live | [`/empstack:setup-tracker`](../setup-tracker/SKILL.md) |
 | Keep a glossary and ADRs | [`/empstack:domain-modeling`](../domain-modeling/SKILL.md) |
 | Research outside sources into a cited file | [`/empstack:research`](../research/SKILL.md) |
-| Pick a model for each role and a reasoning budget | [`/empstack:setup`](../setup/SKILL.md) |
+| Pick a model for each role and a reasoning budget, or check Python | [`/empstack:setup`](../setup/SKILL.md) |
+| See what TokenEconomizer learned and did in this repo | [`/empstack:te-status`](../te-status/SKILL.md) |
+| Turn a TokenEconomizer mechanism on or off, or tune it | [`/empstack:te-config`](../te-config/SKILL.md) |
+| See the tools left out of this repo, or give one back | [`/empstack:te-toolprune`](../te-toolprune/SKILL.md) |
+| See the repo facts injected at session start | [`/empstack:te-microskills`](../te-microskills/SKILL.md) |
+| List or merge the repos TokenEconomizer keeps state for | [`/empstack:te-repos`](../te-repos/SKILL.md) |
 | Port new upstream releases into empstack (maintainers) | [`/empstack:update-empstack`](../update-empstack/SKILL.md) |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description.
