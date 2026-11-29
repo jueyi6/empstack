@@ -1,0 +1,7 @@
+# Scripts run on macOS and Linux too, where a CR at the end of the shebang or
+# of a shell line breaks them. A TSV log must not mix CRLF and LF rows.
+*.sh text eol=lf
+*.tsv text eol=lf
+skills/empstack/scripts/watch-pr/watch-pr text eol=lf
+skills/statechart/scripts/statechart text eol=lf
+skills/statechart/scripts/statechart.ts text eol=lf
