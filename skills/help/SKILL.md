@@ -5,14 +5,14 @@ description: Answer questions about empstack itself and which skill fits a job.
 
 # empstack help
 
-empstack is one Claude Code plugin. It merges pstack (playbooks, principles, verification, review, PRs) with the planning skills from Matt Pocock's pack (interview, spec, tickets, glossary, research), rewritten for Claude models only.
+empstack is one Claude Code plugin. It merges pstack (playbooks, principles, verification, review, PRs) with the planning work from Matt Pocock's pack (interview, wayfinding, specs and tickets, glossary, research), rewritten for Claude models only.
 
 This file maps questions to the files that hold the answers. Read the file you route to before you quote it, and trust it when it disagrees with this map. Answer in the user's words, give the one command to type, and stop.
 
 ## How it runs
 
 - A session-start hook tells the agent to open `empstack:empstack` for every non-trivial engineering task. The user types nothing. `/empstack:empstack <task>` starts it by hand.
-- That skill first says the route. **Wayfind** when the work is too big for one session and the way is unclear. **Interview** when what to build is still open. **Build** when it is settled, which matches a playbook.
+- That skill first names the stage the task is at and the playbook it takes. **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear. **Decide** (Interview, Prototype, Investigation) when what to build is still open. **Decompose** (Decomposition) when settled work needs several PRs. **Build** for a change to make, **Ship** for a change to land. Each playbook ends by naming the one that comes next.
 - The model's skill listing shows `empstack:empstack`, plus `help`, `recall` and `ketchup` for questions asked outside a task. The entry skill opens the rest when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`. These start only when the user types them: `setup`, `language`, the `te-*` commands, `sharpen`, `reframe`, `ketchup-video`, `reflect` and `update-empstack`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard it shows the plan and waits for a yes.
 
@@ -20,7 +20,7 @@ This file maps questions to the files that hold the answers. Read the file you r
 
 1. `/plugin marketplace add jueyi6/empstack`, then `/plugin install empstack@empstack`.
 2. `/empstack:setup` checks Node 22.18+, and Python 3.10+ for TokenEconomizer, offers to install Python if it is missing, then writes the switchboard, `~/.claude/empstack/switches.md`, with every switch at `auto`. Without it every switch is `auto` and every setting keeps its default. Python applies to new sessions, the switchboard from the next spawn.
-3. Optional, per repo: `/empstack:setup-tracker` records where issues live. The spec and ticket skills need it.
+3. Optional, per repo: `/empstack:setup-tracker` records where issues live. The Wayfinder and Decomposition playbooks need it.
 
 If cost is the worry, subagents and review panels are where the tokens go. Set `mode: solo` to start subagents only when asked, or pin a switch to a cheaper value, such as `swarm workers: sonnet high`.
 
@@ -73,9 +73,9 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Turn their own working habits into a personal mode skill | [`/empstack:automate-me`](../automate-me/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/empstack:reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/empstack:correct`](../correct/SKILL.md) |
-| Decide what to build by being interviewed, one round of questions at a time | [`/empstack:grill`](../grill/SKILL.md) |
-| Plan work too big for one session as a map of decision tickets, resolved one per session | The [Wayfinder](../empstack/playbooks/wayfinder.md) playbook |
-| Split agreed work into tickets with blocking edges, with a spec first when someone else builds it | The [Decomposition](../empstack/playbooks/decomposition.md) playbook |
+| Decide what to build by being interviewed, one round of questions at a time | The Decide stage: the [Interview](../empstack/playbooks/interview.md) playbook, which runs [`/empstack:grill`](../grill/SKILL.md) |
+| Plan work too big for one session as a map of decision tickets, resolved one per session | The Wayfind stage: the [Wayfinder](../empstack/playbooks/wayfinder.md) playbook |
+| Split agreed work into tickets with blocking edges, with a spec first when someone else builds it | The Decompose stage: the [Decomposition](../empstack/playbooks/decomposition.md) playbook |
 | Tell empstack where this repo's issues and domain docs live | [`/empstack:setup-tracker`](../setup-tracker/SKILL.md) |
 | Keep a glossary and ADRs | [`/empstack:domain-modeling`](../domain-modeling/SKILL.md) |
 | Research outside sources into a cited file | [`/empstack:research`](../research/SKILL.md) |
@@ -101,7 +101,7 @@ Close calls:
 
 ## Playbooks and principles
 
-The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, and each lives at `../empstack/playbooks/<title>.md`. Its Principles section lists the 24 principles and when each applies. Each leaf is `../principle-<title>/SKILL.md`.
+The stage step of [`empstack`](../empstack/SKILL.md) lists every playbook under its stage, and each lives at `../empstack/playbooks/<title>.md`. Its Principles section lists the 24 principles and when each applies. Each leaf is `../principle-<title>/SKILL.md`.
 
 empstack has no planning mode of its own. Asking for a plan of phased work runs the Decomposition playbook, which publishes tickets and does not implement them.
 

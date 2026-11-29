@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 One plugin, installed once, that makes Claude Code work through a full engineering workflow and costs fewer tokens doing it. You change no settings.
 
-- [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: 22 playbooks, 24 principles, verification, review panels, PR handling.
+- [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: the playbooks, 24 principles, verification, review panels, PR handling.
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) do the planning: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) by Microsoft cuts what each session costs: it learns which tools a repository never uses and stops loading them, and it redirects a turn stuck in a loop.
 - empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs, model routing, and a git-ignored `.empstack/` folder for throwaway files.
@@ -24,11 +24,15 @@ Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skill
 
 ## Use
 
-Ask for engineering work as usual. A session-start hook sends every non-trivial task through the `empstack:empstack` skill, which first says which route it takes.
+Ask for engineering work as usual. A session-start hook sends every non-trivial task through the `empstack:empstack` skill, which first names the stage the task is at and the playbook it takes.
 
-- **Wayfind.** The work is more than one session can hold and you do not know where to start. It charts a map of decision tickets and resolves one per session, by interview, prototype or research, until the way is clear.
-- **Interview.** What to build is still open. It asks one round of questions at a time, each with a recommended answer, and looks up facts itself.
-- **Build.** What to build is settled. It matches a playbook (bug fix, feature, refactoring, perf issue, investigation, prototype, and 16 more) and follows it through verification.
+- **Wayfind.** The work is more than one session can hold and you do not know where to start. The Wayfinder playbook writes a map of decision tickets and resolves one per session, by interview, prototype or research, until nothing is left to decide.
+- **Decide.** What to build is still open. The Interview playbook asks one round of questions at a time, each with a recommended answer, and looks up facts itself. A choice an experiment can settle gets a prototype, and a question about how the code works gets an investigation.
+- **Decompose.** What to build is settled but takes more than one PR. The Decomposition playbook splits it into tickets with blocking edges and a Proof line each, on your tracker or as local files.
+- **Build.** A change to make. It matches a playbook (bug fix, feature, refactoring, perf issue, and 6 more) and follows it through verification.
+- **Ship.** A change to land. It opens the PR, watches it to green, lands a verified stack, or runs the whole queue on autopilot.
+
+Each playbook ends by naming the one that comes next. Session pickup, Pause safely, Autonomous run and Worktree cleanup work at any stage.
 
 `/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the reply-language check below.
 
@@ -40,7 +44,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Color diagrams.** Asked for a picture, the model writes Mermaid text and the `diagram` skill draws it as a color SVG that follows the light or dark theme. The desktop app shows it in the file pane, and a terminal opens it in the browser. The renderer, Pele, installs on first use into `~/.claude/empstack/diagram` (2.3 MB from npm). The desktop app's file-sending tool is told that a `.mmd` file shows as plain text.
 - **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
-- **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
+- **Compaction.** The summary is written as a handoff, and after it the model is told which skills and playbooks to reread and where the full transcript is.
 - **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard, the first subagent waits for your yes after the plan.
 - **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model and effort, whatever the call asked for. At `auto`, empstack picks from its ladder.
 - **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `grandchildren` setting changes that.
@@ -51,12 +55,12 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ## Small by design
 
-The model's skill listing shows five skills: the entry skill, plus `help`, `recall`, `ketchup` and `diagram` for requests made outside a task. The other 68 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250) and the session-start note (560).
+The model's skill listing shows five skills: the entry skill, plus `help`, `recall`, `ketchup` and `diagram` for requests made outside a task. The other 65 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250) and the session-start note (560).
 
 ## How it is built
 
 - **pstack first.** Where pstack and Matt's skills overlap, pstack's skill ships. Matt's overlapping skills are left out.
-- **Fused, not stacked.** Wayfinder's tickets are resolved with pstack's tools, and pstack's large-work skills read the finished map as settled input.
+- **One track.** Matt's wayfinder, spec and ticket skills became playbooks beside pstack's, so every task goes through one catalog of stages and each playbook names the next. Wayfinder's tickets are resolved with pstack's tools, and a finished map is settled input to what follows.
 - **Claude only.** Every agent runs on a Claude model. Cursor-only tools and paths are replaced with what Claude Code has.
 - **TokenEconomizer unmodified.** Its Claude Code runtime is copied as is into `vendor/tokeneconomizer/`. empstack's glue lives in `hooks/handlers/te.mjs`.
 
@@ -75,7 +79,7 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
 | `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/`. |
 | `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/tools.ts` saves. |
-| `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's routes, and which listed skill a real session starts. |
+| `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's stages, and which listed skill a real session starts and which file it opens first. |
 
 ## Updating
 
