@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   ChecksUnavailable,
+  GhGitHubReader,
   WatcherQueryError,
   buildReviewThreads,
   mapRollupNode,
@@ -485,32 +483,15 @@ describe("context and stack discovery", () => {
     assert.deepEqual(JSON.parse(child.stdout).map((item: { number: number }) => item.number), [42]);
   });
 
-  // Windows cannot run the fake gh, a shell script, so the real gh would answer.
-  const posixShell = process.platform === "win32" ? "needs a POSIX shell" : false;
-  it("requests and parses fork identity from gh before stack discovery", { skip: posixShell }, () => {
-    const directory = mkdtempSync(join(tmpdir(), "watch-pr-fork-"));
-    try {
-      writeFileSync(join(directory, "gh"), `#!/bin/sh
-case "$*" in
-  *number,headRefName,baseRefName,isCrossRepository*) ;;
-  *) exit 2 ;;
-esac
-printf '%s\\n' '[{"number":42,"headRefName":"feature","baseRefName":"main","isCrossRepository":true}]'
-`, { mode: 0o755 });
-      const program = `import { GhGitHubReader } from ${JSON.stringify(new URL("./github.ts", import.meta.url).href)};
-        console.log(JSON.stringify(await new GhGitHubReader().openPullRequests({ owner: "owner", repo: "repo" })));`;
-      const child = spawnSync(process.execPath, ["-e", program], {
-        encoding: "utf8", timeout: 2000,
-        env: { ...process.env, PATH: directory + ":" + process.env.PATH },
-      });
-      assert.equal(child.error, undefined);
-      assert.equal(child.status, 0);
-      assert.deepEqual(JSON.parse(child.stdout), [
-        { number: 42, headRefName: "feature", baseRefName: "main", isCrossRepository: true },
-      ]);
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
+  it("requests and parses fork identity from gh before stack discovery", async () => {
+    const reader = new GhGitHubReader(async (argv) =>
+      argv[0] === "gh" && argv.includes("number,headRefName,baseRefName,isCrossRepository")
+        ? { code: 0, stdout: '[{"number":42,"headRefName":"feature","baseRefName":"main","isCrossRepository":true}]\n', stderr: "" }
+        : { code: 2, stdout: "", stderr: `unexpected: ${argv.join(" ")}` }
+    );
+    assert.deepEqual(await reader.openPullRequests({ owner: "owner", repo: "repo" }), [
+      { number: 42, headRefName: "feature", baseRefName: "main", isCrossRepository: true },
+    ]);
   });
 
 });

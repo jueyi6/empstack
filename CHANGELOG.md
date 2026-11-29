@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29: the fork-identity test runs on Windows
+
+- `GhGitHubReader` takes the function that runs `gh` and `git` as an optional constructor argument, and still spawns them when none is given. The fork-identity test hands it a fake in process instead of putting a fake `gh` shell script on `PATH`, so it runs on Windows too and nothing is skipped.
+
 ## 2026-11-29: the approval denial names the right file
 
 - With `approval: on`, the hook that holds the first spawn told the model to show the plan `references/subagents.md` asks for, but that file does not say what a plan holds. It now names **Approval** in the entry skill by its full path, and a test reads the named file and finds the rule there.
