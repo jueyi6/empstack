@@ -83,7 +83,7 @@ The map is deliberately incomplete. Do not write tickets for what you cannot sta
 The user brings an idea. Creating the map takes one session and resolves no ticket by hand.
 
 1. **Name the goal** with **grill**. It fixes the scope, so it is settled first.
-2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question, you do not need a map. Say so and take the Build route, or the Decomposition playbook.
+2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question, you do not need a map. Say so and name the Build stage and its playbook, or take the Decomposition playbook.
 3. **Create the map**: Goal and Notes filled in, the unstated questions listed under Not yet specified.
 4. **Create the tickets you can state now** as children. A decision the user settled while you grilled gets its ticket too, recorded as step 4 of Work through the map says. Then wire blocking edges and cross-references in a second pass, once the issues have ids.
 5. **Start the research.** The `research` tickets are the only ones that fan out. Claim each, list them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says. As each reports, record its ticket as step 4 of Work through the map says, the comment linking the findings file.

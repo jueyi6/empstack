@@ -140,23 +140,23 @@ if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessio
 
 const entry = readFileSync(join(skillsDir, ENTRY, "SKILL.md"), "utf8");
 if (entry.length > ENTRY_BUDGET) fail(join(skillsDir, ENTRY, "SKILL.md"), `${entry.length} chars, budget ${ENTRY_BUDGET}`);
-const routeAt = entry.indexOf("## 1. Say the route");
-const buildAt = entry.indexOf("## Build");
-const interviewAt = entry.indexOf("## Interview");
-if (routeAt < 0 || interviewAt < routeAt || buildAt < interviewAt)
-  fail(join(skillsDir, ENTRY, "SKILL.md"), "sections must run: route, Interview, Build");
-if (!/\*\*Wayfind\*\*.*playbooks\/wayfinder\.md/.test(entry)) fail(join(skillsDir, ENTRY, "SKILL.md"), "the route step must send Wayfind to playbooks/wayfinder.md");
 if (!/^## Unattended runs\r?$/m.test(entry))
   fail(join(skillsDir, ENTRY, "SKILL.md"), "the session-start note points to an Unattended runs section");
 
+// The stage step comes first, and its catalog names every playbook once, each
+// under one stage in the order a task moves through them.
+const entryFile = join(skillsDir, ENTRY, "SKILL.md");
+if (entry.match(/^## .+$/m)?.[0].trim() !== "## 1. Name the stage") fail(entryFile, "the first section must be ## 1. Name the stage");
+const STAGES = ["Wayfind", "Decide", "Decompose", "Build", "Ship", "Any stage"];
+const stageStep = entry.split(/^## /m)[1] ?? "";
+const catalog = [...stageStep.matchAll(/^- \*\*([^*]+)\*\* \(([^)]+)\)/gm)].map((m) => [m[1], m[2].split(", ")]);
+if (catalog.map(([stage]) => stage).join() !== STAGES.join()) fail(entryFile, `the stages must be ${STAGES.join(", ")}, in that order`);
+const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const cataloged = catalog.flatMap(([, titles]) => titles.map(slug));
 const playbooks = readdirSync(join(skillsDir, ENTRY, "playbooks")).map((f) => f.replace(/\.md$/, ""));
-const listed = /\n(Investigation, [^\n]+)\n/.exec(entry);
-if (listed) {
-  for (const title of listed[1].replace(/\.$/, "").split(", ")) {
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (!playbooks.includes(slug)) fail(join(skillsDir, ENTRY, "SKILL.md"), `playbook "${title}" has no playbooks/${slug}.md`);
-  }
-} else fail(join(skillsDir, ENTRY, "SKILL.md"), "playbook list not found");
+for (const name of cataloged) if (!playbooks.includes(name)) fail(entryFile, `the catalog names ${name}, but there is no playbooks/${name}.md`);
+for (const name of playbooks)
+  if (cataloged.filter((n) => n === name).length !== 1) fail(entryFile, `playbooks/${name}.md must be under exactly one stage`);
 
 const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
 for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {

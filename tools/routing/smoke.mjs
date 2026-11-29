@@ -14,7 +14,7 @@ const { values: opts } = parseArgs({ options: { runs: { type: "string", default:
 // Each task and the file it must open first.
 const CASES = [
   ["t01", "work too big and unclear for one session", "skills/empstack/playbooks/wayfinder.md"],
-  ["t04", "a feature the user has not decided", "skills/grill/SKILL.md"],
+  ["t04", "a feature the user has not decided", "skills/empstack/playbooks/interview.md"],
   ["t36", "a bug fix", "skills/empstack/playbooks/bug-fix.md"],
 ];
 const text = Object.fromEntries(jsonl("tasks.jsonl").map((t) => [t.id, t.text]));

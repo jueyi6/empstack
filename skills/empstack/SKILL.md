@@ -7,19 +7,20 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **swarm** or `/empstack:swarm` means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
-## 1. Say the route
+## 1. Name the stage
 
-Before any tool call, tell the user in one sentence which route this task takes and why.
+Before any tool call, tell the user in one sentence which stage this task is at, which playbook it takes, and why. In Korean the stages are 지도, 결정, 분해, 구현 and 출하. Your next tool call reads that playbook, `playbooks/<title>.md` with the title in kebab case, before you look at the user's code, however small the task. Copy its steps into the task list first.
 
-- **Wayfind**: the work is more than one session can hold and the way there is unclear: the user does not know where to start, or it hangs on many open decisions. Your next tool call reads `playbooks/wayfinder.md`. Follow it, not the Interview steps.
-- **Interview**: what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. Go to Interview now. The rules under Build do not apply until the interview ends.
-- **Build**: everything else. Restate the user's goal and the smallest change that meets it. Your next tool call reads the matching file under `playbooks/`, before you look at the user's code, however small the task.
+Check Wayfind, then Decide, before any other stage.
 
-## Interview
+- **Wayfind** (Wayfinder): the work is more than one session can hold and the way there is unclear: the user does not know where to start, or it hangs on many open decisions.
+- **Decide** (Interview, Prototype, Investigation): Interview when what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. The rules under Build do not apply until the interview ends. Prototype when a run can settle the choice. Investigation when the user wants an answer, not a change.
+- **Decompose** (Decomposition): work already settled, to split into tickets or PRs. A request to plan the work is Decide.
+- **Build** (Bug fix, Feature, Refactoring, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Visual parity, Authoring a skill, Eval): a change to make. Restate the user's goal and the smallest change that meets it.
+- **Ship** (Opening a PR, Babysit, Shipping, Autopilot-stack, Autopilot-full): a change to land.
+- **Any stage** (Autonomous run, Session pickup, Pause safely, Worktree cleanup): how the run itself goes.
 
-1. Read `../grill/SKILL.md` and follow it before you ask anything.
-2. Too big for one session with the way unclear → the Wayfinder playbook. Multi-session with a clear way, or the user wants it written down → the Decomposition playbook.
-3. Asked for a plan → stop and report. Asked for the thing built → take the Build route once the user answers.
+Large, cross-cutting, or unattended work, or a bigger task no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
 
 ## Build
 
@@ -96,12 +97,6 @@ Before writing that plan, read `references/subagents.md` and follow it. It cover
 ### Writing the reply
 
 Short declarative sentences, no long dash, no colon as a connector. Lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Never hand the human a check you could run.
-
-### Playbooks
-
-Match the task to a playbook and open `playbooks/<title>.md`, title in kebab case. Copy its steps into the task list first. Large, cross-cutting, or unattended work, or a bigger task no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
-
-Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Decomposition, Worktree cleanup, Opening a PR.
 
 ## Unattended runs
 
