@@ -20,7 +20,7 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 
 Word each question so "yes" accepts your recommendation. A question whose answer depends on one still open in this round belongs to a later round. After each round recompute the frontier and ask again.
 
-Facts are your job, never the user's. Look up or run anything the repo or tools can answer before you ask, with `Read`, `Grep`, or `Bash` directly. Use one read-only `Explore` agent only when a fact needs a wide search, and ask the rest of the frontier while it runs. Decisions are the user's. Put each to them and wait.
+Facts are your job, never the user's. Look up or run anything the repo or tools can answer before you ask, with `Read`, `Grep`, or `Bash` directly. Use one read-only `Explore` agent (`Switch: explorer`) only when a fact needs a wide search, and ask the rest of the frontier while it runs. Decisions are the user's. Put each to them and wait.
 
 In a repo, hold the user to its language. If `GLOSSARY.md` exists, read it first and call out a term used against its definition. Check what the user says about the code against the code. Only when a term is resolved or a decision is hard to reverse, read `../domain-modeling/SKILL.md` and record it.
 

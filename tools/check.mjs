@@ -116,6 +116,36 @@ for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^
   if (!skills.includes(leaf)) fail(join(skillsDir, ENTRY, "SKILL.md"), `principle leaf ${leaf} missing`);
 }
 
+// Every spawn point names its switch, and the switchboard lists exactly these.
+const SWITCHES = {
+  "bug-fix": ["skills/empstack/playbooks/bug-fix.md"],
+  feature: ["skills/empstack/playbooks/feature.md"],
+  refactoring: ["skills/empstack/playbooks/refactoring.md"],
+  "perf-issue": ["skills/empstack/playbooks/perf-issue.md"],
+  hillclimb: ["skills/empstack/playbooks/hillclimb.md"],
+  "autopilot owner": ["skills/empstack/playbooks/autopilot-full.md"],
+  watcher: ["skills/empstack/playbooks/autonomous-run.md"],
+  "artifact parser": ["skills/empstack/playbooks/trace-forensics.md", "skills/empstack/playbooks/runtime-forensics.md"],
+  "transcript reader": ["skills/empstack/playbooks/worktree-cleanup.md", "skills/empstack/playbooks/session-pickup.md"],
+  "swarm workers": ["skills/swarm/SKILL.md", "skills/empstack/playbooks/autopilot-full.md"],
+  verifier: ["skills/empstack/playbooks/shipping.md", "skills/empstack/playbooks/autopilot-full.md"],
+  "visual-parity workers": ["skills/empstack/playbooks/visual-parity.md"],
+  "arena runners": ["skills/arena/SKILL.md"],
+  "arena cross-judge": ["skills/arena/SKILL.md", "skills/empstack/playbooks/eval.md"],
+  "interrogate reviewers": ["skills/interrogate/SKILL.md"],
+  "comment-sicko": ["skills/no-comments/SKILL.md"],
+  explorer: ["skills/how/SKILL.md", "skills/grill/SKILL.md"],
+  research: ["skills/research/SKILL.md", "skills/wayfinder/SKILL.md"],
+  "history reader": ["skills/recall/SKILL.md", "skills/automate-me/SKILL.md"],
+  "record investigator": ["skills/recall/SKILL.md"],
+  "feature reader": ["skills/maintain-verification-skill/SKILL.md"],
+  "trail reviewer": ["skills/show-me-your-work/SKILL.md"],
+  "figure-it-out workers": ["skills/figure-it-out/SKILL.md"],
+};
+for (const [name, files] of Object.entries(SWITCHES)) {
+  for (const f of files) if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
+}
+
 const textFiles = [...walk(skillsDir), ...walk(join(root, "agents")), ...walk(join(root, "hooks"))].filter((f) =>
   /\.(md|mjs|json)$/.test(f),
 );
@@ -129,6 +159,11 @@ for (const file of textFiles) {
     if (fenced && file.endsWith(".md")) return;
     if (!exempt) for (const re of FORBIDDEN) if (re.test(line)) fail(file, `line ${i + 1}: forbidden term ${re}`);
     if (!file.endsWith(".md")) return;
+    // A `Switch:` line must name a switch from SWITCHES, a seat number or `<n>` allowed.
+    for (const m of line.matchAll(/`Switch: ([^`]+)`/g)) {
+      const name = m[1].replace(/ (<[a-z]+>|\d+)$/, "");
+      if (name !== "<name>" && !(name in SWITCHES)) fail(file, `line ${i + 1}: unknown switch "${name}"`);
+    }
     // Relative markdown links must resolve.
     for (const m of line.matchAll(/\]\((\.{1,2}\/[^)#\s]+|[A-Za-z0-9_.-]+\/[^)#\s:]+|[A-Za-z0-9_-]+\.md)(#[^)]*)?\)/g)) {
       if (/^https?:/.test(m[1])) continue;

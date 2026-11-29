@@ -92,7 +92,7 @@ The user arrives with a loose idea. Charting is one session and hand-resolves no
 2. **Map the frontier.** Grill again, breadth-first: fan out across the whole space, surfacing the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this surfaces no fog, you do not need a map. Say so and take the Build route, or **to-spec**.
 3. **Create the map**: Destination and Notes filled in, Decisions so far empty, the fog sketched under Not yet specified.
 4. **Create the tickets you can state now** as children, then wire blocking edges and cross-references in a second pass, once the issues have ids.
-5. **Start the research.** The `research` tickets are the only ones that fan out. List them in the delegation plan (one `general-purpose` agent each on the `judgment and prose` value, none edits product code), and on yes spawn them together. Each saves its findings where **research** says and links the file from its ticket.
+5. **Start the research.** The `research` tickets are the only ones that fan out. List them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says and links the file from its ticket.
 6. Stop and report: the map, the frontier, the fog.
 
 ## Work through the map

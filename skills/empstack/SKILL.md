@@ -29,7 +29,7 @@ Before any tool call, tell the user in one sentence which route this task takes 
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
 - Open each subagent brief, PR `## Why`, and final report with the goal.
-- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then only the goal and the task.
+- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then only the goal, the task, and its `Switch:` line.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
@@ -91,9 +91,9 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 
 ### Subagents
 
-**Approval.** Before a task's first spawn, show a delegation plan and wait for a yes: one line per spawning step (role, `model effort`, count, edits files or not) and the maximum total. Ask again only to exceed that total, raise a model or effort, or add a role or step. No agents, no plan. A new task needs a new plan.
+**Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `approval: on`, which the session-start note names, show it, wait for the person's yes, and ask again before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
 
-Before writing that plan, read `references/subagents.md` and follow it. It covers which agent type to spawn, models and effort, and owning the result.
+Before writing that plan, read `references/subagents.md` and follow it. It covers the delegation mode, which agent type to spawn, the `Switch:` line and the model ladder, and owning the result.
 
 ### Writing the reply
 

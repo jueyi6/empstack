@@ -16,18 +16,18 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners from the `arena runners` line in `~/.claude/rules/empstack-models.md`, by default `fable high`, `opus high`, and `sonnet high`. An `auto` or `inherit-parent` entry is the parent model, so omit `model` and spawn `general-purpose`. If the Agent tool rejects a value, use the nearest valid effort of the same model or drop the seat, keep at least two runners, and say so. A model's family is its `model` value: `fable`, `opus`, `sonnet` or `haiku`. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive. Pick each subagent's reasoning level per the Subagents section of the **empstack** skill.
+3. Spawn at least two runners, one per seat, and seat n's brief carries `Switch: arena runners <n>`. Take each seat's model from the panel row of the ladder in `../empstack/references/subagents.md`. A pinned seat overrides it, and a pinned list gets one seat per entry. If the Agent tool rejects a value, use the nearest valid effort of the same model or drop the seat, keep at least two runners, and say so. A model's family is its `model` value: `fable`, `opus`, `sonnet` or `haiku`. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive.
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
 
-Spawn all N subagents in one message, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
+Spawn all N subagents in one message as `general-purpose`, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, spawn one judge (`subagent_type: "Explore"`, told not to edit files) from the `arena cross-judge pool` line in `~/.claude/rules/empstack-models.md`, by default `opus high`, `sonnet high`. Every model here is Claude, so the judge cannot come from another vendor. Use the first entry whose model differs from this session's model, or the first entry when all match, and give the judge a lens no runner had. An `auto` or `inherit-parent` entry is the parent model and never judges. If the Agent tool rejects a value, use the nearest valid effort of the same model, then the next entry, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+After all Phase B candidates complete, spawn one judge (`subagent_type: "Explore"`, told not to edit files) whose brief carries `Switch: arena cross-judge`. Every model here is Claude, so the judge cannot come from another vendor. Give it a model that differs from this session's: `sonnet high` under an Opus session, else `opus high`. A pinned switch overrides that. Give the judge a lens no runner had. If the Agent tool rejects a value, use the nearest valid effort of the same model, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
 
 ## Phase D: Pick a base
 

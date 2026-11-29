@@ -4,7 +4,7 @@ description: Investigate a question against primary sources and save the finding
 disable-model-invocation: true
 ---
 
-Spawn one `general-purpose` agent on the `judgment and prose` value so you keep working while it reads. It counts toward the task's delegation plan. For a question two or three fetches settle, do it yourself.
+Spawn one `general-purpose` agent with `Switch: research` so you keep working while it reads. List it in the task's delegation plan. For a question two or three fetches settle, do it yourself.
 
 Its job:
 
