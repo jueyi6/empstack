@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29: LF line endings everywhere
+
+- `.gitattributes` stores and checks out every text file with LF (`* text=auto eol=lf`), which replaces the per-file rules. Only `*.cmd` checks out with CRLF, as in TokenEconomizer's own attributes. The 115 files still stored with CRLF are now LF: the watch-pr and statechart sources, the licenses, and 70 files under `vendor/`. Those 70 came in with CRLF from a Windows export, and every vendored blob now matches TokenEconomizer at the pinned commit byte for byte.
+- `tools/check.mjs` fails when a file that starts with `#!` is stored without the execute bit, or an executable file has no `#!` line. `hooks/guard.mjs`, `skills/language/set.mjs`, `statechart.ts` and the four `tools/` scripts gained the bit.
+
 ## 2026-11-29: tracker steps live in the tracker docs
 
 - Steps that differ by tracker moved from `references/tickets.md`, Session pickup and **wayfinder** into the tracker seed docs: a new "When a build works a ticket" section, and **Open maps**, **Close the map** and **Reopen the map** under Wayfinding operations. The skills point to those sections. A ticket build fetches its ticket through the tracker doc, so the doc is read once for every step.

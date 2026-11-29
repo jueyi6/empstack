@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { parseSwitches } from "../hooks/lib/switches.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -222,6 +222,18 @@ for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"
   } catch (e) {
     fail(join(root, f), `invalid JSON: ${e.message}`);
   }
+}
+
+// A file that starts with #! is run directly, so git must store it executable,
+// and only such a file. Vendored code keeps upstream's modes.
+const index = execFileSync("git", ["ls-files", "--stage", "-z", "--", ":!vendor"], { cwd: root, encoding: "utf8" });
+for (const entry of index.split("\0")) {
+  const [, mode, path] = /^(100644|100755) \S+ \d\t(.+)$/s.exec(entry) ?? [];
+  const file = path && join(root, path);
+  if (!file || !existsSync(file)) continue;
+  const shebang = readFileSync(file, "latin1").startsWith("#!");
+  if (shebang !== (mode === "100755"))
+    fail(file, shebang ? "starts with #! but is stored without the execute bit (git update-index --chmod=+x)" : "is stored executable but has no #! line (git update-index --chmod=-x)");
 }
 
 // Node 20 and Node 22+ treat a directory argument to --test differently.
