@@ -15,15 +15,26 @@ This file maps questions to the files that hold the answers. Read the file you r
 - A session-start hook tells the agent to open `empstack:empstack` for every non-trivial engineering task. The user types nothing. `/empstack:empstack <task>` starts it by hand.
 - That skill first says the route. **Wayfind** when the work is too big for one session and the way is unclear. **Interview** when what to build is still open. **Build** when it is settled, which matches a playbook.
 - Only `empstack:empstack` is listed to the model. Every other skill is opened by the entry skill, or typed by the user as `/empstack:<name>`.
-- Before a task's first subagent the agent shows a delegation plan and waits for a yes.
+- Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard it shows the plan and waits for a yes.
 
 ## Setup
 
 1. `/plugin marketplace add jueyi6/empstack`, then `/plugin install empstack@empstack`.
-2. `/empstack:setup` checks Python 3.10+ for TokenEconomizer and offers to install it, then picks a model and effort per role and writes `~/.claude/rules/empstack-models.md`. Without it every role keeps its default. Both apply to new sessions.
+2. `/empstack:setup` checks Python 3.10+ for TokenEconomizer and offers to install it, then writes the switchboard, `~/.claude/empstack/switches.md`, with every switch at `auto`. Without it every switch is `auto` and every setting keeps its default. Python applies to new sessions, the switchboard from the next spawn.
 3. Optional, per repo: `/empstack:setup-tracker` records where issues live. The spec and ticket skills need it.
 
-If cost is the worry: subagents and review panels are where the tokens go. Rerun `/empstack:setup` with a smaller budget, or set a role to `auto` so it runs on the session's model.
+If cost is the worry, subagents and review panels are where the tokens go. Set `mode: solo` to start subagents only when asked, or pin a switch to a cheaper value, such as `swarm workers: sonnet high`.
+
+## Switches
+
+The switchboard, `~/.claude/empstack/switches.md`, holds three settings and one switch per place where empstack starts subagents. [`/empstack:setup`](../setup/SKILL.md) lists them and writes the file. Every subagent brief names its switch on a `Switch: <name>` line, and a brief without one reads `default`.
+
+- `auto` follows the ladder in [`subagents.md`](../empstack/references/subagents.md). empstack picks the model and effort for the work.
+- A pin, such as `bug-fix: sonnet high`, replaces whatever the call asked for.
+- `inherit` runs the subagent on its agent type's default model.
+- `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, and `grandchildren` which subagents may start agents.
+
+Edit the file by hand or rerun `/empstack:setup`. A hook reads it at every spawn, and the next prompt names the lines that changed.
 
 ## Pick a skill
 
@@ -70,7 +81,7 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Tell empstack where this repo's issues and domain docs live | [`/empstack:setup-tracker`](../setup-tracker/SKILL.md) |
 | Keep a glossary and ADRs | [`/empstack:domain-modeling`](../domain-modeling/SKILL.md) |
 | Research outside sources into a cited file | [`/empstack:research`](../research/SKILL.md) |
-| Pick a model for each role and a reasoning budget, or check Python | [`/empstack:setup`](../setup/SKILL.md) |
+| See or pin the model each subagent runs on, choose how much gets delegated, or check Python | [`/empstack:setup`](../setup/SKILL.md) |
 | Have replies that come out in English instead of their language (Korean, Japanese, Chinese, Russian, ...) sent back to be rewritten, or turn that off | [`/empstack:language`](../language/SKILL.md) |
 | See what TokenEconomizer learned and did in this repo | [`/empstack:te-status`](../te-status/SKILL.md) |
 | Turn a TokenEconomizer mechanism on or off, or tune it | [`/empstack:te-config`](../te-config/SKILL.md) |
@@ -107,6 +118,8 @@ empstack has no planning mode of its own. Asking for a plan of phased work runs 
 |---|---|
 | The agent did not open empstack | The task looked trivial, or the plugin is disabled. Type `/empstack:empstack <task>`. Check `/plugin`. |
 | A skill name is "not found" by the agent | Expected. The Skill tool refuses skills other than `empstack:empstack`. The agent reads `skills/<name>/SKILL.md` instead. |
-| A new model choice had no effect | The rule from `/empstack:setup` applies to new sessions. Start one. |
-| The agent asked before spawning agents | That is the delegation plan. Answer once per task. |
+| A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
+| A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
+| The agent waited for a yes before spawning agents | That is `approval: on`. Answer once per task, or set `approval: off`. |
+| A subagent said it may not start agents | That is `grandchildren`. By default only an autopilot PR owner may. |
 | A step said "Skipped in Claude Code" | The upstream step needs a tool Claude Code lacks. The line says which. |

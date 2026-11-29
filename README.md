@@ -18,7 +18,7 @@ Requires Claude Code, Node.js, and Python 3.10 or newer (for TokenEconomizer; wi
 /plugin install empstack@empstack
 ```
 
-Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), and lets you pick a model and effort per role. Skip it and every default applies.
+Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
 
 Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
 
@@ -39,8 +39,9 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
-- **Delegation approval.** The first subagent of a session waits until you have seen the delegation plan (roles, models, how many) and said yes.
-- **Model routing.** A subagent brief with a `Role:` line gets its model and effort from your role settings.
+- **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard, the first subagent waits for your yes after the plan.
+- **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model and effort, whatever the call asked for. At `auto`, empstack picks from its ladder.
+- **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `grandchildren` setting changes that.
 - **Reply-language check.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
 
 Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.

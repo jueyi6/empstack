@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { parseSwitches } from "../hooks/lib/switches.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY = "empstack";
@@ -29,6 +30,8 @@ const FORBIDDEN = [
   /\bpoteto-mode\b/,
   /\bsetup-pstack\b/,
   /\bpstack-models\b/,
+  /\bempstack-models\b/,
+  /\binherit-parent\b/,
   /setup-matt-pocock-skills/,
   /\bmattpocock-skills:/,
   /\bgrill-with-docs\b/,
@@ -144,6 +147,20 @@ const SWITCHES = {
 };
 for (const [name, files] of Object.entries(SWITCHES)) {
   for (const f of files) if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
+}
+
+// Setup writes a switchboard with these switches and `default`, all at `auto`.
+const setupFile = join(skillsDir, "setup", "SKILL.md");
+const template = /```\r?\n(# empstack switchboard[\s\S]*?)```/.exec(readFileSync(setupFile, "utf8"))?.[1];
+if (!template) fail(setupFile, "switchboard template not found");
+else {
+  const written = parseSwitches(template).models;
+  const wanted = ["default", ...Object.keys(SWITCHES)];
+  for (const name of wanted) if (!written.has(name)) fail(setupFile, `switchboard template lacks "${name}"`);
+  for (const [name, value] of written) {
+    if (!wanted.includes(name)) fail(setupFile, `switchboard template names unknown switch "${name}"`);
+    else if (value !== "auto") fail(setupFile, `switchboard template sets "${name}" to ${JSON.stringify(value)}, not auto`);
+  }
 }
 
 const textFiles = [...walk(skillsDir), ...walk(join(root, "agents")), ...walk(join(root, "hooks"))].filter((f) =>

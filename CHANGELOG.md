@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-29: one switchboard for every subagent
+
+- `~/.claude/empstack/switches.md` replaces the models file in `~/.claude/rules/`, which is no longer read. No session loads the new file. The hooks read it at every spawn, and the next prompt names any line that changed. `/empstack:setup` writes it with every switch at `auto` and offers to delete the old file.
+- Every place empstack starts a subagent has a switch, 23 of them plus `default`, and every brief names its switch on a `Switch:` line. `auto` lets empstack pick from the ladder in `skills/empstack/references/subagents.md`. A pin such as `bug-fix: sonnet high` replaces whatever model and effort the call asked for. `inherit` runs the subagent on its agent type's default, as the old `auto` did.
+- `approval: off` is the new default. The lead states its delegation plan in one sentence and spawns. `approval: on` brings back the wait for the person's yes before the first subagent. Either way the lead must have read `references/subagents.md` since the last compaction.
+- `mode` sets how much the lead delegates. It is `solo`, `focused` (the default, where the lead writes the code), `balanced`, or `swarm`. The session-start note names the mode when it is not `focused`, and `approval: on` when set.
+- `grandchildren` decides which subagents may start agents. The default, `autopilot`, allows only an autopilot PR owner, whose brief carries `Switch: autopilot owner`. A grandchild never starts one. A refused subagent is told to do the work itself.
+- `poteto-agent` reads `worker.md` and the Principles index, not the whole entry skill. `GLOSSARY.md` names the sessions, agents and settings.
+- `tools/check.mjs` fails when a spawn point lacks its `Switch:` line, a skill names an unknown switch, setup's switchboard lists other switches, or a skill names the old models file.
+
 ## 2026-11-29: typed prompts count again
 
 - Claude Code now marks a typed prompt with `origin: {kind: "human"}`. The hooks took any prompt with an `origin` for a notification, so the first-subagent hold never saw the person's yes and refused every spawn, and the language check could not tell one reply from the next. A prompt whose origin is human counts again. Task notifications and messages from other sessions still do not.

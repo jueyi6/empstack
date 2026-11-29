@@ -1,14 +1,20 @@
 ---
 name: setup
-description: Check Python for TokenEconomizer, and configure which Claude model and effort empstack uses per role.
+description: Check Python for TokenEconomizer, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
 disable-model-invocation: true
 ---
 
-# Set up empstack models
+# Set up empstack
 
-Write `~/.claude/rules/empstack-models.md`. Claude Code loads it into every session, and its role lines override empstack's defaults.
+Write the switchboard, `~/.claude/empstack/switches.md`. No session loads it. empstack's hooks read it at every subagent spawn, and the next prompt names any line that changed, so a change also reaches sessions already running.
 
-A value is `<model> <effort>`. `model` is `opus`, `sonnet`, `haiku`, or `fable`, an alias that always resolves to the newest version. `effort` is `low`, `medium`, `high`, or `xhigh`. `inherit-parent` or `auto` runs the role on the session's model.
+A switch is one place where empstack starts subagents. Its value is one of these.
+
+- `auto`: empstack picks the model and effort per call from the ladder in `../empstack/references/subagents.md`.
+- `inherit`: the call carries no model or effort, so the subagent runs on its agent type's default.
+- `<model> <effort>`: a pin. A hook replaces whatever the call asked for. `model` is `opus`, `sonnet`, `haiku`, or `fable`, an alias that always resolves to the newest version. `effort` is `low`, `medium`, `high`, `xhigh`, or `max`, and may be left off.
+
+A panel switch (`arena runners`, `interrogate reviewers`) takes a comma-separated list, one entry per seat. A value the Agent tool would reject reads as `auto`.
 
 ## 0. Python
 
@@ -20,45 +26,69 @@ TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothi
 
 Then tell the user it applies to new sessions.
 
-## 1. Read the current rule
+## 1. Read what is there
 
-If the file exists, read it and treat its `# budget` line and role values as the current choices. Keep its comment lines. A role not in the shape below is retired: drop the line and tell the user. If `~/.claude/rules/pstack-models.md` exists and the new file does not, offer to carry its lines over.
+If the switchboard exists, its settings and pinned switches are the current choices. A switch not in the shape below is retired. Drop its line and tell the user.
 
-## 2. Budget
+Look for an old models file in `~/.claude/rules/`: `empstack-models.md`, `mpstack-models.md`, or `pstack-models.md`. Every session loads it, and no hook reads it any more. If one exists, show its role lines and ask with `AskUserQuestion` whether to start every switch at `auto` or carry its values over as pins. Recommend `auto`, since the ladder holds the same rule. Copy no line as it is. To carry a value over:
 
-Ask with `AskUserQuestion`, naming the current budget when the rule records one.
+- `feature, refactoring` sets both `feature` and `refactoring`. Another role whose name is a switch keeps its name.
+- `auto` and `inherit-parent` become `inherit`, because they ran the role on the session's model.
+- `arena cross-judge pool` leaves `arena cross-judge` at `auto`, which picks a judge model other than the session's, as the pool did.
+- `judgment and prose` and any other role with no switch are dropped. The ladder covers them.
 
-- `large (xhigh reasoning)`: the defaults below.
-- `medium (high reasoning)`: every role one effort step lower.
-- `small (medium reasoning)`: every role two steps lower.
+## 2. Show and confirm
 
-The ladder is `xhigh` > `high` > `medium` > `low`. A role at the bottom stays there. On a re-run keep any role whose model the user changed and move only its effort.
+Show the whole switchboard as one table, the settings first, with each value and what it does. Ask with `AskUserQuestion` whether to accept it or change specific lines.
 
-## 3. Show and confirm
+- `mode`: how much of a task the lead hands to subagents, as `../empstack/references/subagents.md` describes. `solo`, `focused` (the default), `balanced`, or `swarm`.
+- `approval`: `off`, the default, states the delegation plan in one sentence and spawns. `on` shows the plan and waits for the person's yes before the first subagent.
+- `grandchildren`: which subagents may start agents. `autopilot`, the default, allows only an autopilot PR owner. `on` allows any subagent whose brief says it may. `off` allows none.
 
-Show every role with its value. Ask whether to accept or change specific roles. Panel roles (`arena runners`, `interrogate reviewers`) are lists, and one agent runs per entry, so the list length sets the count. `arena cross-judge pool` is an ordered list from which Arena runs one judge, the first entry whose model differs from the session's. Keep at least two different models in each panel list so the second opinion comes from another model.
+Keep two different models in a pinned panel list, so the second opinion comes from another model.
 
-## 4. Write the rule
+## 3. Write the switchboard
 
-Write the file with the user's own comment lines first, then this shape. Tell the user it applies to new sessions.
+Write the file in this shape, with every switch the user did not pin at `auto`. Keep any comment lines the user added to an existing switchboard below the header.
 
 ```
-# empstack model configuration. One line per role. Delete a line to fall back to the skill default.
-# Values are `<model> <effort>`, passed as Agent `model` and `effort`. `inherit-parent` or `auto`: the role runs on the session's model.
-# defaults: 3
-# budget: large (xhigh)
-feature, refactoring: opus xhigh
-bug-fix: opus xhigh
-perf-issue: opus xhigh
-hillclimb: opus xhigh
-judgment and prose: opus xhigh
-arena runners: fable high, opus high, sonnet high
-arena cross-judge pool: opus high, sonnet high
-swarm workers: opus high
-interrogate reviewers: fable high, opus high, sonnet high
+# empstack switchboard. Hooks read it at every subagent spawn. No session loads it.
+# auto: empstack picks per call. inherit: the agent type's default model. Pin with "<model> <effort>".
+# A panel switch takes a list, one entry per seat.
+
+mode: focused              # solo | focused | balanced | swarm
+approval: off              # on: the first subagent waits for the person's yes
+grandchildren: autopilot   # off | autopilot | on
+
+default: auto              # a spawn whose brief names no switch below
+bug-fix: auto
+feature: auto
+refactoring: auto
+perf-issue: auto
+hillclimb: auto
+autopilot owner: auto
+watcher: auto
+artifact parser: auto
+transcript reader: auto
+swarm workers: auto
+verifier: auto
+visual-parity workers: auto
+arena runners: auto
+arena cross-judge: auto
+interrogate reviewers: auto
+comment-sicko: auto
+explorer: auto
+research: auto
+history reader: auto
+record investigator: auto
+feature reader: auto
+trail reviewer: auto
+figure-it-out workers: auto
 ```
 
-## 5. Offer verification skills
+If an old models file exists, ask whether to delete it, and delete it only on yes. While it stays, every session still loads its lines.
+
+## 4. Offer verification skills
 
 Each offer is made once, and a no ends it.
 
@@ -67,6 +97,6 @@ Each offer is made once, and a no ends it.
 
 On yes, read `../<name>/SKILL.md` and follow it.
 
-## 6. Reply language
+## 5. Reply language
 
 Optional. Ask whether replies that come out in English instead of the user's language should be sent back to be rewritten. On a language, read `../language/SKILL.md` and follow it with that language.
