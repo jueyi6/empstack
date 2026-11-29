@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-29: every skill has something that starts it
+
+- 21 of the 72 skills had no route from the entry skill, so they ran only when someone typed `/empstack:<name>`. Nine of them had no reason to wait for that. Twelve stay manual because only the person can want what they do: `setup`, `language`, the five `te-*` commands, `update-empstack`, `sharpen`, `reframe`, `ketchup-video` and `reflect`.
+- `help`, `recall` and `ketchup` are now in the model's skill listing, because they answer plain questions asked outside an empstack run ("which skill does X", "where did I leave off", "catch me up"). Their descriptions are 150 characters or less, the budget the entry skill already had. The listing grows by those three lines.
+- The entry skill runs **blast-radius** on a small diff you don't trust yet, and offers **create-verification-skill** when a UI or CLI change has no `verify-*` skill, **maintain-verification-skill** when that skill no longer matches the app, and **correct** when the operator corrects a mistake agents keep repeating.
+- Investigation runs **how**, and **teach** for a person who wants to understand a change or subsystem. Bug fix offers **create-formal-verification-skill** for a race, retry, or state-machine bug that tests rarely reach, and runs **maintain-formal-verification-skill** when a formal check covers the code and still passed. Refactoring runs it on code a formal check covers.
+- The entry skill says not to call the Skill tool for a hidden skill. Claude Code answers that call by saying the skill is reserved for the person and must not be followed by other means, though empstack hides most skills only to save tokens. Reading the file works, and a test session opened **blast-radius** that way.
+- `tools/check.mjs` fails on a skill that nothing starts. Each skill is `LISTED`, `MANUAL`, or named by a skill the model already runs, and links from `help` do not count. A skill newly ported from upstream needs one of the three before the check passes.
+
 ## 2026-11-29: empstack needs Node 22.18 or later
 
 - One Node floor for all of empstack: 22.18, the oldest Node that runs watch-pr's TypeScript. The hooks were also tested on Node 20, which reached end of life on 2026-04-30. CI now runs `tools/check.mjs` on Node 22.18.0 only, on Ubuntu and Windows.

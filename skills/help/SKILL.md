@@ -1,7 +1,6 @@
 ---
 name: help
 description: Answer questions about empstack itself. Which skill or playbook fits a job, how to set it up, what it costs, why something did not run.
-disable-model-invocation: true
 ---
 
 # empstack help
@@ -14,7 +13,7 @@ This file maps questions to the files that hold the answers. Read the file you r
 
 - A session-start hook tells the agent to open `empstack:empstack` for every non-trivial engineering task. The user types nothing. `/empstack:empstack <task>` starts it by hand.
 - That skill first says the route. **Wayfind** when the work is too big for one session and the way is unclear. **Interview** when what to build is still open. **Build** when it is settled, which matches a playbook.
-- Only `empstack:empstack` is listed to the model. Every other skill is opened by the entry skill, or typed by the user as `/empstack:<name>`.
+- The model's skill listing shows `empstack:empstack`, plus `help`, `recall` and `ketchup` for questions asked outside a task. The entry skill opens the rest when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`. These start only when the user types them: `setup`, `language`, the `te-*` commands, `sharpen`, `reframe`, `ketchup-video`, `reflect` and `update-empstack`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard it shows the plan and waits for a yes.
 
 ## Setup
@@ -117,7 +116,7 @@ empstack has no planning mode of its own. Asking for a plan of phased work runs 
 | Symptom | Cause and fix |
 |---|---|
 | The agent did not open empstack | The task looked trivial, or the plugin is disabled. Type `/empstack:empstack <task>`. Check `/plugin`. |
-| A skill name is "not found" by the agent | Expected. The Skill tool refuses skills other than `empstack:empstack`. The agent reads `skills/<name>/SKILL.md` instead. |
+| A skill name is "not found" by the agent | Expected. The Skill tool refuses every skill but `empstack:empstack`, `help`, `recall` and `ketchup`. The agent reads `skills/<name>/SKILL.md` instead. |
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
 | A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
 | The agent waited for a yes before spawning agents | That is `approval: on`. Answer once per task, or set `approval: off`. |

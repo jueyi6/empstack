@@ -5,7 +5,7 @@ description: Default engineering workflow for any non-trivial engineering task. 
 
 # empstack
 
-Every other empstack skill is `../<name>/SKILL.md` from this file. The Skill tool refuses them, so read the file and follow it. A bold name like **swarm** or `/empstack:swarm` means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
+Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **swarm** or `/empstack:swarm` means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
 ## 1. Say the route
 
@@ -32,8 +32,8 @@ In your reply, name each principle that shaped a decision and the choice it chan
 - A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
-- Before commit → the built-in `simplify` skill over the diff. Before review → **no-comments**.
-- Shipping UI or a CLI → drive the real thing: the project's `verify-*` skill, else the built-in `run` skill, the browser, or `Bash`.
+- Before commit → the built-in `simplify` skill over the diff. Before review → **no-comments**. A small diff you don't trust yet → **blast-radius**.
+- Shipping UI or a CLI → drive the real thing: the project's `verify-*` skill, else the built-in `run` skill, the browser, or `Bash`. Without one, offer **create-verification-skill**. If it no longer matches the app, offer **maintain-verification-skill**.
 - A measured number → **benchmark-checklist**. Outside facts into a cited file → **research**. Long or unattended work → **show-me-your-work**.
 - PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook. Judge each bot review comment on its merits.
 - Working from a ticket, or a wayfinder map covers this work → read `references/tickets.md` and follow it.
@@ -79,7 +79,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 **Meta**
 
-- **Encode Lessons in Structure.** Writing the same instruction twice. Encode it as a lint, flag, runtime check, or script.
+- **Encode Lessons in Structure.** Writing the same instruction twice. Encode it as a lint, flag, runtime check, or script. The operator corrects a mistake agents keep repeating → offer **correct**.
 
 ### Autonomy
 

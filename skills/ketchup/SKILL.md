@@ -1,7 +1,6 @@
 ---
 name: ketchup
-description: "Catch the user up on what changed in this chat since their last message, in plain words and small visuals. List every item waiting on them with what they need to decide it from the reply alone. Use for /empstack:ketchup."
-disable-model-invocation: true
+description: "Catch the user up on this chat since their last message, in plain words, with every item waiting on them. Use for 'catch me up' or 'what happened'."
 ---
 
 # Ketchup

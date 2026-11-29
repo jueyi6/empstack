@@ -10,9 +10,24 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY = "empstack";
 // Character budgets for text every session or every task pays for.
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
-const LISTING_BUDGET = 150; // the entry skill's description, in the model's skill listing
+const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
 const SESSION_START_BUDGET = 560; // the session-start hook's note
+// Who starts each skill. The model's skill listing shows only LISTED, for
+// plain questions asked outside an empstack run. MANUAL starts only when the
+// person types /empstack:<name>. The entry skill reaches every other skill by path.
+const LISTED = new Set([ENTRY, "help", "recall", "ketchup"]);
+const MANUAL = new Set([
+  // They change the person's setup or settings.
+  "setup", "language", "te-config", "te-toolprune", "te-repos",
+  // They show state the person asked to see.
+  "te-status", "te-microskills",
+  // It maintains empstack itself.
+  "update-empstack",
+  // They rework something of the person's on request: a prompt, a description,
+  // a catch-up as video, or this chat's lessons as skill edits.
+  "sharpen", "reframe", "ketchup-video", "reflect",
+]);
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);
 
@@ -85,10 +100,13 @@ for (const name of skills) {
   if (fm.name !== name) fail(file, `frontmatter name "${fm.name}" does not match folder`);
   if (!fm.description) fail(file, "no description");
   const hidden = fm["disable-model-invocation"] === "true";
-  if (name === ENTRY && hidden) fail(file, "the entry skill must be model-invocable");
-  if (name === ENTRY && fm.description.length > LISTING_BUDGET) fail(file, `description ${fm.description.length} chars, budget ${LISTING_BUDGET}`);
-  if (name !== ENTRY && !hidden) fail(file, "missing disable-model-invocation: true");
+  const description = fm.description.replace(/^"(.*)"$/, "$1");
+  if (LISTED.has(name)) {
+    if (hidden) fail(file, "a LISTED skill must be model-invocable");
+    if (description.length > LISTING_BUDGET) fail(file, `description ${description.length} chars, budget ${LISTING_BUDGET}`);
+  } else if (!hidden) fail(file, "missing disable-model-invocation: true, or add it to LISTED in tools/check.mjs");
 }
+for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join(root, "tools", "check.mjs"), `no skill named ${name}`);
 
 for (const name of readdirSync(join(root, "agents"))) {
   const file = join(root, "agents", name);
@@ -120,10 +138,25 @@ if (listed) {
   }
 } else fail(join(skillsDir, ENTRY, "SKILL.md"), "playbook list not found");
 
+const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
 for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {
-  const leaf = m[3] ?? "principle-" + m[1].toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
+  const leaf = m[3] ?? leafOf(m[1]);
   if (!skills.includes(leaf)) fail(join(skillsDir, ENTRY, "SKILL.md"), `principle leaf ${leaf} missing`);
 }
+
+// A skill that is neither LISTED nor MANUAL starts only when a skill the model
+// already runs names it: **name**, /empstack:name, ../name/, or a principle
+// title. help names every skill, so its links count for nothing.
+const named = (name) => {
+  const text = walk(join(skillsDir, name)).filter((f) => f.endsWith(".md")).map((f) => readFileSync(f, "utf8")).join("\n");
+  const out = [...text.matchAll(/\*\*([a-z0-9-]+)\*\*|\/empstack:([a-z0-9-]+)|\.\.\/([a-z0-9-]+)\/|\b(principle-[a-z0-9-]+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]);
+  return [...out, ...[...text.matchAll(/^- \*\*([^*]+?)\.\*\*/gm)].map((m) => leafOf(m[1]))];
+};
+const reached = new Set(LISTED);
+for (const name of reached) if (name !== "help") for (const next of named(name)) if (skills.includes(next)) reached.add(next);
+for (const name of skills)
+  if (!reached.has(name) && !MANUAL.has(name))
+    fail(join(skillsDir, name, "SKILL.md"), "nothing starts this skill: name it from the entry skill or a playbook, or add it to LISTED or MANUAL in tools/check.mjs");
 
 // The tracker seeds share every heading and Wayfinding label, so a skill that
 // names one finds it in whichever seed a repo copied.

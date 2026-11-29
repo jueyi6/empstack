@@ -27,7 +27,7 @@ Rules that every port keeps:
 
 - Claude only. No other vendor's model, no Cursor-only tool. A step with no Claude Code equivalent becomes `Skipped in Claude Code: <step>. <reason>.`
 - pstack wins. Where a Matt skill overlaps a pstack skill or playbook, the pstack one stays and the Matt text is dropped.
-- Only `empstack` is model-invocable. Every other skill carries `disable-model-invocation: true` and is reached by path.
+- Only the `LISTED` skills in `tools/check.mjs` are model-invocable. Every other skill carries `disable-model-invocation: true` and is reached by path. A new skill gets a line in the entry skill or a playbook that names it, or a place in `MANUAL` when only the person can want what it does. The check fails until it has one.
 - In `skills/empstack/SKILL.md` the route sentence comes before any tool call, and the Interview route does not apply the Build rules first.
 - Cut filler. A sentence that repeats another file is replaced by a pointer to it.
 
