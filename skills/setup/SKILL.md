@@ -18,11 +18,15 @@ A panel switch (`arena runners`, `interrogate reviewers`) takes a comma-separate
 
 ## 0. Python and Node
 
-TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te" doctor`, which picks a Python the way the hooks do. A first line of `python <version> ok` passes. If it says the Python is too old and `python3 --version`, `python --version` or, on Windows, `py -3 --version` finds 3.10 or newer, tell the user to set `TE_PYTHON` to that interpreter. If none does, ask with `AskUserQuestion` whether to install it, and on yes run the line for this OS:
+TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te" doctor`, which picks a Python the way the hooks do. Its first line gives the version, `python <version> ok`, or says the Python is too old, or nothing answers.
 
-- Windows: `winget install -e --id Python.Python.3.13`
-- macOS: `brew install python@3.13`
-- Linux: the distribution's package, for example `sudo apt install python3`
+Find the stable release in `https://endoflife.date/api/v1/products/python/`. Under `result.releases`, it is the newest release whose `releaseDate` has passed, and `isEol` marks the versions past end of life. If the lookup fails, take the newest `Python.Python.3.<minor>` that `winget search --id Python.Python.3` lists, or Homebrew's `python`.
+
+When the Python is missing, older than 3.10, or past end of life, ask with `AskUserQuestion` whether to install the stable release, and recommend yes. On yes, run the line for this OS, where `<minor>` is the stable release's minor version. The install sits beside the old Python and removes nothing.
+
+- Windows: `winget install -e --id Python.Python.3.<minor>`
+- macOS: `brew install python@3.<minor>`
+- Linux: the distribution's `python3.<minor>` package, or its newest `python3` when it has none, for example `sudo apt install python3`
 
 empstack needs Node 22.18 or newer. The PR watcher Babysit and Shipping use, `../empstack/scripts/watch-pr/watch-pr`, is TypeScript, which Node runs from that version on. Run `node -p process.features.typescript`. If it prints neither `strip` nor `transform`, tell the user, and let them upgrade Node the way they installed it.
 

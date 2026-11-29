@@ -354,6 +354,22 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "hook"
     rest = sys.argv[2:]
     if sys.version_info < MIN_VERSION:
+        # empstack: on Windows the launcher runs the first Python on PATH without checking its
+        # version, so an old one there hides a newer one. Rerun under `py -3`, the newest
+        # installed Python 3, when it is new enough. This costs nothing when the Python is new.
+        if os.name == "nt" and not os.environ.get("TE_PYTHON") and not os.environ.get("EMPSTACK_TE_RERUN"):
+            import subprocess
+            probe = "import sys; sys.exit(sys.version_info < %r)" % (MIN_VERSION,)
+            null = open(os.devnull, "r+")
+            try:
+                newer = subprocess.call(["py", "-3", "-E", "-S", "-c", probe],
+                                        stdin=null, stdout=null, stderr=null) == 0
+            except OSError:
+                newer = False
+            null.close()
+            if newer:
+                env = dict(os.environ, EMPSTACK_TE_RERUN="1")
+                return subprocess.call(["py", "-3", os.path.abspath(__file__)] + sys.argv[1:], env=env)
         if mode == "hook":
             getattr(sys.stdin, "buffer", sys.stdin).read()     # bytes: no locale to decode with
             sys.stdout.write("{}\n")

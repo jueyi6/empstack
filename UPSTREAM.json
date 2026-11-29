@@ -47,6 +47,12 @@
         "why": "empstack ships TokenEconomizer's commands as /empstack:te-<name>, so its notices name those",
         "from": "return f\"/tokeneconomizer:{name}\"",
         "to": "return f\"/{'empstack:te-' if self.host.name == 'claude' else 'tokeneconomizer:'}{name}\""
+      },
+      {
+        "file": "vendor/tokeneconomizer/scripts/te_bootstrap.py",
+        "why": "on Windows the launcher picks the first Python on PATH unchecked, so a newer Python installed beside an old one never ran",
+        "from": "    if sys.version_info < MIN_VERSION:\n        if mode == \"hook\":\n",
+        "to": "    if sys.version_info < MIN_VERSION:\n        # empstack: on Windows the launcher runs the first Python on PATH without checking its\n        # version, so an old one there hides a newer one. Rerun under `py -3`, the newest\n        # installed Python 3, when it is new enough. This costs nothing when the Python is new.\n        if os.name == \"nt\" and not os.environ.get(\"TE_PYTHON\") and not os.environ.get(\"EMPSTACK_TE_RERUN\"):\n            import subprocess\n            probe = \"import sys; sys.exit(sys.version_info < %r)\" % (MIN_VERSION,)\n            null = open(os.devnull, \"r+\")\n            try:\n                newer = subprocess.call([\"py\", \"-3\", \"-E\", \"-S\", \"-c\", probe],\n                                        stdin=null, stdout=null, stderr=null) == 0\n            except OSError:\n                newer = False\n            null.close()\n            if newer:\n                env = dict(os.environ, EMPSTACK_TE_RERUN=\"1\")\n                return subprocess.call([\"py\", \"-3\", os.path.abspath(__file__)] + sys.argv[1:], env=env)\n        if mode == \"hook\":\n"
       }
     ]
   }

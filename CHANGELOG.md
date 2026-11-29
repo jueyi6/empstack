@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: setup installs the stable Python
+
+- `/empstack:setup` used to install Python 3.13 when none was found. It now looks up the stable release on endoflife.date (3.15 today) and offers it when Python is missing, older than 3.10, or past end of life.
+- On Windows the TokenEconomizer launcher runs the first Python on PATH without checking its version, so a new Python installed beside an old one never ran. A second `UPSTREAM.json` patch makes `te_bootstrap.py` rerun itself under `py -3` when it starts on a Python older than 3.10 and `py -3` is new enough. A Python that is new enough pays nothing. `TE_PYTHON` still runs as named.
+- Checks. A Python 3.9.25 first on PATH, installed only in a scratch folder, made `te doctor` report `python 3.14.7 ok`. With the rerun turned off, it reported `needs Python >= 3.10 (this is 3.9.25)`, as before. `te_bootstrap.py` still compiles under 3.9. Putting the version check in the launcher instead would have cost 61 to 84 ms on every hook call, against 463 ms for one hook run.
+
 ## 2026-11-30: files that contradicted each other now agree
 
 An audit of the entry skill, the playbooks, the delegation rules, the hooks, help and both READMEs found about 45 places where two files told an agent opposite things or pointed at something missing.
