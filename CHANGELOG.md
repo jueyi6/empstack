@@ -4,6 +4,12 @@
 
 The plugin, the repository (`jueyi6/empstack`), the command prefix (`/empstack:`), the entry skill, `update-empstack`, the models file (`~/.claude/rules/empstack-models.md`) and the `EMPSTACK_*` variables are renamed. There is no alias for the old names. To move over: uninstall `mpstack`, install `empstack`, and rename `~/.claude/rules/mpstack-models.md` if you have one.
 
+## 2026-11-29: Matt Pocock's skills @ bbadaa63
+
+Upstream: Matt Pocock's skills 1.3.2 → `mattpocock/skills` @ bbadaa63 (no release).
+
+- `to-tickets`: a ticket's Parent section names the parent issue's title, then its reference.
+
 ## 2026-11-29: TokenEconomizer bundled
 
 Upstream: TokenEconomizer 0.1.0 (`microsoft/TokenEconomizer` @ 747b8016, MIT), copied unmodified into `vendor/tokeneconomizer/`.
