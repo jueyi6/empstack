@@ -15,6 +15,12 @@ const isEntry = (use) =>
   (use.name === "Skill" && use.input?.skill === "empstack:empstack") ||
   (use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/skill.md"));
 const isReference = (use) => use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/references/subagents.md");
+// The person typed /empstack:empstack, which runs no tool.
+const isTypedEntry = (line) => {
+  const content = line.message?.content;
+  const text = Array.isArray(content) ? content.map((b) => b?.text ?? "").join("") : content;
+  return typeof text === "string" && text.includes("<command-name>/empstack:empstack</command-name>");
+};
 
 const relevant = (raw) =>
   raw.includes("compact_boundary") || raw.includes("empstack") || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
@@ -25,8 +31,10 @@ function scan(path) {
   let entry = false, read = false, readOnce = false, approved = false;
   for (const line of readJsonl(path, { match: relevant })) {
     if (line?.type === "system" && line.subtype === "compact_boundary") read = false;
-    else if (isPrompt(line)) approved ||= readOnce;
-    else
+    else if (isPrompt(line)) {
+      approved ||= readOnce;
+      entry ||= isTypedEntry(line);
+    } else
       for (const use of toolUses([line])) {
         entry ||= isEntry(use);
         if (isReference(use)) read = readOnce = true;

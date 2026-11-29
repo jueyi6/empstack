@@ -84,6 +84,14 @@ test("a grandchild agent starts no agents in any mode", () => {
   }
 });
 
+test("a typed /empstack:empstack starts empstack like the Skill call", () => {
+  const typed = prompt("<command-message>empstack:empstack</command-message>\n<command-name>/empstack:empstack</command-name>\n<command-args>fix it</command-args>");
+  assert.match(reason([typed], ON), /before this session's first subagent/);
+  assert.match(reason([typed, reference()], ON), /Spawn after the user's yes/);
+  assert.match(reason([typed, reference()], { ...ON, caller: { depth: 1, brief: "Goal: fix it." }, extra: { agent_id: "a1" } }), /Only an autopilot owner/);
+  assert.equal(spawn([prompt("<command-name>/empstack:help</command-name>")]), undefined);
+});
+
 test("sessions outside empstack, and a subagent with no meta file, are left alone", () => {
   assert.equal(spawn([prompt("hi"), call("Read", { file_path: "/repo/README.md" })]), undefined);
   assert.equal(spawn([prompt("hi")], { caller: { depth: 2, brief: "x" }, extra: { agent_id: "a1" } }), undefined);
