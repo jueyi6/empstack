@@ -51,7 +51,7 @@ Each playbook ends by naming the one that comes next. Session pickup, Pause safe
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills and playbooks to reread and where the full transcript is.
 - **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard, the first subagent waits for your yes after the plan.
 - **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for. At `auto`, empstack picks from its ladder.
-- **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `grandchildren` setting changes that.
+- **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that.
 - **Side fixes.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `side fixes: all` it fixes everything it finds that supports the goal, each in its own PR.
 - **Reply-language check.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
 

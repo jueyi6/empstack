@@ -7,9 +7,9 @@ const MODELS = new Set(["sonnet", "opus", "haiku", "fable"]);
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 const SETTINGS = {
-  mode: { key: "mode", fallback: "focused", parse: oneOf("solo", "focused", "balanced", "swarm") },
+  mode: { key: "mode", fallback: "balanced", parse: oneOf("solo", "focused", "balanced", "swarm") },
   approval: { key: "approval", fallback: "off", parse: oneOf("on", "off") },
-  grandchildren: { key: "grandchildren", fallback: "autopilot", parse: oneOf("off", "autopilot", "on") },
+  "nested subagents": { key: "nestedSubagents", fallback: "autopilot", parse: oneOf("off", "autopilot", "on") },
   "side fixes": { key: "sideFixes", fallback: "goal", parse: oneOf("goal", "all") },
 };
 

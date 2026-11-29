@@ -55,7 +55,7 @@ const FORBIDDEN = [
   /docs\/harness/,
   /docs\/guide/,
   // Terms GLOSSARY.md says to avoid.
-  /\bnested (sub)?agents?\b/i,
+  /\bgrandchild(ren)?\b/i,
   /\bsub-subagents?\b/i,
   /\bparent chat\b/i,
   /\broot agent\b/i,

@@ -31,7 +31,7 @@ The switchboard, `~/.claude/empstack/switches.md`, holds the delegation settings
 - `auto` follows the ladder in [`subagents.md`](../empstack/references/subagents.md). empstack picks the model and effort for the work.
 - A pin, such as `bug-fix: sonnet high`, replaces the call's model, and its effort when the pin names one.
 - `inherit` runs the subagent on its agent type's default model.
-- `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, `grandchildren` which subagents may start agents, and `side fixes` how much of what an Autonomous run finds on the way it fixes.
+- `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, `nested subagents` which subagents may start their own, and `side fixes` how much of what an Autonomous run finds on the way it fixes.
 
 Edit the file by hand or rerun `/empstack:setup`. A hook reads it at every spawn, and the next prompt names the lines that changed.
 
@@ -120,5 +120,5 @@ empstack has no planning mode of its own. Asking for a plan runs the Interview p
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
 | A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
 | The agent waited for a yes before spawning agents | That is `approval: on`. Answer once per task, or set `approval: off`. |
-| A subagent said it may not start agents | That is `grandchildren`. By default only an autopilot PR owner may. |
+| A subagent said it may not start agents | That is `nested subagents`. By default only an autopilot PR owner may. |
 | A step said "Skipped in Claude Code" | The upstream step needs a tool Claude Code lacks. The line says which. |

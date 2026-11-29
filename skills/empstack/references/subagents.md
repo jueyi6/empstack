@@ -2,11 +2,11 @@
 
 Read before a task's first subagent. Other empstack skills are `../../<name>/SKILL.md` from this file. The terms are defined in `GLOSSARY.md` at the plugin root.
 
-**Delegation mode.** `mode` in `~/.claude/empstack/switches.md` sets how much of a task you hand off. The session-start note names it when it is not `focused`.
+**Delegation mode.** `mode` in `~/.claude/empstack/switches.md` sets how much of a task you hand off. The session-start note names it when it is not `balanced`.
 
 - `solo`: you do all the work. Start a subagent only when the person asks for one, and running a skill by name, such as `/empstack:how`, counts as asking. Where a step needs an agent that did not write the code, skip it and say so.
-- `focused`, the default: you do the main work yourself, code included. Hand off bulk reads, independent verification, reviews, and panels.
-- `balanced`: hand each well-scoped unit of implementation to a worker and review its diff. Keep the design, the review, and the integration.
+- `focused`: you do the main work yourself, code included. Hand off bulk reads, independent verification, reviews, and panels.
+- `balanced`, the default: hand each well-scoped unit of implementation to a worker and review its diff. Keep the design, the review, and the integration.
 - `swarm`: split the work across parallel workers wherever the seams allow, and mostly coordinate.
 
 A playbook step that says to delegate follows the mode. Autopilot's owners and verifiers are the run itself, so they run in every mode but `solo`. In every mode, delegate a piece only when its brief is shorter than the work, even where a skill names how many agents to start, as the built-in `simplify` does. A brief that would have to spell out the edits means you make them.
@@ -32,7 +32,7 @@ The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then rep
 
 Use `fable` or `haiku` only when the person names it. If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then drop `model`, and say so.
 
-**Grandchildren.** `grandchildren` in the switchboard decides which subagents may start agents, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A grandchild agent never starts one.
+**Nested subagents.** `nested subagents` in the switchboard decides which subagents may start subagents of their own, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A nested subagent never starts one.
 
 **Briefs.** The kickoff's first line is `Read <path>/worker.md before anything else.`, `<path>` being the absolute path of the empstack skill's folder, the parent of this file's folder. The goal comes next. The rest says what done looks like and leaves the method to the worker.
 

@@ -6,7 +6,7 @@ const BOARD = [
   "# empstack switches. auto: empstack picks. Pin with \"<model> <effort>\".",
   "mode: balanced            # solo | focused | balanced | swarm",
   "approval: on",
-  "grandchildren: off",
+  "nested subagents: off",
   "side fixes: all",
   "",
   "default: auto",
@@ -18,20 +18,20 @@ const BOARD = [
   "watcher: opus extreme",
 ].join("\n");
 
-const DEFAULTS = { mode: "focused", approval: "off", grandchildren: "autopilot", sideFixes: "goal" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", sideFixes: "goal" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", grandchildren: "off", sideFixes: "all" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", sideFixes: "all" });
   const { models: none, ...defaults } = parseSwitches("");
   assert.deepEqual(defaults, DEFAULTS);
   assert.equal(none.size, 0);
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, ...settings } = parseSwitches("mode: turbo\napproval: maybe\ngrandchildren: all\nside fixes: some\n");
+  const { models, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\n");
   assert.deepEqual(settings, DEFAULTS);
 });
 

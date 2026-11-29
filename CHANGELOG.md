@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: balanced by default, setup written for a first install
+
+- The delegation mode now defaults to `balanced`: the lead hands each well-scoped piece of implementation to a worker and reviews its diff. It was `focused`. The session-start note names the mode only when it is not `balanced`, so a switchboard without a `mode` line now runs `balanced`.
+- `grandchildren` is now `nested subagents`, the term Claude Code's docs use for subagents a subagent starts. Its values and default (`autopilot`) are unchanged. `/empstack:setup` turns an old `grandchildren` line into the new one. `GLOSSARY.md` says **Nested subagent**, and `tools/check.mjs` forbids "grandchild" where it forbade "nested subagent".
+- `/empstack:setup` assumes the person has just installed empstack. It explains subagents, the switchboard, switches, models and effort before the first question, and each question says what the choice changes, what it costs and which answer it recommends. It asks the four settings in one dialog and the models in a second, shows all 24 switches only to someone who wants to pin one, and explains what the two verification skills are for before it offers them. Each line of the switchboard it writes has a comment saying what that switch's subagents do.
+- Checks. `node tools/check.mjs` passes, with 197 tests passing and one skipped.
+
 ## 2026-11-30: setup installs the stable Python
 
 - `/empstack:setup` used to install Python 3.13 when none was found. It now looks up the stable release on endoflife.date (3.15 today) and offers it when Python is missing, older than 3.10, or past end of life.

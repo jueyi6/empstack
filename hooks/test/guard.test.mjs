@@ -16,8 +16,8 @@ function sessionStartWith(board) {
 const noteWith = (board) => JSON.parse(sessionStartWith(board)).hookSpecificOutput.additionalContext;
 
 test("SessionStart names the delegation switches only when they are off their defaults", () => {
-  assert.equal(sessionStartWith("mode: focused\napproval: off\ngrandchildren: on\nside fixes: goal\nbug-fix: opus high\n"), sessionStartBefore);
-  assert.equal(noteWith("mode: balanced\n"), `${noteBefore} empstack switches: mode balanced.`);
+  assert.equal(sessionStartWith("mode: balanced\napproval: off\nnested subagents: on\nside fixes: goal\nbug-fix: opus high\n"), sessionStartBefore);
+  assert.equal(noteWith("mode: focused\n"), `${noteBefore} empstack switches: mode focused.`);
   assert.equal(noteWith("side fixes: all\n"), `${noteBefore} empstack switches: side fixes all.`);
   assert.equal(
     noteWith("approval: on\n"),

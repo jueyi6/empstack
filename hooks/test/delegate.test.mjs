@@ -68,19 +68,19 @@ test("approval off, the default: after the reference the lead spawns any number 
 
 test("by default a subagent may start agents only as an autopilot owner", () => {
   const worker = fromSubagent({ depth: 1, brief: "Goal: fix it." });
-  assert.match(worker, /Only an autopilot owner may start agents \("grandchildren: autopilot" in .*\), and your brief has no "Switch: autopilot owner" line\./);
+  assert.match(worker, /Only an autopilot owner may start agents \("nested subagents: autopilot" in .*\), and your brief has no "Switch: autopilot owner" line\./);
   assert.match(worker, /Do the work yourself, or report what is left to your lead\.$/);
   assert.equal(fromSubagent({ depth: 1, brief: OWNER }), undefined);
 });
 
-test("grandchildren on lets any subagent start agents, and off lets none", () => {
-  assert.equal(fromSubagent({ depth: 1, brief: "Goal: fix it." }, "grandchildren: on\n"), undefined);
-  assert.match(fromSubagent({ depth: 1, brief: OWNER }, "grandchildren: off\n"), /Subagents may not start agents: "grandchildren: off"/);
+test("nested subagents on lets any subagent start agents, and off lets none", () => {
+  assert.equal(fromSubagent({ depth: 1, brief: "Goal: fix it." }, "nested subagents: on\n"), undefined);
+  assert.match(fromSubagent({ depth: 1, brief: OWNER }, "nested subagents: off\n"), /Subagents may not start agents: "nested subagents: off"/);
 });
 
-test("a grandchild agent starts no agents in any mode", () => {
-  for (const board of ["grandchildren: on\n", "grandchildren: autopilot\n", "grandchildren: off\n"]) {
-    assert.match(fromSubagent({ depth: 2, brief: OWNER }, board), /A grandchild agent may not start agents\./, board);
+test("a nested subagent starts no agents in any mode", () => {
+  for (const board of ["nested subagents: on\n", "nested subagents: autopilot\n", "nested subagents: off\n"]) {
+    assert.match(fromSubagent({ depth: 2, brief: OWNER }, board), /A nested subagent may not start agents\./, board);
   }
 });
 

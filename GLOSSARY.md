@@ -34,9 +34,9 @@ _Avoid_: PR agent
 A **Subagent** that does one piece of a task: implement, verify, review, or explore. By default a worker starts no agents.
 _Avoid_: helper
 
-**Grandchild agent**:
-An agent a **Subagent** starts. It starts no agents.
-_Avoid_: nested subagent, sub-subagent
+**Nested subagent**:
+A **Subagent** that another **Subagent** starts, as Claude Code's docs call it. It starts no agents.
+_Avoid_: grandchild agent, sub-subagent
 
 **Fork subagent**:
 A **Subagent** that starts with the **Lead**'s whole conversation instead of a brief.

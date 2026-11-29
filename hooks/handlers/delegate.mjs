@@ -45,30 +45,30 @@ function scan(path) {
 
 // A subagent's own Agent call, judged by how deep the caller runs and the brief
 // its lead wrote. A caller whose depth is unknown is left alone.
-function nested({ transcript_path, agent_id }, grandchildren, { switchLine, switchesFile }) {
+function nested({ transcript_path, agent_id }, allowed, { switchLine, switchesFile }) {
   const caller = subagent(transcript_path, agent_id);
   if (!caller) return;
-  if (caller.depth > 1) return { deny: NESTED("A grandchild agent may not start agents.") };
-  if (grandchildren === "on") return;
-  if (grandchildren === "off") return { deny: NESTED(`Subagents may not start agents: "grandchildren: off" in ${switchesFile()}.`) };
+  if (caller.depth > 1) return { deny: NESTED("A nested subagent may not start agents.") };
+  if (allowed === "on") return;
+  if (allowed === "off") return { deny: NESTED(`Subagents may not start agents: "nested subagents: off" in ${switchesFile()}.`) };
   if (switchLine(caller.brief) === "autopilot owner") return;
   return {
     deny: NESTED(
-      `Only an autopilot owner may start agents ("grandchildren: autopilot" in ${switchesFile()}), and your brief has no "Switch: autopilot owner" line.`,
+      `Only an autopilot owner may start agents ("nested subagents: autopilot" in ${switchesFile()}), and your brief has no "Switch: autopilot owner" line.`,
     ),
   };
 }
 
 // Spawns in an empstack session. The lead's first spawn waits for the reference
 // read since the last compaction, and with `approval: on` also for the person's
-// yes after that read. A subagent may start agents as `grandchildren` allows,
-// and a grandchild never may.
+// yes after that read. A subagent may start agents as `nested subagents` allows,
+// and a nested subagent never may.
 export async function PreToolUse(input) {
   if (input.tool_name !== "Agent") return;
   const lib = await switches();
   const board = lib.readSwitches();
   if (input.agent_id) {
-    const denial = nested(input, board.grandchildren, lib);
+    const denial = nested(input, board.nestedSubagents, lib);
     return denial && scan(input.transcript_path).entry ? denial : undefined;
   }
   const session = scan(input.transcript_path);
