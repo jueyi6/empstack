@@ -69,4 +69,4 @@ On yes, read `../<name>/SKILL.md` and follow it.
 
 ## 6. Reply language
 
-Optional. Ask whether Claude should answer in a language other than English in every session. On a language, read `../language/SKILL.md` and follow it with that language.
+Optional. Ask whether replies that come out in English instead of the user's language should be sent back to be rewritten. On a language, read `../language/SKILL.md` and follow it with that language.

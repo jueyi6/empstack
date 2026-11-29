@@ -1,8 +1,9 @@
 # Changelog
 
-## 2026-11-29: reply language
+## 2026-11-29: reply-language check
 
-- `/empstack:language <language> [style]` writes `~/.claude/rules/empstack-language.md`, which every session loads. It is one instruction line of about 170 characters: answer in that language, keep code, paths and quoted English as they are, and keep agent-to-agent messages in English. `/empstack:language off` removes it. The command is hidden from the model's skill listing.
+- `/empstack:language <language>` turns on a hook that corrects replies in the wrong language. Its setting is `~/.claude/empstack/language.json`, outside `~/.claude/rules/`, so no session loads it. `/empstack:language off` removes it. The command is hidden from the model's skill listing.
+- empstack does not tell the model which language to answer in: that is a line in the user's own memory. When their memory has none, the command suggests one and adds it to `~/.claude/CLAUDE.md` only on their yes.
 - Supported are languages with their own script: Korean, Japanese, Chinese, Russian, Ukrainian, Bulgarian, Serbian, Greek, Arabic, Persian, Urdu, Hebrew, Thai, Hindi, Marathi and Nepali. Languages written in Latin letters are not, because their letters cannot be told from English.
 - A Stop hook checks the main thread's reply. When less than 25% of its letters are in the language, not counting code, URLs and paths, the reply is sent back once per prompt to be written again in it.
 - With no language set, a prompt written in a supported language after an English reply makes Claude answer in that language and offer, once per session, to set it up.

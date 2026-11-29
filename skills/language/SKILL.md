@@ -1,15 +1,17 @@
 ---
 name: language
-description: Make Claude answer in your language (Korean, Japanese, Chinese, Russian, ...) in every session, or turn that off.
+description: Turn on a hook that sends a reply back to be rewritten when it comes out in English instead of your language (Korean, Japanese, Chinese, Russian, ...), or turn it off.
 disable-model-invocation: true
 ---
 
-# Reply language
+# Reply-language check
 
-The arguments are a language and an optional style (for example `한국어 음슴체`), or `off`. From `/empstack:language` they are `$ARGUMENTS`. Sent here by a hook note, they are the language the note names plus any style the user asked for.
+The argument is a language, or `off`. From `/empstack:language` it is `$ARGUMENTS`. Sent here by a hook note, it is the language the note names.
 
-1. Run `node "<dir>/set.mjs" <arguments>`, where `<dir>` is the folder holding this file. Pass the language as the user wrote it, English or native name. The script prints the current settings file first, then writes it, removes it (`off`), or with no language lists the supported ones.
-2. Show its output in a code block.
-3. No language given: ask which one, offering the supported languages from the output, then run step 1 with the answer.
-4. Not supported: name the supported languages, and say that languages written in Latin letters cannot be checked, so they are not offered.
-5. Written: reply in that language from now on. Tell the user, in it, that the reply check runs from now on and every new session loads the instruction. Removed: say so.
+The hook only corrects. Telling Claude which language to answer in belongs in the user's own memory, not in empstack.
+
+1. Run `node "<dir>/set.mjs" <language>`, where `<dir>` is the folder holding this file. Pass the language as the user wrote it, English or native name. With no language the script lists the supported ones: ask which one, then run it again.
+2. Not supported: name the supported languages, and say that languages written in Latin letters cannot be told from English, so they are not offered.
+3. Turned on: say, in that language, that from the next reply on, a reply that comes out mostly English is sent back once to be rewritten.
+4. Then look at the memory already in your context (`CLAUDE.md` files, `~/.claude/rules/`). If nothing there tells you to answer in that language, say the hook only fixes a reply after it is written, and each fix costs a rewrite. Suggest one line for their memory, in their language, for example `한국어로 답해 줘. 코드, 경로, 오류 메시지는 그대로 둬.`, with any style the user asked for. Offer to add it to `~/.claude/CLAUDE.md`, and write it only on their yes.
+5. Turned off: say so. Their memory line, if any, stays.

@@ -18,7 +18,7 @@ const KOREAN = "훅이 설정 파일을 읽고 턴이 끝나기 전에 답변을
 
 function lab() {
   const dir = mkdtempSync(join(tmpdir(), "empstack-language-"));
-  const file = join(dir, "rules", "empstack-language.md");
+  const file = join(dir, "empstack", "language.json");
   const env = { EMPSTACK_STATE_DIR: join(dir, "state"), EMPSTACK_LANGUAGE_FILE: file };
   let n = 0;
   const transcript = (lines) => writeTranscript(join(dir, `t${n++}.jsonl`), lines);
@@ -76,18 +76,12 @@ test("Stop: at most one rewrite per prompt, even when another check continued th
   assert.ok(stop(ENGLISH));
 });
 
-test("the settings file is one instruction line, and a hand-edited one still works", () => {
+test("the setting names only the language, and an unreadable one turns the check off", () => {
   const { file, set, prompt, stop } = lab();
   set("한국어", "음슴체");
-  assert.equal(
-    readFileSync(file, "utf8"),
-    "Reply to the user in Korean, in this style: 음슴체. Keep code, paths, error messages and quoted English as they are. Write prompts and messages to other agents in English.\n",
-  );
-  writeFileSync(file, "Reply to the user in Korean.\n");
+  assert.equal(readFileSync(file, "utf8"), '{"language":"Korean"}\n');
+  writeFileSync(file, "not json");
   prompt("훅을 고쳐 줘", "p1");
-  assert.match(stop(ENGLISH), /Your reply was 0% Korean\./);
-  writeFileSync(file, "Answer in whatever language you like.\n");
-  prompt("다시", "p2");
   assert.equal(stop(ENGLISH), undefined);
 });
 
@@ -103,7 +97,7 @@ test("UserPromptSubmit: a Korean prompt after an English reply gets the offer, o
   const { prompt } = lab();
   assert.equal(
     prompt("이 훅이 무엇을 하는지 설명해 줘", "p2", englishBefore),
-    `[empstack language] The user writes in Korean, but your last reply was in English. Answer in Korean now. In this reply, offer once, in Korean, to answer in Korean in every session from now on. On their yes, read ${SKILL} and follow it with Korean.`,
+    `[empstack language] The user writes in Korean, but your last reply was in English. Answer in Korean now. In this reply, offer once, in Korean, to turn on empstack's check that sends a reply written in English back to be rewritten in Korean, in every session. On their yes, read ${SKILL} and follow it with Korean.`,
   );
   assert.equal(prompt("이 훅이 무엇을 하는지 다시 설명해 줘", "p3", englishBefore), undefined);
 });
@@ -138,7 +132,7 @@ test("set.mjs: refuses a Latin-script language, writes a native name, and turns 
   assert.match(spanish.stdout, /Latin letters/);
   assert.equal(existsSync(file), false);
   assert.equal(set("日本語").status, 0);
-  assert.match(readFileSync(file, "utf8"), /^Reply to the user in Japanese\. /);
+  assert.equal(readFileSync(file, "utf8"), '{"language":"Japanese"}\n');
   assert.equal(set("off").status, 0);
   assert.equal(existsSync(file), false);
 });

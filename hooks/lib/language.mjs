@@ -78,23 +78,17 @@ export function detect(text) {
   return best;
 }
 
+// The hook's setting only. It sits outside ~/.claude/rules, so no session loads
+// it. Telling the model which language to answer in is the user's own memory.
 export const languageFile = (env = process.env) =>
-  env.EMPSTACK_LANGUAGE_FILE || join(homedir(), ".claude", "rules", "empstack-language.md");
-
-// Every session loads the file, so it holds only the instruction. Its first
-// words name the language for the hook too.
-const OPENING = /^Reply to the user in ([^\s,.]+)/;
-
-export const parseSettings = (text) => findLanguage(OPENING.exec(text)?.[1] ?? "");
+  env.EMPSTACK_LANGUAGE_FILE || join(homedir(), ".claude", "empstack", "language.json");
 
 export function readSettings(env = process.env) {
   try {
-    return parseSettings(readFileSync(languageFile(env), "utf8"));
+    return findLanguage(JSON.parse(readFileSync(languageFile(env), "utf8")).language ?? "");
   } catch {
     return undefined;
   }
 }
 
-export const settingsText = (language, style) =>
-  `Reply to the user in ${language.name}${style ? `, in this style: ${style}` : ""}. ` +
-  "Keep code, paths, error messages and quoted English as they are. Write prompts and messages to other agents in English.\n";
+export const settingsText = (language) => `${JSON.stringify({ language: language.name })}\n`;

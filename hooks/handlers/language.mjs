@@ -54,7 +54,7 @@ function offer(language) {
   const it = one ? language.name : "their language";
   return [
     `${HEAD} The user writes in ${who}, but your last reply was in English. Answer in ${it} now.`,
-    `In this reply, offer once, in ${it}, to answer in ${it} in every session from now on.`,
+    `In this reply, offer once, in ${it}, to turn on empstack's check that sends a reply written in English back to be rewritten in ${it}, in every session.`,
     `On their yes, read ${SKILL} and follow it with ${one ? language.name : "their language"}.`,
   ].join(" ");
 }
