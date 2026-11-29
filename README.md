@@ -36,6 +36,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 
 - **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input is refused on the 4th try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 - **Tool pruning.** A tool a repository leaves unused over several sessions is no longer loaded there. When the model later searches for it, a hook gives it back in the same session.
+- **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
 - **Model routing.** A subagent brief with a `Role:` line gets its model and effort from your role settings.

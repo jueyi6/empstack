@@ -10,7 +10,7 @@ Upstream: TokenEconomizer 0.1.0 (`microsoft/TokenEconomizer` @ 747b8016, MIT), c
 
 - Tool pruning, micro-skills and TokenEconomizer's loop guard run with no separate install. Python 3.10+ is needed for them; `/empstack:setup` checks it and offers to install it.
 - A tool pruned from a repository comes back on its own: when a ToolSearch misses it, a hook restores it and the model searches again, in the same session.
-- empstack adds the tools its workflow needs to TokenEconomizer's protect list once, keeping your own entries.
+- empstack sets TokenEconomizer's defaults once, and never a setting you already have: the tools its workflow needs join the protect list, micro-skills run as `envfacts` (facts from failures that repeat across sessions, no model calls), and `history_import` is on (a repository's earlier Claude Code sessions are read once, no model calls).
 - Its commands are `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills` and `te-repos`, hidden from the model's skill listing. The old aliases `facts` and `untool` are gone.
 - The two loop guards are one feature: stage 1 refuses an identical call after 3 failures at once, stage 2 (TokenEconomizer) redirects a larger loop after about 18 tool calls.
 - Always-loaded text is smaller and budgeted: the entry skill's listing line 287 → 113 characters, the session-start note 551 → 451, `poteto-agent`'s description 486 → 185.

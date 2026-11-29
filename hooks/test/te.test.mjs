@@ -37,6 +37,39 @@ test("session start adds the protect list once and keeps the person's settings",
   assert.deepEqual(config(env).toolprune_protect, ["WebFetch"]);
 });
 
+const start = (env) => assert.equal(runGuard({ ...events.SessionStart, source: "startup" }, env).code, 0);
+
+test("a fresh machine gets envfacts, history import and the protect list", () => {
+  const { env } = lab();
+  start(env);
+  const c = config(env);
+  assert.equal(c.microskills, "envfacts");
+  assert.equal(c.history_import, "on");
+  assert.ok(c.toolprune_protect.includes("Agent"));
+});
+
+test("the person's own micro-skills and history settings stay, under the new or the old name", () => {
+  for (const mine of [{ microskills: "envfacts+distiller", history_import: false }, { inject: "off" }]) {
+    const { env } = lab();
+    mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+    writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify(mine));
+    start(env);
+    const c = config(env);
+    for (const [k, v] of Object.entries(mine)) assert.equal(c[k], v, k);
+    if ("inject" in mine) assert.equal(c.microskills, undefined);
+  }
+});
+
+test("a machine that already took the protect list gets only the newer defaults", () => {
+  const { env } = lab();
+  mkdirSync(env.EMPSTACK_STATE_DIR, { recursive: true });
+  writeFileSync(join(env.EMPSTACK_STATE_DIR, "te-defaults.json"), JSON.stringify({ version: 1 }));
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["WebFetch"] }));
+  start(env);
+  assert.deepEqual(config(env), { toolprune_protect: ["WebFetch"], microskills: "envfacts", history_import: "on" });
+});
+
 const search = (repo, query, matches = []) => ({
   ...events.PostToolUse,
   cwd: join(repo, "src"),

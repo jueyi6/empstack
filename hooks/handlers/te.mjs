@@ -13,7 +13,6 @@ const PROTECT = [
   "Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "ToolSearch", "Write",
   "SendUserFile", "SendMessage", "TaskStop", "TodoWrite", "TaskCreate", "TaskUpdate", "mcp__ccd_turn__*",
 ];
-const DEFAULTS_VERSION = 1;
 
 const teHome = () => process.env.TOKENECONOMIZER_HOME || join(homedir(), ".tokeneconomizer");
 
@@ -32,17 +31,33 @@ function writeJson(file, value) {
   renameSync(tmp, file);
 }
 
-// Once per defaults version: add empstack's protect list to TokenEconomizer's
-// global config, keeping whatever is there.
+const unset = (config, key, old) => config[key] === undefined && (old === undefined || config[old] === undefined);
+
+// empstack's defaults for TokenEconomizer's global config. Each step runs once
+// per machine, in order, and never changes a setting the person already has.
+const DEFAULTS = [
+  (config) => {
+    const have = Array.isArray(config.toolprune_protect) ? config.toolprune_protect : [];
+    return { ...config, toolprune_protect: [...have, ...PROTECT.filter((t) => !have.includes(t))] };
+  },
+  (config) => ({
+    ...config,
+    // Facts from failures that repeat across sessions, with no model calls.
+    ...(unset(config, "microskills", "inject") && { microskills: "envfacts" }),
+    // A repository's earlier Claude Code sessions are read once, with no model calls.
+    ...(unset(config, "history_import") && { history_import: "on" }),
+  }),
+];
+
 export function SessionStart() {
   const marker = join(stateRoot(), "te-defaults.json");
-  if ((readJson(marker)?.version ?? 0) >= DEFAULTS_VERSION) return;
+  const done = readJson(marker)?.version ?? 0;
+  if (done >= DEFAULTS.length) return;
   const file = join(teHome(), "config.json");
-  const config = readJson(file) ?? {};
-  const have = Array.isArray(config.toolprune_protect) ? config.toolprune_protect : [];
-  const add = PROTECT.filter((t) => !have.includes(t));
-  if (add.length) writeJson(file, { ...config, toolprune_protect: [...have, ...add] });
-  writeJson(marker, { version: DEFAULTS_VERSION });
+  const before = readJson(file) ?? {};
+  const after = DEFAULTS.slice(done).reduce((config, step) => step(config), before);
+  if (JSON.stringify(after) !== JSON.stringify(before)) writeJson(file, after);
+  writeJson(marker, { version: DEFAULTS.length });
 }
 
 // The deny list TokenEconomizer writes, in the nearest .claude/settings.local.json.
