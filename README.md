@@ -11,7 +11,7 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 
 ## Install
 
-Requires Claude Code, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
+Requires Claude Code 2.1.287 or newer, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
 
 ```
 /plugin marketplace add jueyi6/empstack
@@ -36,6 +36,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 
 - **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input is refused on the 4th try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 - **Tool pruning.** A tool a repository leaves unused over several sessions is no longer loaded there. When the model later searches for it, a hook gives it back in the same session.
+- **Deferred tools.** Tools few tasks call, such as `Artifact`, `PowerShell` and `Workflow` and the desktop app's browser, artifacts and docs tools, are listed by name only, and ToolSearch loads one when the model needs it. A CLI request drops from about 39,800 prompt tokens to 18,000.
 - **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
@@ -65,13 +66,14 @@ The model's skill listing shows four skills: the entry skill, plus `help`, `reca
 | `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `skills/<name>/` | Every other skill and command. |
 | `agents/` | `poteto-agent` (delegate) and `comment-sicko` (comment review). |
-| `hooks/` | `guard.mjs` and its handlers, and the hook tests. |
+| `hooks/` | `guard.mjs` and its handlers, `defer-tools.ts`, and the hook tests. |
 | `vendor/tokeneconomizer/` | TokenEconomizer, unmodified. |
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |
 | `tools/check.mjs` | Lint, size budgets and the hook tests. |
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
 | `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/`. |
+| `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/defer-tools.ts` saves. |
 | `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's routes, and which listed skill a real session starts. |
 
 ## Updating

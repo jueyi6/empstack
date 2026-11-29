@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: empstack defers tools few tasks call
+
+- A hooks module, `hooks/defer-tools.ts`, lists rarely called tools by name only, and ToolSearch loads one when the model needs it. A one-turn CLI session with empstack went from 39,723 prompt tokens to 18,347, 54% less on every request. It needs Claude Code 2.1.287 or newer, which runs hooks modules.
+- It replaces the separate `defer-tools` plugin, so uninstall that one if you have it. Its list carries over and adds `Artifact`, the CLI's built-in artifact tool, which at 12,616 tokens was the largest tool in the request. The rest of the CLI saving is `PowerShell` 3,870, `Workflow` 2,064, `ScheduleWakeup` 1,686, `ReportFindings` 906 and `ListAgents` 642. The desktop app's browser, artifacts, docs and session tools stay deferred as before. They could not be measured from the CLI.
+- The plugin's note naming the deferred tools is gone. Claude Code already lists every deferred tool by name, and in 3 of 3 sessions each with and without the note the model loaded `PowerShell` through ToolSearch and ran it.
+- `node tools/tool-cost.mjs` measures what each tool's schema costs per request and what the module saves, so the list can follow Claude Code's updates. On 2.1.332 only the core tools (`Task`, `Bash`, `Grep`, `Read`, `Skill`, `Edit`, `Glob`, `Write`) are still loaded in full, and Claude Code defers the other 16 itself.
+
 ## 2026-11-29: the routing benchmarks are in tools/routing
 
 - The benchmarks that held the description cut now live in the repo, so a port can rerun them. Each judges the working tree with a signed-in `claude` CLI, sonnet by default, and writes nothing to the repo.
