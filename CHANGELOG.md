@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-29: hook checks
+
+mpstack's hooks used to do one thing: print the entry text at session start. They now run checks on more events, all through one dispatcher (`hooks/guard.mjs`). Each check runs on its own, so one failing check cannot silence the others.
+
+- Repeat failures: a tool call that already failed 3 times with the same input is denied on its 4th try, with a note to change the approach. The count is kept per agent. Any successful call by that agent resets it.
+- Finish checks: a turn that ends with open plan items gets sent back to continue them or close them. The plan can be TodoWrite, the desktop app's plan, or the CLI's task tools. A subagent that ends with an empty report, open plan items, or no `Status:` line (for `worker.md` kickoffs) gets the same. The limits are 3 rounds for the main thread's plan and 8 rounds per user prompt in total.
+- Worker contract: `mpstack:poteto-agent`, `general-purpose` and `Explore` subagents are told at start to follow the new `skills/mpstack/references/worker-contract.md`. It covers the report shape, the `Status:` first line, what to do after the same failure twice, and review severities.
+- Compaction: the summary request asks for a seven-section handoff. After compaction, the model is told which mpstack skills to read again and where the full transcript is. It is also told that tool results outrank claims in the summary. Each summary is kept in a per-session digest file, and `recall` reads the digests first (`skills/recall/references/reading-history.md`).
+- Model routing: a brief with a `Role: <role>` line gets any unset `model` and `effort` filled from `~/.claude/rules/mpstack-models.md`. Values you set yourself are never changed.
+- Long transcripts: hooks read only the last 16 MB of a transcript, so every hook finishes in about 0.1 s, even on a 763 MB transcript.
+- State lives in `${CLAUDE_PLUGIN_DATA}`. Set `MPSTACK_STATE_DIR` to put it somewhere else.
+- `tools/check.mjs` now runs the hook tests (`node --test`). CI runs them on Ubuntu and Windows.
+
 ## 2026-11-26: shorter entry skill
 
 The entry skill is reworded from 11,764 to 10,699 characters (about 270 tokens less per task). No rule was removed. The route section is unchanged, and the three route smoke prompts pass 3/3 each.
