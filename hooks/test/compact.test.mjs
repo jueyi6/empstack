@@ -32,7 +32,7 @@ function lab(lines = []) {
 
 const reloadList = (...names) =>
   [
-    "empstack skills used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
+    "empstack skills and playbooks used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
     ...names.map((n) => `- empstack:${n}: ${rootSlash}/skills/${n}/SKILL.md`),
   ].join("\n");
 
@@ -80,6 +80,18 @@ test("after compaction: entry text first, then the notes and the empstack skills
   const context = afterCompact();
   assert.equal(context, [entryContext, outrank, reloadList("empstack", "grill", "research"), record(transcript)].join("\n\n"));
   assert.equal(afterCompact(), context);
+});
+
+test("after compaction: a playbook read from this plugin is reloaded beside the entry skill", () => {
+  const { transcript, run, afterCompact } = lab([
+    skill("empstack:empstack"),
+    call("Read", { file_path: join(root, "skills", "empstack", "playbooks", "wayfinder.md") }),
+    call("Read", { file_path: "C:\\other\\skills\\empstack\\playbooks\\bug-fix.md" }),
+    call("Read", { file_path: join(root, "skills", "empstack", "references", "tickets.md") }),
+  ]);
+  run("PreCompact");
+  const list = `${reloadList("empstack")}\n- wayfinder playbook: ${rootSlash}/skills/empstack/playbooks/wayfinder.md`;
+  assert.equal(afterCompact(), [entryContext, outrank, list, record(transcript)].join("\n\n"));
 });
 
 test("a skill unused for 3 compactions drops off the reload list", () => {

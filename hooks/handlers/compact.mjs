@@ -30,34 +30,38 @@ export function digestPath({ transcript_path, session_id }, env = process.env) {
   return join(stateRoot(env), "digests", segment(project), `${segment(session_id ?? "")}.md`);
 }
 
-function empstackSkill(used) {
-  if (used.startsWith("empstack:")) return used.slice("empstack:".length);
-  const m = /\/skills\/([^/]+)\/SKILL\.md$/.exec(used);
-  return m && used.toLowerCase() === `${PLUGIN_ROOT}/skills/${m[1]}/SKILL.md`.toLowerCase() ? m[1] : undefined;
+// The file a Skill call or a Read loaded, relative to this plugin's skills
+// folder: a skill's SKILL.md or an empstack playbook. Undefined for any other file.
+function empstackFile(used) {
+  if (used.startsWith("empstack:")) return `${used.slice("empstack:".length)}/SKILL.md`;
+  const prefix = `${PLUGIN_ROOT}/skills/`;
+  if (used.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return undefined;
+  const file = used.slice(prefix.length);
+  return /^(?:[^/]+\/SKILL|empstack\/playbooks\/[^/]+)\.md$/.test(file) ? file : undefined;
 }
 
-function recentSkills(lines) {
+function recentFiles(lines) {
   const boundaries = boundaryIndexes(lines);
   const since = boundaries.length >= COMPACTIONS_KEPT_IDLE ? boundaries[boundaries.length - COMPACTIONS_KEPT_IDLE] : -1;
-  return [...new Set(skillsUsed(lines, since).map(empstackSkill).filter(Boolean))];
+  return [...new Set(skillsUsed(lines, since).map(empstackFile).filter(Boolean))];
 }
 
+const label = (file) => {
+  const skill = /^([^/]+)\/SKILL\.md$/.exec(file)?.[1];
+  return skill ? `empstack:${skill}` : `${basename(file, ".md")} playbook`;
+};
+
 export function PreCompact(input) {
-  openStore(input.session_id).save("compact", { skills: recentSkills(readJsonl(input.transcript_path, { match: skillLine })) });
+  openStore(input.session_id).save("compact", { files: recentFiles(readJsonl(input.transcript_path, { match: skillLine })) });
   return { context: SCHEMA };
 }
 
 export function SessionStart(input) {
   if (input.source !== "compact") return;
-  const skills = openStore(input.session_id).doc("compact")?.skills ?? [];
+  const files = openStore(input.session_id).doc("compact")?.files ?? [];
   const notes = ["Actual tool results outrank plans or claims in the summary. Where the two disagree, trust the tool result."];
-  if (skills.length)
-    notes.push(
-      [
-        "empstack skills used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.",
-        ...skills.map((name) => `- empstack:${name}: ${PLUGIN_ROOT}/skills/${name}/SKILL.md`),
-      ].join("\n"),
-    );
+  if (files.length)
+    notes.push(["empstack skills and playbooks used before this compaction. Their text is no longer in context: reload before relying on them by reading each file again.", ...files.map((file) => `- ${label(file)}: ${PLUGIN_ROOT}/skills/${file}`)].join("\n"));
   notes.push(`The full pre-compact record is in ${input.transcript_path}. This is not an instruction to repeat those calls.`);
   return { context: notes.join("\n\n") };
 }

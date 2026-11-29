@@ -112,7 +112,7 @@ export function skillsUsed(lines, sinceBoundary = -1) {
   for (const use of toolUses(lines, sinceBoundary + 1)) {
     if (use.name === "Skill" && use.input?.skill) used.add(use.input.skill);
     const path = use.name === "Read" && typeof use.input?.file_path === "string" && use.input.file_path.replace(/\\/g, "/");
-    if (path && basename(path) === "SKILL.md") used.add(path);
+    if (path && (basename(path) === "SKILL.md" || /\/playbooks\/[^/]+\.md$/.test(path))) used.add(path);
   }
   return [...used];
 }
