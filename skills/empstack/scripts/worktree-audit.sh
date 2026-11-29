@@ -107,6 +107,9 @@ worktrees | while read -r wt; do
 	elif printf '%s\n' "$porcelain" | grep -qv '^??'; then
 		dirty="wip:$(printf '%s\n' "$porcelain" | grep -cv '^??')"
 	else dirty="scratch:$(printf '%s\n' "$porcelain" | grep -c '^??')"; fi
+	# git status skips .empstack/, which ignores itself, and removal deletes it.
+	kept=$(find "$wt/.empstack" -type f ! -name .gitignore 2>/dev/null | wc -l | tr -d ' ')
+	[ "$kept" -gt 0 ] && dirty="$dirty+empstack:$kept"
 
 	branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null || echo "")
 	if [ -z "$branch" ]; then remote=detached

@@ -45,9 +45,9 @@ A run is one agent conversation, including its later turns and any summary of it
 
 ## Where it lives
 
-By default the log is a working artifact, not committed. Keep it at `decisions.tsv` in the work dir, or `.audit/<task-slug>.tsv` when several efforts run at once, and leave it out of git. Before the first row, add its path to the repo's local exclude file (`git rev-parse --git-path info/exclude`), which is never committed.
+By default the log is a working artifact, not committed. Keep it at `.empstack/<task-slug>.tsv`, which git ignores.
 
-Commit it only when the work is ambitious enough that a reviewer needs the trail to trust the result.
+Commit it only when the work is ambitious enough that a reviewer needs the trail to trust the result. Such a log starts at a tracked path from its first row, such as `decisions.tsv` in the work dir.
 
 ## Rules
 
@@ -77,7 +77,7 @@ Every reply for a run that produced a trail ends with an "Attention" section. Le
 
 ## Reviewing the trail
 
-Read top to bottom, follow the evidence pointers, spot-check. GitHub renders a committed TSV as a table. `column -s$'\t' -t decisions.tsv` renders it in a terminal.
+Read top to bottom, follow the evidence pointers, spot-check. GitHub renders a committed TSV as a table. `column -s$'\t' -t <logfile>` renders it in a terminal.
 
 ## Composing this skill
 

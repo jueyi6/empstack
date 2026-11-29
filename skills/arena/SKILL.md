@@ -17,7 +17,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
 3. Seat at least two runners. Seat n's brief carries `Switch: arena runners <n>`. Take each seat's model from the panel row of the ladder in `../empstack/references/subagents.md`. A pinned seat overrides it, and a pinned list gets one seat per entry. If the Agent tool rejects a value, use the nearest valid effort of the same model or drop the seat, keep at least two runners, and say so. A model's family is its `model` value: `fable`, `opus`, `sonnet` or `haiku`. Seat more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive.
-4. Give each candidate its own output location (a git worktree where possible, otherwise `.scratch/arena/<slug>/candidate-<n>/` inside the project, listed in the repo's local exclude file (`git rev-parse --git-path info/exclude`) so it stays out of commits), per the **separate-before-serializing-shared-state** principle skill.
+4. Give each candidate its own output location (a git worktree where possible, otherwise `.empstack/arena/<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
 

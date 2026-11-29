@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29: one throwaway folder
+
+- Throwaway files go in `.empstack/`: prototypes, arena candidates, interrogate's patch and repros, the pause note, **maintain-verification-skill**'s run notes, and autopilot's store. After every tool call, a new PostToolUse handler, `hooks/handlers/throwaway.mjs`, writes a `.gitignore` of `*` into each `.empstack/` from the working folder up to the checkout root, so git never lists it. The six skills no longer add their paths to the repo's local exclude file. `.scratch/` keeps only the local tracker.
+- **show-me-your-work** keeps a local decision log at `.empstack/<task-slug>.tsv` in place of `decisions.tsv` or `.audit/`. A log a reviewer will need starts at a tracked path, such as `decisions.tsv` in the work dir.
+- `worktree-audit.sh` adds `+empstack:N` to a worktree's DIRTY column when its `.empstack/` holds N files, since `git status` skips them and removing the worktree deletes them. Worktree cleanup names those files before removal.
+
 ## 2026-11-29: one rule for unattended runs
 
 - The entry skill has a new top-level section, Unattended runs, that holds on every route, Interview included. A run is unattended when the person says so or starts an Autonomous run or Autopilot, so Autopilot's own go still comes first. There a step that asks the person, offers them something, or waits for their yes takes the answer you would recommend when it can be undone, recorded as assumed in the decision trail or final report. Anything else is listed in the final report as waiting on the person. That includes a product or preference call, a security, privacy or data risk, and a call a skill says never to make for the person, such as a wayfinder HITL ticket.

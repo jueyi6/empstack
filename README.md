@@ -7,7 +7,7 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 - [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: 22 playbooks, 24 principles, verification, review panels, PR handling.
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) do the planning: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) by Microsoft cuts what each session costs: it learns which tools a repository never uses and stops loading them, and it redirects a turn stuck in a loop.
-- empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs and model routing.
+- empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs, model routing, and a git-ignored `.empstack/` folder for throwaway files.
 
 ## Install
 

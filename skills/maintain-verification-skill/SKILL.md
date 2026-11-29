@@ -38,4 +38,4 @@ Only edit the verification skill's own directory (its SKILL.md, features/, and a
 
 6. **Ship or stop.** For changed: re-read every changed file, commit the proven corrections on one branch, then follow `../empstack/playbooks/opening-a-pr.md` for whether to open the PR. For clean or blocked: no PR, report the outcome and the coverage honestly.
 
-Keep concise run notes (features covered, unreachable prerequisites, confirmed drift, outcome) in `.scratch/verify-maintenance/`, listed in the repo's local exclude file (`git rev-parse --git-path info/exclude`) so they stay out of commits.
+Keep concise run notes (features covered, unreachable prerequisites, confirmed drift, outcome) in `.empstack/verify-maintenance/`.
