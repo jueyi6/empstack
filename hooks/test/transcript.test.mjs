@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lastBoundaryIndex, planState, readJsonl, skillsUsed } from "../lib/transcript.mjs";
 
-const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] } });
+let callId = 0;
+const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${++callId}`, name, input }] } });
 const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
 const user = { type: "user", message: { content: "hi" } };
 const plan = (input) => call("mcp__ccd_turn__update_plan", input);
@@ -63,4 +64,30 @@ test("readJsonl reads only the tail window, drops the cut line, and filters raw 
   const tail = JSON.stringify(user).length + JSON.stringify(boundary).length + 10;
   assert.deepEqual(readJsonl(file, { tailBytes: tail }), [user, boundary]);
   assert.deepEqual(readJsonl(file, { match: (raw) => raw.includes("compact_boundary") }), [boundary]);
+});
+
+const created = (useId, taskId) => ({
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id: useId, content: `Task #${taskId} created successfully` }] },
+  toolUseResult: { task: { id: taskId } },
+});
+const task = (useId, name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: useId, name, input }] } });
+
+test("planState tracks CLI tasks by the id each TaskCreate result assigned", () => {
+  const lines = [
+    task("u1", "TaskCreate", { subject: "alpha" }),
+    created("u1", "1"),
+    task("u2", "TaskCreate", { subject: "beta" }),
+    created("u2", "2"),
+    task("u3", "TaskUpdate", { taskId: "1", status: "in_progress" }),
+  ];
+  assert.deepEqual(open(lines), ["alpha:in_progress", "beta:pending"]);
+  assert.deepEqual(open([...lines, task("u4", "TaskUpdate", { taskId: "1", status: "completed" }), task("u5", "TaskUpdate", { taskId: "2", status: "deleted" })]), []);
+  assert.deepEqual(open([task("u9", "TaskCreate", { subject: "no result yet" })]), []);
+});
+
+test("planState counts a repeated tool_use line once", () => {
+  const items = plan({ items: [{ content: "a", status: "in_progress" }, { content: "b", status: "pending" }, { content: "c", status: "pending" }] });
+  const advance = { type: "assistant", message: { content: [{ type: "tool_use", id: "adv", name: "mcp__ccd_turn__update_plan", input: { advance: true } }] } };
+  assert.deepEqual(open([items, advance, advance]), ["b:in_progress", "c:pending"]);
 });

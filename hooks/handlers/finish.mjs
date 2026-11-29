@@ -19,7 +19,8 @@ const openItems = (items) =>
   ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, or close each one with its status."].join("\n");
 
 // The main transcript can be huge. Only lines that can change the plan are parsed.
-const mayTouchPlan = (raw) => raw.includes("TodoWrite") || raw.includes("mcp__ccd_turn__");
+const mayTouchPlan = (raw) =>
+  raw.includes("TodoWrite") || raw.includes("mcp__ccd_turn__") || raw.includes('"TaskCreate"') || raw.includes('"TaskUpdate"') || raw.includes('"task":{');
 
 function cycleOf(store) {
   return store.doc("cycle")?.id ?? "none";

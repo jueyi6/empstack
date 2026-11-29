@@ -12,7 +12,8 @@ const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
 const entryOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const entryContext = JSON.parse(entryOutput).hookSpecificOutput.additionalContext;
 
-const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] } });
+let callId = 0;
+const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${++callId}`, name, input }] } });
 const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
 const skill = (name) => call("Skill", { skill: name });
 const readSkill = (name) => call("Read", { file_path: join(root, "skills", name, "SKILL.md") });

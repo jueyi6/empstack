@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { events, runGuard } from "./run.mjs";
 
-const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] } });
+let callId = 0;
+const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${++callId}`, name, input }] } });
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const kickoff = (text) => ({ type: "user", message: { role: "user", content: text } });
 const todos = (...statuses) =>

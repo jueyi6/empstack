@@ -38,12 +38,30 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   return lines;
 }
 
+// A resumed or forked transcript can repeat a tool_use line, so each id is
+// yielded once.
 function* toolUses(lines, from = 0) {
+  const seen = new Set();
   for (let i = from; i < lines.length; i++) {
     const content = lines[i]?.type === "assistant" ? lines[i].message?.content : undefined;
     if (!Array.isArray(content)) continue;
-    for (const block of content) if (block?.type === "tool_use") yield block;
+    for (const block of content) {
+      if (block?.type !== "tool_use" || (block.id && seen.has(block.id))) continue;
+      if (block.id) seen.add(block.id);
+      yield block;
+    }
   }
+}
+
+// tool_use id -> the task id a TaskCreate result assigned.
+function createdTaskIds(lines) {
+  const ids = new Map();
+  for (const line of lines) {
+    const taskId = line?.type === "user" ? line.toolUseResult?.task?.id : undefined;
+    if (taskId === undefined || !Array.isArray(line.message?.content)) continue;
+    for (const block of line.message.content) if (block?.type === "tool_result") ids.set(block.tool_use_id, String(taskId));
+  }
+  return ids;
 }
 
 // Index of the last compaction boundary, or -1.
@@ -68,14 +86,23 @@ export function skillsUsed(lines, sinceBoundary = -1) {
 const UPDATE_PLAN = "mcp__ccd_turn__update_plan";
 const WRAP_UP = "mcp__ccd_turn__wrap_up";
 
+const CLOSED = new Set(["completed", "deleted"]);
+
 // The current plan's open items, [{ content, status }]. The plan is the latest
-// TodoWrite list, or the desktop app's plan replayed from its operations.
+// TodoWrite list or the desktop app's plan replayed from its operations, plus
+// the CLI's tasks (TaskCreate, then TaskUpdate by the id its result assigned).
 export function planState(lines) {
   let items = [];
+  const tasks = new Map();
+  const created = createdTaskIds(lines);
   const at = (n) => items[n - 1];
   const copy = (list) => list.map((t) => ({ content: t.content, status: t.status }));
-  for (const { name, input } of toolUses(lines)) {
-    if (name === "TodoWrite" && Array.isArray(input?.todos)) {
+  for (const { id, name, input } of toolUses(lines)) {
+    if (name === "TaskCreate" && created.has(id)) {
+      tasks.set(created.get(id), { content: input?.subject, status: "pending" });
+    } else if (name === "TaskUpdate" && tasks.has(String(input?.taskId)) && input?.status) {
+      tasks.get(String(input.taskId)).status = input.status;
+    } else if (name === "TodoWrite" && Array.isArray(input?.todos)) {
       items = copy(input.todos);
     } else if (name === WRAP_UP) {
       items = [];
@@ -91,5 +118,5 @@ export function planState(lines) {
       if (at(input.start)) at(input.start).status = "in_progress";
     }
   }
-  return items.filter((t) => t.status !== "completed");
+  return [...items, ...tasks.values()].filter((t) => !CLOSED.has(t.status));
 }

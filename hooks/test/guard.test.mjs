@@ -51,5 +51,5 @@ test("hooks.json sends every fixture event to guard.mjs with a short timeout", (
       }
     }
   }
-  assert.equal(hooksJson.hooks.SessionStart[0].matcher, "startup|resume|clear|compact");
+  assert.equal(hooksJson.hooks.SessionStart[0].matcher, "startup|resume|clear|compact|fork");
 });
