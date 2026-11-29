@@ -19,3 +19,5 @@
 Code-coupled work (one feature, one migration) stays with you, with the checkpoint inline. In `balanced` and `swarm` modes, after the blocking phase, start workers for its independent pieces, with no owner between you and them. In every mode, fan out slices that produce independent artifacts (audits, cross-subsystem investigations, competing experiments). Rewrite the checkpoint at phase boundaries. Spawn a fresh worker rather than chaining interrupts.
 
 **Reply:** what you built, what you chose and why, the throughput checkpoint if you wrote one, open decisions. Tables for design alternatives.
+
+**Next:** the **Opening a PR** playbook.

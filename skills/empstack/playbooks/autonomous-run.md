@@ -15,3 +15,5 @@
 6. Stop when the predicate is met. A plateau is not a stop, so keep going and pivot your approach to push past it. Report a genuine dead end rather than spinning, and never relax the predicate to declare victory.
 
 **Reply:** the exit condition, iterations run, what landed, what was discarded, final predicate state, and the follow-ups left.
+
+**Next:** the **Opening a PR** playbook for work not yet in a PR.

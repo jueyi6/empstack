@@ -13,3 +13,5 @@ Be scientific. Every shipped line traces to runtime evidence. Belt-and-suspender
 6. Run **Opening a PR**.
 
 **Reply:** what was broken, root cause, fix, how you verified. Paste the failing and the passing lines of the repro output, verbatim.
+
+**Next:** the **Opening a PR** playbook.

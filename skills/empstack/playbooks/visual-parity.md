@@ -9,3 +9,5 @@
 5. Run **Opening a PR** per component or per safe batch.
 
 **Reply:** components migrated, the diff result for each, the baseline script location, what's left.
+
+**Next:** the **Opening a PR** playbook.

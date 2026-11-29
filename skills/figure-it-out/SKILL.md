@@ -52,3 +52,5 @@ Log the run via the **show-me-your-work** skill. figure-it-out's work is usually
 Check the whole against the Phase A predicate on the real product, not just the verification script. Encode any recurring correction as a gate, a lint rule, a check, or a script (the **encode-lessons-in-structure** principle skill). Then follow `../empstack/playbooks/opening-a-pr.md`, which says when to open the PR.
 
 **Reply:** the playbook you designed, the rigor level and why, the decision-trail path, what's verified against the predicate, and what's still open.
+
+**Next:** the **Babysit** playbook for each PR it opened.

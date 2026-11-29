@@ -108,3 +108,5 @@ The map is done when no ready ticket and no unstated question is left. Do not bu
 - A spec, tickets or a stack of PRs → the Decomposition playbook. Each ticket then takes one Build playbook run.
 - A large or cross-cutting change made in place → **figure-it-out**. Its Phase A frame is read off the map.
 - A single decision → report it, and record it with **domain-modeling** if it is hard to reverse.
+
+**Next:** the **Decomposition** playbook, or **figure-it-out** for a change made in place, as Done says.

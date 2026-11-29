@@ -158,6 +158,30 @@ for (const name of cataloged) if (!playbooks.includes(name)) fail(entryFile, `th
 for (const name of playbooks)
   if (cataloged.filter((n) => n === name).length !== 1) fail(entryFile, `playbooks/${name}.md must be under exactly one stage`);
 
+// Every playbook, and figure-it-out, ends with a **Next:** line. Each bold name
+// in it is a playbook, a stage (any of its playbooks) or a skill, and following
+// those names from Wayfinder reaches Shipping.
+const stagePlaybooks = new Map(catalog.map(([stage, titles]) => [stage, titles.map(slug)]));
+const nextFiles = [...playbooks.map((p) => [p, join(skillsDir, ENTRY, "playbooks", `${p}.md`)]), ["figure-it-out", join(skillsDir, "figure-it-out", "SKILL.md")]];
+const nextOf = new Map();
+for (const [name, file] of nextFiles) {
+  const last = readFileSync(file, "utf8").trimEnd().split(/\r?\n/).at(-1);
+  if (!last.startsWith("**Next:** ")) {
+    fail(file, "must end with a **Next:** line naming what comes after it");
+    continue;
+  }
+  const to = [];
+  for (const [, named] of last.slice("**Next:** ".length).matchAll(/\*\*([^*]+)\*\*/g)) {
+    if (stagePlaybooks.has(named)) to.push(...stagePlaybooks.get(named));
+    else if (playbooks.includes(slug(named)) || skills.includes(named)) to.push(slug(named));
+    else fail(file, `its Next line names ${named}, which is no playbook, stage or skill`);
+  }
+  nextOf.set(name, to);
+}
+const reachable = new Set(["wayfinder"]);
+for (const name of reachable) for (const to of nextOf.get(name) ?? []) reachable.add(to);
+if (!reachable.has("shipping")) fail(join(skillsDir, ENTRY, "playbooks", "wayfinder.md"), "following the Next lines from Wayfinder must reach Shipping");
+
 const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
 for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {
   const leaf = m[3] ?? leafOf(m[1]);

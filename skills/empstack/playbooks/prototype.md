@@ -12,3 +12,5 @@ The one playbook where the Laziness Protocol's "smallest change" and the verific
 6. A behavioral or timing question is settled by what you observed. Pick the winner and say why. A visual or interaction choice is the user's. Present alternatives, tradeoffs, and a recommendation, and wait for their pick. The output is the decision plus the throwaway artifact, not shippable code. Hand the chosen direction to **Feature** (or `architect` for the shape) for the real build.
 
 **Reply:** the variants explored, the evidence (screenshots for a visual decision, the observed output or timing for a behavioral one), tradeoffs, your recommendation, and the prototype's path. Say plainly that the prototype is throwaway.
+
+**Next:** the **Feature** playbook.

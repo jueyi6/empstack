@@ -82,3 +82,5 @@ The spec goes to `.scratch/<feature-slug>/spec.md` with local markdown. Link the
 One user story per behavior the feature adds, covering every one and adding none. Testing decisions follow the **principle-test-behavior-not-implementation** skill. In both forms, leave out file paths and code, which go stale fast. A snippet from a prototype that states a decision more precisely than prose (a state machine, a reducer, a schema, a type shape) is the exception: inline its decision-rich part and say it came from a prototype.
 
 **Reply:** each ticket with its link, its blocking edges, the review-gated set, and what stays unproven.
+
+**Next:** a **Build** playbook for one ticket, the **Autopilot-stack** playbook for several.

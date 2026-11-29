@@ -12,3 +12,5 @@ Distinct from **Runtime forensics**, which instruments the live process. Here th
 6. Hand back a cited diagnosis, no fix unless asked. Route to Bug fix or Perf issue once the cause is known.
 
 **Reply:** the artifact and format, the reduced finding, the source location, the artifact paths, and whether a paired capture confirmed it.
+
+**Next:** the **Bug fix** or **Perf issue** playbook once the cause is known.

@@ -23,3 +23,5 @@ A verdict covers one patch and green CI covers one head. Step 4 runs a full swar
 7. **Stand down at once on the operator's stop.** A hold reaches every owner as a zero-writes order. Each reports where it stands and keeps its brief until the operator releases it.
 
 **Reply:** catch the operator up per the **ketchup** skill, covering each PR's state and verdict, what merged, countersigns and why, open operator gates, and parked follow-ups, with links to each PR and the trails.
+
+**Next:** none. Autopilot-full merges what it verified.
