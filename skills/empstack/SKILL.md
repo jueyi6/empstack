@@ -5,7 +5,7 @@ description: Default engineering workflow for any non-trivial engineering task. 
 
 # empstack
 
-Every other empstack skill lives at `../<name>/SKILL.md` from this file. The Skill tool refuses them. Read the file and follow it. A bold name such as **swarm** or `/empstack:swarm` means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
+Every other empstack skill is `../<name>/SKILL.md` from this file. The Skill tool refuses them, so read the file and follow it. A bold name like **swarm** or `/empstack:swarm` means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
 ## 1. Say the route
 
@@ -99,7 +99,7 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 - Read-only: `subagent_type: "Explore"`, "do not edit files" in the brief, `git status` afterward.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief.
 
-**Models.** A role value `<model> <effort>` is passed as `model` and `effort` on every call. `inherit-parent` or `auto` → omit both and spawn `general-purpose`. Lines in `~/.claude/rules/empstack-models.md` (already in context) override the defaults here and in routed skills. Every brief carries a `Role: <role>` line naming one role from that file, and a hook fills any unset `model` and `effort` from it.
+**Models.** Every brief carries a `Role: <role>` line, and every call passes that role's `<model> <effort>` as `model` and `effort`. A hook fills any you leave unset from `~/.claude/rules/empstack-models.md` (already in context), whose lines override the defaults here and in routed skills. `inherit-parent` or `auto` → omit both and spawn `general-purpose`.
 
 - Code, prose, judgment: `opus xhigh`. Lines `feature, refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, `judgment and prose`.
 - Trivial mechanical edits and all verification: `opus high`. Line `swarm workers`.
