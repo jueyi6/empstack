@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29: one rule for unattended runs
+
+- The entry skill has a new top-level section, Unattended runs, that holds on every route, Interview included. A run is unattended when the person says so or starts an Autonomous run or Autopilot, so Autopilot's own go still comes first. There a step that asks the person, offers them something, or waits for their yes takes the answer you would recommend when it can be undone, recorded as assumed in the decision trail or final report. Anything else, such as a product or preference call or a security, privacy or data risk, is listed in the final report as waiting on the person.
+- **domain-modeling**, **interrogate**, review bot triage, the rejected-fix steps in `references/subagents.md` and Autonomous run drop their own unattended clauses. **figure-it-out** keeps only its "with the person there" condition, and its Start line names the new section. **to-spec** and **to-tickets**, which had no such clause, follow the section too. Opening a PR points to it instead of keeping its own list.
+- A worker that reaches a step needing a person, now including a security, privacy or data risk it cannot judge, reports `Status: blocked` and finishes the parts that do not need it, instead of ending the task there.
+
 ## 2026-11-29: entry skill review
 
 - The ticket and wayfinder-map rules moved to `skills/empstack/references/tickets.md`, read when a build starts from a ticket or under an open map.

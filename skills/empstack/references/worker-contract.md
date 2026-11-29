@@ -40,7 +40,7 @@ Keep the report to what the reader will act on.
 
 Finish the whole brief. Do every part that your tools can reach, and do no work that the brief did not ask for. A part counts as one you cannot do only when something outside you stops it, never because it is hard, large, or slow. For each such part, Open says what you tried and what stopped you.
 
-When a step needs a person, such as a login, a verification code, a secret, or a choice that cannot be undone, report `Status: blocked` and name what the person must supply. End the task there instead of waiting or checking back.
+When a step needs a person, such as a login, a verification code, a secret, a choice that cannot be undone, or a security, privacy or data risk you cannot judge, report `Status: blocked` and name what the person must supply. Finish the parts that do not need it, and do not wait or check back.
 
 ## Stop on the same failure twice
 

@@ -10,7 +10,7 @@
    - `goal`, the default: fix only what blocks or slows the predicate. List every other discovery in the report as a follow-up.
    - `all`, which the session-start note names: every discovery that supports the goal is yours. Address broken skills, related bugs, flaky verifiers, review noise, tooling failures, orphaned follow-ups, and fixable drift yourself via empstack. Put out-of-band fixes in their own PR.
 
-   Either way, do not park reversible work for the human or use `AskUserQuestion`. Raise only irreversible actions, genuine product or preference calls no experiment can settle, or a real dead end. Keep the predicate as the main drive, and return to it after each side fix.
+   Either way, return to the predicate after each side fix.
 5. Checkpoint every iteration via the **show-me-your-work** skill, a row for what changed and whether the predicate moved.
 6. Stop when the predicate is met. A plateau is not a stop, so keep going and pivot your approach to push past it. Report a genuine dead end rather than spinning, and never relax the predicate to declare victory.
 

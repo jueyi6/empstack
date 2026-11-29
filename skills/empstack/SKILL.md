@@ -83,7 +83,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 ### Autonomy
 
-Reversible work proceeds without asking. So do external actions the task calls for (team chat, ticket updates, starting evals). Ask before any other. Always pause for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages. "Don't stop", "going to bed", "run until done", "be fully autonomous" → keep going.
+Reversible work proceeds without asking. So do external actions the task calls for (team chat, ticket updates, starting evals). Ask before any other. Always pause for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
 
 No is an acceptable answer. Asked whether to do something, offered scope, or shown an approach, give your real judgment and push back when true.
 
@@ -102,6 +102,10 @@ Short declarative sentences, no long dash, no colon as a connector. Lead with wh
 Match the task to a playbook and open `playbooks/<title>.md`, title in kebab case. Copy its steps into the task list first. Large, cross-cutting, or unattended work, or a bigger task no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
 
 Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.
+
+## Unattended runs
+
+"Don't stop", "going to bed", "run until done", "be fully autonomous", or starting an Autonomous run or Autopilot makes a run unattended. Keep going, and call no tool that shows the person a question. At a step that asks them, offers them something, or waits for their yes, act on the answer you would recommend when it can be undone, and record it as assumed in the decision trail or final report. List anything else in the final report as waiting on the person, such as a product or preference call or a security, privacy or data risk.
 
 ## Precedence
 

@@ -8,7 +8,7 @@ Classify each review bot thread before acting:
 
 - `fix`: The comment identifies a plausible correctness, security, privacy, data loss, auth, billing, migration, idempotency, race, or shipped-behavior issue, or suggests a small fix that clearly reduces risk without changing product intent. Fix it in the lowest owning PR, then reply with the commit SHA and resolve the thread.
 - `dismiss`: The comment is low-risk, and the current code or context proves the concern does not need a code change. Reply with a short reason that cites the proof and resolve the thread.
-- `ask`: The comment is high-severity or security/privacy/data-related, or you cannot tell whether it is real. Ask the user instead of guessing. A worker or an unattended run leaves the thread unresolved and lists it in its report as waiting on the person.
+- `ask`: The comment is high-severity or security/privacy/data-related, or you cannot tell whether it is real. Ask the user instead of guessing.
 
 Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
 

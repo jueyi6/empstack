@@ -12,7 +12,7 @@ When the task matches no playbook, design one. The deliverable before any code i
 
 ## Start
 
-If the **empstack** skill is not loaded yet, read it first. Its Non-negotiables, Subagents, and Principles hold for this run. Then open a task list with the phases below as todos.
+If the **empstack** skill is not loaded yet, read it first. Its Non-negotiables, Subagents, Principles, and Unattended runs hold for this run. Then open a task list with the phases below as todos.
 
 ## Phase A: Frame
 
@@ -22,7 +22,7 @@ Ground first, then commit. If a **wayfinder** map covers this work, read the fra
 - Scope, quantified: rough units and effort, plus the blockers grounding found.
 - The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less. Rigor is gates and artifacts, not "try harder".
 
-Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but a multi-hour run with the person there earns one checkpoint: wait for their yes on the framing. An unattended run writes the framing as the trail's first row and proceeds.
+Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but with the person there, wait for their yes on the framing before a multi-hour run.
 
 ## Phase B: Design the workflow
 

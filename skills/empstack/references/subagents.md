@@ -49,6 +49,6 @@ Use `fable` or `haiku` only when the person names it. If the Agent tool rejects 
 
 1. After the first rejection, run a fix round with the findings that hold up.
 2. After the second rejection, find out why two rounds missed before a third one starts. The **attack-the-premise** principle skill says how. If the worker skipped work, split what is left into smaller briefs. If the problem is hard or its cause is unknown, run the retry on the ladder's row for the hardest work, with an agent type whose description covers that kind of problem, or do it yourself when none fits.
-3. After the third rejection, take the work to the user. In an unattended run, list it as blocked in the final report and move on to other work.
+3. After the third rejection, take the work to the user.
 
 Partial and blocked reports are not rejections. For `partial`, hand the parts listed under Open to an agent that can finish them. For `blocked`, send the work out again only once you have what was missing, such as access, a decision, or a fact.
