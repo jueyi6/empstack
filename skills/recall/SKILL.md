@@ -1,6 +1,6 @@
 ---
 name: recall
-description: "Rebuild the user's working context across recent sessions on a topic. Use for 'recall my work on X', 'where did I leave off', or before resuming work."
+description: Rebuild the user's context from recent sessions on a topic.
 ---
 
 # Recall

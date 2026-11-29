@@ -1,6 +1,6 @@
 ---
 name: sharpen
-description: "Make a task deeper, not bigger, then rewrite the prompt. Use for /empstack:sharpen."
+description: Rewrite a prompt to make the task deeper, not bigger.
 disable-model-invocation: true
 ---
 

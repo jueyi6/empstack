@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Interview the user about a plan, decision, or idea until every open decision is settled. Use when what to build is undecided, or the user asks to be grilled.
+description: Interview the user until every open decision is settled.
 disable-model-invocation: true
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: help
-description: Answer questions about empstack itself. Which skill or playbook fits a job, how to set it up, what it costs, why something did not run.
+description: Answer questions about empstack itself and which skill fits a job.
 ---
 
 # empstack help

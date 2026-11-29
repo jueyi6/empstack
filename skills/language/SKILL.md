@@ -1,6 +1,6 @@
 ---
 name: language
-description: Turn on a hook that sends a reply back to be rewritten when it comes out in English instead of your language (Korean, Japanese, Chinese, Russian, ...), or turn it off.
+description: Have English replies rewritten in your language, or turn that off.
 disable-model-invocation: true
 ---
 

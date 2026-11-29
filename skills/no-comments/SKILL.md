@@ -1,6 +1,6 @@
 ---
 name: no-comments
-description: "Spawn Comment Sicko, fix accepted findings, and encode claimed constraints."
+description: Cut needless comments from a diff via Comment Sicko.
 disable-model-invocation: true
 ---
 

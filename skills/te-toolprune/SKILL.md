@@ -1,6 +1,6 @@
 ---
 name: te-toolprune
-description: Show the tools left out of this repository, give them back, or apply a proposal
+description: Show, restore, or apply tool pruning for this repo
 argument-hint: "[show | apply [TOOL ...] | restore [TOOL ...] | refresh-catalog | measure]"
 disable-model-invocation: true
 ---

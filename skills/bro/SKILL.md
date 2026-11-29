@@ -1,6 +1,6 @@
 ---
 name: bro
-description: Restate the last message in plain human language, with no jargon.
+description: Restate your last reply in plain words, no jargon.
 disable-model-invocation: true
 ---
 

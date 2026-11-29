@@ -1,6 +1,6 @@
 ---
 name: poteto-agent
-description: A subagent for code-writing and other work in an `/empstack:empstack` run, not the lead itself. It reads empstack's worker rules and principle index before any work, which `general-purpose` skips.
+description: Subagent for code and other work in an empstack run. It reads the worker rules first.
 ---
 
 # Poteto subagent

@@ -1,6 +1,6 @@
 ---
 name: setup-tracker
-description: Configure this repo for the spec and ticket skills. Records where issues live and where the glossary and ADRs live. Run once per repo, and again to switch trackers or add a newer seed's sections.
+description: Point the spec and ticket skills at this repo's tracker and docs.
 disable-model-invocation: true
 ---
 

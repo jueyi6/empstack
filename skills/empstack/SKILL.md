@@ -1,6 +1,6 @@
 ---
 name: empstack
-description: Default engineering workflow for any non-trivial engineering task. The session-start note says when to invoke it.
+description: Workflow for non-trivial engineering tasks. The session-start note says when to invoke it.
 ---
 
 # empstack

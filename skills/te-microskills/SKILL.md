@@ -1,6 +1,6 @@
 ---
 name: te-microskills
-description: Show the repository facts TokenEconomizer injects at session start
+description: Show repo facts TokenEconomizer adds at session start
 disable-model-invocation: true
 ---
 

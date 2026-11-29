@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Check Node and TokenEconomizer's Python, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
+description: Set up empstack, including subagent model and effort.
 disable-model-invocation: true
 ---
 

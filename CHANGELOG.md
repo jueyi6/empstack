@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29: shorter descriptions, same routing
+
+- The 72 skill and 2 agent descriptions are 4,920 characters, down from 13,699 (64% shorter). Each still says what the item does and the case that picks it over its nearest neighbor. The four in the model's listing are 59 to 90 characters, and the two agents 63 and 85.
+- A routing benchmark held the cut. A judge matched 148 requests, written from the skill bodies, to one of the 74 items from the descriptions alone, with the names hidden. The original set scored a median of 98.6% over 5 runs and the new one 99.3%. With names shown, as in the real listing, both scored 100%. Empty descriptions scored 1.4% and the first five words of each 94.6%, so the benchmark tells them apart. A shorter set, about 25% of the original, was not tried, since the hidden descriptions cost no tokens and the last cut already left little to remove.
+- In real Claude Code sessions, questions for `help` and `recall` and an engineering task for `empstack` invoked the right skill 10 times out of 10 with both the old and the new descriptions, and a plain question invoked none.
+- The entry skill's body and the session-start note are unchanged. A draft 2.2% shorter kept every route and playbook on 40 tasks but changed which skills and principles the reader named, so it was dropped.
+
 ## 2026-11-29: every skill has something that starts it
 
 - 21 of the 72 skills had no route from the entry skill, so they ran only when someone typed `/empstack:<name>`. Nine of them had no reason to wait for that. Twelve stay manual because only the person can want what they do: `setup`, `language`, the five `te-*` commands, `update-empstack`, `sharpen`, `reframe`, `ketchup-video` and `reflect`.

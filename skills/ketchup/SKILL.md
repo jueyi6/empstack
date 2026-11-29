@@ -1,6 +1,6 @@
 ---
 name: ketchup
-description: "Catch the user up on this chat since their last message, in plain words, with every item waiting on them. Use for 'catch me up' or 'what happened'."
+description: Catch the user up on this chat since their last message, with what waits on them.
 ---
 
 # Ketchup

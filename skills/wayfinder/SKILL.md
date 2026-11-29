@@ -1,6 +1,6 @@
 ---
 name: wayfinder
-description: Plan work too big for one session as a shared map of decision tickets on the issue tracker. Resolve them one at a time with empstack's own tools (grill, prototype, research, how, architect) until the way is clear, then hand the route to a build playbook.
+description: Plan work too big for one session as decision tickets to settle before building.
 disable-model-invocation: true
 ---
 

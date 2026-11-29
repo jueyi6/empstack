@@ -1,6 +1,6 @@
 ---
 name: principle-exhaust-the-design-space
-description: "Apply when facing a novel UI interaction or architectural decision with no precedent in the codebase. Build 2-3 competing prototypes and compare side by side before committing."
+description: For a novel UI or architecture choice, compare 2 or 3 prototypes.
 disable-model-invocation: true
 ---
 

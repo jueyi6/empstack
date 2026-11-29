@@ -1,6 +1,6 @@
 ---
 name: research
-description: Investigate a question against primary sources and save the findings as a cited Markdown file in the repo.
+description: Research a question in primary sources and save a cited report.
 disable-model-invocation: true
 ---
 

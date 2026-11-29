@@ -1,6 +1,6 @@
 ---
 name: update-empstack
-description: Maintainer runbook. Port new pstack, Matt Pocock skills and TokenEconomizer releases into empstack. Use for "empstack 업데이트", "update empstack".
+description: Maintainer runbook to port upstream releases into empstack.
 disable-model-invocation: true
 ---
 

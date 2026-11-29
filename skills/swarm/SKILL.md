@@ -1,6 +1,6 @@
 ---
 name: swarm
-description: "Fan out N parallel workers, drain them, and return one report. Use for /empstack:swarm, 'swarm this', or parallel coverage, races, gauntlets, and exploration."
+description: Run parallel workers and merge their results into one report.
 disable-model-invocation: true
 ---
 

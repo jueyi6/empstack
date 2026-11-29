@@ -1,6 +1,6 @@
 ---
 name: te-status
-description: Show what TokenEconomizer has learned for this repository and what it has done
+description: Show what TokenEconomizer learned and did for this repo
 disable-model-invocation: true
 ---
 

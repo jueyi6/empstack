@@ -1,6 +1,6 @@
 ---
 name: principle-attack-the-premise
-description: "Apply when two or more fixes that share one premise have failed the same gate. Write the premise down and test it directly before you write another fix that assumes it."
+description: When two fixes on one premise fail the same gate, test the premise.
 disable-model-invocation: true
 ---
 

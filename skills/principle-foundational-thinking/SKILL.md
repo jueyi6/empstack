@@ -1,6 +1,6 @@
 ---
 name: principle-foundational-thinking
-description: "Apply before writing logic: choosing core types and data structures, sequencing setup-vs-feature work, asking what concurrent actors share. Get the data structures right so downstream code becomes obvious."
+description: Before writing logic, get the core types and data structures right.
 disable-model-invocation: true
 ---
 

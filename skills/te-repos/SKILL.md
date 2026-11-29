@@ -1,6 +1,6 @@
 ---
 name: te-repos
-description: List the repositories TokenEconomizer keeps state for, or merge one into another
+description: List or merge TokenEconomizer's tracked repos
 argument-hint: "[list | migrate | merge KEY [INTO]]"
 disable-model-invocation: true
 ---

@@ -1,6 +1,6 @@
 ---
 name: principle-model-the-domain
-description: "Apply when writing stateful logic, or when code branches a lot or repeats a shape assumption across files."
+description: For stateful or heavily branching logic, use a state machine or table.
 disable-model-invocation: true
 ---
 
