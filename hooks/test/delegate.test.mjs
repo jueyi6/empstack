@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
@@ -41,6 +41,12 @@ test("approval on: the first spawn waits for the reference, then for the person'
   assert.match(reason(session, ON), /show the delegation plan .* Spawn after the user's yes/);
   assert.equal(spawn([...session, prompt("Yes, go ahead.")], ON), undefined);
   assert.equal(spawn([...session, { ...prompt("Yes, go ahead."), origin: { kind: "human" } }], ON), undefined);
+});
+
+test("approval on: the denial names the file that says what the plan holds", () => {
+  const named = /plan that \*\*Approval\*\* in (.+?) asks for/.exec(reason(session, ON))?.[1];
+  assert.ok(named, reason(session, ON));
+  assert.match(readFileSync(named, "utf8"), /\*\*Approval\.\*\* Before a task's first spawn, state a delegation plan/);
 });
 
 test("approval on: a task notification or a compaction summary is not a yes", () => {
