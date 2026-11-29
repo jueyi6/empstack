@@ -41,7 +41,7 @@ test("Stop: a Korean setting and a mostly English reply get one rewrite note", (
   prompt("훅을 고쳐 줘", "p1");
   assert.equal(
     stop(ENGLISH),
-    "[empstack language] Your reply was 0% Korean (minimum 25%). Write the same content again in Korean, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.",
+    "[empstack language] Your reply was 0% Korean. Write the same content again in Korean, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.",
   );
 });
 
@@ -76,15 +76,19 @@ test("Stop: at most one rewrite per prompt, even when another check continued th
   assert.ok(stop(ENGLISH));
 });
 
-test("Stop: the minimum line is honored", () => {
+test("the settings file is one instruction line, and a hand-edited one still works", () => {
   const { file, set, prompt, stop } = lab();
-  set("Korean");
-  const mixed = "설정 파일을 읽고 답변 비율을 확인하도록 훅을 고쳤음. 테스트도 통과했음. The settings file is read on every stop.";
+  set("한국어", "음슴체");
+  assert.equal(
+    readFileSync(file, "utf8"),
+    "Reply to the user in Korean, in this style: 음슴체. Keep code, paths, error messages and quoted English as they are. Write prompts and messages to other agents in English.\n",
+  );
+  writeFileSync(file, "Reply to the user in Korean.\n");
   prompt("훅을 고쳐 줘", "p1");
-  assert.equal(stop(mixed), undefined);
-  writeFileSync(file, readFileSync(file, "utf8").replace("minimum: 25%", "minimum: 60%"));
+  assert.match(stop(ENGLISH), /Your reply was 0% Korean\./);
+  writeFileSync(file, "Answer in whatever language you like.\n");
   prompt("다시", "p2");
-  assert.match(stop(mixed), /Your reply was \d+% Korean \(minimum 60%\)/);
+  assert.equal(stop(ENGLISH), undefined);
 });
 
 test("Stop: no settings file, no check", () => {
@@ -134,7 +138,7 @@ test("set.mjs: refuses a Latin-script language, writes a native name, and turns 
   assert.match(spanish.stdout, /Latin letters/);
   assert.equal(existsSync(file), false);
   assert.equal(set("日本語").status, 0);
-  assert.match(readFileSync(file, "utf8"), /^language: Japanese$/m);
+  assert.match(readFileSync(file, "utf8"), /^Reply to the user in Japanese\. /);
   assert.equal(set("off").status, 0);
   assert.equal(existsSync(file), false);
 });

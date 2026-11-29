@@ -4,7 +4,7 @@
 // node set.mjs off                 remove it
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { LANGUAGES, findLanguage, label, languageFile, parseSettings, settingsText } from "../../hooks/lib/language.mjs";
+import { LANGUAGES, findLanguage, label, languageFile, settingsText } from "../../hooks/lib/language.mjs";
 
 const file = languageFile();
 const [name, ...styleWords] = process.argv.slice(2);
@@ -25,7 +25,7 @@ if (!name) {
     console.log(`Not supported: ${name}.\n${supported}\n${latin}`);
     process.exit(2);
   }
-  const text = settingsText(language, styleWords.join(" ").trim(), parseSettings(before ?? "")?.minimum);
+  const text = settingsText(language, styleWords.join(" ").trim());
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   console.log(`Wrote ${file}:\n${text}`);

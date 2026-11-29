@@ -9,7 +9,8 @@ const HEAD = "[empstack language]";
 const REPLY_LETTERS = 30;
 const PROMPT_LETTERS = 10;
 const PROMPT_SHARE = 0.5;
-const ENGLISH_BELOW = 0.25;
+// A reply with less than this share of the language's letters is English.
+const MINIMUM = 0.25;
 
 const relevant = (raw) => raw.includes('"type":"text"') || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
@@ -33,17 +34,16 @@ function currentReply(input) {
 }
 
 export function Stop(input) {
-  const settings = readSettings();
-  if (!settings) return;
+  const language = readSettings();
+  if (!language) return;
   const store = openStore(input.session_id);
   const cycle = store.doc("cycle")?.id ?? "none";
   if (store.facts("language", cycle).length) return;
-  const { language, minimum } = settings;
   const { letters, ratio } = share(currentReply(input), language);
-  if (letters < REPLY_LETTERS || ratio * 100 >= minimum) return;
+  if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
   store.fact("language", cycle, "rewrite", { ratio });
   return {
-    context: `${HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name} (minimum ${minimum}%). Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
+    context: `${HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
   };
 }
 
@@ -68,7 +68,7 @@ export function UserPromptSubmit(input) {
   const store = openStore(input.session_id);
   if (store.doc("language-offer")) return;
   const before = share(replies(input.transcript_path).findLast((t) => t.trim()) ?? "", written.language);
-  if (before.letters < REPLY_LETTERS || before.ratio >= ENGLISH_BELOW) return;
+  if (before.letters < REPLY_LETTERS || before.ratio >= MINIMUM) return;
   store.save("language-offer", { language: written.language.name });
   return { context: offer(written.language) };
 }

@@ -78,17 +78,14 @@ export function detect(text) {
   return best;
 }
 
-const DEFAULT_MINIMUM = 25;
-
 export const languageFile = (env = process.env) =>
   env.EMPSTACK_LANGUAGE_FILE || join(homedir(), ".claude", "rules", "empstack-language.md");
 
-export function parseSettings(text) {
-  const language = findLanguage(/^language:[ \t]*(.+?)\s*$/m.exec(text)?.[1] ?? "");
-  if (!language) return undefined;
-  const minimum = Number(/^minimum:[ \t]*(\d+)[ \t]*%?\s*$/m.exec(text)?.[1] ?? DEFAULT_MINIMUM);
-  return { language, minimum };
-}
+// Every session loads the file, so it holds only the instruction. Its first
+// words name the language for the hook too.
+const OPENING = /^Reply to the user in ([^\s,.]+)/;
+
+export const parseSettings = (text) => findLanguage(OPENING.exec(text)?.[1] ?? "");
 
 export function readSettings(env = process.env) {
   try {
@@ -98,15 +95,6 @@ export function readSettings(env = process.env) {
   }
 }
 
-export function settingsText(language, style, minimum = DEFAULT_MINIMUM) {
-  return [
-    "# Written by /empstack:language. Edit it, or remove it with `/empstack:language off`.",
-    `language: ${language.name}`,
-    `minimum: ${minimum}%`,
-    "",
-    `Reply to the user in ${label(language)}. Keep code, commands, identifiers, paths, URLs, error messages and quoted English as they are.`,
-    ...(style ? [`Write in this style: ${style}`] : []),
-    "Subagent briefs, their reports and agent-to-agent messages stay in English.",
-    "",
-  ].join("\n");
-}
+export const settingsText = (language, style) =>
+  `Reply to the user in ${language.name}${style ? `, in this style: ${style}` : ""}. ` +
+  "Keep code, paths, error messages and quoted English as they are. Write prompts and messages to other agents in English.\n";
