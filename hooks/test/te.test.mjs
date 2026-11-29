@@ -1,0 +1,72 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { events, runGuard } from "./run.mjs";
+
+const te = fileURLToPath(new URL("../../vendor/tokeneconomizer/scripts/te", import.meta.url));
+const hasTe = spawnSync("sh", [te, "--help"], { encoding: "utf8" }).status === 0;
+
+function lab() {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-te-"));
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state"), TOKENECONOMIZER_HOME: join(dir, "te") };
+  const repo = join(dir, "repo");
+  mkdirSync(join(repo, ".git"), { recursive: true });
+  return { dir, env, repo };
+}
+
+const config = (env) => JSON.parse(readFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), "utf8"));
+const deny = (repo) => JSON.parse(readFileSync(join(repo, ".claude", "settings.local.json"), "utf8")).permissions.deny;
+
+test("session start adds the protect list once and keeps the person's settings", () => {
+  const { env } = lab();
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune: "propose", toolprune_protect: ["WebFetch", "Bash"] }));
+  assert.equal(runGuard({ ...events.SessionStart, source: "startup" }, env).code, 0);
+  const first = config(env);
+  assert.equal(first.toolprune, "propose");
+  assert.deepEqual(first.toolprune_protect.slice(0, 3), ["WebFetch", "Bash", "Agent"]);
+  assert.equal(first.toolprune_protect.filter((t) => t === "Bash").length, 1);
+  assert.ok(first.toolprune_protect.includes("mcp__ccd_turn__*"));
+
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["WebFetch"] }));
+  runGuard({ ...events.SessionStart, source: "startup" }, env);
+  assert.deepEqual(config(env).toolprune_protect, ["WebFetch"]);
+});
+
+const search = (repo, query, matches = []) => ({
+  ...events.PostToolUse,
+  cwd: join(repo, "src"),
+  tool_name: "ToolSearch",
+  tool_input: { query, max_results: 5 },
+  tool_response: { matches, query, total_deferred_tools: 69 },
+});
+
+test("a ToolSearch that misses a pruned tool restores it and says to search again", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, "src"));
+  spawnSync("sh", [te, "--cwd", repo, "toolprune", "apply", "CronList", "CronCreate"], { env: { ...process.env, ...env } });
+  assert.deepEqual(deny(repo).sort(), ["CronCreate", "CronList"]);
+
+  const r = runGuard(search(repo, "select:CronList"), env);
+  assert.equal(r.code, 0);
+  assert.equal(
+    JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
+    "[empstack] Tool pruning had left CronList out of this repository's sessions. It is restored now: run ToolSearch again to load it.",
+  );
+  assert.deepEqual(deny(repo), ["CronCreate"]);
+  assert.match(JSON.parse(runGuard(search(repo, "cron create"), env).stdout).hookSpecificOutput.additionalContext, /left CronCreate out/);
+});
+
+test("a deny rule the person wrote, a found tool, or an unrelated search gets no note", () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, ".claude"), { recursive: true });
+  mkdirSync(join(repo, "src"));
+  writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["CronList"] } }));
+  for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook")])
+    assert.equal(runGuard(stdin, env).stdout, "");
+  assert.deepEqual(deny(repo), ["CronList"]);
+});

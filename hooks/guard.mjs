@@ -6,10 +6,10 @@ import { merge, format } from "./lib/result.mjs";
 // event -> handler modules under handlers/, in run order. Each module exports
 // a function named after the event.
 const HANDLERS = {
-  SessionStart: ["entry", "compact"],
+  SessionStart: ["entry", "compact", "te"],
   UserPromptSubmit: ["finish", "route"],
   PreToolUse: ["repeat", "route"],
-  PostToolUse: ["repeat"],
+  PostToolUse: ["repeat", "te"],
   PostToolUseFailure: ["repeat"],
   Stop: ["finish"],
   SubagentStart: ["contract"],

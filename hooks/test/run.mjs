@@ -11,6 +11,7 @@ export function runGuard(stdin, env = {}) {
   const input = typeof stdin === "string" ? stdin : JSON.stringify(stdin);
   const isolated = {
     EMPSTACK_STATE_DIR: env.EMPSTACK_STATE_DIR ?? mkdtempSync(join(tmpdir(), "empstack-test-")),
+    TOKENECONOMIZER_HOME: env.TOKENECONOMIZER_HOME ?? mkdtempSync(join(tmpdir(), "empstack-te-home-")),
     EMPSTACK_MODELS_FILE: join(tmpdir(), "empstack-test-no-models-file.md"),
   };
   const r = spawnSync(process.execPath, [guard], { input, env: { ...process.env, ...isolated, ...env }, encoding: "utf8" });
