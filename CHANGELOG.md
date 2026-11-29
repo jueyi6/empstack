@@ -10,8 +10,9 @@ An audit of the entry skill, the playbooks, the delegation rules, the hooks, hel
 - Feature and `references/subagents.md` agree on when to delegate, and Feature starts no subagent under `solo`. Autopilot's owners and verifiers run in every mode but `solo`, and each owner brief names the playbook steps it follows.
 - `references/tickets.md` keeps the ticket form's Verification boxes and review gate, and lets Autopilot-stack stack a blocked ticket on its blocker's PR.
 - `worker.md` lets a worker post the PR comments its kickoff calls for, blocks on a doc line the change made wrong, and stops for a security, privacy or data risk it cannot judge, as `worker-contract.md` says.
-- help lists `diagram`, sends a plan request to Decide, and maps TokenEconomizer's `/tokeneconomizer:<command>` notes to the `te-` commands. Both READMEs describe the loop guard and pins as the hooks behave, and the English README gains the early-version note and the Claude Code only line.
+- help lists `diagram` and sends a plan request to Decide. Both READMEs describe the loop guard and pins as the hooks behave, and the English README gains the early-version note and the Claude Code only line.
 - `tools/check.mjs` forbids six more terms that `GLOSSARY.md` says to avoid.
+- TokenEconomizer is MIT now, so empstack patches its vendored copy instead of working around it. `UPSTREAM.json` lists each patch, `tools/vendor-tokeneconomizer.mjs` applies the list after it copies, and `tools/check.mjs` fails when one is missing. The first patch makes TokenEconomizer's notes name `/empstack:te-toolprune` and the other `te-` commands, where they named `/tokeneconomizer:toolprune`, which empstack does not have.
 - Checks. `node tools/check.mjs` passes, with 197 tests passing and one skipped. The entry skill is 9,391 characters.
 
 ## 2026-11-30: pstack 0.15.49, statechart reads Lean 4 proofs

@@ -308,6 +308,12 @@ for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"
   }
 }
 
+// The vendored TokenEconomizer carries every patch UPSTREAM.json lists.
+for (const { file, from, to } of JSON.parse(readFileSync(join(root, "UPSTREAM.json"), "utf8")).tokeneconomizer?.patch ?? []) {
+  const text = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : "";
+  if (!text.includes(to) || text.includes(from)) fail(join(root, file), "lacks its UPSTREAM.json patch; apply it, or rerun tools/vendor-tokeneconomizer.mjs");
+}
+
 // A file that starts with #! is run directly, so git must store it executable,
 // and only such a file. Vendored code keeps upstream's modes.
 const index = execFileSync("git", ["ls-files", "--stage", "-z", "--", ":!vendor"], { cwd: root, encoding: "utf8" });

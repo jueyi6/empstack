@@ -78,7 +78,7 @@ class LiveController:
     def _cmd(self, name):
         """How a person runs one of the plugin's commands on this host."""
         if self.host.name in ("claude", "copilot"):    # Copilot's TUI runs plugin commands too
-            return f"/tokeneconomizer:{name}"
+            return f"/{'empstack:te-' if self.host.name == 'claude' else 'tokeneconomizer:'}{name}"
         if self.host.name == "pi":
             return f"/te {name}"                 # registered by the Pi extension
         if self.host.name == "codex":

@@ -117,7 +117,6 @@ empstack has no planning mode of its own. Asking for a plan runs the Interview p
 |---|---|
 | The agent did not open empstack | The task looked trivial, or the plugin is disabled. Type `/empstack:empstack <task>`. Check `/plugin`. |
 | A skill name is "not found" by the agent | Expected. The Skill tool refuses every skill but `empstack:empstack`, `help`, `recall`, `ketchup` and `diagram`. The agent reads `skills/<name>/SKILL.md` instead. |
-| A TokenEconomizer note says to run `/tokeneconomizer:<command>` | empstack bundles those commands with a `te-` prefix: `/tokeneconomizer:toolprune restore` is `/empstack:te-toolprune restore`. |
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
 | A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
 | The agent waited for a yes before spawning agents | That is `approval: on`. Answer once per task, or set `approval: off`. |

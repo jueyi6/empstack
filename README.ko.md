@@ -66,7 +66,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 - **pstack 우선.** pstack과 Matt의 스킬이 겹치는 일은 pstack 것만 넣었습니다.
 - **한 줄기.** Matt의 wayfinder, 스펙, 티켓 스킬은 pstack 플레이북 옆의 플레이북이 됐습니다. 모든 작업이 단계별 카탈로그 하나를 거치고, 플레이북마다 다음 플레이북을 알려 줍니다. wayfinder의 결정 티켓은 pstack의 도구로 풀고, 완성된 지도는 다음 단계가 정해진 입력으로 읽습니다.
 - **Claude 전용.** 모든 에이전트가 Claude 모델로 돕니다. Cursor 전용 도구와 경로는 Claude Code에 있는 것으로 바꿨습니다.
-- **TokenEconomizer는 원본 그대로.** Claude Code용 실행 부분을 `vendor/tokeneconomizer/`에 고치지 않고 넣었습니다. empstack 쪽 연결은 `hooks/handlers/te.mjs`에 있습니다.
+- **TokenEconomizer는 한곳에서만 고칩니다.** Claude Code용 실행 부분을 `vendor/tokeneconomizer/`에 복사하고, `UPSTREAM.json`의 패치 목록을 그 위에 적용합니다. empstack 쪽 연결은 `hooks/handlers/te.mjs`에 있습니다.
 
 ## 업데이트는 어떻게 이루어지나
 
@@ -87,7 +87,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 원본의 새 릴리스는 관리자가 손으로 옮깁니다. 절차는 [`skills/update-empstack/SKILL.md`](skills/update-empstack/SKILL.md)에 있습니다.
 
 1. **무엇이 바뀌었나 본다.** `node tools/upstream.mjs`가 [`UPSTREAM.json`](UPSTREAM.json)의 기준 커밋과 원본의 최신 커밋을 비교해서 바뀐 파일과 그 파일이 empstack의 어디에 해당하는지 보여 줍니다.
-2. **옮긴다.** pstack과 Matt의 스킬은 바뀐 뜻을 empstack 파일에 직접 반영합니다(`tools/port.mjs`는 기계적 치환을 보여 주는 보조 도구). TokenEconomizer는 원본의 `scripts/build_plugin.py`로 묶음을 만들고 `tools/vendor-tokeneconomizer.mjs`로 그대로 복사합니다.
+2. **옮긴다.** pstack과 Matt의 스킬은 바뀐 뜻을 empstack 파일에 직접 반영합니다(`tools/port.mjs`는 기계적 치환을 보여 주는 보조 도구). TokenEconomizer는 원본의 `scripts/build_plugin.py`로 묶음을 만들고 `tools/vendor-tokeneconomizer.mjs`로 복사합니다. 이 스크립트가 `UPSTREAM.json`의 패치도 적용합니다.
 3. **검사한다.** `node tools/check.mjs`가 스킬 머리말, 링크, 금지 용어, 크기 상한, 훅 테스트를 확인합니다. 푸시할 때마다 GitHub에서도 같은 검사가 돕니다.
 4. **실제로 돌려 본다.** `node tools/routing/smoke.mjs`가 실제 세션에 길찾기, 미정 기능, 버그 수정 요청을 세 번씩 넣어 각각 맞는 플레이북을 먼저 여는지 봅니다.
 5. **올린다.** `UPSTREAM.json`과 `CHANGELOG.md`를 고치고 `main`에 푸시합니다.
@@ -100,12 +100,12 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `skills/<이름>/` | 그 밖의 스킬과 명령 |
 | `agents/` | `poteto-agent`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
 | `hooks/` | `guard.mjs`와 핸들러, `tools.ts`, 훅 테스트 |
-| `vendor/tokeneconomizer/` | 고치지 않은 TokenEconomizer |
+| `vendor/tokeneconomizer/` | `UPSTREAM.json`의 패치를 적용한 TokenEconomizer |
 | `UPSTREAM.json` | 원본의 버전과 커밋 |
 | `tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 것을 보여 주는 읽기 전용 도구 |
 | `tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
 | `tools/port.mjs` | pstack과 Matt 스킬을 옮길 때 기계적 치환을 보여 주는 보조 도구 |
-| `tools/vendor-tokeneconomizer.mjs` | TokenEconomizer 묶음을 `vendor/`로 복사 |
+| `tools/vendor-tokeneconomizer.mjs` | TokenEconomizer 묶음을 `vendor/`로 복사하고 패치 적용 |
 | `tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
 

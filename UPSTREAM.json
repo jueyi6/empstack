@@ -40,6 +40,14 @@
     "vendor": {
       "tokeneconomizer": "vendor/tokeneconomizer/lib/tokeneconomizer",
       "plugin/scripts": "vendor/tokeneconomizer/scripts"
-    }
+    },
+    "patch": [
+      {
+        "file": "vendor/tokeneconomizer/lib/tokeneconomizer/plugin/controller.py",
+        "why": "empstack ships TokenEconomizer's commands as /empstack:te-<name>, so its notices name those",
+        "from": "return f\"/tokeneconomizer:{name}\"",
+        "to": "return f\"/{'empstack:te-' if self.host.name == 'claude' else 'tokeneconomizer:'}{name}\""
+      }
+    ]
   }
 }
