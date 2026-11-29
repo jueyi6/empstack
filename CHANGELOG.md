@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29: typed prompts count again
+
+- Claude Code now marks a typed prompt with `origin: {kind: "human"}`. The hooks took any prompt with an `origin` for a notification, so the first-subagent hold never saw the person's yes and refused every spawn, and the language check could not tell one reply from the next. A prompt whose origin is human counts again. Task notifications and messages from other sessions still do not.
+
 ## 2026-11-29: reply-language check
 
 - `/empstack:language <language>` turns on a hook that corrects replies in the wrong language. Its setting is `~/.claude/empstack/language.json`, outside `~/.claude/rules/`, so no session loads it. `/empstack:language off` removes it. The command is hidden from the model's skill listing.

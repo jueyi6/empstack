@@ -25,6 +25,11 @@ test("an empstack session's first spawn waits for the reference, then for the pe
   assert.equal(spawn([prompt("fix it"), entry(), reference(), prompt("Yes, go ahead.")]), undefined);
 });
 
+test("a typed prompt that the transcript marks as human is a yes", () => {
+  const typed = { ...prompt("Yes, go ahead."), origin: { kind: "human" } };
+  assert.equal(spawn([prompt("fix it"), entry(), reference(), typed]), undefined);
+});
+
 test("a task notification or a compaction summary is not a yes", () => {
   assert.match(reason([entry(), reference(), notification]), /Spawn after the user's yes/);
   assert.match(reason([entry(), reference(), boundary, summary, reference()]), /Spawn after the user's yes/);

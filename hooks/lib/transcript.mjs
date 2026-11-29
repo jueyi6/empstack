@@ -38,7 +38,8 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
 
 // A message the person typed, not a tool result, skill text, task notification or compaction summary.
 export const isPrompt = (line) => {
-  if (line?.type !== "user" || line.isMeta || line.origin || line.isCompactSummary) return false;
+  if (line?.type !== "user" || line.isMeta || line.isCompactSummary) return false;
+  if (line.origin && line.origin.kind !== "human") return false;
   const content = line.message?.content;
   return typeof content === "string" || (Array.isArray(content) && !content.some((b) => b?.type === "tool_result"));
 };
