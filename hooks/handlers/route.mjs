@@ -1,80 +1,34 @@
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { openStore } from "../lib/store.mjs";
 
-// The values the Agent tool accepts.
-const MODELS = new Set(["sonnet", "opus", "haiku", "fable"]);
-const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
+// Loaded only for Agent calls and prompts. This handler runs on every tool call,
+// and the import costs about 1 ms.
+const switches = () => import("../lib/switches.mjs");
 
-const modelsFile = () =>
-  process.env.EMPSTACK_MODELS_FILE || join(homedir(), ".claude", "rules", "empstack-models.md");
-
-function readModels() {
-  try {
-    return readFileSync(modelsFile(), "utf8");
-  } catch {
-    return "";
-  }
-}
-
-const roleLines = (text) =>
-  text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("#") && l.includes(":"));
-
-const normalize = (s) =>
-  s
-    .replace(/[`*]/g, "")
-    .replace(/\.$/, "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-
-export function parseModels(text) {
-  const roles = new Map();
-  for (const line of roleLines(text)) {
-    const at = line.indexOf(":");
-    const value = line.slice(at + 1).trim().toLowerCase();
-    const [model, effort, ...rest] = value.split(/\s+/);
-    const route =
-      value.includes(",") || rest.length || !MODELS.has(model) || (effort !== undefined && !EFFORTS.has(effort))
-        ? null
-        : { model, ...(effort && { effort }) };
-    const keys = line.slice(0, at);
-    for (const key of [keys, ...keys.split(",")]) roles.set(normalize(key), route);
-  }
-  return roles;
-}
-
-const ROLE_LINE = /^[ \t]*Role:[ \t]*(.+)$/m;
-const unset = (v) => v === undefined || v === null || v === "";
-
-export function PreToolUse(input) {
+// A pinned switch replaces the call's model and effort. `inherit` drops both so
+// the subagent runs on the lead's model. `auto` leaves the call as the lead wrote it.
+export async function PreToolUse(input) {
   if (input.tool_name !== "Agent") return;
+  const { readSwitches, valueFor } = await switches();
   const toolInput = input.tool_input ?? {};
-  const role = ROLE_LINE.exec(String(toolInput.prompt ?? ""));
-  if (!role) return;
-  const route = parseModels(readModels()).get(normalize(role[1]));
-  if (!route) return;
-  const fill = {};
-  if (unset(toolInput.model)) fill.model = route.model;
-  if (unset(toolInput.effort) && route.effort) fill.effort = route.effort;
-  if (!Object.keys(fill).length) return;
-  return { updatedInput: { ...toolInput, ...fill } };
+  const value = valueFor(readSwitches().models, toolInput.prompt);
+  if (value === "auto") return;
+  const { model, effort, ...rest } = toolInput;
+  const next = value === "inherit" ? rest : { ...toolInput, model: value.model, ...(value.effort && { effort: value.effort }) };
+  if (next.model === model && next.effort === effort) return;
+  return { updatedInput: next };
 }
 
-export function UserPromptSubmit(input) {
+export async function UserPromptSubmit(input) {
   if (!input.session_id) return;
+  const { readSwitchesText, settingLines, switchesFile } = await switches();
   const store = openStore(input.session_id);
-  const text = readModels();
-  const seen = store.doc("models");
+  const text = readSwitchesText();
+  const seen = store.doc("switches");
   if (seen?.text === text) return;
-  store.save("models", { text });
+  store.save("switches", { text });
   if (!seen) return;
-  const before = roleLines(seen.text);
-  const after = roleLines(text);
+  const before = settingLines(seen.text);
+  const after = settingLines(text);
   const diff = [
     ...before.filter((l) => !after.includes(l)).map((l) => `- ${l}`),
     ...after.filter((l) => !before.includes(l)).map((l) => `+ ${l}`),
@@ -82,9 +36,9 @@ export function UserPromptSubmit(input) {
   if (!diff.length) return;
   return {
     context: [
-      `[empstack] ${modelsFile()} changed during this session. The copy loaded earlier is stale for these lines:`,
+      `[empstack] ${switchesFile()} changed during this session. These lines changed:`,
       ...diff,
-      "Use the + lines from now on. An Agent call with a `Role:` line gets its unset model and effort from the current file.",
+      "Use the + lines from now on. An Agent call's `Switch:` line reads the current file.",
     ].join("\n"),
   };
 }
