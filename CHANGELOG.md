@@ -1,6 +1,15 @@
 # Changelog
 
-## 2026-11-30: one track of playbooks
+## 2026-11-30: pstack 0.15.49, statechart reads Lean 4 proofs
+
+Upstreams: pstack 0.15.48 → 0.15.49 (`cursor/plugins` @ 4d5593ed), Matt Pocock's skills 1.3.2 (`mattpocock/skills` @ bbadaa63 → 255351f0, no release). TokenEconomizer is unchanged at 0.1.0.
+
+- **statechart** also charts Lean 4 proofs. `statechart FILE.lean THEOREM` elaborates the file with Lean v4.34.1 and writes `lemmas.mmd` (the lemmas the theorem rests on), `proof.mmd` (the proof tree in plain English), `report.md` and `facts.json`. It exits 1 on a `sorry`, a failing step, an open goal, native computation or a custom axiom. A `--view` module gives the charts plain-English labels, and it cannot hide a gap. TLA+ models run as before.
+- The 22 new files under `skills/statechart/scripts/lean/` and the changed `statechart.ts` and `worker.ts` match upstream except for line endings. `references/render.md` adds colors for the Lean chart classes and still renders through **diagram**'s script. The skill says operator where it said reader, as upstream now does.
+- The skill's description and its `help` row name Lean 4 proofs.
+- Matt's `to-tickets` made the ticket's Parent section optional. `playbooks/decomposition.md` already writes the Parent line only when there is one, so only the pin moved.
+- Left out: the Lean test corpus and tests (`skills/statechart/scripts/test/` stays skipped, so the skill drops upstream's sentence about them), and pstack's README and guide page lines.
+- Checks. Five test corpus cases (`Clean`, `WithSorry`, `NativeDecide`, `CustomAxiom`, `Mutual`) replayed through `STATECHART_LEAN_REPLAY` on Node 24 on Windows gave upstream's expected exit codes and the same `lemmas.mmd`, `proof.mmd` and `report.md`. **diagram**'s script rendered the `WithSorry` charts with the new colors. No Lean toolchain was installed, so no live elaboration ran. Matching 144 requests to descriptions gave a median of 98.6% against 99.3% at `HEAD`. Every miss was on an item whose description did not change, and both statechart requests matched in every run. The smoke test gave 9 of 9. The checks cost about $1.03.
 
 - The entry skill used to name one of three routes. Two of them sent work to Matt Pocock's skills and one to pstack's playbooks. Its first step now names the stage a task is at and the playbook it takes, from one catalog: Wayfind, Decide, Decompose, Build and Ship, plus Any stage for Session pickup, Pause safely, Autonomous run and Worktree cleanup. In Korean the stages are 지도, 결정, 분해, 구현 and 출하. The entry skill went from 9,428 to 9,338 characters.
 - `wayfinder` is now `playbooks/wayfinder.md`. The entry skill's Interview section is now `playbooks/interview.md`, which runs **grill**. The Multi-phase plan playbook, `to-spec` and `to-tickets` became `playbooks/decomposition.md`, which publishes tickets on the tracker, or one `.scratch` file per ticket when there is no remote. Each ticket has blocking edges, a Proof line, and unit, live and perf boxes. A spec is an optional step for work someone else builds. The three sources had 10,439 characters and the playbook has 6,138. `/empstack:wayfinder`, `/empstack:to-spec` and `/empstack:to-tickets` are gone.
