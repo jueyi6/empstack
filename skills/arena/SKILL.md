@@ -16,8 +16,8 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Spawn at least two runners, one per seat, and seat n's brief carries `Switch: arena runners <n>`. Take each seat's model from the panel row of the ladder in `../empstack/references/subagents.md`. A pinned seat overrides it, and a pinned list gets one seat per entry. If the Agent tool rejects a value, use the nearest valid effort of the same model or drop the seat, keep at least two runners, and say so. A model's family is its `model` value: `fable`, `opus`, `sonnet` or `haiku`. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive.
-4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
+3. Seat at least two runners. Seat n's brief carries `Switch: arena runners <n>`. Take each seat's model from the panel row of the ladder in `../empstack/references/subagents.md`. A pinned seat overrides it, and a pinned list gets one seat per entry. If the Agent tool rejects a value, use the nearest valid effort of the same model or drop the seat, keep at least two runners, and say so. A model's family is its `model` value: `fable`, `opus`, `sonnet` or `haiku`. Seat more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive.
+4. Give each candidate its own output location (a git worktree where possible, otherwise `.scratch/arena/<slug>/candidate-<n>/` inside the project, listed in the repo's local exclude file (`git rev-parse --git-path info/exclude`) so it stays out of commits), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
 
@@ -27,13 +27,13 @@ If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, spawn one judge (`subagent_type: "Explore"`, told not to edit files) whose brief carries `Switch: arena cross-judge`. Every model here is Claude, so the judge cannot come from another vendor. Give it a model that differs from this session's: `sonnet high` under an Opus session, else `opus high`. A pinned switch overrides that. Give the judge a lens no runner had. If the Agent tool rejects a value, use the nearest valid effort of the same model, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+After all Phase B candidates complete, spawn one judge (`subagent_type: "general-purpose"`, told not to edit files) whose brief carries `Switch: arena cross-judge`. Every model here is Claude, so the judge cannot come from another vendor. Give it a model that differs from this session's: `sonnet high` under an Opus session, else `opus high`. A pinned switch overrides that. Give the judge a lens no runner had. If the Agent tool rejects a value, use the nearest valid effort of the same model, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
 
 ## Phase D: Pick a base
 
 Read every candidate end to end before picking. Score each against the rubric criterion by criterion, not on holistic feel, and compare with the cross-judge when Phase C ran one. Agreement on the base confirms the pick. Disagreement means one of you is biased or the rubric was ambiguous. Read both rationales before deciding.
 
-Pick the base a future maintainer can extend most easily without breaking invariants. When two feel tied, prefer the cleaner boundary or smaller API, per the Laziness Protocol.
+Pick the base a future maintainer can extend most easily without breaking invariants. When two feel tied, prefer the cleaner boundary or smaller API, per the **laziness-protocol** principle skill.
 
 ## Phase E: Graft
 

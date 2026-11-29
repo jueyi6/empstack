@@ -18,7 +18,7 @@ A prompt states the intent and the check for done. The playbook supplies the ste
 
 ## Load the context first
 
-- For a noisy report, ask the agent to restate the underlying issue in its own words and in plain English before it does anything else. A misreading shows up before any code exists.
+- For a noisy report, ask the agent to restate the underlying issue in its own words and in plain words before it does anything else. A misreading shows up before any code exists.
 - In a fresh chat, `/empstack:recall` earlier work on the topic. Old chats hold context that the new agent lacks.
 - Before a change to unfamiliar code, ask `/empstack:how` for the mechanics and `/empstack:why` for the reasons. An agent with no traced model fixes the symptom at the first plausible spot.
 - Ask `/empstack:teach` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
@@ -33,7 +33,7 @@ A prompt states the intent and the check for done. The playbook supplies the ste
 ## Follow up short
 
 - "do it", "continue", and "keep going until done" are whole prompts once the chat holds the task.
-- Start with "new task" when the subject changes. Otherwise the mode treats the message as the next step.
+- Start with "new task" when the subject changes. Otherwise empstack treats the message as the next step.
 
 ## Before stepping away
 

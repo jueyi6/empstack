@@ -1,0 +1,2 @@
+# The first watch-pr run installs its dependencies into skills/empstack/scripts/.
+node_modules/

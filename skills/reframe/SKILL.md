@@ -13,4 +13,4 @@ If their description could name more than one problem, first list the two or thr
 3. Name what they didn't mention but should care about.
 4. Rewrite their description with the new words.
 
-Open every link with `WebFetch` and confirm it uses the term that way. Cut any citation you can't confirm. No padding.
+Open every link with `WebFetch`, or with the session's web-fetch agent when there is no `WebFetch`, and confirm it uses the term that way. Cut any citation you can't confirm. No padding.

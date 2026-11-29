@@ -12,24 +12,24 @@ When the task matches no playbook, design one. The deliverable before any code i
 
 ## Start
 
-Open a task list whose first item is to read the Principles section of the **empstack** skill. Then add the phases below as todos.
+If the **empstack** skill is not loaded yet, read it first. Its Non-negotiables, Subagents, and Principles hold for this run. Then open a task list with the phases below as todos.
 
 ## Phase A: Frame
 
 Ground first, then commit. If a **wayfinder** map covers this work, read the frame off it: its Destination is the goal and its Decisions so far are settled, not reopened. If you cannot state the items below because decisions are open that no run can settle, and the work exceeds one session, stop and chart it with **wayfinder** first. Don't start the run until you can state:
 
 - The definition of done as a falsifiable predicate (the **prove-it-works** principle skill).
-- Scope, quantified: rough units and effort, plus the blockers grounding surfaced.
+- Scope, quantified: rough units and effort, plus the blockers grounding found.
 - The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less. Rigor is gates and artifacts, not "try harder".
 
-Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but a multi-hour run earns one checkpoint.
+Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but a multi-hour run with the person there earns one checkpoint: wait for their yes on the framing. An unattended run writes the framing as the trail's first row and proceeds.
 
 ## Phase B: Design the workflow
 
-Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first. Scaffold and verification come before features (the **foundational-thinking** principle skill).
+Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first. Setup and verification come before features (the **foundational-thinking** principle skill).
 
-- Build the verification harness before the work, with the baseline captured from the pre-change state, so the check reads as "old value vs new value".
-- For one-way-door design decisions, run the **architect** skill (it runs **arena**). Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the **laziness-protocol** principle skill).
+- Build the verification script before the work, with the baseline captured from the pre-change state, so the check reads as "old value vs new value".
+- For one-way-door design decisions, run the **architect** skill, which runs **arena** for a large or contested design. Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the **laziness-protocol** principle skill).
 - Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (the **separate-before-serializing-shared-state** principle skill). Don't over-fan. Each worker's brief carries `Switch: figure-it-out workers`.
 - Write the designed phase list down. That list is what the human reviews.
 
@@ -49,6 +49,6 @@ Log the run via the **show-me-your-work** skill. figure-it-out's work is usually
 
 ## Phase E: Verify and hand back
 
-Check the whole against the Phase A predicate on the real product, not just the harness. Encode any recurring correction as a gate, a lint rule, a check, or a script (the **encode-lessons-in-structure** principle skill).
+Check the whole against the Phase A predicate on the real product, not just the verification script. Encode any recurring correction as a gate, a lint rule, a check, or a script (the **encode-lessons-in-structure** principle skill). Then follow `../empstack/playbooks/opening-a-pr.md`, which says when to open the PR.
 
 **Reply:** the playbook you designed, the rigor level and why, the decision-trail path, what's verified against the predicate, and what's still open.

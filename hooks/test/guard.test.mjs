@@ -16,15 +16,16 @@ function sessionStartWith(board) {
 const noteWith = (board) => JSON.parse(sessionStartWith(board)).hookSpecificOutput.additionalContext;
 
 test("SessionStart names the delegation switches only when they are off their defaults", () => {
-  assert.equal(sessionStartWith("mode: focused\napproval: off\ngrandchildren: on\nbug-fix: opus high\n"), sessionStartBefore);
+  assert.equal(sessionStartWith("mode: focused\napproval: off\ngrandchildren: on\nside fixes: goal\nbug-fix: opus high\n"), sessionStartBefore);
   assert.equal(noteWith("mode: balanced\n"), `${noteBefore} empstack switches: mode balanced.`);
+  assert.equal(noteWith("side fixes: all\n"), `${noteBefore} empstack switches: side fixes all.`);
   assert.equal(
     noteWith("approval: on\n"),
     `${noteBefore} empstack switches: approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
   );
   assert.equal(
-    noteWith("mode: solo\napproval: on\n"),
-    `${noteBefore} empstack switches: mode solo, approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
+    noteWith("mode: solo\nside fixes: all\napproval: on\n"),
+    `${noteBefore} empstack switches: mode solo, side fixes all, approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
   );
 });
 

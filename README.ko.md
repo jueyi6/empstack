@@ -13,14 +13,14 @@
 
 ## 설치
 
-Claude Code, Node.js, Python 3.10 이상이 필요합니다. Python은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다.
+Claude Code, Node.js, Python 3.10 이상이 필요합니다. Python은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다. Babysit과 Shipping의 GitHub PR 감시에는 Bun도 필요합니다.
 
 ```
 /plugin marketplace add jueyi6/empstack
 /plugin install empstack@empstack
 ```
 
-설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python이 있는지 확인하고, 없으면 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. 건너뛰면 모든 기본값이 적용됩니다.
+설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python이 있는지 확인하고, 없으면 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). Bun도 같은 방식으로 확인합니다(`npm install -g bun`). 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. 건너뛰면 모든 기본값이 적용됩니다.
 
 `mpstack`, `pstack`, Matt Pocock의 skills, TokenEconomizer 플러그인이 이미 설치되어 있다면 먼저 지우세요. empstack에 각각의 복사본이 들어 있어서, 두 벌이 있으면 충돌합니다.
 
@@ -46,6 +46,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 - **위임 승인.** 기본값에서는 리드가 위임 계획을 한 문장으로 말하고 바로 서브에이전트를 띄웁니다. 스위치 모음집에서 `approval: on`으로 두면 첫 서브에이전트는 계획을 보여 주고 사용자가 승인한 뒤에야 뜹니다.
 - **모델 배정.** 서브에이전트 지시문마다 `Switch:` 줄에 스위치 이름이 있습니다. 고정해 둔 스위치는 호출이 무엇을 요청했든 그 모델과 추론 강도로 바꿉니다. `auto`면 empstack이 작업에 맞춰 고릅니다.
 - **손자 에이전트 제한.** 기본값에서는 autopilot의 PR 담당만 에이전트를 더 띄울 수 있습니다. `grandchildren` 설정으로 바꿀 수 있습니다.
+- **곁가지 수정.** 무인 실행은 목표를 막는 문제만 고치고 나머지는 후속 작업으로 적어 둡니다. `side fixes: all`로 두면 목표에 도움이 되는 발견을 전부 고치고, 하나마다 PR을 따로 엽니다.
 - **답변 언어 교정.** 언어를 정해 두면(한국어, 일본어, 중국어, 러시아어처럼 라틴 문자를 쓰지 않는 언어) 대부분 영어로 나온 답변을 한 번 돌려보내 그 언어로 다시 쓰게 합니다. 정해 두지 않았을 때 그런 언어로 말했는데 영어 답이 오면, Claude가 설정을 제안합니다. 이 기능은 교정만 합니다. 어떤 언어로 답할지는 사용자 자신의 메모리(`CLAUDE.md`)에 적는 한 줄이고, 명령이 그 줄을 추가할지 물어봅니다.
 
 TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.

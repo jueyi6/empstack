@@ -11,14 +11,14 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 
 ## Install
 
-Requires Claude Code, Node.js, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
+Requires Claude Code, Node.js, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works). Babysit and Shipping's GitHub PR watcher also needs Bun.
 
 ```
 /plugin marketplace add jueyi6/empstack
 /plugin install empstack@empstack
 ```
 
-Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
+Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), does the same for Bun (`npm install -g bun`), and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
 
 Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
 
@@ -42,6 +42,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard, the first subagent waits for your yes after the plan.
 - **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model and effort, whatever the call asked for. At `auto`, empstack picks from its ladder.
 - **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `grandchildren` setting changes that.
+- **Side fixes.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `side fixes: all` it fixes everything it finds that supports the goal, each in its own PR.
 - **Reply-language check.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
 
 Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.

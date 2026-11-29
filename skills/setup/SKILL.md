@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Check Python for TokenEconomizer, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
+description: Check Python for TokenEconomizer and Bun for the PR watcher, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ A switch is one place where empstack starts subagents. Its value is one of these
 
 A panel switch (`arena runners`, `interrogate reviewers`) takes a comma-separated list, one entry per seat. A value the Agent tool would reject reads as `auto`.
 
-## 0. Python
+## 0. Python and Bun
 
 TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `python3 --version`, then `python --version`, then on Windows `py -3 --version`. If none prints 3.10 or newer, ask with `AskUserQuestion` whether to install it, and on yes run the line for this OS:
 
@@ -24,7 +24,9 @@ TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothi
 - macOS: `brew install python@3.13`
 - Linux: the distribution's package, for example `sudo apt install python3`
 
-Then tell the user it applies to new sessions.
+Babysit and Shipping watch GitHub PRs with `../empstack/scripts/watch-pr/watch-pr`, which runs on Bun. Run `bun --version`. If it fails, ask with `AskUserQuestion` whether to install it, and on yes run `npm install -g bun`.
+
+Then tell the user what was installed applies to new sessions.
 
 ## 1. Read what is there
 
@@ -44,6 +46,7 @@ Show the whole switchboard as one table, the settings first, with each value and
 - `mode`: how much of a task the lead hands to subagents, as `../empstack/references/subagents.md` describes. `solo`, `focused` (the default), `balanced`, or `swarm`.
 - `approval`: `off`, the default, states the delegation plan in one sentence and spawns. `on` shows the plan and waits for the person's yes before the first subagent.
 - `grandchildren`: which subagents may start agents. `autopilot`, the default, allows only an autopilot PR owner. `on` allows any subagent whose brief says it may. `off` allows none.
+- `side fixes`: what an Autonomous run fixes of what it finds on the way. `goal`, the default, fixes only what blocks or slows the goal and lists the rest as follow-ups. `all` fixes every discovery that supports the goal, each out-of-band fix in its own PR.
 
 Keep two different models in a pinned panel list, so the second opinion comes from another model.
 
@@ -59,6 +62,7 @@ Write the file in this shape, with every switch the user did not pin at `auto`. 
 mode: focused              # solo | focused | balanced | swarm
 approval: off              # on: the first subagent waits for the person's yes
 grandchildren: autopilot   # off | autopilot | on
+side fixes: goal           # all: an autonomous run also fixes what it finds off the goal
 
 default: auto              # a spawn whose brief names no switch below
 bug-fix: auto
@@ -92,10 +96,18 @@ If an old models file exists, ask whether to delete it, and delete it only on ye
 
 Each offer is made once, and a no ends it.
 
-- The project has no way to drive the real app for proof (no `verify-*` skill or harness) → offer **create-verification-skill**.
+- The project has no way to drive the real app for proof (no `verify-*` skill or driver script) → offer **create-verification-skill**.
 - The project has no formal verification skill → offer **create-formal-verification-skill**.
 
 On yes, read `../<name>/SKILL.md` and follow it.
+
+When **create-formal-verification-skill** picks a TLA+ model, run `mise --version` before you write it. Its results are read with **statechart**, whose first run installs Java and TLC through `mise`. If the command fails, ask with `AskUserQuestion` whether to install `mise`, and on yes run the line for this OS:
+
+- Windows: `winget install -e --id jdx.mise`
+- macOS: `brew install mise`
+- Linux: `curl https://mise.run | sh`
+
+A new install is on the PATH only in new sessions, so say so. On no, tell the user that **statechart** also runs with `TLA2TOOLS` set to the path of `tla2tools.jar` and `JAVA` set to a Java 11 or later binary.
 
 ## 5. Reply language
 

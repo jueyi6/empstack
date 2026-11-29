@@ -1,6 +1,6 @@
 # Worker contract
 
-These rules cover agents that hand work to each other. The first five sections are for the agent that does the work. The last two are for the agent that writes the brief and reads the report.
+These rules are for the agent that does the work. The agent that writes the brief and reads the report follows [subagents.md](subagents.md).
 
 ## Report
 
@@ -89,30 +89,3 @@ Open: Not blocking: a key over 255 bytes fails, and no caller builds one.
 ```
 
 When the author fixes the findings, the next review looks at the fix and nothing else. A P1 or P2 that the first review should have caught is still reported, marked as missed the first time.
-
-## Write a brief
-
-The kickoff's first line and the goal come first, as the Non-negotiables in [SKILL.md](../SKILL.md) say. The rest of the brief tells the worker what done looks like and leaves the method to the worker.
-
-- Include why the goal matters, the done-when, the files and folders the worker may change, and what this chat already tried and saw fail.
-- Leave out steps, an implementation plan, summaries of code the worker can open itself, and the rules it already gets from [worker.md](../worker.md) or this file.
-- An investigation brief asks the question and sets its bounds. Keep your own theory out of it, because a worker given a theory looks for proof of it. To test one idea, ask the question whose answer would rule it in or out.
-- A review brief names the diff, the user's acceptance criteria, and the checks that already passed. It never includes the author's report.
-- A fix round goes to a fresh agent, as the Subagents section says. Add the findings you accept and what you decided about each.
-- When the scope changes, send one new brief that replaces the old one, not a series of patches.
-- A worker that is still running gets only the change, not the whole brief again.
-
-## Handle a rejected fix
-
-A review can reject a worker's change more than once. Send back only the findings that hold up, where real use reaches the case or the damage cannot be reversed. A matter of taste or a hypothetical case is not a finding.
-
-1. After the first rejection, run a fix round with the findings that hold up.
-2. After the second rejection, find out why two rounds missed before a third one starts. The **attack-the-premise** principle skill says how. If the worker skipped work, split what is left into smaller briefs. If the problem is hard or its cause is unknown, give it to an agent type whose description covers that kind of problem, or do it yourself when none fits. The Subagents section says when a retry may run at a higher effort or on another model.
-3. After the third rejection, take the work to the user. In an unattended run, list it as blocked in the final report and move on to other work.
-
-Partial and blocked reports are not rejections, and each has its own answer.
-
-- For `partial`, hand the parts listed under Open to an agent that can finish them.
-- For `blocked`, send the work out again only once you have what was missing, such as access, a decision, or a fact.
-
-Until an agent reports, its work is unfinished. Do not describe it to the user as done.

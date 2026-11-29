@@ -14,8 +14,8 @@ A playbook step that says to delegate follows the mode. In every mode, delegate 
 **Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish. A subagent's own spawns run in the foreground.
 
 - Inside a playbook step: `subagent_type: "empstack:poteto-agent"`, while this chat runs the playbook. **interrogate**, **swarm** and **arena** name their own type.
-- Read-only: `subagent_type: "Explore"`, "do not edit files" in the brief, `git status` afterward.
-- Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief.
+- Read-only: a search goes to `subagent_type: "Explore"`, which reads excerpts. A review, judgment or audit that must read files whole goes to `subagent_type: "general-purpose"`. Either way, "do not edit files" goes in the brief and `git status` runs afterward.
+- Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so when the work depends on uncommitted changes, write them, untracked files included, to a patch, and have the brief say to `git apply` it first and confirm with `git status`. Claude Code removes only a worktree left unchanged. Once you have what you need from one (a graft, a verified finding, a merged branch), remove it with `git worktree remove` and delete its branch. Keep one that holds unmerged work you still need.
 
 **Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A hook reads only the first line that starts with `Switch:`. A brief without one reads the `default` switch. Pass `model` and `effort` from the ladder below for the work at hand.
 
@@ -34,4 +34,21 @@ Use `fable` or `haiku` only when the person names it. If the Agent tool rejects 
 
 **Grandchildren.** `grandchildren` in the switchboard decides which subagents may start agents, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A grandchild agent never starts one.
 
-You own every subagent's work. Review the diff and write your own summary. A fix round, follow-up, retry, or next item goes to a fresh subagent with the original brief, later directives, and the prior report and branch. `SendMessage` an existing one only when the work needs its checkout, uncommitted changes, or a running process.
+**Briefs.** The kickoff's first line is `Read <path>/worker.md before anything else.`, `<path>` being the absolute path of the empstack skill's folder, the parent of this file's folder. The goal comes next. The rest says what done looks like and leaves the method to the worker.
+
+- Include why the goal matters, the done-when, the files and folders the worker may change, and what this chat already tried and saw fail.
+- Leave out steps, an implementation plan, summaries of code the worker can open itself, and the rules it already gets from [worker.md](../worker.md) or [worker-contract.md](worker-contract.md).
+- An investigation brief asks the question and sets its bounds. Keep your own theory out of it, because a worker given a theory looks for proof of it. To test one idea, ask the question whose answer would rule it in or out.
+- A review brief names the diff, the user's acceptance criteria, and the checks that already passed. It never includes the author's report.
+- When the scope changes, send one new brief that replaces the old one, not a series of patches.
+- A worker that is still running gets only the change, not the whole brief again.
+
+**Owning the result.** You own every subagent's work. Review the diff and write your own summary. A fix round, follow-up, retry, or next item goes to a fresh subagent with the original brief, later directives, and the prior report and branch. A fix round also gets the findings you accept and what you decided about each. `SendMessage` an existing one only when the work needs its checkout, uncommitted changes, or a running process. Until an agent reports, its work is unfinished, so do not describe it to the user as done.
+
+**A rejected fix.** A review can reject a worker's change more than once. Send back only the findings that hold up, where real use reaches the case or the damage cannot be reversed. A matter of taste or a hypothetical case is not a finding.
+
+1. After the first rejection, run a fix round with the findings that hold up.
+2. After the second rejection, find out why two rounds missed before a third one starts. The **attack-the-premise** principle skill says how. If the worker skipped work, split what is left into smaller briefs. If the problem is hard or its cause is unknown, run the retry on the ladder's row for the hardest work, with an agent type whose description covers that kind of problem, or do it yourself when none fits.
+3. After the third rejection, take the work to the user. In an unattended run, list it as blocked in the final report and move on to other work.
+
+Partial and blocked reports are not rejections. For `partial`, hand the parts listed under Open to an agent that can finish them. For `blocked`, send the work out again only once you have what was missing, such as access, a decision, or a fact.

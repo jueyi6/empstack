@@ -21,7 +21,7 @@ Write the per-repo files that **to-spec**, **to-tickets**, **wayfinder**, and ti
 
 Lead each section with the recommended answer so the user can accept it in a word. Skip a section exploration already settled.
 
-**Issue tracker.** A remote on GitHub → propose GitHub (`gh`). On GitLab → GitLab (`glab`). No remote → local markdown under `.scratch/<feature>/`. Another tracker (Jira, Linear) → have the user describe the workflow in a paragraph and record it as prose.
+**Issue tracker.** A remote on GitHub → propose GitHub (`gh`). On GitLab → GitLab (`glab`). No remote → local markdown under `.scratch/<feature>/`. Another tracker (Jira, Linear) → have the user describe how it creates, links, blocks, assigns and closes issues, and ask for any piece they leave out.
 
 A GitHub or GitLab tracker needs a reachable repo. Done when `gh repo view` or `glab repo view` prints the project from this directory. If it cannot, stop and say what is missing.
 
@@ -47,7 +47,7 @@ Edit `CLAUDE.md` if it exists, else `AGENTS.md`, else create `CLAUDE.md`. Update
 [single-context or multi-context]. See `docs/agents/domain.md`.
 ```
 
-Write the docs from the seed templates in this folder: [issue-tracker-github.md](./issue-tracker-github.md), [issue-tracker-gitlab.md](./issue-tracker-gitlab.md), [issue-tracker-local.md](./issue-tracker-local.md), [domain.md](./domain.md). For another tracker, write `docs/agents/issue-tracker.md` from the user's description.
+Write the docs from the seed templates in this folder: [issue-tracker-github.md](./issue-tracker-github.md), [issue-tracker-gitlab.md](./issue-tracker-gitlab.md), [issue-tracker-local.md](./issue-tracker-local.md), [domain.md](./domain.md). For another tracker, write `docs/agents/issue-tracker.md` from the user's description, with the GitHub seed's sections, Wayfinding operations included.
 
 ## 5. Done
 

@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Edit text to remove AI patterns. Scan for the patterns below, then rewrite. Preserve meaning and match the intended tone.
 
+The rules are written for English. In another language, apply the ones that carry over, such as dashes, filler, vague attributions, and chatbot phrases, and follow the user's own style rules for that language over these.
+
 Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
 
 3. No trailing "-ing" phrases that add no fact ("highlighting...", "ensuring...").

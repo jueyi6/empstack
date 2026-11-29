@@ -10,6 +10,7 @@ const SETTINGS = {
   mode: { key: "mode", fallback: "focused", parse: oneOf("solo", "focused", "balanced", "swarm") },
   approval: { key: "approval", fallback: "off", parse: oneOf("on", "off") },
   grandchildren: { key: "grandchildren", fallback: "autopilot", parse: oneOf("off", "autopilot", "on") },
+  "side fixes": { key: "sideFixes", fallback: "goal", parse: oneOf("goal", "all") },
 };
 
 const SWITCH_LINE = /^[ \t]*Switch:[ \t]*(.+)$/m;

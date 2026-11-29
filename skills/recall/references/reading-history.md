@@ -2,17 +2,23 @@
 
 These rules cover reading past work in transcripts, compaction digests, and the shared record. They hold for the recall skill and for every subagent it sends to read history.
 
+## Find the transcript folder
+
+Claude Code keeps a workspace's transcripts in `~/.claude/projects/<slug>/`, one `<session_id>.jsonl` per session, with a session's subagents under `<session_id>/subagents/`. `<slug>` is the path of the folder the session started in, with every character other than an ASCII letter or digit changed to `-`: `/Users/you/proj` becomes `-Users-you-proj`, and `C:\Users\you\my proj` becomes `C--Users-you-my-proj`. A session that moved into a worktree keeps its first folder, so when the current folder's slug has no transcript folder, try the main checkout's path, the first line of `git worktree list`.
+
+Read only this workspace's folder. Never glob across `~/.claude/projects/*/`, which reads private chats from unrelated projects.
+
 ## Grep the digests first
 
 empstack's PostCompact hook appends each compaction summary to a digest, one file per session:
 
 ```
-${CLAUDE_PLUGIN_DATA}/digests/<project>/<session_id>.md
+${CLAUDE_PLUGIN_DATA}/digests/<slug>/<session_id>.md
 ```
 
-`${CLAUDE_PLUGIN_DATA}` is the plugin's data folder. For the marketplace install it is `~/.claude/plugins/data/empstack-empstack/`. Each summary sits under a `## <trigger> compaction` heading, and `<trigger>` is `manual` or `auto`.
+`${CLAUDE_PLUGIN_DATA}` is the plugin's data folder. For the marketplace install it is `~/.claude/plugins/data/empstack-empstack/`. `<slug>` is the name of the session's transcript folder under `~/.claude/projects/`. Each summary sits under a `## <trigger> compaction` heading, and `<trigger>` is `manual` or `auto`.
 
-1. If the `digests/` folder exists, list it to find the current project's folder. Grep that folder for the topic before you open a transcript.
+1. If `digests/<slug>/` exists, grep it for the topic before you open a transcript.
 2. A match names its session in the file name. Grep that session's transcript, `~/.claude/projects/<slug>/<session_id>.jsonl`, for the same terms, and read only those regions.
 3. Search the other transcripts in the window as step 3 of [SKILL.md](../SKILL.md) says. A session that never compacted has no digest.
 

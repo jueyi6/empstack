@@ -7,6 +7,7 @@ const BOARD = [
   "mode: balanced            # solo | focused | balanced | swarm",
   "approval: on",
   "grandchildren: off",
+  "side fixes: all",
   "",
   "default: auto",
   "bug-fix: sonnet high      # bug-fix playbook",
@@ -17,20 +18,20 @@ const BOARD = [
   "watcher: opus extreme",
 ].join("\n");
 
-const DEFAULTS = { mode: "focused", approval: "off", grandchildren: "autopilot" };
+const DEFAULTS = { mode: "focused", approval: "off", grandchildren: "autopilot", sideFixes: "goal" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", grandchildren: "off" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", grandchildren: "off", sideFixes: "all" });
   const { models: none, ...defaults } = parseSwitches("");
   assert.deepEqual(defaults, DEFAULTS);
   assert.equal(none.size, 0);
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, ...settings } = parseSwitches("mode: turbo\napproval: maybe\ngrandchildren: all\n");
+  const { models, ...settings } = parseSwitches("mode: turbo\napproval: maybe\ngrandchildren: all\nside fixes: some\n");
   assert.deepEqual(settings, DEFAULTS);
 });
 

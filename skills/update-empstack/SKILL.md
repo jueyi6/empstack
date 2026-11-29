@@ -38,4 +38,4 @@ Rules that every port keeps:
 
 ## 4. Ship
 
-Commit and push to `main`. The plugin has no `version` field, so the commit is the release. Report to the user: upstream versions before and after, what changed for them, anything skipped.
+Commit, then push to `main` only on the user's yes. The plugin has no `version` field, so the pushed commit is the release. Report to the user: upstream versions before and after, what changed for them, anything skipped.

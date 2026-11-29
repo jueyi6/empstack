@@ -71,7 +71,7 @@ Each ticket carries one `wayfinder:<type>` label and no other label. Blocking us
 
 Two rules cut across the types.
 
-- A fork you could settle by running something is a `prototype` or `research` ticket, not a `grilling` one. Never ask the user what an experiment can answer.
+- A design choice you could settle by running something is a `prototype` or `research` ticket, not a `grilling` one. Never ask the user what an experiment can answer.
 - A one-way-door technical shape (a schema, a public interface, a protocol) → run **architect** before you put a recommendation to the user. A recommendation the user doubts → **interrogate** it.
 
 Every answer states its evidence or a label: measured, inferred, or guess. A guess that later tickets build on gets its own `research` or `prototype` ticket.
@@ -86,13 +86,13 @@ The map is deliberately incomplete. Do not chart what you cannot see yet. **Not 
 
 ## Chart the map
 
-The user arrives with a loose idea. Charting is one session and hand-resolves nothing.
+The user arrives with a loose idea. Charting is one session and works no open ticket by hand.
 
 1. **Name the destination** with **grill**. It fixes the scope, so it is settled first.
-2. **Map the frontier.** Grill again, breadth-first: fan out across the whole space, surfacing the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this surfaces no fog, you do not need a map. Say so and take the Build route, or **to-spec**.
-3. **Create the map**: Destination and Notes filled in, Decisions so far empty, the fog sketched under Not yet specified.
-4. **Create the tickets you can state now** as children, then wire blocking edges and cross-references in a second pass, once the issues have ids.
-5. **Start the research.** The `research` tickets are the only ones that fan out. List them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says and links the file from its ticket.
+2. **Map the frontier.** Grill again, breadth-first: fan out across the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no fog, you do not need a map. Say so and take the Build route, or **to-spec**.
+3. **Create the map**: Destination and Notes filled in, the fog sketched under Not yet specified.
+4. **Create the tickets you can state now** as children. A decision the user settled while you grilled gets its ticket too, recorded as step 4 of Work through the map says. Then wire blocking edges and cross-references in a second pass, once the issues have ids.
+5. **Start the research.** The `research` tickets are the only ones that fan out. Claim each, list them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says. As each reports, record its ticket as step 4 of Work through the map says, the comment linking the findings file.
 6. Stop and report: the map, the frontier, the fog.
 
 ## Work through the map
@@ -103,13 +103,13 @@ The user arrives with a map. Resolve one ticket per session. Research tickets ar
 2. Choose the ticket the user named, else the first on the frontier. Claim it before any work.
 3. Resolve it as its label says. Fetch the body of a related or closed ticket only when you need its detail. Read the skills the map's Notes name.
 4. Record it: post the answer as a resolution comment, close the ticket, and add its line to Decisions so far.
-5. Redraw: create and wire tickets the answer surfaced, graduate fog it made specifiable, close what it put out of scope. If it overturns an earlier decision, reopen that as a new ticket and fix the map. Do not patch around it (Attack the Premise).
+5. Redraw: create and wire tickets the answer raised, graduate fog it made specifiable, close what it put out of scope. If it overturns an earlier decision, reopen that as a new ticket and fix the map. Do not patch around it (Attack the Premise).
 
 Other sessions may be editing the tracker at the same time.
 
 ## Arrival
 
-The way is clear when the frontier and the fog are both empty. Do not build inside the map. Hand the route to the tool that fits the destination, and tell it the map's Decisions so far are settled input, not questions to reopen.
+The way is clear when the frontier and the fog are both empty. Do not build inside the map. Hand the route to the tool that fits the destination, and tell it the map's Decisions so far are settled input, not questions to reopen. Then close the map: close its issue, or put `Status: closed` under the title of a local `map.md`.
 
 - A spec → **to-spec**, then **to-tickets**. Each build ticket then takes one Build playbook run.
 - A large or cross-cutting change made in place → **figure-it-out**. Its Phase A frame is read off the map.

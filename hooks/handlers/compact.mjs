@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openStore, segment, stateRoot } from "../lib/store.mjs";
 import { boundaryIndexes, readJsonl, skillLine, skillsUsed } from "../lib/transcript.mjs";
@@ -23,9 +23,11 @@ const SCHEMA = `Write this summary as a handoff to an engineer who continues the
 
 Copy file paths, commands, identifiers and error messages character for character. A plan, a promise or a claim of success that no tool result backs is not Done.`;
 
-export function digestPath(cwd, sessionId, env = process.env) {
-  const project = String(cwd ?? "").replace(/[^A-Za-z0-9]/g, "-") || "_";
-  return join(stateRoot(env), "digests", project, `${segment(sessionId ?? "")}.md`);
+// The folder takes the name of the transcript's project folder, so a digest and
+// its transcript share a name even when the session ran inside a worktree.
+export function digestPath({ transcript_path, session_id }, env = process.env) {
+  const project = basename(dirname(String(transcript_path ?? "")));
+  return join(stateRoot(env), "digests", segment(project), `${segment(session_id ?? "")}.md`);
 }
 
 function empstackSkill(used) {
@@ -62,7 +64,7 @@ export function SessionStart(input) {
 
 export function PostCompact(input) {
   if (!input.compact_summary) return;
-  const file = digestPath(input.cwd, input.session_id);
+  const file = digestPath(input);
   mkdirSync(dirname(file), { recursive: true });
   // The summarizer drafts in <analysis> and answers in <summary>.
   const summary = /<summary>([\s\S]*?)<\/summary>/.exec(input.compact_summary)?.[1] ?? input.compact_summary;

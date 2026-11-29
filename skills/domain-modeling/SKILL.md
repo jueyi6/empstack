@@ -10,6 +10,8 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ## File structure
 
+If `docs/agents/domain.md` exists, the layout it gives wins over the one below. **setup-tracker** writes it, and the user may have edited it.
+
 Most repos have a single context:
 
 ```
@@ -56,7 +58,7 @@ When domain relationships are being discussed, stress-test them with specific sc
 
 ### Cross-reference with code
 
-When the user states how something works, check whether the code agrees. If you find a contradiction, surface it: "Your code cancels entire Orders, but you just said partial cancellation is possible. Which is right?"
+When the user states how something works, check whether the code agrees. If you find a contradiction, point it out: "Your code cancels entire Orders, but you just said partial cancellation is possible. Which is right?"
 
 ### Update GLOSSARY.md inline
 
@@ -72,4 +74,4 @@ Only offer to create an ADR when all three are true:
 2. **Surprising without context**: a future reader will wonder "why did they do it this way?"
 3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
 
-If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).
+If any of the three is missing, skip the ADR. In an unattended run, write the ADR when all three hold, and list it in the report. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).

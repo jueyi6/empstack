@@ -27,8 +27,10 @@ repo="${1:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 cd "$repo" || exit 1
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "error: not a git repo: $repo" >&2; exit 1; }
 
-# Main worktree is the first entry; everything else is a candidate.
-main_wt=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
+# Main worktree is the first entry; everything else is a candidate. A path can
+# hold spaces, so take the whole line after "worktree ".
+worktrees() { git worktree list --porcelain | sed -n 's/^worktree //p'; }
+main_wt=$(worktrees | head -1)
 
 if [ -z "$base" ]; then
 	for cand in "$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)" origin/main origin/master; do
@@ -69,15 +71,25 @@ elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
 fi
 [ -s "$prs" ] || echo "[]" > "$prs"
 
-# Transcripts dir: ~/.cursor/projects/<slugified-repo-path>/agent-transcripts.
-slug=$(printf '%s' "$main_wt" | sed 's#^/##; s#/#-#g')
-transcripts="$HOME/.cursor/projects/$slug/agent-transcripts"
+# Claude Code keeps a session's transcripts in ~/.claude/projects/<slug>/, the
+# slug being the folder it started in with every character other than an ASCII
+# letter or digit turned into "-". node counts characters, where sed in a C
+# locale counts bytes and breaks on non-ASCII paths.
+slug() { node -e 'process.stdout.write(process.argv[1].replace(/[^A-Za-z0-9]/g, "-"))' "$1"; }
+# The ways a transcript writes a path: as git prints it, and on Windows also
+# as a Git Bash path and with JSON-escaped backslashes.
+path_forms() { node -e '
+const p = process.argv[1], drive = /^([A-Za-z]):\/(.*)$/.exec(p), out = [p];
+if (drive) out.push(`/${drive[1].toLowerCase()}/${drive[2]}`, p.replace(/\//g, "\\\\"));
+process.stdout.write(out.join("\n") + "\n");' "$1"; }
+projects="$HOME/.claude/projects"
+main_transcripts="$projects/$(slug "$main_wt")"
 now=$(date +%s)
 
 echo "# base: $base"
 printf "SIZE\tAGE\tMERGED\tDIRTY\tREMOTE\tPR\tLAST_CHAT\tBUCKET\tWORKTREE\n"
 
-git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt; do
+worktrees | while read -r wt; do
 	[ "$wt" = "$main_wt" ] && continue
 
 	size=$(du -sh "$wt" 2>/dev/null | awk '{print $1}')
@@ -108,15 +120,18 @@ git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt;
 		'.[] | select(.head==$b) | "#\(.number)/\(.state)"' "$prs" 2>/dev/null | head -1)
 	[ -z "$pr" ] && pr="-"
 
-	# Most recent chat whose transcript operated in this worktree. Match path
-	# followed by "/" or a quote so glint-482 does not match glint-482-r37.
+	# Most recent chat that ran in this worktree. A session started there has
+	# its own transcript folder. A session started in the main checkout, or one
+	# of its subagents, names the path in its transcript. Match the path followed
+	# by a separator or a quote so glint-482 does not match glint-482-r37.
 	last="-"; last_ts=0
-	if [ -d "$transcripts" ]; then
-		f=$(rg -l -e "${wt}/" -e "${wt}\"" "$transcripts" 2>/dev/null \
-			| xargs stat "${stat_fmt[@]}" 2>/dev/null | sort -rn | head -1)
-		if [ -n "$f" ]; then last_ts=$(echo "$f" | awk '{print $1}')
-			last=$(fmt_day "$last_ts" 2>/dev/null); fi
-	fi
+	pats=()
+	while IFS= read -r form; do pats+=(-e "$form/" -e "$form\\\\" -e "$form\""); done < <(path_forms "$wt")
+	f=$({ ls "$projects/$(slug "$wt")"/*.jsonl 2>/dev/null
+		[ -d "$main_transcripts" ] && grep -rlF --include='*.jsonl' "${pats[@]}" "$main_transcripts" 2>/dev/null
+	} | tr '\n' '\0' | xargs -0 stat "${stat_fmt[@]}" 2>/dev/null | sort -rn | head -1)
+	if [ -n "$f" ]; then last_ts=$(echo "$f" | awk '{print $1}')
+		last=$(fmt_day "$last_ts" 2>/dev/null); fi
 	recent=$([ "$last_ts" -gt 0 ] 2>/dev/null && [ $(( (now - last_ts) / 86400 )) -le 4 ] && echo yes || echo no)
 
 	case "$dirty" in wip:*) bucket=hold-wip ;; *)

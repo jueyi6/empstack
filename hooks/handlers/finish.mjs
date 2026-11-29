@@ -37,7 +37,7 @@ function kickoff(lines) {
   return textOf(first?.message?.content);
 }
 
-// The harness can deliver the report as the message of a closing SubagentHandback call.
+// Claude Code can deliver the report as the message of a closing SubagentHandback call.
 function report(input, lines) {
   const text = typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";
   if (text.trim()) return text;

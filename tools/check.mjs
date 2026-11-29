@@ -39,6 +39,9 @@ const FORBIDDEN = [
   /\/deslop\b/,
   /docs\/harness/,
   /docs\/guide/,
+  // Terms GLOSSARY.md says to avoid.
+  /\bnested (sub)?agents?\b/i,
+  /\bsub-subagents?\b/i,
 ];
 // Files allowed to name upstream things: the maintainer runbook, the setup
 // skill (it migrates the old rule file), and upstream code carried unchanged.
@@ -46,6 +49,7 @@ const EXEMPT = [/^skills\/update-empstack\//, /^skills\/setup\/SKILL\.md$/, /^sk
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
+    if (name === "node_modules") continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
     else out.push(p);

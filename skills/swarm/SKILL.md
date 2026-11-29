@@ -28,9 +28,7 @@ Open a task list with one entry per phase before launching anything.
 
 Spawn all N workers in one message with `subagent_type: "general-purpose"` and the step 3 model and effort. A worker that edits files gets `isolation: "worktree"`, and its brief names the branch or commit to start from.
 
-When a worker must start from a non-default pushed branch, pass `cloud_base_branch`.
-
-Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Reports use `PASS`, `ISSUES`, or `BLOCKED` with evidence. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
+Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Each report's Result holds the verdict, `PASS` or `ISSUES`. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
 
 If a worker drops out, proceed with N-1 and note it.
 

@@ -1,4 +1,4 @@
-import { readSwitches } from "../lib/switches.mjs";
+import { parseSwitches, readSwitches } from "../lib/switches.mjs";
 
 const context = [
   "empstack is this user's engineering workflow. For any non-trivial engineering task (bug, feature, refactor, perf, investigation, prototype, planning, multi-step or long autonomous work), your first tool call is the Skill `empstack:empstack`. Follow it.",
@@ -7,8 +7,14 @@ const context = [
 
 // One more sentence only for switches off their defaults, so the default note
 // stays byte for byte what it was.
-function settings({ mode, approval }) {
-  const set = [mode !== "focused" && `mode ${mode}`, approval === "on" && "approval on"].filter(Boolean);
+const DEFAULTS = parseSwitches("");
+
+function settings({ mode, sideFixes, approval }) {
+  const set = [
+    mode !== DEFAULTS.mode && `mode ${mode}`,
+    sideFixes !== DEFAULTS.sideFixes && `side fixes ${sideFixes}`,
+    approval !== DEFAULTS.approval && `approval ${approval}`,
+  ].filter(Boolean);
   if (!set.length) return "";
   const wait = approval === "on" ? ", so show the delegation plan and wait for the person's yes before the first subagent" : "";
   return ` empstack switches: ${set.join(", ")}${wait}.`;

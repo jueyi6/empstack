@@ -1,6 +1,6 @@
 ### Opening a PR
 
-Invoked at the end of every other playbook.
+Invoked at the end of every other playbook. Run it only when the person asked for a PR or the run is unattended (Autonomous run, Autopilot). Otherwise end with the verified change and offer the PR in one line.
 
 Work from a git worktree off trunk, and keep unrelated work out of it. Rebase into small, landable commits. Run the built-in `simplify` skill (`/simplify`) over the diff before commit.
 

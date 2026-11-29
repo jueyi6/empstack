@@ -16,7 +16,7 @@ Read `docs/agents/issue-tracker.md` for how this repo publishes issues. If it is
 
 Check with the user that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker.
+3. Write the spec using the template below, per **technical-writing** (`../technical-writing/SKILL.md`). If a wayfinder map led here, link it at the top of the spec. Then publish it to the project issue tracker.
 
 <spec-template>
 
@@ -30,15 +30,13 @@ The solution to the problem, from the user's perspective.
 
 ## User Stories
 
-A LONG, numbered list of user stories. Each user story should be in the format of:
+A numbered list of user stories, one per distinct behavior the feature adds. Cover every behavior and add none beyond them. Each user story should be in the format of:
 
 1. As an <actor>, I want a <feature>, so that <benefit>
 
 <user-story-example>
 1. As a mobile bank customer, I want to see balance on my accounts, so that I can make better informed decisions about my spending
 </user-story-example>
-
-This list of user stories should be extremely extensive and cover all aspects of the feature.
 
 ## Implementation Decisions
 
@@ -60,7 +58,7 @@ Exception: if a prototype produced a snippet that encodes a decision more precis
 
 A list of testing decisions that were made. Include:
 
-- A description of what makes a good test (only test external behavior, not implementation details)
+- The behaviors the tests assert, seen from outside the code (`../principle-test-behavior-not-implementation/SKILL.md`)
 - Which modules will be tested
 - Prior art for the tests (i.e. similar types of tests in the codebase)
 
