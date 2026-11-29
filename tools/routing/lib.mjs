@@ -14,9 +14,11 @@ export const git = (...args) => execFileSync("git", args, { cwd: root, encoding:
 export const jsonl = (name) => readFileSync(join(here, name), "utf8").trim().split(/\r?\n/).map((line) => JSON.parse(line));
 
 // Runs claude -p in an empty folder, so no project file loads. `args` are the
-// flags after -p. Resolves with the stdout text and the stderr or spawn error.
-export function claude(args, prompt) {
+// flags after -p, and `prepare(cwd)` may set the folder up first. Resolves
+// with the stdout text and the stderr or spawn error.
+export function claude(args, prompt, prepare) {
   const cwd = mkdtempSync(join(tmpdir(), "empstack-routing-"));
+  prepare?.(cwd);
   return new Promise((done) => {
     const child = spawn("claude", ["-p", ...args], { cwd, stdio: ["pipe", "pipe", "pipe"] });
     let out = "";

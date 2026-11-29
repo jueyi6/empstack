@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Entry-skill benchmark. A judge loads skills/empstack/SKILL.md and says, for
-// each task in tasks.jsonl, the route, the first playbook and the other skills
-// it would read. The file at --base is the reference. It is judged twice: the
-// first runs set the answers, and the second shows how far the judge drifts
-// with no change at all. The working tree's file should keep every route and
-// playbook and stay as close to the reference skills as that second run.
+// each task in tasks.jsonl, the stage or route it names, the first playbook or
+// skill file it opens and the other skills it would read. The file at --base
+// is the reference. It is judged twice: the first runs set the answers, and
+// the second shows how far the judge drifts with no change at all. The working
+// tree's file should open the same first file for every task and stay as
+// close to the reference skills as that second run. FIRST maps a file the
+// one-track change replaced to the file that replaced it, so either side can
+// be the older one.
 //   node tools/routing/entry.mjs [--base <ref>] [--runs N]
 // --base is HEAD by default, --runs 3. That is 3 x runs judge calls, about
 // $0.04 each with sonnet. Needs a signed-in claude CLI.
@@ -25,10 +28,11 @@ const tasks = jsonl("tasks.jsonl");
 const prompt = ["Tasks:", ...tasks.map((t) => `${t.id}: ${t.text}`)].join("\n");
 const system = (entry) =>
   "You are the lead agent of a Claude Code session, and you have just loaded the skill below. Follow it exactly. " +
-  "For each task the user might give, decide what the skill makes you do first: the route it names, the playbook " +
-  "file you open first (its kebab-case name, or none), and the other empstack skills or principle leaves you would " +
-  "read for this task (kebab-case names, sorted). Reply with one JSON object mapping each task id to " +
-  '{"route": "Wayfind" | "Interview" | "Build", "playbook": "<name or none>", "skills": ["..."]}, with no other text.\n\n' +
+  "For each task the user might give, decide what the skill makes you do first: the stage or route it names, the " +
+  "first playbook or skill file you open (its kebab-case name with no folder or extension, or none), and the other " +
+  "empstack skills or principle leaves you would read for this task (kebab-case names, sorted). Reply with one JSON " +
+  'object mapping each task id to {"stage": "<stage or route>", "first": "<name or none>", "skills": ["..."]}, with ' +
+  "no other text.\n\n" +
   entry;
 
 const judged = (entry) => Promise.all(Array.from({ length: Number(opts.runs) }, () => judge(system(entry), prompt)));
@@ -36,13 +40,17 @@ const [reference, again, changed] = await Promise.all([judged(before), judged(be
 const all = [...reference, ...again, ...changed];
 for (const r of all) if (!r.ok) console.error(r.error);
 
-const routeOf = (a) => `${a?.route}|${a?.playbook}`;
-// The answer most runs gave for each task.
+const FIRST = { grill: "interview", "multi-phase-plan": "decomposition", "to-spec": "decomposition", "to-tickets": "decomposition" };
+const firstOf = (a) => {
+  const first = String(a?.first ?? "none").toLowerCase();
+  return FIRST[first] ?? first;
+};
+// The first file most runs named for each task.
 const majority = (results) =>
   Object.fromEntries(
     tasks.map((t) => {
       const counts = new Map();
-      for (const route of results.filter((r) => r.ok).map((r) => routeOf(r.answers[t.id]))) counts.set(route, (counts.get(route) ?? 0) + 1);
+      for (const first of results.filter((r) => r.ok).map((r) => firstOf(r.answers[t.id]))) counts.set(first, (counts.get(first) ?? 0) + 1);
       return [t.id, [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]];
     }),
   );
@@ -60,7 +68,7 @@ const overlap = (results) => {
 const report = (label, results) => {
   const routes = majority(results);
   const differ = tasks.filter((t) => routes[t.id] !== refRoutes[t.id]);
-  console.log(`${label}: same route and playbook on ${tasks.length - differ.length} of ${tasks.length} tasks, skill overlap ${overlap(results)}`);
+  console.log(`${label}: same first file on ${tasks.length - differ.length} of ${tasks.length} tasks, skill overlap ${overlap(results)}`);
   for (const t of differ) console.log(`  ${t.id}: ${refRoutes[t.id]} -> ${routes[t.id]}`);
 };
 

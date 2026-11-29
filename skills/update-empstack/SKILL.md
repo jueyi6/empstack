@@ -36,7 +36,7 @@ Rules that every port keeps:
 1. `node tools/check.mjs` passes.
 2. Set the new `version` and `commit` in `UPSTREAM.json` and add a dated entry to `CHANGELOG.md`: upstream versions, what was ported, what was left out and why.
 3. A port that changed a skill or agent description: `node tools/routing/descriptions.mjs --base HEAD` must route about as well as `HEAD` (99% names hidden at the last cut). A changed `skills/empstack/SKILL.md`: `node tools/routing/entry.mjs` must keep every route and playbook and stay as close to the reference skills as the unchanged file. A changed `LISTED` set or listed description: `node tools/routing/invoke.mjs`. A new skill needs two requests in `tools/routing/requests.jsonl`, and the check fails until it has them. Claude Code updated since the last port: `node tools/tool-cost.mjs`. A tool it lists as loaded in full that few tasks call goes into `DEFER` in `hooks/tools.ts`, and the token counts there are refreshed.
-4. In a scratch git repo with the working copy loaded (`claude --plugin-dir <clone>`), run the three smoke prompts three times each: work too big and unclear for one session must take the Wayfind route and read `wayfinder`, an undecided feature must take the Interview route and read `grill`, a bug fix must take the Build route and open `playbooks/bug-fix.md`.
+4. `node tools/routing/smoke.mjs` runs three tasks in real sessions with the working copy as the plugin, three times each, and must print 9 of 9: work too big and unclear for one session reads `wayfinder`, an undecided feature reads `grill`, a bug fix opens `playbooks/bug-fix.md`.
 
 ## 4. Ship
 
