@@ -9,7 +9,7 @@ Read before a task's first subagent. Other empstack skills are `../../<name>/SKI
 - `balanced`: hand each well-scoped unit of implementation to a worker and review its diff. Keep the design, the review, and the integration.
 - `swarm`: split the work across parallel workers wherever the seams allow, and mostly coordinate.
 
-A playbook step that says to delegate follows the mode. In every mode, delegate a piece only when its brief is shorter than the work. A brief that would have to spell out the edits means you make them.
+A playbook step that says to delegate follows the mode. In every mode, delegate a piece only when its brief is shorter than the work, even where a skill names how many agents to start, as the built-in `simplify` does. A brief that would have to spell out the edits means you make them.
 
 **Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish. A subagent's own spawns run in the foreground.
 

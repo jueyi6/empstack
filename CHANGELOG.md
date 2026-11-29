@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29: a skill's agent count yields to the brief test
+
+- `references/subagents.md` delegates a piece only when its brief is shorter than the work, and now says this holds even where a skill names how many agents to start, as the built-in `simplify` does. A 20-line diff gets `simplify`'s four angles from the lead, not four reviewers.
+
 ## 2026-11-29: LF line endings everywhere
 
 - `.gitattributes` stores and checks out every text file with LF (`* text=auto eol=lf`), which replaces the per-file rules. Only `*.cmd` checks out with CRLF, as in TokenEconomizer's own attributes. The 115 files still stored with CRLF are now LF: the watch-pr and statechart sources, the licenses, and 70 files under `vendor/`. Those 70 came in with CRLF from a Windows export, and every vendored blob now matches TokenEconomizer at the pinned commit byte for byte.
