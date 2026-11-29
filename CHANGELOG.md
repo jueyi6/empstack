@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29: a lighter entry skill
+
+- The entry skill's subagent rules (agent types, models and effort, owning the result) moved to `skills/empstack/references/subagents.md`, read before a task's first subagent. The entry skill is 10,608 → 8,872 characters, and its budget is 9,500.
+- A hook holds an empstack session's first subagent until that file was read since the last compaction and the person answered after it, so the delegation plan is always shown and approved first.
+
 ## 2026-11-29: mpstack is now empstack
 
 The plugin, the repository (`jueyi6/empstack`), the command prefix (`/empstack:`), the entry skill, `update-empstack`, the models file (`~/.claude/rules/empstack-models.md`) and the `EMPSTACK_*` variables are renamed. There is no alias for the old names. To move over: uninstall `mpstack`, install `empstack`, and rename `~/.claude/rules/mpstack-models.md` if you have one.

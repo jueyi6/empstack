@@ -37,7 +37,7 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
 }
 
 // A resumed or forked transcript can repeat a tool_use line.
-function* toolUses(lines, from = 0) {
+export function* toolUses(lines, from = 0) {
   const seen = new Set();
   for (let i = from; i < lines.length; i++) {
     const content = lines[i]?.type === "assistant" ? lines[i].message?.content : undefined;

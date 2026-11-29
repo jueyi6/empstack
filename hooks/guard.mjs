@@ -8,7 +8,7 @@ import { merge, format } from "./lib/result.mjs";
 const HANDLERS = {
   SessionStart: ["entry", "compact", "te"],
   UserPromptSubmit: ["finish", "route"],
-  PreToolUse: ["repeat", "route"],
+  PreToolUse: ["repeat", "delegate", "route"],
   PostToolUse: ["repeat", "te"],
   PostToolUseFailure: ["repeat"],
   Stop: ["finish"],

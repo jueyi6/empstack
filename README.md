@@ -39,13 +39,14 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
+- **Delegation approval.** The first subagent of a session waits until you have seen the delegation plan (roles, models, how many) and said yes.
 - **Model routing.** A subagent brief with a `Role:` line gets its model and effort from your role settings.
 
 Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.
 
 ## Small by design
 
-Only the entry skill is listed to the model, so the other 70 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (11,000 characters), its listing line (150), each agent description (250) and the session-start note (500).
+Only the entry skill is listed to the model, so the other 70 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (9,500 characters), its listing line (150), each agent description (250) and the session-start note (500).
 
 ## How it is built
 

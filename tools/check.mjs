@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY = "empstack";
 // Character budgets for text every session or every task pays for.
-const ENTRY_BUDGET = 11000; // the entry skill, read once per task
+const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // the entry skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
 const SESSION_START_BUDGET = 500; // the session-start hook's note
