@@ -7,21 +7,14 @@
 // Write into a scratch folder, never into the repo.
 //
 //   node tools/port.mjs <pstack-claude-code-tree> <mattpocock-skills-repo> <out-dir>
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname, basename, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const PSTACK_SKIP = new Set(["make-bot-ui"]);
-const PSTACK_RENAME = { "poteto-mode": "empstack", "poteto-help": "help", "setup-pstack": "setup" };
-const MATT_TAKE = {
-  "productivity/grilling": "grill",
-  "engineering/domain-modeling": "domain-modeling",
-  "engineering/to-spec": "to-spec",
-  "engineering/to-tickets": "to-tickets",
-  "engineering/setup-matt-pocock-skills": "setup-tracker",
-  "engineering/research": "research",
-  "engineering/wayfinder": "wayfinder",
-};
-const SKIP_PATHS = ["statechart/scripts/test/"];
+// The renames, skips and take map live in UPSTREAM.json, shared with tools/upstream.mjs.
+const pins = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "UPSTREAM.json"), "utf8"));
+const { rename: PSTACK_RENAME, skip: PSTACK_SKIP } = pins.pstack;
+const MATT_TAKE = pins.matt.take;
 
 const ADAPTER_LINE =
   /In Claude Code, read \[the Claude Code adapter\]\([^)]*\) once per session before you follow this skill\. It maps the Cursor names in pstack skills to Claude Code\.\n\n?/g;
@@ -91,11 +84,15 @@ function decode(buffer) {
   }
 }
 
-function copyTree(src, dst, names, renameTo) {
+// A dst ending in .md takes only the skill's SKILL.md, without its frontmatter.
+// Two upstream skills can land in one place; the second one's markdown is appended.
+const written = new Set();
+function copyTree(src, dst, names, renameTo, skipped = () => false) {
+  const toFile = dst.endsWith(".md");
   for (const file of walk(src)) {
     const rel = relative(src, file).split(sep).join("/");
-    if (SKIP_PATHS.some((p) => `${basename(src)}/${rel}`.includes(p))) continue;
-    const target = join(dst, rel);
+    if (skipped(rel) || (toFile && rel !== "SKILL.md")) continue;
+    const target = toFile ? dst : join(dst, rel);
     mkdirSync(dirname(target), { recursive: true });
     const text = file.endsWith(".md") ? decode(readFileSync(file)) : null;
     if (text === null) {
@@ -103,9 +100,12 @@ function copyTree(src, dst, names, renameTo) {
       continue;
     }
     const isSkill = rel === "SKILL.md";
-    let out = portText(text.replace(/\r\n/g, "\n"), names, isSkill, isSkill);
-    if (isSkill && renameTo) out = out.replace(/^name:.*$/m, `name: ${renameTo}`);
-    writeFileSync(target, out);
+    let out = portText(text.replace(/\r\n/g, "\n"), names, isSkill, isSkill && !toFile);
+    if (toFile) out = out.replace(/^---\n[\s\S]*?\n---\n+/, "");
+    else if (isSkill && renameTo) out = out.replace(/^name:.*$/m, `name: ${renameTo}`);
+    if (written.has(target)) appendFileSync(target, `\n<!-- from ${basename(src)} -->\n\n${out}`);
+    else writeFileSync(target, out);
+    written.add(target);
   }
 }
 
@@ -114,11 +114,12 @@ if (!outDir) {
   console.error("usage: node tools/port.mjs <pstack-claude-code-tree> <mattpocock-skills-repo> <out-dir>");
   process.exit(1);
 }
-const pSkills = readdirSync(join(pstack, "skills")).filter((d) => !PSTACK_SKIP.has(d)).sort();
-const names = new Set([...pSkills.map((n) => PSTACK_RENAME[n] ?? n), ...Object.values(MATT_TAKE)]);
+const pSkills = readdirSync(join(pstack, "skills")).filter((d) => !PSTACK_SKIP.includes(`skills/${d}/`)).sort();
+const names = new Set([...pSkills.map((n) => PSTACK_RENAME[n] ?? n), ...Object.values(MATT_TAKE).filter((to) => !to.endsWith(".md"))]);
 for (const n of pSkills) {
   const to = PSTACK_RENAME[n] ?? n;
-  copyTree(join(pstack, "skills", n), join(outDir, "skills", to), names, to !== n ? to : null);
+  const skipped = (rel) => PSTACK_SKIP.some((s) => `skills/${n}/${rel}`.startsWith(s));
+  copyTree(join(pstack, "skills", n), join(outDir, "skills", to), names, to !== n ? to : null, skipped);
 }
 for (const [from, to] of Object.entries(MATT_TAKE)) copyTree(join(matt, "skills", from), join(outDir, "skills", to), names, to);
 mkdirSync(join(outDir, "agents"), { recursive: true });

@@ -30,7 +30,7 @@
       "engineering/to-tickets": "to-tickets",
       "engineering/setup-matt-pocock-skills": "setup-tracker",
       "engineering/research": "research",
-      "engineering/wayfinder": "wayfinder"
+      "engineering/wayfinder": "empstack/playbooks/wayfinder.md"
     }
   },
   "tokeneconomizer": {

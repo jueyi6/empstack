@@ -35,8 +35,11 @@ function target(key, file) {
     if (rest.startsWith("agents/")) return rest;
     return null;
   }
+  // A take value ending in .md is the one file the upstream SKILL.md lands in.
   for (const [from, to] of Object.entries(pin.take)) {
-    if (rest.startsWith(from + "/")) return `skills/${to}/${rest.slice(from.length + 1)}`;
+    if (!rest.startsWith(from + "/")) continue;
+    if (to.endsWith(".md")) return rest === `${from}/SKILL.md` ? `skills/${to}` : null;
+    return `skills/${to}/${rest.slice(from.length + 1)}`;
   }
   return null;
 }

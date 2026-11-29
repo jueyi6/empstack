@@ -72,13 +72,13 @@ test("after compaction: entry text first, then the notes and the empstack skills
     call("Read", { file_path: "C:\\other\\skills\\grill\\SKILL.md" }),
     boundary,
     readSkill("empstack"),
-    readSkill("wayfinder"),
+    readSkill("research"),
     skill("other-plugin:helper"),
     call("Read", { file_path: join(root, "README.md") }),
   ]);
   run("PreCompact");
   const context = afterCompact();
-  assert.equal(context, [entryContext, outrank, reloadList("empstack", "grill", "wayfinder"), record(transcript)].join("\n\n"));
+  assert.equal(context, [entryContext, outrank, reloadList("empstack", "grill", "research"), record(transcript)].join("\n\n"));
   assert.equal(afterCompact(), context);
 });
 

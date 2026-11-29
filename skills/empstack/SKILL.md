@@ -11,14 +11,14 @@ Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file
 
 Before any tool call, tell the user in one sentence which route this task takes and why.
 
-- **Wayfind**: the work is more than one session can hold and the way there is unclear: the user does not know where to start, or it hangs on many open decisions. Your next tool call reads `../wayfinder/SKILL.md`. Follow it, not the Interview steps.
+- **Wayfind**: the work is more than one session can hold and the way there is unclear: the user does not know where to start, or it hangs on many open decisions. Your next tool call reads `playbooks/wayfinder.md`. Follow it, not the Interview steps.
 - **Interview**: what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. Go to Interview now. The rules under Build do not apply until the interview ends.
 - **Build**: everything else. Restate the user's goal and the smallest change that meets it. Your next tool call reads the matching file under `playbooks/`, before you look at the user's code, however small the task.
 
 ## Interview
 
 1. Read `../grill/SKILL.md` and follow it before you ask anything.
-2. Too big for one session with the way unclear → **wayfinder**. Multi-session with a clear way, or the user wants it written down → **to-spec**, then **to-tickets**.
+2. Too big for one session with the way unclear → the Wayfinder playbook. Multi-session with a clear way, or the user wants it written down → **to-spec**, then **to-tickets**.
 3. Asked for a plan → stop and report. Asked for the thing built → take the Build route once the user answers.
 
 ## Build

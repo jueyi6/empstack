@@ -145,7 +145,7 @@ const buildAt = entry.indexOf("## Build");
 const interviewAt = entry.indexOf("## Interview");
 if (routeAt < 0 || interviewAt < routeAt || buildAt < interviewAt)
   fail(join(skillsDir, ENTRY, "SKILL.md"), "sections must run: route, Interview, Build");
-if (!/\*\*Wayfind\*\*.*wayfinder\/SKILL\.md/.test(entry)) fail(join(skillsDir, ENTRY, "SKILL.md"), "the route step must send Wayfind to wayfinder");
+if (!/\*\*Wayfind\*\*.*playbooks\/wayfinder\.md/.test(entry)) fail(join(skillsDir, ENTRY, "SKILL.md"), "the route step must send Wayfind to playbooks/wayfinder.md");
 if (!/^## Unattended runs\r?$/m.test(entry))
   fail(join(skillsDir, ENTRY, "SKILL.md"), "the session-start note points to an Unattended runs section");
 
@@ -209,7 +209,7 @@ const SWITCHES = {
   "interrogate reviewers": ["skills/interrogate/SKILL.md"],
   "comment-sicko": ["skills/no-comments/SKILL.md"],
   explorer: ["skills/how/SKILL.md", "skills/grill/SKILL.md"],
-  research: ["skills/research/SKILL.md", "skills/wayfinder/SKILL.md"],
+  research: ["skills/research/SKILL.md", "skills/empstack/playbooks/wayfinder.md"],
   "history reader": ["skills/recall/SKILL.md", "skills/automate-me/SKILL.md"],
   "record investigator": ["skills/recall/SKILL.md"],
   "feature reader": ["skills/maintain-verification-skill/SKILL.md"],

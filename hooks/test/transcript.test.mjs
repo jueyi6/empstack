@@ -114,7 +114,7 @@ test("planLine and skillLine keep every line planState and skillsUsed read", () 
     task("f2", "TaskUpdate", { taskId: "7", status: "in_progress" }),
     call("Skill", { skill: "empstack:grill" }),
     boundary,
-    call("Read", { file_path: "/p/skills/wayfinder/SKILL.md" }),
+    call("Read", { file_path: "/p/skills/research/SKILL.md" }),
     { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: "big output" }] } },
   ];
   const file = join(mkdtempSync(join(tmpdir(), "empstack-match-")), "t.jsonl");

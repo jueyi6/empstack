@@ -13,7 +13,7 @@ import { claude, jsonl, MODEL, root } from "./lib.mjs";
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "3" } } });
 // Each task and the file it must open first.
 const CASES = [
-  ["t01", "work too big and unclear for one session", "skills/wayfinder/SKILL.md"],
+  ["t01", "work too big and unclear for one session", "skills/empstack/playbooks/wayfinder.md"],
   ["t04", "a feature the user has not decided", "skills/grill/SKILL.md"],
   ["t36", "a bug fix", "skills/empstack/playbooks/bug-fix.md"],
 ];

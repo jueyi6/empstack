@@ -90,8 +90,6 @@
 {"id":"r090","lang":"en","expected":"skill:unslop","text":"This blog post draft reads like a chatbot wrote it. Strip out the telltale machine-written patterns and keep my meaning."}
 {"id":"r091","lang":"ko","expected":"skill:update-empstack","text":"이 플러그인이 합쳐 만든 원본 저장소들에 새 버전이 나왔어. 바뀐 내용을 우리 쪽 파일에 옮기고 체크 돌린 다음 반영해줘."}
 {"id":"r092","lang":"en","expected":"skill:update-empstack","text":"The upstream projects this plugin was merged from have shipped new versions. Port their changes into our copy of the plugin repo and run the checks."}
-{"id":"r093","lang":"ko","expected":"skill:wayfinder","text":"회사 전체 인증을 새 방식으로 바꾸고 싶은데 너무 커서 어디서부터 시작할지도 모르겠고 정해야 할 게 산더미야. 결정할 질문들을 이슈로 펼쳐놓고 하나씩 풀어가자."}
-{"id":"r094","lang":"en","expected":"skill:wayfinder","text":"We want to replace our whole billing system eventually, but it's far too much for one sitting and I have no idea where to begin or what needs deciding. Lay the open questions out as linked issues and settle them in turn."}
 {"id":"r095","lang":"ko","expected":"skill:why","text":"우리가 왜 Redis 대신 SQLite를 큐로 골랐는지, 당시 커밋이랑 PR 논의 기록을 근거로 알려줘."}
 {"id":"r096","lang":"en","expected":"skill:why","text":"What was the reasoning behind capping uploads at 25 MB? Dig through the commits and PR threads and tell me what the authors actually said."}
 {"id":"r097","lang":"ko","expected":"skill:principle-attack-the-premise","text":"리드 에이전트 상황: 같은 가정(타임아웃이 원인이다)에 기댄 수정 세 개가 똑같은 테스트에서 연달아 떨어졌다. 네 번째 수정을 쓰려는 참이다."}

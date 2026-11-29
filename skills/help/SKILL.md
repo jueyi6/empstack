@@ -74,7 +74,7 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Turn what a finished task taught into skill edits | [`/empstack:reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/empstack:correct`](../correct/SKILL.md) |
 | Decide what to build by being interviewed, one round of questions at a time | [`/empstack:grill`](../grill/SKILL.md) |
-| Plan work too big for one session as a map of decision tickets, resolved one per session | [`/empstack:wayfinder`](../wayfinder/SKILL.md) |
+| Plan work too big for one session as a map of decision tickets, resolved one per session | The [Wayfinder](../empstack/playbooks/wayfinder.md) playbook |
 | Write the agreed plan as a spec in the issue tracker | [`/empstack:to-spec`](../to-spec/SKILL.md) |
 | Split a spec or plan into tickets with blocking edges | [`/empstack:to-tickets`](../to-tickets/SKILL.md) |
 | Tell empstack where this repo's issues and domain docs live | [`/empstack:setup-tracker`](../setup-tracker/SKILL.md) |
@@ -97,7 +97,7 @@ Close calls:
 - `/empstack:arena` gives every worker the same brief and merges the best parts. `/empstack:swarm` splits work into slices or a race and returns one report.
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` looks for breakage outside the diff.
 - `/empstack:recall` rebuilds context across recent sessions. `/empstack:ketchup` covers only this chat since the user's last message. Resuming one chat or branch is the Session pickup playbook.
-- `/empstack:wayfinder` finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Multi-phase plan playbook writes the PR plan.
+- The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Multi-phase plan playbook writes the PR plan.
 - `/empstack:grill` decides what to build. `/empstack:in-your-own-words` only checks the agent understood a settled request.
 
 ## Playbooks and principles

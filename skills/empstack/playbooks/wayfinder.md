@@ -1,28 +1,22 @@
----
-name: wayfinder
-description: Plan work too big for one session as decision tickets to settle before building.
-disable-model-invocation: true
----
-
-# Wayfinder
+### Wayfinder
 
 The user has an idea too big for one agent session, with questions nobody can state yet, so the way from here to the **goal** is unclear. Wayfinder finds that way. It does not start building toward the goal. It writes the way down as a **shared map** on the repo's issue tracker, then works its **decision tickets** one at a time until nothing is left to decide. A decision ticket is a question whose resolution is a decision, not a slice of a build.
 
-Every other empstack skill lives at `../<name>/SKILL.md`. Playbooks live at `../empstack/playbooks/<title>.md`.
+Every other empstack skill lives at `../../<name>/SKILL.md`. Other playbooks are `<title>.md` beside this file.
 
 The goal varies per effort, and naming it is the first step of creating the map. It might be a spec to hand off, a decision to lock before planning, or a change made in place such as a data-structure migration.
 
-## Plan, don't do
+#### Plan, don't do
 
 Each ticket resolves a decision, and the map is done when nothing is left to decide before someone builds. Wanting to just do the work means nothing is left to decide: go to [Done](#done). An effort can override this in its **Notes**. Absent that, produce decisions, not deliverables.
 
-## Who decides
+#### Who decides
 
 The Build rules of **empstack** hold here with one change. A **user ticket** is the user's decision: put it to them and wait, however reversible it looks. An **agent ticket** is yours: proceed without asking, as Never Block on the Human says. Never answer a user ticket for the user.
 
-## The map
+#### The map
 
-The map is one item on the tracker, and each ticket is a child of it. Read the "Wayfinding operations" section of `docs/agents/issue-tracker.md` for how this repo's tracker does each step on the map and its tickets. With no tracker doc, run **setup-tracker** first, choosing local markdown when there is no remote. A step the doc lacks is in the seed for its tracker in `../setup-tracker/`, and another tracker gets it from a rerun of **setup-tracker**.
+The map is one item on the tracker, and each ticket is a child of it. Read the "Wayfinding operations" section of `docs/agents/issue-tracker.md` for how this repo's tracker does each step on the map and its tickets. With no tracker doc, run **setup-tracker** first, choosing local markdown when there is no remote. A step the doc lacks is in the seed for its tracker in `../../setup-tracker/`, and another tracker gets it from a rerun of **setup-tracker**.
 
 The map is an index, not a store. A decision lives in one place, its ticket. The map gists it in one line and links. In everything the user reads, name a ticket by its title, with the link inside the name, never by a bare number.
 
@@ -50,7 +44,7 @@ The map is an index, not a store. A decision lives in one place, its ticket. The
 
 Open tickets are not listed in the body. They are open child issues, found by query. For a wayfinder effort the map is the decision log, so **show-me-your-work** adds no second log for the planning.
 
-## Tickets
+#### Tickets
 
 A ticket body is the question, sized to one session:
 
@@ -76,7 +70,7 @@ Two rules cut across the types.
 
 Every answer states its evidence or a label: measured, inferred, or guess. A guess that later tickets build on gets its own `research` or `prototype` ticket.
 
-## Unstated questions and scope
+#### Unstated questions and scope
 
 The map is deliberately incomplete. Do not write tickets for what you cannot state yet. **Not yet specified** holds the unstated questions: the suspected question, the area to revisit. Resolving a ticket can make some of them precise, and each one that becomes precise becomes a ticket.
 
@@ -84,7 +78,7 @@ The map is deliberately incomplete. Do not write tickets for what you cannot sta
 - **Not yet specified** when you cannot. Do not split an unstated question into ticket-sized pieces in advance.
 - **Out of scope** when the work lies outside the goal. It is not an unstated question and never becomes a ticket. A ticket that turns out to lie outside the goal is closed, with one line under Out of scope saying why. It stays out of Decisions so far.
 
-## Create the map
+#### Create the map
 
 The user brings an idea. Creating the map takes one session and resolves no ticket by hand.
 
@@ -95,7 +89,7 @@ The user brings an idea. Creating the map takes one session and resolves no tick
 5. **Start the research.** The `research` tickets are the only ones that fan out. Claim each, list them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says. As each reports, record its ticket as step 4 of Work through the map says, the comment linking the findings file.
 6. Stop and report: the map, the ready tickets, the unstated questions.
 
-## Work through the map
+#### Work through the map
 
 The user brings a map. Resolve one ticket per session. Research tickets are the exception.
 
@@ -107,7 +101,7 @@ The user brings a map. Resolve one ticket per session. Research tickets are the 
 
 Other sessions may be editing the tracker at the same time.
 
-## Done
+#### Done
 
 The map is done when no ready ticket and no unstated question is left. Do not build inside the map. Hand the work to the tool that fits the goal, and tell it the map's Decisions so far are settled input, not questions to reopen. Then close the map as the tracker doc's **Close the map** says.
 
