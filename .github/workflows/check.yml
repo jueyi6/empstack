@@ -7,14 +7,13 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # 20 for the hooks, and the oldest Node that runs watch-pr's TypeScript.
-        node: [20, 22.18.0]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          # The oldest Node empstack supports.
+          node-version: 22.18.0
       - run: node tools/check.mjs
   # Types come out the same on every OS and Node, so one run covers them.
   typecheck:

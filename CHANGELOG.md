@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29: empstack needs Node 22.18 or later
+
+- One Node floor for all of empstack: 22.18, the oldest Node that runs watch-pr's TypeScript. The hooks were also tested on Node 20, which reached end of life on 2026-04-30. CI now runs `tools/check.mjs` on Node 22.18.0 only, on Ubuntu and Windows.
+- The READMEs, **help** and **setup** state the one floor instead of a separate one for the PR watcher. `tools/check.mjs` always runs the watch-pr tests and no longer skips them on a Node that cannot run TypeScript.
+
 ## 2026-11-29: CI type-checks watch-pr
 
 - A new `typecheck` job in CI runs `npm ci` and `npm run typecheck` in `skills/empstack/scripts/` once, on Ubuntu with Node 22.18.0. Node runs watch-pr's TypeScript without checking types, so until now a type error only showed up when someone ran `tsc` by hand.

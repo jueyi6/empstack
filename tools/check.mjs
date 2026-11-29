@@ -236,12 +236,11 @@ for (const entry of index.split("\0")) {
     fail(file, shebang ? "starts with #! but is stored without the execute bit (git update-index --chmod=+x)" : "is stored executable but has no #! line (git update-index --chmod=-x)");
 }
 
-// Node 20 and Node 22+ treat a directory argument to --test differently.
 const testsIn = (dir, suffix) => readdirSync(dir).filter((f) => f.endsWith(suffix)).map((f) => join(dir, f));
-const tests = testsIn(join(root, "hooks", "test"), ".test.mjs");
-// watch-pr is TypeScript, which Node runs from 22.18 on.
-if (process.features.typescript) tests.push(...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"));
-else console.log(`watch-pr tests skipped: Node ${process.versions.node} cannot run TypeScript`);
+const tests = [
+  ...testsIn(join(root, "hooks", "test"), ".test.mjs"),
+  ...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"),
+];
 const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit" });
 if (testRun.status !== 0) problems.push("node --test failed");
 

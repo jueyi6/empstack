@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Check Python for TokenEconomizer and Node for the PR watcher, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
+description: Check Node and TokenEconomizer's Python, and write the switchboard that sets the model and effort wherever empstack starts a subagent.
 disable-model-invocation: true
 ---
 
@@ -24,7 +24,7 @@ TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothi
 - macOS: `brew install python@3.13`
 - Linux: the distribution's package, for example `sudo apt install python3`
 
-Babysit and Shipping watch GitHub PRs with `../empstack/scripts/watch-pr/watch-pr`, which needs a Node that runs TypeScript: 22.18 or newer. Run `node -p process.features.typescript`. If it prints neither `strip` nor `transform`, tell the user, and let them upgrade Node the way they installed it.
+empstack needs Node 22.18 or newer. The PR watcher Babysit and Shipping use, `../empstack/scripts/watch-pr/watch-pr`, is TypeScript, which Node runs from that version on. Run `node -p process.features.typescript`. If it prints neither `strip` nor `transform`, tell the user, and let them upgrade Node the way they installed it.
 
 Then tell the user that what was installed applies to new sessions.
 

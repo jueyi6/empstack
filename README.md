@@ -11,14 +11,14 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 
 ## Install
 
-Requires Claude Code, Node.js, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works). Babysit and Shipping's GitHub PR watcher needs Node.js 22.18 or newer.
+Requires Claude Code, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
 
 ```
 /plugin marketplace add jueyi6/empstack
 /plugin install empstack@empstack
 ```
 
-Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), checks that Node.js is new enough for the PR watcher, and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
+Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), checks that Node.js is 22.18 or newer, and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
 
 Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
 

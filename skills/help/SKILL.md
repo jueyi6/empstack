@@ -20,7 +20,7 @@ This file maps questions to the files that hold the answers. Read the file you r
 ## Setup
 
 1. `/plugin marketplace add jueyi6/empstack`, then `/plugin install empstack@empstack`.
-2. `/empstack:setup` checks Python 3.10+ for TokenEconomizer and Node 22.18+ for the PR watcher, offers to install Python if it is missing, then writes the switchboard, `~/.claude/empstack/switches.md`, with every switch at `auto`. Without it every switch is `auto` and every setting keeps its default. Python applies to new sessions, the switchboard from the next spawn.
+2. `/empstack:setup` checks Node 22.18+, and Python 3.10+ for TokenEconomizer, offers to install Python if it is missing, then writes the switchboard, `~/.claude/empstack/switches.md`, with every switch at `auto`. Without it every switch is `auto` and every setting keeps its default. Python applies to new sessions, the switchboard from the next spawn.
 3. Optional, per repo: `/empstack:setup-tracker` records where issues live. The spec and ticket skills need it.
 
 If cost is the worry, subagents and review panels are where the tokens go. Set `mode: solo` to start subagents only when asked, or pin a switch to a cheaper value, such as `swarm workers: sonnet high`.
