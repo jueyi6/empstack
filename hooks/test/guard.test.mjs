@@ -1,9 +1,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { events, runGuard } from "./run.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
+const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
+
+function sessionStartWith(board) {
+  const file = join(mkdtempSync(join(tmpdir(), "empstack-entry-")), "switches.md");
+  writeFileSync(file, board);
+  return runGuard({ ...events.SessionStart, source: "startup" }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
+}
+const noteWith = (board) => JSON.parse(sessionStartWith(board)).hookSpecificOutput.additionalContext;
+
+test("SessionStart names the delegation switches only when they are off their defaults", () => {
+  assert.equal(sessionStartWith("mode: focused\napproval: off\ngrandchildren: on\nbug-fix: opus high\n"), sessionStartBefore);
+  assert.equal(noteWith("mode: balanced\n"), `${noteBefore} empstack switches: mode balanced.`);
+  assert.equal(
+    noteWith("approval: on\n"),
+    `${noteBefore} empstack switches: approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
+  );
+  assert.equal(
+    noteWith("mode: solo\napproval: on\n"),
+    `${noteBefore} empstack switches: mode solo, approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
+  );
+});
 
 const hooksJson = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8"));
 
