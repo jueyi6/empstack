@@ -49,7 +49,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ## Small by design
 
-Only the entry skill is listed to the model, so the other 71 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (9,500 characters), its listing line (150), each agent description (250) and the session-start note (500).
+Only the entry skill is listed to the model, so the other 71 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (9,500 characters), its listing line (150), each agent description (250) and the session-start note (560).
 
 ## How it is built
 

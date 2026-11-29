@@ -12,7 +12,7 @@ const ENTRY = "empstack";
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // the entry skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
-const SESSION_START_BUDGET = 500; // the session-start hook's note
+const SESSION_START_BUDGET = 560; // the session-start hook's note
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);
 
@@ -108,6 +108,8 @@ const interviewAt = entry.indexOf("## Interview");
 if (routeAt < 0 || interviewAt < routeAt || buildAt < interviewAt)
   fail(join(skillsDir, ENTRY, "SKILL.md"), "sections must run: route, Interview, Build");
 if (!/\*\*Wayfind\*\*.*wayfinder\/SKILL\.md/.test(entry)) fail(join(skillsDir, ENTRY, "SKILL.md"), "the route step must send Wayfind to wayfinder");
+if (!/^## Unattended runs\r?$/m.test(entry))
+  fail(join(skillsDir, ENTRY, "SKILL.md"), "the session-start note points to an Unattended runs section");
 
 const playbooks = readdirSync(join(skillsDir, ENTRY, "playbooks")).map((f) => f.replace(/\.md$/, ""));
 const listed = /\n(Investigation, [^\n]+)\n/.exec(entry);

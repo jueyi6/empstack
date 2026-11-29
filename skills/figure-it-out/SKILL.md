@@ -12,7 +12,7 @@ When the task matches no playbook, design one. The deliverable before any code i
 
 ## Start
 
-If the **empstack** skill is not loaded yet, read it first. Its Non-negotiables, Subagents, Principles, and Unattended runs hold for this run. Then open a task list with the phases below as todos.
+If the **empstack** skill is not loaded yet, read it first. Its Non-negotiables, Subagents, and Principles hold for this run. Then open a task list with the phases below as todos.
 
 ## Phase A: Frame
 
