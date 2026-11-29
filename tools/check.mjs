@@ -7,7 +7,11 @@ import { spawnSync } from "node:child_process";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY = "empstack";
-const ENTRY_BUDGET = 13000; // characters, about 3.3k tokens
+// Character budgets for text every session or every task pays for.
+const ENTRY_BUDGET = 11000; // the entry skill, read once per task
+const LISTING_BUDGET = 150; // the entry skill's description, in the model's skill listing
+const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
+const SESSION_START_BUDGET = 500; // the session-start hook's note
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);
 
@@ -75,8 +79,19 @@ for (const name of skills) {
   if (!fm.description) fail(file, "no description");
   const hidden = fm["disable-model-invocation"] === "true";
   if (name === ENTRY && hidden) fail(file, "the entry skill must be model-invocable");
+  if (name === ENTRY && fm.description.length > LISTING_BUDGET) fail(file, `description ${fm.description.length} chars, budget ${LISTING_BUDGET}`);
   if (name !== ENTRY && !hidden) fail(file, "missing disable-model-invocation: true");
 }
+
+for (const name of readdirSync(join(root, "agents"))) {
+  const file = join(root, "agents", name);
+  const length = frontmatter(readFileSync(file, "utf8"))?.description?.length ?? 0;
+  if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
+}
+
+const sessionStartFile = join(root, "hooks", "test", "fixtures", "session-start.expected");
+const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext;
+if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
 
 const entry = readFileSync(join(skillsDir, ENTRY, "SKILL.md"), "utf8");
 if (entry.length > ENTRY_BUDGET) fail(join(skillsDir, ENTRY, "SKILL.md"), `${entry.length} chars, budget ${ENTRY_BUDGET}`);
@@ -150,4 +165,4 @@ if (problems.length) {
   console.log(`\n${problems.length} problem(s)`);
   process.exit(1);
 }
-console.log(`ok: ${skills.length} skills, entry ${entry.length} chars`);
+console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}`);

@@ -1,6 +1,6 @@
 ---
 name: poteto-agent
-description: Delegate subagent for code-writing and helper tasks spawned during a `/empstack:empstack` run. Use for delegates, not as the runner for `/empstack:empstack` itself. Spawn a fresh `empstack:poteto-agent` for each new task, and continue one with `SendMessage` only in the strict cases that empstack's Subagents section names. Reads the `empstack` skill's `SKILL.md` in full before any work, including its inline Principles index. Substituting `general-purpose` skips that read and drifts.
+description: Delegate for code-writing and helper tasks in an `/empstack:empstack` run, not the runner itself. It reads the empstack `SKILL.md` before any work, which `general-purpose` skips.
 ---
 
 # Poteto subagent

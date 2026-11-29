@@ -1,6 +1,6 @@
 ---
 name: empstack
-description: Default engineering workflow. Use before exploring code or editing files for any non-trivial engineering task (bug, feature, refactor, perf, investigation, prototype, planning, multi-step or long autonomous work). Skip for short answers, conversation, and fully specified one-line edits.
+description: Default engineering workflow for any non-trivial engineering task. The session-start note says when to invoke it.
 ---
 
 # empstack
