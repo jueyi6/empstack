@@ -1,5 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
+import { readJson } from "./store.mjs";
 
 // Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
 // one took 16.9 s to read whole).
@@ -17,6 +18,36 @@ function readTail(path, tailBytes) {
   } finally {
     closeSync(fd);
   }
+}
+
+// The first line of a JSONL file, read from at most `maxBytes` at its start.
+function readFirst(path, maxBytes = 256 * 1024) {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.allocUnsafe(maxBytes);
+      const text = buf.subarray(0, readSync(fd, buf, 0, maxBytes, 0)).toString("utf8");
+      const end = text.indexOf("\n");
+      return JSON.parse(end < 0 ? text : text.slice(0, end));
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+// A subagent's depth (1 for one the lead started) and the brief its lead wrote.
+// Claude Code keeps them in <session transcript without .jsonl>/subagents/:
+// `spawnDepth` in agent-<id>.meta.json, the brief as the first line of
+// agent-<id>.jsonl. Undefined when the meta file is missing or has no depth.
+export function subagent(transcriptPath, agentId) {
+  const file = (ext) => join(String(transcriptPath).replace(/\.jsonl$/, ""), "subagents", `agent-${agentId}.${ext}`);
+  const depth = readJson(file("meta.json"))?.spawnDepth;
+  if (typeof depth !== "number") return undefined;
+  const content = readFirst(file("jsonl"))?.message?.content;
+  const brief = Array.isArray(content) ? content.map((b) => b?.text ?? "").join("\n") : String(content ?? "");
+  return { depth, brief };
 }
 
 export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {

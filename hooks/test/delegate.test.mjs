@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
@@ -11,37 +11,75 @@ const prompt = (text) => ({ type: "user", message: { role: "user", content: text
 const notification = { ...prompt("<task-notification>done</task-notification>"), origin: { kind: "task-notification" } };
 const summary = { ...prompt("This session is being continued..."), isCompactSummary: true };
 
-function spawn(lines, extra = {}) {
-  const transcript_path = join(mkdtempSync(join(tmpdir(), "empstack-delegate-")), "t.jsonl");
-  writeTranscript(transcript_path, lines);
-  const r = runGuard({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x" }, transcript_path, ...extra });
+const agents = (n) => Array.from({ length: n }, () => call("Agent", { prompt: "x" }));
+
+// One Agent call from the lead, or from subagent a1 when `caller` gives its
+// depth and brief, against the switchboard text `board`.
+function spawn(lines, { board, caller, extra = {} } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-delegate-"));
+  const env = {};
+  if (board !== undefined) writeFileSync((env.EMPSTACK_SWITCHES_FILE = join(dir, "switches.md")), board);
+  const transcript_path = writeTranscript(join(dir, "t.jsonl"), lines);
+  if (caller) {
+    const sub = join(dir, "t", "subagents");
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ agentType: "general-purpose", spawnDepth: caller.depth }));
+    writeTranscript(join(sub, "agent-a1.jsonl"), [prompt(caller.brief), { type: "attachment" }]);
+  }
+  const r = runGuard({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x" }, transcript_path, ...extra }, env);
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 }
-const reason = (lines) => spawn(lines)?.permissionDecisionReason;
+const reason = (lines, opts) => spawn(lines, opts)?.permissionDecisionReason;
 
-test("an empstack session's first spawn waits for the reference, then for the person's yes", () => {
-  assert.match(reason([prompt("fix it"), entry()]), /references[\\/]subagents\.md before this session's first subagent/);
-  assert.match(reason([prompt("fix it"), entry(), reference()]), /show the delegation plan .* Spawn after the user's yes/);
-  assert.equal(spawn([prompt("fix it"), entry(), reference(), prompt("Yes, go ahead.")]), undefined);
+const ON = { board: "approval: on\n" };
+const session = [prompt("fix it"), entry(), reference()];
+const fromSubagent = (caller, board) => reason(session, { board, caller, extra: { agent_id: "a1" } });
+const OWNER = "Read /x/worker.md before anything else.\n\nGoal: land PR 2.\nSwitch: autopilot owner\n";
+
+test("approval on: the first spawn waits for the reference, then for the person's yes", () => {
+  assert.match(reason([prompt("fix it"), entry()], ON), /references[\\/]subagents\.md before this session's first subagent/);
+  assert.match(reason(session, ON), /show the delegation plan .* Spawn after the user's yes/);
+  assert.equal(spawn([...session, prompt("Yes, go ahead.")], ON), undefined);
+  assert.equal(spawn([...session, { ...prompt("Yes, go ahead."), origin: { kind: "human" } }], ON), undefined);
 });
 
-test("a typed prompt that the transcript marks as human is a yes", () => {
-  const typed = { ...prompt("Yes, go ahead."), origin: { kind: "human" } };
-  assert.equal(spawn([prompt("fix it"), entry(), reference(), typed]), undefined);
+test("approval on: a task notification or a compaction summary is not a yes", () => {
+  assert.match(reason([entry(), reference(), notification], ON), /Spawn after the user's yes/);
+  assert.match(reason([entry(), reference(), boundary, summary, reference()], ON), /Spawn after the user's yes/);
 });
 
-test("a task notification or a compaction summary is not a yes", () => {
-  assert.match(reason([entry(), reference(), notification]), /Spawn after the user's yes/);
-  assert.match(reason([entry(), reference(), boundary, summary, reference()]), /Spawn after the user's yes/);
-});
-
-test("after a compaction the reference is read again, and the earlier yes still holds", () => {
+test("after a compaction the reference is read again, and an earlier yes still holds", () => {
   const approved = [entry(), reference(), prompt("yes")];
-  assert.match(reason([...approved, boundary, summary]), /before this session's first subagent/);
-  assert.equal(spawn([...approved, boundary, summary, reference()]), undefined);
+  assert.match(reason([...approved, boundary, summary], ON), /before this session's first subagent/);
+  assert.equal(spawn([...approved, boundary, summary, reference()], ON), undefined);
 });
 
-test("sessions outside empstack and subagents' own spawns are left alone", () => {
+test("approval off, the default: after the reference the lead spawns any number without a yes", () => {
+  assert.match(reason([prompt("fix it"), entry()]), /before this session's first subagent/);
+  assert.equal(spawn(session), undefined);
+  assert.equal(spawn([...session, ...agents(20)]), undefined);
+});
+
+test("by default a subagent may start agents only as an autopilot owner", () => {
+  const worker = fromSubagent({ depth: 1, brief: "Goal: fix it." });
+  assert.match(worker, /Only an autopilot owner may start agents \("grandchildren: autopilot" in .*\), and your brief has no "Switch: autopilot owner" line\./);
+  assert.match(worker, /Do the work yourself, or report what is left to your lead\.$/);
+  assert.equal(fromSubagent({ depth: 1, brief: OWNER }), undefined);
+});
+
+test("grandchildren on lets any subagent start agents, and off lets none", () => {
+  assert.equal(fromSubagent({ depth: 1, brief: "Goal: fix it." }, "grandchildren: on\n"), undefined);
+  assert.match(fromSubagent({ depth: 1, brief: OWNER }, "grandchildren: off\n"), /Subagents may not start agents: "grandchildren: off"/);
+});
+
+test("a grandchild agent starts no agents in any mode", () => {
+  for (const board of ["grandchildren: on\n", "grandchildren: autopilot\n", "grandchildren: off\n"]) {
+    assert.match(fromSubagent({ depth: 2, brief: OWNER }, board), /A grandchild agent may not start agents\./, board);
+  }
+});
+
+test("sessions outside empstack, and a subagent with no meta file, are left alone", () => {
   assert.equal(spawn([prompt("hi"), call("Read", { file_path: "/repo/README.md" })]), undefined);
-  assert.equal(spawn([entry()], { agent_id: "a1" }), undefined);
+  assert.equal(spawn([prompt("hi")], { caller: { depth: 2, brief: "x" }, extra: { agent_id: "a1" } }), undefined);
+  assert.equal(spawn(session, { extra: { agent_id: "a1" } }), undefined);
 });

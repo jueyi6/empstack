@@ -1,10 +1,14 @@
 import { fileURLToPath } from "node:url";
-import { isPrompt, readJsonl, toolUses } from "../lib/transcript.mjs";
+import { isPrompt, readJsonl, subagent, toolUses } from "../lib/transcript.mjs";
 
 const REFERENCE = fileURLToPath(new URL("../../skills/empstack/references/subagents.md", import.meta.url));
 const READ = `[empstack] Read ${REFERENCE} before this session's first subagent, then call Agent again.`;
 const APPROVE =
   "[empstack] No subagent yet: show the delegation plan that references/subagents.md asks for and end your turn. Spawn after the user's yes.";
+const NESTED = (why) => `[empstack] ${why} Do the work yourself, or report what is left to your lead.`;
+
+// Loaded only for Agent calls. This handler runs on every tool call.
+const switches = () => import("../lib/switches.mjs");
 
 const slash = (path) => (typeof path === "string" ? path.replace(/\\/g, "/").toLowerCase() : "");
 const isEntry = (use) =>
@@ -15,13 +19,11 @@ const isReference = (use) => use.name === "Read" && slash(use.input?.file_path).
 const relevant = (raw) =>
   raw.includes("compact_boundary") || raw.includes("empstack") || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
-// The entry skill keeps only the approval rule and points at the reference for
-// the rest. An empstack session's first spawn waits for both: the reference read
+// The lead's transcript so far: whether empstack runs here, the reference read
 // since the last compaction, and a prompt from the person after a read.
-export function PreToolUse(input) {
-  if (input.tool_name !== "Agent" || input.agent_id) return;
+function scan(path) {
   let entry = false, read = false, readOnce = false, approved = false;
-  for (const line of readJsonl(input.transcript_path, { match: relevant })) {
+  for (const line of readJsonl(path, { match: relevant })) {
     if (line?.type === "system" && line.subtype === "compact_boundary") read = false;
     else if (isPrompt(line)) approved ||= readOnce;
     else
@@ -30,6 +32,39 @@ export function PreToolUse(input) {
         if (isReference(use)) read = readOnce = true;
       }
   }
-  if (!entry || (read && approved)) return;
-  return { deny: read ? APPROVE : READ };
+  return { entry, read, approved };
+}
+
+// A subagent's own Agent call, judged by how deep the caller runs and the brief
+// its lead wrote. A caller whose depth is unknown is left alone.
+function nested({ transcript_path, agent_id }, grandchildren, { switchLine, switchesFile }) {
+  const caller = subagent(transcript_path, agent_id);
+  if (!caller) return;
+  if (caller.depth > 1) return { deny: NESTED("A grandchild agent may not start agents.") };
+  if (grandchildren === "on") return;
+  if (grandchildren === "off") return { deny: NESTED(`Subagents may not start agents: "grandchildren: off" in ${switchesFile()}.`) };
+  if (switchLine(caller.brief) === "autopilot owner") return;
+  return {
+    deny: NESTED(
+      `Only an autopilot owner may start agents ("grandchildren: autopilot" in ${switchesFile()}), and your brief has no "Switch: autopilot owner" line.`,
+    ),
+  };
+}
+
+// Spawns in an empstack session. The lead's first spawn waits for the reference
+// read since the last compaction, and with `approval: on` also for the person's
+// yes after that read. A subagent may start agents as `grandchildren` allows,
+// and a grandchild never may.
+export async function PreToolUse(input) {
+  if (input.tool_name !== "Agent") return;
+  const lib = await switches();
+  const board = lib.readSwitches();
+  if (input.agent_id) {
+    const denial = nested(input, board.grandchildren, lib);
+    return denial && scan(input.transcript_path).entry ? denial : undefined;
+  }
+  const session = scan(input.transcript_path);
+  if (!session.entry) return;
+  if (!session.read) return { deny: READ };
+  if (board.approval === "on" && !session.approved) return { deny: APPROVE };
 }

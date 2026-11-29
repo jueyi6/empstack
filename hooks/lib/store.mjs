@@ -15,7 +15,7 @@ function writeAtomic(dir, file, value) {
   renameSync(tmp, join(dir, file));
 }
 
-function readJson(file) {
+export function readJson(file) {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch {
