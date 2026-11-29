@@ -18,7 +18,7 @@ Before any tool call, tell the user in one sentence which route this task takes 
 ## Interview
 
 1. Read `../grill/SKILL.md` and follow it before you ask anything.
-2. Too big for one session with the way unclear → the Wayfinder playbook. Multi-session with a clear way, or the user wants it written down → **to-spec**, then **to-tickets**.
+2. Too big for one session with the way unclear → the Wayfinder playbook. Multi-session with a clear way, or the user wants it written down → the Decomposition playbook.
 3. Asked for a plan → stop and report. Asked for the thing built → take the Build route once the user answers.
 
 ## Build
@@ -101,7 +101,7 @@ Short declarative sentences, no long dash, no colon as a connector. Lead with wh
 
 Match the task to a playbook and open `playbooks/<title>.md`, title in kebab case. Copy its steps into the task list first. Large, cross-cutting, or unattended work, or a bigger task no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
 
-Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.
+Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Decomposition, Worktree cleanup, Opening a PR.
 
 ## Unattended runs
 

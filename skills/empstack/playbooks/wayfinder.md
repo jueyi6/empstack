@@ -83,7 +83,7 @@ The map is deliberately incomplete. Do not write tickets for what you cannot sta
 The user brings an idea. Creating the map takes one session and resolves no ticket by hand.
 
 1. **Name the goal** with **grill**. It fixes the scope, so it is settled first.
-2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question, you do not need a map. Say so and take the Build route, or **to-spec**.
+2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question, you do not need a map. Say so and take the Build route, or the Decomposition playbook.
 3. **Create the map**: Goal and Notes filled in, the unstated questions listed under Not yet specified.
 4. **Create the tickets you can state now** as children. A decision the user settled while you grilled gets its ticket too, recorded as step 4 of Work through the map says. Then wire blocking edges and cross-references in a second pass, once the issues have ids.
 5. **Start the research.** The `research` tickets are the only ones that fan out. Claim each, list them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says. As each reports, record its ticket as step 4 of Work through the map says, the comment linking the findings file.
@@ -105,7 +105,6 @@ Other sessions may be editing the tracker at the same time.
 
 The map is done when no ready ticket and no unstated question is left. Do not build inside the map. Hand the work to the tool that fits the goal, and tell it the map's Decisions so far are settled input, not questions to reopen. Then close the map as the tracker doc's **Close the map** says.
 
-- A spec → **to-spec**, then **to-tickets**. Each build ticket then takes one Build playbook run.
+- A spec, tickets or a stack of PRs → the Decomposition playbook. Each ticket then takes one Build playbook run.
 - A large or cross-cutting change made in place → **figure-it-out**. Its Phase A frame is read off the map.
-- A stack of PRs → the Multi-phase plan playbook.
 - A single decision → report it, and record it with **domain-modeling** if it is hard to reverse.

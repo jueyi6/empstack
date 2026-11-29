@@ -26,8 +26,8 @@
       "productivity/grilling": "grill",
       "engineering/grill-with-docs": "grill",
       "engineering/domain-modeling": "domain-modeling",
-      "engineering/to-spec": "to-spec",
-      "engineering/to-tickets": "to-tickets",
+      "engineering/to-spec": "empstack/playbooks/decomposition.md",
+      "engineering/to-tickets": "empstack/playbooks/decomposition.md",
       "engineering/setup-matt-pocock-skills": "setup-tracker",
       "engineering/research": "research",
       "engineering/wayfinder": "empstack/playbooks/wayfinder.md"
