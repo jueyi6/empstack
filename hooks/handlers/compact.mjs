@@ -1,16 +1,12 @@
-// Compaction: PreCompact asks for a handoff-shaped summary and records the
-// mpstack skills in use. SessionStart(compact) tells the model what to reload
-// and where the full record is. PostCompact keeps the summary as a digest.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openStore } from "../lib/store.mjs";
-import { readJsonl, skillsUsed } from "../lib/transcript.mjs";
+import { openStore, segment, stateRoot } from "../lib/store.mjs";
+import { boundaryIndexes, readJsonl, skillLine, skillsUsed } from "../lib/transcript.mjs";
 
 const PLUGIN_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\\/g, "/").replace(/\/$/, "");
 
-// A skill stays on the reload list until this many compactions pass without a use.
-const KEEP = 3;
+const COMPACTIONS_KEPT_IDLE = 3;
 
 const SCHEMA = `Write this summary as a handoff to an engineer who continues the work with nothing but your text. Use these seven sections, in this order, each under its own heading. Write "none" under a section that has nothing, rather than dropping it.
 
@@ -27,13 +23,9 @@ const SCHEMA = `Write this summary as a handoff to an engineer who continues the
 
 Copy file paths, commands, identifiers and error messages character for character. A plan, a promise or a claim of success that no tool result backs is not Done.`;
 
-// Where the summaries of one session's compactions are kept:
-// <state root>/digests/<project>/<session_id>.md, <project> being cwd as one path segment.
 export function digestPath(cwd, sessionId, env = process.env) {
-  const root = dirname(dirname(openStore("_", env).dir));
   const project = String(cwd ?? "").replace(/[^A-Za-z0-9]/g, "-") || "_";
-  const session = String(sessionId ?? "").replace(/[^A-Za-z0-9_-]/g, "_") || "_";
-  return join(root, "digests", project, `${session}.md`);
+  return join(stateRoot(env), "digests", project, `${segment(sessionId ?? "")}.md`);
 }
 
 function mpstackSkill(used) {
@@ -42,20 +34,15 @@ function mpstackSkill(used) {
   return m && used.toLowerCase() === `${PLUGIN_ROOT}/skills/${m[1]}/SKILL.md`.toLowerCase() ? m[1] : undefined;
 }
 
-// mpstack skills used in the conversation since KEEP boundaries ago, in first-use order.
 function recentSkills(lines) {
-  const boundaries = [];
-  lines.forEach((l, i) => l?.type === "system" && l.subtype === "compact_boundary" && boundaries.push(i));
-  const since = boundaries.length >= KEEP ? boundaries[boundaries.length - KEEP] : -1;
+  const boundaries = boundaryIndexes(lines);
+  const since = boundaries.length >= COMPACTIONS_KEPT_IDLE ? boundaries[boundaries.length - COMPACTIONS_KEPT_IDLE] : -1;
   return [...new Set(skillsUsed(lines, since).map(mpstackSkill).filter(Boolean))];
 }
 
-// Only these lines matter to recentSkills; skipping the rest avoids parsing tool output.
-const skillOrBoundary = (raw) => raw.includes("compact_boundary") || (raw.includes('"tool_use"') && /skill/i.test(raw));
-
 export function PreCompact(input) {
-  openStore(input.session_id).save("compact", { skills: recentSkills(readJsonl(input.transcript_path, { match: skillOrBoundary })) });
-  return { stdout: SCHEMA };
+  openStore(input.session_id).save("compact", { skills: recentSkills(readJsonl(input.transcript_path, { match: skillLine })) });
+  return { context: SCHEMA };
 }
 
 export function SessionStart(input) {
@@ -77,7 +64,7 @@ export function PostCompact(input) {
   if (!input.compact_summary) return;
   const file = digestPath(input.cwd, input.session_id);
   mkdirSync(dirname(file), { recursive: true });
-  // The summarizer drafts in <analysis> and answers in <summary>. Keep the answer.
+  // The summarizer drafts in <analysis> and answers in <summary>.
   const summary = /<summary>([\s\S]*?)<\/summary>/.exec(input.compact_summary)?.[1] ?? input.compact_summary;
   appendFileSync(file, `## ${input.trigger} compaction\n\n${summary.trim()}\n\n`);
 }

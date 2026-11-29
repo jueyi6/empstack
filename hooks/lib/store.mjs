@@ -1,16 +1,12 @@
-// Per-session state under <root>/sessions/<session_id>/.
-// fact files: one file per writer, for writers that may run at the same time.
-// docs: one JSON file per name, for state that has a single writer.
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-function stateRoot(env = process.env) {
+export function stateRoot(env = process.env) {
   return env.MPSTACK_STATE_DIR || env.CLAUDE_PLUGIN_DATA || join(tmpdir(), "mpstack");
 }
 
-// Ids come from hook input. Keep each one a single plain path segment.
-const segment = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_") || "_";
+export const segment = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_") || "_";
 
 function writeAtomic(dir, file, value) {
   mkdirSync(dir, { recursive: true });
@@ -34,6 +30,9 @@ export function openStore(sessionId, env = process.env) {
     dir,
     fact(kind, key, id, value) {
       writeAtomic(factDir(kind, key), `${segment(id)}.json`, value);
+    },
+    hasFacts(kind) {
+      return existsSync(join(dir, "facts", segment(kind)));
     },
     facts(kind, key) {
       const d = factDir(kind, key);

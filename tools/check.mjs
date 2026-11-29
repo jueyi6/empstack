@@ -139,8 +139,7 @@ for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"
   }
 }
 
-// The hook tests. Files are listed one by one because Node 20 and Node 22+
-// treat a directory argument to --test differently.
+// Node 20 and Node 22+ treat a directory argument to --test differently.
 const testDir = join(root, "hooks", "test");
 const tests = readdirSync(testDir).filter((f) => f.endsWith(".test.mjs")).map((f) => join(testDir, f));
 const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit" });

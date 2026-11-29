@@ -1,12 +1,6 @@
-// Finish checks: a turn or a worker that tries to end with open plan items, an
-// empty answer or a missing Status line gets a bounded continuation.
-//
-// A cycle runs from one real user prompt to the next. The cycle doc has one
-// writer (UserPromptSubmit). Each continuation is its own fact file under the
-// cycle, because SubagentStop hooks of parallel workers can run at once.
 import { openStore } from "../lib/store.mjs";
 import { agentKey } from "../lib/identity.mjs";
-import { planState, readJsonl } from "../lib/transcript.mjs";
+import { planLine, planState, readJsonl } from "../lib/transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
 const CYCLE_CAP = 8;
@@ -18,16 +12,11 @@ const NO_STATUS = "Your report does not start with a `Status: done|partial|block
 const openItems = (items) =>
   ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, or close each one with its status."].join("\n");
 
-// The main transcript can be huge. Only lines that can change the plan are parsed.
-const mayTouchPlan = (raw) =>
-  raw.includes("TodoWrite") || raw.includes("mcp__ccd_turn__") || raw.includes('"TaskCreate"') || raw.includes('"TaskUpdate"') || raw.includes('"task":{');
-
-function cycleOf(store) {
-  return store.doc("cycle")?.id ?? "none";
-}
-
-function continuations(store, cycle) {
-  return store.facts("continue", cycle);
+function budget(sessionId) {
+  const store = openStore(sessionId);
+  const cycle = store.doc("cycle")?.id ?? "none";
+  const done = store.facts("continue", cycle);
+  return done.length < CYCLE_CAP ? { store, cycle, done } : undefined;
 }
 
 // Other running background work will wake this agent again, so its plan is not
@@ -48,8 +37,7 @@ function kickoff(lines) {
   return textOf(first?.message?.content);
 }
 
-// The report: the last assistant text, or the message of a closing
-// SubagentHandback call when the harness delivers the report that way.
+// The harness can deliver the report as the message of a closing SubagentHandback call.
 function report(input, lines) {
   const text = typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";
   if (text.trim()) return text;
@@ -63,9 +51,9 @@ function report(input, lines) {
   return "";
 }
 
-// checks: { reason: text }, in the order the texts are shown.
-function emit(store, cycle, agent, checks) {
-  const n = continuations(store, cycle).filter((c) => c.agent === agent).length;
+// SubagentStop hooks of parallel workers can run at once.
+function emit({ store, cycle, done }, agent, checks) {
+  const n = done.filter((c) => c.agent === agent).length;
   store.fact("continue", cycle, `${agent}-${n}`, { agent, reasons: Object.keys(checks) });
   return { context: [HEAD, ...Object.values(checks)].join("\n\n") };
 }
@@ -78,35 +66,30 @@ export function UserPromptSubmit(input) {
 
 export function Stop(input) {
   if (input.stop_hook_active || waitingOnOthers(input)) return;
-  const store = openStore(input.session_id);
-  const cycle = cycleOf(store);
-  const done = continuations(store, cycle);
-  if (done.length >= CYCLE_CAP) return;
-  if (done.filter((c) => c.agent === "main" && c.reasons.includes("plan")).length >= MAIN_PLAN_CAP) return;
-  const open = planState(readJsonl(input.transcript_path, { match: mayTouchPlan }));
+  const b = budget(input.session_id);
+  if (!b || b.done.filter((c) => c.agent === "main" && c.reasons.includes("plan")).length >= MAIN_PLAN_CAP) return;
+  const open = planState(readJsonl(input.transcript_path, { match: planLine }));
   if (!open.length) return;
-  return emit(store, cycle, "main", { plan: openItems(open) });
+  return emit(b, "main", { plan: openItems(open) });
 }
 
 export function SubagentStop(input) {
   if (!input.agent_type || input.stop_hook_active) return;
-  const store = openStore(input.session_id);
-  const cycle = cycleOf(store);
-  const done = continuations(store, cycle);
-  if (done.length >= CYCLE_CAP) return;
+  const b = budget(input.session_id);
+  if (!b) return;
   const agent = agentKey(input);
-  const used = new Set(done.filter((c) => c.agent === agent).flatMap((c) => c.reasons));
+  const used = new Set(b.done.filter((c) => c.agent === agent).flatMap((c) => c.reasons));
   const lines = readJsonl(input.agent_transcript_path);
   const text = report(input, lines);
 
   const checks = {};
-  if (!text.trim()) checks.empty = EMPTY;
-  else if (/\bworker\.md\b/.test(kickoff(lines)) && !STATUS_LINE.test(text)) checks.status = NO_STATUS;
-  if (!waitingOnOthers(input)) {
+  if (!text.trim()) {
+    if (!used.has("empty")) checks.empty = EMPTY;
+  } else if (!used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !STATUS_LINE.test(text)) checks.status = NO_STATUS;
+  if (!used.has("plan") && !waitingOnOthers(input)) {
     const open = planState(lines);
     if (open.length) checks.plan = openItems(open);
   }
-  for (const reason of used) delete checks[reason];
   if (!Object.keys(checks).length) return;
-  return emit(store, cycle, agent, checks);
+  return emit(b, agent, checks);
 }

@@ -1,4 +1,3 @@
-// Preloaded with --import: guard.mjs then gets a compact handler whose SessionStart throws.
 import { register } from "node:module";
 import { isMainThread } from "node:worker_threads";
 

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { events, runGuard } from "./run.mjs";
+import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
 import { digestPath } from "../handlers/compact.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -12,16 +12,12 @@ const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
 const entryOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const entryContext = JSON.parse(entryOutput).hookSpecificOutput.additionalContext;
 
-let callId = 0;
-const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${++callId}`, name, input }] } });
-const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
 const skill = (name) => call("Skill", { skill: name });
 const readSkill = (name) => call("Read", { file_path: join(root, "skills", name, "SKILL.md") });
 
 function lab(lines = []) {
   const dir = mkdtempSync(join(tmpdir(), "mpstack-compact-"));
-  const transcript = join(dir, "t.jsonl");
-  writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const transcript = writeTranscript(join(dir, "t.jsonl"), lines);
   const env = { MPSTACK_STATE_DIR: join(dir, "state") };
   const base = { session_id: "s-1", transcript_path: transcript, cwd: "C:\\work\\my app" };
   const run = (event, extra = {}) => runGuard({ ...events[event], ...base, ...extra }, env);

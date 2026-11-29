@@ -1,10 +1,8 @@
-// Reads Claude Code session transcripts (JSONL, one entry per line).
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 
 // Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
-// one took 16.9 s to read whole), so only the last TAIL_BYTES are read. A line
-// cut by the window start is dropped. `match` filters raw lines before parsing.
+// one took 16.9 s to read whole).
 export const TAIL_BYTES = 16 * 1024 * 1024;
 
 function readTail(path, tailBytes) {
@@ -12,7 +10,7 @@ function readTail(path, tailBytes) {
   try {
     const size = fstatSync(fd).size;
     const start = Math.max(0, size - tailBytes);
-    const buf = Buffer.alloc(size - start);
+    const buf = Buffer.allocUnsafe(size - start);
     readSync(fd, buf, 0, buf.length, start);
     const text = buf.toString("utf8");
     return start === 0 ? text : text.slice(text.indexOf("\n") + 1);
@@ -38,8 +36,7 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   return lines;
 }
 
-// A resumed or forked transcript can repeat a tool_use line, so each id is
-// yielded once.
+// A resumed or forked transcript can repeat a tool_use line.
 function* toolUses(lines, from = 0) {
   const seen = new Set();
   for (let i = from; i < lines.length; i++) {
@@ -53,7 +50,6 @@ function* toolUses(lines, from = 0) {
   }
 }
 
-// tool_use id -> the task id a TaskCreate result assigned.
 function createdTaskIds(lines) {
   const ids = new Map();
   for (const line of lines) {
@@ -64,15 +60,14 @@ function createdTaskIds(lines) {
   return ids;
 }
 
-// Index of the last compaction boundary, or -1.
-export function lastBoundaryIndex(lines) {
-  for (let i = lines.length - 1; i >= 0; i--)
-    if (lines[i]?.type === "system" && lines[i].subtype === "compact_boundary") return i;
-  return -1;
+export function boundaryIndexes(lines) {
+  const found = [];
+  lines.forEach((l, i) => l?.type === "system" && l.subtype === "compact_boundary" && found.push(i));
+  return found;
 }
 
-// Skills used after line `sinceBoundary`, in first-use order: the `skill` of a
-// Skill call, or the path of a SKILL.md file that was Read.
+export const skillLine = (raw) => raw.includes("compact_boundary") || (raw.includes('"tool_use"') && /skill/i.test(raw));
+
 export function skillsUsed(lines, sinceBoundary = -1) {
   const used = new Set();
   for (const use of toolUses(lines, sinceBoundary + 1)) {
@@ -88,9 +83,10 @@ const WRAP_UP = "mcp__ccd_turn__wrap_up";
 
 const CLOSED = new Set(["completed", "deleted"]);
 
-// The current plan's open items, [{ content, status }]. The plan is the latest
-// TodoWrite list or the desktop app's plan replayed from its operations, plus
-// the CLI's tasks (TaskCreate, then TaskUpdate by the id its result assigned).
+// A TaskCreate result carries the new id as "task":{"id":...}.
+export const planLine = (raw) =>
+  raw.includes("TodoWrite") || raw.includes("mcp__ccd_turn__") || raw.includes('"TaskCreate"') || raw.includes('"TaskUpdate"') || raw.includes('"task":{');
+
 export function planState(lines) {
   let items = [];
   const tasks = new Map();

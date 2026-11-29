@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { events, runGuard } from "./run.mjs";
 
-// Captured from hooks/session-start.mjs before guard.mjs replaced it.
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 
 const hooksJson = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8"));
@@ -16,7 +15,6 @@ for (const source of ["startup", "resume", "clear"]) {
   });
 }
 
-// PreCompact, PostCompact and SubagentStart print by design; their own test files cover them.
 for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreCompact", "PostCompact", "SubagentStart"].includes(e))) {
   test(`${event} prints nothing`, () => {
     const r = runGuard(events[event]);

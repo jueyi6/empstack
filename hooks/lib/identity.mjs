@@ -17,8 +17,7 @@ function canonical(value) {
   return value;
 }
 
-// Two calls with the same signature do the same thing. The model rewrites
-// `description` on every retry, so it is left out.
+// The model rewrites `description` on every retry.
 export function callSignature(toolName, toolInput, cwd) {
   const name = String(toolName).replace(/^mcp__.+?__/, "");
   const input = {};

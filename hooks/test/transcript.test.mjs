@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lastBoundaryIndex, planState, readJsonl, skillsUsed } from "../lib/transcript.mjs";
+import { boundaryIndexes, planLine, planState, readJsonl, skillLine, skillsUsed } from "../lib/transcript.mjs";
+import { boundary, call } from "./run.mjs";
 
-let callId = 0;
-const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${++callId}`, name, input }] } });
-const boundary = { type: "system", subtype: "compact_boundary", content: "Conversation compacted" };
 const user = { type: "user", message: { content: "hi" } };
 const plan = (input) => call("mcp__ccd_turn__update_plan", input);
 const open = (lines) => planState(lines).map((t) => `${t.content}:${t.status}`);
@@ -20,9 +18,9 @@ test("readJsonl skips blank and broken lines, and a missing file is empty", () =
   assert.deepEqual(readJsonl(join(dir, "missing.jsonl")), []);
 });
 
-test("lastBoundaryIndex finds the last compaction boundary", () => {
-  assert.equal(lastBoundaryIndex([user, boundary, user, boundary, user]), 3);
-  assert.equal(lastBoundaryIndex([user]), -1);
+test("boundaryIndexes finds every compaction boundary", () => {
+  assert.deepEqual(boundaryIndexes([user, boundary, user, boundary, user]), [1, 3]);
+  assert.deepEqual(boundaryIndexes([user]), []);
 });
 
 test("skillsUsed lists Skill calls and SKILL.md reads after the boundary", () => {
@@ -90,4 +88,25 @@ test("planState counts a repeated tool_use line once", () => {
   const items = plan({ items: [{ content: "a", status: "in_progress" }, { content: "b", status: "pending" }, { content: "c", status: "pending" }] });
   const advance = { type: "assistant", message: { content: [{ type: "tool_use", id: "adv", name: "mcp__ccd_turn__update_plan", input: { advance: true } }] } };
   assert.deepEqual(open([items, advance, advance]), ["b:in_progress", "c:pending"]);
+});
+
+test("planLine and skillLine keep every line planState and skillsUsed read", () => {
+  const lines = [
+    user,
+    plan({ items: [{ content: "a", status: "in_progress" }, { content: "b", status: "pending" }] }),
+    call("TodoWrite", { todos: [{ content: "t", status: "pending", activeForm: "x" }] }),
+    task("f1", "TaskCreate", { subject: "alpha" }),
+    created("f1", "7"),
+    task("f2", "TaskUpdate", { taskId: "7", status: "in_progress" }),
+    call("Skill", { skill: "mpstack:grill" }),
+    boundary,
+    call("Read", { file_path: "/p/skills/wayfinder/SKILL.md" }),
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", content: "big output" }] } },
+  ];
+  const file = join(mkdtempSync(join(tmpdir(), "mpstack-match-")), "t.jsonl");
+  writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  assert.deepEqual(planState(readJsonl(file, { match: planLine })), planState(lines));
+  const skills = readJsonl(file, { match: skillLine });
+  assert.deepEqual(skillsUsed(skills, boundaryIndexes(skills)[0]), skillsUsed(lines, boundaryIndexes(lines)[0]));
+  assert.ok(planState(lines).length && skillsUsed(lines).length);
 });

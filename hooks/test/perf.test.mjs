@@ -6,12 +6,12 @@ const RUNS = 20;
 const MEDIAN_MS = 80;
 const MAX_MS = 150;
 
-// Opt-in: timing is only meaningful with the machine to itself, not beside
-// the other test files that node --test runs at the same time.
+// node --test runs the other test files at the same time.
 const skip = process.env.MPSTACK_PERF === "1" ? false : "set MPSTACK_PERF=1 to measure";
 
 test(`guard.mjs on PreToolUse: ${RUNS} runs, median <= ${MEDIAN_MS} ms, max <= ${MAX_MS} ms`, { skip }, (t) => {
-  runGuard(events.PreToolUse); // warm the disk cache; not counted
+  const warmUp = () => runGuard(events.PreToolUse);
+  warmUp();
   const ms = [];
   for (let i = 0; i < RUNS; i++) {
     const start = process.hrtime.bigint();

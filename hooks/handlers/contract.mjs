@@ -1,4 +1,3 @@
-// The worker report contract, given to every worker agent as it starts.
 import { fileURLToPath } from "node:url";
 
 const WORKERS = new Set(["mpstack:poteto-agent", "general-purpose", "Explore"]);

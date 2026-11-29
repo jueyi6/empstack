@@ -1,12 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { events, runGuard } from "./run.mjs";
+import { call, events, runGuard, writeTranscript } from "./run.mjs";
 
-let callId = 0;
-const call = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${++callId}`, name, input }] } });
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const kickoff = (text) => ({ type: "user", message: { role: "user", content: text } });
 const todos = (...statuses) =>
@@ -15,16 +13,11 @@ const todos = (...statuses) =>
 const WORKER_KICKOFF = "Read /p/skills/mpstack/worker.md before anything else.\n\nGoal: fix it.";
 const GOOD_REPORT = "Status: done\n\nResult: fixed.";
 
-// One lab per test: its own state dir and transcript folder.
 function lab() {
   const dir = mkdtempSync(join(tmpdir(), "mpstack-finish-"));
   const env = { MPSTACK_STATE_DIR: join(dir, "state") };
   let n = 0;
-  const transcript = (lines) => {
-    const file = join(dir, `t${n++}.jsonl`);
-    writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
-    return file;
-  };
+  const transcript = (lines) => writeTranscript(join(dir, `t${n++}.jsonl`), lines);
   const context = (stdin) => {
     const r = runGuard(stdin, env);
     assert.equal(r.code, 0);

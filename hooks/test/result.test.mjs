@@ -16,10 +16,6 @@ test("merge: one updatedInput, the first one given", () => {
   });
 });
 
-test("merge: stdouts join", () => {
-  assert.equal(merge([{ stdout: "a" }, { stdout: "b" }]).stdout, "a\nb");
-});
-
 test("merge: no results is an empty Result", () => {
   assert.deepEqual(merge([undefined, null, {}]), {});
 });
@@ -47,11 +43,11 @@ test("format: context becomes additionalContext", () => {
   }
 });
 
-test("format: PreCompact prints plain stdout", () => {
-  assert.equal(format("PreCompact", { stdout: "Keep the goal.", context: "ignored" }), "Keep the goal.");
+test("format: PreCompact prints the context as plain text", () => {
+  assert.equal(format("PreCompact", { context: "Keep the goal.", deny: "ignored" }), "Keep the goal.");
 });
 
 test("format: fields an event cannot carry are dropped", () => {
-  assert.equal(format("Stop", { deny: "x", updatedInput: { a: 1 }, stdout: "s" }), "");
+  assert.equal(format("Stop", { deny: "x", updatedInput: { a: 1 } }), "");
   assert.equal(format("PostCompact", { context: "c" }), "");
 });
