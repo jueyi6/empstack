@@ -4,8 +4,9 @@ import { openStore } from "../lib/store.mjs";
 // and the import costs about 1 ms.
 const switches = () => import("../lib/switches.mjs");
 
-// A pinned switch replaces the call's model and effort. `inherit` drops both so
-// the subagent runs on the lead's model. `auto` leaves the call as the lead wrote it.
+// A pinned switch replaces the call's model, and its effort when the pin names one.
+// `inherit` drops both so the subagent runs on its agent type's default. `auto`
+// leaves the call as the lead wrote it.
 export async function PreToolUse(input) {
   if (input.tool_name !== "Agent") return;
   const { readSwitches, valueFor } = await switches();

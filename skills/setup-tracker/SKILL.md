@@ -1,6 +1,6 @@
 ---
 name: setup-tracker
-description: Point the spec and ticket skills at this repo's tracker and docs.
+description: Point the Wayfinder and Decomposition playbooks at this repo's tracker and docs.
 disable-model-invocation: true
 ---
 

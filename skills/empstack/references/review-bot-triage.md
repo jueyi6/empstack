@@ -6,9 +6,9 @@ Use this reference when the Babysit playbook (`../playbooks/babysit.md`) handles
 
 Classify each review bot thread before acting:
 
-- `fix`: The comment identifies a plausible correctness, security, privacy, data loss, auth, billing, migration, idempotency, race, or shipped-behavior issue, or suggests a small fix that clearly reduces risk without changing product intent. Fix it in the lowest owning PR, then reply with the commit SHA and resolve the thread.
+- `fix`: The comment identifies a plausible correctness, migration, idempotency, race, or shipped-behavior issue, or suggests a small fix that clearly reduces risk without changing product intent. Fix it in the lowest owning PR, then reply with the commit SHA and resolve the thread.
 - `dismiss`: The comment is low-risk, and the current code or context proves the concern does not need a code change. Reply with a short reason that cites the proof and resolve the thread.
-- `ask`: The comment is high-severity or security/privacy/data-related, or you cannot tell whether it is real. Ask the user instead of guessing.
+- `ask`: The comment is high-severity, touches security, privacy, data loss, auth, or billing, or you cannot tell whether it is real. Ask the user instead of guessing.
 
 Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
 
@@ -35,7 +35,7 @@ Use `candidate` for one or two examples. Use `recurring` after multiple real dis
 - Confidence: candidate
 - Skip when: The PR description, screenshots, design review, or nearby code makes the visual change explicit, and the review bot comment is only restating that a shared visual default changed.
 - Do not skip when: The comment points to accessibility, focus visibility, keyboard navigation, color contrast, or a component API contract that the PR did not intentionally change.
-- Example signal: Comments about focus outlines, button sizes, spacing, or shared component visual defaults where the owner replies "intentional" or "intended".
+- Example signal: Comments about focus outlines, button sizes, spacing, or shared component visual defaults where the PR author replies "intentional" or "intended".
 
 ### Upstack or stack-local usage the bot cannot see
 
@@ -49,7 +49,7 @@ Use `candidate` for one or two examples. Use `recurring` after multiple real dis
 - Confidence: candidate
 - Skip when: The PR intentionally duplicates a small amount of code to keep a new path parallel to an old path that is being deleted, replaced, or proven out.
 - Do not skip when: The duplicated code changes security, billing, data access, API behavior, or a long-lived shared abstraction would clearly reduce risk.
-- Example signal: "Significant duplication" or "duplicated validation logic" where the owner explains the old path will be deleted or the duplicate logic is intentionally local.
+- Example signal: "Significant duplication" or "duplicated validation logic" where the PR author explains the old path will be deleted or the duplicate logic is intentionally local.
 
 ### Existing framework or component invariant covers the warning
 
@@ -58,11 +58,11 @@ Use `candidate` for one or two examples. Use `recurring` after multiple real dis
 - Do not skip when: The invariant is assumed but not enforced, depends on timing, or crosses async/state boundaries where values can diverge.
 - Example signal: Comments about missing max-height on an inner popover when the shared popover enforces viewport bounds, or nullable values where the local checked value and passed value share the same source.
 
-### Owner-declared follow-up or deferred cleanup
+### Author-declared follow-up or deferred cleanup
 
 - Confidence: candidate
-- Skip when: The PR owner explicitly says the issue is a known follow-up, the behavior is not made worse by the current PR, and the comment is not about a high-risk area.
-- Do not skip when: The agent is acting without owner input, the issue is medium/high severity product behavior, or deferring would merge a new regression.
+- Skip when: The PR's human author explicitly says the issue is a known follow-up, the behavior is not made worse by the current PR, and the comment is not about a high-risk area.
+- Do not skip when: The agent is acting without the human author's input, the issue is medium/high severity product behavior, or deferring would merge a new regression.
 - Example signal: "I'll worry about that later" or "we'll delete this eventually".
 
 ### Self-withdrawn or explicit false-positive rule comments
@@ -80,7 +80,7 @@ Do not auto-skip these categories, even if a previous PR dismissed something sim
 - High-severity findings.
 - Migration, schema, idempotency, concurrency, and cross-system behavior findings.
 
-Historical data showed humans sometimes dismiss security/data-flow comments. Treat those as owner judgment calls, not team-wide skip rules.
+Historical data showed humans sometimes dismiss security/data-flow comments. Treat those as author judgment calls, not team-wide skip rules.
 
 ## Candidate learnings from earlier babysits
 

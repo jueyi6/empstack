@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-30: files that contradicted each other now agree
+
+An audit of the entry skill, the playbooks, the delegation rules, the hooks, help and both READMEs found about 45 places where two files told an agent opposite things or pointed at something missing.
+
+- Typing `/empstack:empstack` now turns on the delegation gates, as the Skill call does. Before, the `subagents.md` read, `approval: on` and the `grandchildren` rule let every spawn through.
+- Next lines that started a babysit, a merge or a fix nobody asked for now wait for the person: Opening a PR, Babysit, **figure-it-out**, Investigation and both forensics playbooks.
+- Prototype hands its decision back to the playbook that sent it there instead of starting Feature. Session pickup checks inherited claims of done before it routes the rest. Pause safely always writes its resume note to `.empstack/<slug>-resume.md`, and Session pickup looks there.
+- Feature and `references/subagents.md` agree on when to delegate, and Feature starts no subagent under `solo`. Autopilot's owners and verifiers run in every mode but `solo`, and each owner brief names the playbook steps it follows.
+- `references/tickets.md` keeps the ticket form's Verification boxes and review gate, and lets Autopilot-stack stack a blocked ticket on its blocker's PR.
+- `worker.md` lets a worker post the PR comments its kickoff calls for, blocks on a doc line the change made wrong, and stops for a security, privacy or data risk it cannot judge, as `worker-contract.md` says.
+- help lists `diagram`, sends a plan request to Decide, and maps TokenEconomizer's `/tokeneconomizer:<command>` notes to the `te-` commands. Both READMEs describe the loop guard and pins as the hooks behave, and the English README gains the early-version note and the Claude Code only line.
+- `tools/check.mjs` forbids six more terms that `GLOSSARY.md` says to avoid.
+- Checks. `node tools/check.mjs` passes, with 197 tests passing and one skipped. The entry skill is 9,391 characters.
+
 ## 2026-11-30: pstack 0.15.49, statechart reads Lean 4 proofs
 
 Upstreams: pstack 0.15.48 → 0.15.49 (`cursor/plugins` @ 4d5593ed), Matt Pocock's skills 1.3.2 (`mattpocock/skills` @ bbadaa63 → 255351f0, no release). TokenEconomizer is unchanged at 0.1.0.

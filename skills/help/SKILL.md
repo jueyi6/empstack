@@ -13,7 +13,7 @@ This file maps questions to the files that hold the answers. Read the file you r
 
 - A session-start hook tells the agent to open `empstack:empstack` for every non-trivial engineering task. The user types nothing. `/empstack:empstack <task>` starts it by hand.
 - That skill first names the stage the task is at and the playbook it takes. **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear. **Decide** (Interview, Prototype, Investigation) when what to build is still open. **Decompose** (Decomposition) when settled work needs several PRs. **Build** for a change to make, **Ship** for a change to land. Each playbook ends by naming the one that comes next.
-- The model's skill listing shows `empstack:empstack`, plus `help`, `recall` and `ketchup` for questions asked outside a task. The entry skill opens the rest when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`. These start only when the user types them: `setup`, `language`, the `te-*` commands, `sharpen`, `reframe`, `ketchup-video`, `reflect` and `update-empstack`.
+- The model's skill listing shows `empstack:empstack`, plus `help`, `recall`, `ketchup` and `diagram` for questions asked outside a task. The entry skill opens the rest when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`. These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `sharpen`, `reframe`, `ketchup-video`, `reflect` and `update-empstack`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard it shows the plan and waits for a yes.
 
 ## Setup
@@ -29,7 +29,7 @@ If cost is the worry, subagents and review panels are where the tokens go. Set `
 The switchboard, `~/.claude/empstack/switches.md`, holds the delegation settings and one switch per place where empstack starts subagents. [`/empstack:setup`](../setup/SKILL.md) lists them and writes the file. Every subagent brief names its switch on a `Switch: <name>` line, and a brief without one reads `default`.
 
 - `auto` follows the ladder in [`subagents.md`](../empstack/references/subagents.md). empstack picks the model and effort for the work.
-- A pin, such as `bug-fix: sonnet high`, replaces whatever the call asked for.
+- A pin, such as `bug-fix: sonnet high`, replaces the call's model, and its effort when the pin names one.
 - `inherit` runs the subagent on its agent type's default model.
 - `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, `grandchildren` which subagents may start agents, and `side fixes` how much of what an Autonomous run finds on the way it fixes.
 
@@ -48,6 +48,7 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Know how code works now, or where new code should live | [`/empstack:how`](../how/SKILL.md) |
 | Know why code is shaped this way, or where a number came from | [`/empstack:why`](../why/SKILL.md) |
 | Understand a change or subsystem, explained plainly | [`/empstack:teach`](../teach/SKILL.md) |
+| Draw a flow, structure or plan as a color picture | [`/empstack:diagram`](../diagram/SKILL.md) |
 | Catch up on their own recent work on a topic | [`/empstack:recall`](../recall/SKILL.md) |
 | Catch up on what changed in this chat since their last message, in plain words and small visuals, with every item waiting on them listed and decidable from the reply alone | [`/empstack:ketchup`](../ketchup/SKILL.md) |
 | Catch up like `/empstack:ketchup`, in a short subtitled video of slides, with the waiting calls as text under it | [`/empstack:ketchup-video`](../ketchup-video/SKILL.md) |
@@ -103,7 +104,7 @@ Close calls:
 
 The stage step of [`empstack`](../empstack/SKILL.md) lists every playbook under its stage, and each lives at `../empstack/playbooks/<title>.md`. Its Principles section lists the 24 principles and when each applies. Each leaf is `../principle-<title>/SKILL.md`.
 
-empstack has no planning mode of its own. Asking for a plan of phased work runs the Decomposition playbook, which publishes tickets and does not implement them.
+empstack has no planning mode of its own. Asking for a plan runs the Interview playbook (Decide). Settled work that needs several PRs then goes to the Decomposition playbook, which publishes tickets and does not implement them.
 
 ## More
 
@@ -115,7 +116,8 @@ empstack has no planning mode of its own. Asking for a plan of phased work runs 
 | Symptom | Cause and fix |
 |---|---|
 | The agent did not open empstack | The task looked trivial, or the plugin is disabled. Type `/empstack:empstack <task>`. Check `/plugin`. |
-| A skill name is "not found" by the agent | Expected. The Skill tool refuses every skill but `empstack:empstack`, `help`, `recall` and `ketchup`. The agent reads `skills/<name>/SKILL.md` instead. |
+| A skill name is "not found" by the agent | Expected. The Skill tool refuses every skill but `empstack:empstack`, `help`, `recall`, `ketchup` and `diagram`. The agent reads `skills/<name>/SKILL.md` instead. |
+| A TokenEconomizer note says to run `/tokeneconomizer:<command>` | empstack bundles those commands with a `te-` prefix: `/tokeneconomizer:toolprune restore` is `/empstack:te-toolprune restore`. |
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
 | A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
 | The agent waited for a yes before spawning agents | That is `approval: on`. Answer once per task, or set `approval: off`. |

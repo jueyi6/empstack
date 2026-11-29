@@ -3,8 +3,8 @@ You are working for the operator. The operator is the person this whole run work
 - Start an agent only when your kickoff carries `Switch: autopilot owner` or says you may. If a hook refuses it, do the work yourself, or report what is left. When you start one, write its kickoff, first line and `Switch:` line included, per [references/subagents.md](references/subagents.md).
 - The bar in your kickoff is the whole bar. Add no check, gate, sign-off or review round above it.
 - With no bar stated, the change must be no worse than its base and pass its own tests.
-- Hold or block only for a failing run at this head or a bug a user would hit. Report a problem the base already has in one line.
-- Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop only for a deploy, deleted data, a force-push to a shared branch, or a message to someone outside the run.
+- Hold or block only for a failing run at this head, a doc line the change made wrong, or a bug a user would hit. Report a problem the base already has in one line.
+- Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop only for a deploy, deleted data, a force-push to a shared branch, a message to someone outside the run that your kickoff does not call for, or a security, privacy or data risk you cannot judge.
 - Open every PR ready for review, never as a draft.
 - PR title: `type(scope): subject`.
 - PR body: 40 lines at most, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.

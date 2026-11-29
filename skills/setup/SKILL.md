@@ -12,13 +12,13 @@ A switch is one place where empstack starts subagents. Its value is one of these
 
 - `auto`: empstack picks the model and effort per call from the ladder in `../empstack/references/subagents.md`.
 - `inherit`: the call carries no model or effort, so the subagent runs on its agent type's default.
-- `<model> <effort>`: a pin. A hook replaces whatever the call asked for. `model` is `opus`, `sonnet`, `haiku`, or `fable`, an alias that always resolves to the newest version. `effort` is `low`, `medium`, `high`, `xhigh`, or `max`, and may be left off.
+- `<model> <effort>`: a pin. A hook replaces the call's model, and its effort when the pin names one. `model` is `opus`, `sonnet`, `haiku`, or `fable`, an alias that always resolves to the newest version. `effort` is `low`, `medium`, `high`, `xhigh`, or `max`, and may be left off.
 
 A panel switch (`arena runners`, `interrogate reviewers`) takes a comma-separated list, one entry per seat. A value the Agent tool would reject reads as `auto`.
 
 ## 0. Python and Node
 
-TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `python3 --version`, then `python --version`, then on Windows `py -3 --version`. If none prints 3.10 or newer, ask with `AskUserQuestion` whether to install it, and on yes run the line for this OS:
+TokenEconomizer, bundled in empstack, needs Python 3.10 or newer, and does nothing without it. Run `"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te" doctor`, which picks a Python the way the hooks do. A first line of `python <version> ok` passes. If it says the Python is too old and `python3 --version`, `python --version` or, on Windows, `py -3 --version` finds 3.10 or newer, tell the user to set `TE_PYTHON` to that interpreter. If none does, ask with `AskUserQuestion` whether to install it, and on yes run the line for this OS:
 
 - Windows: `winget install -e --id Python.Python.3.13`
 - macOS: `brew install python@3.13`

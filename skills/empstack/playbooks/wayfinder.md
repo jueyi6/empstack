@@ -59,7 +59,7 @@ Each ticket records one type, as the tracker doc's **Child ticket** says. A tick
 | Type | Who | Resolve it with |
 | --- | --- | --- |
 | `research` | agent | A fact a decision waits on. Outside the repo → **research**. What the code does now → **how**. Why it is shaped this way → **why**. |
-| `prototype` | user | "How should it look or behave" is the question. Run the Prototype playbook: throwaway variants behind one switcher, the user picks. Link the artifact from the ticket. |
+| `prototype` | agent or user | "How should it look or behave" is the question. Run the Prototype playbook: throwaway variants behind one switcher. A behavior or timing question is yours, settled by what the run shows. A look or interaction choice is the user's pick. Link the artifact from the ticket. |
 | `grilling` | user | Conversation, the default. Run **grill**. A term resolved or a hard-to-reverse choice → **domain-modeling**. |
 | `task` | agent or user | Manual work a decision waits on: an account, access, data moved so its shape can be seen. Reversible → do it. Irreversible or yours alone to do → hand the user an exact checklist. The answer records what was done and the facts later tickets need. |
 
@@ -83,10 +83,10 @@ The map is deliberately incomplete. Do not write tickets for what you cannot sta
 The user brings an idea. Creating the map takes one session and resolves no ticket by hand.
 
 1. **Name the goal** with **grill**. It fixes the scope, so it is settled first.
-2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question, you do not need a map. Say so and name the Build stage and its playbook, or take the Decomposition playbook.
+2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question and the open decisions fit one session, you do not need a map. Say so and name the Build stage and its playbook, or take the Decomposition playbook.
 3. **Create the map**: Goal and Notes filled in, the unstated questions listed under Not yet specified.
 4. **Create the tickets you can state now** as children. A decision the user settled while you grilled gets its ticket too, recorded as step 4 of Work through the map says. Then wire blocking edges and cross-references in a second pass, once the issues have ids.
-5. **Start the research.** The `research` tickets are the only ones that fan out. Claim each, list them in the delegation plan (one `general-purpose` agent each with `Switch: research`, none edits product code), and spawn them together. Each saves its findings where **research** says. As each reports, record its ticket as step 4 of Work through the map says, the comment linking the findings file.
+5. **Start the research.** The `research` tickets are the only ones that fan out. Claim each, list them in the delegation plan (one agent each, none edits product code: the `Explore` agent **how** names for a code question, else `general-purpose` with `Switch: research`), and spawn them together. Findings go where **research** says, and you save the ones an `Explore` agent reports, since it cannot write. As each reports, record its ticket as step 4 of Work through the map says, the comment linking the findings file.
 6. Stop and report: the map, the ready tickets, the unstated questions.
 
 #### Work through the map

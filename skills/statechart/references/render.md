@@ -1,6 +1,6 @@
 # Render a chart
 
-Render each `.mmd` file that you show with **diagram**'s script, `<skill dir>/../diagram/scripts/diagram.mjs`, and give it the CSS below in a file with `--css`. Show the SVG the way **diagram** says. The script installs Pele, writes each SVG next to its `.mmd` file, and raises Pele's limits for a chart of 500 states. When it reports a Pele error, show the operator the Mermaid text and the error.
+Render each `.mmd` file that you show with **diagram**'s script, `<skill dir>/../diagram/scripts/diagram.mjs`, and give it the CSS below in a file with `--css`. Show the SVG the way **diagram** says. The script writes each SVG next to its `.mmd` file and raises Pele's limits for a chart of 500 states. When it exits 3, Pele is missing: install it as **diagram** says and run it again. When it reports any other Pele error, show the operator the Mermaid text and the error.
 
 ## Colors
 

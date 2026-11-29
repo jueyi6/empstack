@@ -57,6 +57,12 @@ const FORBIDDEN = [
   // Terms GLOSSARY.md says to avoid.
   /\bnested (sub)?agents?\b/i,
   /\bsub-subagents?\b/i,
+  /\bparent chat\b/i,
+  /\broot agent\b/i,
+  /\bchild (agent|session)s?\b/i,
+  /\bside sessions?\b/i,
+  /\bthe delegates?\b/i,
+  /\borchestration level\b/i,
 ];
 // Files allowed to name upstream things: the maintainer runbook, the setup
 // skill (it migrates the old rule file), and the scripts taken from upstream.

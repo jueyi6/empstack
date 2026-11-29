@@ -20,7 +20,7 @@ for (const agentType of ["empstack:poteto-agent", "general-purpose", "Explore"])
     assert.equal(
       out.additionalContext,
       "[empstack worker contract] Start your final report with a `Status: done|partial|blocked` line, then Result, Evidence and Open. " +
-        `When the same failure happens twice, stop and report it as a blocker. Full contract: ${reference}`,
+        `When the same failure happens twice, spend one pass on its cause, then fix it or report a blocker. Full contract: ${reference}`,
     );
   });
 }

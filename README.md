@@ -9,6 +9,8 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) by Microsoft cuts what each session costs: it learns which tools a repository never uses and stops loading them, and it redirects a turn stuck in a loop.
 - empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs, model routing, and a git-ignored `.empstack/` folder for throwaway files.
 
+> **Early version.** Checked on one Windows PC only. macOS, Linux and each skill's behavior are not checked yet. Please report anything odd as an issue.
+
 ## Install
 
 Requires Claude Code 2.1.287 or newer, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
@@ -21,6 +23,8 @@ Requires Claude Code 2.1.287 or newer, Node.js 22.18 or newer, and Python 3.10 o
 Then run `/empstack:setup` once. It checks Python and offers to install it (`winget`, `brew` or your distribution's package), checks that Node.js is 22.18 or newer, and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
 
 Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
+
+It works in Claude Code only, not in Cursor or with other vendors' models.
 
 ## Use
 
@@ -38,7 +42,7 @@ Each playbook ends by naming the one that comes next. Session pickup, Pause safe
 
 ## What runs on its own
 
-- **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input is refused on the 4th try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
+- **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call in between, is refused on the next try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 - **Tool pruning.** A tool a repository leaves unused over several sessions is no longer loaded there. When the model later searches for it, a hook gives it back in the same session.
 - **Deferred tools.** Tools few tasks call, such as `Artifact`, `PowerShell` and `Workflow` and the desktop app's browser, artifacts and docs tools, are listed by name only, and ToolSearch loads one when the model needs it. A CLI request drops from about 39,800 prompt tokens to 18,000.
 - **Color diagrams.** Asked for a picture, the model writes Mermaid text and the `diagram` skill draws it as a color SVG that follows the light or dark theme. The desktop app shows it in the file pane, and a terminal opens it in the browser. The renderer, Pele, installs on first use into `~/.claude/empstack/diagram` (2.3 MB from npm). The desktop app's file-sending tool is told that a `.mmd` file shows as plain text.
@@ -46,7 +50,7 @@ Each playbook ends by naming the one that comes next. Session pickup, Pause safe
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills and playbooks to reread and where the full transcript is.
 - **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard, the first subagent waits for your yes after the plan.
-- **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model and effort, whatever the call asked for. At `auto`, empstack picks from its ladder.
+- **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for. At `auto`, empstack picks from its ladder.
 - **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `grandchildren` setting changes that.
 - **Side fixes.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `side fixes: all` it fixes everything it finds that supports the goal, each in its own PR.
 - **Reply-language check.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
@@ -70,7 +74,7 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 | --- | --- |
 | `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `skills/<name>/` | Every other skill and command. |
-| `agents/` | `poteto-agent` (delegate) and `comment-sicko` (comment review). |
+| `agents/` | `poteto-agent` (subagent for any work) and `comment-sicko` (comment review). |
 | `hooks/` | `guard.mjs` and its handlers, `tools.ts`, and the hook tests. |
 | `vendor/tokeneconomizer/` | TokenEconomizer, unmodified. |
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |

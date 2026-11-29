@@ -14,13 +14,13 @@ Before any tool call, tell the user in one sentence which stage this task is at,
 Check Wayfind, then Decide, before any other stage.
 
 - **Wayfind** (Wayfinder): the work is more than one session can hold and the way there is unclear: the user does not know where to start, or it hangs on many open decisions.
-- **Decide** (Interview, Prototype, Investigation): Interview when what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. The rules under Build do not apply until the interview ends. Prototype when a run can settle the choice. Investigation when the user wants an answer, not a change.
+- **Decide** (Interview, Prototype, Investigation): Interview when what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. The rules under Build, except Subagents, do not apply until the interview ends. Prototype when a run can settle the choice. Investigation when the user wants an answer, not a change.
 - **Decompose** (Decomposition): work already settled, to split into tickets or PRs. A request to plan the work is Decide.
 - **Build** (Bug fix, Feature, Refactoring, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Visual parity, Authoring a skill, Eval): a change to make. Restate the user's goal and the smallest change that meets it.
 - **Ship** (Opening a PR, Babysit, Shipping, Autopilot-stack, Autopilot-full): a change to land.
 - **Any stage** (Autonomous run, Session pickup, Pause safely, Worktree cleanup): how the run itself goes.
 
-Large, cross-cutting, or unattended work, or a bigger task no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
+Large or cross-cutting work no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
 
 ## Build
 
@@ -28,8 +28,8 @@ Large, cross-cutting, or unattended work, or a bigger task no playbook fits → 
 
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
-- Open each subagent brief, PR `## Why`, and final report with the goal.
-- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then only the goal, the task, and its `Switch:` line.
+- Open each PR `## Why` and final report with the goal.
+- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then the goal, its `Switch:` line, and what Briefs in `references/subagents.md` adds. Eval candidates are the exception.
 - A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
@@ -90,7 +90,7 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 
 ### Subagents
 
-**Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `approval: on`, which the session-start note names, show it, wait for the person's yes, and ask again before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
+**Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `approval: on`, which the session-start note names, show it, end your turn for the person's typed yes, and ask again before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
 
 Before writing that plan, read `references/subagents.md` and follow it. It covers the delegation mode, which agent type to spawn, the `Switch:` line and the model ladder, writing briefs, and owning the result.
 

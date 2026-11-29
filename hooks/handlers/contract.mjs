@@ -6,7 +6,7 @@ const reference = fileURLToPath(new URL("../../skills/empstack/references/worker
 
 const context = [
   "[empstack worker contract] Start your final report with a `Status: done|partial|blocked` line, then Result, Evidence and Open.",
-  "When the same failure happens twice, stop and report it as a blocker.",
+  "When the same failure happens twice, spend one pass on its cause, then fix it or report a blocker.",
   `Full contract: ${reference}`,
 ].join(" ");
 

@@ -12,4 +12,4 @@ No PR, no babysit, no `architect` unless the investigation precedes a code chang
 
 **Reply:** the investigation output. For "are we sure?" answers, include your real judgment with reasons. Push back if the premise is wrong (see Autonomy).
 
-**Next:** none, or a **Build** playbook when the answer calls for a change.
+**Next:** none, or a **Build** playbook when the user asks for the change.

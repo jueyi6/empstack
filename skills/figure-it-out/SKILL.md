@@ -53,4 +53,4 @@ Check the whole against the Phase A predicate on the real product, not just the 
 
 **Reply:** the playbook you designed, the rigor level and why, the decision-trail path, what's verified against the predicate, and what's still open.
 
-**Next:** the **Babysit** playbook for each PR it opened.
+**Next:** the **Babysit** playbook for each PR it opened, when the person asks for its status.
