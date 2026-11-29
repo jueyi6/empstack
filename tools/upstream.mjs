@@ -22,6 +22,10 @@ async function api(path) {
 // Where an upstream file lands in empstack, or null when empstack does not carry it.
 function target(key, file) {
   const pin = pins[key];
+  if (pin.vendor) {
+    const from = Object.keys(pin.vendor).find((f) => file.startsWith(f + "/"));
+    return from ? `${pin.vendor[from]}/${file.slice(from.length + 1)}` : null;
+  }
   if (!file.startsWith(pin.path + "/")) return null;
   const rest = file.slice(pin.path.length + 1);
   if (key === "pstack") {

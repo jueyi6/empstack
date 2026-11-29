@@ -8,6 +8,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\"",
+            "timeout": 15
           }
         ]
       }
@@ -19,6 +24,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\"",
+            "timeout": 20
           }
         ]
       }
@@ -41,6 +51,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\"",
+            "timeout": 60
           }
         ]
       }
@@ -52,6 +67,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\"",
+            "timeout": 60
           }
         ]
       }
@@ -63,6 +83,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\"",
+            "timeout": 10
           }
         ]
       }
@@ -107,6 +132,17 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\"",
+            "timeout": 10
           }
         ]
       }

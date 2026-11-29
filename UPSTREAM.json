@@ -30,5 +30,14 @@
       "engineering/research": "research",
       "engineering/wayfinder": "wayfinder"
     }
+  },
+  "tokeneconomizer": {
+    "repo": "microsoft/TokenEconomizer",
+    "version": "0.1.0",
+    "commit": "747b8016538c13da7ba9d455b89e5e6595bf5294",
+    "vendor": {
+      "tokeneconomizer": "vendor/tokeneconomizer/lib/tokeneconomizer",
+      "plugin/scripts": "vendor/tokeneconomizer/scripts"
+    }
   }
 }

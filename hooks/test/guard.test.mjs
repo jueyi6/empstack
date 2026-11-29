@@ -39,15 +39,19 @@ for (const [label, stdin] of [
   });
 }
 
-test("hooks.json sends every fixture event to guard.mjs with a short timeout", () => {
-  assert.deepEqual(Object.keys(hooksJson.hooks).sort(), Object.keys(events).sort());
-  for (const [event, groups] of Object.entries(hooksJson.hooks)) {
-    for (const { hooks } of groups) {
-      for (const h of hooks) {
-        assert.equal(h.command, 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"', event);
-        assert.ok(h.timeout > 0 && h.timeout <= 10, event);
-      }
+const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
+const TE = '"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook"';
+const TE_EVENTS = ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"];
+const commandsOf = (event) => (hooksJson.hooks[event] ?? []).flatMap((g) => g.hooks);
+
+test("hooks.json sends every fixture event to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
+  const events_ = Object.keys(hooksJson.hooks);
+  assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === GUARD)).sort(), Object.keys(events).sort());
+  assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === TE)).sort(), TE_EVENTS);
+  for (const event of events_)
+    for (const h of commandsOf(event)) {
+      assert.ok([GUARD, TE].includes(h.command), event);
+      if (h.command === GUARD) assert.ok(h.timeout > 0 && h.timeout <= 10, event);
     }
-  }
   assert.equal(hooksJson.hooks.SessionStart[0].matcher, "startup|resume|clear|compact|fork");
 });
