@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { readJsonl, toolUses } from "../lib/transcript.mjs";
+import { isPrompt, readJsonl, toolUses } from "../lib/transcript.mjs";
 
 const REFERENCE = fileURLToPath(new URL("../../skills/empstack/references/subagents.md", import.meta.url));
 const READ = `[empstack] Read ${REFERENCE} before this session's first subagent, then call Agent again.`;
@@ -12,12 +12,6 @@ const isEntry = (use) =>
   (use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/skill.md"));
 const isReference = (use) => use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/references/subagents.md");
 
-// A message the person typed, not a tool result, skill text, task notification or compaction summary.
-const isPrompt = (line) => {
-  if (line?.type !== "user" || line.isMeta || line.origin || line.isCompactSummary) return false;
-  const content = line.message?.content;
-  return typeof content === "string" || (Array.isArray(content) && !content.some((b) => b?.type === "tool_result"));
-};
 const relevant = (raw) =>
   raw.includes("compact_boundary") || raw.includes("empstack") || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 

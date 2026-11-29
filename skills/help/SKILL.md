@@ -71,6 +71,7 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Keep a glossary and ADRs | [`/empstack:domain-modeling`](../domain-modeling/SKILL.md) |
 | Research outside sources into a cited file | [`/empstack:research`](../research/SKILL.md) |
 | Pick a model for each role and a reasoning budget, or check Python | [`/empstack:setup`](../setup/SKILL.md) |
+| Get answers in their own language (Korean, Japanese, Chinese, Russian, ...) in every session, or turn that off | [`/empstack:language`](../language/SKILL.md) |
 | See what TokenEconomizer learned and did in this repo | [`/empstack:te-status`](../te-status/SKILL.md) |
 | Turn a TokenEconomizer mechanism on or off, or tune it | [`/empstack:te-config`](../te-config/SKILL.md) |
 | See the tools left out of this repo, or give one back | [`/empstack:te-toolprune`](../te-toolprune/SKILL.md) |

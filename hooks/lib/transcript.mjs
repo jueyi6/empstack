@@ -36,6 +36,13 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   return lines;
 }
 
+// A message the person typed, not a tool result, skill text, task notification or compaction summary.
+export const isPrompt = (line) => {
+  if (line?.type !== "user" || line.isMeta || line.origin || line.isCompactSummary) return false;
+  const content = line.message?.content;
+  return typeof content === "string" || (Array.isArray(content) && !content.some((b) => b?.type === "tool_result"));
+};
+
 // A resumed or forked transcript can repeat a tool_use line.
 export function* toolUses(lines, from = 0) {
   const seen = new Set();

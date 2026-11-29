@@ -30,7 +30,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Interview.** What to build is still open. It asks one round of questions at a time, each with a recommended answer, and looks up facts itself.
 - **Build.** What to build is settled. It matches a playbook (bug fix, feature, refactoring, perf issue, investigation, prototype, and 16 more) and follows it through verification.
 
-`/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack.
+`/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack. `/empstack:language <language>` makes Claude answer in your language in every session.
 
 ## What runs on its own
 
@@ -41,12 +41,13 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills to reread and where the full transcript is.
 - **Delegation approval.** The first subagent of a session waits until you have seen the delegation plan (roles, models, how many) and said yes.
 - **Model routing.** A subagent brief with a `Role:` line gets its model and effort from your role settings.
+- **Reply language.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up.
 
 Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.
 
 ## Small by design
 
-Only the entry skill is listed to the model, so the other 70 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (9,500 characters), its listing line (150), each agent description (250) and the session-start note (500).
+Only the entry skill is listed to the model, so the other 71 skills and commands cost nothing until a step opens one. `tools/check.mjs` holds every always-loaded text to a size budget: the entry skill (9,500 characters), its listing line (150), each agent description (250) and the session-start note (500).
 
 ## How it is built
 

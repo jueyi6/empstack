@@ -66,3 +66,7 @@ Each offer is made once, and a no ends it.
 - The project has no formal verification skill → offer **create-formal-verification-skill**.
 
 On yes, read `../<name>/SKILL.md` and follow it.
+
+## 6. Reply language
+
+Optional. Ask whether Claude should answer in a language other than English in every session. On a language, read `../language/SKILL.md` and follow it with that language.
