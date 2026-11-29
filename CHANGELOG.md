@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29: CI type-checks watch-pr
+
+- A new `typecheck` job in CI runs `npm ci` and `npm run typecheck` in `skills/empstack/scripts/` once, on Ubuntu with Node 22.18.0. Node runs watch-pr's TypeScript without checking types, so until now a type error only showed up when someone ran `tsc` by hand.
+- `skills/empstack/scripts/package-lock.json` pins the TypeScript and `@types/node` that job uses, as upstream's `bun.lock` did. **update-empstack** says to refresh it when `package.json` changes.
+
 ## 2026-11-29: the fork-identity test runs on Windows
 
 - `GhGitHubReader` takes the function that runs `gh` and `git` as an optional constructor argument, and still spawns them when none is given. The fork-identity test hands it a fake in process instead of putting a fake `gh` shell script on `PATH`, so it runs on Windows too and nothing is skipped.

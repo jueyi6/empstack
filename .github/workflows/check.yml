@@ -16,3 +16,16 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node tools/check.mjs
+  # Types come out the same on every OS and Node, so one run covers them.
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: skills/empstack/scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
