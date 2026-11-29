@@ -26,12 +26,12 @@ Set its `Status:` to `in-progress` when you start and `done` when the work lands
 
 The **map** is a file with one **child** file per ticket.
 
-- **Map**: `.scratch/<effort>/map.md` (the Destination / Notes / Decisions-so-far / fog body).
+- **Map**: `.scratch/<effort>/map.md` (the Goal / Notes / Decisions-so-far / Not-yet-specified body).
 - **Open maps**: each `.scratch/*/map.md` with no `Status: closed` line under its title.
 - **Close the map**: put a `Status: closed` line under the title.
 - **Reopen the map**: delete that `Status: closed` line.
 - **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line reads `open` when created, then `in-progress` and `done`, as for build tickets.
 - **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `done`.
-- **Frontier query**: scan `.scratch/<effort>/issues/` for files with `Status: open` that are unblocked; first by number wins.
+- **Ready query**: scan `.scratch/<effort>/issues/` for files with `Status: open` that are unblocked; first by number wins.
 - **Claim**: set `Status: in-progress` and save before any work.
 - **Resolve**: append the answer under an `## Answer` heading, set `Status: done`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.

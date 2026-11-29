@@ -1,6 +1,6 @@
 # empstack
 
-The words empstack uses for the agents in a run and the settings that steer them.
+The words empstack uses for the agents in a run, the settings that steer them, and the tickets that plan the work.
 
 ## Sessions
 
@@ -57,3 +57,39 @@ The table in `skills/empstack/references/subagents.md` that gives the model and 
 **Delegation mode**:
 How much of a task the **Lead** hands to **Subagents**: solo, focused, balanced, or swarm.
 _Avoid_: orchestration level
+
+## Planning
+
+**Map**:
+The one tracker item that holds a Wayfinder effort's goal, its decisions so far and its **Unstated questions**. Each **Decision ticket** is a child of it.
+
+**Decision ticket**:
+A ticket whose resolution is a decision, not a slice of a build.
+
+**Ready ticket**:
+An open ticket with no open blocker that no session has claimed.
+_Avoid_: frontier
+
+**Ready question**:
+A question in an interview whose prerequisite decisions are settled.
+_Avoid_: frontier
+
+**Unstated question**:
+A question you can tell is coming but cannot state precisely yet. The **Map** lists them under Not yet specified.
+_Avoid_: fog
+
+**Goal**:
+What done looks like for a piece of work.
+_Avoid_: destination
+
+**User ticket**:
+A ticket the user decides. The agent puts it to them and waits.
+_Avoid_: HITL
+
+**Agent ticket**:
+A ticket the agent resolves without asking.
+_Avoid_: AFK
+
+**Decision list**:
+Each open decision in an interview and the decisions it waits on.
+_Avoid_: design tree
