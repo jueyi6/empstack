@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30: `auto` leaves the model to the agent that spawns
+
+- At `auto`, the agent that starts a subagent picks its model and effort. The ladder in `skills/empstack/references/subagents.md` is a starting point, not a rule. The fixed panel row, the cross-judge's fixed model, the trail reviewer's must-differ rule, "fable or haiku only when named" and setup's advice to mix models in a panel pin are gone. `eval.md` keeps different models, since comparing them is that experiment's point.
+
 ## 2026-11-30: workers leave git alone in a shared checkout
 
 - In `balanced` mode the lead hands each unit of implementation to a worker, and a worker without a worktree of its own edits the lead's checkout. Nothing told it to leave git alone there, so a `git add -A`, a commit or a stash could take the lead's uncommitted work, or another worker's, with it. `skills/empstack/worker.md` now says: outside a worktree of your own, never stage, commit, stash, reset or switch branches unless the kickoff says so, and name the changed files in the report.

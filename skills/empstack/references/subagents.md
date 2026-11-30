@@ -18,7 +18,7 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so when the work depends on uncommitted changes, write them, untracked files included, to a patch, and have the brief say to `git apply` it first and confirm with `git status`. Claude Code removes only a worktree left unchanged. Once you have what you need from one (a graft, a verified finding, a merged branch), remove it with `git worktree remove` and delete its branch. Keep one that holds unmerged work you still need.
 
-**Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A hook reads only the first line that starts with `Switch:`. A brief without one reads the `default` switch. Pass `model` and `effort` from the ladder below for the work at hand.
+**Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A hook reads only the first line that starts with `Switch:`. A brief without one reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work. The ladder below is a starting point, not a rule.
 
 The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then replaces the call's model, and its effort when the pin names one. Before the delegation plan, read that file if it exists. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A panel switch pinned as a list gets one seat per entry. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, which is your model for `general-purpose` and `empstack:poteto-agent`.
 
@@ -27,11 +27,11 @@ The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then rep
 | A one-fact check or a trivial mechanical edit | `sonnet high` |
 | Routine or mechanical work | `opus medium` |
 | The hardest or subtlest work | `opus xhigh` |
-| Judgment and prose: plans, reviews, verdicts, docs | `opus xhigh`. Lower it only where a skill sets another model, as the arena cross-judge and the trail reviewer do. |
-| A panel seat (**arena**, **interrogate**) | `opus high`, with one seat on `sonnet high`. Each seat gets its own lens and sees no other seat's output before it reports. |
+| Judgment and prose: plans, reviews, verdicts, docs | `opus xhigh` |
+| A panel seat (**arena**, **interrogate**) | The row for that seat's own work, picked per seat like any other call. Each seat gets its own lens and sees no other seat's output before it reports. |
 | Everything else | `opus high` |
 
-Use `fable` or `haiku` only when the person names it. If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then drop `model`, and say so.
+If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then drop `model`, and say so.
 
 **Nested subagents.** `nested subagents` in the switchboard decides which subagents may start subagents of their own, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A nested subagent never starts one.
 

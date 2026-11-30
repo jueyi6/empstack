@@ -52,7 +52,7 @@ The one file, `~/.claude/empstack/switches.md`, that holds every **Switch** and 
 _Avoid_: models file
 
 **Ladder**:
-The table in `skills/empstack/references/subagents.md` that gives the model and effort for each kind of work. A **Switch** set to `auto` follows it.
+The table in `skills/empstack/references/subagents.md` that suggests a model and effort for each kind of work. Under a **Switch** set to `auto`, the AI starting the subagent makes the pick, with this table as its starting point.
 
 **Delegation mode**:
 How much of a task the **Lead** hands to **Subagents**: solo, focused, balanced, or swarm.

@@ -47,7 +47,7 @@ Look for an old models file in `~/.claude/rules/`: `empstack-models.md`, `mpstac
 
 - `feature, refactoring` sets both `feature` and `refactoring`. Another role whose name is a switch keeps its name.
 - `auto` and `inherit-parent` become `inherit`, because they ran the role on the session's model.
-- `arena cross-judge pool` leaves `arena cross-judge` at `auto`, which picks a judge model other than the session's, as the pool did.
+- `arena cross-judge pool` leaves `arena cross-judge` at `auto`, where the AI picks the judge's model.
 - `judgment and prose` and any other role with no switch are dropped. The ladder covers them.
 
 ## 2. Ask the four settings
@@ -83,11 +83,11 @@ In every setting, a nested subagent never starts another one.
 
 Explain the three values a switch takes, then ask with `AskUserQuestion` whether to keep every switch automatic or pin some. Recommend automatic, or keeping the user's pins when the switchboard has some.
 
-- `auto`: empstack picks the model and effort for each job from the ladder in `../empstack/references/subagents.md`. A one-fact check runs on `sonnet high`, routine work on `opus medium`, plans, reviews and the hardest work on `opus xhigh`, and the rest on `opus high`.
+- `auto`: the AI that starts each helper picks its model and effort, judging the job. Its starting point is the ladder in `../empstack/references/subagents.md`: a one-fact check on `sonnet high`, routine work on `opus medium`, plans, reviews and the hardest work on `opus xhigh`, and the rest on `opus high`.
 - `inherit`: the helper runs on its agent type's own default, which for most helpers is the model of the chat that started it.
 - `<model> <effort>`, a pin: that switch always runs on this model, for example `sonnet` to save usage or `opus xhigh` for care. A hook replaces the call's model, and its effort when the pin names one. The effort may be left off.
 
-To pin, show every switch as one table, with what its helpers do (the comments in the shape below) and its current value, and ask which to change. Two switches are panels: `arena runners` and `interrogate reviewers`, where several helpers take the same question separately, each from its own angle, and none sees another's answer. A panel pin is a comma-separated list with one entry per helper. Keep two different models in the list, so the second opinion comes from another model. A value the Agent tool would reject reads as `auto`.
+To pin, show every switch as one table, with what its helpers do (the comments in the shape below) and its current value, and ask which to change. Two switches are panels: `arena runners` and `interrogate reviewers`, where several helpers take the same question separately, each from its own angle, and none sees another's answer. A panel pin is a comma-separated list with one entry per helper. A value the Agent tool would reject reads as `auto`.
 
 ## 4. Write the switchboard
 
@@ -95,7 +95,7 @@ Write the file in this shape, with every switch the user did not pin at `auto`. 
 
 ```
 # empstack switchboard. Hooks read it at every subagent spawn. No session loads it.
-# auto: empstack picks per call. inherit: the agent type's default model. Pin with "<model> <effort>".
+# auto: the AI picks per call. inherit: the agent type's default model. Pin with "<model> <effort>".
 # A panel switch takes a list, one entry per seat.
 
 mode: balanced                # solo | focused | balanced | swarm

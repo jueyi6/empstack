@@ -28,7 +28,7 @@ If cost is the worry, subagents and review panels are where the tokens go. Set `
 
 The switchboard, `~/.claude/empstack/switches.md`, holds the delegation settings and one switch per place where empstack starts subagents. [`/empstack:setup`](../setup/SKILL.md) lists them and writes the file. Every subagent brief names its switch on a `Switch: <name>` line, and a brief without one reads `default`.
 
-- `auto` follows the ladder in [`subagents.md`](../empstack/references/subagents.md). empstack picks the model and effort for the work.
+- `auto` leaves the model and effort to the AI that starts the subagent, judged per call. The ladder in [`subagents.md`](../empstack/references/subagents.md) is its starting point, not a rule.
 - A pin, such as `bug-fix: sonnet high`, replaces the call's model, and its effort when the pin names one.
 - `inherit` runs the subagent on its agent type's default model.
 - `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, `nested subagents` which subagents may start their own, and `side fixes` how much of what an Autonomous run finds on the way it fixes.
@@ -56,7 +56,7 @@ The default answer is `/empstack:empstack`, which runs most of the others when i
 | Settle types and module shape before code that crosses a function boundary | [`/empstack:architect`](../architect/SKILL.md) |
 | Get several attempts at one brief, merged into the best one | [`/empstack:arena`](../arena/SKILL.md) |
 | Run parallel checks over slices, or race workers | [`/empstack:swarm`](../swarm/SKILL.md) |
-| Have different models review a diff and try to break it | [`/empstack:interrogate`](../interrogate/SKILL.md) |
+| Have several reviewers try to break a diff | [`/empstack:interrogate`](../interrogate/SKILL.md) |
 | Fix a bug test-first when a cheap local test exists | [`/empstack:tdd`](../tdd/SKILL.md) |
 | Apply TypeScript rules to `.ts` or `.tsx` work | [`/empstack:typescript-best-practices`](../typescript-best-practices/SKILL.md) |
 | Strip comments before review, using a reviewer that didn't write them | [`/empstack:no-comments`](../no-comments/SKILL.md) |
