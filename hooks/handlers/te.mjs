@@ -73,7 +73,7 @@ export function PostToolUse(input) {
   const found = new Set(input.tool_response?.matches ?? []);
   const wanted = pruned.deny.filter((t) => !found.has(t) && asked(input.tool_input?.query, t));
   if (!wanted.length) return;
-  spawnSync("sh", [TE, "--cwd", pruned.root, "toolprune", "restore", ...wanted], { timeout: 4000, stdio: "ignore" });
+  spawnSync("sh", [TE, "--cwd", pruned.root, "toolprune", "restore", ...wanted], { timeout: 4000, stdio: "ignore", windowsHide: true });
   const still = new Set(prunedTools(input.cwd)?.deny ?? []);
   const restored = wanted.filter((t) => !still.has(t));
   if (!restored.length) return;

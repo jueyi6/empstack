@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: restoring a pruned tool opens no window on Windows
+
+- When a ToolSearch misses a tool that tool pruning left out, empstack runs `te toolprune restore` through `sh`. That `sh` now starts with `windowsHide`, as the finish check's `git` calls do, so Windows opens no console window for it.
+- A missing `sh` still gets no note. Without `sh`, te-hook never runs, so TokenEconomizer wrote no deny rule to restore, and a note would misreport the person's own rule.
+- Checks. The te tests pass as before. No test covers `windowsHide`, and nobody watched for the window by eye.
+
 ## 2026-11-30: old session state is removed
 
 - empstack's hooks keep each session's state in a folder under `sessions/` in the plugin's data folder, and nothing ever removed one. Here it reached 18 folders and 680 KB in two days. At session start, a session folder that no hook has written to for 30 days is now removed, the age at which Claude Code deletes a transcript by default. The starting session's own folder stays, and so do the compaction digests that the recall skill reads.
