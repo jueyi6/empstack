@@ -203,7 +203,7 @@ test("a fresh pane replays the conversation's tool uses, with no turn open", () 
   const seen = unseen();
   const listed = new Map([["a1", { status: "completed", model: "claude-opus-5-5", effort: "xhigh" }]]);
   const agent = (id, line, more = {}) => ({ tool: "Agent", input: { prompt: `Switch: ${line}\n`, description: line, subagent_type: "Explore" }, agentId: id, ...more });
-  replay(seen, catalog, [
+  replay(seen, catalog, [{ role: "assistant", text: "", toolUses: [
     { tool: "Skill", input: { skill: "empstack:empstack" } },
     { tool: "Skill", input: { skill: "other:empstack" } },
     { tool: "Read", input: { file_path: join(dir, "bug-fix.md") } },
@@ -213,7 +213,7 @@ test("a fresh pane replays the conversation's tool uses, with no turn open", () 
     agent("a2", "verifier", { isError: true }),
     agent("a3", "grill", { input: { prompt: "Switch: grill\n", description: "Ask", subagent_type: "Explore", model: "haiku" } }),
     { tool: "Agent", input: { prompt: "Switch: refused\n", description: "Refused", subagent_type: "Explore" }, isError: true },
-  ], { root, plugin: "empstack", listed });
+  ] }], { root, plugin: "empstack", listed });
 
   const view = viewOf(catalog, seen);
   assert.deepEqual([...seen.session], ["skill/empstack", "playbook/bug-fix"]);
@@ -230,11 +230,18 @@ test("a fresh pane replays the conversation's tool uses, with no turn open", () 
 
 test("a replayed TaskCreate takes its id from the stored result", () => {
   const seen = unseen();
-  replay(seen, catalog, [
+  replay(seen, catalog, [{ role: "assistant", text: "", toolUses: [
     { tool: "TaskCreate", input: { subject: "Alpha step", description: "" }, result: { task: { id: "1", subject: "Alpha step" } } },
     { tool: "TaskUpdate", input: { taskId: "1", status: "in_progress" } },
-  ], { root, plugin: "empstack", listed: new Map() });
+  ] }], { root, plugin: "empstack", listed: new Map() });
   assert.deepEqual(steps(seen), [["Alpha step", "in_progress"]]);
+});
+
+test("a replay counts a skill the person ran by typing its command", () => {
+  const seen = unseen();
+  const typed = (command) => ({ role: "user", text: `<command-message>${command.slice(1)}</command-message>\n<command-name>${command}</command-name>`, toolUses: [] });
+  replay(seen, catalog, [typed("/empstack:ketchup"), typed("/other:recall"), { role: "assistant", text: "<command-name>/empstack:recall</command-name>", toolUses: [] }], { root, plugin: "empstack", listed: new Map() });
+  assert.deepEqual([...seen.session], ["skill/ketchup"]);
 });
 
 test("the pane speaks the language empstack's settings name", () => {
