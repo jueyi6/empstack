@@ -23,7 +23,7 @@ const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-
 
 // The first file the session reads, relative to this checkout, and its cost.
 async function once(prompt) {
-  const { out, err } = await claude(ARGS, prompt, (cwd) => execFileSync("git", ["init", "-q"], { cwd }));
+  const { out, err } = await claude(ARGS, prompt, { prepare: (cwd) => execFileSync("git", ["init", "-q"], { cwd }) });
   let first;
   let cost;
   for (const line of out.split("\n")) {

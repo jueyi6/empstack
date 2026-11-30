@@ -7,12 +7,11 @@
 //   node tools/tool-cost.mjs
 // Needs a signed-in claude CLI. About 30 sessions at $0.07 each with sonnet.
 // Only the CLI's tools are measured; the desktop app's are not reachable here.
-import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defers } from "../hooks/tools.ts";
-import { claude, MODEL, root } from "./routing/lib.mjs";
+import { claude, claudeSync, MODEL, root } from "./routing/lib.mjs";
 
 const plugins = mkdtempSync(join(tmpdir(), "empstack-tool-cost-"));
 // A plugin whose only part is a hooks module, written by `write(dir)`.
@@ -73,7 +72,7 @@ try {
   // Claude Code already defers the tool.
   const saved = each.map((s) => ({ tool: s.tool, saved: bare.tokens - s.tokens })).sort((a, b) => b.saved - a.saved);
   const rows = (keep) => saved.filter(keep).map((s) => `  ${s.tool.padEnd(24)} ${s.saved.toLocaleString("en-US").padStart(7)}`);
-  const version = execFileSync("claude", ["--version"], { encoding: "utf8" }).trim();
+  const version = claudeSync(["--version"], { encoding: "utf8" }).stdout.trim();
   console.log(`${version}, ${MODEL}. Bare session: ${bare.tokens.toLocaleString("en-US")} prompt tokens, ${bare.tools.length} tools.`);
   console.log(`hooks/tools.ts saves ${(bare.tokens - withDefer.tokens).toLocaleString("en-US")} tokens per request.`);
   console.log(["Deferred by hooks/tools.ts, tokens each saves:", ...rows((s) => defers(s.tool))].join("\n"));

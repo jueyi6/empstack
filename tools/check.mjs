@@ -7,7 +7,9 @@ import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { parseSwitches } from "../hooks/lib/switches.mjs";
+import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
+import { claudeSync } from "./routing/lib.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Character budgets for text every session or every task pays for.
@@ -80,24 +82,9 @@ function walk(dir, out = []) {
   return out;
 }
 
-// Frontmatter fields, each a `key: value` line. A block scalar (`key: >`) takes
-// the indented lines below it. Any other line fails `file`, so no YAML form gets
+// A frontmatter line the reader cannot take fails the file, so no YAML form gets
 // past a budget unread.
-function frontmatter(text, file) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!m) return null;
-  const fields = {};
-  let block;
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^([\w-]+):\s*(.*)$/.exec(line);
-    if (kv) {
-      block = /^[>|][+-]?$/.test(kv[2]) ? kv[1] : undefined;
-      fields[kv[1]] = block ? "" : kv[2].replace(/^"(.*)"$/, "$1");
-    } else if (block && /^\s+\S/.test(line)) fields[block] = `${fields[block]} ${line.trim()}`.trimStart();
-    else if (line.trim() && file) fail(file, `frontmatter line not read: ${line.trim()}`);
-  }
-  return fields;
-}
+const readFrontmatter = (text, file) => frontmatter(text, (line) => fail(file, `frontmatter line not read: ${line}`));
 
 const skillsDir = join(root, "skills");
 const skills = readdirSync(skillsDir).filter((n) => statSync(join(skillsDir, n)).isDirectory());
@@ -108,7 +95,7 @@ for (const name of skills) {
     fail(join(skillsDir, name), "no SKILL.md");
     continue;
   }
-  const fm = frontmatter(readFileSync(file, "utf8"), file);
+  const fm = readFrontmatter(readFileSync(file, "utf8"), file);
   if (!fm) {
     fail(file, "no frontmatter");
     continue;
@@ -127,7 +114,7 @@ for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join
 const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, ""));
 for (const name of agents) {
   const file = join(root, "agents", `${name}.md`);
-  const length = frontmatter(readFileSync(file, "utf8"), file)?.description?.length ?? 0;
+  const length = readFrontmatter(readFileSync(file, "utf8"), file)?.description?.length ?? 0;
   if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
 }
 
@@ -370,11 +357,11 @@ if (testRun.status !== 0) problems.push("node --test failed");
 // `claude plugin test` takes every *.test.ts under the folder it is given,
 // watch-pr's node tests too, so it gets a copy holding the manifest and hooks/.
 // CI has no claude, so they run on a maintainer's machine.
-if (spawnSync("claude", ["--version"], { windowsHide: true }).status === 0) {
+if (claudeSync(["--version"]).status === 0) {
   const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
   cpSync(join(root, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
   cpSync(join(root, "hooks"), join(copy, "hooks"), { recursive: true });
-  const moduleRun = spawnSync("claude", ["plugin", "test", copy], { stdio: "inherit", windowsHide: true });
+  const moduleRun = claudeSync(["plugin", "test", copy], { stdio: "inherit" });
   rmSync(copy, { recursive: true, force: true });
   if (moduleRun.status !== 0) problems.push("claude plugin test failed");
 } else console.log("skipped hooks/test/*.test.tsx: claude is not on PATH");

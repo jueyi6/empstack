@@ -23,10 +23,12 @@ const CASES = [
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", root, "--tools", "Skill",
   "--max-turns", "2", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
+// The first skill the session starts, or an error when it never finished, so
+// a failed session does not count as one that started none.
 async function once(prompt) {
-  const { out } = await claude(ARGS, prompt);
+  const { code, out, err } = await claude(ARGS, prompt);
   let skill = "none";
-  let cost = 0;
+  let cost;
   for (const line of out.split("\n")) {
     let event;
     try {
@@ -37,6 +39,7 @@ async function once(prompt) {
     if (event.type === "result") cost = event.total_cost_usd ?? 0;
     for (const c of event.message?.content ?? []) if (c.type === "tool_use" && c.name === "Skill" && skill === "none") skill = c.input?.skill ?? "?";
   }
+  if (cost === undefined) return { error: `claude exit ${code} with no result: ${err.trim().slice(0, 300)}`, cost: 0 };
   return { skill, cost };
 }
 
@@ -45,6 +48,7 @@ for (const [id, expected, prompt] of CASES) {
   const got = await Promise.all(Array.from({ length: Number(opts.runs) }, () => once(prompt)));
   all.push(...got.map((r) => ({ ...r, ok: r.skill === expected })));
   const ok = got.every((r) => r.skill === expected);
-  console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expected}, got ${got.map((r) => r.skill).join(", ")}`);
+  console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expected}, got ${got.map((r) => r.skill ?? r.error).join(", ")}`);
 }
-console.log(`${all.filter((r) => r.ok).length} of ${all.length} as expected, ${MODEL}, ${dollars(all)}`);
+console.log(`${all.filter((r) => r.ok).length} of ${all.length} as expected, ${all.filter((r) => r.error).length} failed, ${MODEL}, ${dollars(all)}`);
+process.exit(all.every((r) => r.ok) ? 0 : 1);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30: the routing benchmarks run with an npm-installed claude on Windows
+
+- `tools/routing/` started `claude` with Node's `spawn`, which on Windows finds only `claude.exe`, never the `claude.cmd` an npm install leaves. Every session failed with ENOENT. On Windows, `claude` now goes through `cmd.exe` with each argument quoted, and the judge's system prompt, which holds line breaks that `cmd.exe` cannot pass, goes in a file through `--system-prompt-file`. `tools/check.mjs` and `tools/tool-cost.mjs` call `claude` the same way.
+- A session still running after 10 minutes is killed with its child processes. Before, one hung session stopped the run.
+- `invoke.mjs` counted a session that never finished as one that started no skill, so a signed-out `claude` passed the `none` case. It is now a failed run, and the script exits 1 when any run fails or misses.
+- Each session runs with `TE_DISABLE=1`. TokenEconomizer, which runs in a session with this checkout as its plugin, no longer records every throwaway folder as a project.
+- `items(ref)` reads the descriptions at a ref with one `git cat-file --batch` instead of one `git show` per file: 0.3 to 0.6 s instead of 5.3 to 8.4 s for 72 files on Windows, with the same result. It reads frontmatter with `tools/frontmatter.mjs`, the reader `tools/check.mjs` uses, so a block-scalar description no longer reads as `>`.
+- Checks. A new `tools/routing/lib.test.mjs` puts a fake `claude` on PATH, a `.cmd` file on Windows, with no real `claude` reachable. It checks that arguments with spaces, Korean letters, an empty string and a trailing backslash arrive whole, that the system prompt arrives with its line breaks, that a hung session ends at its timeout, and that `invoke.mjs` fails on a signed-out `claude`. All four fail on the old code and pass now. `tools/frontmatter.test.mjs` covers the shared reader. Not run: the paid benchmarks themselves.
+
 ## 2026-11-30: Worktree cleanup shows PR states without jq
 
 - `worktree-audit.sh` read the PR list with `jq`, which Git for Windows does not ship, so on Windows the PR column was always `-`. A worktree whose branch had an open PR then went to `review` instead of `hold-open-pr`, and one with a merged PR could not reach `safe`. The script now reads the list with node, which it already needs.
