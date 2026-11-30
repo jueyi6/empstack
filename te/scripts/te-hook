@@ -5,6 +5,19 @@
 # On Windows (Git Bash), $0 can arrive with backslashes. The Microsoft Store alias under WindowsApps
 # runs nothing, and every probe of it starts AppXSvc (python/pymanager#396), so a Python outside
 # WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.
+# empstack: answer "no change" from the shell. `cat` drains stdin in about 30 ms; the builtin
+# `read` takes a byte at a time, about 1.4 s for a 1 MB payload, so it is only the fallback.
+no_change() {
+  cat >/dev/null 2>&1 || while IFS= read -r _line; do :; done
+  echo '{}'
+  exit 0
+}
+# empstack: TE_DISABLE counts as set under the rule config.py and hook.py use,
+# str(v).strip().lower() in ("1", "true", "yes", "on"); answering here saves the Python start.
+_v=${TE_DISABLE:-}
+_v=${_v#"${_v%%[![:space:]]*}"}
+_v=${_v%"${_v##*[![:space:]]}"}
+case $_v in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) no_change ;; esac
 self=$0
 if [ "${OS:-}" = Windows_NT ]; then
   case $self in *\\*) self=$(printf '%s' "$self" | tr '\\' '/') ;; esac

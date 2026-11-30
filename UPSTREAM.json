@@ -95,6 +95,12 @@
         "why": "te doctor looked for rtk's hook only in ~/.claude/settings.json, so with CLAUDE_CONFIG_DIR set it missed the hook Claude Code runs and could name a stale one",
         "from": "    found = []\n    for path in (os.path.expanduser(\"~/.claude/settings.json\"),\n                 *glob.glob(os.path.expanduser(\"~/.copilot/hooks/*.json\"))):\n",
         "to": "    # empstack: Claude Code's settings.json sits beside its projects folder, under\n    # CLAUDE_CONFIG_DIR when that is set.\n    from ..trace import claude_projects_dir\n    found = []\n    for path in (os.path.join(os.path.dirname(claude_projects_dir()), \"settings.json\"),\n                 *glob.glob(os.path.expanduser(\"~/.copilot/hooks/*.json\"))):\n"
+      },
+      {
+        "file": "te/scripts/te-hook",
+        "why": "with TE_DISABLE set, te-hook still started Python, a median 340-390 ms a call on Windows, only for hook.py to answer {}; the launcher answers {} itself under the rule config.py and hook.py read the variable by (stripped, lowercased, one of 1/true/yes/on), in 60-85 ms",
+        "from": "# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.\nself=$0\n",
+        "to": "# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.\n# empstack: answer \"no change\" from the shell. `cat` drains stdin in about 30 ms; the builtin\n# `read` takes a byte at a time, about 1.4 s for a 1 MB payload, so it is only the fallback.\nno_change() {\n  cat >/dev/null 2>&1 || while IFS= read -r _line; do :; done\n  echo '{}'\n  exit 0\n}\n# empstack: TE_DISABLE counts as set under the rule config.py and hook.py use,\n# str(v).strip().lower() in (\"1\", \"true\", \"yes\", \"on\"); answering here saves the Python start.\n_v=${TE_DISABLE:-}\n_v=${_v#\"${_v%%[![:space:]]*}\"}\n_v=${_v%\"${_v##*[![:space:]]}\"}\ncase $_v in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) no_change ;; esac\nself=$0\n"
       }
     ]
   }
