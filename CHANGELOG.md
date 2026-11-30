@@ -30,7 +30,8 @@
   - `ask`. A step that starts work nobody asked for and does not wait. The gated steps go into Babysit or Shipping, or out of Investigation, Runtime forensics, Trace forensics or Decomposition. Each gate cites the playbook sentence that sets it, such as "Opening a PR does not start a babysit."
   - `cite`. A gate whose sentence is no longer in its file.
   - `catalog` and `next` keep the old checks on the stage list and on the names in a Next line. A Next line may now name a skill only when that skill ends with a Next line of its own.
-- One finding. Decomposition breaks `ask`. Its step 9 says "Building starts on the operator's go.", but its Next line goes on to a Build playbook or Autopilot-stack without waiting. The playbook is unchanged. `tools/check.mjs` waives this one problem and prints it on every run. Appending ", on the operator's go" to the Next line fixes it, and the waiver then fails the check until you delete it.
+- It found one problem, now fixed. Decomposition's step 9 says "Building starts on the operator's go.", but its Next line went on to a Build playbook or Autopilot-stack without waiting. The Next line now ends "on the operator's go".
+- Prototype started from the entry skill went on to Feature without asking, though it only set out to settle a choice. Its step 6 and its Next line now go to Feature only when the person asks to build it, as Investigation's do, and a gate checks it.
 - Checks. `node tools/check.mjs` passes with 209 tests, 208 passing and one skipped. Each of the 11 tests in `tools/playbook-graph.test.mjs` changes the real tree's text in one place and checks that the rule reports a node where the real tree passes. With each rule's report turned off in turn, only that rule's tests failed.
 
 ## 2026-11-30: the Laziness Protocol says how to find the smallest change

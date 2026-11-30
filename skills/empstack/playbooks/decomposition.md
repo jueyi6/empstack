@@ -83,4 +83,4 @@ One user story per behavior the feature adds, covering every one and adding none
 
 **Reply:** each ticket with its link, its blocking edges, the review-gated set, and what stays unproven.
 
-**Next:** a **Build** playbook for one ticket, the **Autopilot-stack** playbook for several.
+**Next:** a **Build** playbook for one ticket, the **Autopilot-stack** playbook for several, on the operator's go.

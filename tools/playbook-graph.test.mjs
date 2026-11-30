@@ -62,6 +62,10 @@ test("ask: a babysit or a merge nobody asked for", () => {
   breaks(withNext(copy(), "babysit", "the **Shipping** playbook once the PR is green."), "ask", "babysit");
 });
 
+test("ask: a build after a prototype nobody asked for", () => {
+  breaks(withNext(copy(), "prototype", "the playbook that sent you here, else the **Feature** playbook."), "ask", "prototype");
+});
+
 test("ask: a fix after a diagnosis, the wait shared by names joined with or", () => {
   breaks(withNext(copy(), "trace-forensics", "the **Bug fix** or **Perf issue** playbook."), "ask", "trace-forensics");
   breaks(withNext(copy(), "investigation", "none, or a **Build** playbook."), "ask", "investigation");

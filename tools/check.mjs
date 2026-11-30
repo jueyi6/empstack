@@ -151,15 +151,8 @@ if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget 
 if (!/^## Unattended runs\r?$/m.test(entry)) fail(entryFile, "the session-start note points to an Unattended runs section");
 
 // tools/playbook-graph.mjs proves the routing graph from the entry skill's stage
-// step through every playbook. WAIVED holds the ids of problems the current files
-// have, until their prose is fixed. A waiver fails the check once its problem is gone.
-const WAIVED = new Set(["ask decomposition Building starts on the operator's go."]);
-const routingFound = routingProblems(routing);
-for (const p of routingFound)
-  if (WAIVED.has(p.id)) console.log(`waived: ${p.node}: ${p.message}`);
-  else fail(routing.files.get(p.node), p.message);
-const routingIds = new Set(routingFound.map((p) => p.id));
-for (const id of WAIVED) if (!routingIds.has(id)) fail(join(root, "tools", "check.mjs"), `waiver "${id}" matches no routing problem; delete it`);
+// step through every playbook.
+for (const p of routingProblems(routing)) fail(routing.files.get(p.node), p.message);
 
 const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
 for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {

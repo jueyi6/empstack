@@ -17,6 +17,7 @@ const GATES = [
   { from: "runtime-forensics", file: "runtime-forensics", says: "No fix unless asked." },
   { from: "trace-forensics", file: "trace-forensics", says: "no fix unless asked." },
   { from: "decomposition", file: "decomposition", says: "Building starts on the operator's go." },
+  { from: "prototype", file: "prototype", says: "the real build waits for the person." },
 ];
 // "the playbook" with no name in between hands back to a playbook already under way.
 const HANDS_BACK = /\bthe playbook\b/;
@@ -38,11 +39,11 @@ export function readRouting(root) {
   return { files, playbooks, texts: new Map([...files].map(([name, file]) => [name, readFileSync(file, "utf8")])) };
 }
 
-// Each problem is { node, rule, message, id }. The rules are catalog, next,
-// reach, stop, loop, land, ask and cite. id also names the gate an ask problem breaks.
+// Each problem is { node, rule, message }. The rules are catalog, next, reach,
+// stop, loop, land, ask and cite.
 export function routingProblems({ texts, playbooks }) {
   const problems = [];
-  const fail = (node, rule, message, gate) => problems.push({ node, rule, message, id: [rule, node, gate].filter(Boolean).join(" ") });
+  const fail = (node, rule, message) => problems.push({ node, rule, message });
 
   // catalog: the entry skill's first section names every playbook once, under one stage.
   const entry = texts.get(ENTRY);
@@ -129,7 +130,7 @@ export function routingProblems({ texts, playbooks }) {
   for (const name of next.keys())
     for (const { from, to, file, says } of GATES) {
       const unasked = freeStep(name).filter((t) => from === name || to === t);
-      if (unasked.length) fail(name, "ask", `its Next line goes on to ${unasked.join(", ")} without waiting on the person, but ${file} says "${says}"`, says);
+      if (unasked.length) fail(name, "ask", `its Next line goes on to ${unasked.join(", ")} without waiting on the person, but ${file} says "${says}"`);
     }
 
   // cite: each gate's sentence is still in its file.
