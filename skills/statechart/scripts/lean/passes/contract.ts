@@ -6,33 +6,10 @@ import {
   type LemmaGraph,
   type LemmaSorry,
   type Outside,
+  postorder,
   sortUnique,
   type Through,
 } from "../ir.ts";
-
-function checkAcyclic(lemmas: ReadonlyMap<string, Lemma>, start: string): void {
-  const state = new Map<string, 1 | 2>();
-  const stack: string[] = [];
-  const visit = (name: string): void => {
-    state.set(name, 1);
-    stack.push(name);
-    const lemma = lemmas.get(name);
-    if (lemma) {
-      for (const edge of lemma.to) {
-        const mark = state.get(edge.name);
-        if (mark === 1) {
-          const at = stack.indexOf(edge.name);
-          const cycle = [...stack.slice(at), edge.name].join(" -> ");
-          throw new Error(`Cycle in visible lemma graph: ${cycle}.`);
-        }
-        if (mark === undefined) visit(edge.name);
-      }
-    }
-    stack.pop();
-    state.set(name, 2);
-  };
-  visit(start);
-}
 
 export function contract(facts: Facts): LemmaGraph {
   const decls = new Map<string, Decl>();
@@ -158,6 +135,7 @@ export function contract(facts: Facts): LemmaGraph {
     });
   }
 
-  checkAcyclic(lemmas, facts.target);
+  // The walk throws on a cycle.
+  postorder(lemmas, [facts.target]);
   return { target: facts.target, lemmas, reducedEdges: 0 };
 }
