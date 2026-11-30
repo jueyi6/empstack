@@ -324,9 +324,8 @@ for (const entry of index.split("\0")) {
 
 if (process.argv.includes("--lint-only")) report();
 
-// Every test file in the tree, new ones too. te/ is upstream's, and statechart's
-// tests need its own packages.
-const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!te", ":!skills/statechart"], { cwd: root, encoding: "utf8" })
+// Every test file in the tree, new ones too, but te/'s, which are upstream's.
+const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!te"], { cwd: root, encoding: "utf8" })
   .split("\0")
   .filter((f) => f && existsSync(join(root, f)))
   .map((f) => join(root, f));
