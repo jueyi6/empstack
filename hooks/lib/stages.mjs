@@ -7,6 +7,13 @@ export const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").r
 
 export const stageStep = (entry) => entry.split(/^## /m)[1] ?? "";
 
+// A playbook's last line names what comes after it.
+export const NEXT = "**Next:** ";
+export const nextLine = (text) => text.trimEnd().split(/\r?\n/).at(-1);
+
+// [stage, playbook titles] in the entry skill's order.
+export const stageTitles = (entry) =>
+  [...stageStep(entry).matchAll(/^- \*\*([^*]+)\*\* \(([^)]+)\)/gm)].map((m) => [m[1], m[2].split(", ")]);
+
 // [stage, playbook names] in the entry skill's order.
-export const stageCatalog = (entry) =>
-  [...stageStep(entry).matchAll(/^- \*\*([^*]+)\*\* \(([^)]+)\)/gm)].map((m) => [m[1], m[2].split(", ").map(slug)]);
+export const stageCatalog = (entry) => stageTitles(entry).map(([stage, titles]) => [stage, titles.map(slug)]);

@@ -3,7 +3,7 @@
 // small, so routingProblems checks every path rather than a sample.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { STAGES, slug, stageCatalog, stageStep } from "../hooks/lib/stages.mjs";
+import { NEXT, STAGES, nextLine, slug, stageCatalog, stageStep } from "../hooks/lib/stages.mjs";
 
 export const ENTRY = "empstack";
 // The playbooks that land a change.
@@ -23,9 +23,7 @@ const GATES = [
 const HANDS_BACK = /\bthe playbook\b/;
 // Words after a name that bring in the person make that step wait for them.
 const WAITS = /\b(?:person|user|operator)\b/;
-const NEXT = "**Next:** ";
-
-export const nextLine = (text) => text.trimEnd().split(/\r?\n/).at(-1);
+export { nextLine };
 
 // texts and files are keyed by node, the entry skill as ENTRY.
 export function readRouting(root) {
