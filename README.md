@@ -22,7 +22,7 @@ Once it is installed, Claude Code works this way.
 - **Unfinished work goes back.** A turn that ends with open plan items is sent back once with the list. So are a subagent report with no `Status:` line, and an edit that changed a definition while the files that use it went unopened.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
 - **Compaction keeps the plan.** The summary is written as a handoff, and afterward the model is told which skills and playbooks to reread and where the full transcript is.
-- **It is tested where people run it.** `tools/check.mjs` holds every always-loaded text to a size budget, and on every push it runs the hook tests on Ubuntu and Windows. The tests run with home paths that hold a space and Korean letters, and with git settings changed from their defaults.
+- **It is tested where people run it.** `tools/check.mjs` holds every always-loaded text to a size budget, and on every pull request and every push to `main` it runs the tests on Ubuntu, Windows and macOS. The tests run with home paths that hold a space and Korean letters, and with git settings changed from their defaults.
 
 The details are under [What runs on its own](#what-runs-on-its-own).
 

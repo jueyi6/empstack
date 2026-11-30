@@ -1,12 +1,20 @@
 name: check
+# A pull request runs once, on its pull_request event. Pushes run only on main,
+# and the Actions tab can start a run on any branch.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   check:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # macOS runs the BSD stat and date branch of worktree-audit.sh.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,3 +36,14 @@ jobs:
           node-version: 22.18.0
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+  # Every tracked script with a sh or bash shebang, outside upstream's te/.
+  # SC2016 is left out: it flags the JavaScript the scripts pass to node -e in
+  # single quotes on purpose.
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git ls-files -z -- ':!te' \
+            | xargs -0 awk 'FNR == 1 && /^#!.*[\/ ](ba)?sh( |$)/ { print FILENAME }' \
+            | xargs shellcheck --exclude=SC2016

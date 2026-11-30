@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30: CI runs on macOS and checks the shell scripts
+
+- `.github/workflows/check.yml` runs `tools/check.mjs` on macOS as well as Ubuntu and Windows, so the BSD `stat` and `date` branch of `worktree-audit.sh` runs under its new test. One OS failing no longer cancels the others.
+- A `shellcheck` job checks every tracked `sh` and `bash` script outside `te/`. It skips SC2016, which flags the JavaScript the scripts pass to `node -e` in single quotes.
+- A pull request runs once instead of twice: pushes run CI only on `main`, and the Actions tab can start a run on any branch. The workflow's token can only read the repository.
+- Both READMEs say where CI runs.
+- Checks. The workflow parses as YAML. ShellCheck 0.11.0 passes the three scripts with SC2016 skipped and still flags an unquoted variable. Not run: the workflow on GitHub, so the macOS job and the runner's ShellCheck version are unproven.
+
 ## 2026-11-30: `tools/vendor-tokeneconomizer.mjs` patches a CRLF bundle
 
 - A bundle built from a checkout with CRLF line endings, as `core.autocrlf=true` gives on Windows, failed every `UPSTREAM.json` patch with "the patch's from text must appear once; update UPSTREAM.json", though the patch was right. A patched file is now read with LF endings, as git stores `te/`, and written that way.
