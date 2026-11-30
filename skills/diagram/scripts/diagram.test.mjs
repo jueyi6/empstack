@@ -57,3 +57,14 @@ test("a Mermaid error names the file and exits 1", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /broken\.mmd: Parse error on line 2/);
 });
+
+test("a browser that writes no PNG is a failure, even with a PNG left from an earlier run", () => {
+  const home = fakePele();
+  const mmd = join(home, "flow.mmd");
+  writeFileSync(mmd, "flowchart TB\n  A --> B\n");
+  writeFileSync(join(home, "flow.png"), "a PNG from an earlier run");
+  // node stops at Chrome's first flag and writes nothing.
+  const r = spawnSync(process.execPath, [script, mmd, "--png"], { encoding: "utf8", env: { ...process.env, EMPSTACK_DIAGRAM_HOME: home, EMPSTACK_DIAGRAM_BROWSER: process.execPath } });
+  assert.match(r.stdout, /wrote no PNG\./);
+  assert.doesNotMatch(r.stdout, /flow\.png$/m);
+});
