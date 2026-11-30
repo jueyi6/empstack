@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Lint for the empstack tree. Run from the repo root: node tools/check.mjs
+// Lint for the empstack tree, then its tests. Run from the repo root:
+//   node tools/check.mjs [--lint-only]
 import { cpSync, readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
@@ -123,7 +124,7 @@ for (const name of skills) {
 }
 for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join(root, "tools", "check.mjs"), `no skill named ${name}`);
 
-const agents = readdirSync(join(root, "agents")).map((f) => f.replace(/\.md$/, ""));
+const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, ""));
 for (const name of agents) {
   const file = join(root, "agents", `${name}.md`);
   const length = frontmatter(readFileSync(file, "utf8"), file)?.description?.length ?? 0;
@@ -222,7 +223,9 @@ const SWITCHES = {
   "figure-it-out workers": ["skills/figure-it-out/SKILL.md"],
 };
 for (const [name, files] of Object.entries(SWITCHES)) {
-  for (const f of files) if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
+  for (const f of files)
+    if (!existsSync(join(root, f))) fail(join(root, f), "missing; update SWITCHES in tools/check.mjs");
+    else if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
 }
 
 // Setup writes a switchboard with these switches and `default`, all at `auto`.
@@ -259,7 +262,6 @@ for (const file of textFiles) {
     }
     // Relative markdown links must resolve.
     for (const m of line.matchAll(/\]\((\.{1,2}\/[^)#\s]+|[A-Za-z0-9_.-]+\/[^)#\s:]+|[A-Za-z0-9_-]+\.md)(#[^)]*)?\)/g)) {
-      if (/^https?:/.test(m[1])) continue;
       if (!existsSync(resolve(dirname(file), m[1]))) fail(file, `line ${i + 1}: broken link ${m[1]}`);
     }
     // `../name/SKILL.md` pointers must name a real skill.
@@ -333,13 +335,14 @@ for (const entry of index.split("\0")) {
     fail(file, shebang ? "starts with #! but is stored without the execute bit (git update-index --chmod=+x)" : "is stored executable but has no #! line (git update-index --chmod=-x)");
 }
 
-const testsIn = (dir, suffix) => readdirSync(dir).filter((f) => f.endsWith(suffix)).map((f) => join(dir, f));
-const tests = [
-  ...testsIn(join(root, "hooks", "test"), ".test.mjs"),
-  ...testsIn(join(root, "tools"), ".test.mjs"),
-  ...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"),
-  ...testsIn(join(root, "skills", "diagram", "scripts"), ".test.mjs"),
-];
+if (process.argv.includes("--lint-only")) report();
+
+// Every test file in the tree, new ones too. te/ is upstream's, and statechart's
+// tests need its own packages.
+const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!te", ":!skills/statechart"], { cwd: root, encoding: "utf8" })
+  .split("\0")
+  .filter((f) => f && existsSync(join(root, f)))
+  .map((f) => join(root, f));
 // The tests run where code that leans on a default breaks: home and Claude config
 // folders whose paths hold a space and non-ASCII letters, and git output settings
 // a user may have turned on.
@@ -376,9 +379,14 @@ if (spawnSync("claude", ["--version"], { windowsHide: true }).status === 0) {
   if (moduleRun.status !== 0) problems.push("claude plugin test failed");
 } else console.log("skipped hooks/test/*.test.tsx: claude is not on PATH");
 
-if (problems.length) {
-  console.log(problems.join("\n"));
-  console.log(`\n${problems.length} problem(s)`);
-  process.exit(1);
+report();
+
+function report() {
+  if (problems.length) {
+    console.log(problems.join("\n"));
+    console.log(`\n${problems.length} problem(s)`);
+    process.exit(1);
+  }
+  console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}`);
+  process.exit(0);
 }
-console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}`);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: `tools/check.mjs` reports a broken tree instead of crashing
+
+- A file in `agents/` that is not `.md`, such as the `.DS_Store` macOS writes, and a renamed file that `SWITCHES` names stopped the check with an ENOENT stack trace. The first is now skipped, and the second is reported as a problem with the file's name.
+- The check runs every `*.test.mjs` and `*.test.ts` in the tree, found with `git ls-files`, a new untracked one too. Before, it ran four folders, so a test put anywhere else never ran. `te/` and `skills/statechart/` stay out, since their tests are upstream's.
+- `--lint-only` skips the tests.
+- Checks. A new `tools/check.test.mjs` runs the check on a copy of the tree with a renamed switch file, a skill without a description and `agents/.DS_Store`. It fails on the old check, which crashed on the last, and passes now. The old check already reported a skill without a description. `node tools/check.mjs` runs 264 tests, the 263 it ran before and the new one.
+
 ## 2026-11-30: each tool call waits less on the repeat-failure guard
 
 - Before each tool call, the repeat-failure guard hashed the call and loaded `node:crypto` to do it, even in a session with no failure on record. It now checks for a recorded failure first, and `hooks/lib/identity.mjs` loads `node:crypto` only when it hashes.
