@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: empstack has a version, 0.15.49
+
+- `.claude-plugin/plugin.json` gains `version`, as pstack's does. The version is the pstack version empstack is ported from, now `0.15.49`. A later empstack release on the same port adds `+1`, `+2` and so on. A port of a new pstack version starts again at that version.
+- Claude Code updates a plugin only when its version changes, so a push without a new version reaches nobody. Before, the plugin had no version and each commit was a release. Both READMEs and `skills/update-empstack/SKILL.md` now say so.
+- `tools/check.mjs` fails when the version is not pstack's version from `UPSTREAM.json`, with or without a `+N`.
+- Checks. In a separate `CLAUDE_CONFIG_DIR`, a plugin with a version stayed on its first commit after a second commit with the same version ("already at the latest version"). It updated after the version changed, to a higher, lower or four-part version alike. The check fails on `1.0.0` and `0.15.490` and passes `0.15.49` and `0.15.49+2`.
+
 ## 2026-11-30: a broken TokenEconomizer config stays, and the finish check reads paths whole
 
 - At session start, a TokenEconomizer `config.json` that did not parse was replaced by empstack's defaults, and the person's settings in it were lost. It now stays as it is, and the defaults wait for a session that finds it parsing.

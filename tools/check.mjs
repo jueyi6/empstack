@@ -302,6 +302,21 @@ for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"
   }
 }
 
+// The version is the pstack version the tree is ported from, plus `+N` for each
+// later empstack release on the same port. Claude Code updates a plugin only
+// when its version changes. A manifest that does not parse is reported above.
+const manifest = (f) => {
+  try {
+    return JSON.parse(readFileSync(join(root, f), "utf8"));
+  } catch {
+    return {};
+  }
+};
+const version = manifest(".claude-plugin/plugin.json").version;
+const pstackVersion = manifest("UPSTREAM.json").pstack?.version ?? "";
+if (!new RegExp(String.raw`^${pstackVersion.replaceAll(".", "\\.")}(\+\d+)?$`).test(version ?? ""))
+  fail(join(root, ".claude-plugin", "plugin.json"), `version "${version}" must be pstack's ${pstackVersion}, or ${pstackVersion}+N for a later empstack release on the same port`);
+
 // The vendored TokenEconomizer carries every patch UPSTREAM.json lists.
 for (const { file, from, to } of JSON.parse(readFileSync(join(root, "UPSTREAM.json"), "utf8")).tokeneconomizer?.patch ?? []) {
   const text = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : "";

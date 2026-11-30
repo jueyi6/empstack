@@ -89,7 +89,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 **쓰는 사람 쪽**
 
-- 이 저장소의 `main`에 올라온 커밋 하나하나가 곧 새 버전입니다.
+- 새 버전은 `.claude-plugin/plugin.json`의 `version`이 바뀔 때 나옵니다. 버전은 empstack이 옮겨 온 pstack 버전(예: `0.15.49`)과 같습니다. 같은 pstack 위에서 empstack만 바뀌면 `+1`, `+2`를 붙입니다. Claude Code는 이 버전이 바뀌어야 업데이트를 받습니다.
 - `/plugin` → Marketplaces에서 empstack 마켓의 자동 업데이트를 켜 두면 Claude Code가 알아서 받아옵니다. 직접 받으려면 터미널에서 다음 두 줄을 실행합니다.
 
   ```
