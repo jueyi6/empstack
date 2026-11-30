@@ -493,6 +493,7 @@ export async function runSimple(args: {
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
   const noChecksSettled = noChecksTracker(args.dependencies.clock);
+  let lastTable: string | null = null;
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
     for (const context of args.contexts)
@@ -520,13 +521,16 @@ export async function runSimple(args: {
       };
     if (args.mode === "queued-stack")
       throw new Error("queued-stack requires status-only in the simple runner");
-    if (args.mode === "stack")
+    // Print the table when it changes, as queued mode does, not every poll.
+    const table = JSON.stringify(complete);
+    if (args.mode === "stack" && table !== lastTable)
       args.dependencies.emit(
         stamp(
           { kind: "STATUS", terminal: false, reason: "poll", rows: complete },
           args.mode
         )
       );
+    lastTable = table;
     const decision =
       args.mode === "single"
         ? classifyPr(complete[0], args.options.allowDraft)

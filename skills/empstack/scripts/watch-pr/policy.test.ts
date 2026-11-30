@@ -367,6 +367,26 @@ it("waits out a GitHub rate limit instead of spending the query-error budget", a
     assertMatches(verdict, { kind: "RETRY", failure: { kind: "rate-limited" }, retryInSeconds: 300 });
 });
 
+it("prints the --stack status table only when it changes", async () => {
+  let now = 0;
+  const pending = fakeReader({ fastPath: { kind: "checks", checks: [pendingCheck()] } });
+  const passed = fakeReader();
+  const emitted: ProgressVerdict[] = [];
+  const result = await runSimple({
+    dependencies: {
+      reader: { ...pending, checksFastPath: (pr) => (now < 30 ? pending : passed).checksFastPath(pr) },
+      clock: { now: () => now, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep(seconds) { now += seconds; } },
+      emit: (verdict) => emitted.push(verdict),
+    },
+    contexts: [context(1), context(2)], mode: "stack", statusOnly: false, options,
+  });
+  assertMatches(result, { kind: "READY" });
+  assert.deepEqual(
+    emitted.map((verdict) => verdict.kind),
+    ["STATUS", "WAITING", "WAITING", "WAITING", "STATUS"]
+  );
+});
+
 describe("queued-stack cadence", () => {
   async function openSnapshot(pr: PrContext) {
     return readSnapshot({

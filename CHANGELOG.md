@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: `watch-pr --stack` prints its status table only when it changes
+
+- `--stack` printed the whole `STATUS` table on every poll, every check of every PR, even when nothing had moved. The review measured 51 KB a poll for five PRs with 30 checks, about 3 MB an hour, all of it in the agent's context. The table now prints on the first poll and then only when a row changes. `WAITING` still prints every poll.
+- Checks. A new case in `watch-pr/policy.test.ts` watches a two-PR stack through three pending polls and one passing poll. The old code printed four tables, and the new code prints two.
+
 ## 2026-11-30: `watch-pr --stack` finds the stack in a repository with more than 300 open PRs
 
 - `--stack` and `--queued-stack` read at most 300 open PRs, the newest first. In a busier repository, an older PR in the stack was not among them, and the watch went on with the PRs it found, often one, without a word. watch-pr now reads every open PR. `gh` stops at the last page, so a small repository costs the same call as before. That one call may now run for up to 180 seconds.
