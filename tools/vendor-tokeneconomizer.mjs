@@ -27,8 +27,10 @@ for (const part of ["scripts", "lib"])
   });
 
 const { patch = [] } = JSON.parse(readFileSync(join(root, "UPSTREAM.json"), "utf8")).tokeneconomizer;
+// A bundle built from a checkout with CRLF endings has them in its files. git
+// stores te/ with LF, as the patches are written, so a patched file gets LF.
 for (const { file, from, to } of patch) {
-  const text = readFileSync(join(root, file), "utf8");
+  const text = readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n");
   if (text.split(from).length !== 2) throw new Error(`${file}: the patch's "from" text must appear once; update UPSTREAM.json`);
   writeFileSync(join(root, file), text.replace(from, () => to));
 }

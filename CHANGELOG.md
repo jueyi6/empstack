@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: `tools/vendor-tokeneconomizer.mjs` patches a CRLF bundle
+
+- A bundle built from a checkout with CRLF line endings, as `core.autocrlf=true` gives on Windows, failed every `UPSTREAM.json` patch with "the patch's from text must appear once; update UPSTREAM.json", though the patch was right. A patched file is now read with LF endings, as git stores `te/`, and written that way.
+- Checks. A new `tools/vendor-tokeneconomizer.test.mjs` vendors a CRLF bundle into a copy of the script's folder. It fails on the old script with that message and passes now. Not run: a real upstream bundle.
+
 ## 2026-11-30: `tools/port.mjs` refuses an output folder inside the checkout
 
 - The port writes upstream text over the files in its output folder. Given the checkout, or a folder in it, it overwrote committed skills. It now stops with a message before it writes anything.
