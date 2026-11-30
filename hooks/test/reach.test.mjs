@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { call, lab } from "./run.mjs";
-import { unvisitedUses } from "../lib/reach.mjs";
+import { heldPaths, holdsPath, unvisitedUses } from "../lib/reach.mjs";
 
 const HEAD = "[empstack finish check]";
 const INTRO = "Your edits changed these names, and this turn never opened these files that use them:";
@@ -41,8 +41,8 @@ function writeFiles(root, files) {
 
 const LIB = 'export function greet(name) {\n  return "hi " + name;\n}\n\nexport const shared = 1;\nexport const limit = 5;\n';
 
-function repo(files = {}) {
-  const root = mkdtempSync(join(tmpdir(), "empstack-reach-repo-"));
+function repo(files = {}, prefix = "empstack-reach-repo-") {
+  const root = mkdtempSync(join(tmpdir(), prefix));
   const git = (...args) => execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
   git("init", "-q");
   git("config", "user.email", "t@example.com");
@@ -125,6 +125,46 @@ test("reach: on Windows a caller read with other letter case is not listed", { s
   const { prompt, stop } = lab();
   prompt("Do it.", "p1");
   assert.equal(stop([typed("Rename greet."), ran("Read", { file_path: join(root, "SRC", "App.mjs") }, "1\timport"), rename(root)]), undefined);
+});
+
+test("reach: a path with spaces and Korean letters counts as seen only when named whole", () => {
+  const root = repo({ "화면 모음/my app.mjs": 'import { greet } from "../lib.mjs";\ngreet("z");\n' }, "empstack reach 클로드 ");
+  const caller = join(root, "화면 모음", "my app.mjs");
+  const gitBash = caller.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
+  const one = listed("- src/app.mjs: greet");
+  const both = listed("- src/app.mjs: greet", "- 화면 모음/my app.mjs: greet");
+  const cases = {
+    absolute: [ran("Read", { file_path: caller }, "1\timport"), one],
+    relative: [ran("Bash", { command: 'cat "화면 모음/my app.mjs"' }, "import"), one],
+    "./": [ran("Bash", { command: 'cat "./화면 모음/my app.mjs"' }, "import"), one],
+    gitBash: [ran("Bash", { command: `cat "${gitBash}"` }, "import"), one],
+    longer: [ran("Bash", { command: 'cat "other/화면 모음/my app.mjs"' }, "import"), both],
+    suffix: [ran("Bash", { command: 'cat "화면 모음/my app.mjs.bak"' }, "import"), both],
+    folder: [ran("Bash", { command: 'ls "화면 모음"' }, "my app.mjs"), both],
+  };
+  for (const [name, [seen, expected]] of Object.entries(cases)) {
+    const { prompt, stop } = lab();
+    prompt("Do it.", "p1");
+    assert.equal(stop([typed("Rename greet."), seen, rename(root)]), expected, name);
+  }
+});
+
+test("reach: heldPaths finds the same paths as holdsPath on each one", () => {
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const paths = [
+    "src/app.mjs", "app.mjs", "other/src/app.mjs", "화면 모음/my app.mjs", "my app.mjs", "a b/c d.py", "ab", "x",
+    "c:/users/u/한글폴더/repo/src/app.mjs", "/c/users/u/한글폴더/repo/src/app.mjs", "lib/a.mjs.mjs", "logs/0000",
+  ];
+  const glue = [" ", "\n", "\r\n", "\t", "/", "./", ".", "-", "_", "~", "x", "0", "가", '"', ":", "(", "other/", ".bak", "src/", "모음/", "app", ".mjs", "\u2028"];
+  for (let i = 0; i < 5000; i++) {
+    const text = Array.from({ length: 1 + Math.floor(random() * 7) }, () => (random() < 0.4 ? pick(paths) : pick(glue))).join("");
+    assert.deepEqual([...heldPaths(text, paths)].sort(), paths.filter((p) => holdsPath(text, p)).sort(), JSON.stringify(text));
+  }
 });
 
 test("reach: a body-only change, a failed Edit, or an edit before the last prompt lists nothing", () => {

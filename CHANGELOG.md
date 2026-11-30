@@ -124,6 +124,13 @@
 - In an empstack session, `start_session` was refused when the brief's first line quoted the worker.md path, as in `Read "C:/My Docs/.../worker.md" before anything else.`. A path with spaces is often quoted, and the refusal asked for the line the brief already had. A path in double quotes, single quotes or backticks now passes.
 - Checks. Three quoted forms in `hooks/test/delegate.test.mjs` fail on the old `hooks/handlers/delegate.mjs` and pass now.
 
+## 2026-11-30: the finish check fits its timeout on long transcripts
+
+- To learn whether a turn named a file that uses a renamed name, the finish check scanned the turn's whole text at least once per file, and up to seven times when a longer path held the file's path. On a 5.7 MB transcript with 2,000 such files the Stop hook took 19 to 26 s. Its timeout is 5 s, and past it the check did nothing. It now scans the text once per distinct last three characters of those paths, such as `mjs`, and looks up the paths that end at each place they occur. The Stop hook on that input now takes 0.9 to 1.6 s, of which `git grep` takes 0.3 to 0.4 s.
+- What counts as seen stays the same: a path named whole, by its relative, absolute or Git Bash form, with letter case ignored on Windows.
+- `tools/bench-reach.mjs` builds that input in a folder whose path has spaces and Korean letters. It times the hooks in the tree and the hooks at a git revision (`--base`, default `main`) on it, and exits 1 when their answers differ.
+- Checks. `hooks/test/reach.test.mjs` compares the new lookup with the per-path check on 5,000 random texts made of paths with spaces, Korean letters, `./`, longer paths and suffixes. Each of six broken copies of the lookup fails it. A new case reads a caller at `화면 모음/my app.mjs` by each path form, and lists it when only a longer path or a suffix names it. On an 18 MB transcript, past the 16 MB the hooks read, the Stop hook took 80 s before and 1.8 s now, with the same answer.
+
 ## 2026-11-30: an empstack pane in the app
 
 - The first skill or playbook a session opens puts an empstack pane beside the chat, as a widget where the desktop app has them. It shows the stage and playbook the task is at (the last playbook the main session read), what this turn opened, what the session opened, the subagents it started, and all 24 playbooks and 70 skills in groups that fold. A subagent is listed by the switch its brief names (else its description), with its type, model and effort, running ones first, up to 20. A subagent's reads count as opened but leave the stage alone. `/empstack-panel` opens it again. Its words follow `~/.claude/empstack/language.json`: Korean, else English.
