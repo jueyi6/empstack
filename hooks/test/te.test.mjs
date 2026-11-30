@@ -147,6 +147,17 @@ test("te-hook answers TE_DISABLE from the shell, for exactly the values TokenEco
     assert.equal(answer(value), '0 {"ran":"python"}', JSON.stringify(value));
 });
 
+test("te-hook beside no te_bootstrap.py answers {} and exits 0, not a blocking 2", () => {
+  const { dir } = lab();
+  mkdirSync(join(dir, "scripts"));
+  const hook = join(dir, "scripts", "te-hook");
+  writeFileSync(hook, readFileSync(hookPath), { mode: 0o755 });
+  const env = { ...process.env, TE_PYTHON: fakePython(dir) };
+  delete env.TE_DISABLE;
+  const r = spawnSync("sh", [hook, "--host", "claude"], { input: JSON.stringify(events.Stop), env, encoding: "utf8" });
+  assert.equal(`${r.status} ${r.stdout.trim()}`, "0 {}", r.stderr);
+});
+
 const search = (repo, query, matches = []) => ({
   ...events.PostToolUse,
   cwd: join(repo, "src"),
