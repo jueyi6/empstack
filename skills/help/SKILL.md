@@ -31,7 +31,7 @@ The switchboard, `~/.claude/empstack/switches.md`, holds the delegation settings
 - `auto` leaves the model and effort to the AI that starts the subagent, judged per call. The ladder in [`subagents.md`](../empstack/references/subagents.md) is its starting point, not a rule.
 - A pin, such as `bug-fix: sonnet high`, replaces the call's model, and its effort when the pin names one.
 - `inherit` runs the subagent on its agent type's default model.
-- `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, `nested subagents` which subagents may start their own, and `side fixes` how much of what an Autonomous run finds on the way it fixes.
+- `mode` sets how much the lead delegates, `approval` whether the first subagent waits for a yes, `nested subagents` which subagents may start their own, `side fixes` how much of what an Autonomous run finds on the way it fixes, and `pane` whether the empstack pane opens by itself (`off`: only `/empstack-panel` opens it).
 
 Edit the file by hand or rerun `/empstack:setup`. A hook reads it at every spawn, and the next prompt names the lines that changed.
 
