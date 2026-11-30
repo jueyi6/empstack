@@ -123,6 +123,30 @@ test("te-hook answers a subagent's tool call without touching TokenEconomizer's 
   assert.deepEqual(existsSync(env.TOKENECONOMIZER_HOME) ? readdirSync(env.TOKENECONOMIZER_HOME).filter((f) => f !== "pycache") : [], []);
 });
 
+const hookPath = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
+
+// A stand-in for Python that says it ran, and fails as CPython does on a missing script.
+function fakePython(dir) {
+  const file = join(dir, "fake-python");
+  writeFileSync(file, '#!/bin/sh\ncat >/dev/null\n[ -f "$1" ] || { echo "can\'t open file \'$1\'" >&2; exit 2; }\necho \'{"ran":"python"}\'\n', { mode: 0o755 });
+  return file;
+}
+
+test("te-hook answers TE_DISABLE from the shell, for exactly the values TokenEconomizer reads as set", () => {
+  const { dir } = lab();
+  const python = fakePython(dir);
+  const answer = (value) => {
+    const env = { ...process.env, TE_PYTHON: python, TE_DISABLE: value };
+    const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(events.Stop), env, encoding: "utf8" });
+    return `${r.status} ${r.stdout.trim()}`;
+  };
+  // config.py and hook.py: str(v).strip().lower() in ("1", "true", "yes", "on").
+  for (const value of ["1", "true", "TRUE", "Yes", "on", " on ", "\ttrue\n", "\v1\f"])
+    assert.equal(answer(value), "0 {}", JSON.stringify(value));
+  for (const value of ["", "0", "no", "off", "false", "1 1", "truee", "y", "onn"])
+    assert.equal(answer(value), '0 {"ran":"python"}', JSON.stringify(value));
+});
+
 const search = (repo, query, matches = []) => ({
   ...events.PostToolUse,
   cwd: join(repo, "src"),
