@@ -8,6 +8,7 @@ import {
   must,
   type Property,
   RERUN_STATES,
+  type Rule,
   ruleKey,
   type Spec,
   type Stop,
@@ -61,7 +62,9 @@ export function report(
   found: Bug[],
   chart: Chart | undefined,
   stories: Map<Bug, Story>,
+  traces: ReadonlyMap<string, { file: string }>,
 ) {
+  const traceFile = (rule: Rule) => must(traces, ruleKey(rule)).file;
   let size = 0;
   let arrows = 0;
   for (const r of chart?.regions ?? []) {
@@ -132,7 +135,7 @@ export function report(
     out.push("", `## ${bug.rule.name} breaks`);
     out.push(
       bug.rule.kind === "property"
-        ? `TLC's counterexample is in tlc-${bug.rule.name}.out. It has ${steps}:`
+        ? `TLC's counterexample is in ${traceFile(bug.rule)}. It has ${steps}:`
         : `The shortest path has ${steps}:`,
     );
     const path = stepsOf(must(stories, bug));
@@ -150,7 +153,7 @@ export function report(
       out.push(
         "",
         `## ${rule.name} breaks`,
-        `TLC found a counterexample. It is in tlc-${rule.name}.out.`,
+        `TLC found a counterexample. It is in ${traceFile(rule)}.`,
       );
   }
   if (holds.length) out.push("", "## Rules that hold", holds.join(", "));

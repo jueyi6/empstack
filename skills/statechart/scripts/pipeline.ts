@@ -9,6 +9,7 @@ import {
   type CheckResult,
   type Graph,
   PART,
+  type Part,
   ruleKey,
   type Story,
   type View,
@@ -62,15 +63,24 @@ export function compile(result: CheckResult, view: CheckedView) {
     found.length || !result.paths
       ? project(result.graph, walked, view, found)
       : { chart: undefined, stories: new Map<Bug, Story>() };
-  const text = report(result, found, chart, stories);
+  const drawn = new Set<string>();
+  for (const b of found) if (b.rule.kind !== "property") drawn.add(ruleKey(b.rule));
+  // TLA+ names are case-sensitive and a disk may not be, so a name that matches an
+  // earlier file in any case gets a number.
+  const traces = new Map<string, { file: string; messages: Iterable<Part> }>();
+  const taken = new Set<string>();
+  for (const { rule, outcome, messages } of [...result.rules, ...result.properties]) {
+    if (outcome !== "broken" || !messages || drawn.has(ruleKey(rule))) continue;
+    let file = `tlc-${rule.name}.out`;
+    for (let n = 2; taken.has(file.toLowerCase()); n++) file = `tlc-${rule.name}-${n}.out`;
+    taken.add(file.toLowerCase());
+    traces.set(ruleKey(rule), { file, messages });
+  }
+  const text = report(result, found, chart, stories, traces);
   const files = new Map<string, Iterable<string | Uint8Array>>();
   if (chart) files.set("chart.mmd", inParts(mermaidLines(chart)));
   files.set("report.md", [text]);
   files.set("tlc.out", plainText(result.messages));
-  const drawn = new Set<string>();
-  for (const b of found) if (b.rule.kind !== "property") drawn.add(ruleKey(b.rule));
-  for (const { rule, outcome, messages } of [...result.rules, ...result.properties])
-    if (outcome === "broken" && messages && !drawn.has(ruleKey(rule)))
-      files.set(`tlc-${rule.name}.out`, plainText(messages));
+  for (const { file, messages } of traces.values()) files.set(file, plainText(messages));
   return { report: text, files, exit: result.exit };
 }
