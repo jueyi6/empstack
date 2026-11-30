@@ -137,6 +137,25 @@ describe("snapshot query planning", () => {
     assert.ok(failed.calls.includes("commitRollups"), failed.calls.join(", "));
   });
 
+  it("reads review threads and checks at the same time", { timeout: 2000 }, async () => {
+    const base = fakeReader();
+    let started = 0;
+    let bothStarted: () => void = () => {};
+    const both = new Promise<void>((resolve) => { bothStarted = resolve; });
+    const arrive = async () => { if (++started === 2) bothStarted(); await both; };
+    const snapshot = await readSnapshot({
+      reader: {
+        ...base,
+        async reviewThreadPage(pr, after) { await arrive(); return base.reviewThreadPage(pr, after); },
+        async checksFastPath(pr) { await arrive(); return base.checksFastPath(pr); },
+      },
+      context: context(1),
+      pendingHistory: "include",
+      allowDraft: false,
+    });
+    assertMatches(snapshot, { kind: "open", ci: { kind: "ci-clean" } });
+  });
+
   it("short-circuits merged rows before threads and checks", async () => {
     const reader = fakeReader({
       facts: { state: "MERGED", mergedAt: "2026-07-26T00:00:00Z" },

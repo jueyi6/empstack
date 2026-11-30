@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: watch-pr reads a PR's threads and checks at once
+
+- Each poll read a PR's review threads and then its checks, one `gh` call after the other. It now starts both together. Against `cli/cli` PR 15183, the two reads took 1.7 to 2.2 seconds in turn and 1.1 to 1.6 seconds together, about half a second saved per PR per poll.
+- The review-thread query asked for the first 10 comments of each thread, and watch-pr used only the first. It now asks for one.
+- Checks. A new case in `watch-pr/policy.test.ts` lets neither read finish until both have started. It timed out on the old code and passes now. The one-comment query read the 4 open threads of `cli/cli` PR 14927 from GitHub.
+
 ## 2026-11-30: `watch-pr --stack` prints its status table only when it changes
 
 - `--stack` printed the whole `STATUS` table on every poll, every check of every PR, even when nothing had moved. The review measured 51 KB a poll for five PRs with 30 checks, about 3 MB an hour, all of it in the agent's context. The table now prints on the first poll and then only when a row changes. `WAITING` still prints every poll.
