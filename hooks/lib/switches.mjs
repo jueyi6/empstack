@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { claudeDir } from "./home.mjs";
 
 // The values the Agent tool accepts.
 const MODELS = new Set(["sonnet", "opus", "haiku", "fable"]);
@@ -20,7 +20,7 @@ function oneOf(...allowed) {
 }
 
 export const switchesFile = (env = process.env) =>
-  env.EMPSTACK_SWITCHES_FILE || join(homedir(), ".claude", "empstack", "switches.md");
+  env.EMPSTACK_SWITCHES_FILE || join(claudeDir(env), "empstack", "switches.md");
 
 export function readSwitchesText(env = process.env) {
   try {

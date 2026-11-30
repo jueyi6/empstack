@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30: checks for code that leans on the default environment
+
+- A whole-repository review found bugs that every diff review had missed: code that built `~/.claude` by hand and ignored `CLAUDE_CONFIG_DIR`, a `git grep` parser that broke under the user's `grep.lineNumber`, and Windows rename and drive-root cases. Reviews read only the change, and the review rules treated an unusual setting as an input nobody sends.
+- `hooks/lib/home.mjs` exports `claudeDir()`: `CLAUDE_CONFIG_DIR` when set, else `~/.claude`. The switchboard, the language setting and the diagram renderer use it, so with `CLAUDE_CONFIG_DIR` set they live under `<that folder>/empstack/`. `tools/check.mjs` fails on code that builds the folder any other way: Node `homedir(), ".claude"`, shell `$HOME/.claude` outside `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`, and Python `expanduser("~/.claude`.
+- `tools/check.mjs` runs the tests in a hostile environment: home and Claude config folders whose paths hold a space and Korean letters, and git with `color.ui=always`, `grep.lineNumber`, `grep.column`, `diff.noprefix` and `log.decorate=full`. CI runs the same check on Ubuntu and Windows.
+- `skills/empstack/references/worker-contract.md` tells a reviewer that a setting or platform real users have counts as ordinary use, with the Windows rename case as the example.
+- Checks. The lint flags the four places the review found in `cf1c23b`, before these fixes, and none now. With the old `hooks/lib/reach.mjs` put back, the hostile run fails 10 tests. The current tree passes 249 of 250, with the perf test skipped.
+
 ## 2026-11-30: fixes from a whole-repository review
 
 - Language check: a path regex was quadratic on a long run of letters with no slash, so 25 KB of pasted hex took 10.9 s against the 5 s hook timeout. It now takes 40 ms and treats backslash paths as paths. A Stop after a message from another session judged every reply since the last typed prompt and asked a Korean reply to be rewritten. It now judges only the turn that just ended.

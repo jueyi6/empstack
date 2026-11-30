@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { claudeDir } from "./home.mjs";
 
 const letters = (script) => new RegExp(`(?=\\p{L})${script}`, "gu");
 
@@ -83,7 +83,7 @@ export function detect(text) {
 // The hook's setting only. It sits outside ~/.claude/rules, so no session loads
 // it. Telling the model which language to answer in is the user's own memory.
 export const languageFile = (env = process.env) =>
-  env.EMPSTACK_LANGUAGE_FILE || join(homedir(), ".claude", "empstack", "language.json");
+  env.EMPSTACK_LANGUAGE_FILE || join(claudeDir(env), "empstack", "language.json");
 
 export function readSettings(env = process.env) {
   try {

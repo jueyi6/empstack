@@ -20,7 +20,7 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 
 **Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A hook reads only the first line that starts with `Switch:`. A brief without one reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work. The ladder below is a starting point, not a rule.
 
-The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then replaces the call's model, and its effort when the pin names one. Before the delegation plan, read that file if it exists. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A panel switch pinned as a list gets one seat per entry. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, which is your model for `general-purpose` and `empstack:poteto-agent`.
+The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then replaces the call's model, and its effort when the pin names one. Before the delegation plan, read that file if it exists. With `CLAUDE_CONFIG_DIR` set, it is `empstack/switches.md` under that folder. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A panel switch pinned as a list gets one seat per entry. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, which is your model for `general-purpose` and `empstack:poteto-agent`.
 
 | Work | `model effort` |
 |---|---|

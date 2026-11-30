@@ -5,17 +5,18 @@
 //   diagram.mjs --install
 // --png also writes FILE.png in the light colors with a local Chrome or Edge,
 // to look at before showing anyone. --css adds rules after the built-in ones.
-// --install puts Pele in EMPSTACK_DIAGRAM_HOME, ~/.claude/empstack/diagram by default.
+// --install puts Pele in EMPSTACK_DIAGRAM_HOME, empstack/diagram in Claude Code's config folder by default.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { claudeDir } from "../../../hooks/lib/home.mjs";
 
 const PELE = "pele@1.9.0";
-const home = process.env.EMPSTACK_DIAGRAM_HOME || join(homedir(), ".claude", "empstack", "diagram");
+const home = process.env.EMPSTACK_DIAGRAM_HOME || join(claudeDir(), "empstack", "diagram");
 
 // The page around the diagram, light then dark.
 const PAGE = {

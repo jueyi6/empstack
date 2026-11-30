@@ -48,7 +48,7 @@ One named setting that decides the model and effort for the **Subagents** starte
 _Avoid_: role
 
 **Switchboard**:
-The one file, `~/.claude/empstack/switches.md`, that holds every **Switch** and the delegation settings.
+The one file, `~/.claude/empstack/switches.md`, that holds every **Switch** and the delegation settings. With `CLAUDE_CONFIG_DIR` set, it sits under that folder instead of `~/.claude`.
 _Avoid_: models file
 
 **Ladder**:

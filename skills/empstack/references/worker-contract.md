@@ -73,7 +73,7 @@ A finding is a defect that this change brings in. Put every finding in the first
 - P2 means the change fails in a less common case that real use still hits.
 - P3 means anything smaller.
 
-For each finding, name the file and symbol, and say how ordinary use gets there. A few sentences are enough.
+For each finding, name the file and symbol, and say how ordinary use gets there. A few sentences are enough. A setting or platform that real users have counts as ordinary use, not as an input nobody sends: a config folder moved with `CLAUDE_CONFIG_DIR`, Windows rules for drive roots and renames, a shell without `jq`, a git setting such as `grep.lineNumber`, or a path with spaces and non-ASCII letters. For example, `fs.renameSync` onto an empty folder works on macOS and fails with EPERM on Windows.
 
 Some problems need an input that nobody sends or an order that the design forbids. Give each of those one line under `Not blocking`. The exception is a problem that would lose data, weaken security, or leave the system in a state it never recovers from, which gets a rating like any other finding. Things that work, problems older than this change, and ideas for improvement share one line. Finding nothing is a valid review.
 

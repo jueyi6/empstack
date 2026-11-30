@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Lint for the empstack tree. Run from the repo root: node tools/check.mjs
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -265,6 +266,24 @@ for (const file of textFiles) {
   });
 }
 
+// Claude Code keeps its config in CLAUDE_CONFIG_DIR when that is set, so code
+// that builds the home folder's .claude path by hand reads the wrong folder.
+const HAND_BUILT_CLAUDE_DIR = [
+  /homedir\(\)\s*,\s*["']\.claude["']/, // Node
+  /(?<!CLAUDE_CONFIG_DIR:-)\$\{?HOME\}?\/\.claude\b/, // shell
+  /expanduser\(\s*["']~[\\/]\.claude/, // Python
+];
+const codeFiles = [...walk(join(root, "hooks")), ...walk(skillsDir), ...walk(join(root, "tools"))].filter((f) =>
+  /\.(mjs|js|ts|sh|py)$/.test(f),
+);
+for (const file of codeFiles) {
+  if (relative(root, file).split(sep).join("/") === "hooks/lib/home.mjs") continue;
+  readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
+    if (HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
+      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from hooks/lib/home.mjs, or \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell`);
+  });
+}
+
 for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "hooks/hooks.json", "UPSTREAM.json"]) {
   try {
     const json = JSON.parse(readFileSync(join(root, f), "utf8"));
@@ -299,7 +318,27 @@ const tests = [
   ...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"),
   ...testsIn(join(root, "skills", "diagram", "scripts"), ".test.mjs"),
 ];
-const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit" });
+// The tests run where code that leans on a default breaks: home and Claude config
+// folders whose paths hold a space and non-ASCII letters, and git output settings
+// a user may have turned on.
+const hostile = mkdtempSync(join(tmpdir(), "empstack 검사-"));
+const home = join(hostile, "홈 폴더");
+const gitConfig = { "color.ui": "always", "grep.lineNumber": "true", "grep.column": "true", "diff.noprefix": "true", "log.decorate": "full" };
+const testEnv = {
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  CLAUDE_CONFIG_DIR: join(hostile, "claude 설정"),
+  GIT_AUTHOR_NAME: "empstack check",
+  GIT_AUTHOR_EMAIL: "check@empstack.invalid",
+  GIT_COMMITTER_NAME: "empstack check",
+  GIT_COMMITTER_EMAIL: "check@empstack.invalid",
+  GIT_CONFIG_COUNT: String(Object.keys(gitConfig).length),
+  ...Object.fromEntries(Object.entries(gitConfig).flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
+};
+mkdirSync(home, { recursive: true });
+const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: testEnv });
+rmSync(hostile, { recursive: true, force: true });
 if (testRun.status !== 0) problems.push("node --test failed");
 
 if (problems.length) {
