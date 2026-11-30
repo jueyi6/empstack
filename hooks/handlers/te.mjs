@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readJson, stateRoot } from "../lib/store.mjs";
+import { readJson, stateRoot, writeJson } from "../lib/store.mjs";
 
 const TE = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
 
@@ -15,13 +15,6 @@ const PROTECT = [
 ];
 
 const teHome = () => process.env.TOKENECONOMIZER_HOME || join(homedir(), ".tokeneconomizer");
-
-function writeJson(file, value) {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n");
-  renameSync(tmp, file);
-}
 
 const unset = (config, key, old) => config[key] === undefined && (old === undefined || config[old] === undefined);
 
@@ -51,8 +44,8 @@ export function SessionStart() {
   // defaults wait for the next session start.
   if (before === undefined) return;
   const after = DEFAULTS.slice(done).reduce((config, step) => step(config), before);
-  if (JSON.stringify(after) !== JSON.stringify(before)) writeJson(file, after);
-  writeJson(marker, { version: DEFAULTS.length });
+  if (JSON.stringify(after) !== JSON.stringify(before)) writeJson(file, after, 2);
+  writeJson(marker, { version: DEFAULTS.length }, 2);
 }
 
 // The deny list TokenEconomizer writes, in the nearest .claude/settings.local.json.
