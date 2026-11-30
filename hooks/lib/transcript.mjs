@@ -1,5 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, join } from "node:path";
+import { emptyPlan, planItems, planStep } from "./plan.mjs";
 import { readJson } from "./store.mjs";
 
 // Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
@@ -147,37 +148,12 @@ export function skillsUsed(lines, sinceBoundary = -1) {
   return [...used];
 }
 
-const UPDATE_PLAN = "mcp__ccd_turn__update_plan";
-const WRAP_UP = "mcp__ccd_turn__wrap_up";
-
 const CLOSED = new Set(["completed", "deleted"]);
 
+// The open items of the task list, replayed from the transcript.
 export function planState(lines) {
-  let items = [];
-  const tasks = new Map();
   const created = createdTaskIds(lines);
-  const at = (n) => items[n - 1];
-  const copy = (list) => list.map((t) => ({ content: t.content, status: t.status }));
-  for (const { id, name, input } of toolUses(lines)) {
-    if (name === "TaskCreate" && created.has(id)) {
-      tasks.set(created.get(id), { content: input?.subject, status: "pending" });
-    } else if (name === "TaskUpdate" && tasks.has(String(input?.taskId)) && input?.status) {
-      tasks.get(String(input.taskId)).status = input.status;
-    } else if (name === "TodoWrite" && Array.isArray(input?.todos)) {
-      items = copy(input.todos);
-    } else if (name === WRAP_UP) {
-      items = [];
-    } else if (name === UPDATE_PLAN && input) {
-      if (Array.isArray(input.items)) items = copy(input.items);
-      if (input.advance) {
-        const current = items.findIndex((t) => t.status === "in_progress");
-        if (current >= 0) items[current].status = "completed";
-        const next = items.findIndex((t, i) => i > current && t.status === "pending");
-        if (next >= 0) items[next].status = "in_progress";
-      }
-      for (const n of Array.isArray(input.done) ? input.done : []) if (at(n)) at(n).status = "completed";
-      if (at(input.start)) at(input.start).status = "in_progress";
-    }
-  }
-  return [...items, ...tasks.values()].filter((t) => !CLOSED.has(t.status));
+  const plan = emptyPlan();
+  for (const { id, name, input } of toolUses(lines)) planStep(plan, name, input, created.get(id));
+  return planItems(plan).filter((t) => !CLOSED.has(t.status));
 }
