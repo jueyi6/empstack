@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: watch-pr waits out a GitHub rate limit
+
+- A GitHub rate limit counted as a failed read. After five in a row, about 12 minutes, watch-pr exited 7 and said to rearm, which hit the same limit. A `gh` answer that names a rate limit is now a `rate-limited` failure. watch-pr retries it every 300 seconds, the longest backoff, and does not count it toward `--max-query-errors`. `--timeout` still ends the watch.
+- `--interval` still takes any value above zero.
+- Checks. A new case in `watch-pr/policy.test.ts` has `gh` report a rate limit six times and then answer. The old code exited 7, and the new code reports `READY` after six `RETRY` lines of 300 seconds.
+
 ## 2026-11-30: watch-pr reports READY for a PR with no checks
 
 - A PR in a repository with no CI never reached READY. watch-pr took "no checks" for a failed read, retried for about 12 minutes, and then exited 7 with advice to check the PR context and GitHub login. `--status-only` did the same before printing anything.

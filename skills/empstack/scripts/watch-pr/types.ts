@@ -252,6 +252,11 @@ export type QueryFailure =
       readonly code: number;
     }
   | {
+      readonly kind: "rate-limited";
+      readonly retryable: true;
+      readonly detail: string;
+    }
+  | {
       readonly kind: "command-timeout";
       readonly retryable: true;
       readonly detail: string;

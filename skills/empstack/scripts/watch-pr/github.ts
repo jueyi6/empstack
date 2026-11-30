@@ -101,6 +101,12 @@ function parseJson(text: string, label: string): unknown {
 }
 async function runJson(run: Runner, argv: readonly [string, ...string[]]): Promise<unknown> {
   const result = await run(argv);
+  if (result.code !== 0 && /rate limit/i.test(result.stderr))
+    throw new WatcherQueryError({
+      kind: "rate-limited",
+      retryable: true,
+      detail: firstLine(result.stderr),
+    });
   if (result.code !== 0)
     throw new WatcherQueryError({
       kind: "command-exit",

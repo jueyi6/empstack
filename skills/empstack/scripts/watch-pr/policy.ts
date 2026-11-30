@@ -289,10 +289,12 @@ export function selectTierMajorStackDecision(
     throw new Error("stack has no classified decision");
   return { kind: "clear", prs };
 }
+const MAX_BACKOFF_SECONDS = 300;
 export const queryBackoffSeconds = (
   interval: number,
   failures: number
-): number => Math.min(Math.max(interval, 60) * 2 ** (failures - 1), 300);
+): number =>
+  Math.min(Math.max(interval, 60) * 2 ** (failures - 1), MAX_BACKOFF_SECONDS);
 interface Envelope<M extends T.WatchMode> {
   readonly schemaVersion: 1;
   readonly sequence: number;
@@ -448,13 +450,15 @@ async function pollUntilTerminal<V>(args: {
       failures = 0;
     } catch (error) {
       if (!(error instanceof WatcherQueryError)) throw error;
-      failures += 1;
+      // A rate limit lifts on GitHub's clock, within the hour. Waiting at the
+      // longest backoff, outside the error budget, outlasts it.
+      const rateLimited = error.failure.kind === "rate-limited";
+      if (!rateLimited) failures += 1;
       if (!error.failure.retryable || failures >= args.options.maxQueryErrors)
         return statusQueryVerdict(args.stamp, failures, error.failure);
-      const retryInSeconds = queryBackoffSeconds(
-        args.options.interval,
-        failures
-      );
+      const retryInSeconds = rateLimited
+        ? MAX_BACKOFF_SECONDS
+        : queryBackoffSeconds(args.options.interval, failures);
       args.dependencies.emit(
         args.stamp({
           kind: "RETRY",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { WatcherQueryError } from "./github.ts";
+import { GhGitHubReader, WatcherQueryError } from "./github.ts";
 import {
   applyQueueSnapshot,
   assessGitHubMerge,
@@ -338,6 +338,33 @@ describe("a PR with no checks", () => {
     assert.equal(now, 0);
     assert.match(renderStatusTable((result as { rows: NonEmpty<PrSnapshot> }).rows), /\| no checks \|/);
   });
+});
+
+it("waits out a GitHub rate limit instead of spending the query-error budget", async () => {
+  let limited = options.maxQueryErrors + 1;
+  const real = fakeReader();
+  const facts = JSON.stringify({
+    mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", headRefOid: "head",
+    headRefName: "feature", baseRefName: "main", state: "OPEN", mergedAt: null, isDraft: false,
+  });
+  const gh = new GhGitHubReader(async () =>
+    limited-- > 0
+      ? { code: 1, stdout: "", stderr: "GraphQL: API rate limit exceeded for user ID 1.\n" }
+      : { code: 0, stdout: facts, stderr: "" }
+  );
+  const emitted: ProgressVerdict[] = [];
+  const result = await runSimple({
+    dependencies: {
+      reader: { ...real, pullRequest: (pr) => gh.pullRequest(pr) },
+      clock: { now: () => 0, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep() {} },
+      emit: (verdict) => emitted.push(verdict),
+    },
+    contexts: [context(1)], mode: "single", statusOnly: false, options,
+  });
+  assertMatches(result, { kind: "READY" });
+  assert.equal(emitted.length, options.maxQueryErrors + 1);
+  for (const verdict of emitted)
+    assertMatches(verdict, { kind: "RETRY", failure: { kind: "rate-limited" }, retryInSeconds: 300 });
 });
 
 describe("queued-stack cadence", () => {
