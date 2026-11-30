@@ -3,9 +3,9 @@
 // small, so routingProblems checks every path rather than a sample.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { STAGES, slug, stageCatalog, stageStep } from "../hooks/lib/stages.mjs";
 
 export const ENTRY = "empstack";
-const STAGES = ["Wayfind", "Decide", "Decompose", "Build", "Ship", "Any stage"];
 // The playbooks that land a change.
 const LANDINGS = ["shipping", "autopilot-full"];
 // Steps that start work the person has to ask for, each with the file and the
@@ -25,7 +25,6 @@ const HANDS_BACK = /\bthe playbook\b/;
 const WAITS = /\b(?:person|user|operator)\b/;
 const NEXT = "**Next:** ";
 
-const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const nextLine = (text) => text.trimEnd().split(/\r?\n/).at(-1);
 
 // texts and files are keyed by node, the entry skill as ENTRY.
@@ -48,8 +47,7 @@ export function routingProblems({ texts, playbooks }) {
   // catalog: the entry skill's first section names every playbook once, under one stage.
   const entry = texts.get(ENTRY);
   if (entry.match(/^## .+$/m)?.[0].trim() !== "## 1. Name the stage") fail(ENTRY, "catalog", "the first section must be ## 1. Name the stage");
-  const stageStep = entry.split(/^## /m)[1] ?? "";
-  const catalog = [...stageStep.matchAll(/^- \*\*([^*]+)\*\* \(([^)]+)\)/gm)].map((m) => [m[1], m[2].split(", ").map(slug)]);
+  const catalog = stageCatalog(entry);
   if (catalog.map(([stage]) => stage).join() !== STAGES.join()) fail(ENTRY, "catalog", `the stages must be ${STAGES.join(", ")}, in that order`);
   const cataloged = catalog.flatMap(([, names]) => names);
   for (const name of cataloged) if (!playbooks.has(name)) fail(ENTRY, "catalog", `the catalog names ${name}, but there is no playbooks/${name}.md`);
@@ -105,7 +103,7 @@ export function routingProblems({ texts, playbooks }) {
   };
 
   // reach: the stage step, then Next lines, lead to every node.
-  const roots = [...stageStep.matchAll(/\*\*([^*]+)\*\*/g)].flatMap((m) => resolve(m[1]) ?? []);
+  const roots = [...stageStep(entry).matchAll(/\*\*([^*]+)\*\*/g)].flatMap((m) => resolve(m[1]) ?? []);
   const reached = closure(roots, anyStep);
   for (const name of nodes) if (!reached.has(name)) fail(name, "reach", "neither the entry skill's stage step nor any Next line leads here");
 

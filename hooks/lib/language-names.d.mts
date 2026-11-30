@@ -1,0 +1,3 @@
+export type Language = { name: string; script: string; names: string[] }
+export declare const LANGUAGES: Language[]
+export declare function findLanguage(name: unknown): Language | undefined

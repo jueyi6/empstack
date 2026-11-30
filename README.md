@@ -71,6 +71,7 @@ Each playbook ends by naming the one that comes next. Session pickup, Pause safe
 - **Linked sessions.** In the desktop app, a session the lead starts must get the worker rules on its brief's first line, or a hook refuses it. So it decides what can be undone, and does not stop on a question nobody sees.
 - **Side fixes.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `side fixes: all` it fixes everything it finds that supports the goal, each in its own PR.
 - **Reply-language check.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
+- **empstack pane.** The first skill or playbook a session opens puts an empstack pane beside the chat, minimized where the app allows. It shows the stage and playbook the task is at, what this turn opened, what the session has opened, each subagent with its switch, model and effort, and every playbook and skill by group. The app decides where the pane sits, and `/empstack-panel` opens it again after you close it. It adds nothing to the model's context. With Korean set as the reply language, the pane is in Korean.
 
 Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.
 
@@ -92,7 +93,7 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 | `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `skills/<name>/` | Every other skill and command. |
 | `agents/` | `poteto-agent` (subagent for any work) and `comment-sicko` (comment review). |
-| `hooks/` | `guard.mjs` and its handlers, `tools.ts`, and the hook tests. |
+| `hooks/` | `guard.mjs` and its handlers, the hooks module `module.tsx` (with `tools.ts` and the pane's `panel.ts`), and the hook tests. |
 | `te/` | TokenEconomizer, with the patches `UPSTREAM.json` lists. |
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |

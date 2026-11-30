@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeDir } from "./home.mjs";
+import { switchLine, switchName } from "./switch-line.mjs";
+
+export { switchLine };
 
 // The values the Agent tool accepts.
 const MODELS = new Set(["sonnet", "opus", "haiku", "fable"]);
@@ -12,8 +15,6 @@ const SETTINGS = {
   "nested subagents": { key: "nestedSubagents", fallback: "autopilot", parse: oneOf("off", "autopilot", "on") },
   "side fixes": { key: "sideFixes", fallback: "goal", parse: oneOf("goal", "all") },
 };
-
-const SWITCH_LINE = /^[ \t]*Switch:[ \t]*(.+)$/m;
 
 function oneOf(...allowed) {
   return (v) => (allowed.includes(v) ? v : undefined);
@@ -40,14 +41,6 @@ export const settingLines = (text) =>
     .map((l) => l.replace(/(^|\s)#.*$/, "").trim())
     .filter((l) => l.includes(":"));
 
-const switchName = (s) =>
-  s
-    .replace(/[`*]/g, "")
-    .replace(/\.$/, "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-
 // A value is "auto", "inherit", { model, effort? }, or a list of those for a
 // panel. Anything the Agent tool would reject reads as "auto".
 function parseValue(raw) {
@@ -70,13 +63,6 @@ export function parseSwitches(text) {
     else models.set(name, raw.includes(",") ? raw.split(",").map(parseValue) : parseValue(raw));
   }
   return { ...out, models };
-}
-
-// The name on a brief's `Switch:` line, lowercased with backticks, asterisks and
-// a closing period dropped. A panel seat stays on the end: "arena runners 2".
-export function switchLine(prompt) {
-  const line = SWITCH_LINE.exec(String(prompt ?? ""))?.[1];
-  return line && switchName(line);
 }
 
 // The value for the switch a brief names. No line or an unknown name reads the

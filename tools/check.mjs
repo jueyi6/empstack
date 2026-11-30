@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Lint for the empstack tree. Run from the repo root: node tools/check.mjs
-import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -296,7 +296,7 @@ for (const file of codeFiles) {
 for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "hooks/hooks.json", "UPSTREAM.json"]) {
   try {
     const json = JSON.parse(readFileSync(join(root, f), "utf8"));
-    if (json.modules?.length > 1) fail(join(root, f), "Claude Code loads one hooks module per plugin; put every handler in hooks/tools.ts");
+    if (json.modules?.length > 1) fail(join(root, f), "Claude Code loads one hooks module per plugin and refuses the whole plugin over a second one; register every handler from hooks/module.tsx");
   } catch (e) {
     fail(join(root, f), `invalid JSON: ${e.message}`);
   }
@@ -362,6 +362,19 @@ mkdirSync(home, { recursive: true });
 const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: testEnv });
 rmSync(hostile, { recursive: true, force: true });
 if (testRun.status !== 0) problems.push("node --test failed");
+
+// hooks/test/*.test.tsx run the hooks module in Claude Code's own engine.
+// `claude plugin test` takes every *.test.ts under the folder it is given,
+// watch-pr's node tests too, so it gets a copy holding the manifest and hooks/.
+// CI has no claude, so they run on a maintainer's machine.
+if (spawnSync("claude", ["--version"], { windowsHide: true }).status === 0) {
+  const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
+  cpSync(join(root, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
+  cpSync(join(root, "hooks"), join(copy, "hooks"), { recursive: true });
+  const moduleRun = spawnSync("claude", ["plugin", "test", copy], { stdio: "inherit", windowsHide: true });
+  rmSync(copy, { recursive: true, force: true });
+  if (moduleRun.status !== 0) problems.push("claude plugin test failed");
+} else console.log("skipped hooks/test/*.test.tsx: claude is not on PATH");
 
 if (problems.length) {
   console.log(problems.join("\n"));

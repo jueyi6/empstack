@@ -1,5 +1,5 @@
 {
-  "modules": ["./tools.ts"],
+  "modules": ["./module.tsx"],
   "hooks": {
     "SessionStart": [
       {

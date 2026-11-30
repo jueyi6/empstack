@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 
-// Every change empstack makes to the tools the model sees. Claude Code loads
-// one hooks module per plugin and refuses the whole plugin over a second one.
+// Every change empstack makes to the tools the model sees, registered by
+// hooks/module.tsx, the plugin's one hooks module.
 
 // Tools whose full schema every request carries, though few tasks call them.
 // A deferred tool is listed by name and ToolSearch loads its schema when the

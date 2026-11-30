@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: an empstack pane in the app
+
+- The first skill or playbook a session opens puts an empstack pane beside the chat, as a widget where the desktop app has them. It shows the stage and playbook the task is at (the last playbook the main session read), what this turn opened, what the session opened, the subagents it started, and all 24 playbooks and 70 skills in groups that fold. A subagent is listed by the switch its brief names (else its description), with its type, model and effort, running ones first, up to 20. A subagent's reads count as opened but leave the stage alone. `/empstack-panel` opens it again. Its words follow `~/.claude/empstack/language.json`: Korean, else English.
+- The plugin's hooks module is now `hooks/module.tsx`. It registers `hooks/tools.ts` as before, and the pane's logic is in `hooks/panel.ts`. The entry skill's stage catalog is parsed in `hooks/lib/stages.mjs`, which `tools/playbook-graph.mjs` uses too. A brief's `Switch:` line is read by `hooks/lib/switch-line.mjs` and a language name by `hooks/lib/language-names.mjs`, the code the switch and language hooks use, moved out of `switches.mjs` and `language.mjs` because the hooks module has no Node. So the pane reads `한국어` in `language.json` as Korean, as the reply-language check does.
+- Not in it: what a resumed session opened before it resumed.
+- Checks. `hooks/test/panel.test.mjs` covers the catalog, the path forms a Read can name (backslashes, Git Bash's `/c/`, `..`), the stage, the turn and the subagent list. `hooks/test/module.test.tsx` runs the module in Claude Code's engine on the terminal and desktop surfaces, and `tools/check.mjs` runs it through `claude plugin test` when `claude` is on PATH. Timed in node, the catalog takes about 25 µs per session start, a Read's path check about 2 µs and a drawing about 10 µs, before the engine's own cost per hook. A command a hooks module registers, as `/empstack-panel` is, did not appear in the model's skill listing in a session that had one.
+
 ## 2026-11-30: empstack's version moves only with pstack's
 
 - The version stays the pstack version empstack is ported from, and no longer takes a `+N` for empstack's own releases. A fix that lands between pstack versions goes to new installs at once and to existing installs with the next pstack version.
