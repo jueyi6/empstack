@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { type CliRuntime, main, parseArgs } from "./cli.ts";
 import { assertMatches, fakeReader, passingCheck } from "./fakes.test-helper.ts";
 import { GhGitHubReader, spawnCommand } from "./github.ts";
@@ -280,5 +282,17 @@ describe("main", () => {
     assert.equal(await main(["--help"], harness.runtime), 0);
     assert.match(harness.stdout.join(""), /JSON \(NDJSON while polling\)/);
     assert.deepEqual(reader.calls, []);
+  });
+
+  // PowerShell and cmd.exe cannot run the extensionless launcher. Given its
+  // path without an extension, both pick watch-pr.cmd beside it.
+  it("runs from cmd.exe through watch-pr.cmd", { skip: process.platform !== "win32" }, () => {
+    const child = spawnSync("cmd.exe", ["/d", "/c", ".\\watch-pr.cmd", "--help"], {
+      cwd: fileURLToPath(new URL(".", import.meta.url)),
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.equal(child.status, 0, child.stderr);
+    assert.match(child.stdout, /^Usage: watch-pr/);
   });
 });

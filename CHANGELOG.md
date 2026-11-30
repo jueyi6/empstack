@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: watch-pr runs from PowerShell and cmd.exe
+
+- The playbooks run `scripts/watch-pr/watch-pr`, a file with no extension that only a POSIX shell runs, through its `#!/usr/bin/env node` line. In PowerShell the path named the file itself, which Windows does not know how to run. `watch-pr.cmd` now sits beside it and runs `node` on the launcher. Given the same path, PowerShell and cmd.exe pick `watch-pr.cmd`, so the playbooks' command works there unchanged. Git Bash, macOS and Linux still run the launcher itself.
+- Checks. A new Windows-only case in `watch-pr/cli.test.ts` runs `watch-pr.cmd --help` through cmd.exe. It fails without the file and passes with it. By hand, `& './watch-pr' --stack-prs '1,2' --pretty` in PowerShell and the same command in cmd.exe reached the option check and exited 64, so the arguments and the exit code pass through.
+
 ## 2026-11-30: watch-pr waits out a GitHub rate limit
 
 - A GitHub rate limit counted as a failed read. After five in a row, about 12 minutes, watch-pr exited 7 and said to rearm, which hit the same limit. A `gh` answer that names a rate limit is now a `rate-limited` failure. watch-pr retries it every 300 seconds, the longest backoff, and does not count it toward `--max-query-errors`. `--timeout` still ends the watch.
