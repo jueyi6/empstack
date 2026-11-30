@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: `tools/port.mjs` refuses an output folder inside the checkout
+
+- The port writes upstream text over the files in its output folder. Given the checkout, or a folder in it, it overwrote committed skills. It now stops with a message before it writes anything.
+- Checks. A new `tools/port.test.mjs` ports a small upstream pair into a folder inside the checkout. The old script wrote it and exited 0. The new one exits 1, writes nothing, and still ports into a folder outside.
+
 ## 2026-11-30: the routing benchmarks run with an npm-installed claude on Windows
 
 - `tools/routing/` started `claude` with Node's `spawn`, which on Windows finds only `claude.exe`, never the `claude.cmd` an npm install leaves. Every session failed with ENOENT. On Windows, `claude` now goes through `cmd.exe` with each argument quoted, and the judge's system prompt, which holds line breaks that `cmd.exe` cannot pass, goes in a file through `--system-prompt-file`. `tools/check.mjs` and `tools/tool-cost.mjs` call `claude` the same way.

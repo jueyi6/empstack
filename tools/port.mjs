@@ -8,7 +8,7 @@
 //
 //   node tools/port.mjs <pstack-claude-code-tree> <mattpocock-skills-repo> <out-dir>
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
-import { join, dirname, basename, relative, sep } from "node:path";
+import { join, dirname, basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The renames, skips and take map live in UPSTREAM.json, shared with tools/upstream.mjs.
@@ -112,6 +112,11 @@ function copyTree(src, dst, names, renameTo, skipped = () => false) {
 const [pstack, matt, outDir] = process.argv.slice(2);
 if (!outDir) {
   console.error("usage: node tools/port.mjs <pstack-claude-code-tree> <mattpocock-skills-repo> <out-dir>");
+  process.exit(1);
+}
+const inRepo = relative(join(dirname(fileURLToPath(import.meta.url)), ".."), resolve(outDir));
+if (inRepo !== ".." && !inRepo.startsWith(`..${sep}`) && !isAbsolute(inRepo)) {
+  console.error(`${outDir} is inside the empstack checkout, where the port would overwrite committed files. Give a scratch folder outside it.`);
   process.exit(1);
 }
 const pSkills = readdirSync(join(pstack, "skills")).filter((d) => !PSTACK_SKIP.includes(`skills/${d}/`)).sort();
