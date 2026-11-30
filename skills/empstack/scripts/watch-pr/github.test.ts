@@ -486,6 +486,18 @@ describe("context and stack discovery", () => {
     assert.deepEqual(JSON.parse(child.stdout).map((item: { number: number }) => item.number), [42]);
   });
 
+  it("terminates when two PRs name each other as base", () => {
+    const program = `import { orderStack } from ${JSON.stringify(new URL("./github.ts", import.meta.url).href)};
+      console.log(JSON.stringify(orderStack(${JSON.stringify(context)}, [
+        { number: 41, headRefName: "b", baseRefName: "a", isCrossRepository: false },
+        { number: 42, headRefName: "a", baseRefName: "b", isCrossRepository: false }
+      ])));`;
+    const child = spawnSync(process.execPath, ["-e", program], { encoding: "utf8", timeout: 2000 });
+    assert.equal(child.error, undefined);
+    assert.equal(child.status, 0);
+    assert.deepEqual(JSON.parse(child.stdout).map((item: { number: number }) => item.number), [41, 42]);
+  });
+
   it("kills a command that does not answer within its time limit", { timeout: 5000 }, async () => {
     await assert.rejects(
       spawnCommand([process.execPath, "-e", "setTimeout(() => {}, 8000)"], 0.3),

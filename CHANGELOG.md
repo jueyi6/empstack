@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: `watch-pr --stack` ends on two PRs that name each other as base
+
+- When one open PR merged `a` into `b` and another merged `b` into `a`, `watch-pr --stack` and `--queued-stack` walked down the stack forever and never printed a verdict. The walk now stops at a PR it already took, and the stack holds both PRs once.
+- Checks. A new case in `watch-pr/github.test.ts` runs the stack order in a child process with a 2-second limit. The old code ran out the limit, and the new code returns both PRs.
+
 ## 2026-11-30: watch-pr names a timed-out or cancelled check as such
 
 - When `gh pr checks` could not answer and watch-pr read checks through GraphQL, a check run that ended `TIMED_OUT` or `CANCELLED` showed as `FAILURE` in the `failing-checks` blocker. That reads as a test to fix when the run wants a rerun. It now shows the conclusion GitHub gave, as the `gh pr checks` path already did. The check still counts as failed.
