@@ -89,6 +89,12 @@
         "why": "Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every hook call compiled the package from source; its bytecode is kept under the state home, never in the plugin folder",
         "from": "    os.umask(0o077)\n    # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).\n",
         "to": "    os.umask(0o077)\n    # empstack: Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every call compiled\n    # the package from source. Its bytecode is kept under the state home instead, never in the\n    # plugin folder; a PYTHONPYCACHEPREFIX of the person's own is left as it is.\n    if sys.pycache_prefix is None:\n        sys.dont_write_bytecode = False\n        sys.pycache_prefix = os.path.join(_state_home(), \"pycache\")\n    # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).\n"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/cli.py",
+        "why": "te doctor looked for rtk's hook only in ~/.claude/settings.json, so with CLAUDE_CONFIG_DIR set it missed the hook Claude Code runs and could name a stale one",
+        "from": "    found = []\n    for path in (os.path.expanduser(\"~/.claude/settings.json\"),\n                 *glob.glob(os.path.expanduser(\"~/.copilot/hooks/*.json\"))):\n",
+        "to": "    # empstack: Claude Code's settings.json sits beside its projects folder, under\n    # CLAUDE_CONFIG_DIR when that is set.\n    from ..trace import claude_projects_dir\n    found = []\n    for path in (os.path.join(os.path.dirname(claude_projects_dir()), \"settings.json\"),\n                 *glob.glob(os.path.expanduser(\"~/.copilot/hooks/*.json\"))):\n"
       }
     ]
   }

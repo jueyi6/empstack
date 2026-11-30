@@ -79,6 +79,24 @@ test("a repository's protect list adds to the global one instead of replacing it
   assert.deepEqual(JSON.parse(run("config", "show").stdout).toolprune.toolprune_protect, ["Agent", "Skill", "ToolSearch", "MyTool"]);
 });
 
+test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { dir, env, repo } = lab();
+  const rtk = JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "rtk hook claude" }] }] } });
+  for (const folder of [join("home", ".claude"), "config"]) {
+    mkdirSync(join(dir, folder), { recursive: true });
+    writeFileSync(join(dir, folder, "settings.json"), rtk);
+  }
+  const home = join(dir, "home");
+  const run = spawnSync("sh", [te, "--cwd", repo, "doctor"], {
+    env: { ...process.env, ...env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(dir, "config") },
+    encoding: "utf8",
+  });
+  const slash = (s) => s.replace(/\\/g, "/");
+  const line = slash(run.stdout.split("\n").find((l) => l.startsWith("rtk")) ?? "");
+  assert.ok(line.includes(slash(join(dir, "config", "settings.json"))), run.stdout);
+  assert.ok(!line.includes(slash(home)), line);
+});
+
 test("te-hook answers a subagent's tool call without touching TokenEconomizer's state", { skip: !hasTe && "needs python 3.10+" }, () => {
   const { env, repo } = lab();
   const hooks = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8")).hooks;

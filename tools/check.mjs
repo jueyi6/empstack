@@ -273,14 +273,15 @@ const HAND_BUILT_CLAUDE_DIR = [
   /(?<!CLAUDE_CONFIG_DIR:-)\$\{?HOME\}?\/\.claude\b/, // shell
   /expanduser\(\s*["']~[\\/]\.claude/, // Python
 ];
-const codeFiles = [...walk(join(root, "hooks")), ...walk(skillsDir), ...walk(join(root, "tools"))].filter((f) =>
+// te/ is upstream code, so a hit there is fixed by a patch in UPSTREAM.json.
+const codeFiles = ["hooks", "skills", "tools", "te"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
   /\.(mjs|js|ts|sh|py)$/.test(f),
 );
 for (const file of codeFiles) {
   if (relative(root, file).split(sep).join("/") === "hooks/lib/home.mjs") continue;
   readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
     if (HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
-      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from hooks/lib/home.mjs, or \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell`);
+      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ through an UPSTREAM.json patch`);
   });
 }
 

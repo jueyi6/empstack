@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: `te doctor` finds rtk's hook under `CLAUDE_CONFIG_DIR`
+
+- `te doctor` looked for rtk's PreToolUse hook only in `~/.claude/settings.json`. With `CLAUDE_CONFIG_DIR` set, it missed the hook in the settings Claude Code reads, and could name a stale file instead. A new `UPSTREAM.json` patch has it read the `settings.json` beside `trace.claude_projects_dir()`.
+- `tools/check.mjs` runs its hand-built `~/.claude` lint over `te/` too, so an upstream release that brings the pattern back fails the check until it is patched.
+- Checks. With `CLAUDE_CONFIG_DIR` pointing at a settings file that registers rtk, `te doctor` printed no rtk line before and names that file now. Without the variable it still finds `~/.claude/settings.json`. A new test in `hooks/test/te.test.mjs` fails on the old `cli.py`, which names a stale `~/.claude/settings.json`, and passes now. With the old `cli.py` put back, the lint flags its line 606 and nothing else in `te/`. The 9 patches rebuild `te/` from the upstream bundle byte for byte, and `node tools/check.mjs` passes 250 of 251. Left as it is: `te_bootstrap.py` reads `~/.claude/plugins` in a fallback empstack never reaches, since `te/lib` always ships beside it.
+
 ## 2026-11-30: TokenEconomizer moves from `vendor/tokeneconomizer/` to `te/`
 
 - The folder is renamed with its layout kept: `te/scripts/` and `te/lib/tokeneconomizer/`. `hooks/hooks.json`, `hooks/handlers/te.mjs`, the `te-*` skills, `skills/setup/SKILL.md`, `UPSTREAM.json`, `tools/vendor-tokeneconomizer.mjs`, `tools/check.mjs` and both READMEs name the new path. The tool name and the `vendor` key in `UPSTREAM.json` stay, since "vendor" there means copying upstream code in.

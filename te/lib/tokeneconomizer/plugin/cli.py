@@ -602,8 +602,11 @@ def cmd_repomap(args):
 
 def _rtk_hook():
     """Where rtk's PreToolUse hook is registered for Claude Code or Copilot, if anywhere."""
+    # empstack: Claude Code's settings.json sits beside its projects folder, under
+    # CLAUDE_CONFIG_DIR when that is set.
+    from ..trace import claude_projects_dir
     found = []
-    for path in (os.path.expanduser("~/.claude/settings.json"),
+    for path in (os.path.join(os.path.dirname(claude_projects_dir()), "settings.json"),
                  *glob.glob(os.path.expanduser("~/.copilot/hooks/*.json"))):
         try:
             if "rtk" in open(path, encoding="utf-8").read():
