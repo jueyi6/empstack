@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { isPrompt, readJsonl, subagent, textOf, toolUses } from "../lib/transcript.mjs";
+import { isBoundary, isPrompt, readJsonl, subagent, textOf, toolUses } from "../lib/transcript.mjs";
 
 const REFERENCE = fileURLToPath(new URL("../../skills/empstack/references/subagents.md", import.meta.url));
 const ENTRY = fileURLToPath(new URL("../../skills/empstack/SKILL.md", import.meta.url));
@@ -28,7 +28,7 @@ const relevant = (raw) =>
 function scan(path) {
   let entry = false, read = false, readOnce = false, approved = false;
   for (const line of readJsonl(path, { match: relevant })) {
-    if (line?.type === "system" && line.subtype === "compact_boundary") read = false;
+    if (isBoundary(line)) read = false;
     else if (isPrompt(line)) {
       approved ||= readOnce;
       entry ||= isTypedEntry(line);
