@@ -436,7 +436,6 @@ export interface ReviewThreadPage {
   readonly endCursor: string | null;
 }
 export interface GitHubReader {
-  originRepo(): Promise<Repository | null>;
   currentPr(pr: PrNumber | null): Promise<PrContext>;
   pullRequest(context: PrContext): Promise<PullRequestFacts>;
   openPullRequests(repository: Repository): Promise<readonly OpenPullRequest[]>;

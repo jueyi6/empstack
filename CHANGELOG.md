@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: watch-pr finds the right repository in a fork clone
+
+- Given `--pr` or `--stack-prs` without `--owner` and `--repo`, watch-pr took the repository from the `origin` remote. In a clone of your fork, `origin` is the fork, so watch-pr read the fork's PR of that number, or none. It now asks `gh pr view`, which takes the `upstream` remote or the repository `gh repo set-default` names, as other `gh` commands do. With one remote, the answer is the same as before.
+- Checks. A new case in `watch-pr/github.test.ts` gives a fork as `origin` and the upstream PR from `gh`. The old code returned the fork, and the new code returns the upstream repository. In a scratch clone with `origin` at `octocat/Hello-World` and `upstream` at `cli/cli`, `gh pr view 1 --json number,url` answered `https://github.com/cli/cli/pull/1`.
+
 ## 2026-11-30: watch-pr runs from PowerShell and cmd.exe
 
 - The playbooks run `scripts/watch-pr/watch-pr`, a file with no extension that only a POSIX shell runs, through its `#!/usr/bin/env node` line. In PowerShell the path named the file itself, which Windows does not know how to run. `watch-pr.cmd` now sits beside it and runs `node` on the launcher. Given the same path, PowerShell and cmd.exe pick `watch-pr.cmd`, so the playbooks' command works there unchanged. Git Bash, macOS and Linux still run the launcher itself.

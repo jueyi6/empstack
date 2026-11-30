@@ -207,34 +207,6 @@ const reviewDecision = (value: unknown): T.ReviewDecision =>
     REVIEW_DECISIONS,
     "pull request.reviewDecision"
   );
-function parseRemote(value: string): T.Repository | null {
-  let normalized = value.trim();
-  if (normalized.startsWith("git@github.com:"))
-    normalized = `https://github.com/${normalized.slice(15)}`;
-  if (normalized.startsWith("ssh://git@github.com/"))
-    normalized = `https://github.com/${normalized.slice(21)}`;
-  try {
-    const url = new URL(normalized);
-    const parts = url.pathname
-      .replace(/\.git$/, "")
-      .split("/")
-      .filter(Boolean);
-    if (
-      url.protocol !== "https:" ||
-      url.hostname !== "github.com" ||
-      url.port ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      parts.length !== 2
-    )
-      return null;
-    return { owner: parts[0], repo: parts[1] };
-  } catch {
-    return null;
-  }
-}
 function parsePrUrl(value: string): T.PrContext {
   try {
     const url = new URL(value);
@@ -513,10 +485,6 @@ export class GhGitHubReader implements T.GitHubReader {
   constructor(run: Runner = spawnCommand) {
     this.#run = run;
   }
-  async originRepo(): Promise<T.Repository | null> {
-    const result = await this.#run(["git", "remote", "get-url", "origin"]);
-    return result.code === 0 ? parseRemote(result.stdout) : null;
-  }
   async currentPr(pr: T.PrNumber | null): Promise<T.PrContext> {
     const argv: [string, ...string[]] = ["gh", "pr", "view"];
     if (pr !== null) argv.push(String(pr));
@@ -705,15 +673,8 @@ export async function resolveContext(args: {
 }): Promise<T.PrContext> {
   if (args.pr !== null && args.owner !== null && args.repo !== null)
     return { owner: args.owner, repo: args.repo, number: args.pr };
-  if (args.pr !== null) {
-    const origin = await args.reader.originRepo();
-    if (origin !== null)
-      return {
-        owner: args.owner ?? origin.owner,
-        repo: args.repo ?? origin.repo,
-        number: args.pr,
-      };
-  }
+  // gh resolves the repository, not origin: in a fork clone it takes the
+  // upstream remote or `gh repo set-default`, where the PRs live.
   const inferred = await args.reader.currentPr(args.pr);
   return {
     owner: args.owner ?? inferred.owner,

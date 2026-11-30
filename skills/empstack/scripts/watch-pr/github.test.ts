@@ -422,18 +422,19 @@ describe("context and stack discovery", () => {
     assert.deepEqual(reader.calls, []);
   });
 
-  it("uses the local origin before currentPr for an explicit number", async () => {
-    const reader = fakeReader({ origin: { owner: "local", repo: "checkout" } });
-    assert.deepEqual(
-      await resolveContext({
-        reader,
-        owner: null,
-        repo: null,
-        pr: context.number,
-      }),
-      { owner: "local", repo: "checkout", number: context.number }
+  it("asks gh for an explicit number's repository, not origin, in a fork clone", async () => {
+    // gh picks the upstream remote, or `gh repo set-default`, over a fork's origin.
+    const reader = new GhGitHubReader(async (argv) =>
+      argv[0] === "git"
+        ? { code: 0, stdout: "https://github.com/contributor/repo.git\n", stderr: "" }
+        : argv.join(" ") === "gh pr view 42 --json number,url"
+          ? { code: 0, stdout: '{"number":42,"url":"https://github.com/upstream/repo/pull/42"}\n', stderr: "" }
+          : { code: 2, stdout: "", stderr: `unexpected: ${argv.join(" ")}` }
     );
-    assert.deepEqual(reader.calls, ["originRepo"]);
+    assert.deepEqual(
+      await resolveContext({ reader, owner: null, repo: null, pr: context.number }),
+      { owner: "upstream", repo: "repo", number: context.number }
+    );
   });
 
   it("orders the connected stack bottom-to-top", () => {
