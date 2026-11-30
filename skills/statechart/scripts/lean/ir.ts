@@ -366,6 +366,46 @@ export const append = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
 
 export const edgeKey = (edge: { from: string; to: string }): string => `${edge.from}\0${edge.to}`;
 
+// Walks the lemma graph depth first from each root in turn, edges in order, and
+// calls done(name) once every lemma below name is done. It keeps its own stack, so
+// a chain of any depth fits, and it throws on a cycle.
+export const postorder = (
+  lemmas: ReadonlyMap<string, { to: readonly { name: string }[] }>,
+  roots: Iterable<string>,
+  done: (name: string) => void = () => {},
+): void => {
+  const state = new Map<string, "open" | "done">();
+  for (const root of roots) {
+    if (state.has(root)) continue;
+    state.set(root, "open");
+    const stack = [root];
+    const next = [0];
+    while (stack.length > 0) {
+      const name = stack[stack.length - 1];
+      const edges = lemmas.get(name)?.to ?? [];
+      const i = next[next.length - 1]++;
+      if (i === edges.length) {
+        stack.pop();
+        next.pop();
+        state.set(name, "done");
+        done(name);
+        continue;
+      }
+      const to = edges[i].name;
+      const seen = state.get(to);
+      if (seen === "open") {
+        const cycle = [...stack.slice(stack.indexOf(to)), to].join(" -> ");
+        throw new Error(`Cycle in visible lemma graph: ${cycle}.`);
+      }
+      if (seen === undefined) {
+        state.set(to, "open");
+        stack.push(to);
+        next.push(0);
+      }
+    }
+  }
+};
+
 export const shortName = (name: string): string => {
   const parts = name.split(".");
   return parts[parts.length - 1] ?? name;

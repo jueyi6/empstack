@@ -6,6 +6,8 @@ import {
   isStandardAxiom,
   type Lemma,
   type LemmaGraph,
+  must,
+  postorder,
   type Trust,
 } from "../ir.ts";
 
@@ -45,21 +47,13 @@ export function analyzeTrust(graph: LemmaGraph): Trust {
   for (const [name, lemma] of graph.lemmas) own.set(name, ownDoubtsOf(lemma));
 
   const below = new Map<string, Doubt[]>();
-  const resolveBelow = (name: string): Doubt[] => {
-    const cached = below.get(name);
-    if (cached) return cached;
+  postorder(graph.lemmas, graph.lemmas.keys(), (name) => {
     const acc: Doubt[] = [...(own.get(name) ?? [])];
-    const lemma = graph.lemmas.get(name);
-    if (lemma) {
-      for (const edge of lemma.to) {
-        for (const d of resolveBelow(edge.name)) acc.push(d);
-      }
+    for (const edge of graph.lemmas.get(name)?.to ?? []) {
+      for (const d of must(below, edge.name)) acc.push(d);
     }
-    const result = dedupeDoubts(acc);
-    below.set(name, result);
-    return result;
-  };
-  for (const name of graph.lemmas.keys()) resolveBelow(name);
+    below.set(name, dedupeDoubts(acc));
+  });
 
   const parent = new Map<string, string | undefined>([[graph.target, undefined]]);
   const order: string[] = [graph.target];

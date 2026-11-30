@@ -132,40 +132,87 @@ function buildAllTaint(
     return { kinds, keys };
   };
 
-  for (const d of facts.decls) {
-    if (d.name === facts.target) continue;
-    const { kinds, keys } = directDeclTaint(d);
-    const seen = new Set<string>([d.name]);
-    const queue: { ref: string; fromHasSorries: boolean }[] = d.uses.map((ref) => ({
-      ref,
-      fromHasSorries: d.sorries.length > 0,
-    }));
-    while (queue.length > 0) {
-      const item = queue.shift()!;
-      const ref = item.ref;
-      if (ref === "sorryAx" && item.fromHasSorries) continue;
-      if (seen.has(ref) || ref === facts.target) continue;
-      seen.add(ref);
-      const ext = outsideByName.get(ref);
-      if (ext) {
-        const extTaint = taint.get(ext.name);
-        if (extTaint) {
-          for (const k of extTaint.kinds) kinds.add(k);
-          for (const key of extTaint.keys) keys.add(key);
-        }
+  // A decl rests on everything it reaches through its uses, stopping at outside decls
+  // and at the target. A decl with sorries skips sorryAx: its sorries already say it.
+  const usesOf = (d: Decl): { decls: string[]; outside: TaintEntry[] } => {
+    const decls: string[] = [];
+    const outside: TaintEntry[] = [];
+    for (const ref of d.uses) {
+      if ((ref === "sorryAx" && d.sorries.length > 0) || ref === facts.target) continue;
+      if (outsideByName.has(ref)) {
+        const extTaint = taint.get(ref);
+        if (extTaint) outside.push(extTaint);
+      } else if (declByName.has(ref)) decls.push(ref);
+    }
+    return { decls, outside };
+  };
+  const merge = (into: TaintEntry, from: TaintEntry): void => {
+    for (const k of from.kinds) into.kinds.add(k);
+    for (const key of from.keys) into.keys.add(key);
+  };
+  // d's own taint, with that of each outside decl it uses and each decl it uses that
+  // has its taint in below.
+  const below = new Map<string, TaintEntry>();
+  const taintOf = (d: Decl, uses: ReturnType<typeof usesOf>): TaintEntry => {
+    const acc = directDeclTaint(d);
+    for (const ext of uses.outside) merge(acc, ext);
+    for (const to of uses.decls) {
+      const done = below.get(to);
+      if (done) merge(acc, done);
+    }
+    return acc;
+  };
+
+  // Decls can use each other in a cycle, and every decl in one cycle reaches the same
+  // decls. Tarjan's algorithm closes each cycle (or lone decl) after every one it
+  // reaches, so one pass gives each the taint of everything below it.
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const open: string[] = [];
+  const onOpen = new Set<string>();
+  const usesByName = new Map<string, ReturnType<typeof usesOf>>();
+  for (const start of declByName.keys()) {
+    if (index.has(start) || start === facts.target || outsideByName.has(start)) continue;
+    const frames: { name: string; next: number }[] = [];
+    const enter = (name: string): void => {
+      index.set(name, index.size);
+      low.set(name, index.get(name)!);
+      open.push(name);
+      onOpen.add(name);
+      usesByName.set(name, usesOf(declByName.get(name)!));
+      frames.push({ name, next: 0 });
+    };
+    enter(start);
+    while (frames.length > 0) {
+      const frame = frames[frames.length - 1];
+      const decls = usesByName.get(frame.name)!.decls;
+      if (frame.next < decls.length) {
+        const to = decls[frame.next++];
+        if (!index.has(to)) enter(to);
+        else if (onOpen.has(to)) low.set(frame.name, Math.min(low.get(frame.name)!, index.get(to)!));
         continue;
       }
-      const sub = declByName.get(ref);
-      if (sub) {
-        const subTaint = directDeclTaint(sub);
-        for (const k of subTaint.kinds) kinds.add(k);
-        for (const key of subTaint.keys) keys.add(key);
-        const subHasSorries = sub.sorries.length > 0;
-        for (const next of sub.uses) {
-          if (!seen.has(next)) queue.push({ ref: next, fromHasSorries: subHasSorries });
-        }
-      }
+      frames.pop();
+      const parent = frames[frames.length - 1];
+      if (parent) low.set(parent.name, Math.min(low.get(parent.name)!, low.get(frame.name)!));
+      if (low.get(frame.name) !== index.get(frame.name)) continue;
+      const cycle: string[] = [];
+      let member: string;
+      do {
+        member = open.pop()!;
+        onOpen.delete(member);
+        cycle.push(member);
+      } while (member !== frame.name);
+      const reached: TaintEntry = { kinds: new Set(), keys: new Set() };
+      for (const name of cycle)
+        merge(reached, taintOf(declByName.get(name)!, usesByName.get(name)!));
+      for (const name of cycle) below.set(name, reached);
     }
+  }
+
+  for (const d of facts.decls) {
+    if (d.name === facts.target) continue;
+    const { kinds, keys } = taintOf(d, usesOf(d));
     if (kinds.size > 0) addTaintEntry(taint, d.name, kinds, keys);
   }
 
