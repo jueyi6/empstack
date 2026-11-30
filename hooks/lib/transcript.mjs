@@ -37,12 +37,17 @@ function readFirst(path, maxBytes = 256 * 1024) {
   }
 }
 
-// A subagent's depth (1 for one the lead started) and the brief its lead wrote.
-// Claude Code keeps them in <session transcript without .jsonl>/subagents/:
-// `spawnDepth` in agent-<id>.meta.json, the brief as the first line of
-// agent-<id>.jsonl. Undefined when the meta file is missing or has no depth.
+// Claude Code keeps a subagent's own transcript and meta file in
+// <session transcript without .jsonl>/subagents/agent-<id>.<ext>. The session
+// transcript holds only the lead's lines.
+export const agentFile = (transcriptPath, agentId, ext = "jsonl") =>
+  join(String(transcriptPath).replace(/\.jsonl$/, ""), "subagents", `agent-${agentId}.${ext}`);
+
+// A subagent's depth (1 for one the lead started) and the brief its lead wrote:
+// `spawnDepth` in its meta file, the brief as the first line of its transcript.
+// Undefined when the meta file is missing or has no depth.
 export function subagent(transcriptPath, agentId) {
-  const file = (ext) => join(String(transcriptPath).replace(/\.jsonl$/, ""), "subagents", `agent-${agentId}.${ext}`);
+  const file = (ext) => agentFile(transcriptPath, agentId, ext);
   const depth = readJson(file("meta.json"))?.spawnDepth;
   if (typeof depth !== "number") return undefined;
   const content = readFirst(file("jsonl"))?.message?.content;
@@ -99,10 +104,26 @@ function createdTaskIds(lines) {
   return ids;
 }
 
+export const isBoundary = (line) => line?.type === "system" && line.subtype === "compact_boundary";
+
 export function boundaryIndexes(lines) {
   const found = [];
-  lines.forEach((l, i) => l?.type === "system" && l.subtype === "compact_boundary" && found.push(i));
+  lines.forEach((l, i) => isBoundary(l) && found.push(i));
   return found;
+}
+
+// The lines above a tool call on the conversation's live branch, nearest first,
+// back to the last compaction. Lines chain by parentUuid, so a rewound branch,
+// and a sibling call's result from the same reply, are never among them.
+// Nothing when the call's tool_use line is not in `lines`.
+export function* linesAbove(lines, toolUseId) {
+  const byUuid = new Map();
+  let call;
+  for (const line of lines) {
+    if (line?.uuid) byUuid.set(line.uuid, line);
+    if ([...toolUses([line])].some((b) => b.id === toolUseId)) call = line;
+  }
+  for (let line = call && byUuid.get(call.parentUuid); line && !isBoundary(line); line = byUuid.get(line.parentUuid)) yield line;
 }
 
 export const skillLine = (raw) => raw.includes("compact_boundary") || (raw.includes('"tool_use"') && /skill/i.test(raw));

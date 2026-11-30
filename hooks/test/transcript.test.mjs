@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { boundaryIndexes, planLine, planState, readJsonl, skillLine, skillsUsed, subagent } from "../lib/transcript.mjs";
+import { boundaryIndexes, linesAbove, planLine, planState, readJsonl, skillLine, skillsUsed, subagent } from "../lib/transcript.mjs";
 import { boundary, call } from "./run.mjs";
 
 const user = { type: "user", message: { content: "hi" } };
@@ -35,6 +35,21 @@ test("subagent reads the depth from the meta file and the brief from the first l
 test("boundaryIndexes finds every compaction boundary", () => {
   assert.deepEqual(boundaryIndexes([user, boundary, user, boundary, user]), [1, 3]);
   assert.deepEqual(boundaryIndexes([user]), []);
+});
+
+test("linesAbove walks parentUuid up from the call to the last compaction", () => {
+  const read = call("Read", { file_path: "/a" });
+  const id = read.message.content[0].id;
+  const lines = [
+    { uuid: "a", parentUuid: null, ...user },
+    { uuid: "b", parentUuid: "a", ...boundary },
+    { uuid: "c", parentUuid: "b", ...user },
+    { uuid: "d", parentUuid: "c", ...user },
+    { uuid: "e", parentUuid: "c", ...read },
+    { uuid: "f", parentUuid: "e", ...user },
+  ];
+  assert.deepEqual([...linesAbove(lines, id)].map((l) => l.uuid), ["c"], "d sits on a branch the call does not descend from");
+  assert.deepEqual([...linesAbove(lines, "toolu_missing")], []);
 });
 
 test("skillsUsed lists Skill calls and SKILL.md reads after the boundary", () => {

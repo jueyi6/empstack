@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30: a repeat Read of unchanged text costs one line
+
+- A new PostToolUse handler, `hooks/handlers/reread.mjs`, answers some Reads with a one-line note. It does so when a Read returns the same text as an earlier Read of the same file with the same offset and limit. The note points the model to the earlier result, and the text is not sent again. Before, Claude Code sent the whole text every time.
+- The note goes out only when the earlier result is still in that agent's context. The handler walks the agent's transcript up from the current call and needs the earlier result above it, at full length, with no compaction boundary in between. The lead and each subagent count apart, and a compaction or a rewind starts the count over. The handler never points to a Read that stopped short of its range, such as one cut at the default line limit. It also leaves files under 2,000 characters alone.
+- Parallel Reads of one file in one reply both get the text. Each Read is its own fact in the store, and a sibling's result is never above another call in the transcript, so neither can point to the other.
+- If the earlier result is gone, the note tells the model to Read with a different offset or limit. In the lab runs no model needed to.
+- `hooks/lib/result.mjs` gains a `toolOutput` field, which PostToolUse prints as `updatedToolOutput`. Claude Code keeps the original output when a rewrite does not match the tool's output shape. So the note keeps the shape of the Read result and replaces only `content`. TokenEconomizer's PostToolUse hook does not rewrite output, so the two do not clash. `hooks/lib/transcript.mjs` gains `linesAbove`, the walk up the transcript, and `agentFile`, the path of a subagent's own transcript.
+- Measured on Claude Code 2.1.332. The task asked four questions about a 42 KB log and read the whole file before each one. With the plugin at `07056fe`, two runs took 320,399 and 320,360 input tokens and cost $0.913 and $0.914. With this change they took 196,848 and 196,195 input tokens and cost $0.416 and $0.405. That is 39% fewer input tokens and 55% lower cost. Each skipped reread saves about 20,600 cache-write tokens, and about as many cache-read tokens over the turns after it. Every run answered all four questions correctly, and no run went around the note with Bash or Grep. After a `/compact`, the next Read got the whole file.
+- A first Read adds about 60 ms to the hook run. On a repeat, the handler also reads the transcript tail, which took 119 to 274 ms on a 763 MB transcript.
+- Checks. `node tools/check.mjs` passes, with 207 tests passing and one skipped.
+
 ## 2026-11-30: tools/check.mjs checks every path through the playbooks
 
 - `tools/check.mjs` used to check one fact about the **Next:** lines: following them from Wayfinder reaches Shipping. `tools/playbook-graph.mjs` now builds the whole graph, from the stage step in the entry skill through the 24 playbooks and **figure-it-out**, and checks every path. A step waits on the person when the words after its name bring in the person, the user or the operator, as in "when the user asks for the fix" or "on the operator's go".

@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { events, runGuard } from "./run.mjs";
+import { events, runGuard, runGuardAsync } from "./run.mjs";
 
 const REASON =
   "[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.";
@@ -77,15 +75,8 @@ test("an interrupted call is not a failure", () => {
 
 test("two concurrent PostToolUseFailure writes both survive", async () => {
   const env = freshEnv();
-  const guard = fileURLToPath(new URL("../guard.mjs", import.meta.url));
-  const write = (input) =>
-    new Promise((resolve) => {
-      const child = spawn(process.execPath, [guard], { env: { ...process.env, ...env }, stdio: ["pipe", "ignore", "ignore"] });
-      child.on("close", resolve);
-      child.stdin.end(JSON.stringify(input));
-    });
-  const codes = await Promise.all([write(call("PostToolUseFailure", missing(1))), write(call("PostToolUseFailure", missing(2)))]);
-  assert.deepEqual(codes, [0, 0]);
+  const runs = await Promise.all([1, 2].map((n) => runGuardAsync(call("PostToolUseFailure", missing(n)), env)));
+  assert.deepEqual(runs.map((r) => r.code), [0, 0]);
   assert.equal(attempt(env, 3), "", "two failures so far");
   fail(env, 3);
   assert.equal(attempt(env, 4), DENY);

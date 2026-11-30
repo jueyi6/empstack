@@ -9,7 +9,7 @@ const HANDLERS = {
   SessionStart: ["entry", "compact", "te"],
   UserPromptSubmit: ["finish", "route", "language"],
   PreToolUse: ["repeat", "delegate", "route"],
-  PostToolUse: ["repeat", "throwaway", "te"],
+  PostToolUse: ["repeat", "throwaway", "te", "reread"],
   PostToolUseFailure: ["repeat"],
   Stop: ["finish", "language"],
   SubagentStart: ["contract"],
