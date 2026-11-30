@@ -107,6 +107,24 @@
         "why": "in a half-removed plugin folder te-hook ran Python on the missing te_bootstrap.py, and CPython exits 2 there (3.14, measured on Windows), which Claude Code reads as a blocking hook error; te-hook answers {} with exit 0 when the file is missing",
         "from": "fi\n# Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.\n",
         "to": "fi\n# empstack: in a half-removed plugin folder Python exits 2 on the missing file, which Claude\n# Code reads as a blocking hook error.\n[ -f \"$dir/te_bootstrap.py\" ] || no_change\n# Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.\n"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/controller.py",
+        "why": "when another Stop hook sent the model back (empstack's language and finish checks do), it kept working under the same prompt_id, but TE had closed the turn at the first Stop and returned at once from the next one (stop_hook_active), so the calls in between sat in an open turn: the next prompt closed it as a second, interrupted turn, and a session that ended there never closed it (765 pairs of consecutive turns under one prompt_id in 414 local Claude Code sessions); a call under the prompt of the turn the last Stop closed now reopens that turn, its summary comes off the list until it closes again, and the envelope learns it once",
+        "from": "        summary = g.summary(stopped_normally)\n        if g.cum_turns and stopped_normally:\n            loopguard.record_turn(self.store, g, level=self.cfg.loopguard_aggr,\n                              overrides=self.cfg.loopguard_thresholds)\n        s[\"turns\"] = (s.get(\"turns\") or [])[-(TURN_HISTORY - 1):] + [summary]\n        s[\"judge_tokens\"] = float(s.get(\"judge_tokens\", 0) or 0) + g.judge_tokens\n        s[\"writer_tokens\"] = float(s.get(\"writer_tokens\", 0) or 0) + g.writer_tokens\n        s[\"turn\"] = None\n        return summary\n\n    def user_prompt(self):\n",
+        "to": "        summary = g.summary(stopped_normally)\n        # empstack: a turn `_reopen` opened again feeds the envelope once, at its first green close.\n        fed = g.turn_key and s.get(\"fed_turn\") == g.turn_key\n        if g.cum_turns and stopped_normally and not fed:\n            loopguard.record_turn(self.store, g, level=self.cfg.loopguard_aggr,\n                              overrides=self.cfg.loopguard_thresholds)\n            if summary[\"resolved_proxy\"]:\n                s[\"fed_turn\"] = g.turn_key\n        s[\"turns\"] = (s.get(\"turns\") or [])[-(TURN_HISTORY - 1):] + [summary]\n        s[\"judge_tokens\"] = float(s.get(\"judge_tokens\", 0) or 0) + g.judge_tokens\n        s[\"writer_tokens\"] = float(s.get(\"writer_tokens\", 0) or 0) + g.writer_tokens\n        s[\"turn\"] = None\n        s[\"closed_turn\"] = data\n        return summary\n\n    def _reopen(self, s, key):\n        \"\"\"empstack: the turn the last Stop closed, open again for a call under its prompt: another\n        Stop hook sent the agent back, or a background task woke it. Its summary comes off the list,\n        to be written again when the turn closes, so the turn and its calls count once.\"\"\"\n        data = s.get(\"closed_turn\")\n        turns = s.get(\"turns\") or []\n        if not (key and data and data.get(\"turn_key\") == key\n                and turns and turns[-1].get(\"turn_key\") == key):\n            return None\n        last = turns.pop()\n        for k in (\"judge_tokens\", \"writer_tokens\"):\n            s[k] = float(s.get(k, 0) or 0) - float(last.get(k, 0) or 0)\n        s[\"closed_turn\"] = None\n        return data\n\n    def user_prompt(self):\n"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/controller.py",
+        "why": "for the patch above: a Stop with stop_hook_active closes the reopened turn instead of returning at once; TE's own Stop never blocks, so it needs no guard against a Stop loop",
+        "from": "    def stop(self):\n        if self.cfg.loopguard == \"off\" or self.p.get(\"stop_hook_active\"):\n            return {}\n",
+        "to": "    def stop(self):\n        # empstack: a Stop after another Stop hook's block closes the turn `_reopen` opened again;\n        # with no call since the block, no turn is open and nothing changes.\n        if self.cfg.loopguard == \"off\":\n            return {}\n"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/controller.py",
+        "why": "for the patch above: PostToolUse reopens the turn",
+        "from": "            data = None\n        g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)\n",
+        "to": "            data = None\n        data = data or self._reopen(s, key)     # empstack: a turn a Stop hook sent back\n        g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)\n"
       }
     ]
   }
