@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
 export function agentKey(input) {
@@ -17,7 +16,8 @@ function canonical(value) {
   return value;
 }
 
-// The model rewrites `description` on every retry.
+// The model rewrites `description` on every retry. node:crypto takes about 7 ms
+// to load, so it loads only when a signature is needed.
 export function callSignature(toolName, toolInput, cwd) {
   const name = String(toolName).replace(/^mcp__.+?__/, "");
   const input = {};
@@ -25,5 +25,5 @@ export function callSignature(toolName, toolInput, cwd) {
     if (k === "description") continue;
     input[k] = PATH_KEYS.has(k) && typeof v === "string" && cwd ? resolve(cwd, v) : v;
   }
-  return createHash("sha1").update(JSON.stringify([name, canonical(input)])).digest("hex");
+  return process.getBuiltinModule("node:crypto").createHash("sha1").update(JSON.stringify([name, canonical(input)])).digest("hex");
 }

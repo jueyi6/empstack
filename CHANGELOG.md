@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: each tool call waits less on the repeat-failure guard
+
+- Before each tool call, the repeat-failure guard hashed the call and loaded `node:crypto` to do it, even in a session with no failure on record. It now checks for a recorded failure first, and `hooks/lib/identity.mjs` loads `node:crypto` only when it hashes.
+- Checks. Importing `hooks/handlers/repeat.mjs` and running its PreToolUse in 30 fresh processes took a median 26.8 ms before and 14.8 ms after. The repeat, identity, reread and finish tests pass as before.
+
 ## 2026-11-30: restoring a pruned tool opens no window on Windows
 
 - When a ToolSearch misses a tool that tool pruning left out, empstack runs `te toolprune restore` through `sh`. That `sh` now starts with `windowsHide`, as the finish check's `git` calls do, so Windows opens no console window for it.

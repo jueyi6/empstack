@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { events, runGuard } from "./run.mjs";
@@ -65,9 +65,11 @@ for (const [label, stdin] of [
 
 const debugLab = (debug) => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-debug-"));
+  mkdirSync(join(dir, "sessions", events.PreToolUse.session_id, "facts", "fail"), { recursive: true });
   return { log: join(dir, "hook-errors.log"), env: { EMPSTACK_STATE_DIR: dir, EMPSTACK_DEBUG: debug } };
 };
-// A number for cwd makes the repeat handler's path.resolve throw.
+// A number for cwd makes the repeat handler's path.resolve throw, in a session
+// with a failure on record.
 const failures = ['{"hook_event_name":"SessionStart"', { ...events.PreToolUse, cwd: 5, tool_input: { file_path: "a" } }];
 
 test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log and still prints nothing", () => {

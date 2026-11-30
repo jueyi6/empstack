@@ -21,6 +21,7 @@ export function PostToolUse(input) {
 
 export function PreToolUse(input) {
   const store = openStore(input.session_id);
+  if (!store.hasFacts("fail")) return;
   const fails = store.facts("fail", failKey(input));
   if (fails.length < LIMIT) return;
   const lastOk = store.doc(`ok-${agentKey(input)}`)?.at ?? -Infinity;
