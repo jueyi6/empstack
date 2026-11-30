@@ -54,6 +54,27 @@ export function subagent(transcriptPath, agentId) {
   return { depth, brief: textOf(readFirst(file("jsonl"))?.message?.content) };
 }
 
+// The whole lines a JSONL file holds past byte `from`, from at most its last
+// `maxBytes`, and the byte after the last of them. A `from` past the end of the
+// file, as after the file was replaced, reads from its tail.
+export function readFrom(path, from, maxBytes) {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const at = from <= size ? from : 0;
+    const start = Math.max(at, size - maxBytes);
+    const buf = Buffer.allocUnsafe(size - start);
+    const read = buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
+    const whole = read.lastIndexOf(10) + 1;
+    const text = read.subarray(0, whole).toString("utf8");
+    // A read that starts after `from` starts inside a line.
+    const lines = (start === at ? text : text.slice(text.indexOf("\n") + 1)).split("\n");
+    return { lines: lines.filter((l) => l.trim()), end: start + whole };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   let text;
   try {

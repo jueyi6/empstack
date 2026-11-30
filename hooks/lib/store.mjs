@@ -78,6 +78,18 @@ export function openStore(sessionId, env = process.env) {
     hasFacts(kind) {
       return existsSync(join(dir, "facts", segment(kind)));
     },
+    // True for the first caller with this id only, even when hooks run at the same time.
+    claim(kind, id) {
+      const d = join(dir, "claims", segment(kind));
+      mkdirSync(d, { recursive: true });
+      try {
+        writeFileSync(join(d, segment(id)), "", { flag: "wx" });
+        return true;
+      } catch (error) {
+        if (error.code === "EEXIST") return false;
+        throw error;
+      }
+    },
     facts(kind, key) {
       const d = factDir(kind, key);
       let names;
