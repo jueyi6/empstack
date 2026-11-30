@@ -37,6 +37,8 @@ Requires Claude Code 2.1.287 or newer, Node.js 22.18 or newer, and Python 3.10 o
 
 Then run `/empstack:setup` once. It checks Python and, when Python is missing, older than 3.10 or past end of life, offers to install the current stable release (`winget`, `brew` or your distribution's package), checks that Node.js is 22.18 or newer, and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
 
+When you set `CLAUDE_CONFIG_DIR`, read each `~/.claude/` path in this README as that folder. empstack then keeps its files in `$CLAUDE_CONFIG_DIR/empstack/`.
+
 Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
 
 It works in Claude Code only, not in Cursor or with other vendors' models.

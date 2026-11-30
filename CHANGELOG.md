@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: the READMEs say where empstack's files go under `CLAUDE_CONFIG_DIR`
+
+- Both READMEs named only `~/.claude/empstack/` for the switchboard, the language setting and the diagram renderer, though empstack has used `$CLAUDE_CONFIG_DIR/empstack/` when that is set. They now say so below the setup step.
+- Checks. `hooks/lib/switches.mjs`, `hooks/lib/language.mjs` and `skills/diagram/scripts/diagram.mjs` build the folder with `claudeDir()`, and `skills/setup/SKILL.md` names the same folder.
+
 ## 2026-11-30: CI runs on macOS and checks the shell scripts
 
 - `.github/workflows/check.yml` runs `tools/check.mjs` on macOS as well as Ubuntu and Windows, so the BSD `stat` and `date` branch of `worktree-audit.sh` runs under its new test. One OS failing no longer cancels the others.

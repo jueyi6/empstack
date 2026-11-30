@@ -37,6 +37,8 @@ Claude Code 2.1.287 이상, Node.js 22.18 이상, Python 3.10 이상이 필요�
 
 설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python 버전을 확인하고, 없거나 3.10보다 낮거나 지원이 끝난 버전이면 현재 안정 버전 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). Node.js가 22.18 이상인지도 확인합니다. 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. 건너뛰면 모든 기본값이 적용됩니다.
 
+`CLAUDE_CONFIG_DIR`를 설정했다면 이 문서의 `~/.claude/` 경로를 모두 그 폴더로 읽으세요. 그때 empstack은 파일을 `$CLAUDE_CONFIG_DIR/empstack/`에 둡니다.
+
 `mpstack`, `pstack`, Matt Pocock의 skills, TokenEconomizer 플러그인이 이미 설치되어 있다면 먼저 지우세요. empstack에 각각의 복사본이 들어 있어서, 두 벌이 있으면 충돌합니다.
 
 Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하지 않습니다.
