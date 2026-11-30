@@ -11,6 +11,21 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 
 > **Early version.** Checked on one Windows PC only. macOS, Linux and each skill's behavior are not checked yet. Please report anything odd as an issue.
 
+## What you get
+
+Once it is installed, Claude Code works this way.
+
+- **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 24 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
+- **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 5 of 70 skills, and the other 65 cost nothing until a step opens one.
+- **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
+- **Loops get caught early.** A call that failed 3 times in a row with the same input is refused on the next try, with no model call. After about 18 tool calls, a judge model looks for a larger loop and redirects the turn once.
+- **Unfinished work goes back.** A turn that ends with open plan items is sent back once with the list. So are a subagent report with no `Status:` line, and an edit that changed a definition while the files that use it went unopened.
+- **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
+- **Compaction keeps the plan.** The summary is written as a handoff, and afterward the model is told which skills and playbooks to reread and where the full transcript is.
+- **It is tested where people run it.** `tools/check.mjs` holds every always-loaded text to a size budget, and on every push it runs the hook tests on Ubuntu and Windows. The tests run with home paths that hold a space and Korean letters, and with git settings changed from their defaults.
+
+The details are under [What runs on its own](#what-runs-on-its-own).
+
 ## Install
 
 Requires Claude Code 2.1.287 or newer, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).

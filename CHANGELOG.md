@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30: the READMEs open with what empstack changes
+
+- `README.md` and `README.ko.md` gain a "What you get" section above Install: the playbooks, the prompt size, what each repository learns, the loop guard, the finish checks, model routing, compaction and the CI checks, each with its number. The numbers match the tree: 24 playbooks, 5 of 70 skills listed, about 39,800 to 18,000 prompt tokens per CLI request, and `gate_min_turns` 18. The GitHub description no longer calls the project mpstack.
+
 ## 2026-11-30: `te doctor` finds rtk's hook under `CLAUDE_CONFIG_DIR`
 
 - `te doctor` looked for rtk's PreToolUse hook only in `~/.claude/settings.json`. With `CLAUDE_CONFIG_DIR` set, it missed the hook in the settings Claude Code reads, and could name a stale file instead. A new `UPSTREAM.json` patch has it read the `settings.json` beside `trace.claude_projects_dir()`.
