@@ -1,3 +1,8 @@
+import { byText } from "../ir.ts";
+
+// The TLA+ pipeline's helpers, so the two pipelines share one copy.
+export { append, byText, list, must } from "../ir.ts";
+
 export const FORMAT_VERSION = 1 as const;
 export const SUPPORTED_LEAN = "v4.34.1" as const;
 export const STANDARD_AXIOMS = ["propext", "Classical.choice", "Quot.sound"] as const;
@@ -334,13 +339,6 @@ const STANDARD_CASE_TAGS: Readonly<Record<string, string>> = {
   false: "When false",
 };
 
-export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-export const list = (items: readonly string[], join = "and"): string =>
-  items.length <= 2
-    ? items.join(` ${join} `)
-    : `${items.slice(0, -1).join(", ")}, ${join} ${items[items.length - 1]}`;
-
 export const isStandardAxiom = (name: string): boolean => STANDARD_SET.has(name);
 
 export const isNativeAxiom = (name: string): boolean =>
@@ -349,18 +347,6 @@ export const isNativeAxiom = (name: string): boolean =>
 export const isSyntheticNativeAx = (name: string): boolean => NATIVE_AXIOM_RE.test(name);
 
 export const sortUnique = (items: Iterable<string>): string[] => [...new Set(items)].sort(byText);
-
-export const must = <K, V>(map: ReadonlyMap<K, V>, key: K): V => {
-  const value = map.get(key);
-  if (value === undefined) throw new Error(`Missing key ${String(key)}.`);
-  return value;
-};
-
-export const append = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
-  const listValue = map.get(key);
-  if (listValue) listValue.push(value);
-  else map.set(key, [value]);
-};
 
 export const edgeKey = (edge: { from: string; to: string }): string => `${edge.from}\0${edge.to}`;
 

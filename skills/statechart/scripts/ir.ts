@@ -249,8 +249,10 @@ export const PART = 1 << 24;
 
 export const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export const list = (items: string[], and = "and") =>
-  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}`;
+export const list = (items: readonly string[], and = "and") =>
+  items.length <= 2
+    ? items.join(` ${and} `)
+    : `${items.slice(0, -1).join(", ")}, ${and} ${items.at(-1)}`;
 
 const ESCAPES: { [c: string]: string } = {
   '"': '\\"',
