@@ -203,21 +203,20 @@ test("PostToolUse: the hooks of parallel tool calls give one reminder", async ()
 test("PostToolUse: on a 32 MB transcript, a tool call reads only the end", async () => {
   const { dir, file, set, live, append } = lab();
   set("Korean");
-  const turn = [typed("훅을 고쳐 줘"), ...Array.from({ length: 200 }, () => note(ENGLISH)).flat()];
-  const chunk = turn.map((l) => `${JSON.stringify(l)}\n`).join("");
-  writeFileSync(live, chunk.repeat(Math.ceil((32 * 1024 * 1024) / Buffer.byteLength(chunk))));
-  append([typed("다시 해 줘"), said(ENGLISH), use()]);
+  // One English note too far back to read, then a Korean one: read whole, the
+  // turn would add up to English and get a reminder.
+  const far = said(ENGLISH.repeat(Math.ceil((32 * 1024 * 1024) / ENGLISH.length)));
+  writeFileSync(live, [typed("훅을 고쳐 줘"), far].map((l) => `${JSON.stringify(l)}\n`).join(""));
+  append(note(KOREAN));
   const { PostToolUse } = await import("../handlers/language.mjs");
   const keep = { state: process.env.EMPSTACK_STATE_DIR, language: process.env.EMPSTACK_LANGUAGE_FILE };
   Object.assign(process.env, { EMPSTACK_STATE_DIR: join(dir, "in-process"), EMPSTACK_LANGUAGE_FILE: file });
   try {
     const input = { ...events.PostToolUse, transcript_path: live };
-    const start = performance.now();
-    assert.equal(PostToolUse(input).context, REMINDER);
-    append(note(KOREAN));
     assert.equal(PostToolUse(input), undefined);
-    const ms = performance.now() - start;
-    assert.ok(ms < 200, `${Math.round(ms)} ms`);
+    // The next call reads on from there.
+    append(note(ENGLISH));
+    assert.equal(PostToolUse(input).context, REMINDER);
   } finally {
     for (const [name, value] of [["EMPSTACK_STATE_DIR", keep.state], ["EMPSTACK_LANGUAGE_FILE", keep.language]])
       if (value === undefined) delete process.env[name];
