@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30: TokenEconomizer counts a turn another Stop hook sent back, and its hook starts no Python it does not need
+
+- Tool calls made after another Stop hook sends the model back, as empstack's language and finish checks do, now count in the turn they continue. TE closed the turn at the first Stop and skipped the Stop after the block, so those calls sat in an open turn. The next prompt recorded it as a second, interrupted turn under the same prompt, and a session that ended there never closed it. Now a call under the prompt of the turn just closed opens that turn again, and the next Stop closes it. The turn's length feeds TE's turn-length envelope once. In a desktop app session's transcript, each wake from a background task came with a new prompt id, so such a wake stays a turn of its own.
+- With `TE_DISABLE` set, `te-hook` answers `{}` itself instead of starting Python, under the rule TE reads the variable by: `1`, `true`, `yes` or `on`, in any case, with spaces trimmed. A call took a median of 340 to 390 ms on Windows and now takes 60 to 85 ms.
+- `te-hook` in a plugin folder that has lost `te_bootstrap.py` answers `{}` with exit 0. It ran Python on the missing file, which exits 2, and Claude Code reads exit 2 as a blocking hook error.
+- All three changes are `UPSTREAM.json` patches.
+- The 25 KB hex case in `hooks/test/language.test.mjs` now measures CPU time instead of wall time. With the new te-hook tests beside it in `tools/check.mjs`, it failed four runs out of four at 473 to 636 ms against its 200 ms limit. It takes 31 ms of CPU, and 4,860 ms with the path regex's fix removed.
+- Checks. Three new cases in `hooks/test/te.test.mjs` drive the real `te-hook`. One runs a prompt, three calls, a Stop, two calls and a Stop after a block, and expects one turn of five calls. One tries the values `TE_DISABLE` counts as set and not set against a stand-in Python. One runs `te-hook` with no bootstrap beside it. Each fails on the code before its fix.
+
 ## 2026-11-30: the pane keeps a renamed step's subagents and a typed skill; diagram reports a missing PNG
 
 - A subagent showed under the step that was in progress when it started, matched by the step's text. A `TaskUpdate` that renamed the step left the subagent under no step. A rename now moves the step's subagents with it.
