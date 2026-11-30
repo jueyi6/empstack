@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // The one hook command. Runs the handlers registered for the event in order,
 // merges their Results and prints one output. Any failure prints nothing.
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { json } from "node:stream/consumers";
 import { merge, format } from "./lib/result.mjs";
+import { stateRoot } from "./lib/store.mjs";
 
 // event -> handler modules under handlers/, in run order. Each module exports
 // a function named after the event.
@@ -18,18 +22,31 @@ const HANDLERS = {
   PostCompact: ["compact"],
 };
 
+// With EMPSTACK_DEBUG=1, each swallowed failure is appended to
+// hook-errors.log in the state folder.
+function report(where, error) {
+  if (process.env.EMPSTACK_DEBUG !== "1") return;
+  try {
+    const dir = stateRoot();
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "hook-errors.log"), `${new Date().toISOString()} ${where}\n${error?.stack ?? error}\n\n`);
+  } catch {}
+}
+
 try {
-  let raw = "";
-  for await (const chunk of process.stdin) raw += chunk;
-  const input = JSON.parse(raw);
+  const input = await json(process.stdin);
   const event = input.hook_event_name;
   const results = [];
   for (const name of HANDLERS[event] ?? []) {
     try {
       const handler = await import(`./handlers/${name}.mjs`);
       results.push(await handler[event](input));
-    } catch {}
+    } catch (error) {
+      report(`${event} ${name}`, error);
+    }
   }
   const out = format(event, merge(results));
   if (out) process.stdout.write(out);
-} catch {}
+} catch (error) {
+  report("guard", error);
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: hook input keeps its Korean, and `EMPSTACK_DEBUG=1` logs hook failures
+
+- `hooks/guard.mjs` decoded each 64 KB stdin chunk on its own, so a Korean character split across two chunks became U+FFFD. An Agent brief past 64 KB came back from model routing with those characters broken. guard.mjs now reads stdin with `json()` from `node:stream/consumers`.
+- With `EMPSTACK_DEBUG=1`, guard.mjs appends each failure it swallows to `hook-errors.log` in the state folder, with the event, the handler and the stack. A failure still prints nothing, so a broken handler never blocks a tool call.
+- Checks. A new test in `hooks/test/route.test.mjs` sends a 240 KB Korean brief through routing. It fails on the old guard.mjs and passes now. With the old guard.mjs, the new debug test in `hooks/test/guard.test.mjs` fails too. On PreToolUse, 40 interleaved runs gave a median of 59.9 ms before and 57.0 ms after. `node tools/check.mjs` passes 253 of 254, with the perf test skipped.
+
 ## 2026-11-30: the READMEs open with what empstack changes
 
 - `README.md` and `README.ko.md` gain a "What you get" section above Install: the playbooks, the prompt size, what each repository learns, the loop guard, the finish checks, model routing, compaction and the CI checks, each with its number. The numbers match the tree: 24 playbooks, 5 of 70 skills listed, about 39,800 to 18,000 prompt tokens per CLI request, and `gate_min_turns` 18. The GitHub description no longer calls the project mpstack.

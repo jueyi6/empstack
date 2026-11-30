@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { events, runGuard } from "./run.mjs";
@@ -62,6 +62,30 @@ for (const [label, stdin] of [
     assert.equal(r.stderr, "");
   });
 }
+
+const debugLab = (debug) => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-debug-"));
+  return { log: join(dir, "hook-errors.log"), env: { EMPSTACK_STATE_DIR: dir, EMPSTACK_DEBUG: debug } };
+};
+// A number for cwd makes the repeat handler's path.resolve throw.
+const failures = ['{"hook_event_name":"SessionStart"', { ...events.PreToolUse, cwd: 5, tool_input: { file_path: "a" } }];
+
+test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log and still prints nothing", () => {
+  const { log, env } = debugLab("1");
+  for (const stdin of failures) {
+    const r = runGuard(stdin, env);
+    assert.deepEqual([r.code, r.stdout, r.stderr], [0, "", ""]);
+  }
+  const text = readFileSync(log, "utf8");
+  assert.match(text, / guard\nSyntaxError/);
+  assert.match(text, / PreToolUse repeat\nTypeError/);
+});
+
+test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
+  const { log, env } = debugLab("");
+  for (const stdin of failures) runGuard(stdin, env);
+  assert.equal(existsSync(log), false);
+});
 
 const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
 const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';

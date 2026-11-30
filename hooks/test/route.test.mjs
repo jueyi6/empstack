@@ -63,6 +63,12 @@ test("a switch pinned to a model alone keeps the call's effort", () => {
   assert.deepEqual([bare.model, "effort" in bare], ["opus", false]);
 });
 
+test("a Korean brief longer than one 64 KB stdin chunk comes back unchanged", () => {
+  const { env } = lab();
+  const prompt = `${brief("Switch: bug-fix")}\n${"한글".repeat(40000)}`;
+  assert.equal(route(env, { prompt }).prompt, prompt, "the brief changed on its way through guard.mjs");
+});
+
 test("inherit drops the call's model and effort", () => {
   const { env } = lab();
   const got = route(env, { prompt: brief("Switch: hillclimb"), model: "opus", effort: "high" });
