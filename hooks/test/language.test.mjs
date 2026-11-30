@@ -89,9 +89,12 @@ test("share: Windows backslash paths do not count as English", () => {
 });
 
 test("detect: a 25 KB run of hex with no slash takes well under the hook timeout", () => {
-  const start = performance.now();
+  // CPU time, not the clock: tools/check.mjs runs test files side by side, and
+  // the wall time of the same work there reached 636 ms.
+  const start = process.cpuUsage();
   assert.equal(detect(`이 값 확인해 줘 ${"deadbeef".repeat(3200)}`).language.name, "Korean");
-  const ms = performance.now() - start;
+  const { user, system } = process.cpuUsage(start);
+  const ms = (user + system) / 1000;
   assert.ok(ms < 200, `${Math.round(ms)} ms`);
 });
 
