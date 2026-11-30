@@ -80,6 +80,7 @@ function browser() {
 
 function screenshot(exe, svgFile, pngFile, width, height) {
   const profile = mkdtempSync(join(tmpdir(), "empstack-diagram-"));
+  rmSync(pngFile, { force: true });
   spawnSync(exe, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--blink-settings=preferredColorScheme=1",
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, `--screenshot=${pngFile}`, pathToFileURL(svgFile).href], { stdio: "ignore", timeout: 60_000 });
   try {
