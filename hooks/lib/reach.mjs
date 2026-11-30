@@ -141,10 +141,52 @@ function repoRoot(dir, cache) {
 
 // Whether `text` holds `path` whole, after a character no path holds or `./`:
 // `src/a.mjs` is not named inside `other/src/a.mjs` or `src/a.mjs.bak`.
-function holdsPath(text, path) {
+export function holdsPath(text, path) {
   if (!text.includes(path)) return false;
   const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(String.raw`(?:^|[^\w.~/-])(?:\./)?${escaped}(?![\w.-])`, "m").test(text);
+}
+
+// holdsPath's two character classes: the one before a path, and the one after it.
+const PATH_CHAR = /[\w.~/-]/;
+const NAME_CHAR = /[\w.-]/;
+const ANCHOR = 3;
+
+// The `paths` that `text` holds whole, as holdsPath decides it for each path.
+// The text is scanned once for each distinct last three characters of a path,
+// not once per path, which takes seconds on a long transcript. Each place those
+// characters end is looked up by the last segment of the paths ending in them.
+export function heldPaths(text, paths) {
+  const held = new Set();
+  const opens = (at) => at === 0 || !PATH_CHAR.test(text[at - 1]);
+  const whole = (path, end) => {
+    const at = end - path.length;
+    return at >= 0 && text.startsWith(path, at) && (opens(at) || (at >= 2 && text.startsWith("./", at - 2) && opens(at - 2)));
+  };
+  const groups = new Map(); // last characters -> { lengths, byTail: last segment -> paths }
+  for (const path of new Set(paths)) {
+    if (path.length < ANCHOR) {
+      if (holdsPath(text, path)) held.add(path);
+      continue;
+    }
+    const anchor = path.slice(-ANCHOR);
+    const tail = path.slice(path.lastIndexOf("/") + 1);
+    if (!groups.has(anchor)) groups.set(anchor, { lengths: new Set(), byTail: new Map() });
+    const { lengths, byTail } = groups.get(anchor);
+    lengths.add(tail.length);
+    if (!byTail.has(tail)) byTail.set(tail, []);
+    byTail.get(tail).push(path);
+  }
+  for (const [anchor, { lengths, byTail }] of groups)
+    for (let at = text.indexOf(anchor); at >= 0; at = text.indexOf(anchor, at + 1)) {
+      const end = at + ANCHOR;
+      if (end < text.length && NAME_CHAR.test(text[end])) continue;
+      for (const n of lengths) {
+        if (n > end) continue;
+        for (const path of byTail.get(text.slice(end - n, end)) ?? []) if (!held.has(path) && whole(path, end)) held.add(path);
+      }
+    }
+  return held;
 }
 
 function gitRunner() {
@@ -192,28 +234,8 @@ export function unvisitedUses(lines) {
   }
   if (!repos.size) return { files: [], wide: [] };
 
-  // An edited file counts as seen too: its path is in the edit's input. Windows
-  // paths ignore letter case.
-  const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
-  const slashed = (s) => fold(s.replace(/\\/g, "/"));
-  const seenText = slashed(texts.join("\n"));
-  // The absolute path ends with the relative one, so text without the relative
-  // path names neither, and most files cost one scan. Git Bash writes C:/x as /c/x.
-  const named = (root, file) => {
-    const relative = fold(file);
-    if (!seenText.includes(relative)) return false;
-    const absolute = slashed(join(root, file));
-    const gitBash = absolute.replace(/^([a-z]):\//, "/$1/");
-    return [...new Set([absolute, gitBash, relative])].some((path) => holdsPath(seenText, path));
-  };
-  const seen = new Map(); // root and file -> whether seenText never names it
-  const unseen = (root, file) => {
-    const key = `${root}\0${file}`;
-    if (!seen.has(key)) seen.set(key, !named(root, file));
-    return seen.get(key);
-  };
   const git = gitRunner();
-  const users = new Map(); // name -> Set of files
+  const uses = []; // [root, file, name]
   for (const [root, families] of repos)
     for (const [{ exts }, names] of families) {
       // The --no- flags undo grep.lineNumber, grep.column and color.grep, which would break the rows.
@@ -222,14 +244,36 @@ export function unvisitedUses(lines) {
       if (r.error || (r.status !== 0 && r.status !== 1)) return undefined;
       for (const row of r.out.split("\n")) {
         const cut = row.indexOf("\0");
-        if (cut < 0) continue;
-        const file = row.slice(0, cut);
         const name = row.slice(cut + 1);
-        if (!names.has(name) || !unseen(root, file)) continue;
-        if (!users.has(name)) users.set(name, new Set());
-        users.get(name).add(file);
+        if (cut >= 0 && names.has(name)) uses.push([root, row.slice(0, cut), name]);
       }
     }
+
+  // An edited file counts as seen too: its path is in the edit's input. Windows
+  // paths ignore letter case. A file is named by its path relative to its repo,
+  // its absolute path, or the absolute path as Git Bash writes C:/x, /c/x.
+  const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
+  const slashed = (s) => fold(s.replace(/\\/g, "/"));
+  const seenText = slashed(texts.join("\n"));
+  const forms = new Map(); // root and file -> [relative, absolute, Git Bash]
+  for (const [root, file] of uses) {
+    const key = `${root}\0${file}`;
+    if (forms.has(key)) continue;
+    const absolute = slashed(join(root, file));
+    forms.set(key, [fold(file), absolute, absolute.replace(/^([a-z]):\//, "/$1/")]);
+  }
+  const held = heldPaths(seenText, [...forms.values()].flat());
+  // Seen when the text holds one of the paths whole and the relative one at
+  // all. An absolute path holds the relative one, unless the file name has a
+  // backslash, which slashed() turned into a slash.
+  const seen = ([relative, ...absolutes]) =>
+    held.has(relative) || absolutes.some((p) => held.has(p) && (p.endsWith(relative) || seenText.includes(relative)));
+  const users = new Map(); // name -> Set of files
+  for (const [root, file, name] of uses) {
+    if (seen(forms.get(`${root}\0${file}`))) continue;
+    if (!users.has(name)) users.set(name, new Set());
+    users.get(name).add(file);
+  }
 
   const wide = [];
   const byFile = new Map();
