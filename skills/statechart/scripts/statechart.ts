@@ -101,6 +101,8 @@ const codeOf = (error: unknown) =>
   error instanceof Error && "code" in error ? error.code : undefined;
 
 try {
+  if (command.mode === "tla" && !fs.existsSync(command.specFile))
+    throw new Error(`Cannot find the TLA+ spec ${command.specFile}.`);
   if (command.mode === "tla" && !fs.existsSync(command.configFile))
     throw new Error(`Cannot find the TLC config ${command.configFile}. Pass --config FILE.`);
   if (
