@@ -96,6 +96,8 @@ test("reach: a caller already read, or shown in a Grep or Bash result, is not li
     read: ran("Read", { file_path: caller }, '1\timport { greet } from "../lib.mjs";'),
     grep: ran("Grep", { pattern: "greet", path: root }, "src/app.mjs:2:greet(\"x\");"),
     bash: ran("Bash", { command: "grep -rn greet ." }, 'src\\app.mjs:2:greet("x");'),
+    // Git Bash on Windows writes C:\x as /c/x.
+    gitBash: ran("Bash", { command: `cat "${caller.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`)}"` }, "import"),
   };
   for (const [name, seen] of Object.entries(cases)) {
     const { prompt, stop } = lab();

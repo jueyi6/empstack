@@ -198,10 +198,13 @@ export function unvisitedUses(lines) {
   const slashed = (s) => fold(s.replace(/\\/g, "/"));
   const seenText = slashed(texts.join("\n"));
   // The absolute path ends with the relative one, so text without the relative
-  // path names neither, and most files cost one scan.
+  // path names neither, and most files cost one scan. Git Bash writes C:/x as /c/x.
   const named = (root, file) => {
     const relative = fold(file);
-    return seenText.includes(relative) && (holdsPath(seenText, slashed(join(root, file))) || holdsPath(seenText, relative));
+    if (!seenText.includes(relative)) return false;
+    const absolute = slashed(join(root, file));
+    const gitBash = absolute.replace(/^([a-z]):\//, "/$1/");
+    return [...new Set([absolute, gitBash, relative])].some((path) => holdsPath(seenText, path));
   };
   const seen = new Map(); // root and file -> whether seenText never names it
   const unseen = (root, file) => {

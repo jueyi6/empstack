@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: the finish check knows Git Bash paths
+
+- The finish check listed a caller as unopened when the turn had read it through a Git Bash path, such as `cat "/c/Users/.../src/app.mjs"`. Git Bash writes `C:/x` as `/c/x`, and the Bash tool in Claude Code on Windows runs Git Bash. That form now counts as seen.
+- Checks. A Git Bash case in `hooks/test/reach.test.mjs` fails on 0.15.49 and passes now.
+
 ## 2026-11-30: empstack has a version, 0.15.49
 
 - `.claude-plugin/plugin.json` gains `version`, as pstack's does. The version is the pstack version empstack is ported from, now `0.15.49`. A later empstack release on the same port adds `+1`, `+2` and so on. A port of a new pstack version starts again at that version.
