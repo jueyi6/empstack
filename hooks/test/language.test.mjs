@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, runGuard, writeTranscript } from "./run.mjs";
+import { events, runGuard, runGuardAsync, writeTranscript } from "./run.mjs";
 import { detect, findLanguage, share } from "../lib/language.mjs";
 
 const SET = fileURLToPath(new URL("../../skills/language/set.mjs", import.meta.url));
@@ -33,8 +33,24 @@ function lab() {
     context({ ...events.UserPromptSubmit, prompt, prompt_id, transcript_path: transcript(lines), ...extra });
   const stop = (reply, extra = {}, before = [typed("고쳐 줘")]) =>
     context({ ...events.Stop, transcript_path: transcript([...before, said(reply)]), last_assistant_message: reply, ...extra });
-  return { file, set, prompt, stop };
+  // One live transcript: each call appends its lines, then runs the hook of the
+  // tool call they end with.
+  const live = join(dir, "live.jsonl");
+  writeFileSync(live, "");
+  const append = (lines) => appendFileSync(live, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+  const tool = (lines, extra = {}) => {
+    append(lines);
+    return context({ ...events.PostToolUse, transcript_path: live, ...extra });
+  };
+  return { dir, file, env, live, set, prompt, stop, append, tool };
 }
+
+let calls = 0;
+const use = () => ({ type: "assistant", message: { content: [{ type: "tool_use", id: `toolu_${++calls}`, name: "Bash", input: {} }] } });
+const result = () => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: `toolu_${calls}`, content: "ok" }] } });
+const note = (text) => [result(), said(text), use()];
+const REMINDER =
+  "[empstack language] Your last notes to the user were 0% Korean. Write the rest of this turn in Korean, short notes between tool calls included. Do not repeat or apologize for what you already wrote. Keep code, commands, identifiers, paths, URLs and quoted text as they are.";
 
 test("Stop: a Korean setting and a mostly English reply get one rewrite note", () => {
   const { set, prompt, stop } = lab();
@@ -116,6 +132,97 @@ test("Stop: no settings file, no check", () => {
   const { prompt, stop } = lab();
   prompt("훅을 고쳐 줘", "p1");
   assert.equal(stop(ENGLISH), undefined);
+});
+
+test("PostToolUse: an English note gets one reminder, and the next waits for a note in the language", () => {
+  const { set, tool } = lab();
+  set("Korean");
+  assert.equal(tool([typed("훅을 고쳐 줘"), said(ENGLISH), use()]), REMINDER);
+  assert.equal(tool(note(ENGLISH)), undefined);
+  assert.equal(tool(note(ENGLISH)), undefined);
+  assert.equal(tool(note(KOREAN)), undefined);
+  assert.equal(tool(note(ENGLISH)), REMINDER);
+  assert.equal(tool([result()]), undefined);
+});
+
+test("PostToolUse: a new turn starts with the reminder armed", () => {
+  const { set, tool } = lab();
+  set("Korean");
+  assert.equal(tool([typed("훅을 고쳐 줘"), said(ENGLISH), use()]), REMINDER);
+  assert.equal(tool([result(), said(KOREAN), typed("다시 해 줘"), said(ENGLISH), use()]), REMINDER);
+});
+
+test("PostToolUse: short English notes add up, and a note in the language that names tools in Latin letters passes", () => {
+  const { set, tool } = lab();
+  set("Korean");
+  assert.equal(tool([typed("훅을 고쳐 줘"), said("Running the tests now."), use()]), undefined);
+  assert.equal(tool(note("Reading the hook next.")), REMINDER);
+  const { set: set2, tool: tool2 } = lab();
+  set2("Korean");
+  // 5 Hangul letters of 37: under the 25% a whole reply needs, over the 10% a note needs.
+  assert.equal(tool2([typed("훅을 고쳐 줘"), said("PostToolUse handler에서 transcript tail만 읽음."), use()]), undefined);
+});
+
+test("PostToolUse: no reminder in a subagent, without a setting, or when the transcript is missing", () => {
+  const { set, tool } = lab();
+  assert.equal(tool([typed("훅을 고쳐 줘"), said(ENGLISH), use()]), undefined);
+  set("Korean");
+  assert.equal(tool(note(ENGLISH), { agent_id: "a1" }), undefined);
+  assert.equal(tool([], { transcript_path: join(tmpdir(), "empstack-no-such-transcript.jsonl") }), undefined);
+});
+
+test("PostToolUse: a transcript replaced by a shorter one is read from its start", () => {
+  const { set, live, tool } = lab();
+  set("Korean");
+  tool([typed("훅을 고쳐 줘"), ...note(KOREAN), ...note(KOREAN), ...note(KOREAN)]);
+  writeFileSync(live, "");
+  assert.equal(tool([typed("다시 해 줘"), said(ENGLISH), use()]), REMINDER);
+});
+
+test("PostToolUseFailure: a failed tool call also gets the reminder", () => {
+  const { env, live, set, append } = lab();
+  set("Korean");
+  append([typed("훅을 고쳐 줘"), said(ENGLISH), use()]);
+  const r = runGuard({ ...events.PostToolUseFailure, transcript_path: live }, env);
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, REMINDER);
+});
+
+test("PostToolUse: the hooks of parallel tool calls give one reminder", async () => {
+  const { env, live, set, append } = lab();
+  set("Korean");
+  append([typed("훅을 고쳐 줘"), said(ENGLISH), use(), use(), use()]);
+  const hook = { ...events.PostToolUse, transcript_path: live };
+  const runs = await Promise.all([1, 2, 3].map(() => runGuardAsync(hook, env)));
+  assert.deepEqual(runs.map((r) => r.code), [0, 0, 0]);
+  assert.equal(runs.filter((r) => r.stdout.includes("Your last notes")).length, 1);
+  // A hook that read the state before the others saved it judges the same note.
+  rmSync(join(env.EMPSTACK_STATE_DIR, "sessions", hook.session_id, "language-notes.json"));
+  assert.equal(runGuard(hook, env).stdout, "");
+});
+
+test("PostToolUse: on a 32 MB transcript, a tool call reads only the end", async () => {
+  const { dir, file, set, live, append } = lab();
+  set("Korean");
+  const turn = [typed("훅을 고쳐 줘"), ...Array.from({ length: 200 }, () => note(ENGLISH)).flat()];
+  const chunk = turn.map((l) => `${JSON.stringify(l)}\n`).join("");
+  writeFileSync(live, chunk.repeat(Math.ceil((32 * 1024 * 1024) / Buffer.byteLength(chunk))));
+  append([typed("다시 해 줘"), said(ENGLISH), use()]);
+  const { PostToolUse } = await import("../handlers/language.mjs");
+  const keep = { state: process.env.EMPSTACK_STATE_DIR, language: process.env.EMPSTACK_LANGUAGE_FILE };
+  Object.assign(process.env, { EMPSTACK_STATE_DIR: join(dir, "in-process"), EMPSTACK_LANGUAGE_FILE: file });
+  try {
+    const input = { ...events.PostToolUse, transcript_path: live };
+    const start = performance.now();
+    assert.equal(PostToolUse(input).context, REMINDER);
+    append(note(KOREAN));
+    assert.equal(PostToolUse(input), undefined);
+    const ms = performance.now() - start;
+    assert.ok(ms < 200, `${Math.round(ms)} ms`);
+  } finally {
+    for (const [name, value] of [["EMPSTACK_STATE_DIR", keep.state], ["EMPSTACK_LANGUAGE_FILE", keep.language]])
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  }
 });
 
 const englishBefore = [typed("hi"), said(ENGLISH)];
