@@ -105,9 +105,11 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 
 ## Updating
 
-For users: a release is a new `version` in `.claude-plugin/plugin.json`. The version is the pstack version empstack is ported from, such as `0.15.49`. A later empstack release on the same port adds `+1`, `+2` and so on. Claude Code updates the plugin only when the version changes. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update empstack` and `claude plugin update empstack@empstack`. It applies to new sessions.
+For users: a release is a new `version` in `.claude-plugin/plugin.json`. The version is the pstack version empstack is ported from, such as `0.15.49`, and it moves only when pstack's does. Claude Code updates the plugin only when the version changes. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update empstack` and `claude plugin update empstack@empstack`. It applies to new sessions.
 
-For maintainers: `skills/update-empstack/SKILL.md` is the runbook. `node tools/upstream.mjs` shows what changed, pstack and Matt's skills are merged by meaning, TokenEconomizer is rebuilt, copied and patched with `tools/vendor-tokeneconomizer.mjs`, then `node tools/check.mjs`, a smoke test, a new version, and a push. `CHANGELOG.md` records each port.
+A fix that lands between pstack versions goes to new installs at once. An existing install gets it with the next pstack version, or sooner if you reinstall with `claude plugin uninstall empstack@empstack --keep-data` and `claude plugin install empstack@empstack`. `--keep-data` keeps empstack's session state.
+
+For maintainers: `skills/update-empstack/SKILL.md` is the runbook. `node tools/upstream.mjs` shows what changed, pstack and Matt's skills are merged by meaning, TokenEconomizer is rebuilt, copied and patched with `tools/vendor-tokeneconomizer.mjs`, then `node tools/check.mjs`, a smoke test, `version` set to the pstack version, and a push. `CHANGELOG.md` records each port.
 
 ## Credits and license
 

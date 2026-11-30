@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: empstack's version moves only with pstack's
+
+- The version stays the pstack version empstack is ported from, and no longer takes a `+N` for empstack's own releases. A fix that lands between pstack versions goes to new installs at once and to existing installs with the next pstack version.
+- `tools/check.mjs` now fails on any version but pstack's from `UPSTREAM.json`. Both READMEs and `skills/update-empstack/SKILL.md` say so, and the READMEs show how to get a fix sooner: `claude plugin uninstall empstack@empstack --keep-data`, then `claude plugin install empstack@empstack`.
+- Checks. In a separate `CLAUDE_CONFIG_DIR`, `claude plugin update` left a plugin on its old commit when the version stayed. An uninstall and install moved it to the new commit at the same version. A plain uninstall deleted the plugin's data folder, and `--keep-data` kept it.
+
 ## 2026-11-30: the finish check knows Git Bash paths
 
 - The finish check listed a caller as unopened when the turn had read it through a Git Bash path, such as `cat "/c/Users/.../src/app.mjs"`. Git Bash writes `C:/x` as `/c/x`, and the Bash tool in Claude Code on Windows runs Git Bash. That form now counts as seen.
