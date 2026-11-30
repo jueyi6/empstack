@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../lib/store.mjs";
@@ -42,4 +43,24 @@ test("doc and save round-trip, and a missing doc is undefined", () => {
   s.save("cycle", { n: 1 });
   s.save("cycle", { n: 2 });
   assert.deepEqual(s.doc("cycle"), { n: 2 });
+});
+
+// The hooks of parallel tool calls save the same doc at once. On Windows a
+// rename onto a file another process is renaming onto fails with EPERM.
+test("parallel saves of one doc all land and leave no temp file", async () => {
+  const root = fresh();
+  const saver = `import { openStore } from ${JSON.stringify(new URL("../lib/store.mjs", import.meta.url).href)};
+for (let i = 0; i < 25; i++) openStore("s1").save("ok-main", { at: i });`;
+  const errors = await Promise.all(
+    Array.from({ length: 16 }, () =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, ["--input-type=module", "-e", saver], { env: { ...process.env, EMPSTACK_STATE_DIR: root } });
+        let stderr = "";
+        child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+        child.on("close", (code) => resolve(code ? stderr.split("\n").find((l) => /Error/.test(l)) : undefined));
+      }),
+    ),
+  );
+  assert.deepEqual(errors.filter(Boolean), []);
+  assert.deepEqual(readdirSync(join(root, "sessions", "s1")), ["ok-main.json"]);
 });

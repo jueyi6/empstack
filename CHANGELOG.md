@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: parallel tool calls on Windows no longer drop hook state
+
+- The hooks of parallel tool calls save the same state file at once. On Windows, a rename onto a file that another process is renaming onto fails with `EPERM`, so a save was lost and its `.<name>.json.<pid>.tmp` file stayed in the session folder. A real session folder here held four of them. A save now tries the rename up to 10 times, about 90 ms at most, and removes its temp file when the write fails anyway.
+- Checks. A new test in `hooks/test/store.test.mjs` runs 16 processes that save one file 25 times each. It failed 3 of 3 runs on the old `hooks/lib/store.mjs` with `EPERM` and passed 5 of 5 now.
+
 ## 2026-11-30: a session brief may quote the worker.md path
 
 - In an empstack session, `start_session` was refused when the brief's first line quoted the worker.md path, as in `Read "C:/My Docs/.../worker.md" before anything else.`. A path with spaces is often quoted, and the refusal asked for the line the brief already had. A path in double quotes, single quotes or backticks now passes.
