@@ -105,6 +105,8 @@ test("a session the lead starts needs the worker kickoff as its brief's first li
   assert.match(start(lead, bare), /Nobody watches a session you start[\s\S]*worker\.md before anything else/);
   const briefed = { ...bare, prompt: "Read C:/x/skills/empstack/worker.md before anything else.\n\nGoal: check every path." };
   assert.equal(start(lead, briefed), undefined);
+  for (const path of ['"C:/My Docs/skills/empstack/worker.md"', "`C:/My Docs/skills/empstack/worker.md`", "'/home/u/my docs/worker.md'"])
+    assert.equal(start(lead, { ...bare, prompt: `Read ${path} before anything else.\n\nGoal: check every path.` }), undefined, path);
   assert.equal(start(lead, { title: "Check paths", initiation: "offer" }), undefined);
   assert.equal(start(lead, { proposal_id: "task-1" }), undefined);
   assert.equal(start([prompt("fix it")], bare), undefined);

@@ -60,7 +60,8 @@ function nested({ transcript_path, agent_id }, allowed, { switchLine, switchesFi
 // The desktop app's tool for a linked session. A call with no brief only
 // offers one or starts a card the person approved.
 const START = "mcp__ccd_session__start_session";
-const KICKOFF = /^\s*Read\s.*\bworker\.md\s+before anything else\b/;
+// A path with spaces is often quoted: `Read "C:/My Docs/.../worker.md" before ...`.
+const KICKOFF = /^\s*Read\s.*\bworker\.md["'`]?\s+before anything else\b/;
 
 // Spawns in an empstack session. The lead's first spawn waits for the reference
 // read since the last compaction, and with `approval: on` also for the person's

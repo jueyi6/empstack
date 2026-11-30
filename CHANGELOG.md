@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: a session brief may quote the worker.md path
+
+- In an empstack session, `start_session` was refused when the brief's first line quoted the worker.md path, as in `Read "C:/My Docs/.../worker.md" before anything else.`. A path with spaces is often quoted, and the refusal asked for the line the brief already had. A path in double quotes, single quotes or backticks now passes.
+- Checks. Three quoted forms in `hooks/test/delegate.test.mjs` fail on the old `hooks/handlers/delegate.mjs` and pass now.
+
 ## 2026-11-30: an empstack pane in the app
 
 - The first skill or playbook a session opens puts an empstack pane beside the chat, as a widget where the desktop app has them. It shows the stage and playbook the task is at (the last playbook the main session read), what this turn opened, what the session opened, the subagents it started, and all 24 playbooks and 70 skills in groups that fold. A subagent is listed by the switch its brief names (else its description), with its type, model and effort, running ones first, up to 20. A subagent's reads count as opened but leave the stage alone. `/empstack-panel` opens it again. Its words follow `~/.claude/empstack/language.json`: Korean, else English.
