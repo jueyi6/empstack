@@ -116,7 +116,7 @@ const start = async ($: EngineInterface) => {
   // starts empty: it rebuilds what the session opened so far.
   try {
     const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString() }]))
-    replay(seen, catalog, rows.flatMap(row => row.toolUses), { root: $.plugin.root, plugin: $.plugin.name, listed })
+    replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
   } catch {
     // the pane starts empty
   }
