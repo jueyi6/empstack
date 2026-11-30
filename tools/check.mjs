@@ -79,13 +79,21 @@ function walk(dir, out = []) {
   return out;
 }
 
-function frontmatter(text) {
+// Frontmatter fields, each a `key: value` line. A block scalar (`key: >`) takes
+// the indented lines below it. Any other line fails `file`, so no YAML form gets
+// past a budget unread.
+function frontmatter(text, file) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return null;
   const fields = {};
+  let block;
   for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^([A-Za-z-]+):\s*(.*)$/.exec(line);
-    if (kv) fields[kv[1]] = kv[2];
+    const kv = /^([\w-]+):\s*(.*)$/.exec(line);
+    if (kv) {
+      block = /^[>|][+-]?$/.test(kv[2]) ? kv[1] : undefined;
+      fields[kv[1]] = block ? "" : kv[2].replace(/^"(.*)"$/, "$1");
+    } else if (block && /^\s+\S/.test(line)) fields[block] = `${fields[block]} ${line.trim()}`.trimStart();
+    else if (line.trim() && file) fail(file, `frontmatter line not read: ${line.trim()}`);
   }
   return fields;
 }
@@ -99,7 +107,7 @@ for (const name of skills) {
     fail(join(skillsDir, name), "no SKILL.md");
     continue;
   }
-  const fm = frontmatter(readFileSync(file, "utf8"));
+  const fm = frontmatter(readFileSync(file, "utf8"), file);
   if (!fm) {
     fail(file, "no frontmatter");
     continue;
@@ -107,7 +115,7 @@ for (const name of skills) {
   if (fm.name !== name) fail(file, `frontmatter name "${fm.name}" does not match folder`);
   if (!fm.description) fail(file, "no description");
   const hidden = fm["disable-model-invocation"] === "true";
-  const description = fm.description.replace(/^"(.*)"$/, "$1");
+  const description = fm.description ?? "";
   if (LISTED.has(name)) {
     if (hidden) fail(file, "a LISTED skill must be model-invocable");
     if (description.length > LISTING_BUDGET) fail(file, `description ${description.length} chars, budget ${LISTING_BUDGET}`);
@@ -118,7 +126,7 @@ for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join
 const agents = readdirSync(join(root, "agents")).map((f) => f.replace(/\.md$/, ""));
 for (const name of agents) {
   const file = join(root, "agents", `${name}.md`);
-  const length = frontmatter(readFileSync(file, "utf8"))?.description?.length ?? 0;
+  const length = frontmatter(readFileSync(file, "utf8"), file)?.description?.length ?? 0;
   if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
 }
 

@@ -104,6 +104,27 @@ test("reach: a caller already read, or shown in a Grep or Bash result, is not li
   }
 });
 
+test("reach: a caller is listed when only a longer path ending in its own was read", () => {
+  const root = repo({ "other/src/app.mjs": 'import { greet } from "../../lib.mjs";\ngreet("y");\n' });
+  const cases = {
+    absolute: [ran("Read", { file_path: join(root, "other", "src", "app.mjs") }, "1\timport"), listed("- src/app.mjs: greet")],
+    relative: [ran("Bash", { command: "cat other/src/app.mjs" }, "import"), listed("- src/app.mjs: greet")],
+    "./": [ran("Bash", { command: "cat ./src/app.mjs other/src/app.mjs" }), undefined],
+  };
+  for (const [name, [seen, expected]] of Object.entries(cases)) {
+    const { prompt, stop } = lab();
+    prompt("Do it.", "p1");
+    assert.equal(stop([typed("Rename greet."), seen, rename(root)]), expected, name);
+  }
+});
+
+test("reach: on Windows a caller read with other letter case is not listed", { skip: process.platform !== "win32" && "Windows paths only" }, () => {
+  const root = repo();
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  assert.equal(stop([typed("Rename greet."), ran("Read", { file_path: join(root, "SRC", "App.mjs") }, "1\timport"), rename(root)]), undefined);
+});
+
 test("reach: a body-only change, a failed Edit, or an edit before the last prompt lists nothing", () => {
   const root = repo();
   const file = join(root, "lib.mjs");

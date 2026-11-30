@@ -70,6 +70,20 @@ test("a machine that already took the protect list gets only the newer defaults"
   assert.deepEqual(config(env), { toolprune_protect: ["WebFetch"], microskills: "envfacts", history_import: "on" });
 });
 
+test("a config.json that does not parse stays as it is, and gets the defaults once it parses", () => {
+  const { env } = lab();
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  const file = join(env.TOKENECONOMIZER_HOME, "config.json");
+  const broken = '{\n  "toolprune": "on",\n  "my_setting": 42,\n}\n';
+  writeFileSync(file, broken);
+  start(env);
+  assert.equal(readFileSync(file, "utf8"), broken);
+  writeFileSync(file, JSON.stringify({ toolprune: "on", my_setting: 42 }));
+  start(env);
+  const c = config(env);
+  assert.deepEqual([c.toolprune, c.my_setting, c.history_import], ["on", 42, "on"]);
+});
+
 test("a repository's protect list adds to the global one instead of replacing it", { skip: !hasTe && "needs python 3.10+" }, () => {
   const { env, repo } = lab();
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });

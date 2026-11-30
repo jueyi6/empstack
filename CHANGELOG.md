@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: a broken TokenEconomizer config stays, and the finish check reads paths whole
+
+- At session start, a TokenEconomizer `config.json` that did not parse was replaced by empstack's defaults, and the person's settings in it were lost. It now stays as it is, and the defaults wait for a session that finds it parsing.
+- The finish check's list of unopened callers dropped a file whose path was the tail of one the turn had read: reading `other/src/app.mjs` hid `src/app.mjs`. A path now counts as seen only when the transcript names it whole, absolute or after a character no path holds or `./`. On Windows, letter case no longer matters, so a file read as `SRC/App.mjs` counts as seen.
+- `tools/check.mjs` read a block-scalar `description: >` as empty and passed it under the budget. Its frontmatter reader now takes a block scalar's indented lines, strips quotes for skills and agents alike, and fails on any line it cannot read. All 72 frontmatter blocks in the tree read as before.
+- Checks. New tests in `hooks/test/te.test.mjs` and `hooks/test/reach.test.mjs` fail on the old code and pass now. The Windows case test runs only on Windows. A listed skill with a 207-character block-scalar description passed the old check and fails the new one, and a stray indented line now fails too. Checking a file the transcript never names still costs one text scan, as before.
+
 ## 2026-11-30: the SendUserFile note reaches the model
 
 - `hooks/tools.ts` added its `.mmd` note only when SendUserFile's description named Mermaid. Claude Code 2.1.330 and 2.1.332 name Mermaid only in the `display` parameter, which `tool.describe` does not pass to a hook, so the note never showed. The note is about the file pane, not the wording, so it now always goes on.

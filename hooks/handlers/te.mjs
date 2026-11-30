@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stateRoot } from "../lib/store.mjs";
+import { readJson, stateRoot } from "../lib/store.mjs";
 
 const TE = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
 
@@ -15,14 +15,6 @@ const PROTECT = [
 ];
 
 const teHome = () => process.env.TOKENECONOMIZER_HOME || join(homedir(), ".tokeneconomizer");
-
-function readJson(file) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
-}
 
 function writeJson(file, value) {
   mkdirSync(dirname(file), { recursive: true });
@@ -54,7 +46,10 @@ export function SessionStart() {
   const done = readJson(marker)?.version ?? 0;
   if (done >= DEFAULTS.length) return;
   const file = join(teHome(), "config.json");
-  const before = readJson(file) ?? {};
+  const before = existsSync(file) ? readJson(file) : {};
+  // A config that does not parse is the person's to fix. It stays, and the
+  // defaults wait for the next session start.
+  if (before === undefined) return;
   const after = DEFAULTS.slice(done).reduce((config, step) => step(config), before);
   if (JSON.stringify(after) !== JSON.stringify(before)) writeJson(file, after);
   writeJson(marker, { version: DEFAULTS.length });

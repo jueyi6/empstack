@@ -139,6 +139,14 @@ function repoRoot(dir, cache) {
   return cache.get(dir);
 }
 
+// Whether `text` holds `path` whole, after a character no path holds or `./`:
+// `src/a.mjs` is not named inside `other/src/a.mjs` or `src/a.mjs.bak`.
+function holdsPath(text, path) {
+  if (!text.includes(path)) return false;
+  const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(String.raw`(?:^|[^\w.~/-])(?:\./)?${escaped}(?![\w.-])`, "m").test(text);
+}
+
 function gitRunner() {
   const deadline = Date.now() + GIT_MS;
   return (args) => {
@@ -184,12 +192,22 @@ export function unvisitedUses(lines) {
   }
   if (!repos.size) return { files: [], wide: [] };
 
-  // An edited file counts as seen too: its path is in the edit's input.
-  const seenText = texts.join("\n").replace(/\\/g, "/");
-  const seen = new Map(); // file -> whether its path appears in seenText
-  const unseen = (file) => {
-    if (!seen.has(file)) seen.set(file, !seenText.includes(file));
-    return seen.get(file);
+  // An edited file counts as seen too: its path is in the edit's input. Windows
+  // paths ignore letter case.
+  const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
+  const slashed = (s) => fold(s.replace(/\\/g, "/"));
+  const seenText = slashed(texts.join("\n"));
+  // The absolute path ends with the relative one, so text without the relative
+  // path names neither, and most files cost one scan.
+  const named = (root, file) => {
+    const relative = fold(file);
+    return seenText.includes(relative) && (holdsPath(seenText, slashed(join(root, file))) || holdsPath(seenText, relative));
+  };
+  const seen = new Map(); // root and file -> whether seenText never names it
+  const unseen = (root, file) => {
+    const key = `${root}\0${file}`;
+    if (!seen.has(key)) seen.set(key, !named(root, file));
+    return seen.get(key);
   };
   const git = gitRunner();
   const users = new Map(); // name -> Set of files
@@ -204,7 +222,7 @@ export function unvisitedUses(lines) {
         if (cut < 0) continue;
         const file = row.slice(0, cut);
         const name = row.slice(cut + 1);
-        if (!names.has(name) || !unseen(file)) continue;
+        if (!names.has(name) || !unseen(root, file)) continue;
         if (!users.has(name)) users.set(name, new Set());
         users.get(name).add(file);
       }
