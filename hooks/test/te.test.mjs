@@ -158,6 +158,48 @@ test("te-hook beside no te_bootstrap.py answers {} and exits 0, not a blocking 2
   assert.equal(`${r.status} ${r.stdout.trim()}`, "0 {}", r.stderr);
 });
 
+function findFile(dir, name) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const found = findFile(path, name);
+      if (found) return found;
+    } else if (entry.name === name) return path;
+  }
+}
+
+test("calls after a Stop hook sends the turn back count once, in the turn they continue", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { env, repo } = lab();
+  const hookEnv = { ...process.env, ...env };
+  delete hookEnv.TE_DISABLE;
+  const base = { session_id: "s-block", cwd: repo, transcript_path: "" };
+  const send = (payload) => {
+    const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify({ ...base, ...payload }), env: hookEnv, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const call = (prompt_id, n) =>
+    send({ ...events.PostToolUse, ...base, prompt_id, tool_input: { command: `echo ${n}` }, tool_response: { stdout: `${n}`, stderr: "", interrupted: false }, tool_use_id: `t${n}` });
+  const stop = (prompt_id, stop_hook_active) => send({ ...events.Stop, ...base, prompt_id, stop_hook_active });
+
+  send({ ...events.UserPromptSubmit, ...base, prompt_id: "p1", prompt: "go" });
+  for (const n of [1, 2, 3]) call("p1", n);
+  stop("p1", false);              // another plugin's Stop hook blocks here
+  for (const n of [4, 5]) call("p1", n);
+  stop("p1", true);
+  const session = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-block.json"), "utf8"));
+  const envelope = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "envelope.json"), "utf8")).resolved_turns;
+  let s = session();
+  assert.deepEqual([s.turns.map((t) => [t.turn_key, t.tool_calls]), s.turn], [[["p1", 5]], null]);
+  assert.equal(envelope().length, 1);
+
+  send({ ...events.UserPromptSubmit, ...base, prompt_id: "p2", prompt: "next" });
+  call("p2", 6);
+  stop("p2", false);
+  s = session();
+  assert.deepEqual(s.turns.map((t) => [t.turn_key, t.tool_calls]), [["p1", 5], ["p2", 1]]);
+  assert.equal(envelope().length, 2);
+});
+
 const search = (repo, query, matches = []) => ({
   ...events.PostToolUse,
   cwd: join(repo, "src"),
