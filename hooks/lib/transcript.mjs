@@ -50,9 +50,7 @@ export function subagent(transcriptPath, agentId) {
   const file = (ext) => agentFile(transcriptPath, agentId, ext);
   const depth = readJson(file("meta.json"))?.spawnDepth;
   if (typeof depth !== "number") return undefined;
-  const content = readFirst(file("jsonl"))?.message?.content;
-  const brief = Array.isArray(content) ? content.map((b) => b?.text ?? "").join("\n") : String(content ?? "");
-  return { depth, brief };
+  return { depth, brief: textOf(readFirst(file("jsonl"))?.message?.content) };
 }
 
 export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
@@ -70,6 +68,13 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
     } catch {}
   }
   return lines;
+}
+
+// The text blocks of a message or tool result content.
+export function textOf(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((b) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).join("\n");
 }
 
 // A message the person typed, not a tool result, skill text, task notification or compaction summary.
@@ -142,10 +147,6 @@ const UPDATE_PLAN = "mcp__ccd_turn__update_plan";
 const WRAP_UP = "mcp__ccd_turn__wrap_up";
 
 const CLOSED = new Set(["completed", "deleted"]);
-
-// A TaskCreate result carries the new id as "task":{"id":...}.
-export const planLine = (raw) =>
-  raw.includes("TodoWrite") || raw.includes("mcp__ccd_turn__") || raw.includes('"TaskCreate"') || raw.includes('"TaskUpdate"') || raw.includes('"task":{');
 
 export function planState(lines) {
   let items = [];

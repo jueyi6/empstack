@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { boundaryIndexes, linesAbove, planLine, planState, readJsonl, skillLine, skillsUsed, subagent } from "../lib/transcript.mjs";
+import { boundaryIndexes, linesAbove, planState, readJsonl, skillLine, skillsUsed, subagent } from "../lib/transcript.mjs";
 import { boundary, call } from "./run.mjs";
 
 const user = { type: "user", message: { content: "hi" } };
@@ -119,7 +119,7 @@ test("planState counts a repeated tool_use line once", () => {
   assert.deepEqual(open([items, advance, advance]), ["b:in_progress", "c:pending"]);
 });
 
-test("planLine and skillLine keep every line planState and skillsUsed read", () => {
+test("skillLine keeps every line skillsUsed reads", () => {
   const lines = [
     user,
     plan({ items: [{ content: "a", status: "in_progress" }, { content: "b", status: "pending" }] }),
@@ -134,8 +134,7 @@ test("planLine and skillLine keep every line planState and skillsUsed read", () 
   ];
   const file = join(mkdtempSync(join(tmpdir(), "empstack-match-")), "t.jsonl");
   writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
-  assert.deepEqual(planState(readJsonl(file, { match: planLine })), planState(lines));
   const skills = readJsonl(file, { match: skillLine });
   assert.deepEqual(skillsUsed(skills, boundaryIndexes(skills)[0]), skillsUsed(lines, boundaryIndexes(lines)[0]));
-  assert.ok(planState(lines).length && skillsUsed(lines).length);
+  assert.ok(skillsUsed(lines).length);
 });

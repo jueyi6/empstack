@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,4 +44,23 @@ export const boundary = { type: "system", subtype: "compact_boundary", content: 
 export function writeTranscript(file, lines) {
   writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
   return file;
+}
+
+// One session's state, for the hooks that keep it between events. A transcript
+// may hold pairs of lines one level deep.
+export function lab(report = "Status: done\n\nResult: fixed.") {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-lab-"));
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
+  let n = 0;
+  const transcript = (lines) => writeTranscript(join(dir, `t${n++}.jsonl`), lines.flat());
+  const context = (stdin) => {
+    const r = runGuard(stdin, env);
+    assert.equal(r.code, 0);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : undefined;
+  };
+  const prompt = (prompt, prompt_id) => context({ ...events.UserPromptSubmit, prompt, prompt_id });
+  const stop = (lines, extra = {}) => context({ ...events.Stop, transcript_path: transcript(lines), ...extra });
+  const subStop = (lines, extra = {}) =>
+    context({ ...events.SubagentStop, agent_transcript_path: transcript(lines), last_assistant_message: report, ...extra });
+  return { prompt, stop, subStop, context };
 }

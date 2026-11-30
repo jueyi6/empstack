@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { agentKey, callSignature } from "../lib/identity.mjs";
 import { openStore } from "../lib/store.mjs";
-import { agentFile, linesAbove, readJsonl } from "../lib/transcript.mjs";
+import { agentFile, linesAbove, readJsonl, textOf } from "../lib/transcript.mjs";
 
 // Below this the note saves too little to send the model back to an earlier result.
 const MIN_CHARS = 2000;
@@ -14,8 +14,6 @@ function complete(limit, { startLine, numLines, totalLines }) {
   const end = limit ? Math.min(startLine + limit - 1, totalLines) : totalLines;
   return startLine + numLines - 1 >= end;
 }
-
-const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => b?.text ?? "").join("") : "");
 
 // Whether one of the `earlier` Read results is above this call in the agent's
 // transcript, at full length.

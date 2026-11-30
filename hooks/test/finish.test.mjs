@@ -1,9 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { call, events, runGuard, writeTranscript } from "./run.mjs";
+import { call, events, lab } from "./run.mjs";
 
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const kickoff = (text) => ({ type: "user", message: { role: "user", content: text } });
@@ -12,23 +9,6 @@ const todos = (...statuses) =>
 
 const WORKER_KICKOFF = "Read /p/skills/empstack/worker.md before anything else.\n\nGoal: fix it.";
 const GOOD_REPORT = "Status: done\n\nResult: fixed.";
-
-function lab() {
-  const dir = mkdtempSync(join(tmpdir(), "empstack-finish-"));
-  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
-  let n = 0;
-  const transcript = (lines) => writeTranscript(join(dir, `t${n++}.jsonl`), lines);
-  const context = (stdin) => {
-    const r = runGuard(stdin, env);
-    assert.equal(r.code, 0);
-    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : undefined;
-  };
-  const prompt = (prompt, prompt_id) => context({ ...events.UserPromptSubmit, prompt, prompt_id });
-  const stop = (lines, extra = {}) => context({ ...events.Stop, transcript_path: transcript(lines), ...extra });
-  const subStop = (lines, extra = {}) =>
-    context({ ...events.SubagentStop, agent_transcript_path: transcript(lines), last_assistant_message: GOOD_REPORT, ...extra });
-  return { prompt, stop, subStop, context };
-}
 
 test("Stop: open plan items get the list and the closing sentence", () => {
   const { prompt, stop } = lab();

@@ -1,0 +1,229 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { call, lab } from "./run.mjs";
+import { unvisitedUses } from "../lib/reach.mjs";
+
+const HEAD = "[empstack finish check]";
+const INTRO = "Your edits changed these names, and this turn never opened these files that use them:";
+const CLOSE = "Check each one, or say in your reply why it is unaffected.";
+const typed = (text, promptId) => ({ type: "user", ...(promptId && { promptId }), message: { role: "user", content: text } });
+// A message another session sent, which opens a cycle of its own.
+const peer = (promptId) => ({
+  type: "user",
+  isMeta: true,
+  origin: { kind: "peer" },
+  promptId,
+  message: { role: "user", content: "Another Claude session sent a message: carry on." },
+});
+const result = (use, content, is_error, toolUseResult) => ({
+  type: "user",
+  message: { role: "user", content: [{ type: "tool_result", tool_use_id: use.message.content[0].id, content, is_error }] },
+  ...(toolUseResult && { toolUseResult }),
+});
+// A tool call and its result, as two transcript lines. `toolUseResult` is what
+// Claude Code records beside the result, such as the text a Write replaced.
+const ran = (name, input, content = "ok", isError = false, toolUseResult) => {
+  const use = call(name, input);
+  return [use, result(use, content, isError, toolUseResult)];
+};
+const todo = call("TodoWrite", { todos: [{ content: "step 1", status: "pending", activeForm: "x" }] });
+
+function writeFiles(root, files) {
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  }
+}
+
+const LIB = 'export function greet(name) {\n  return "hi " + name;\n}\n\nexport const shared = 1;\nexport const limit = 5;\n';
+
+function repo(files = {}) {
+  const root = mkdtempSync(join(tmpdir(), "empstack-reach-repo-"));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
+  git("init", "-q");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "t");
+  git("config", "core.autocrlf", "false");
+  const many = {};
+  for (let i = 0; i < 16; i++) many[`wide/w${String(i).padStart(2, "0")}.mjs`] = 'import { shared } from "../lib.mjs";\n';
+  for (let i = 0; i < 10; i++) many[`more/m${i}.mjs`] = 'import { limit } from "../lib.mjs";\n';
+  writeFiles(root, { "lib.mjs": LIB, "src/app.mjs": 'import { greet } from "../lib.mjs";\ngreet("x");\n', ...many, ...files });
+  git("add", "-A");
+  git("commit", "-q", "-m", "init");
+  return root;
+}
+
+const rename = (root) => ran("Edit", { file_path: join(root, "lib.mjs"), old_string: "export function greet(name) {", new_string: "export function welcome(name) {" });
+const listed = (...rows) => [HEAD, [INTRO, ...rows, CLOSE].join("\n")].join("\n\n");
+
+test("reach: a renamed function with an unopened caller is listed", () => {
+  const root = repo();
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  assert.equal(stop([typed("Rename greet."), rename(root)]), listed("- src/app.mjs: greet"));
+  const multi = ran("MultiEdit", {
+    file_path: join(root, "lib.mjs"),
+    edits: [{ old_string: "hi", new_string: "hello" }, { old_string: "export function greet(name) {", new_string: "export function greet(name, loud) {" }],
+  });
+  prompt("Do it.", "p2");
+  assert.equal(stop([typed("Add a parameter."), multi]), listed("- src/app.mjs: greet"));
+});
+
+test("reach: a JavaScript name its file does not export is private, so same-named code elsewhere is not listed", () => {
+  const root = repo({
+    "helpers.mjs": "function helper(x) {\n  return x;\n}\nexport const used = helper(1);\n",
+    "other.mjs": "function helper() {}\nhelper();\n",
+    "cjs.cjs": "function shout(s) {\n  return s;\n}\nmodule.exports = { shout };\n",
+    "use.cjs": 'const { shout } = require("./cjs.cjs");\nshout("a");\n',
+  });
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  const local = ran("Edit", { file_path: join(root, "helpers.mjs"), old_string: "function helper(x) {", new_string: "function helper(x, y) {" });
+  assert.equal(stop([typed("Change helper."), local]), undefined);
+  prompt("Do it.", "p2");
+  const cjs = ran("Edit", { file_path: join(root, "cjs.cjs"), old_string: "function shout(s) {", new_string: "function shout(s, loud) {" });
+  assert.equal(stop([typed("Change shout."), cjs]), listed("- use.cjs: shout"));
+});
+
+test("reach: a caller already read, or shown in a Grep or Bash result, is not listed", () => {
+  const root = repo();
+  const caller = join(root, "src", "app.mjs");
+  const cases = {
+    read: ran("Read", { file_path: caller }, '1\timport { greet } from "../lib.mjs";'),
+    grep: ran("Grep", { pattern: "greet", path: root }, "src/app.mjs:2:greet(\"x\");"),
+    bash: ran("Bash", { command: "grep -rn greet ." }, 'src\\app.mjs:2:greet("x");'),
+  };
+  for (const [name, seen] of Object.entries(cases)) {
+    const { prompt, stop } = lab();
+    prompt("Do it.", "p1");
+    assert.equal(stop([typed("Rename greet."), seen, rename(root)]), undefined, name);
+  }
+});
+
+test("reach: a body-only change, a failed Edit, or an edit before the last prompt lists nothing", () => {
+  const root = repo();
+  const file = join(root, "lib.mjs");
+  const body = ran("Edit", { file_path: file, old_string: 'return "hi " + name;', new_string: 'return "hello " + name;' });
+  const failed = ran("Edit", { file_path: file, old_string: "export function greet(name) {", new_string: "export function welcome(name) {" }, "String not found", true);
+  for (const [name, lines] of Object.entries({ body: [body], failed: [failed], earlier: [rename(root), typed("Next.")] })) {
+    const { prompt, stop } = lab();
+    prompt("Do it.", "p1");
+    assert.equal(stop([typed("Go."), ...lines]), undefined, name);
+  }
+});
+
+test("reach: a Write is compared with the text it replaced, and a new file lists nothing", () => {
+  const root = repo();
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  const content = LIB.replace("greet", "welcome");
+  const write = ran("Write", { file_path: join(root, "lib.mjs"), content }, "ok", false, { type: "update", originalFile: LIB });
+  assert.equal(stop([typed("Rename greet."), write]), listed("- src/app.mjs: greet"));
+  const unknown = ran("Write", { file_path: join(root, "lib.mjs"), content });
+  const fresh = ran("Write", { file_path: join(root, "new.mjs"), content: "export function greet() {}\n" }, "ok", false, { type: "create", originalFile: null });
+  prompt("Do it.", "p2");
+  assert.equal(stop([typed("Add a file."), unknown, fresh]), undefined);
+});
+
+test("reach: a widely used name gets a count, a long list is cut at 8 files", () => {
+  const root = repo();
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  const edit = ran("Edit", {
+    file_path: join(root, "lib.mjs"),
+    old_string: "export const shared = 1;\nexport const limit = 5;",
+    new_string: "export const shared = 2;\nexport const limit = 6;",
+  });
+  const rows = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `- more/m${i}.mjs: limit`);
+  assert.equal(stop([typed("Bump."), edit]), listed(...rows, "...and 2 more files.", "`shared` is used in 16 files."));
+});
+
+test("reach: once per cycle, again in the next cycle, and in the same continue as the plan check", () => {
+  const root = repo();
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  const lines = [typed("Rename greet."), todo, rename(root)];
+  const first = stop(lines);
+  assert.match(first, /Your plan still has open items/);
+  assert.ok(first.endsWith(listed("- src/app.mjs: greet").slice(HEAD.length)));
+  assert.doesNotMatch(stop(lines), /Your edits changed/);
+  prompt("Do it.", "p2");
+  assert.match(stop(lines), /Your edits changed/);
+});
+
+test("reach: a name is looked up only in files of its own language", () => {
+  const root = repo({
+    "entry.mjs": "export const ENTRY = 1;\n",
+    "trace.py": "ENTRY = 1\nprint(ENTRY)\n",
+    "use.ts": 'import { ENTRY } from "./entry.mjs";\n',
+  });
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  const edit = ran("Edit", { file_path: join(root, "entry.mjs"), old_string: "export const ENTRY = 1;", new_string: "export const ENTRY = 2;" });
+  assert.equal(stop([typed("Bump ENTRY."), edit]), listed("- use.ts: ENTRY"));
+});
+
+test("reach: a message from another session opens a cycle, and only that cycle's edits are checked", () => {
+  const root = repo();
+  const { prompt, stop } = lab();
+  const first = [typed("Rename greet.", "p1"), rename(root)];
+  prompt("Do it.", "p1");
+  assert.equal(stop(first), listed("- src/app.mjs: greet"));
+  prompt("Do it.", "p2");
+  assert.equal(stop([...first, peer("p2")]), undefined);
+  prompt("Do it.", "p3");
+  assert.equal(stop([...first, peer("p2"), peer("p3"), rename(root)]), listed("- src/app.mjs: greet"));
+});
+
+test("reach: a subagent's whole transcript is checked, once", () => {
+  const root = repo();
+  const { prompt, subStop } = lab();
+  prompt("Do it.", "p1");
+  const lines = [typed("Rename greet."), rename(root), typed("A later message.")];
+  assert.equal(subStop(lines), listed("- src/app.mjs: greet"));
+  assert.equal(subStop(lines), undefined);
+  assert.equal(subStop(lines, { agent_id: "a-other" }), listed("- src/app.mjs: greet"));
+});
+
+test("reach: edits outside any git repo list nothing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-reach-plain-"));
+  writeFiles(dir, { "lib.mjs": LIB, "app.mjs": "greet();\n" });
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  assert.equal(stop([typed("Rename greet."), rename(dir)]), undefined);
+});
+
+test("reach: definition forms across languages, and lines that are not definitions", () => {
+  const root = repo({
+    "a.py": "class Widget:\n    def render(self):\n        pass\n",
+    "b.go": "package b\n\ntype Server struct{}\n\nfunc (s *Server) Serve() {}\n",
+    "c.rs": "pub struct Engine;\npub(crate) fn start_engine() {}\nconst MAX_SIZE: u32 = 1;\n",
+    "d.ts": "export interface Shape {}\nexport type Point = { x: number };\nclass Box {\n  async resize(w: number): Promise<void> {\n  }\n}\n",
+    "uses.py": "Widget render while\n",
+    "uses.go": "Server Serve\n",
+    "uses.rs": "Engine start_engine MAX_SIZE\n",
+    "uses.ts": "Shape Point resize while\n",
+  });
+  const edit = (file, before, after) => ran("Edit", { file_path: join(root, file), old_string: before, new_string: after });
+  const lines = [
+    edit("a.py", "class Widget:\n    def render(self):", "class Gadget:\n    def draw(self):"),
+    edit("b.go", "type Server struct{}\n\nfunc (s *Server) Serve() {}", "type Host struct{}\n\nfunc (s *Host) Run() {}"),
+    edit("c.rs", "pub struct Engine;\npub(crate) fn start_engine() {}\nconst MAX_SIZE: u32 = 1;", "pub struct Motor;\npub(crate) fn go() {}\nconst MAX_SIZE: u32 = 2;"),
+    edit("d.ts", "export interface Shape {}\nexport type Point = { x: number };", "export interface Form {}\nexport type Spot = { x: number };"),
+    edit("d.ts", "  async resize(w: number): Promise<void> {\n  }", "  async scale(w: number): Promise<void> {\n  }"),
+    edit("d.ts", "  while (x) {\n  }", "  for (;;) {\n  }"),
+  ].flat();
+  assert.deepEqual(unvisitedUses(lines), {
+    files: [
+      { file: "uses.go", names: ["Server", "Serve"] },
+      { file: "uses.py", names: ["Widget", "render"] },
+      { file: "uses.rs", names: ["Engine", "start_engine", "MAX_SIZE"] },
+      { file: "uses.ts", names: ["Shape", "Point", "resize"] },
+    ],
+    wide: [],
+  });
+});
