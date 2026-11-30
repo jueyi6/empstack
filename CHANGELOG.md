@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: Worktree cleanup shows PR states without jq
+
+- `worktree-audit.sh` read the PR list with `jq`, which Git for Windows does not ship, so on Windows the PR column was always `-`. A worktree whose branch had an open PR then went to `review` instead of `hold-open-pr`, and one with a merged PR could not reach `safe`. The script now reads the list with node, which it already needs.
+- Checks. A new `skills/empstack/scripts/worktree-audit.test.mjs` runs the script on a scratch repo whose paths hold a space and Korean letters, with a fake `gh` and a `jq` that fails. It fails on the old script, where every PR cell is `-`, and passes now. The same test shows that untracked files go to `review` and that the last chat is read from `CLAUDE_CONFIG_DIR`, two earlier fixes that had no test.
+
 ## 2026-11-30: `tools/check.mjs` reports a broken tree instead of crashing
 
 - A file in `agents/` that is not `.md`, such as the `.DS_Store` macOS writes, and a renamed file that `SWITCHES` names stopped the check with an ENOENT stack trace. The first is now skipped, and the second is reported as a problem with the file's name.

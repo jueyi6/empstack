@@ -57,19 +57,24 @@ else
 	stat_fmt=(-f '%m %N'); fmt_day() { date -r "$1" '+%Y-%m-%d'; }
 fi
 
-# PR state by branch, fetched once as [{number, state, head}] with a lowercase
-# state. Origin when its CLI can read this repo's PRs, otherwise gh. Empty when
-# neither can.
+# PR state by branch, fetched once as "<branch>\t#<number>/<state>" lines with
+# a lowercase state. Origin when its CLI can read this repo's PRs, otherwise gh.
+# Empty when neither can. node reads the JSON, since Git for Windows has no jq.
+pr_lines() { node -e '
+const [head, state] = process.argv.slice(1);
+let list = [];
+try { list = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch {}
+for (const p of Array.isArray(list) ? list : [])
+	process.stdout.write(`${p[head]}\t#${p.number}/${String(p[state]).toLowerCase()}\n`);' "$@"; }
 prs=$(mktemp)
 if command -v origin >/dev/null 2>&1 \
 	&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
 		--json number,status,headRef 2>/dev/null); then
-	printf '%s' "$raw" | jq '[.[] | {number, state: .status, head: .headRef}]' > "$prs" 2>/dev/null
+	printf '%s' "$raw" | pr_lines headRef status > "$prs"
 elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
 	--json number,state,headRefName 2>/dev/null); then
-	printf '%s' "$raw" | jq '[.[] | {number, state: (.state | ascii_downcase), head: .headRefName}]' > "$prs" 2>/dev/null
+	printf '%s' "$raw" | pr_lines headRefName state > "$prs"
 fi
-[ -s "$prs" ] || echo "[]" > "$prs"
 
 # Claude Code keeps a session's transcripts in $CLAUDE_CONFIG_DIR/projects/<slug>/
 # (~/.claude when unset), the
@@ -120,8 +125,7 @@ worktrees | while read -r wt; do
 			|| remote="ahead$(git -C "$wt" rev-list --count "origin/$branch..HEAD" 2>/dev/null)"
 	else remote=no-remote; fi
 
-	pr=$([ -n "$branch" ] && jq -r --arg b "$branch" \
-		'.[] | select(.head==$b) | "#\(.number)/\(.state)"' "$prs" 2>/dev/null | head -1)
+	pr=$([ -n "$branch" ] && awk -F'\t' -v b="$branch" '$1 == b { print $2; exit }' "$prs")
 	[ -z "$pr" ] && pr="-"
 
 	# Most recent chat that ran in this worktree. A session started there has
