@@ -2,19 +2,40 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { LABELS, agentLine, catalogOf, labelsFor, listedEffort, newTurn, note, readKey, reported, skillKey, spawned, unseen, viewOf } from "../panel.ts";
+import { NEXT, nextLine } from "../lib/stages.mjs";
+import {
+  LABELS,
+  agentLine,
+  catalogOf,
+  labelsFor,
+  listedEffort,
+  newTurn,
+  note,
+  outlineOf,
+  planned,
+  readKey,
+  reported,
+  skillKey,
+  spawned,
+  unseen,
+  viewOf,
+} from "../panel.ts";
 
 const root = join(import.meta.dirname, "..", "..");
+const dir = join(root, "skills", "empstack", "playbooks");
+const playbooks = new Map(readdirSync(dir).map((f) => [f.replace(/\.md$/, ""), readFileSync(join(dir, f), "utf8")]));
 const skills = readdirSync(join(root, "skills"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-const catalog = catalogOf(readFileSync(join(root, "skills", "empstack", "SKILL.md"), "utf8"), skills);
+const catalog = catalogOf(readFileSync(join(root, "skills", "empstack", "SKILL.md"), "utf8"), skills, playbooks);
 const groupOf = (view, key) => view.groups.find((g) => g.entries.some((x) => x.entry.key === key))?.group;
+const PLAN = "mcp__ccd_turn__update_plan";
+const steps = (seen) => viewOf(catalog, seen).steps.map((s) => [s.text, s.status]);
 
-test("the pane lists every playbook under its stage and every skill once", () => {
+test("the pane lists every playbook under its stage by its title, and every skill once", () => {
   const view = viewOf(catalog, unseen());
-  const playbooks = readdirSync(join(root, "skills", "empstack", "playbooks"));
-  assert.equal(view.groups.flatMap((g) => g.entries).length, playbooks.length + skills.length);
+  assert.equal(view.groups.flatMap((g) => g.entries).length, playbooks.size + skills.length);
   assert.equal(groupOf(view, "playbook/bug-fix"), "Build");
   assert.equal(groupOf(view, "playbook/opening-a-pr"), "Ship");
+  assert.equal(catalog.get("playbook/opening-a-pr")?.name, "Opening a PR");
   assert.equal(groupOf(view, "skill/principle-laziness-protocol"), "Principles");
   assert.equal(groupOf(view, "skill/te-status"), "TokenEconomizer");
   assert.equal(groupOf(view, "skill/grill"), "Skills");
@@ -45,27 +66,101 @@ test("a skill the Skill tool runs counts only when it is the plugin's", () => {
   assert.equal(skillKey("simplify", "empstack"), undefined);
 });
 
-test("the main session's last playbook is the stage, and a new prompt clears what is active", () => {
+test("the main session's playbooks are its stage and its flow, and a new prompt clears the turn", () => {
   const seen = unseen();
   assert.equal(note(seen, "skill/empstack", true), true);
   assert.equal(note(seen, "skill/empstack", true), false);
-  note(seen, "playbook/bug-fix", true);
-  // A subagent's read is used and active, but leaves the stage alone.
-  note(seen, "playbook/feature", false);
+  note(seen, "playbook/interview", true);
+  note(seen, "playbook/feature", true);
+  // A subagent's read is in the turn, but leaves the stage and the flow alone.
+  note(seen, "playbook/shipping", false);
+  note(seen, "playbook/feature", true);
   note(seen, "skill/not-a-skill", true);
   let view = viewOf(catalog, seen);
-  assert.deepEqual([view.stage?.group, view.stage?.name], ["Build", "bug-fix"]);
-  assert.deepEqual(view.active.map((e) => e.name), ["empstack", "bug-fix", "feature"]);
+  assert.deepEqual([view.stage?.group, view.stage?.name], ["Build", "Feature"]);
+  assert.deepEqual(view.flow.map((e) => e.name), ["Interview", "Feature"]);
+  assert.deepEqual(view.active.map((e) => e.name), ["empstack", "Interview", "Feature", "Shipping"]);
 
   assert.equal(newTurn(seen), true);
   assert.equal(newTurn(seen), false);
   note(seen, "skill/unslop", true);
   view = viewOf(catalog, seen);
-  assert.equal(view.stage?.name, "bug-fix");
+  assert.equal(view.stage?.name, "Feature");
   assert.deepEqual(view.active.map((e) => e.name), ["unslop"]);
-  assert.deepEqual(view.used.map((e) => e.name), ["empstack", "bug-fix", "feature", "unslop"]);
   const marks = new Map(view.groups.flatMap((g) => g.entries.map((x) => [x.entry.key, x.mark])));
-  assert.deepEqual(["skill/unslop", "playbook/bug-fix", "skill/grill"].map((k) => marks.get(k)), ["active", "used", "idle"]);
+  assert.deepEqual(["skill/unslop", "playbook/feature", "skill/grill"].map((k) => marks.get(k)), ["active", "used", "idle"]);
+});
+
+test("a playbook's steps are its first numbered list, each cut to its lead", () => {
+  const outline = (name) => outlineOf(playbooks.get(name));
+  assert.equal(outline("feature").steps.length, 8);
+  assert.deepEqual(outline("feature").steps.slice(0, 2), ["Trace the affected subsystem", "architect for the shape"]);
+  assert.equal(outline("shipping").steps[0], "Resolve the forge, then verify each PR independently before it lands");
+  // A template's list and a second procedure are not steps.
+  assert.equal(outline("decomposition").steps.length, 9);
+  assert.deepEqual([outline("wayfinder").steps.length, outline("wayfinder").steps[0]], [6, "Name the goal"]);
+  assert.deepEqual(outline("opening-a-pr").steps, []);
+  for (const [name, text] of playbooks)
+    assert.ok(outlineOf(text).steps.every((s) => s.length > 0 && s.length <= 80 && !/[*`]/.test(s)), name);
+});
+
+test("every name a playbook's Next line gives shows as the next stage, playbook or skill", () => {
+  for (const [name, text] of playbooks) {
+    const named = [...nextLine(text).slice(NEXT.length).matchAll(/\*\*([^*]+)\*\*/g)].length;
+    const seen = unseen();
+    note(seen, `playbook/${name}`, true);
+    assert.equal(viewOf(catalog, seen).next.length, named, name);
+  }
+  const next = (name) => {
+    const seen = unseen();
+    note(seen, `playbook/${name}`, true);
+    return viewOf(catalog, seen).next.map((e) => e.key);
+  };
+  assert.deepEqual(next("feature"), ["playbook/opening-a-pr"]);
+  assert.deepEqual(next("investigation"), ["stage/Build"]);
+  assert.deepEqual(next("wayfinder"), ["playbook/decomposition", "skill/figure-it-out"]);
+});
+
+test("the app's task list shows as steps, moved by advance, done and start, and checked off by the wrap-up", () => {
+  const seen = unseen();
+  const items = ["Trace", "Build", "Verify", "Ship"].map((content, i) => ({ content, status: i ? "pending" : "in_progress" }));
+  planned(seen, PLAN, { items, scope: "first_task" });
+  planned(seen, PLAN, { advance: true });
+  assert.deepEqual(steps(seen), [["Trace", "completed"], ["Build", "in_progress"], ["Verify", "pending"], ["Ship", "pending"]]);
+  planned(seen, PLAN, { done: [2], start: 3 });
+  assert.deepEqual(steps(seen), [["Trace", "completed"], ["Build", "completed"], ["Verify", "in_progress"], ["Ship", "pending"]]);
+  planned(seen, "mcp__ccd_turn__wrap_up", { recap: "Done." });
+  assert.deepEqual(steps(seen), [["Trace", "completed"], ["Build", "completed"], ["Verify", "completed"], ["Ship", "completed"]]);
+});
+
+test("Claude Code's own task tools show as steps after the list", () => {
+  const seen = unseen();
+  // The inputs and results a headless session gave the tool.call hook.
+  planned(seen, "TaskCreate", { subject: "Alpha step", description: "Alpha step" }, { result: { task: { id: "1", subject: "Alpha step" } }, text: "Task #1 created successfully: Alpha step" });
+  planned(seen, "TaskCreate", { subject: "Beta step", description: "Beta step" }, { result: { task: { id: "2", subject: "Beta step" } } });
+  planned(seen, "TaskCreate", { subject: "No id", description: "" }, { text: "failed" });
+  planned(seen, "TaskUpdate", { taskId: "1", status: "in_progress" }, { result: { success: true, taskId: "1" } });
+  planned(seen, "TaskUpdate", { taskId: "2", subject: "Beta, renamed" });
+  assert.deepEqual(steps(seen), [["Alpha step", "in_progress"], ["Beta, renamed", "pending"]]);
+  planned(seen, "TaskUpdate", { taskId: "2", status: "deleted" });
+  planned(seen, "TodoWrite", { todos: [{ content: "One", status: "completed", activeForm: "Doing one" }, { content: "Two", status: "in_progress", activeForm: "Doing two" }] });
+  assert.deepEqual(steps(seen), [["One", "completed"], ["Two", "in_progress"], ["Alpha step", "in_progress"]]);
+});
+
+test("the view walks the task list, else the playbook's steps, with each subagent under the step it started in", () => {
+  const seen = unseen();
+  note(seen, "playbook/feature", true);
+  spawned(seen, { id: "a0", prompt: "Look around.", description: "Find callers", type: "Explore", model: "claude-haiku-5-5" });
+  let view = viewOf(catalog, seen);
+  assert.equal(view.steps.length, 8);
+  assert.deepEqual([view.steps[0]?.text, view.steps[0]?.status], ["Trace the affected subsystem", undefined]);
+  assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
+
+  planned(seen, PLAN, { items: [{ content: "Trace", status: "completed" }, { content: "Write the code", status: "in_progress" }] });
+  spawned(seen, { id: "a1", prompt: "Switch: feature", description: "Write it", type: "empstack:poteto-agent", model: "claude-sonnet-5-5" });
+  view = viewOf(catalog, seen);
+  assert.deepEqual(view.steps.map((s) => [s.text, s.status, s.agents.map((a) => a.id)]), [["Trace", "completed", []], ["Write the code", "in_progress", ["a1"]]]);
+  assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
 });
 
 test("a subagent shows by the switch its brief names, running ones first", () => {

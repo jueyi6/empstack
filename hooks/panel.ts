@@ -1,52 +1,111 @@
-// What the empstack pane shows: every playbook and skill the plugin ships, in
-// groups, which ones this session and this turn have loaded, and the subagents
-// it started. No Node and no engine calls, so hooks/module.tsx draws it and node
-// tests check it.
+// What the empstack pane shows: the workflow the session is in (its stage, the
+// steps of its task list or else of its playbook, each subagent under the step
+// it started in, the playbooks it has moved through and what comes next), what
+// this turn opened, and every playbook and skill the plugin ships, in groups.
+// No Node and no engine calls, so hooks/module.tsx draws it and node tests check it.
 import { findLanguage } from './lib/language-names.mjs'
-import { STAGES, stageCatalog } from './lib/stages.mjs'
+import { emptyPlan, planItems, planStep } from './lib/plan.mjs'
+import type { Plan } from './lib/plan.mjs'
+import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
 export type Group = (typeof GROUPS)[number]
 
-// key is `playbook/<name>` or `skill/<folder>`.
-export type Entry = { key: string; name: string; group: Group }
+// A playbook's first numbered list cut to the leads, and the names its Next line gives.
+export type Outline = { steps: string[]; next: string[] }
+// key is `playbook/<file name>`, `skill/<folder>`, or `stage/<stage>` for a stage
+// a Next line names. A playbook's name is its title, and its outline is there
+// once its file is read.
+export type Entry = { key: string; name: string; group: Group; outline?: Outline }
 export type Catalog = Map<string, Entry>
 
 export type AgentStatus = 'running' | 'completed' | 'failed' | 'stopped'
 // `label` is the switch the brief names on its `Switch:` line, else the description.
-// `effort` comes later, from the engine's agent list.
-export type Agent = { id: string; label: string; type: string; model: string; effort: string | undefined; status: AgentStatus }
+// `effort` comes later, from the engine's agent list. `step` is the task-list
+// step in progress when it started.
+export type Agent = {
+  id: string
+  label: string
+  type: string
+  model: string
+  effort: string | undefined
+  status: AgentStatus
+  step: string | undefined
+}
 // What a spawn tells: `model` is the id it resolved to.
 export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
 
-// `playbook` is the last one the main session read: the stage it is at.
-// `agents` keeps spawn order.
-export type Seen = { session: Set<string>; turn: Set<string>; playbook: string | undefined; agents: Map<string, Agent> }
+export type StepStatus = 'pending' | 'in_progress' | 'completed'
+export type Step = { text: string; status: StepStatus }
+
+// `flow` is the playbooks the main session moved through, oldest first; the
+// last is the stage it is at. `plan` is its task list. `agents` keeps spawn order.
+export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent> }
 
 export type Mark = 'active' | 'used' | 'idle'
+// `status` is undefined for a playbook step, which no task list tracks.
+export type StepView = { text: string; status: StepStatus | undefined; agents: Agent[] }
 export type View = {
   stage: Entry | undefined
+  steps: StepView[]
+  next: Entry[]
+  flow: Entry[]
   active: Entry[]
-  used: Entry[]
+  // The subagents under no step shown.
   agents: Agent[]
   groups: { group: Group; entries: { entry: Entry; mark: Mark }[] }[]
 }
 
+// Where the playbooks are, under the plugin root.
+export const PLAYBOOKS = 'skills/empstack/playbooks'
+
 const MAX_AGENTS = 20
+const MAX_FLOW = 6
+const MAX_STEP = 80
 
 const skillGroup = (folder: string): Group =>
   folder.startsWith('principle-') ? 'Principles' : folder.startsWith('te-') ? 'TokenEconomizer' : 'Skills'
 
-// `entry` is the entry skill's text, `skills` the folder names under skills/.
-export function catalogOf(entry: string, skills: string[]): Catalog {
+const plain = (text: string): string => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').trim()
+
+// A step's bold lead, else its first sentence, without its closing stop.
+function stepLead(step: string): string {
+  const lead = plain(/^\*\*(.+?)\*\*/.exec(step)?.[1] ?? step.split(/(?<=[.:])\s/)[0] ?? step).replace(/[.:]$/, '')
+  return lead.length > MAX_STEP ? `${lead.slice(0, MAX_STEP - 1)}…` : lead
+}
+
+export function outlineOf(playbook: string): Outline {
+  const steps: string[] = []
+  for (const m of playbook.matchAll(/^(\d+)\. +(.+)$/gm)) {
+    if (Number(m[1]) === steps.length + 1) steps.push(stepLead(m[2] ?? ''))
+    else if (steps.length > 0) break
+  }
+  const last = nextLine(playbook)
+  const next = last.startsWith(NEXT) ? [...last.slice(NEXT.length).matchAll(/\*\*([^*]+)\*\*/g)].map(m => m[1] ?? '') : []
+  return { steps, next }
+}
+
+// `entry` is the entry skill's text, `skills` the folder names under skills/,
+// `playbooks` each playbook's text by file name.
+export function catalogOf(entry: string, skills: string[], playbooks: Map<string, string> = new Map()): Catalog {
   const catalog: Catalog = new Map()
   const add = (entry: Entry) => catalog.set(entry.key, entry)
-  for (const [stage, playbooks] of stageCatalog(entry) as [Group, string[]][])
-    for (const name of playbooks) add({ key: `playbook/${name}`, name, group: stage })
+  for (const [stage, titles] of stageTitles(entry) as [Group, string[]][])
+    for (const title of titles) {
+      const text = playbooks.get(slug(title))
+      add({ key: `playbook/${slug(title)}`, name: title, group: stage, ...(text !== undefined && { outline: outlineOf(text) }) })
+    }
   for (const folder of [...skills].sort())
     add({ key: `skill/${folder}`, name: folder.replace(/^principle-/, ''), group: skillGroup(folder) })
   return catalog
+}
+
+// A Next line names a stage, a playbook by its title, or a skill.
+function nextEntry(catalog: Catalog, name: string): Entry | undefined {
+  const stage = STAGES.find(s => s === name)
+  if (stage) return { key: `stage/${stage}`, name: stage, group: stage }
+  return catalog.get(`playbook/${slug(name)}`) ?? catalog.get(`skill/${slug(name)}`)
 }
 
 // One spelling per file: forward slashes, Git Bash's /c/ as c:/, no . or ..
@@ -62,13 +121,11 @@ const canonical = (path: string): string => {
 
 // The key a Read of `path` loads, when it is a skill or a playbook under `root`.
 export function readKey(path: string, root: string): string | undefined {
-  const skills = `${canonical(root).replace(/\/$/, '')}/skills/`
+  const base = canonical(root).replace(/\/$/, '')
   const file = canonical(path)
-  if (!file.startsWith(skills)) return undefined
-  const rest = file.slice(skills.length)
-  const playbook = /^empstack\/playbooks\/([^/]+)\.md$/.exec(rest)
+  const playbook = file.startsWith(`${base}/${PLAYBOOKS}/`) && /^([^/]+)\.md$/.exec(file.slice(base.length + PLAYBOOKS.length + 2))
   if (playbook) return `playbook/${playbook[1]}`
-  const skill = /^([^/]+)\/skill\.md$/.exec(rest)
+  const skill = file.startsWith(`${base}/skills/`) && /^([^/]+)\/skill\.md$/.exec(file.slice(base.length + '/skills/'.length))
   return skill ? `skill/${skill[1]}` : undefined
 }
 
@@ -76,16 +133,16 @@ export function readKey(path: string, root: string): string | undefined {
 export const skillKey = (skill: string, plugin: string): string | undefined =>
   skill.startsWith(`${plugin}:`) ? `skill/${skill.slice(plugin.length + 1)}` : undefined
 
-export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), playbook: undefined, agents: new Map() })
+export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map() })
 
-// A subagent's read counts as used, but only the main session moves the stage.
-// True when the pane has something new to show.
+// A subagent's read counts as opened, but only the main session moves the stage
+// and the flow. True when the pane has something new to show.
 export function note(seen: Seen, key: string, isMain: boolean): boolean {
   const isNew = !seen.turn.has(key)
   seen.session.add(key)
   seen.turn.add(key)
-  if (!isMain || !key.startsWith('playbook/') || seen.playbook === key) return isNew
-  seen.playbook = key
+  if (!isMain || !key.startsWith('playbook/') || seen.flow.at(-1) === key) return isNew
+  seen.flow = [...seen.flow, key].slice(-MAX_FLOW)
   return true
 }
 
@@ -96,10 +153,25 @@ export function newTurn(seen: Seen): boolean {
   return had
 }
 
+// Applies a call to one of PLAN_TOOLS (lib/plan.mjs) to the main session's task
+// list. A TaskCreate's id is in its result.
+export function planned(seen: Seen, tool: string, input: unknown, result?: unknown): void {
+  planStep(seen.plan, tool, input, (result as { result?: { task?: { id?: unknown } } } | undefined)?.result?.task?.id)
+}
+
+const STEP_STATUSES: readonly unknown[] = ['pending', 'in_progress', 'completed']
+
+// The task list's steps that have a text and an open or done status.
+const planSteps = (seen: Seen): Step[] =>
+  planItems(seen.plan).flatMap(({ content, status }) =>
+    typeof content === 'string' && STEP_STATUSES.includes(status) ? [{ text: content, status: status as StepStatus }] : [],
+  )
+
 export function spawned(seen: Seen, spawn: Spawn): void {
   const { id, type } = spawn
   const label = switchLine(spawn.prompt) || spawn.description
-  seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running' })
+  const step = planSteps(seen).find(step => step.status === 'in_progress')?.text
+  seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step })
   // Past the limit the oldest finished one goes, else the oldest.
   while (seen.agents.size > MAX_AGENTS) {
     const all = [...seen.agents.values()]
@@ -126,13 +198,23 @@ export const agentLine = (agent: Agent): string =>
 export function viewOf(catalog: Catalog, seen: Seen): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
+  const stage = catalog.get(seen.flow.at(-1) ?? '')
+  // Running ones first, then the newest; the sort keeps that order within each.
+  const agents = [...seen.agents.values()].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
+  const plan = planSteps(seen)
+  const steps: StepView[] =
+    plan.length > 0
+      ? plan.map(step => ({ ...step, agents: agents.filter(agent => agent.step === step.text) }))
+      : (stage?.outline?.steps ?? []).map(text => ({ text, status: undefined, agents: [] }))
+  const placed = new Set(steps.flatMap(step => step.agents))
   const all = [...catalog.values()]
   return {
-    stage: seen.playbook === undefined ? undefined : catalog.get(seen.playbook),
+    stage,
+    steps,
+    next: (stage?.outline?.next ?? []).flatMap(name => nextEntry(catalog, name) ?? []),
+    flow: entries(seen.flow),
     active: entries(seen.turn),
-    used: entries(seen.session),
-    // Running ones first, then the newest; the sort keeps that order within each.
-    agents: [...seen.agents.values()].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running')),
+    agents: agents.filter(agent => !placed.has(agent)),
     groups: GROUPS.map(group => ({
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
@@ -140,18 +222,18 @@ export function viewOf(catalog: Catalog, seen: Seen): View {
   }
 }
 
-type Labels = Record<Group | 'now' | 'stage' | 'active' | 'used' | 'agents' | 'running' | 'all' | 'none' | 'opened', string>
+type Labels = Record<Group | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened', string>
 
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
-    now: 'Now', stage: 'Stage', active: 'Active', used: 'This session', agents: 'Subagents', running: 'running', all: 'All', none: 'none yet',
-    opened: 'empstack pane opened.',
+    noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', agents: 'Subagents', running: 'running',
+    all: 'All playbooks and skills', none: 'none yet', opened: 'empstack pane opened.',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
   },
   Korean: {
-    now: '지금', stage: '단계', active: '발동 중', used: '이번 세션', agents: '서브에이전트', running: '실행 중', all: '전체', none: '아직 없음',
-    opened: 'empstack 패널을 열었음.',
+    noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', agents: '서브에이전트', running: '실행 중',
+    all: '전체 목록', none: '아직 없음', opened: 'empstack 패널을 열었음.',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
   },
