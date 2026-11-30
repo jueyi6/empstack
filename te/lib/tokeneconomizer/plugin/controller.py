@@ -291,14 +291,34 @@ class LiveController:
         if g.held:                  # reached on a queued call; the turn ended before the next one
             self._log("undelivered", action=g.held[0], reason=g.held[1])
         summary = g.summary(stopped_normally)
-        if g.cum_turns and stopped_normally:
+        # empstack: a turn `_reopen` opened again feeds the envelope once, at its first green close.
+        fed = g.turn_key and s.get("fed_turn") == g.turn_key
+        if g.cum_turns and stopped_normally and not fed:
             loopguard.record_turn(self.store, g, level=self.cfg.loopguard_aggr,
                               overrides=self.cfg.loopguard_thresholds)
+            if summary["resolved_proxy"]:
+                s["fed_turn"] = g.turn_key
         s["turns"] = (s.get("turns") or [])[-(TURN_HISTORY - 1):] + [summary]
         s["judge_tokens"] = float(s.get("judge_tokens", 0) or 0) + g.judge_tokens
         s["writer_tokens"] = float(s.get("writer_tokens", 0) or 0) + g.writer_tokens
         s["turn"] = None
+        s["closed_turn"] = data
         return summary
+
+    def _reopen(self, s, key):
+        """empstack: the turn the last Stop closed, open again for a call under its prompt: another
+        Stop hook sent the agent back, or a background task woke it. Its summary comes off the list,
+        to be written again when the turn closes, so the turn and its calls count once."""
+        data = s.get("closed_turn")
+        turns = s.get("turns") or []
+        if not (key and data and data.get("turn_key") == key
+                and turns and turns[-1].get("turn_key") == key):
+            return None
+        last = turns.pop()
+        for k in ("judge_tokens", "writer_tokens"):
+            s[k] = float(s.get(k, 0) or 0) - float(last.get(k, 0) or 0)
+        s["closed_turn"] = None
+        return data
 
     def user_prompt(self):
         if self.cfg.loopguard == "off" and not (self.cfg.repomap == "on"
@@ -333,7 +353,9 @@ class LiveController:
         return merge_outputs(*outputs) if outputs else {}
 
     def stop(self):
-        if self.cfg.loopguard == "off" or self.p.get("stop_hook_active"):
+        # empstack: a Stop after another Stop hook's block closes the turn `_reopen` opened again;
+        # with no call since the block, no turn is open and nothing changes.
+        if self.cfg.loopguard == "off":
             return {}
         s = self._session()
         data = s.get("turn")
@@ -431,6 +453,7 @@ class LiveController:
         if data and key and data.get("turn_key") and data["turn_key"] != key:
             self._close_turn(s, stopped_normally=False)     # a turn we never saw end
             data = None
+        data = data or self._reopen(s, key)     # empstack: a turn a Stop hook sent back
         g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)
         name, args, text, code = self.host.tool_call(self.p)
         tracker = loopguard.load_envelope(self.store, level=self.cfg.loopguard_aggr,
