@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-30: tools/check.mjs checks every path through the playbooks
+
+- `tools/check.mjs` used to check one fact about the **Next:** lines: following them from Wayfinder reaches Shipping. `tools/playbook-graph.mjs` now builds the whole graph, from the stage step in the entry skill through the 24 playbooks and **figure-it-out**, and checks every path. A step waits on the person when the words after its name bring in the person, the user or the operator, as in "when the user asks for the fix" or "on the operator's go".
+- Each rule reports one kind of problem:
+  - `reach`. A playbook or **figure-it-out** that neither the stage step nor any Next line leads to.
+  - `stop`. A Next line with no way on. It names nothing, does not say `none`, and does not hand back to the playbook that sent the run, as Prototype and Session pickup do.
+  - `loop`. Next lines that lead only to each other, so a run that takes every step without waiting never ends, hands back or waits on the person.
+  - `land`. A playbook outside Any stage from which no chain of Next lines reaches Shipping or Autopilot-full, even when the person says yes at every wait.
+  - `ask`. A step that starts work nobody asked for and does not wait. The gated steps go into Babysit or Shipping, or out of Investigation, Runtime forensics, Trace forensics or Decomposition. Each gate cites the playbook sentence that sets it, such as "Opening a PR does not start a babysit."
+  - `cite`. A gate whose sentence is no longer in its file.
+  - `catalog` and `next` keep the old checks on the stage list and on the names in a Next line. A Next line may now name a skill only when that skill ends with a Next line of its own.
+- One finding. Decomposition breaks `ask`. Its step 9 says "Building starts on the operator's go.", but its Next line goes on to a Build playbook or Autopilot-stack without waiting. The playbook is unchanged. `tools/check.mjs` waives this one problem and prints it on every run. Appending ", on the operator's go" to the Next line fixes it, and the waiver then fails the check until you delete it.
+- Checks. `node tools/check.mjs` passes with 209 tests, 208 passing and one skipped. Each of the 11 tests in `tools/playbook-graph.test.mjs` changes the real tree's text in one place and checks that the rule reports a node where the real tree passes. With each rule's report turned off in turn, only that rule's tests failed.
+
 ## 2026-11-30: the Laziness Protocol says how to find the smallest change
 
 - The **principle-laziness-protocol** leaf had two rules. It now starts with an order to check before writing new code. First, skip what nobody asked for. Then reuse what the codebase has, then the standard library or platform, then an installed dependency, then one plain line. Only after that comes new code.

@@ -80,6 +80,7 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |
 | `tools/check.mjs` | Lint, size budgets and the hook tests. |
+| `tools/playbook-graph.mjs` | The routing checks in `tools/check.mjs`. They follow every path from the entry skill's stages through each playbook's **Next:** line. |
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
 | `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/` and applies its patches. |
 | `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/tools.ts` saves. |

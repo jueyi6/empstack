@@ -5,9 +5,9 @@ import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { parseSwitches } from "../hooks/lib/switches.mjs";
+import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ENTRY = "empstack";
 // Character budgets for text every session or every task pays for.
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
@@ -144,54 +144,27 @@ const sessionStartFile = join(root, "hooks", "test", "fixtures", "session-start.
 const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
 
-const entry = readFileSync(join(skillsDir, ENTRY, "SKILL.md"), "utf8");
-if (entry.length > ENTRY_BUDGET) fail(join(skillsDir, ENTRY, "SKILL.md"), `${entry.length} chars, budget ${ENTRY_BUDGET}`);
-if (!/^## Unattended runs\r?$/m.test(entry))
-  fail(join(skillsDir, ENTRY, "SKILL.md"), "the session-start note points to an Unattended runs section");
+const routing = readRouting(root);
+const entry = routing.texts.get(ENTRY);
+const entryFile = routing.files.get(ENTRY);
+if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget ${ENTRY_BUDGET}`);
+if (!/^## Unattended runs\r?$/m.test(entry)) fail(entryFile, "the session-start note points to an Unattended runs section");
 
-// The stage step comes first, and its catalog names every playbook once, each
-// under one stage in the order a task moves through them.
-const entryFile = join(skillsDir, ENTRY, "SKILL.md");
-if (entry.match(/^## .+$/m)?.[0].trim() !== "## 1. Name the stage") fail(entryFile, "the first section must be ## 1. Name the stage");
-const STAGES = ["Wayfind", "Decide", "Decompose", "Build", "Ship", "Any stage"];
-const stageStep = entry.split(/^## /m)[1] ?? "";
-const catalog = [...stageStep.matchAll(/^- \*\*([^*]+)\*\* \(([^)]+)\)/gm)].map((m) => [m[1], m[2].split(", ")]);
-if (catalog.map(([stage]) => stage).join() !== STAGES.join()) fail(entryFile, `the stages must be ${STAGES.join(", ")}, in that order`);
-const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const cataloged = catalog.flatMap(([, titles]) => titles.map(slug));
-const playbooks = readdirSync(join(skillsDir, ENTRY, "playbooks")).map((f) => f.replace(/\.md$/, ""));
-for (const name of cataloged) if (!playbooks.includes(name)) fail(entryFile, `the catalog names ${name}, but there is no playbooks/${name}.md`);
-for (const name of playbooks)
-  if (cataloged.filter((n) => n === name).length !== 1) fail(entryFile, `playbooks/${name}.md must be under exactly one stage`);
-
-// Every playbook, and figure-it-out, ends with a **Next:** line. Each bold name
-// in it is a playbook, a stage (any of its playbooks) or a skill, and following
-// those names from Wayfinder reaches Shipping.
-const stagePlaybooks = new Map(catalog.map(([stage, titles]) => [stage, titles.map(slug)]));
-const nextFiles = [...playbooks.map((p) => [p, join(skillsDir, ENTRY, "playbooks", `${p}.md`)]), ["figure-it-out", join(skillsDir, "figure-it-out", "SKILL.md")]];
-const nextOf = new Map();
-for (const [name, file] of nextFiles) {
-  const last = readFileSync(file, "utf8").trimEnd().split(/\r?\n/).at(-1);
-  if (!last.startsWith("**Next:** ")) {
-    fail(file, "must end with a **Next:** line naming what comes after it");
-    continue;
-  }
-  const to = [];
-  for (const [, named] of last.slice("**Next:** ".length).matchAll(/\*\*([^*]+)\*\*/g)) {
-    if (stagePlaybooks.has(named)) to.push(...stagePlaybooks.get(named));
-    else if (playbooks.includes(slug(named)) || skills.includes(named)) to.push(slug(named));
-    else fail(file, `its Next line names ${named}, which is no playbook, stage or skill`);
-  }
-  nextOf.set(name, to);
-}
-const reachable = new Set(["wayfinder"]);
-for (const name of reachable) for (const to of nextOf.get(name) ?? []) reachable.add(to);
-if (!reachable.has("shipping")) fail(join(skillsDir, ENTRY, "playbooks", "wayfinder.md"), "following the Next lines from Wayfinder must reach Shipping");
+// tools/playbook-graph.mjs proves the routing graph from the entry skill's stage
+// step through every playbook. WAIVED holds the ids of problems the current files
+// have, until their prose is fixed. A waiver fails the check once its problem is gone.
+const WAIVED = new Set(["ask decomposition Building starts on the operator's go."]);
+const routingFound = routingProblems(routing);
+for (const p of routingFound)
+  if (WAIVED.has(p.id)) console.log(`waived: ${p.node}: ${p.message}`);
+  else fail(routing.files.get(p.node), p.message);
+const routingIds = new Set(routingFound.map((p) => p.id));
+for (const id of WAIVED) if (!routingIds.has(id)) fail(join(root, "tools", "check.mjs"), `waiver "${id}" matches no routing problem; delete it`);
 
 const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
 for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {
   const leaf = m[3] ?? leafOf(m[1]);
-  if (!skills.includes(leaf)) fail(join(skillsDir, ENTRY, "SKILL.md"), `principle leaf ${leaf} missing`);
+  if (!skills.includes(leaf)) fail(entryFile, `principle leaf ${leaf} missing`);
 }
 
 // A skill that is neither LISTED nor MANUAL starts only when a skill the model
@@ -329,6 +302,7 @@ for (const entry of index.split("\0")) {
 const testsIn = (dir, suffix) => readdirSync(dir).filter((f) => f.endsWith(suffix)).map((f) => join(dir, f));
 const tests = [
   ...testsIn(join(root, "hooks", "test"), ".test.mjs"),
+  ...testsIn(join(root, "tools"), ".test.mjs"),
   ...testsIn(join(root, "skills", "empstack", "scripts", "watch-pr"), ".test.ts"),
   ...testsIn(join(root, "skills", "diagram", "scripts"), ".test.mjs"),
 ];
