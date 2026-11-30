@@ -69,9 +69,9 @@ test("session start removes session folders untouched for 30 days, but not its o
 test("parallel saves of one doc all land and leave no temp file", async () => {
   const root = fresh();
   const saver = `import { openStore } from ${JSON.stringify(new URL("../lib/store.mjs", import.meta.url).href)};
-for (let i = 0; i < 25; i++) openStore("s1").save("ok-main", { at: i });`;
+for (let i = 0; i < 50; i++) openStore("s1").save("ok-main", { at: i });`;
   const errors = await Promise.all(
-    Array.from({ length: 16 }, () =>
+    Array.from({ length: 32 }, () =>
       new Promise((resolve) => {
         const child = spawn(process.execPath, ["--input-type=module", "-e", saver], { env: { ...process.env, EMPSTACK_STATE_DIR: root } });
         let stderr = "";
