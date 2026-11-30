@@ -6,6 +6,7 @@ import type { AgentInfo } from 'claude-code'
 
 // The entry skill's stage step and skill folders the pane reads at session start.
 const ENTRY = '# empstack\n\n## 1. Name the stage\n\n- **Build** (Bug fix, Feature): a change.\n- **Ship** (Shipping): a change to land.\n\n## Build\n'
+const BUG_FIX = '### Bug fix\n\n1. Reproduce it yourself. Then more.\n2. **Plan the fix.** Cross a boundary? `architect`.\n\n**Next:** the **Shipping** playbook, or another **Build** playbook.\n'
 const FOLDERS = ['empstack', 'grill', 'principle-prove-it-works']
 const PANE = {
   plugin: 'empstack',
@@ -16,9 +17,18 @@ const PANE = {
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',
-    scroll: { offset: 0, bodyRows: 40 },
+    scroll: { offset: 0, bodyRows: 60 },
     view: {},
   },
+} as const
+const SPAWN = {
+  tool_use_id: 't1',
+  description: 'Verify the change',
+  subagentType: 'general-purpose',
+  provider: { plugin: 'engine', tier: 'core' },
+  parentModel: 'claude-opus-5-5',
+  background: true,
+  fork: false,
 } as const
 
 // Stands for the engine. Resolves with the plugin's root, which its first read names.
@@ -27,9 +37,13 @@ const engine = (on: Parameters<TestBody>[1], language: string) => {
   on('fs.read', (_, e) => {
     const entry = /^(.*)[\\/]skills[\\/]empstack[\\/]SKILL\.md$/.exec(e.path)
     if (entry) root = entry[1] ?? ''
-    return { value: e.path.endsWith('language.json') ? language : ENTRY }
+    return { value: e.path.endsWith('language.json') ? language : e.path.endsWith('bug-fix.md') ? BUG_FIX : ENTRY }
   })
-  on('fs.list', () => ({ value: FOLDERS.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })) }))
+  on('fs.list', (_, e) => {
+    const isPlaybooks = /playbooks$/.test(e.path)
+    const names = isPlaybooks ? ['bug-fix.md'] : FOLDERS
+    return { value: names.map(name => ({ name, kind: isPlaybooks ? ('file' as const) : ('dir' as const), size: 0, mtimeMs: 0, isLink: false })) }
+  })
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', configRoot: '/cfg', sysname: 'test' } }))
   on('command.register', () => ({ value: { command: 'empstack-panel' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -37,51 +51,83 @@ const engine = (on: Parameters<TestBody>[1], language: string) => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }))
   return () => root
 }
 
-test('a playbook the session reads is its stage, on every surface', async ($, on) => {
+test('a playbook the session reads is its stage, with its steps and what comes next, on every surface', async ($, on) => {
   const root = engine(on, '{"language":"English"}')
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /^Stage/ }))?.text).toBe('Stage  Build · bug-fix')
-    expect((await ui.find({ type: 'Text', text: /^Active/ }))?.text).toBe('Active  bug-fix')
+    const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
+    expect(await text(/^Build · /)).toBe('Build · Bug fix')
+    expect(await text(/› Build$/)).toBe(' › Build')
+    expect(await text(/Reproduce/)).toBe(' · Reproduce it yourself')
+    expect(await text(/Plan the fix/)).toBe(' · Plan the fix')
+    expect(await text(/^Flow/)).toBe('Flow  Bug fix ● → Shipping → Build')
+    expect(await text(/^This turn/)).toBe('This turn  Bug fix')
     await ui.unmount()
   }
 })
 
-test('a new prompt clears what is active, and a group unfolds to its skills', async ($, on) => {
+test('a stage a Next line names reads in the pane\'s language', async ($, on) => {
+  const root = engine(on, '{"language":"한국어"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /^구현 · / }))?.text).toBe('구현 · Bug fix')
+  expect((await ui.find({ type: 'Text', text: /^흐름/ }))?.text).toBe('흐름  Bug fix ● → Shipping → 구현')
+  await ui.unmount()
+})
+
+test('the task list is the steps, with a subagent under the step it started in', async ($, on) => {
+  const root = engine(on, '{"language":"English"}')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  await $.tool.call({
+    tool: 'mcp__ccd_turn__update_plan',
+    items: [
+      { content: 'Reproduce it', status: 'completed' },
+      { content: 'Fix it', status: 'in_progress' },
+      { content: 'Verify it', status: 'pending' },
+    ],
+  })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: bug-fix\n' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
+  expect(await text(/Reproduce it$/)).toBe(' ✓ Reproduce it')
+  expect(await text(/Fix it$/)).toBe(' ● Fix it')
+  expect(await text(/Verify it$/)).toBe(' ○ Verify it')
+  expect(await text(/bug-fix ·/)).toBe('     ● bug-fix · general-purpose · opus-5-5')
+  await ui.unmount()
+})
+
+test('a new prompt clears the turn, and the folded list opens to a group of skills', async ($, on) => {
   const root = engine(on, '{"language":"Korean"}')
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/grill/SKILL.md` })
   await $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /^발동 중/ }))?.text).toBe('발동 중  아직 없음')
+  expect((await ui.find({ type: 'Text', text: /^아직 playbook/ }))?.text).toBe('아직 playbook 없음')
+  expect((await ui.find({ type: 'Text', text: /^이번 턴/ }))?.text).toBe('이번 턴  아직 없음')
+  await ui.press({ key: 'all' })
   await ui.press({ key: 'g-Skills' })
-  expect((await ui.find({ type: 'Text', text: /^ +\S+ grill$/ }))?.text).toBe('  ✓ grill')
+  expect((await ui.find({ type: 'Text', text: /^ +\S+ grill$/ }))?.text).toBe('    ✓ grill')
   await ui.unmount()
 })
 
-test('a subagent shows by its switch while it runs, and with a mark once it reports', async ($, on) => {
+test('a subagent with no task list shows by its switch while it runs, and with a mark once it reports', async ($, on) => {
   engine(on, '{"language":"English"}')
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }))
   on('agent.list', () => ({ value: [{ id: 'a1', effort: 'xhigh' }] as unknown as AgentInfo[] }))
   on('agent.report', (_, e) => ({ text: e.text }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.agent.spawn({
-    tool_use_id: 't1',
-    prompt: 'Read worker.md first.\nSwitch: verifier\n',
-    description: 'Verify the change',
-    subagentType: 'general-purpose',
-    provider: { plugin: 'engine', tier: 'core' },
-    parentModel: 'claude-opus-5-5',
-    background: true,
-    fork: false,
-  })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: verifier\n' })
 
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Text', text: /verifier/ }))?.text).toBe('  ● verifier · general-purpose · opus-5-5 xhigh')

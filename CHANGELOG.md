@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: the empstack pane shows the workflow
+
+- The pane now shows the workflow a session is in instead of a list. On top are the stage and playbook, and the five stages with the current one lit. Then come the session's task list, each step checked, in progress or waiting, from the desktop app's `update_plan` or Claude Code's `TaskCreate`, `TaskUpdate` and `TodoWrite`. With no task list, the playbook's numbered steps show instead. A subagent shows under the step that was in progress when it started. A Flow line names the playbooks the session moved through and what the current one's **Next:** line names: a playbook, a stage or a skill. Below are what this turn opened and, folded into one line, every playbook and skill.
+- One reducer, `hooks/lib/plan.mjs`, reads the task list for the pane and for the finish check's `planState`. The two had differed on the wrap-up, on `TodoWrite` beside CLI tasks, and on a `TaskCreate` with no id; both now follow the finish check. `nextLine` moved to `hooks/lib/stages.mjs`, which `tools/playbook-graph.mjs` and the pane share. The pane reads every playbook's steps, its first numbered list, at session start.
+- Checks. `hooks/test/panel.test.mjs` checks every playbook's steps and that every name on every Next line shows. `hooks/test/module.test.tsx` runs the pane in Claude Code's engine for a playbook's steps, the task list with a subagent under its step, and stage names in Korean. The `TaskCreate` and `TaskUpdate` inputs and results in the tests come from a headless session. In the desktop app, `update_plan` calls reached the pane and showed their steps as ✓ ● ○.
+
 ## 2026-11-30: watch-pr reads a PR's threads and checks at once
 
 - Each poll read a PR's review threads and then its checks, one `gh` call after the other. It now starts both together. Against `cli/cli` PR 15183, the two reads took 1.7 to 2.2 seconds in turn and 1.1 to 1.6 seconds together, about half a second saved per PR per poll.
