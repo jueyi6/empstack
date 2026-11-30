@@ -9,17 +9,20 @@ export function stateRoot(env = process.env) {
 export const segment = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_") || "_";
 
 // On Windows, a rename onto a file fails with EPERM while another process
-// renames onto it, as the hooks of parallel tool calls do. It is tried again.
+// renames onto it, as the hooks of parallel tool calls do. It is tried again
+// for up to a second.
 const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RETRY_MS = 1000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 function rename(from, to) {
+  const end = Date.now() + RETRY_MS;
   for (let tries = 1; ; tries++) {
     try {
       return renameSync(from, to);
     } catch (error) {
-      if (!BUSY.has(error.code) || tries === 10) throw error;
-      pause(tries * 2);
+      if (!BUSY.has(error.code) || Date.now() > end) throw error;
+      pause(Math.min(tries * 2, 20));
     }
   }
 }

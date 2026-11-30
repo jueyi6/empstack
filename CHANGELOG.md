@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: a store save on Windows waits up to a second for a busy file
+
+- On Windows, renaming a save onto its file fails with EPERM while another process renames onto it, as the hooks of parallel tool calls do. The store tried ten times, about 90 ms in all, and then threw. The language check now saves on every tool call, so parallel calls could lose a save. Windows CI failed once this way (run 46408479245) and passed on rerun. The store now tries for up to a second. In a stress run of one doc, 32 processes saving 50 times each lost 10 to 16 saves in three runs before and none after, and 64 processes lost 87 to 107 before and none after. Pauses with random jitter, tried alongside, lost as many saves as before, so they are not in the change.
+- Checks. The parallel-save case in `hooks/test/store.test.mjs` now runs 32 processes saving 50 times each. It failed three times out of three on the old code and passes on the new.
+
 ## 2026-11-30: `pane: off` keeps the empstack pane closed until you open it
 
 - The pane opened by itself on the first skill or playbook a session opened. A new switchboard setting, `pane`, turns that off: with `pane: off` in `~/.claude/empstack/switches.md`, only `/empstack-panel` opens it. `on` is the default, and a value it does not know reads as `on`. The module reads the board at session start, so a change applies to the next session or after `/reload-plugins`. `/empstack:setup` writes the line and keeps the value an existing board has.
