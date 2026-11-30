@@ -91,7 +91,7 @@ To pin, show every switch as one table, with what its helpers do (the comments i
 
 ## 4. Write the switchboard
 
-Write the file in this shape, with every switch the user did not pin at `auto`. Keep any comment lines the user added to an existing switchboard below the header.
+Write the file in this shape, with every switch the user did not pin at `auto`. Keep any comment lines the user added to an existing switchboard below the header. Keep `pane` as an existing switchboard sets it, else `on`; setup does not ask about it.
 
 ```
 # empstack switchboard. Hooks read it at every subagent spawn. No session loads it.
@@ -102,6 +102,7 @@ mode: balanced                # solo | focused | balanced | swarm
 approval: off                 # on: the first subagent waits for the person's yes
 nested subagents: autopilot   # off | autopilot | on
 side fixes: goal              # all: an autonomous run also fixes what it finds off the goal
+pane: on                      # off: the empstack pane opens only by /empstack-panel
 
 default: auto                 # a spawn whose brief names no switch below
 bug-fix: auto                 # writes a bug fix

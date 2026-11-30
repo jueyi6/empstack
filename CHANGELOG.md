@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: `pane: off` keeps the empstack pane closed until you open it
+
+- The pane opened by itself on the first skill or playbook a session opened. A new switchboard setting, `pane`, turns that off: with `pane: off` in `~/.claude/empstack/switches.md`, only `/empstack-panel` opens it. `on` is the default, and a value it does not know reads as `on`. The module reads the board at session start, so a change applies to the next session or after `/reload-plugins`. `/empstack:setup` writes the line and keeps the value an existing board has.
+- The switchboard parser moved from `hooks/lib/switches.mjs` to a new Node-free `hooks/lib/switchboard.mjs`, so the hooks module reads the board with the same code as the hooks. `switches.mjs` keeps the file reading and passes the parser on, so its importers are unchanged.
+- The 32 MB case in `hooks/test/language.test.mjs` asserted that two tool calls took under 200 ms. In full `tools/check.mjs` runs, where test files run side by side, it measured 228 to 283 ms and failed, while the same calls alone took 21 ms. It now puts one English note too far back to read before a Korean note at the end. Read whole, the turn would add up to English and get a reminder; read from the end, it gets none. The case passes with the 1 MB read cap and fails without it, with no clock.
+- Checks. `hooks/test/switches.test.mjs` reads `pane: off` and a value it does not know. `hooks/test/module.test.tsx` counts the pane's opens: a playbook read opens it by default, and with `pane: off` only the command does. That case fails on the old module.
+
 ## 2026-11-30: the empstack pane keeps the session's workflow across a reload and a resume
 
 - The pane kept what it saw in the hooks module's own variables. `/reload-plugins` loads the module again, and a resumed session starts a new one, so the pane came back empty until the next playbook read and task-list call. Now a module that starts fresh reads the main conversation from `$.session.messages()` and puts its tool uses through the steps the live hooks take, in order: the skill and playbook reads, the task-list calls and the subagents. A subagent takes its status, model and effort from `$.agent.list()`. One the engine no longer lists shows as done, or failed when its call failed. No turn is open after the replay, since both happen between turns.

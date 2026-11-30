@@ -40,15 +40,21 @@ const shown = (row: FoundElement | undefined) => ({
   ),
 })
 
-// Stands for the engine. Resolves with the plugin's root, which its first read names.
-// `history` is the main conversation the session holds when the module starts.
-const engine = (on: Parameters<TestBody>[1], language: string, history: () => SessionMessage[] = () => []) => {
+// What the engine holds: language.json, the switchboard, and the main
+// conversation when the module starts.
+type World = { language?: string; switches?: string; history?: () => SessionMessage[] }
+
+// Stands for the engine. `root` is the plugin's root, which its first read names;
+// `opens` counts the pane's opens.
+const engine = (on: Parameters<TestBody>[1], { language = '', switches = '', history = () => [] }: World = {}) => {
   let root = ''
+  let opens = 0
   on('session.messages', () => ({ value: history() }))
   on('fs.read', (_, e) => {
     const entry = /^(.*)[\\/]skills[\\/]empstack[\\/]SKILL\.md$/.exec(e.path)
     if (entry) root = entry[1] ?? ''
-    return { value: e.path.endsWith('language.json') ? language : e.path.endsWith('bug-fix.md') ? BUG_FIX : ENTRY }
+    const file = e.path.endsWith('language.json') ? language : e.path.endsWith('switches.md') ? switches : undefined
+    return { value: file ?? (e.path.endsWith('bug-fix.md') ? BUG_FIX : ENTRY) }
   })
   on('fs.list', (_, e) => {
     const isPlaybooks = /playbooks$/.test(e.path)
@@ -57,19 +63,23 @@ const engine = (on: Parameters<TestBody>[1], language: string, history: () => Se
   })
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', configRoot: '/cfg', sysname: 'test' } }))
   on('command.register', () => ({ value: { command: 'empstack-panel' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => {
+    opens++
+    return { value: { isPlaced: true } }
+  })
   on('ui.panes', () => ({ value: [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }))
-  return () => root
+  return { root: () => root, opens: () => opens }
 }
 
 test('a playbook the session reads is its stage, with its steps and what comes next, on every surface', async ($, on) => {
-  const root = engine(on, '{"language":"English"}')
+  const { root, opens } = engine(on, { language: '{"language":"English"}' })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(opens()).toBe(1)
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -85,7 +95,7 @@ test('a playbook the session reads is its stage, with its steps and what comes n
 })
 
 test('a stage a Next line names reads in the pane\'s language', async ($, on) => {
-  const root = engine(on, '{"language":"한국어"}')
+  const { root } = engine(on, { language: '{"language":"한국어"}' })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
 
@@ -96,7 +106,7 @@ test('a stage a Next line names reads in the pane\'s language', async ($, on) =>
 })
 
 test('the task list is the steps, with a subagent under the step it started in', async ($, on) => {
-  const root = engine(on, '{"language":"English"}')
+  const { root } = engine(on, { language: '{"language":"English"}' })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
   await $.tool.call({
@@ -119,7 +129,7 @@ test('the task list is the steps, with a subagent under the step it started in',
 })
 
 test('a new prompt clears the turn, and the folded list opens to a group of skills', async ($, on) => {
-  const root = engine(on, '{"language":"Korean"}')
+  const { root } = engine(on, { language: '{"language":"Korean"}' })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/grill/SKILL.md` })
   await $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
@@ -134,7 +144,7 @@ test('a new prompt clears the turn, and the folded list opens to a group of skil
 })
 
 test('a subagent with no task list shows by its switch while it runs, and with a mark once it reports', async ($, on) => {
-  engine(on, '{"language":"English"}')
+  engine(on, { language: '{"language":"English"}' })
   on('agent.list', () => ({ value: [{ id: 'a1', effort: 'xhigh' }] as unknown as AgentInfo[] }))
   on('agent.report', (_, e) => ({ text: e.text }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -174,7 +184,7 @@ test('a module that starts fresh shows the conversation so far', async ($, on) =
       ],
     },
   ]
-  const root = engine(on, '{"language":"English"}', () => conversation(root()))
+  const { root } = engine(on, { language: '{"language":"English"}', history: () => conversation(root()) })
   on('agent.list', () => ({ value: [{ id: 'a1', status: 'completed', model: 'claude-opus-5-5', effort: 'xhigh' }] as unknown as AgentInfo[] }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
@@ -187,8 +197,17 @@ test('a module that starts fresh shows the conversation so far', async ($, on) =
   await ui.unmount()
 })
 
+test('with the pane switched off, it opens only by its command', async ($, on) => {
+  const { root, opens } = engine(on, { language: '{"language":"English"}', switches: 'mode: balanced\npane: off   # on: the pane opens by itself\n' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(opens()).toBe(0)
+  await $.command.run({ command: 'empstack-panel', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })
+  expect(opens()).toBe(1)
+})
+
 test('a Read the pane cannot place still runs', async ($, on) => {
-  engine(on, '')
+  engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(await $.tool.call({ tool: 'Read', file_path: 'C:\\elsewhere\\notes.md' })).toBeDefined()
 })

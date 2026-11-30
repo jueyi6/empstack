@@ -2,6 +2,7 @@ import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import { PLAN_TOOLS } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
+import { parseSwitches } from './lib/switchboard.mjs'
 import {
   LABELS,
   PLAYBOOKS,
@@ -69,6 +70,8 @@ let labels = LABELS.English
 const seen = unseen()
 // Opened once per load, so a pane the person closed stays closed.
 let isOpened = false
+// `pane: off` in the switchboard: only /empstack-panel opens it.
+let isPaneOn = true
 const unfolded = new Set<Fold>()
 
 const load = async ($: EngineInterface) => {
@@ -79,16 +82,20 @@ const load = async ($: EngineInterface) => {
     $.fs.list(`${root}/${PLAYBOOKS}`),
     $.session.info(),
   ])
-  const [playbooks, settings] = await Promise.all([
+  const config = (name: string) =>
+    info.configRoot === undefined ? undefined : $.fs.read(`${info.configRoot}/empstack/${name}`).catch(() => undefined)
+  const [playbooks, settings, board] = await Promise.all([
     Promise.all(
       files
         .filter(f => f.kind === 'file' && f.name.endsWith('.md'))
         .map(async f => [f.name.slice(0, -'.md'.length), await $.fs.read(`${root}/${PLAYBOOKS}/${f.name}`)] as const),
     ),
-    info.configRoot === undefined ? undefined : $.fs.read(`${info.configRoot}/empstack/language.json`).catch(() => undefined),
+    config('language.json'),
+    config('switches.md'),
   ])
   catalog = catalogOf(entry, folders.filter(f => f.kind === 'dir').map(f => f.name), new Map(playbooks))
   labels = labelsFor(settings)
+  isPaneOn = parseSwitches(board ?? '').pane === 'on'
 }
 
 const open = async ($: EngineInterface, placement?: 'widget') => {
@@ -124,7 +131,7 @@ const show = ($: EngineInterface, key: () => string | undefined, fromMain: boole
   try {
     const shown = key()
     if (shown === undefined || !catalog.has(shown)) return
-    if (!isOpened) void open($, 'widget').catch(() => undefined)
+    if (!isOpened && isPaneOn) void open($, 'widget').catch(() => undefined)
     if (note(seen, shown, fromMain)) $.ui.invalidate('ui.render')
   } catch {
     // the pane misses this one
