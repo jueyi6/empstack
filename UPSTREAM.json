@@ -101,6 +101,12 @@
         "why": "with TE_DISABLE set, te-hook still started Python, a median 340-390 ms a call on Windows, only for hook.py to answer {}; the launcher answers {} itself under the rule config.py and hook.py read the variable by (stripped, lowercased, one of 1/true/yes/on), in 60-85 ms",
         "from": "# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.\nself=$0\n",
         "to": "# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.\n# empstack: answer \"no change\" from the shell. `cat` drains stdin in about 30 ms; the builtin\n# `read` takes a byte at a time, about 1.4 s for a 1 MB payload, so it is only the fallback.\nno_change() {\n  cat >/dev/null 2>&1 || while IFS= read -r _line; do :; done\n  echo '{}'\n  exit 0\n}\n# empstack: TE_DISABLE counts as set under the rule config.py and hook.py use,\n# str(v).strip().lower() in (\"1\", \"true\", \"yes\", \"on\"); answering here saves the Python start.\n_v=${TE_DISABLE:-}\n_v=${_v#\"${_v%%[![:space:]]*}\"}\n_v=${_v%\"${_v##*[![:space:]]}\"}\ncase $_v in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) no_change ;; esac\nself=$0\n"
+      },
+      {
+        "file": "te/scripts/te-hook",
+        "why": "in a half-removed plugin folder te-hook ran Python on the missing te_bootstrap.py, and CPython exits 2 there (3.14, measured on Windows), which Claude Code reads as a blocking hook error; te-hook answers {} with exit 0 when the file is missing",
+        "from": "fi\n# Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.\n",
+        "to": "fi\n# empstack: in a half-removed plugin folder Python exits 2 on the missing file, which Claude\n# Code reads as a blocking hook error.\n[ -f \"$dir/te_bootstrap.py\" ] || no_change\n# Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.\n"
       }
     ]
   }
