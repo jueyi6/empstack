@@ -4,7 +4,7 @@
 // this turn opened, and every playbook and skill the plugin ships, in groups.
 // No Node and no engine calls, so hooks/module.tsx draws it and node tests check it.
 import { findLanguage } from './lib/language-names.mjs'
-import { emptyPlan, planItems, planStep } from './lib/plan.mjs'
+import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
@@ -193,7 +193,36 @@ export function reported(seen: Seen, id: string, status: Exclude<AgentStatus, 'r
 }
 
 export const agentLine = (agent: Agent): string =>
-  [agent.label, agent.type, agent.effort ? `${agent.model} ${agent.effort}` : agent.model].join(' · ')
+  [agent.label, agent.type, agent.effort ? `${agent.model} ${agent.effort}` : agent.model].filter(Boolean).join(' · ')
+
+// One tool use of the main conversation as the engine stores it (its ToolUseSummary).
+export type Use = { tool: string; input: Record<string, unknown>; result?: unknown; isError?: true; agentId?: string }
+// An agent the engine still lists, its status in the pane's words.
+export type Listed = { status: AgentStatus; model?: string; effort?: string }
+
+const stringOf = (value: unknown): string => (typeof value === 'string' ? value : '')
+
+// A module that starts fresh (a reload, a resumed session) puts the main
+// conversation's tool uses through the steps the live hooks take, in order. An
+// agent the engine no longer lists ended with its call. Both happen between
+// turns, so no turn is open after.
+export function replay(seen: Seen, catalog: Catalog, uses: Use[], at: { root: string; plugin: string; listed: Map<string, Listed> }): void {
+  for (const use of uses) {
+    const { tool, input, agentId } = use
+    const key = tool === 'Read' ? readKey(stringOf(input.file_path), at.root) : tool === 'Skill' ? skillKey(stringOf(input.skill), at.plugin) : undefined
+    if (key !== undefined && catalog.has(key)) note(seen, key, true)
+    else if ((PLAN_TOOLS as readonly string[]).includes(tool)) planned(seen, tool, input, use)
+    else if (tool === 'Agent' && agentId !== undefined) {
+      const listed = at.listed.get(agentId)
+      const type = stringOf(input.subagent_type) || 'general-purpose'
+      spawned(seen, { id: agentId, prompt: stringOf(input.prompt), description: stringOf(input.description), type, model: listed?.model ?? stringOf(input.model) })
+      if (listed?.effort !== undefined) listedEffort(seen, agentId, listed.effort)
+      const status = listed?.status ?? (use.isError ? 'failed' : 'completed')
+      if (status !== 'running') reported(seen, agentId, status)
+    }
+  }
+  newTurn(seen)
+}
 
 export function viewOf(catalog: Catalog, seen: Seen): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])

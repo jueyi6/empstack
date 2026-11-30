@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: the empstack pane keeps the session's workflow across a reload and a resume
+
+- The pane kept what it saw in the hooks module's own variables. `/reload-plugins` loads the module again, and a resumed session starts a new one, so the pane came back empty until the next playbook read and task-list call. Now a module that starts fresh reads the main conversation from `$.session.messages()` and puts its tool uses through the steps the live hooks take, in order: the skill and playbook reads, the task-list calls and the subagents. A subagent takes its status, model and effort from `$.agent.list()`. One the engine no longer lists shows as done, or failed when its call failed. No turn is open after the replay, since both happen between turns.
+- The replay reads only the main conversation's tool uses. What only a subagent read and a skill run by slash command are not among them, so the catalog leaves them unmarked until they open again. A compaction does not start the module again, so it changes nothing here.
+- Checks. `hooks/test/panel.test.mjs` replays reads, a task list, listed and unlisted subagents, and a `TaskCreate` whose id is in its stored result. `hooks/test/module.test.tsx` starts a module on a conversation, which fails on the old module.
+
 ## 2026-11-30: the reply-language check also catches English notes between tool calls
 
 - With a language set, only the Stop check looked at the reply's language, once the turn had ended. Notes written between tool calls showed in English until then. Now each tool call also judges the notes written since the last verdict, once they hold 30 letters. A verdict of English adds a reminder to the tool result: write the rest of the turn in the language, and do not repeat what is already shown. The next reminder waits until a note comes back in the language, and a new turn starts over. Subagent notes are not judged. The Stop check is unchanged.
