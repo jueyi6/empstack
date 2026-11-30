@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { spawnSync } from "node:child_process";
 import {
-  ChecksUnavailable,
   GhGitHubReader,
   WatcherQueryError,
   buildReviewThreads,
@@ -72,15 +71,18 @@ describe("checks fallback chain", () => {
     assert.deepEqual(reader.calls, ["checksFastPath", "checkRollupPage:null"]);
   });
 
-  it("fails closed when both paths are empty", async () => {
+  it("returns no checks when the GraphQL rollup has none either", async () => {
     const reader = fakeReader({
       fastPath: {
         kind: "unusable",
-        exitCode: 8,
-        stderr: "credential cannot read checks",
+        exitCode: 1,
+        stderr: "no checks reported on the 'feature' branch",
       },
     });
-    await assert.rejects(resolveChecks(reader, context), ChecksUnavailable);
+    assert.deepEqual(await resolveChecks(reader, context), {
+      source: "graphql-rollup",
+      checks: [],
+    });
     assert.deepEqual(reader.calls, ["checksFastPath", "checkRollupPage:null"]);
   });
 });

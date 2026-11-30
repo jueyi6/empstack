@@ -56,11 +56,29 @@ const AUTOMATION_TOKENS = [
   "pr review automation",
   "review automation",
 ] as const;
+// A repository with no CI reports no checks for good. A push can also show
+// none for a few seconds before GitHub attaches its checks. A head commit
+// still without checks this long after the first read that saw none is clean.
+const NO_CHECKS_GRACE_SECONDS = 60;
+/** Answers whether a PR's head commit has had no checks for the grace. */
+export type NoChecksSettled = (facts: T.PullRequestFacts) => boolean;
+export function noChecksTracker(clock: WatchClock): NoChecksSettled {
+  const firstSeen = new Map<string, number>();
+  return (facts) => {
+    const { owner, repo, number } = facts.context;
+    const key = `${owner}/${repo}#${number}@${facts.headRefOid}`;
+    const now = clock.now();
+    const first = firstSeen.get(key) ?? now;
+    firstSeen.set(key, first);
+    return now - first >= NO_CHECKS_GRACE_SECONDS;
+  };
+}
 export async function readSnapshot(args: {
   readonly reader: T.GitHubReader;
   readonly context: T.PrContext;
   readonly pendingHistory: "include" | "omit";
   readonly allowDraft: boolean;
+  readonly noChecksSettled?: NoChecksSettled;
 }): Promise<T.PrSnapshot> {
   const facts = await args.reader.pullRequest(args.context);
   if (facts.state === "MERGED" || facts.mergedAt !== null)
@@ -114,6 +132,11 @@ export async function readSnapshot(args: {
       };
     else if (pending !== null)
       ci = { ...base, kind: "ci-pending", failed: [], pending };
+    else if (
+      checks.checks.length === 0 &&
+      !(args.noChecksSettled?.(facts) ?? false)
+    )
+      ci = { ...base, kind: "ci-none", all: [], failed: [], pending: [] };
     else
       ci = {
         ...base,
@@ -146,6 +169,7 @@ function waitReason(row: T.PrSnapshot): T.WaitReason | null {
   if (row.kind !== "open") return null;
   if (row.ci.kind === "ci-pending")
     return { kind: "pending-checks", pending: row.ci.pending };
+  if (row.ci.kind === "ci-none") return { kind: "no-checks" };
   return mergeability(row.facts) === "unknown"
     ? { kind: "mergeability-unknown" }
     : null;
@@ -464,6 +488,7 @@ export async function runSimple(args: {
   readonly options: T.PollingOptions;
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
+  const noChecksSettled = noChecksTracker(args.dependencies.clock);
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
     for (const context of args.contexts)
@@ -473,6 +498,7 @@ export async function runSimple(args: {
           context,
           pendingHistory: "include",
           allowDraft: args.options.allowDraft,
+          noChecksSettled,
         })
       );
     const complete = nonEmpty(rows);
@@ -731,7 +757,9 @@ export function evaluateQueue(
       ? `pending:${frontier.number}:${reason.pending.length}`
       : reason.kind === "mergeability-unknown"
         ? `unknown:${frontier.number}`
-        : `queue:${frontier.number}:${reason.unmergedCount}`;
+        : reason.kind === "no-checks"
+          ? `no-checks:${frontier.number}`
+          : `queue:${frontier.number}:${reason.unmergedCount}`;
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: key },
@@ -747,6 +775,7 @@ export async function runQueued(args: {
 }): Promise<T.QueueTerminalVerdict> {
   let state = createQueueState(args.contexts, args.dependencies.clock.now());
   const stamp = verdictFactory(args.dependencies.clock, "queued-stack");
+  const noChecksSettled = noChecksTracker(args.dependencies.clock);
   args.dependencies.emit(
     stamp({ kind: "QUEUE", terminal: false, queue: args.contexts })
   );
@@ -780,6 +809,7 @@ export async function runQueued(args: {
       context,
       pendingHistory: "omit",
       allowDraft: args.options.allowDraft,
+      noChecksSettled,
     });
     const applied = applyQueueSnapshot(
       state,

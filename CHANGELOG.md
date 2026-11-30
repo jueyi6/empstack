@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: watch-pr reports READY for a PR with no checks
+
+- A PR in a repository with no CI never reached READY. watch-pr took "no checks" for a failed read, retried for about 12 minutes, and then exited 7 with advice to check the PR context and GitHub login. `--status-only` did the same before printing anything.
+- watch-pr now waits with `WAITING` reason `no-checks` while a PR's head commit shows no checks. A push can show none for a few seconds before GitHub attaches its checks. Once 60 seconds pass with none, the PR counts as clean and the watch goes on as usual. `--status-only` shows `no checks` in the CI column and exits 0. The `checks-unavailable` query failure is gone, since nothing raises it now.
+- Checks. New cases in `watch-pr/policy.test.ts` cover single mode, `--queued-stack` and `--status-only`. On the old code they got `RETRY` and exit 7. Now single mode reports `READY` after 60 seconds, and the queued frontier moves from `no-checks` to the merge-queue wait.
+
 ## 2026-11-30: `watch-pr --stack` ends on two PRs that name each other as base
 
 - When one open PR merged `a` into `b` and another merged `b` into `a`, `watch-pr --stack` and `--queued-stack` walked down the stack forever and never printed a verdict. The walk now stops at a PR it already took, and the stack holds both PRs once.

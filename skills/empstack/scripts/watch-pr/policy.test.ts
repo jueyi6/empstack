@@ -27,6 +27,7 @@ import type {
   NonEmpty,
   PollingOptions,
   PrContext,
+  PrSnapshot,
   ProgressVerdict,
   PullRequestFacts,
   RollupState,
@@ -286,6 +287,56 @@ describe("mergeability GitHub has not computed yet", () => {
     const table = renderStatusTable([await snapshot(63, unknown)]);
     assert.doesNotMatch(table, /\| ✅ \|\n$/);
     assert.match(table, /\| ⏳ mergeability unknown \|\n$/);
+  });
+});
+
+describe("a PR with no checks", () => {
+  // gh pr checks exits 1 when a branch has no checks, and the rollup is null.
+  const noChecks = () =>
+    fakeReader({
+      fastPath: { kind: "unusable", exitCode: 1, stderr: "no checks reported on the 'feature' branch\n" },
+    });
+  const run = async (reader: GitHubReader, mode: "single" | "queued-stack", statusOnly = false) => {
+    let now = 0;
+    const emitted: ProgressVerdict[] = [];
+    const dependencies = {
+      reader,
+      clock: {
+        now: () => now,
+        observedAt: () => "2026-07-26T00:00:00.000Z",
+        async sleep(seconds: number) { now += seconds; },
+      },
+      emit: (verdict: ProgressVerdict) => emitted.push(verdict),
+    };
+    const result = mode === "queued-stack" && !statusOnly
+      ? await runQueued({ dependencies, contexts: [context(1)], options: { ...options, timeout: 600 } })
+      : await runSimple({ dependencies, contexts: [context(1)], mode, statusOnly, options });
+    return { result, emitted, now };
+  };
+
+  it("waits a minute for checks to show up, then reports READY", async () => {
+    const { result, emitted, now } = await run(noChecks(), "single");
+    assert.ok(emitted.every((verdict) => verdict.kind === "WAITING" && verdict.reason.kind === "no-checks"));
+    assert.ok(emitted.length > 0);
+    assertMatches(result, { kind: "READY", exitCode: 0 });
+    assert.equal(now, 60);
+  });
+
+  it("waits on a queued frontier the same way, then on the merge queue", async () => {
+    const { emitted } = await run(noChecks(), "queued-stack");
+    assertMatches(emitted.slice(0, 2), [
+      { kind: "QUEUE" },
+      { kind: "STATUS" },
+    ]);
+    assert.ok(emitted.some((verdict) => verdict.kind === "WAITING" && verdict.reason.kind === "no-checks"));
+    assert.ok(emitted.some((verdict) => verdict.kind === "WAITING" && verdict.reason.kind === "merge-queue"));
+  });
+
+  it("shows no checks in one --status-only pass", async () => {
+    const { result, now } = await run(noChecks(), "single", true);
+    assertMatches(result, { kind: "STATUS", exitCode: 0 });
+    assert.equal(now, 0);
+    assert.match(renderStatusTable((result as { rows: NonEmpty<PrSnapshot> }).rows), /\| no checks \|/);
   });
 });
 

@@ -14,6 +14,8 @@ function ciCell(row: T.PrSnapshot): string {
       return `❌ ${row.ci.failed.length} failed${row.ci.pending.length ? `, ${row.ci.pending.length} pending` : ""}${was}`;
     case "ci-github-rejected":
       return `❌ GitHub reports failing checks${was}`;
+    case "ci-none":
+      return "no checks";
     default: {
       const exhaustive: never = row.ci;
       return exhaustive;
@@ -145,6 +147,8 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         return `WAITING: frontier=#${verdict.frontier.number}; ${verdict.reason.pending.length} check${verdict.reason.pending.length === 1 ? "" : "s"} pending\n`;
       if (verdict.reason.kind === "mergeability-unknown")
         return `WAITING: frontier=#${verdict.frontier.number}; GitHub is still computing mergeability\n`;
+      if (verdict.reason.kind === "no-checks")
+        return `WAITING: frontier=#${verdict.frontier.number}; no checks reported yet\n`;
       return `WAITING: frontier=#${verdict.frontier.number} is blocker-free; waiting for merge queue (${verdict.reason.unmergedCount} PR${verdict.reason.unmergedCount === 1 ? "" : "s"} unmerged)\n`;
     case "ADVANCE":
       return `ADVANCE: merged #${verdict.merged.number}; next=#${verdict.frontier.number}; remaining=${verdict.remaining}\n`;
@@ -166,6 +170,8 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         return "TIMEOUT: checks still pending\n";
       if (verdict.reason.kind === "mergeability-unknown")
         return "TIMEOUT: GitHub never finished computing mergeability\n";
+      if (verdict.reason.kind === "no-checks")
+        return "TIMEOUT: no checks were reported\n";
       if (verdict.reason.kind === "status-unavailable")
         return "TIMEOUT: GitHub status remained unavailable\n";
       return `TIMEOUT: queued stack still has ${verdict.reason.unmergedCount} PR${verdict.reason.unmergedCount === 1 ? "" : "s"} unmerged; frontier=#${verdict.reason.frontier.number}\n`;

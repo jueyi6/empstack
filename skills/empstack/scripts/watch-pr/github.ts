@@ -22,12 +22,6 @@ export class WatcherQueryError extends Error {
     this.failure = failure;
   }
 }
-export class ChecksUnavailable extends WatcherQueryError {
-  constructor(detail: string) {
-    super({ kind: "checks-unavailable", retryable: true, detail });
-    this.name = "ChecksUnavailable";
-  }
-}
 const firstLine = (value: string): string =>
   value.trim().split(/\r?\n/, 1)[0]?.slice(0, 240) ?? "";
 // One gh call answers in seconds. A call still running at this limit is hung,
@@ -672,8 +666,8 @@ export async function resolveChecks(
   context: T.PrContext
 ): Promise<T.CheckRead> {
   const fast = await reader.checksFastPath(context);
-  const direct = fast.kind === "checks" ? nonEmpty(fast.checks) : null;
-  if (direct !== null) return { source: "gh-pr-checks", checks: direct };
+  if (fast.kind === "checks" && fast.checks.length > 0)
+    return { source: "gh-pr-checks", checks: fast.checks };
   const checks: T.Check[] = [];
   let after: string | null = null;
   do {
@@ -681,13 +675,8 @@ export async function resolveChecks(
     checks.push(...page.checks);
     after = page.endCursor;
   } while (after !== null);
-  const fallback = nonEmpty(checks);
-  if (fallback !== null) return { source: "graphql-rollup", checks: fallback };
-  const suffix =
-    fast.kind === "unusable"
-      ? `fast path exit=${fast.exitCode}; GraphQL rollup was empty${firstLine(fast.stderr) ? `; ${firstLine(fast.stderr)}` : ""}`
-      : "fast path and GraphQL rollup were empty";
-  throw new ChecksUnavailable(`could not read PR checks: ${suffix}`);
+  // An empty rollup is GitHub's answer that the head commit has no checks.
+  return { source: "graphql-rollup", checks };
 }
 export async function resolveReviewThreads(
   reader: T.GitHubReader,
