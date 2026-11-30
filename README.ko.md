@@ -68,7 +68,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 - **pstack 우선.** pstack과 Matt의 스킬이 겹치는 일은 pstack 것만 넣었습니다.
 - **한 줄기.** Matt의 wayfinder, 스펙, 티켓 스킬은 pstack 플레이북 옆의 플레이북이 됐습니다. 모든 작업이 단계별 카탈로그 하나를 거치고, 플레이북마다 다음 플레이북을 알려 줍니다. wayfinder의 결정 티켓은 pstack의 도구로 풀고, 완성된 지도는 다음 단계가 정해진 입력으로 읽습니다.
 - **Claude 전용.** 모든 에이전트가 Claude 모델로 돕니다. Cursor 전용 도구와 경로는 Claude Code에 있는 것으로 바꿨습니다.
-- **TokenEconomizer는 한곳에서만 고칩니다.** Claude Code용 실행 부분을 `vendor/tokeneconomizer/`에 복사하고, `UPSTREAM.json`의 패치 목록을 그 위에 적용합니다. empstack 쪽 연결은 `hooks/handlers/te.mjs`에 있습니다.
+- **TokenEconomizer는 한곳에서만 고칩니다.** Claude Code용 실행 부분을 `te/`에 복사하고, `UPSTREAM.json`의 패치 목록을 그 위에 적용합니다. empstack 쪽 연결은 `hooks/handlers/te.mjs`에 있습니다.
 
 ## 업데이트는 어떻게 이루어지나
 
@@ -102,13 +102,13 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `skills/<이름>/` | 그 밖의 스킬과 명령 |
 | `agents/` | `poteto-agent`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
 | `hooks/` | `guard.mjs`와 핸들러, `tools.ts`, 훅 테스트 |
-| `vendor/tokeneconomizer/` | `UPSTREAM.json`의 패치를 적용한 TokenEconomizer |
+| `te/` | `UPSTREAM.json`의 패치를 적용한 TokenEconomizer |
 | `UPSTREAM.json` | 원본의 버전과 커밋 |
 | `tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 것을 보여 주는 읽기 전용 도구 |
 | `tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
 | `tools/playbook-graph.mjs` | `tools/check.mjs`의 경로 검사. 진입 스킬의 단계에서 각 플레이북의 **Next:** 줄을 따라 모든 경로를 확인 |
 | `tools/port.mjs` | pstack과 Matt 스킬을 옮길 때 기계적 치환을 보여 주는 보조 도구 |
-| `tools/vendor-tokeneconomizer.mjs` | TokenEconomizer 묶음을 `vendor/`로 복사하고 패치 적용 |
+| `tools/vendor-tokeneconomizer.mjs` | TokenEconomizer 묶음을 `te/`로 복사하고 패치 적용 |
 | `tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
 

@@ -12,7 +12,7 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\" --host claude",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook\" --host claude",
             "timeout": 15
           }
         ]
@@ -28,7 +28,7 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\" --host claude",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook\" --host claude",
             "timeout": 20
           }
         ]
@@ -55,7 +55,7 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\" --host claude",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook\" --host claude",
             "timeout": 60
           }
         ]
@@ -71,7 +71,7 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\" --host claude",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook\" --host claude",
             "timeout": 60
           }
         ]
@@ -87,7 +87,7 @@
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\" --host claude",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook\" --host claude",
             "timeout": 10
           }
         ]
@@ -142,7 +142,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook\" --host claude",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook\" --host claude",
             "timeout": 10
           }
         ]

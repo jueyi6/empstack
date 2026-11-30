@@ -27,7 +27,7 @@ Open with these, in a few plain sentences, before the first question.
 
 Explain first. empstack includes TokenEconomizer, which lowers what each chat costs: it learns which tools a repository never uses and stops loading them, and it stops a turn that is stuck in a loop. It is written in Python, so it needs Python 3.10 or newer on this computer. Without it, the rest of empstack works and TokenEconomizer does nothing.
 
-Run `"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te" doctor`, which picks a Python the way the hooks do. Its first line gives the version, `python <version> ok`, or says the Python is too old, or nothing answers.
+Run `"${CLAUDE_PLUGIN_ROOT}/te/scripts/te" doctor`, which picks a Python the way the hooks do. Its first line gives the version, `python <version> ok`, or says the Python is too old, or nothing answers.
 
 Find the stable release in `https://endoflife.date/api/v1/products/python/`. Under `result.releases`, it is the newest release whose `releaseDate` has passed, and `isEol` marks the versions past end of life. If the lookup fails, take the newest `Python.Python.3.<minor>` that `winget search --id Python.Python.3` lists, or Homebrew's `python`.
 

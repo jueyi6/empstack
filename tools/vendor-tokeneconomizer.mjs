@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copies TokenEconomizer's Claude Code runtime into vendor/tokeneconomizer/:
+// Copies TokenEconomizer's Claude Code runtime into te/:
 // scripts/ (the launchers and te_bootstrap.py) and lib/ (the package). Then it
 // applies the patch list in UPSTREAM.json, and fails when a patch no longer
 // matches, so a new upstream release shows which one to redo.
@@ -17,7 +17,7 @@ if (!source || !existsSync(join(source, "scripts", "te_bootstrap.py")) || !exist
   throw new Error("usage: node tools/vendor-tokeneconomizer.mjs <bundle>/tokeneconomizer");
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const target = join(root, "vendor", "tokeneconomizer");
+const target = join(root, "te");
 const skip = new Set(["__pycache__", ".pytest_cache", ".DS_Store"]);
 rmSync(target, { recursive: true, force: true });
 for (const part of ["scripts", "lib"])

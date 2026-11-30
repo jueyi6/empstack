@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: TokenEconomizer moves from `vendor/tokeneconomizer/` to `te/`
+
+- The folder is renamed with its layout kept: `te/scripts/` and `te/lib/tokeneconomizer/`. `hooks/hooks.json`, `hooks/handlers/te.mjs`, the `te-*` skills, `skills/setup/SKILL.md`, `UPSTREAM.json`, `tools/vendor-tokeneconomizer.mjs`, `tools/check.mjs` and both READMEs name the new path. The tool name and the `vendor` key in `UPSTREAM.json` stay, since "vendor" there means copying upstream code in.
+- TokenEconomizer rewrites `bin/te` and `bin/te.json` in its state folder at session start, so the launcher the slash commands fall back to follows the move. A session that was open during the move still runs the old te-hook path until it restarts.
+- Checks. te-hook gave byte-identical output on SessionStart, UserPromptSubmit, PreToolUse and PostToolUse events before and after the move, `te doctor` still reports `python 3.14.7 ok`, and git keeps `te/scripts/te` and `te/scripts/te-hook` executable.
+
 ## 2026-11-30: checks for code that leans on the default environment
 
 - A whole-repository review found bugs that every diff review had missed: code that built `~/.claude` by hand and ignored `CLAUDE_CONFIG_DIR`, a `git grep` parser that broke under the user's `grep.lineNumber`, and Windows rename and drive-root cases. Reviews read only the change, and the review rules treated an unusual setting as an input nobody sends.

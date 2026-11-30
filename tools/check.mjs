@@ -301,7 +301,7 @@ for (const { file, from, to } of JSON.parse(readFileSync(join(root, "UPSTREAM.js
 
 // A file that starts with #! is run directly, so git must store it executable,
 // and only such a file. Vendored code keeps upstream's modes.
-const index = execFileSync("git", ["ls-files", "--stage", "-z", "--", ":!vendor"], { cwd: root, encoding: "utf8" });
+const index = execFileSync("git", ["ls-files", "--stage", "-z", "--", ":!te"], { cwd: root, encoding: "utf8" });
 for (const entry of index.split("\0")) {
   const [, mode, path] = /^(100644|100755) \S+ \d\t(.+)$/s.exec(entry) ?? [];
   const file = path && join(root, path);

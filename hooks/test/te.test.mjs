@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard } from "./run.mjs";
 
-const te = fileURLToPath(new URL("../../vendor/tokeneconomizer/scripts/te", import.meta.url));
+const te = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
 const hasTe = spawnSync("sh", [te, "--help"], { encoding: "utf8" }).status === 0;
 
 function lab() {
@@ -83,7 +83,7 @@ test("te-hook answers a subagent's tool call without touching TokenEconomizer's 
   const { env, repo } = lab();
   const hooks = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8")).hooks;
   const args = hooks.PostToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes("te-hook")).command.split('"').pop().trim().split(/\s+/);
-  const hook = fileURLToPath(new URL("../../vendor/tokeneconomizer/scripts/te-hook", import.meta.url));
+  const hook = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
   for (const hook_event_name of ["PostToolUse", "PostToolUseFailure"]) {
     const input = JSON.stringify({ session_id: "s1", cwd: repo, transcript_path: "", hook_event_name, agent_id: "a1", tool_name: "Bash", tool_input: {}, tool_response: {} });
     assert.equal(spawnSync("sh", [hook, ...args], { input, env: { ...process.env, ...env }, encoding: "utf8" }).stdout.trim(), "{}");

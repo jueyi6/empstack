@@ -68,7 +68,7 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 - **pstack first.** Where pstack and Matt's skills overlap, pstack's skill ships. Matt's overlapping skills are left out.
 - **One track.** Matt's wayfinder, spec and ticket skills became playbooks beside pstack's, so every task goes through one catalog of stages and each playbook names the next. Wayfinder's tickets are resolved with pstack's tools, and a finished map is settled input to what follows.
 - **Claude only.** Every agent runs on a Claude model. Cursor-only tools and paths are replaced with what Claude Code has.
-- **TokenEconomizer, patched in one place.** Its Claude Code runtime is copied into `vendor/tokeneconomizer/`, and the patch list in `UPSTREAM.json` is applied on top. empstack's glue lives in `hooks/handlers/te.mjs`.
+- **TokenEconomizer, patched in one place.** Its Claude Code runtime is copied into `te/`, and the patch list in `UPSTREAM.json` is applied on top. empstack's glue lives in `hooks/handlers/te.mjs`.
 
 ## Layout
 
@@ -78,13 +78,13 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 | `skills/<name>/` | Every other skill and command. |
 | `agents/` | `poteto-agent` (subagent for any work) and `comment-sicko` (comment review). |
 | `hooks/` | `guard.mjs` and its handlers, `tools.ts`, and the hook tests. |
-| `vendor/tokeneconomizer/` | TokenEconomizer, with the patches `UPSTREAM.json` lists. |
+| `te/` | TokenEconomizer, with the patches `UPSTREAM.json` lists. |
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |
 | `tools/check.mjs` | Lint, size budgets and the hook tests. |
 | `tools/playbook-graph.mjs` | The routing checks in `tools/check.mjs`. They follow every path from the entry skill's stages through each playbook's **Next:** line. |
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
-| `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `vendor/` and applies its patches. |
+| `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `te/` and applies its patches. |
 | `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/tools.ts` saves. |
 | `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's stages, and which listed skill a real session starts and which file it opens first. |
 

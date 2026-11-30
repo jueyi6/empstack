@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stateRoot } from "../lib/store.mjs";
 
-const TE = fileURLToPath(new URL("../../vendor/tokeneconomizer/scripts/te", import.meta.url));
+const TE = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
 
 // A pruned tool that is called directly fires no hook, so every tool the model
 // sees without ToolSearch, plus the ones empstack's workflow depends on, is never pruned.
