@@ -1,4 +1,4 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import { PLAN_TOOLS } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
@@ -13,13 +13,14 @@ import {
   note,
   planned,
   readKey,
+  replay,
   reported,
   skillKey,
   spawned,
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, Catalog, Entry, Group, Mark, StepStatus } from './panel'
+import type { Agent, AgentStatus, Catalog, Entry, Group, Listed, Mark, StepStatus } from './panel'
 import { register as tools } from './tools'
 
 // The plugin's one hooks module (Claude Code loads one per plugin). tools.ts
@@ -51,6 +52,17 @@ const STEP: Record<StepStatus | 'outline', Marked> = {
 }
 
 type Fold = Group | 'all'
+
+// The engine's agent statuses in the pane's words.
+const LISTED: Record<AgentInfo['status'], AgentStatus> = {
+  pending: 'running',
+  running: 'running',
+  waiting: 'running',
+  idle: 'running',
+  completed: 'completed',
+  failed: 'failed',
+  killed: 'stopped',
+}
 
 let catalog: Catalog = new Map()
 let labels = LABELS.English
@@ -86,11 +98,21 @@ const open = async ($: EngineInterface, placement?: 'widget') => {
 
 // Awaited, so the catalog is there before the first skill the session opens.
 const start = async ($: EngineInterface) => {
-  const [, panes] = await Promise.all([
+  const [, panes, rows, agents] = await Promise.all([
     load($).catch(() => undefined),
     $.ui.panes(),
+    $.session.messages().catch(() => []),
+    $.agent.list().catch(() => []),
     $.command.register({ name: COMMAND, description: 'Open the empstack pane: the workflow this session is in, and every skill and playbook' }),
   ])
+  // Every start is a fresh load (the first, a reload, a resume), so the pane
+  // starts empty: it rebuilds what the session opened so far.
+  try {
+    const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString() }]))
+    replay(seen, catalog, rows.flatMap(row => row.toolUses), { root: $.plugin.root, plugin: $.plugin.name, listed })
+  } catch {
+    // the pane starts empty
+  }
   // A reload leaves the pane drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
 }

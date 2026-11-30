@@ -14,6 +14,7 @@ import {
   outlineOf,
   planned,
   readKey,
+  replay,
   reported,
   skillKey,
   spawned,
@@ -185,6 +186,44 @@ test("the pane keeps the last 20 subagents, dropping finished ones first", () =>
   assert.equal(ids.length, 20);
   assert.equal(ids[0], "a0");
   assert.ok(ids.includes("a24") && !ids.includes("a1"));
+});
+
+test("a fresh pane replays the conversation's tool uses, with no turn open", () => {
+  const seen = unseen();
+  const listed = new Map([["a1", { status: "completed", model: "claude-opus-5-5", effort: "xhigh" }]]);
+  const agent = (id, line, more = {}) => ({ tool: "Agent", input: { prompt: `Switch: ${line}\n`, description: line, subagent_type: "Explore" }, agentId: id, ...more });
+  replay(seen, catalog, [
+    { tool: "Skill", input: { skill: "empstack:empstack" } },
+    { tool: "Skill", input: { skill: "other:empstack" } },
+    { tool: "Read", input: { file_path: join(dir, "bug-fix.md") } },
+    { tool: "Read", input: { file_path: join(root, "README.md") } },
+    { tool: PLAN, input: { items: [{ content: "Reproduce it", status: "completed" }, { content: "Fix it", status: "in_progress" }] } },
+    agent("a1", "bug-fix"),
+    agent("a2", "verifier", { isError: true }),
+    agent("a3", "grill", { input: { prompt: "Switch: grill\n", description: "Ask", subagent_type: "Explore", model: "haiku" } }),
+    { tool: "Agent", input: { prompt: "Switch: refused\n", description: "Refused", subagent_type: "Explore" }, isError: true },
+  ], { root, plugin: "empstack", listed });
+
+  const view = viewOf(catalog, seen);
+  assert.deepEqual([...seen.session], ["skill/empstack", "playbook/bug-fix"]);
+  assert.equal(view.stage?.key, "playbook/bug-fix");
+  assert.deepEqual(view.active, []);
+  assert.deepEqual(
+    view.steps.map((s) => [s.text, s.status, s.agents.map((a) => [a.status, agentLine(a)])]),
+    [
+      ["Reproduce it", "completed", []],
+      ["Fix it", "in_progress", [["completed", "grill · Explore · haiku"], ["failed", "verifier · Explore"], ["completed", "bug-fix · Explore · opus-5-5 xhigh"]]],
+    ],
+  );
+});
+
+test("a replayed TaskCreate takes its id from the stored result", () => {
+  const seen = unseen();
+  replay(seen, catalog, [
+    { tool: "TaskCreate", input: { subject: "Alpha step", description: "" }, result: { task: { id: "1", subject: "Alpha step" } } },
+    { tool: "TaskUpdate", input: { taskId: "1", status: "in_progress" } },
+  ], { root, plugin: "empstack", listed: new Map() });
+  assert.deepEqual(steps(seen), [["Alpha step", "in_progress"]]);
 });
 
 test("the pane speaks the language empstack's settings name", () => {

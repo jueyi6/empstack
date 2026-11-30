@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { FoundElement, TestBody } from 'claude-code/testing'
-import type { AgentInfo } from 'claude-code'
+import type { AgentInfo, SessionMessage } from 'claude-code'
 
 // Runs under `claude plugin test .`: the hooks module as the engine loads it.
 
@@ -41,8 +41,10 @@ const shown = (row: FoundElement | undefined) => ({
 })
 
 // Stands for the engine. Resolves with the plugin's root, which its first read names.
-const engine = (on: Parameters<TestBody>[1], language: string) => {
+// `history` is the main conversation the session holds when the module starts.
+const engine = (on: Parameters<TestBody>[1], language: string, history: () => SessionMessage[] = () => []) => {
   let root = ''
+  on('session.messages', () => ({ value: history() }))
   on('fs.read', (_, e) => {
     const entry = /^(.*)[\\/]skills[\\/]empstack[\\/]SKILL\.md$/.exec(e.path)
     if (entry) root = entry[1] ?? ''
@@ -151,6 +153,37 @@ test('a subagent with no task list shows by its switch while it runs, and with a
     text: '  ✓ verifier · general-purpose · opus-5-5 xhigh',
     marks: ['success', undefined],
   })
+  await ui.unmount()
+})
+
+test('a module that starts fresh shows the conversation so far', async ($, on) => {
+  // Read as the module asks, once it has read its entry skill and so named its root.
+  const conversation = (root: string): SessionMessage[] => [
+    { role: 'user', text: 'fix the parser', toolUses: [] },
+    {
+      role: 'assistant',
+      text: '',
+      toolUses: [
+        { tool_use_id: 'u1', tool: 'Read', input: { file_path: `${root}/skills/empstack/playbooks/bug-fix.md` } },
+        {
+          tool_use_id: 'u2',
+          tool: 'mcp__ccd_turn__update_plan',
+          input: { items: [{ content: 'Reproduce it', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }] },
+        },
+        { tool_use_id: 'u3', tool: 'Agent', input: { prompt: 'Read worker.md first.\nSwitch: bug-fix\n', description: 'Fix', subagent_type: 'general-purpose' }, agentId: 'a1' },
+      ],
+    },
+  ]
+  const root = engine(on, '{"language":"English"}', () => conversation(root()))
+  on('agent.list', () => ({ value: [{ id: 'a1', status: 'completed', model: 'claude-opus-5-5', effort: 'xhigh' }] as unknown as AgentInfo[] }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const row = async (pattern: RegExp) => shown(await ui.find({ type: 'Text', text: pattern }))
+  expect((await ui.find({ type: 'Text', text: /^Build · / }))?.text).toBe('Build · Bug fix')
+  expect(await row(/Reproduce it$/)).toEqual({ text: ' ✓ Reproduce it', marks: ['success', undefined] })
+  expect(await row(/bug-fix ·/)).toEqual({ text: '     ✓ bug-fix · general-purpose · opus-5-5 xhigh', marks: ['success', undefined] })
+  expect((await ui.find({ type: 'Text', text: /^This turn/ }))?.text).toBe('This turn  none yet')
   await ui.unmount()
 })
 
