@@ -2,6 +2,7 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
+    "lib": ["es2024"],
     "module": "nodenext",
     "noEmit": true,
     "skipLibCheck": true,
