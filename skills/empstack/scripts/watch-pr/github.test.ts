@@ -5,6 +5,7 @@ import {
   GhGitHubReader,
   WatcherQueryError,
   buildReviewThreads,
+  discoverStack,
   mapRollupNode,
   orderStack,
   parseFastCheck,
@@ -535,6 +536,22 @@ describe("context and stack discovery", () => {
         return true;
       });
     }
+  });
+
+  it("finds a stack in a repository with more than 300 open PRs", async () => {
+    // gh pr list returns the newest PRs first and stops at --limit.
+    const open = Array.from({ length: 301 }, (_, index) => {
+      const number = 301 - index;
+      return number <= 2
+        ? { number, headRefName: `s${number}`, baseRefName: number === 1 ? "main" : "s1", isCrossRepository: false }
+        : { number, headRefName: `x${number}`, baseRefName: "main", isCrossRepository: false };
+    });
+    const reader = new GhGitHubReader(async (argv) => {
+      const limit = Number(argv[argv.indexOf("--limit") + 1]);
+      return { code: 0, stdout: JSON.stringify(open.slice(0, limit)), stderr: "" };
+    });
+    const stack = await discoverStack(reader, { ...context, number: parsePrNumber(2) });
+    assert.deepEqual(stack.map((item) => Number(item.number)), [1, 2]);
   });
 
   it("requests and parses fork identity from gh before stack discovery", async () => {

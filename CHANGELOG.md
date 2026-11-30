@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: `watch-pr --stack` finds the stack in a repository with more than 300 open PRs
+
+- `--stack` and `--queued-stack` read at most 300 open PRs, the newest first. In a busier repository, an older PR in the stack was not among them, and the watch went on with the PRs it found, often one, without a word. watch-pr now reads every open PR. `gh` stops at the last page, so a small repository costs the same call as before. That one call may now run for up to 180 seconds.
+- Checks. A new case in `watch-pr/github.test.ts` puts a two-PR stack under 299 newer PRs, behind a fake `gh` that stops at `--limit`. The old code found one PR, and the new code finds both. With `gh` against GitHub, `kubernetes/kubernetes` returned 300 PRs in 4.4 seconds at the old limit and all 1,383 in 9.7 seconds now. `cli/cli` returned its 58 in about one second either way.
+
 ## 2026-11-30: watch-pr watches PRs on GitHub Enterprise
 
 - watch-pr took only `github.com` PR links. On a GitHub Enterprise host it exited 7 with "could not infer owner/repo from PR URL", and it sent every `gh` call to `github.com`. It now keeps the host from the PR link `gh pr view` gives, passes `--repo HOST/OWNER/REPO` and `gh api graphql --hostname HOST`, and links the status table to that host. Calls for a `github.com` PR are the same as before.

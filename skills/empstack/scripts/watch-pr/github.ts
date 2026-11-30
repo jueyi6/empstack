@@ -13,7 +13,10 @@ interface CommandResult {
   readonly stdout: string;
   readonly stderr: string;
 }
-type Runner = (argv: readonly [string, ...string[]]) => Promise<CommandResult>;
+type Runner = (
+  argv: readonly [string, ...string[]],
+  timeoutSeconds?: number
+) => Promise<CommandResult>;
 export class WatcherQueryError extends Error {
   readonly failure: T.QueryFailure;
   constructor(failure: T.QueryFailure) {
@@ -99,8 +102,12 @@ function parseJson(text: string, label: string): unknown {
     });
   }
 }
-async function runJson(run: Runner, argv: readonly [string, ...string[]]): Promise<unknown> {
-  const result = await run(argv);
+async function runJson(
+  run: Runner,
+  argv: readonly [string, ...string[]],
+  timeoutSeconds?: number
+): Promise<unknown> {
+  const result = await run(argv, timeoutSeconds);
   if (result.code !== 0 && /rate limit/i.test(result.stderr))
     throw new WatcherQueryError({
       kind: "rate-limited",
@@ -518,19 +525,26 @@ export class GhGitHubReader implements T.GitHubReader {
   async openPullRequests(
     repository: T.Repository
   ): Promise<readonly T.OpenPullRequest[]> {
-    const value = await runJson(this.#run, [
-      "gh",
-      "pr",
-      "list",
-      "--repo",
-      repoArg(repository),
-      "--state",
-      "open",
-      "--limit",
-      "300",
-      "--json",
-      "number,headRefName,baseRefName,isCrossRepository",
-    ]);
+    // Every open PR, or a stack member past the limit drops out unseen. gh
+    // stops paging at the last PR, 100 a page, so the limit costs a small
+    // repository nothing. 1,383 PRs took 10 seconds, hence the longer wait.
+    const value = await runJson(
+      this.#run,
+      [
+        "gh",
+        "pr",
+        "list",
+        "--repo",
+        repoArg(repository),
+        "--state",
+        "open",
+        "--limit",
+        "100000",
+        "--json",
+        "number,headRefName,baseRefName,isCrossRepository",
+      ],
+      180
+    );
     return list(value, "open PRs").map((item, index) => {
       const object = record(item, `open PRs[${index}]`);
       if (typeof object.isCrossRepository !== "boolean")
