@@ -340,7 +340,14 @@ export function mapRollupNode(value: unknown): T.Check | null {
       return { ...details, link, kind: "skipped", reportedState: conclusion };
     if (conclusion === "ACTION_REQUIRED")
       return gateOr("failed", { ...details, link }, conclusion);
-    return { ...details, link, kind: "failed", reportedState: "FAILURE" };
+    // Name the conclusion, as the gh pr checks path does: a TIMED_OUT or
+    // CANCELLED run wants a rerun, not a code fix.
+    return {
+      ...details,
+      link,
+      kind: "failed",
+      reportedState: conclusion || "FAILURE",
+    };
   }
   const state =
     typeof object.state === "string" ? object.state.toUpperCase() : "";

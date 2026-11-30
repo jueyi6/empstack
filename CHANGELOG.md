@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: watch-pr names a timed-out or cancelled check as such
+
+- When `gh pr checks` could not answer and watch-pr read checks through GraphQL, a check run that ended `TIMED_OUT` or `CANCELLED` showed as `FAILURE` in the `failing-checks` blocker. That reads as a test to fix when the run wants a rerun. It now shows the conclusion GitHub gave, as the `gh pr checks` path already did. The check still counts as failed.
+- Checks. The rollup mapping test in `watch-pr/github.test.ts` now expects `TIMED_OUT` and `CANCELLED`. It fails on the old code and passes now.
+
 ## 2026-11-30: the READMEs say where empstack's files go under `CLAUDE_CONFIG_DIR`
 
 - Both READMEs named only `~/.claude/empstack/` for the switchboard, the language setting and the diagram renderer, though empstack has used `$CLAUDE_CONFIG_DIR/empstack/` when that is set. They now say so below the setup step.

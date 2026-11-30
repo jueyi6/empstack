@@ -93,8 +93,10 @@ describe("rollup node mapping", () => {
       ["COMPLETED", "NEUTRAL", "skipped", "NEUTRAL"],
       ["COMPLETED", "SKIPPED", "skipped", "SKIPPED"],
       ["COMPLETED", "ACTION_REQUIRED", "failed", "ACTION_REQUIRED"],
-      ["COMPLETED", "TIMED_OUT", "failed", "FAILURE"],
-      ["COMPLETED", "FUTURE_VALUE", "failed", "FAILURE"],
+      ["COMPLETED", "TIMED_OUT", "failed", "TIMED_OUT"],
+      ["COMPLETED", "CANCELLED", "failed", "CANCELLED"],
+      ["COMPLETED", "FUTURE_VALUE", "failed", "FUTURE_VALUE"],
+      ["COMPLETED", null, "failed", "FAILURE"],
     ] as const;
     for (const [status, conclusion, kind, reportedState] of cases) {
       assertMatches(
