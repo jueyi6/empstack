@@ -490,13 +490,3 @@ export function analyzeProofMarks(input: {
 
   return { roots: directMarked, unattributedDoubt };
 }
-
-export function markBlocks(input: {
-  roots: RootBlock[];
-  script: Script;
-  tree: ProofTree;
-  facts: Facts;
-  trust: Trust;
-}): RootBlock[] {
-  return analyzeProofMarks(input).roots;
-}

@@ -343,8 +343,6 @@ export const list = (items: readonly string[], join = "and"): string =>
 
 export const isStandardAxiom = (name: string): boolean => STANDARD_SET.has(name);
 
-export const isCompilerAxiom = (name: string): boolean => COMPILER_SET.has(name);
-
 export const isNativeAxiom = (name: string): boolean =>
   COMPILER_SET.has(name) || NATIVE_AXIOM_RE.test(name);
 
@@ -476,8 +474,6 @@ export const humanCaseTag = (tag: string): string =>
     .split(".")
     .map((segment) => STANDARD_CASE_TAGS[segment] ?? segment)
     .join(" / ");
-
-export const formatPlace = (at: Place | undefined): string => (at ? `${at.line}:${at.column}` : "");
 
 export const placeLeq = (a: Place, b: Place): boolean =>
   a.line < b.line || (a.line === b.line && a.column <= b.column);
