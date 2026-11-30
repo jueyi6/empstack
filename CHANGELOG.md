@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30: the Laziness Protocol says how to find the smallest change
+
+- The **principle-laziness-protocol** leaf had two rules. It now starts with an order to check before writing new code. First, skip what nobody asked for. Then reuse what the codebase has, then the standard library or platform, then an installed dependency, then one plain line. Only after that comes new code.
+- It also adds four rules. A small diff still updates every caller, test, fixture, and config it breaks. The codebase keeps its layers. A tie between two changes of the same size goes to the one that handles the edge cases. Some things are never cut to save lines: validation at untrusted input, error handling that prevents data loss, security, accessibility, and what the user asked for.
+- A last line says the leaf only sizes the option you build. **exhaust-the-design-space** still decides how many options to try while a design is open.
+- The leaf loads only when a task applies it, so no session pays for it up front. The entry skill and the leaf's description are unchanged.
+- Checks. `node tools/check.mjs` passes, with 197 tests passing and one skipped.
+
 ## 2026-11-30: balanced by default, setup written for a first install
 
 - The delegation mode now defaults to `balanced`: the lead hands each well-scoped piece of implementation to a worker and reviews its diff. It was `focused`. The session-start note names the mode only when it is not `balanced`, so a switchboard without a `mode` line now runs `balanced`.
