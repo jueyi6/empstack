@@ -245,5 +245,3 @@ export function mermaidLines(chart: Chart) {
   for (const line of marks) lines.push(line);
   return lines;
 }
-
-export const mermaid = (chart: Chart) => mermaidLines(chart).join("\n");
