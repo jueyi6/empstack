@@ -13,11 +13,14 @@ ways out, tried in order:
 Run as a script, this file imports nothing from the package: the package may not be on
 `sys.path` until the spec's `PYTHONPATH` is applied.
 """
+import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import time
 
 # No DETACHED_PROCESS: it overrides CREATE_NO_WINDOW and leaves `te` with no console, so every
 # console child it runs (git, the agent's CLI) opens a visible window of its own. A hidden
@@ -53,9 +56,44 @@ def spawn(cmd, cwd, env, log_path):
     return _spawn_wmi(cmd, cwd, env, log_path)
 
 
+# empstack: a spec file stays on disk when its hook is killed before WMI starts the child, so it
+# holds no variable named for a credential or for who the person is. The job needs none of them:
+# the agent CLI it calls signs in from its own config folder.
+_SECRET = re.compile(r"PASSW|SECRET|CREDENTIAL|APIKEY"
+                     r"|(?:^|[_-])(?:TOKEN|KEY|AUTH|OAUTH|COOKIE|EMAIL|UUID)S?(?:[_-]|$)", re.I)
+_STALE_S = 600      # a spec file this old was never read: the child removes it first thing
+
+
+def _sweep(env):
+    """Remove the spec files killed hooks left in every repository's state, not only this one:
+    most sit in repositories never opened again. A marker keeps it to once per _STALE_S, so a
+    spawn mostly pays one stat for it."""
+    from .paths import state_root
+    root = state_root(env)
+    mark = os.path.join(root, "spawn-sweep")
+    try:
+        if time.time() - os.path.getmtime(mark) < _STALE_S:
+            return
+    except OSError:
+        pass
+    try:
+        open(mark, "w").close()
+    except OSError:
+        pass
+    pattern = os.path.join(glob.escape(root), "repos", "*", "*", "te-spawn-*.json")
+    for path in glob.glob(pattern):
+        try:
+            if time.time() - os.path.getmtime(path) > _STALE_S:
+                os.remove(path)
+        except OSError:
+            pass
+
+
 def _spawn_wmi(cmd, cwd, env, log_path):
+    _sweep(env)
     fd, spec = tempfile.mkstemp(prefix="te-spawn-", suffix=".json",
                                 dir=os.path.dirname(log_path))
+    env = {k: v for k, v in env.items() if not _SECRET.search(k)}
     with os.fdopen(fd, "w") as fh:
         json.dump({"cmd": cmd, "cwd": cwd, "env": env, "log": log_path}, fh)
     line = subprocess.list2cmdline([_windowless_python(), os.path.abspath(__file__), spec])

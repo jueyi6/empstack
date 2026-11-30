@@ -377,9 +377,34 @@ def main():
         sys.stderr.write("TokenEconomizer needs Python >= %d.%d (this is %s); set TE_PYTHON\n"
                          % (MIN_VERSION[0], MIN_VERSION[1], sys.version.split()[0]))
         return 1
+    # empstack: the controller answers a subagent's PostToolUse `{}`, but only after the package
+    # import, the context, the session lock and the queue drain, about 500 ms per tool call. With
+    # the `--host claude` hooks.json passes, the payload is Claude Code's, whose `agent_id` marks
+    # a subagent, so the call is answered here before any import.
+    stdin = None
+    if mode == "hook" and "--host" in rest[:-1] and rest[rest.index("--host") + 1] == "claude":
+        import io
+        import json
+        raw = sys.stdin.buffer.read()
+        if b'"agent_id"' in raw:
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except ValueError:
+                payload = None
+            if (isinstance(payload, dict) and payload.get("agent_id")
+                    and payload.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure")):
+                sys.stdout.write("{}\n")
+                return 0
+        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
     # Everything the plugin writes under its state root is derived from the agents' session
     # logs, which the agents keep private; so are these files.
     os.umask(0o077)
+    # empstack: Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every call compiled
+    # the package from source. Its bytecode is kept under the state home instead, never in the
+    # plugin folder; a PYTHONPYCACHEPREFIX of the person's own is left as it is.
+    if sys.pycache_prefix is None:
+        sys.dont_write_bytecode = False
+        sys.pycache_prefix = os.path.join(_state_home(), "pycache")
     # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).
     os.environ["TE_PLUGIN_ROOT"] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     core = core_path()
@@ -388,7 +413,7 @@ def main():
     try:
         if mode == "hook":
             from tokeneconomizer.plugin import hook
-            return hook.main(rest)
+            return hook.main(rest, stdin=stdin)
         from tokeneconomizer.plugin import cli
         return cli.main(rest)
     except ImportError:

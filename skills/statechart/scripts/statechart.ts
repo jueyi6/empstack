@@ -137,7 +137,14 @@ try {
     );
 
   let base = path.dirname(dest);
-  while (!fs.existsSync(base)) base = path.dirname(base);
+  while (!fs.existsSync(base)) {
+    const parent = path.dirname(base);
+    if (parent === base)
+      throw new Error(
+        `${base} does not exist, so ${out} cannot be the output folder. Pass --out with a folder on an existing drive.`,
+      );
+    base = parent;
+  }
   const stage = fs.mkdtempSync(path.join(base, `.${path.basename(dest)}.statechart-`));
   const done = path.join(stage, "done");
   let tmp: string | undefined;
@@ -208,15 +215,20 @@ try {
       exitCode = 2;
     } else if ((verdict === 0 || verdict === 1) && fs.existsSync(done)) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
+      // Windows refuses to rename onto any existing folder, even an empty one, so an empty
+      // --out goes first. rmdir is also the check that nothing appeared in it.
       try {
-        fs.renameSync(done, dest);
+        fs.rmdirSync(dest);
       } catch (error) {
-        if (codeOf(error) !== "ENOTEMPTY" && codeOf(error) !== "EEXIST") throw error;
-        throw new Error(
-          `${path.join(out, fs.readdirSync(dest).sort()[0])} appeared while the check ran, so the command wrote nothing. Pass --out with a new folder.`,
-          { cause: error },
-        );
+        const code = codeOf(error);
+        if (code === "ENOTEMPTY" || code === "EEXIST")
+          throw new Error(
+            `${path.join(out, fs.readdirSync(dest).sort()[0])} appeared while the check ran, so the command wrote nothing. Pass --out with a new folder.`,
+            { cause: error },
+          );
+        if (code !== "ENOENT") throw error;
       }
+      fs.renameSync(done, dest);
       process.stdout.write(fs.readFileSync(path.join(dest, "report.md")));
       console.log(`\nWrote ${out}`);
       exitCode = verdict;

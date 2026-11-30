@@ -227,3 +227,10 @@ test("reach: definition forms across languages, and lines that are not definitio
     wide: [],
   });
 });
+
+test("reach: the user's git grep settings do not change what is listed", () => {
+  const root = repo();
+  for (const [k, v] of [["grep.lineNumber", "true"], ["grep.column", "true"], ["color.grep", "always"], ["grep.fullName", "true"]])
+    execFileSync("git", ["-C", root, "config", k, v]);
+  assert.deepEqual(unvisitedUses(rename(root)), { files: [{ file: "src/app.mjs", names: ["greet"] }], wide: [] });
+});

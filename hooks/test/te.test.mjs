@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,6 +68,27 @@ test("a machine that already took the protect list gets only the newer defaults"
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["WebFetch"] }));
   start(env);
   assert.deepEqual(config(env), { toolprune_protect: ["WebFetch"], microskills: "envfacts", history_import: "on" });
+});
+
+test("a repository's protect list adds to the global one instead of replacing it", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { env, repo } = lab();
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["Agent", "Skill", "ToolSearch"] }));
+  const run = (...args) => spawnSync("sh", [te, "--cwd", repo, ...args], { env: { ...process.env, ...env }, encoding: "utf8" });
+  run("config", "set", "toolprune_protect=MyTool");
+  assert.deepEqual(JSON.parse(run("config", "show").stdout).toolprune.toolprune_protect, ["Agent", "Skill", "ToolSearch", "MyTool"]);
+});
+
+test("te-hook answers a subagent's tool call without touching TokenEconomizer's state", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { env, repo } = lab();
+  const hooks = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8")).hooks;
+  const args = hooks.PostToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes("te-hook")).command.split('"').pop().trim().split(/\s+/);
+  const hook = fileURLToPath(new URL("../../vendor/tokeneconomizer/scripts/te-hook", import.meta.url));
+  for (const hook_event_name of ["PostToolUse", "PostToolUseFailure"]) {
+    const input = JSON.stringify({ session_id: "s1", cwd: repo, transcript_path: "", hook_event_name, agent_id: "a1", tool_name: "Bash", tool_input: {}, tool_response: {} });
+    assert.equal(spawnSync("sh", [hook, ...args], { input, env: { ...process.env, ...env }, encoding: "utf8" }).stdout.trim(), "{}");
+  }
+  assert.deepEqual(existsSync(env.TOKENECONOMIZER_HOME) ? readdirSync(env.TOKENECONOMIZER_HOME).filter((f) => f !== "pycache") : [], []);
 });
 
 const search = (repo, query, matches = []) => ({

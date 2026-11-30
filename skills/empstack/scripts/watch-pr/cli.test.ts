@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type CliRuntime, main, parseArgs } from "./cli.ts";
 import { assertMatches, fakeReader, passingCheck } from "./fakes.test-helper.ts";
+import { GhGitHubReader, spawnCommand } from "./github.ts";
 import { renderJson, renderPretty } from "./render.ts";
 import type { GitHubReader, WatcherVerdict } from "./types.ts";
 import { parsePrNumber } from "./types.ts";
@@ -217,6 +218,60 @@ describe("main", () => {
         ci: { kind: "ci-github-rejected" },
       },
     });
+  });
+
+  it("prints an exit-7 JSON verdict when gh or git is not installed", async () => {
+    const missing = new GhGitHubReader((argv) =>
+      spawnCommand([`watch-pr-test-missing-${argv[0]}`, ...argv.slice(1)])
+    );
+    for (const argv of [
+      ["--owner", "owner", "--repo", "repo", "--pr", "1"],
+      ["--pr", "1"],
+    ]) {
+      const harness = testRuntime(missing);
+      assert.equal(await main(argv, harness.runtime), 7);
+      assert.equal(harness.stdout.length, 1);
+      assertMatches(JSON.parse(harness.stdout[0]), {
+        kind: "BLOCKER",
+        exitCode: 7,
+        blocker: { kind: "status-query", failure: { retryable: false } },
+      });
+    }
+  });
+
+  it("leaves no hung gh running once --timeout ends the run", { timeout: 6000 }, async () => {
+    let hung: Promise<unknown> = Promise.resolve();
+    const reader = new GhGitHubReader((argv) => {
+      // A child that would stay up for 8 s, standing in for a gh that never answers.
+      hung = spawnCommand([process.execPath, "-e", "setTimeout(() => {}, 8000)", ...argv]);
+      return hung as ReturnType<typeof spawnCommand>;
+    });
+    const harness = testRuntime(reader);
+    const argv = ["--owner", "owner", "--repo", "repo", "--pr", "1", "--timeout", "0.3"];
+    assert.equal(await main(argv, harness.runtime), 5);
+    const settled = await Promise.race([
+      hung.then(() => "ended", () => "ended"),
+      new Promise((resolve) => setTimeout(resolve, 2000, "still running")),
+    ]);
+    assert.equal(settled, "ended");
+  });
+
+  it("ends --status-only at once on a gh failure that retrying cannot fix", async () => {
+    for (const [code, stderr] of [
+      [4, "To get started with GitHub CLI, please run:  gh auth login"],
+      [1, "GraphQL: Could not resolve to a PullRequest with the number of 1. (repository.pullRequest)"],
+    ] as const) {
+      const harness = testRuntime(
+        new GhGitHubReader(async () => ({ code, stdout: "", stderr }))
+      );
+      const argv = ["--owner", "owner", "--repo", "repo", "--pr", "1", "--status-only"];
+      assert.equal(await main(argv, harness.runtime), 7);
+      assertMatches(JSON.parse(harness.stdout.at(-1) ?? ""), {
+        kind: "BLOCKER",
+        exitCode: 7,
+        blocker: { kind: "status-query", failures: 1 },
+      });
+    }
   });
 
   it("shows help without touching the reader", async () => {

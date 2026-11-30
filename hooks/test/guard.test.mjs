@@ -64,7 +64,7 @@ for (const [label, stdin] of [
 }
 
 const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
-const TE = '"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook"';
+const TE = '"${CLAUDE_PLUGIN_ROOT}/vendor/tokeneconomizer/scripts/te-hook" --host claude';
 const TE_EVENTS = ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"];
 const commandsOf = (event) => (hooksJson.hooks[event] ?? []).flatMap((g) => g.hooks);
 

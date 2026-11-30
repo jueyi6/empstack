@@ -14,6 +14,7 @@ import {
   resolveChecks,
   resolveContext,
   resolveReviewThreads,
+  spawnCommand,
 } from "./github.ts";
 import {
   assertMatches,
@@ -481,6 +482,42 @@ describe("context and stack discovery", () => {
     assert.equal(child.error, undefined);
     assert.equal(child.status, 0);
     assert.deepEqual(JSON.parse(child.stdout).map((item: { number: number }) => item.number), [42]);
+  });
+
+  it("kills a command that does not answer within its time limit", { timeout: 5000 }, async () => {
+    await assert.rejects(
+      spawnCommand([process.execPath, "-e", "setTimeout(() => {}, 8000)"], 0.3),
+      (error) => {
+        assert.ok(error instanceof WatcherQueryError);
+        assertMatches(error.failure, { kind: "command-timeout", retryable: true });
+        return true;
+      }
+    );
+  });
+
+  it("reports a missing gh or git as a query failure that retrying cannot fix", async () => {
+    await assert.rejects(spawnCommand(["watch-pr-test-no-such-command"]), (error) => {
+      assert.ok(error instanceof WatcherQueryError);
+      assertMatches(error.failure, { kind: "command-unavailable", retryable: false });
+      return true;
+    });
+  });
+
+  it("marks gh failures that retrying cannot fix as permanent, and others as retryable", async () => {
+    const cases = [
+      [4, "To get started with GitHub CLI, please run:  gh auth login", false],
+      [1, "GraphQL: Could not resolve to a PullRequest with the number of 999. (repository.pullRequest)", false],
+      [1, "GraphQL: Could not resolve to a Repository with the name 'owner/nope'. (repository)", false],
+      [1, "HTTP 502: Bad Gateway (https://api.github.com/graphql)", true],
+    ] as const;
+    for (const [code, stderr, retryable] of cases) {
+      const reader = new GhGitHubReader(async () => ({ code, stdout: "", stderr: `${stderr}\n` }));
+      await assert.rejects(reader.pullRequest(context), (error) => {
+        assert.ok(error instanceof WatcherQueryError);
+        assertMatches(error.failure, { kind: "command-exit", retryable, code });
+        return true;
+      });
+    }
   });
 
   it("requests and parses fork identity from gh before stack discovery", async () => {

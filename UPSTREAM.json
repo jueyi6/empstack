@@ -53,6 +53,42 @@
         "why": "on Windows the launcher picks the first Python on PATH unchecked, so a newer Python installed beside an old one never ran",
         "from": "    if sys.version_info < MIN_VERSION:\n        if mode == \"hook\":\n",
         "to": "    if sys.version_info < MIN_VERSION:\n        # empstack: on Windows the launcher runs the first Python on PATH without checking its\n        # version, so an old one there hides a newer one. Rerun under `py -3`, the newest\n        # installed Python 3, when it is new enough. This costs nothing when the Python is new.\n        if os.name == \"nt\" and not os.environ.get(\"TE_PYTHON\") and not os.environ.get(\"EMPSTACK_TE_RERUN\"):\n            import subprocess\n            probe = \"import sys; sys.exit(sys.version_info < %r)\" % (MIN_VERSION,)\n            null = open(os.devnull, \"r+\")\n            try:\n                newer = subprocess.call([\"py\", \"-3\", \"-E\", \"-S\", \"-c\", probe],\n                                        stdin=null, stdout=null, stderr=null) == 0\n            except OSError:\n                newer = False\n            null.close()\n            if newer:\n                env = dict(os.environ, EMPSTACK_TE_RERUN=\"1\")\n                return subprocess.call([\"py\", \"-3\", os.path.abspath(__file__)] + sys.argv[1:], env=env)\n        if mode == \"hook\":\n"
+      },
+      {
+        "file": "vendor/tokeneconomizer/lib/tokeneconomizer/plugin/winspawn.py",
+        "why": "for the spec-file patch below: it sweeps old spec files and filters the spec's environment",
+        "from": "import json\nimport os\nimport subprocess\nimport sys\nimport tempfile\n",
+        "to": "import glob\nimport json\nimport os\nimport re\nimport subprocess\nimport sys\nimport tempfile\nimport time\n"
+      },
+      {
+        "file": "vendor/tokeneconomizer/lib/tokeneconomizer/plugin/winspawn.py",
+        "why": "a spec file stays on disk when its hook is killed before WMI starts the child, and it held the whole environment, the session's messaging token, email and account UUIDs among it; it now holds no secret-named variable (the job signs in from the agent's own config folder), and a spawn removes the ones killed hooks left in any repository's state, at most once every 10 minutes",
+        "from": "def _spawn_wmi(cmd, cwd, env, log_path):\n    fd, spec = tempfile.mkstemp(prefix=\"te-spawn-\", suffix=\".json\",\n                                dir=os.path.dirname(log_path))\n",
+        "to": "# empstack: a spec file stays on disk when its hook is killed before WMI starts the child, so it\n# holds no variable named for a credential or for who the person is. The job needs none of them:\n# the agent CLI it calls signs in from its own config folder.\n_SECRET = re.compile(r\"PASSW|SECRET|CREDENTIAL|APIKEY\"\n                     r\"|(?:^|[_-])(?:TOKEN|KEY|AUTH|OAUTH|COOKIE|EMAIL|UUID)S?(?:[_-]|$)\", re.I)\n_STALE_S = 600      # a spec file this old was never read: the child removes it first thing\n\n\ndef _sweep(env):\n    \"\"\"Remove the spec files killed hooks left in every repository's state, not only this one:\n    most sit in repositories never opened again. A marker keeps it to once per _STALE_S, so a\n    spawn mostly pays one stat for it.\"\"\"\n    from .paths import state_root\n    root = state_root(env)\n    mark = os.path.join(root, \"spawn-sweep\")\n    try:\n        if time.time() - os.path.getmtime(mark) < _STALE_S:\n            return\n    except OSError:\n        pass\n    try:\n        open(mark, \"w\").close()\n    except OSError:\n        pass\n    pattern = os.path.join(glob.escape(root), \"repos\", \"*\", \"*\", \"te-spawn-*.json\")\n    for path in glob.glob(pattern):\n        try:\n            if time.time() - os.path.getmtime(path) > _STALE_S:\n                os.remove(path)\n        except OSError:\n            pass\n\n\ndef _spawn_wmi(cmd, cwd, env, log_path):\n    _sweep(env)\n    fd, spec = tempfile.mkstemp(prefix=\"te-spawn-\", suffix=\".json\",\n                                dir=os.path.dirname(log_path))\n    env = {k: v for k, v in env.items() if not _SECRET.search(k)}\n"
+      },
+      {
+        "file": "vendor/tokeneconomizer/lib/tokeneconomizer/plugin/config.py",
+        "why": "a repository's toolprune_protect replaced the global list, so the repository file /empstack:te-config writes could leave SendUserFile, SendMessage and the desktop app's task tools open to pruning; each source now adds to the list",
+        "from": "            return False\n        setattr(self, key, v)\n",
+        "to": "            return False\n        if key == \"toolprune_protect\":\n            # empstack: each source adds to the tools the sources below it protect, so a\n            # repository's list cannot leave a globally protected tool open to pruning.\n            v = cur + [t for t in v if t not in cur]\n        setattr(self, key, v)\n"
+      },
+      {
+        "file": "vendor/tokeneconomizer/scripts/te_bootstrap.py",
+        "why": "a subagent's PostToolUse imported the package and ran the whole hook, about 500 ms, to answer {}; with the --host claude hooks.json passes, the bootstrap answers it before any import",
+        "from": "        return 1\n    # Everything the plugin writes under its state root is derived from the agents' session\n",
+        "to": "        return 1\n    # empstack: the controller answers a subagent's PostToolUse `{}`, but only after the package\n    # import, the context, the session lock and the queue drain, about 500 ms per tool call. With\n    # the `--host claude` hooks.json passes, the payload is Claude Code's, whose `agent_id` marks\n    # a subagent, so the call is answered here before any import.\n    stdin = None\n    if mode == \"hook\" and \"--host\" in rest[:-1] and rest[rest.index(\"--host\") + 1] == \"claude\":\n        import io\n        import json\n        raw = sys.stdin.buffer.read()\n        if b'\"agent_id\"' in raw:\n            try:\n                payload = json.loads(raw.decode(\"utf-8\"))\n            except ValueError:\n                payload = None\n            if (isinstance(payload, dict) and payload.get(\"agent_id\")\n                    and payload.get(\"hook_event_name\") in (\"PostToolUse\", \"PostToolUseFailure\")):\n                sys.stdout.write(\"{}\\n\")\n                return 0\n        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding=\"utf-8\")\n    # Everything the plugin writes under its state root is derived from the agents' session\n"
+      },
+      {
+        "file": "vendor/tokeneconomizer/scripts/te_bootstrap.py",
+        "why": "for the patch above: the hook reads the payload the bootstrap already read",
+        "from": "            return hook.main(rest)\n",
+        "to": "            return hook.main(rest, stdin=stdin)\n"
+      },
+      {
+        "file": "vendor/tokeneconomizer/scripts/te_bootstrap.py",
+        "why": "Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every hook call compiled the package from source; its bytecode is kept under the state home, never in the plugin folder",
+        "from": "    os.umask(0o077)\n    # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).\n",
+        "to": "    os.umask(0o077)\n    # empstack: Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every call compiled\n    # the package from source. Its bytecode is kept under the state home instead, never in the\n    # plugin folder; a PYTHONPYCACHEPREFIX of the person's own is left as it is.\n    if sys.pycache_prefix is None:\n        sys.dont_write_bytecode = False\n        sys.pycache_prefix = os.path.join(_state_home(), \"pycache\")\n    # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).\n"
       }
     ]
   }

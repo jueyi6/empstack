@@ -318,6 +318,10 @@ class LiveConfig:
         if choices and v not in choices:
             self.warnings.append(f"{source}: {key}={v!r} not one of {choices}")
             return False
+        if key == "toolprune_protect":
+            # empstack: each source adds to the tools the sources below it protect, so a
+            # repository's list cannot leave a globally protected tool open to pruning.
+            v = cur + [t for t in v if t not in cur]
         setattr(self, key, v)
         return True
 

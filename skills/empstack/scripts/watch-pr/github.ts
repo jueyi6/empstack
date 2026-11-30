@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import type * as T from "./types.ts";
 import { nonEmpty, parsePrNumber } from "./types.ts";
 export const REVIEW_THREADS_QUERY =
@@ -30,11 +30,37 @@ export class ChecksUnavailable extends WatcherQueryError {
 }
 const firstLine = (value: string): string =>
   value.trim().split(/\r?\n/, 1)[0]?.slice(0, 240) ?? "";
-function spawnCommand(argv: readonly [string, ...string[]]): Promise<CommandResult> {
+// One gh call answers in seconds. A call still running at this limit is hung,
+// and nothing else would ever end it when --timeout is 0.
+const COMMAND_TIMEOUT_SECONDS = 30;
+const running = new Set<ChildProcess>();
+/** Ends calls a --timeout verdict left behind, so the process exits with it. */
+export function stopRunningCommands(): void {
+  for (const child of running) child.kill();
+}
+export function spawnCommand(
+  argv: readonly [string, ...string[]],
+  timeoutSeconds = COMMAND_TIMEOUT_SECONDS
+): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), {
       stdio: ["ignore", "pipe", "pipe"],
     });
+    running.add(child);
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(
+        new WatcherQueryError({
+          kind: "command-timeout",
+          retryable: true,
+          detail: `${argv.slice(0, 3).join(" ")} did not answer within ${timeoutSeconds}s`,
+        })
+      );
+    }, timeoutSeconds * 1_000);
+    const settle = (): void => {
+      running.delete(child);
+      clearTimeout(timer);
+    };
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8");
@@ -45,10 +71,29 @@ function spawnCommand(argv: readonly [string, ...string[]]): Promise<CommandResu
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
     });
-    child.on("error", reject);
-    child.on("close", (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    // A missing gh or git (ENOENT) is a query failure the next poll cannot fix.
+    child.on("error", (error) => {
+      settle();
+      reject(
+        new WatcherQueryError({
+          kind: "command-unavailable",
+          retryable: false,
+          detail: `could not run ${argv[0]}: ${error.message}`,
+        })
+      );
+    });
+    child.on("close", (code) => {
+      settle();
+      resolve({ code: code ?? -1, stdout, stderr });
+    });
   });
 }
+// gh exits 4 when it needs `gh auth login`, and GraphQL answers "Could not
+// resolve to a ..." for a PR or repository that does not exist. Retrying
+// either only delays the exit-7 verdict.
+const permanentGhFailure = (result: CommandResult): boolean =>
+  result.code === 4 ||
+  firstLine(result.stderr).startsWith("GraphQL: Could not resolve to a");
 function parseJson(text: string, label: string): unknown {
   try {
     return JSON.parse(text);
@@ -65,7 +110,7 @@ async function runJson(run: Runner, argv: readonly [string, ...string[]]): Promi
   if (result.code !== 0)
     throw new WatcherQueryError({
       kind: "command-exit",
-      retryable: true,
+      retryable: !permanentGhFailure(result),
       code: result.code,
       detail:
         firstLine(result.stderr) || `${argv.join(" ")} exited ${result.code}`,

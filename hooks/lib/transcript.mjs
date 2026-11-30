@@ -77,13 +77,17 @@ export function textOf(content) {
   return content.map((b) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).join("\n");
 }
 
-// A message the person typed, not a tool result, skill text, task notification or compaction summary.
-export const isPrompt = (line) => {
-  if (line?.type !== "user" || line.isMeta || line.isCompactSummary) return false;
-  if (line.origin && line.origin.kind !== "human") return false;
+// A message that starts a turn: one the person typed, one from another session
+// or a task notification. Not a tool result, skill text or compaction summary.
+// Claude Code marks a message from another session as meta, with an origin.
+export const opensTurn = (line) => {
+  if (line?.type !== "user" || line.isCompactSummary || (line.isMeta && !line.origin)) return false;
   const content = line.message?.content;
   return typeof content === "string" || (Array.isArray(content) && !content.some((b) => b?.type === "tool_result"));
 };
+
+// A message the person typed.
+export const isPrompt = (line) => opensTurn(line) && !line.isMeta && (!line.origin || line.origin.kind === "human");
 
 // A resumed or forked transcript can repeat a tool_use line.
 export function* toolUses(lines, from = 0) {

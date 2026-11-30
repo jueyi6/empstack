@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openStore } from "../lib/store.mjs";
-import { isPrompt, readJsonl } from "../lib/transcript.mjs";
+import { opensTurn, readJsonl } from "../lib/transcript.mjs";
 import { LANGUAGES, detect, languageFile, readSettings, share } from "../lib/language.mjs";
 
 const SKILL = fileURLToPath(new URL("../../skills/language/SKILL.md", import.meta.url));
@@ -14,12 +14,12 @@ const MINIMUM = 0.25;
 
 const relevant = (raw) => raw.includes('"type":"text"') || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
-// The assistant's text after each typed prompt, oldest first. The last entry is
-// the reply in progress.
+// The assistant's text in each turn, oldest first. The last entry is the reply
+// in progress.
 function replies(transcriptPath) {
   const out = [""];
   for (const line of readJsonl(transcriptPath, { match: relevant })) {
-    if (isPrompt(line)) out.push("");
+    if (opensTurn(line)) out.push("");
     else if (line?.type === "assistant" && Array.isArray(line.message?.content))
       for (const b of line.message.content) if (b?.type === "text" && typeof b.text === "string") out[out.length - 1] += `${b.text}\n`;
   }

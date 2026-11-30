@@ -21,6 +21,7 @@ import {
   passingCheck,
   pendingCheck,
 } from "./fakes.test-helper.ts";
+import { renderStatusTable } from "./render.ts";
 import type {
   GitHubReader,
   NonEmpty,
@@ -196,7 +197,7 @@ it("attributes a stack wait to the PR whose checks are pending, not the bottom",
   assertMatches(decision, {
     kind: "waiting",
     frontier: { number: 21 },
-    pending: [{ name: "upstack-build" }],
+    reason: { kind: "pending-checks", pending: [{ name: "upstack-build" }] },
   });
 });
 
@@ -221,6 +222,70 @@ it("waits on a draft while checks are pending, then reports the draft gate", asy
   assertMatches(classifyPr(settled), {
     kind: "blocker",
     blocker: { kind: "merge-gate", reason: "draft-pr" },
+  });
+});
+
+describe("mergeability GitHub has not computed yet", () => {
+  const unknown = { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" } as const;
+  const snapshot = (number: number, facts = {}) =>
+    readSnapshot({
+      reader: fakeReader({ facts }),
+      context: context(number),
+      pendingHistory: "omit",
+      allowDraft: false,
+    });
+
+  it("waits in single mode and reports READY once GitHub answers", async () => {
+    let reads = 0;
+    const base = fakeReader();
+    const emitted: ProgressVerdict[] = [];
+    const sleeps: number[] = [];
+    const result = await runSimple({
+      dependencies: {
+        reader: {
+          ...base,
+          async pullRequest(pr: PrContext) {
+            reads += 1;
+            const facts = await base.pullRequest(pr);
+            return reads === 1 ? { ...facts, ...unknown } : facts;
+          },
+        },
+        clock: {
+          now: () => 0,
+          observedAt: () => "2026-07-26T00:00:00.000Z",
+          async sleep(seconds) { sleeps.push(seconds); },
+        },
+        emit: (verdict) => emitted.push(verdict),
+      },
+      contexts: [context(1)], mode: "single", statusOnly: false, options,
+    });
+    assertMatches(emitted, [{ kind: "WAITING", reason: { kind: "mergeability-unknown" } }]);
+    assert.deepEqual(sleeps, [options.interval]);
+    assertMatches(result, { kind: "READY", scope: { pr: { proof: { mergeability: "clear" } } } });
+  });
+
+  it("waits on the unknown PR in --stack mode instead of clearing the stack", async () => {
+    const decision = selectTierMajorStackDecision([await snapshot(60), await snapshot(61, unknown)]);
+    assertMatches(decision, {
+      kind: "waiting",
+      frontier: { number: 61 },
+      reason: { kind: "mergeability-unknown" },
+    });
+  });
+
+  it("does not call an unknown queued frontier blocker-free", async () => {
+    let state = createQueueState([context(62)], 0);
+    state = applyQueueSnapshot(state, await snapshot(62, unknown), 0, options).state;
+    assertMatches(evaluateQueue(state, 0, options), {
+      kind: "waiting",
+      reason: { kind: "mergeability-unknown" },
+    });
+  });
+
+  it("does not show unknown mergeability as clear in the status table", async () => {
+    const table = renderStatusTable([await snapshot(63, unknown)]);
+    assert.doesNotMatch(table, /\| ✅ \|\n$/);
+    assert.match(table, /\| ⏳ mergeability unknown \|\n$/);
   });
 });
 
@@ -451,6 +516,24 @@ describe("polling deadline sleeps", () => {
       assert.equal(now, 5);
     });
   }
+  it("ends at --timeout when a GitHub query never answers", { timeout: 3000 }, async () => {
+    const started = performance.now();
+    const result = await runSimple({
+      dependencies: {
+        reader: { ...fakeReader(), pullRequest: () => new Promise<PullRequestFacts>(() => {}) },
+        clock: {
+          now: () => performance.now() / 1000,
+          observedAt: () => "2026-07-26T00:00:00.000Z",
+          sleep: (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)),
+        },
+        emit() {},
+      },
+      contexts: [context(1)], mode: "single", statusOnly: false,
+      options: { ...options, timeout: 0.2 },
+    });
+    assertMatches(result, { kind: "TIMEOUT", exitCode: 5, reason: { kind: "status-unavailable" } });
+    assert.ok(performance.now() - started < 1000);
+  });
   it("preserves the polling interval when the deadline is disabled", async () => {
     let now = 0;
     let reads = 0;

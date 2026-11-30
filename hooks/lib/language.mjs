@@ -53,7 +53,9 @@ const NOT_PROSE = [
   /`[^`\n]*`/g,
   /\b(?:https?|ftp|file):\/\/\S+|\bwww\.\S+/g,
   /\b[A-Za-z]:[\\/][^\s)\]>"'`]*/g,
-  /(?:~|\.{1,2})?\/?(?:[A-Za-z0-9_.~-]+\/)+[A-Za-z0-9_.~-]*/g,
+  // The lookbehind starts a match only where a run of name characters starts:
+  // trying every offset of a long run with no slash took seconds.
+  /(?<![A-Za-z0-9_.~-])(?:~|\.{1,2})?[\\/]?(?:[A-Za-z0-9_.~-]+[\\/])+[A-Za-z0-9_.~-]*/g,
 ];
 
 const prose = (text) => NOT_PROSE.reduce((t, re) => t.replace(re, " "), String(text ?? ""));

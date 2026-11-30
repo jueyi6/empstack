@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30: fixes from a whole-repository review
+
+- Language check: a path regex was quadratic on a long run of letters with no slash, so 25 KB of pasted hex took 10.9 s against the 5 s hook timeout. It now takes 40 ms and treats backslash paths as paths. A Stop after a message from another session judged every reply since the last typed prompt and asked a Korean reply to be rewritten. It now judges only the turn that just ended.
+- `hooks/lib/reach.mjs` passes `--no-line-number --no-column --no-color` to `git grep`.
+- watch-pr waits while GitHub reports `mergeable: UNKNOWN` instead of calling the PR ready. A hung `gh` call ends at `--timeout`, and each call ends after 30 s. A missing `gh` or `git` gives the exit-7 JSON verdict instead of a stack trace. `gh` exit 4 and "Could not resolve to a" end the run at once instead of retrying for 12 minutes.
+- `worktree-audit.sh` calls a worktree `safe` only when it is clean, so untracked scratch and `.empstack/` files go to `review`. It reads transcripts from `CLAUDE_CONFIG_DIR` when set.
+- `tools/upstream.mjs` diffs the two trees when GitHub's compare API hits its 300-file cap, and takes the head commit from `commits/HEAD`.
+- statechart writes into an existing empty `--out` folder on Windows, and fails with a message on a missing drive instead of looping.
+- TokenEconomizer, through new `UPSTREAM.json` patches: a Windows spawn file no longer holds credentials, and a later spawn removes stale ones, at most once every 10 minutes. Bytecode is cached under the state folder, a subagent's PostToolUse returns before any import, and the hooks pass `--host claude`. A repository's `toolprune_protect` adds to the global list instead of replacing it.
+- Checks. Each fix has a repro that failed before and passes after. `node tools/check.mjs` passes, and watch-pr passes 65 of 65. Not checked: the watch-pr type check (no TypeScript installed), and macOS.
+
 ## 2026-11-30: `auto` leaves the model to the agent that spawns
 
 - At `auto`, the agent that starts a subagent picks its model and effort. The ladder in `skills/empstack/references/subagents.md` is a starting point, not a rule. The fixed panel row, the cross-judge's fixed model, the trail reviewer's must-differ rule, "fable or haiku only when named" and setup's advice to mix models in a panel pin are gone. `eval.md` keeps different models, since comparing them is that experiment's point.

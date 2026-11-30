@@ -71,7 +71,8 @@ elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
 fi
 [ -s "$prs" ] || echo "[]" > "$prs"
 
-# Claude Code keeps a session's transcripts in ~/.claude/projects/<slug>/, the
+# Claude Code keeps a session's transcripts in $CLAUDE_CONFIG_DIR/projects/<slug>/
+# (~/.claude when unset), the
 # slug being the folder it started in with every character other than an ASCII
 # letter or digit turned into "-". node counts characters, where sed in a C
 # locale counts bytes and breaks on non-ASCII paths.
@@ -82,7 +83,7 @@ path_forms() { node -e '
 const p = process.argv[1], drive = /^([A-Za-z]):\/(.*)$/.exec(p), out = [p];
 if (drive) out.push(`/${drive[1].toLowerCase()}/${drive[2]}`, p.replace(/\//g, "\\\\"));
 process.stdout.write(out.join("\n") + "\n");' "$1"; }
-projects="$HOME/.claude/projects"
+projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 main_transcripts="$projects/$(slug "$main_wt")"
 now=$(date +%s)
 
@@ -140,7 +141,8 @@ worktrees | while read -r wt; do
 	case "$dirty" in wip:*) bucket=hold-wip ;; *)
 		case "$pr" in */open|*/draft) bucket=hold-open-pr ;; *)
 			if [ "$recent" = yes ]; then bucket=verify-recent-chat
-			elif [ "$merged" = YES ] || [ "$pr" != "-" ]; then bucket=safe
+			# Untracked scratch and .empstack/ files go with the worktree, so only a clean one is safe.
+			elif [ "$dirty" = clean ] && { [ "$merged" = YES ] || [ "$pr" != "-" ]; }; then bucket=safe
 			else bucket=review; fi ;;
 		esac ;;
 	esac

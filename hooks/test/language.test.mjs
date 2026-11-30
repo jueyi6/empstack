@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, writeTranscript } from "./run.mjs";
+import { detect, findLanguage, share } from "../lib/language.mjs";
 
 const SET = fileURLToPath(new URL("../../skills/language/set.mjs", import.meta.url));
 const SKILL = fileURLToPath(new URL("../../skills/language/SKILL.md", import.meta.url));
@@ -30,8 +31,8 @@ function lab() {
   const set = (...args) => spawnSync(process.execPath, [SET, ...args], { env: { ...process.env, ...env }, encoding: "utf8" });
   const prompt = (prompt, prompt_id, lines = [], extra = {}) =>
     context({ ...events.UserPromptSubmit, prompt, prompt_id, transcript_path: transcript(lines), ...extra });
-  const stop = (reply, extra = {}) =>
-    context({ ...events.Stop, transcript_path: transcript([typed("고쳐 줘"), said(reply)]), last_assistant_message: reply, ...extra });
+  const stop = (reply, extra = {}, before = [typed("고쳐 줘")]) =>
+    context({ ...events.Stop, transcript_path: transcript([...before, said(reply)]), last_assistant_message: reply, ...extra });
   return { file, set, prompt, stop };
 }
 
@@ -66,6 +67,18 @@ test("Stop: code blocks, inline code, URLs and paths do not count as English", (
   assert.equal(stop(reply), undefined);
 });
 
+test("share: Windows backslash paths do not count as English", () => {
+  const reply = String.raw`세 파일 고쳤음: hooks\lib\reach.mjs, hooks\handlers\finish.mjs, hooks\lib\language.mjs, hooks\test\reach.test.mjs`;
+  assert.deepEqual(share(reply, findLanguage("Korean")), { own: 6, letters: 6, ratio: 1 });
+});
+
+test("detect: a 25 KB run of hex with no slash takes well under the hook timeout", () => {
+  const start = performance.now();
+  assert.equal(detect(`이 값 확인해 줘 ${"deadbeef".repeat(3200)}`).language.name, "Korean");
+  const ms = performance.now() - start;
+  assert.ok(ms < 200, `${Math.round(ms)} ms`);
+});
+
 test("Stop: at most one rewrite per prompt, even when another check continued the turn", () => {
   const { set, prompt, stop } = lab();
   set("Korean");
@@ -74,6 +87,20 @@ test("Stop: at most one rewrite per prompt, even when another check continued th
   assert.equal(stop(ENGLISH), undefined);
   prompt("다시 해 줘", "p2");
   assert.ok(stop(ENGLISH));
+});
+
+test("Stop: only the turn that just ended is judged, after a message from another session or a task notification", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  prompt("훅을 고쳐 줘", "p1");
+  const peer = { type: "user", isMeta: true, origin: { kind: "peer" }, message: { role: "user", content: "Another Claude session sent a message: done." } };
+  const notification = { type: "user", origin: { kind: "task-notification" }, message: { role: "user", content: "<task-notification>done</task-notification>" } };
+  const notes = [typed("고쳐 줘"), said(ENGLISH), said(ENGLISH)];
+  prompt("Another Claude session sent a message: done.", "p2");
+  assert.equal(stop(KOREAN, {}, [...notes, peer]), undefined);
+  prompt("Another Claude session sent a message: done.", "p3");
+  assert.equal(stop(KOREAN, {}, [...notes, notification]), undefined);
+  assert.ok(stop(ENGLISH, {}, [typed("고쳐 줘"), said(KOREAN), peer]));
 });
 
 test("the setting names only the language, and an unreadable one turns the check off", () => {

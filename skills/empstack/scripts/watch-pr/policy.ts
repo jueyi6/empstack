@@ -4,7 +4,7 @@ import {
   resolveReviewThreads,
 } from "./github.ts";
 import type * as T from "./types.ts";
-import { nonEmpty } from "./types.ts";
+import { mergeability, nonEmpty } from "./types.ts";
 export function assessGitHubMerge(args: {
   readonly mergeStateStatus: T.MergeStateStatus;
   readonly headRollupState: T.RollupState;
@@ -139,12 +139,17 @@ export async function readSnapshot(args: {
   };
 }
 const conflictBlocker = (row: T.PrSnapshot): T.MergeBlocker | null =>
-  row.kind === "open" &&
-  (row.facts.mergeable === "CONFLICTING" ||
-    row.facts.mergeStateStatus === "DIRTY" ||
-    row.facts.mergeStateStatus === "CONFLICTING")
+  row.kind === "open" && mergeability(row.facts) === "conflicting"
     ? { kind: "merge-conflicts", pr: row.context, facts: row.facts }
     : null;
+function waitReason(row: T.PrSnapshot): T.WaitReason | null {
+  if (row.kind !== "open") return null;
+  if (row.ci.kind === "ci-pending")
+    return { kind: "pending-checks", pending: row.ci.pending };
+  return mergeability(row.facts) === "unknown"
+    ? { kind: "mergeability-unknown" }
+    : null;
+}
 function threadBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
   if (row.kind !== "open") return null;
   const threads = nonEmpty(row.threads);
@@ -194,7 +199,7 @@ function readyContribution(
     row.kind !== "open" ||
     row.ci.kind !== "ci-clean" ||
     row.threads.length !== 0 ||
-    conflictBlocker(row) !== null ||
+    mergeability(row.facts) !== "clear" ||
     gateReason(row, allowDraft) !== null
   )
     return null;
@@ -226,8 +231,8 @@ export function classifyPr(
     gateBlocker(row, allowDraft),
   ])
     if (blocker !== null) return { kind: "blocker", blocker };
-  if (row.kind === "open" && row.ci.kind === "ci-pending")
-    return { kind: "waiting", frontier: row.context, pending: row.ci.pending };
+  const reason = waitReason(row);
+  if (reason !== null) return { kind: "waiting", frontier: row.context, reason };
   const ready = readyContribution(row, allowDraft);
   if (ready === null) throw new Error("snapshot has no classified decision");
   return ready.kind === "merged-pr"
@@ -247,13 +252,10 @@ export function selectTierMajorStackDecision(
     const blocker = gateBlocker(row, allowDraft);
     if (blocker !== null) return { kind: "blocker", blocker };
   }
-  for (const row of rows)
-    if (row.kind === "open" && row.ci.kind === "ci-pending")
-      return {
-        kind: "waiting",
-        frontier: row.context,
-        pending: row.ci.pending,
-      };
+  for (const row of rows) {
+    const reason = waitReason(row);
+    if (reason !== null) return { kind: "waiting", frontier: row.context, reason };
+  }
   const prs = nonEmpty(
     rows
       .map((row) => readyContribution(row, allowDraft))
@@ -354,6 +356,23 @@ const deadlinePassed = (
   options: T.PollingOptions,
   now: number
 ): boolean => options.timeout > 0 && now - started >= options.timeout;
+const DEADLINE = Symbol("deadline");
+// Real time, not the injected clock: a hung query must end at the deadline
+// even when nothing else is advancing the clock.
+async function beforeDeadline<V>(
+  work: Promise<V>,
+  seconds: number
+): Promise<V | typeof DEADLINE> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<typeof DEADLINE>((resolve) => {
+    timer = setTimeout(resolve, seconds * 1_000, DEADLINE);
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 type StepResult<V> =
   | { readonly kind: "terminal"; readonly verdict: V }
   | {
@@ -370,16 +389,38 @@ async function pollUntilTerminal<V>(args: {
 }): Promise<V | T.BlockerVerdict | T.TimeoutVerdict> {
   let failures = 0;
   const started = args.dependencies.clock.now();
+  const remaining = (): number =>
+    Math.max(0, args.options.timeout - (args.dependencies.clock.now() - started));
+  // A step that starts before the deadline must answer by it. A step that
+  // starts at the deadline, such as the read after a sleep capped to it, runs
+  // to completion (spawnCommand bounds each command), so the verdict reports
+  // what that read saw. The flag covers a timer that fires a hair early.
+  let sleptToDeadline = false;
   const sleep = async (seconds: number): Promise<void> => {
-    const remaining = args.options.timeout > 0
-      ? Math.max(0, args.options.timeout - (args.dependencies.clock.now() - started))
-      : seconds;
-    await args.dependencies.clock.sleep(Math.min(seconds, remaining));
+    const left = args.options.timeout > 0 ? remaining() : Infinity;
+    if (left <= seconds) sleptToDeadline = true;
+    await args.dependencies.clock.sleep(Math.min(seconds, left));
   };
+  const unavailable = (failure: T.QueryFailure): T.TimeoutVerdict =>
+    args.stamp({
+      kind: "TIMEOUT",
+      terminal: true,
+      exitCode: 5,
+      reason: { kind: "status-unavailable", failure },
+    });
   while (true) {
     let result: StepResult<V>;
     try {
-      result = await args.step();
+      const budget = args.options.timeout > 0 && !sleptToDeadline ? remaining() : 0;
+      const outcome =
+        budget > 0 ? await beforeDeadline(args.step(), budget) : await args.step();
+      if (outcome === DEADLINE)
+        return unavailable({
+          kind: "command-timeout",
+          retryable: true,
+          detail: `GitHub did not answer before the ${args.options.timeout}s deadline`,
+        });
+      result = outcome;
       failures = 0;
     } catch (error) {
       if (!(error instanceof WatcherQueryError)) throw error;
@@ -400,12 +441,7 @@ async function pollUntilTerminal<V>(args: {
         })
       );
       if (deadlinePassed(started, args.options, args.dependencies.clock.now()))
-        return args.stamp({
-          kind: "TIMEOUT",
-          terminal: true,
-          exitCode: 5,
-          reason: { kind: "status-unavailable", failure: error.failure },
-        });
+        return unavailable(error.failure);
       await sleep(retryInSeconds);
       continue;
     }
@@ -501,7 +537,7 @@ export async function runSimple(args: {
         kind: "WAITING",
         terminal: false,
         frontier: decision.frontier,
-        reason: { kind: "pending-checks", pending: decision.pending },
+        reason: decision.reason,
       })
     );
     return {
@@ -512,7 +548,7 @@ export async function runSimple(args: {
           kind: "TIMEOUT",
           terminal: true,
           exitCode: 5,
-          reason: { kind: "pending-checks", pending: decision.pending },
+          reason: decision.reason,
         }),
     };
   };
@@ -639,12 +675,7 @@ export type QueueEvaluation =
       readonly kind: "waiting";
       readonly state: QueueState;
       readonly frontier: T.PrContext;
-      readonly reason:
-        | {
-            readonly kind: "pending-checks";
-            readonly pending: T.NonEmpty<T.PendingCheck>;
-          }
-        | { readonly kind: "merge-queue"; readonly unmergedCount: number };
+      readonly reason: T.QueueWaitReason;
       readonly emit: boolean;
     };
 export function evaluateQueue(
@@ -691,17 +722,16 @@ export function evaluateQueue(
       frontier,
       unmergedCount: active.length,
     };
-  const row = rows[0];
-  const pending =
-    row.kind === "open" && row.ci.kind === "ci-pending" ? row.ci.pending : null;
-  const reason =
-    pending === null
-      ? ({ kind: "merge-queue", unmergedCount: active.length } as const)
-      : ({ kind: "pending-checks", pending } as const);
+  const reason = waitReason(rows[0]) ?? {
+    kind: "merge-queue" as const,
+    unmergedCount: active.length,
+  };
   const key =
     reason.kind === "pending-checks"
       ? `pending:${frontier.number}:${reason.pending.length}`
-      : `queue:${frontier.number}:${reason.unmergedCount}`;
+      : reason.kind === "mergeability-unknown"
+        ? `unknown:${frontier.number}`
+        : `queue:${frontier.number}:${reason.unmergedCount}`;
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: key },

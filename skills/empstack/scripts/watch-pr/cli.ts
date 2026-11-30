@@ -4,6 +4,7 @@ import {
   WatcherQueryError,
   discoverStack,
   resolveContext,
+  stopRunningCommands,
 } from "./github.ts";
 import {
   runQueued,
@@ -267,16 +268,17 @@ export async function main(
     return verdict.exitCode;
   }
   const dependencies = { reader: runtime.reader, clock: runtime.clock, emit };
-  const verdict =
+  const verdict = await (
     options.mode === "queued-stack" && !options.statusOnly
-      ? await runQueued({ dependencies, contexts, options: options.polling })
-      : await runSimple({
+      ? runQueued({ dependencies, contexts, options: options.polling })
+      : runSimple({
           dependencies,
           contexts,
           mode: options.mode,
           statusOnly: options.statusOnly,
           options: options.polling,
-        });
+        })
+  ).finally(stopRunningCommands);
   runtime.stdout(render(verdict));
   return verdict.exitCode;
 }

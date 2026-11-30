@@ -195,7 +195,8 @@ export function unvisitedUses(lines) {
   const users = new Map(); // name -> Set of files
   for (const [root, families] of repos)
     for (const [{ exts }, names] of families) {
-      const r = git(["-C", root, "grep", "-I", "-o", "-w", "-F", "-z", ...[...names].flatMap((n) => ["-e", n]), "--", ...exts.map((e) => `*${e}`)]);
+      // The --no- flags undo grep.lineNumber, grep.column and color.grep, which would break the rows.
+      const r = git(["-C", root, "grep", "--no-line-number", "--no-column", "--no-color", "-I", "-o", "-w", "-F", "-z", ...[...names].flatMap((n) => ["-e", n]), "--", ...exts.map((e) => `*${e}`)]);
       // Exit status 1 is "no match".
       if (r.error || (r.status !== 0 && r.status !== 1)) return undefined;
       for (const row of r.out.split("\n")) {

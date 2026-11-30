@@ -44,19 +44,33 @@ function target(key, file) {
   return null;
 }
 
+// The compare API lists at most 300 changed files, all on its first page, and
+// says nothing when it cuts the rest. At the cap, diff the two trees instead.
+const FILE_CAP = 300;
+
+async function blobs(repo, sha) {
+  const { tree, truncated } = await api(`repos/${repo}/git/trees/${sha}?recursive=1`);
+  if (truncated) throw new Error(`${repo} @ ${sha.slice(0, 8)}: the tree listing is truncated, so compare by hand`);
+  return new Map(tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
+}
+
+async function treeDiff(repo, from, to) {
+  const [a, b] = await Promise.all([blobs(repo, from), blobs(repo, to)]);
+  const files = [];
+  for (const [filename, sha] of b)
+    if (!a.has(filename)) files.push({ filename, status: "added" });
+    else if (a.get(filename) !== sha) files.push({ filename, status: "modified" });
+  for (const filename of a.keys()) if (!b.has(filename)) files.push({ filename, status: "removed" });
+  return files.sort((x, y) => (x.filename < y.filename ? -1 : 1));
+}
+
 async function compare(key) {
   const pin = pins[key];
-  const files = [];
-  let total = 0;
-  let head = pin.commit;
-  for (let page = 1; page <= 10; page++) {
-    const data = await api(`repos/${pin.repo}/compare/${pin.commit}...HEAD?per_page=100&page=${page}`);
-    total = data.total_commits;
-    head = data.commits?.at(-1)?.sha ?? head;
-    files.push(...(data.files ?? []));
-    if ((data.files ?? []).length < 100) break;
-  }
-  return { pin, total, head, files };
+  const { sha: head } = await api(`repos/${pin.repo}/commits/HEAD`);
+  const data = await api(`repos/${pin.repo}/compare/${pin.commit}...${head}?per_page=1`);
+  let files = data.files ?? [];
+  if (files.length >= FILE_CAP) files = await treeDiff(pin.repo, pin.commit, head);
+  return { pin, total: data.total_commits, head, files };
 }
 
 const diffArg = process.argv.indexOf("--diff");

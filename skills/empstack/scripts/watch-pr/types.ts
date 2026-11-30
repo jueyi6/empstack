@@ -50,6 +50,22 @@ export interface PullRequestFacts {
   readonly mergedAt: string | null;
   readonly isDraft: boolean;
 }
+/**
+ * The one conflict rule, shared by the verdict and the status table. GitHub
+ * answers `mergeable: UNKNOWN` for a few seconds after the base moves, while it
+ * recomputes; that is not yet known, so it is neither a conflict nor clear.
+ */
+export function mergeability(
+  facts: Pick<PullRequestFacts, "mergeable" | "mergeStateStatus">
+): "conflicting" | "unknown" | "clear" {
+  if (
+    facts.mergeable === "CONFLICTING" ||
+    facts.mergeStateStatus === "DIRTY" ||
+    facts.mergeStateStatus === "CONFLICTING"
+  )
+    return "conflicting";
+  return facts.mergeable === "UNKNOWN" ? "unknown" : "clear";
+}
 export interface OpenPullRequest {
   readonly number: PrNumber;
   readonly isCrossRepository: boolean;
@@ -215,7 +231,7 @@ export type QueryFailure =
     }
   | {
       readonly kind: "command-exit";
-      readonly retryable: true;
+      readonly retryable: boolean;
       readonly detail: string;
       readonly code: number;
     }
@@ -225,15 +241,36 @@ export type QueryFailure =
       readonly detail: string;
     }
   | {
+      readonly kind: "command-timeout";
+      readonly retryable: true;
+      readonly detail: string;
+    }
+  | {
+      readonly kind: "command-unavailable";
+      readonly retryable: false;
+      readonly detail: string;
+    }
+  | {
       readonly kind: "invalid-context-url";
       readonly retryable: false;
       readonly detail: string;
       readonly rawValue: string;
     };
+export type WaitReason =
+  | {
+      readonly kind: "pending-checks";
+      readonly pending: NonEmpty<PendingCheck>;
+    }
+  | { readonly kind: "mergeability-unknown" };
+/** A queued stack also waits on the merge queue itself. */
+export type QueueWaitReason =
+  | WaitReason
+  | { readonly kind: "merge-queue"; readonly unmergedCount: number };
 /**
- * `frontier` names the lowest unmerged PR that is actually waiting, and
- * `pending` is that PR's checks only. Pooling every row's pending under the
- * bottom PR's number misattributed upstack waits to the frontier.
+ * `frontier` names the lowest unmerged PR that is actually waiting, and a
+ * `pending-checks` reason lists that PR's checks only. Pooling every row's
+ * pending under the bottom PR's number misattributed upstack waits to the
+ * frontier.
  *
  * This decision serves single and `--stack` mode. Queued mode deliberately
  * reports its own merge frontier instead: when that PR is blocker-free it
@@ -244,7 +281,7 @@ export type QueryFailure =
 export interface WaitingDecision {
   readonly kind: "waiting";
   readonly frontier: PrContext;
-  readonly pending: NonEmpty<PendingCheck>;
+  readonly reason: WaitReason;
 }
 export type PrDecision =
   | { readonly kind: "blocker"; readonly blocker: MergeBlocker }
@@ -285,12 +322,7 @@ export type ProgressVerdict =
     })
   | (Progress<"WAITING"> & {
       readonly frontier: PrContext;
-      readonly reason:
-        | {
-            readonly kind: "pending-checks";
-            readonly pending: NonEmpty<PendingCheck>;
-          }
-        | { readonly kind: "merge-queue"; readonly unmergedCount: number };
+      readonly reason: QueueWaitReason;
     })
   | (Progress<"ADVANCE", "queued-stack"> & {
       readonly merged: PrContext;
@@ -333,10 +365,7 @@ export type BlockerVerdict =
     });
 export type TimeoutVerdict = Terminal<"TIMEOUT", 5> & {
   readonly reason:
-    | {
-        readonly kind: "pending-checks";
-        readonly pending: NonEmpty<PendingCheck>;
-      }
+    | WaitReason
     | { readonly kind: "status-unavailable"; readonly failure: QueryFailure }
     | {
         readonly kind: "queued-stack";
