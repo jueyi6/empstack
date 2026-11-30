@@ -156,7 +156,12 @@ export function newTurn(seen: Seen): boolean {
 // Applies a call to one of PLAN_TOOLS (lib/plan.mjs) to the main session's task
 // list. A TaskCreate's id is in its result.
 export function planned(seen: Seen, tool: string, input: unknown, result?: unknown): void {
+  const task = tool === 'TaskUpdate' ? seen.plan.tasks.get(String((input as { taskId?: unknown } | undefined)?.taskId)) : undefined
+  const before = task?.content
   planStep(seen.plan, tool, input, (result as { result?: { task?: { id?: unknown } } } | undefined)?.result?.task?.id)
+  // A renamed task keeps the subagents that started under it.
+  if (task && typeof task.content === 'string' && task.content !== before)
+    for (const agent of seen.agents.values()) if (agent.step === before) agent.step = task.content
 }
 
 const STEP_STATUSES: readonly unknown[] = ['pending', 'in_progress', 'completed']
