@@ -284,6 +284,34 @@ describe("main", () => {
     assert.deepEqual(reader.calls, []);
   });
 
+  it("watches a PR on a GitHub Enterprise host", async () => {
+    // A fake gh that answers only for the host the PR lives on.
+    const host = "ghe.example.com";
+    const reader = new GhGitHubReader(async (argv) => {
+      const line = argv.join(" ");
+      const ok = (value: unknown) => ({ code: 0, stdout: `${JSON.stringify(value)}\n`, stderr: "" });
+      if (line === "gh pr view --json number,url")
+        return ok({ number: 7, url: `https://${host}/team/app/pull/7` });
+      if (line.startsWith(`gh pr view 7 --repo ${host}/team/app `))
+        return ok({
+          mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", headRefOid: "head",
+          headRefName: "feature", baseRefName: "main", state: "OPEN", mergedAt: null, isDraft: false,
+        });
+      if (line.startsWith(`gh pr checks 7 --repo ${host}/team/app `))
+        return ok([{ name: "ci", state: "SUCCESS", bucket: "pass", description: "", link: "", workflow: "" }]);
+      if (line.startsWith(`gh api graphql --hostname ${host} `)) {
+        const pullRequest = line.includes("ReviewThreads")
+          ? { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }
+          : { commits: { nodes: [{ commit: { oid: "head", statusCheckRollup: { state: "SUCCESS" } } }] } };
+        return ok({ data: { repository: { pullRequest } } });
+      }
+      return { code: 1, stdout: "", stderr: "GraphQL: Could not resolve to a Repository with the name 'team/app'.\n" };
+    });
+    const harness = testRuntime(reader);
+    assert.equal(await main(["--status-only", "--pretty"], harness.runtime), 0, harness.stdout.join(""));
+    assert.match(harness.stdout.join(""), /\[#7\]\(https:\/\/ghe\.example\.com\/team\/app\/pull\/7\) \| ✅ \|/);
+  });
+
   // PowerShell and cmd.exe cannot run the extensionless launcher. Given its
   // path without an extension, both pick watch-pr.cmd beside it.
   it("runs from cmd.exe through watch-pr.cmd", { skip: process.platform !== "win32" }, () => {

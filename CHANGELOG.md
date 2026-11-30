@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: watch-pr watches PRs on GitHub Enterprise
+
+- watch-pr took only `github.com` PR links. On a GitHub Enterprise host it exited 7 with "could not infer owner/repo from PR URL", and it sent every `gh` call to `github.com`. It now keeps the host from the PR link `gh pr view` gives, passes `--repo HOST/OWNER/REPO` and `gh api graphql --hostname HOST`, and links the status table to that host. Calls for a `github.com` PR are the same as before.
+- With `--owner`, `--repo` and `--pr` all given, watch-pr asks `gh` nothing about the repository, so `gh` uses its own default host. On GitHub Enterprise, set `GH_HOST` or leave out `--owner` and `--repo`.
+- Checks. A new case in `watch-pr/cli.test.ts` runs `--status-only` against a fake `gh` that answers only for `ghe.example.com`. The old code exited 7, and the new code prints the row with its `ghe.example.com` link. `gh 2.103.3` lists `--repo [HOST/]OWNER/REPO` for `pr view`, `pr checks` and `pr list`, and `--hostname` for `api`.
+
 ## 2026-11-30: watch-pr finds the right repository in a fork clone
 
 - Given `--pr` or `--stack-prs` without `--owner` and `--repo`, watch-pr took the repository from the `origin` remote. In a clone of your fork, `origin` is the fork, so watch-pr read the fork's PR of that number, or none. It now asks `gh pr view`, which takes the `upstream` remote or the repository `gh repo set-default` names, as other `gh` commands do. With one remote, the answer is the same as before.

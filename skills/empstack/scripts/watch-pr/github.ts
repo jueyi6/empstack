@@ -213,7 +213,6 @@ function parsePrUrl(value: string): T.PrContext {
     const parts = url.pathname.split("/").filter(Boolean);
     if (
       url.protocol !== "https:" ||
-      url.hostname !== "github.com" ||
       url.port ||
       url.username ||
       url.password ||
@@ -224,6 +223,7 @@ function parsePrUrl(value: string): T.PrContext {
     )
       throw new Error("not a canonical GitHub pull URL");
     return {
+      ...(url.hostname === "github.com" ? {} : { host: url.hostname }),
       owner: parts[0],
       repo: parts[1],
       number: parsePrNumber(Number(parts[3])),
@@ -461,6 +461,9 @@ export function parsePullRequest(
     isDraft: object.isDraft,
   };
 }
+// gh's own HOST/OWNER/REPO form, so a GitHub Enterprise PR is read there.
+const repoArg = (repository: T.Repository): string =>
+  `${repository.host === undefined ? "" : `${repository.host}/`}${repository.owner}/${repository.repo}`;
 function graphqlArgs(
   query: string,
   context: T.PrContext
@@ -469,6 +472,7 @@ function graphqlArgs(
     "gh",
     "api",
     "graphql",
+    ...(context.host === undefined ? [] : ["--hostname", context.host]),
     "-f",
     `query=${query}`,
     "-f",
@@ -504,7 +508,7 @@ export class GhGitHubReader implements T.GitHubReader {
         "view",
         String(context.number),
         "--repo",
-        `${context.owner}/${context.repo}`,
+        repoArg(context),
         "--json",
         "mergeable,mergeStateStatus,reviewDecision,headRefOid,headRefName,baseRefName,state,mergedAt,isDraft",
       ]),
@@ -519,7 +523,7 @@ export class GhGitHubReader implements T.GitHubReader {
       "pr",
       "list",
       "--repo",
-      `${repository.owner}/${repository.repo}`,
+      repoArg(repository),
       "--state",
       "open",
       "--limit",
@@ -552,7 +556,7 @@ export class GhGitHubReader implements T.GitHubReader {
       "checks",
       String(context.number),
       "--repo",
-      `${context.owner}/${context.repo}`,
+      repoArg(context),
       "--json",
       "name,state,description,link,workflow,bucket",
     ]);
@@ -677,6 +681,7 @@ export async function resolveContext(args: {
   // upstream remote or `gh repo set-default`, where the PRs live.
   const inferred = await args.reader.currentPr(args.pr);
   return {
+    ...(inferred.host === undefined ? {} : { host: inferred.host }),
     owner: args.owner ?? inferred.owner,
     repo: args.repo ?? inferred.repo,
     number: args.pr ?? inferred.number,

@@ -10,6 +10,8 @@ export function parsePrNumber(value: unknown, label = "PR number"): PrNumber {
   return value as PrNumber;
 }
 export interface Repository {
+  /** A GitHub Enterprise host such as `ghe.example.com`; absent for github.com. */
+  readonly host?: string;
   readonly owner: string;
   readonly repo: string;
 }
