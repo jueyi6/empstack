@@ -207,23 +207,33 @@ export type Listed = { status: AgentStatus; model?: string; effort?: string }
 
 const stringOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+// One message of the main conversation as `$.session.messages()` returns it.
+export type Row = { role: string; text: string; toolUses: Use[] }
+
+// A skill the person ran by typing its command, which runs no tool.
+const TYPED = /<command-name>\/([^<\s]+)<\/command-name>/
+
 // A module that starts fresh (a reload, a resumed session) puts the main
-// conversation's tool uses through the steps the live hooks take, in order. An
-// agent the engine no longer lists ended with its call. Both happen between
-// turns, so no turn is open after.
-export function replay(seen: Seen, catalog: Catalog, uses: Use[], at: { root: string; plugin: string; listed: Map<string, Listed> }): void {
-  for (const use of uses) {
-    const { tool, input, agentId } = use
-    const key = tool === 'Read' ? readKey(stringOf(input.file_path), at.root) : tool === 'Skill' ? skillKey(stringOf(input.skill), at.plugin) : undefined
-    if (key !== undefined && catalog.has(key)) note(seen, key, true)
-    else if ((PLAN_TOOLS as readonly string[]).includes(tool)) planned(seen, tool, input, use)
-    else if (tool === 'Agent' && agentId !== undefined) {
-      const listed = at.listed.get(agentId)
-      const type = stringOf(input.subagent_type) || 'general-purpose'
-      spawned(seen, { id: agentId, prompt: stringOf(input.prompt), description: stringOf(input.description), type, model: listed?.model ?? stringOf(input.model) })
-      if (listed?.effort !== undefined) listedEffort(seen, agentId, listed.effort)
-      const status = listed?.status ?? (use.isError ? 'failed' : 'completed')
-      if (status !== 'running') reported(seen, agentId, status)
+// conversation's typed skills and tool uses through the steps the live hooks
+// take, in order. An agent the engine no longer lists ended with its call. Both
+// happen between turns, so no turn is open after.
+export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: string; plugin: string; listed: Map<string, Listed> }): void {
+  for (const row of rows) {
+    const typed = row.role === 'user' && skillKey(TYPED.exec(row.text)?.[1] ?? '', at.plugin)
+    if (typed && catalog.has(typed)) note(seen, typed, true)
+    for (const use of row.toolUses) {
+      const { tool, input, agentId } = use
+      const key = tool === 'Read' ? readKey(stringOf(input.file_path), at.root) : tool === 'Skill' ? skillKey(stringOf(input.skill), at.plugin) : undefined
+      if (key !== undefined && catalog.has(key)) note(seen, key, true)
+      else if ((PLAN_TOOLS as readonly string[]).includes(tool)) planned(seen, tool, input, use)
+      else if (tool === 'Agent' && agentId !== undefined) {
+        const listed = at.listed.get(agentId)
+        const type = stringOf(input.subagent_type) || 'general-purpose'
+        spawned(seen, { id: agentId, prompt: stringOf(input.prompt), description: stringOf(input.description), type, model: listed?.model ?? stringOf(input.model) })
+        if (listed?.effort !== undefined) listedEffort(seen, agentId, listed.effort)
+        const status = listed?.status ?? (use.isError ? 'failed' : 'completed')
+        if (status !== 'running') reported(seen, agentId, status)
+      }
     }
   }
   newTurn(seen)

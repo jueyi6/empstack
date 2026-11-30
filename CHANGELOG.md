@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: the pane keeps a renamed step's subagents and a typed skill; diagram reports a missing PNG
+
+- A subagent showed under the step that was in progress when it started, matched by the step's text. A `TaskUpdate` that renamed the step left the subagent under no step. A rename now moves the step's subagents with it.
+- After `/reload-plugins` or in a resumed session, the pane rebuilt itself from the conversation's tool uses alone. A skill the person ran by typing its command, such as `/empstack:ketchup`, runs no tool, so the catalog left it unmarked. The replay now also reads the command name a typed skill leaves in the person's message. What only a subagent read is still left out: reading each subagent's conversation would slow the session start, which the engine waits on.
+- `diagram.mjs --png` took a PNG left by an earlier run as the new one, so a browser that failed still printed the PNG's path and the old picture was checked. It now deletes the PNG before the browser runs, and says the browser wrote no PNG.
+- Checks. New cases in `hooks/test/panel.test.mjs` rename a step under a running subagent and replay typed commands from empstack and another plugin; both fail on the old code. A new case in `skills/diagram/scripts/diagram.test.mjs` leaves a PNG in place and runs node as the browser, which writes nothing; it printed the old PNG's path before the change.
+
 ## 2026-11-30: a store save on Windows waits up to a second for a busy file
 
 - On Windows, renaming a save onto its file fails with EPERM while another process renames onto it, as the hooks of parallel tool calls do. The store tried ten times, about 90 ms in all, and then threw. The language check now saves on every tool call, so parallel calls could lose a save. Windows CI failed once this way (run 46408479245) and passed on rerun. The store now tries for up to a second. In a stress run of one doc, 32 processes saving 50 times each lost 10 to 16 saves in three runs before and none after, and 64 processes lost 87 to 107 before and none after. Pauses with random jitter, tried alongside, lost as many saves as before, so they are not in the change.
