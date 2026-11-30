@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: the SendUserFile note reaches the model
+
+- `hooks/tools.ts` added its `.mmd` note only when SendUserFile's description named Mermaid. Claude Code 2.1.330 and 2.1.332 name Mermaid only in the `display` parameter, which `tool.describe` does not pass to a hook, so the note never showed. The note is about the file pane, not the wording, so it now always goes on.
+- Checks. The test now starts from the description's real first sentence. It fails on the old module and passes now. Both binaries hold "Mermaid" once, in the parameter. A `.mmd` file sent with the render display still showed as plain text in the desktop app. The note shows from the next session, when Claude Code loads the module again.
+
 ## 2026-11-30: hook input keeps its Korean, and `EMPSTACK_DEBUG=1` logs hook failures
 
 - `hooks/guard.mjs` decoded each 64 KB stdin chunk on its own, so a Korean character split across two chunks became U+FFFD. An Agent brief past 64 KB came back from model routing with those characters broken. guard.mjs now reads stdin with `json()` from `node:stream/consumers`.

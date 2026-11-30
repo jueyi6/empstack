@@ -23,12 +23,8 @@ test("the tools every empstack task calls stay loaded", () => {
   assert.ok(defers("Artifact") && defers("mcp__Claude_Browser__navigate") && defers("mcp__ccd_session__mark_chapter"));
 });
 
-test("a SendUserFile description that promises Mermaid points at the diagram skill", async () => {
-  const description = "Set display to 'render' for HTML, SVG, Mermaid, images, PDFs.";
-  assert.equal((await describe("SendUserFile", { name: "SendUserFile", description })).description, description + MERMAID_NOTE);
-});
-
-test("a SendUserFile description without Mermaid stays as it is", async () => {
+test("SendUserFile's description ends by pointing at the diagram skill", async () => {
+  // How the description starts in Claude Code 2.1.332, which names Mermaid only in a parameter.
   const described = { name: "SendUserFile", description: "Send files to the user." };
-  assert.deepEqual(await describe("SendUserFile", described), described);
+  assert.deepEqual(await describe("SendUserFile", described), { ...described, description: described.description + MERMAID_NOTE });
 });
