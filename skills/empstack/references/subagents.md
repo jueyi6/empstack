@@ -43,6 +43,12 @@ Use `fable` or `haiku` only when the person names it. If the Agent tool rejects 
 - When the scope changes, send one new brief that replaces the old one, not a series of patches.
 - A worker that is still running gets only the change, not the whole brief again.
 
+**Sessions you start.** A **Linked session** you start with a brief runs under [worker.md](../worker.md), and a hook refuses a brief without its first line. Nobody watches it. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
+
+- Write its brief per **Briefs**, without a `Switch:` line, and say whether it may start agents.
+- Hold back no reversible change. To keep a call for yourself, ask for it under Open.
+- When its note arrives, read its last message whole with `list_events` before you report. Answer what it left open with `SendMessage`, take the rest yourself, and bring the person only the calls that are theirs.
+
 **Owning the result.** You own every subagent's work. Review the diff and write your own summary. A fix round, follow-up, retry, or next item goes to a fresh subagent with the original brief, later directives, and the prior report and branch. A fix round also gets the findings you accept and what you decided about each. `SendMessage` an existing one only when the work needs its checkout, uncommitted changes, or a running process. Until an agent reports, its work is unfinished, so do not describe it to the user as done.
 
 **A rejected fix.** A review can reject a worker's change more than once. Send back only the findings that hold up, where real use reaches the case or the damage cannot be reversed. A matter of taste or a hypothetical case is not a finding.

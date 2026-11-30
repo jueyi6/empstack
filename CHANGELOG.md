@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30: a session the lead starts no longer stops on a question
+
+- A linked session the lead started finished its work, then ended its turn with a question in the app's closing box ("Fix Decomposition's Next line and delete the waiver?") and waited. The lead saw only the first 400 characters of its turn-end note, which leave the box out, so nobody answered. Its brief had no `Read .../worker.md` first line, because the rules for briefs covered only subagents, and it asked the session to report a broken rule rather than fix it. So the session followed the app's own rule, which asks the person for a go-ahead to fix.
+- `skills/empstack/references/subagents.md` gains **Sessions you start**. A session the lead starts runs under `worker.md`, which says to make any choice that can be undone and never to call a tool that shows a person a question. Its brief holds back no reversible change and asks for any call the lead keeps under Open. When its note arrives, the lead reads the session's last message whole and answers what it left open before reporting.
+- `hooks/handlers/delegate.mjs` refuses `start_session` in an empstack session when the brief's first line is not the worker kickoff. A call with no brief, such as an offer or a card the person approved, passes.
+- Checks. `node tools/check.mjs` passes with 222 tests, 221 passing and one skipped. In this repository's own session, a real `start_session` call with a bare brief was refused with the new message. Not checked live: how a session briefed this way ends its turn.
+
 ## 2026-11-30: the finish check names callers a turn never opened
 
 - An agent that changes a definition often stops without looking at the files that use it, and **blast-radius** runs only when it distrusts its own diff. The finish check now catches the plain case. An edit can change a definition line: a signature, a rename, a removal, or the value of a top-level constant. If files that use that name went unopened that turn, the agent is sent back once with the list. It checks each file or says why it is unaffected.

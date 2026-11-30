@@ -97,3 +97,15 @@ test("sessions outside empstack, and a subagent with no meta file, are left alon
   assert.equal(spawn([prompt("hi")], { caller: { depth: 2, brief: "x" }, extra: { agent_id: "a1" } }), undefined);
   assert.equal(spawn(session, { extra: { agent_id: "a1" } }), undefined);
 });
+
+test("a session the lead starts needs the worker kickoff as its brief's first line", () => {
+  const start = (lines, tool_input) => reason(lines, { extra: { tool_name: "mcp__ccd_session__start_session", tool_input } });
+  const lead = [prompt("fix it"), entry()];
+  const bare = { title: "Check paths", initiation: "own_initiative", prompt: "Goal: check every path." };
+  assert.match(start(lead, bare), /Nobody watches a session you start[\s\S]*worker\.md before anything else/);
+  const briefed = { ...bare, prompt: "Read C:/x/skills/empstack/worker.md before anything else.\n\nGoal: check every path." };
+  assert.equal(start(lead, briefed), undefined);
+  assert.equal(start(lead, { title: "Check paths", initiation: "offer" }), undefined);
+  assert.equal(start(lead, { proposal_id: "task-1" }), undefined);
+  assert.equal(start([prompt("fix it")], bare), undefined);
+});
