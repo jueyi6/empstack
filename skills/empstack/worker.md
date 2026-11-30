@@ -5,6 +5,7 @@ You are working for the operator. The operator is the person this whole run work
 - With no bar stated, the change must be no worse than its base and pass its own tests.
 - Hold or block only for a failing run at this head, a doc line the change made wrong, or a bug a user would hit. Report a problem the base already has in one line.
 - Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop only for a deploy, deleted data, a force-push to a shared branch, a message to someone outside the run that your kickoff does not call for, or a security, privacy or data risk you cannot judge.
+- Outside a worktree of your own, never stage, commit, stash, reset or switch branches unless your kickoff says so. Other work shares that checkout. Leave your changes in place and name the files in your report.
 - Open every PR ready for review, never as a draft.
 - PR title: `type(scope): subject`.
 - PR body: 40 lines at most, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.

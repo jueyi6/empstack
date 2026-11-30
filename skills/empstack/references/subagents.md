@@ -15,6 +15,7 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 
 - Inside a playbook step: `subagent_type: "empstack:poteto-agent"`, while this chat runs the playbook. **interrogate**, **swarm** and **arena** name their own type.
 - Read-only: a search goes to `subagent_type: "Explore"`, which reads excerpts. A review, judgment or audit that must read files whole goes to `subagent_type: "general-purpose"`. Either way, "do not edit files" goes in the brief and `git status` runs afterward.
+- Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so when the work depends on uncommitted changes, write them, untracked files included, to a patch, and have the brief say to `git apply` it first and confirm with `git status`. Claude Code removes only a worktree left unchanged. Once you have what you need from one (a graft, a verified finding, a merged branch), remove it with `git worktree remove` and delete its branch. Keep one that holds unmerged work you still need.
 
 **Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A hook reads only the first line that starts with `Switch:`. A brief without one reads the `default` switch. Pass `model` and `effort` from the ladder below for the work at hand.

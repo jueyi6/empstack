@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30: workers leave git alone in a shared checkout
+
+- In `balanced` mode the lead hands each unit of implementation to a worker, and a worker without a worktree of its own edits the lead's checkout. Nothing told it to leave git alone there, so a `git add -A`, a commit or a stash could take the lead's uncommitted work, or another worker's, with it. `skills/empstack/worker.md` now says: outside a worktree of your own, never stage, commit, stash, reset or switch branches unless the kickoff says so, and name the changed files in the report.
+- `skills/empstack/references/subagents.md` adds that workers editing at the same time never touch the same file. Each file gets one owner, or each worker gets its own checkout.
+- Checks. `node tools/check.mjs` passes. Text only: no hook enforces either rule yet.
+
 ## 2026-11-30: a session the lead starts no longer stops on a question
 
 - A linked session the lead started finished its work, then ended its turn with a question in the app's closing box ("Fix Decomposition's Next line and delete the waiver?") and waited. The lead saw only the first 400 characters of its turn-end note, which leave the box out, so nobody answered. Its brief had no `Read .../worker.md` first line, because the rules for briefs covered only subagents, and it asked the session to report a broken rule rather than fix it. So the session followed the app's own rule, which asks the person for a go-ahead to fix.
