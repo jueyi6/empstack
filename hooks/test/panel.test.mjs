@@ -164,6 +164,17 @@ test("the view walks the task list, else the playbook's steps, with each subagen
   assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
 });
 
+test("a subagent stays under its step when TaskUpdate renames the step", () => {
+  const seen = unseen();
+  planned(seen, "TaskCreate", { subject: "Fix it", description: "" }, { result: { task: { id: "1", subject: "Fix it" } } });
+  planned(seen, "TaskUpdate", { taskId: "1", status: "in_progress" });
+  spawned(seen, { id: "a1", prompt: "Switch: bug-fix", description: "Fix it", type: "empstack:poteto-agent", model: "claude-opus-5-5" });
+  planned(seen, "TaskUpdate", { taskId: "1", subject: "Fix the parser" });
+  const view = viewOf(catalog, seen);
+  assert.deepEqual(view.steps.map((s) => [s.text, s.agents.map((a) => a.id)]), [["Fix the parser", ["a1"]]]);
+  assert.deepEqual(view.agents, []);
+});
+
 test("a subagent shows by the switch its brief names, running ones first", () => {
   const seen = unseen();
   spawned(seen, { id: "a1", prompt: "Read worker.md first.\nGoal: fix it.\n  Switch: `Bug-Fix`.\n", description: "Fix the parser", type: "empstack:poteto-agent", model: "claude-sonnet-5-5" });
