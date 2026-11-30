@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -43,6 +43,27 @@ export function readJson(file) {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch {
     return undefined;
+  }
+}
+
+// Claude Code deletes a transcript after 30 days by default (cleanupPeriodDays),
+// so a session folder that no hook has written to for that long is removed.
+// Each prompt saves the session's cycle doc, which moves the folder's mtime.
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function pruneSessions(keepId, env = process.env, now = Date.now()) {
+  const root = join(stateRoot(env), "sessions");
+  let names;
+  try {
+    names = readdirSync(root);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const dir = join(root, name);
+    try {
+      if (name !== segment(keepId) && now - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
+    } catch {}
   }
 }
 

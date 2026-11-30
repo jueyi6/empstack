@@ -1,3 +1,4 @@
+import { pruneSessions } from "../lib/store.mjs";
 import { parseSwitches, readSwitches } from "../lib/switches.mjs";
 
 const context = [
@@ -21,6 +22,7 @@ function settings({ mode, sideFixes, approval }) {
   return ` empstack switches: ${set.join(", ")}${wait}.`;
 }
 
-export function SessionStart() {
+export function SessionStart(input) {
+  pruneSessions(input.session_id);
   return { context: context + settings(readSwitches()) };
 }

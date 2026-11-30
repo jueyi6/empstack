@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30: old session state is removed
+
+- empstack's hooks keep each session's state in a folder under `sessions/` in the plugin's data folder, and nothing ever removed one. Here it reached 18 folders and 680 KB in two days. At session start, a session folder that no hook has written to for 30 days is now removed, the age at which Claude Code deletes a transcript by default. The starting session's own folder stays, and so do the compaction digests that the recall skill reads.
+- Checks. A new test in `hooks/test/store.test.mjs` backdates three session folders and runs SessionStart. It fails on the old `hooks/handlers/entry.mjs`, which leaves the 31-day-old folder, and passes now. A save onto an existing file moves the folder's mtime on Windows, checked by hand.
+
 ## 2026-11-30: parallel tool calls on Windows no longer drop hook state
 
 - The hooks of parallel tool calls save the same state file at once. On Windows, a rename onto a file that another process is renaming onto fails with `EPERM`, so a save was lost and its `.<name>.json.<pid>.tmp` file stayed in the session folder. A real session folder here held four of them. A save now tries the rename up to 10 times, about 90 ms at most, and removes its temp file when the write fails anyway.

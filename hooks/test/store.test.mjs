@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "../lib/store.mjs";
+import { events, runGuard } from "./run.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "empstack-store-"));
 
@@ -43,6 +44,24 @@ test("doc and save round-trip, and a missing doc is undefined", () => {
   s.save("cycle", { n: 1 });
   s.save("cycle", { n: 2 });
   assert.deepEqual(s.doc("cycle"), { n: 2 });
+});
+
+test("session start removes session folders untouched for 30 days, but not its own", () => {
+  const env = { EMPSTACK_STATE_DIR: fresh() };
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  const recent = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
+  const session = (id, mtime) => {
+    const s = openStore(id, env);
+    s.save("cycle", { id });
+    s.fact("read", "k", "t1", { id });
+    utimesSync(s.dir, mtime, mtime);
+    return s.dir;
+  };
+  const gone = session("gone", old);
+  const kept = session("kept", recent);
+  const own = session(events.SessionStart.session_id, old);
+  assert.equal(runGuard(events.SessionStart, env).code, 0);
+  assert.deepEqual([existsSync(gone), existsSync(kept), existsSync(own)], [false, true, true]);
 });
 
 // The hooks of parallel tool calls save the same doc at once. On Windows a
