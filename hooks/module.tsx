@@ -28,12 +28,27 @@ import { register as tools } from './tools'
 // and every skill and playbook.
 const PANE = 'empstack'
 const COMMAND = 'empstack-panel'
-const ACTIVE = '#58cf8c'
+// Theme keys, so the shades follow the person's theme: green is done, yellow
+// is now, red failed. A mark with no color is waiting and draws dim.
+const DONE = 'success'
+const NOW = 'warning'
+const FAILED = 'error'
 const MAIN_STAGES = STAGES.filter(stage => stage !== 'Any stage')
-const MARK: Record<Mark, string> = { active: '● ', used: '✓ ', idle: '  ' }
-const STATUS: Record<AgentStatus, string> = { running: '● ', completed: '✓ ', failed: '✗ ', stopped: '✗ ' }
+type Marked = { mark: string; color?: string }
+const MARK: Record<Mark, Marked> = { active: { mark: '● ', color: NOW }, used: { mark: '✓ ', color: DONE }, idle: { mark: '  ' } }
+const STATUS: Record<AgentStatus, Marked> = {
+  running: { mark: '● ', color: NOW },
+  completed: { mark: '✓ ', color: DONE },
+  failed: { mark: '✗ ', color: FAILED },
+  stopped: { mark: '✗ ', color: FAILED },
+}
 // `outline` marks a playbook step no task list tracks.
-const STEP: Record<StepStatus | 'outline', string> = { completed: '✓ ', in_progress: '● ', pending: '○ ', outline: '· ' }
+const STEP: Record<StepStatus | 'outline', Marked> = {
+  completed: { mark: '✓ ', color: DONE },
+  in_progress: { mark: '● ', color: NOW },
+  pending: { mark: '○ ' },
+  outline: { mark: '· ' },
+}
 
 type Fold = Group | 'all'
 
@@ -171,13 +186,17 @@ export const register: Register = (on, options) => {
       if (!unfolded.delete(fold)) unfolded.add(fold)
       $.ui.invalidate('ui.render')
     }
-    const agentRow = (agent: Agent, indent: string) => (
-      <Text wrap="wrap" color={agent.status === 'running' ? ACTIVE : undefined} dimColor={agent.status !== 'running'}>
-        {`${indent}${STATUS[agent.status]}${agentLine(agent)}`}
+    // Only the mark carries a finished row's color; the row reads dim beside it.
+    const row = (indent: string, { mark, color }: Marked, text: string, dim: boolean) => (
+      <Text wrap="wrap">
+        {indent}
+        <Text color={color} dimColor={color === undefined}>{mark}</Text>
+        <Text color={color === NOW ? NOW : undefined} dimColor={dim}>{text}</Text>
       </Text>
     )
+    const agentRow = (agent: Agent, indent: string) => row(indent, STATUS[agent.status], agentLine(agent), agent.status !== 'running')
     const current = view.stage?.group
-    const flow = [...view.flow.map((entry, i) => `${entry.name} ${i === view.flow.length - 1 ? '●' : '✓'}`), ...view.next.map(nameOf)]
+    const last = view.flow.length - 1
     const running = view.agents.filter(agent => agent.status === 'running').length
 
     return (
@@ -185,7 +204,7 @@ export const register: Register = (on, options) => {
         <Text bold wrap="wrap">{view.stage ? `${labels[view.stage.group]} · ${view.stage.name}` : labels.noStage}</Text>
         <Box flexDirection="row" flexWrap="wrap">
           {MAIN_STAGES.map((stage, i) => (
-            <Text bold={stage === current} color={stage === current ? ACTIVE : undefined} dimColor={stage !== current}>
+            <Text bold={stage === current} color={stage === current ? NOW : undefined} dimColor={stage !== current}>
               {`${i > 0 ? ' › ' : ''}${labels[stage]}`}
             </Text>
           ))}
@@ -194,17 +213,24 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column" marginTop={1}>
             {view.steps.map(step => (
               <Box flexDirection="column">
-                <Text wrap="wrap" color={step.status === 'in_progress' ? ACTIVE : undefined} dimColor={step.status === 'completed'}>
-                  {` ${STEP[step.status ?? 'outline']}${step.text}`}
-                </Text>
+                {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
                 {step.agents.map(agent => agentRow(agent, '     '))}
               </Box>
             ))}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
-          {flow.length > 0 && <Text wrap="wrap">{`${labels.flow}  ${flow.join(' → ')}`}</Text>}
-          <Text wrap="wrap" color={ACTIVE}>{`${labels.turn}  ${names(view.active)}`}</Text>
+          {view.flow.length > 0 && (
+            <Text wrap="wrap">
+              {`${labels.flow}  `}
+              {view.flow.map((entry, i) => [
+                `${i > 0 ? ' → ' : ''}${entry.name} `,
+                <Text color={i === last ? NOW : DONE}>{i === last ? '●' : '✓'}</Text>,
+              ])}
+              {view.next.map(entry => ` → ${nameOf(entry)}`)}
+            </Text>
+          )}
+          <Text wrap="wrap" color={NOW}>{`${labels.turn}  ${names(view.active)}`}</Text>
         </Box>
         {view.agents.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
@@ -223,9 +249,7 @@ export const register: Register = (on, options) => {
                   {`  ${unfolded.has(group) ? '∨' : '>'} ${labels[group]} ${entries.filter(x => x.mark !== 'idle').length}/${entries.length}`}
                 </Button>
                 {unfolded.has(group) &&
-                  entries.map(({ entry, mark }) => (
-                    <Text color={mark === 'active' ? ACTIVE : undefined} dimColor={mark === 'idle'}>{`    ${MARK[mark]}${entry.name}`}</Text>
-                  ))}
+                  entries.map(({ entry, mark }) => row('    ', MARK[mark], entry.name, mark === 'idle'))}
               </Box>
             ))}
         </Box>

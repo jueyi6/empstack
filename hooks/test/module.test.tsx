@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import type { TestBody } from 'claude-code/testing'
+import type { FoundElement, TestBody } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
 // Runs under `claude plugin test .`: the hooks module as the engine loads it.
@@ -30,6 +30,15 @@ const SPAWN = {
   background: true,
   fork: false,
 } as const
+
+// A row as the pane draws it: its whole text, and the colors of its marks,
+// the Texts nested in it. Green is the theme's success, yellow its warning.
+const shown = (row: FoundElement | undefined) => ({
+  text: row?.text,
+  marks: (row?.children ?? []).flatMap(child =>
+    typeof child === 'object' && child !== null && 'props' in child ? [(child as FoundElement).props.color] : [],
+  ),
+})
 
 // Stands for the engine. Resolves with the plugin's root, which its first read names.
 const engine = (on: Parameters<TestBody>[1], language: string) => {
@@ -67,7 +76,7 @@ test('a playbook the session reads is its stage, with its steps and what comes n
     expect(await text(/› Build$/)).toBe(' › Build')
     expect(await text(/Reproduce/)).toBe(' · Reproduce it yourself')
     expect(await text(/Plan the fix/)).toBe(' · Plan the fix')
-    expect(await text(/^Flow/)).toBe('Flow  Bug fix ● → Shipping → Build')
+    expect(shown(await ui.find({ type: 'Text', text: /^Flow/ }))).toEqual({ text: 'Flow  Bug fix ● → Shipping → Build', marks: ['warning'] })
     expect(await text(/^This turn/)).toBe('This turn  Bug fix')
     await ui.unmount()
   }
@@ -99,11 +108,11 @@ test('the task list is the steps, with a subagent under the step it started in',
   await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: bug-fix\n' })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
-  expect(await text(/Reproduce it$/)).toBe(' ✓ Reproduce it')
-  expect(await text(/Fix it$/)).toBe(' ● Fix it')
-  expect(await text(/Verify it$/)).toBe(' ○ Verify it')
-  expect(await text(/bug-fix ·/)).toBe('     ● bug-fix · general-purpose · opus-5-5')
+  const row = async (pattern: RegExp) => shown(await ui.find({ type: 'Text', text: pattern }))
+  expect(await row(/Reproduce it$/)).toEqual({ text: ' ✓ Reproduce it', marks: ['success', undefined] })
+  expect(await row(/Fix it$/)).toEqual({ text: ' ● Fix it', marks: ['warning', 'warning'] })
+  expect(await row(/Verify it$/)).toEqual({ text: ' ○ Verify it', marks: [undefined, undefined] })
+  expect(await row(/bug-fix ·/)).toEqual({ text: '     ● bug-fix · general-purpose · opus-5-5', marks: ['warning', 'warning'] })
   await ui.unmount()
 })
 
@@ -118,7 +127,7 @@ test('a new prompt clears the turn, and the folded list opens to a group of skil
   expect((await ui.find({ type: 'Text', text: /^이번 턴/ }))?.text).toBe('이번 턴  아직 없음')
   await ui.press({ key: 'all' })
   await ui.press({ key: 'g-Skills' })
-  expect((await ui.find({ type: 'Text', text: /^ +\S+ grill$/ }))?.text).toBe('    ✓ grill')
+  expect(shown(await ui.find({ type: 'Text', text: /^ +\S+ grill$/ }))).toEqual({ text: '    ✓ grill', marks: ['success', undefined] })
   await ui.unmount()
 })
 
@@ -130,12 +139,18 @@ test('a subagent with no task list shows by its switch while it runs, and with a
   await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: verifier\n' })
 
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /verifier/ }))?.text).toBe('  ● verifier · general-purpose · opus-5-5 xhigh')
+  expect(shown(await ui.find({ type: 'Text', text: /verifier/ }))).toEqual({
+    text: '  ● verifier · general-purpose · opus-5-5 xhigh',
+    marks: ['warning', 'warning'],
+  })
   await ui.unmount()
 
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /verifier/ }))?.text).toBe('  ✓ verifier · general-purpose · opus-5-5 xhigh')
+  expect(shown(await ui.find({ type: 'Text', text: /verifier/ }))).toEqual({
+    text: '  ✓ verifier · general-purpose · opus-5-5 xhigh',
+    marks: ['success', undefined],
+  })
   await ui.unmount()
 })
 
