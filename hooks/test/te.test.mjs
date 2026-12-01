@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, runGuard } from "./run.mjs";
+import { events, runGuard, writeTranscript } from "./run.mjs";
 
 const te = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
 const hasTe = spawnSync("sh", [te, "--help"], { encoding: "utf8" }).status === 0;
@@ -132,6 +132,7 @@ test("te-hook answers a subagent's tool call without touching TokenEconomizer's 
 });
 
 const hookPath = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
+const teHook = (env, payload) => spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(payload), env: teEnv(env), encoding: "utf8" });
 
 // A stand-in for Python that says it ran, and fails as CPython does on a missing script.
 function fakePython(dir) {
@@ -257,4 +258,28 @@ test("a deny rule the person wrote, a found tool, or an unrelated search gets no
   for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook"), use(repo, "CronList"), use(repo, "Bash")])
     assert.equal(runGuard(stdin, env).stdout, "");
   assert.deepEqual(deny(repo), ["CronList"]);
+});
+
+// One session that lists `listed` as deferred tools, folded by TokenEconomizer itself.
+function foldSession({ dir, env, repo }, id, listed) {
+  const at = "2026-12-01T05:00:00.000Z";
+  const transcript = writeTranscript(join(dir, `${id}.jsonl`), [
+    { type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, timestamp: at },
+    { type: "user", promptId: "p1", uuid: "u1", timestamp: at, message: { role: "user", content: "what plugins do I have?" } },
+    { type: "assistant", uuid: "a1", timestamp: at, message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Checking." }], usage: { input_tokens: 10, output_tokens: 2 } } },
+  ]);
+  teHook(env, { ...events.SessionStart, session_id: id, cwd: repo, transcript_path: transcript });
+  const fold = spawnSync("sh", [te, "--cwd", repo, "fold", "--session", id], { env: teEnv(env), encoding: "utf8" });
+  assert.equal(fold.status, 0, fold.stderr);
+}
+
+test("a built-in tool a session lists is never pruned, in sessions that do not list it too, and an MCP tool keeps its rule", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const box = lab();
+  prune(box.repo, box.env, "ListPlugins", "mcp__srv__tool");
+  foldSession(box, "s-desktop", ["CronList", "ListPlugins"]);
+  assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
+
+  prune(box.repo, box.env, "ListPlugins");
+  foldSession(box, "s-cli", []);
+  assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
 });
