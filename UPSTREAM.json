@@ -143,6 +143,18 @@
         "why": "for the fold patch above: the module said every bare-name rule takes its tool out of the list",
         "from": "    same rules in a project's `.claude/settings.local.json` took it to 23.\n",
         "to": "    same rules in a project's `.claude/settings.local.json` took it to 23. Not every tool: on\n    2.1.330 a built-in deferred tool (ListPlugins, CronCreate) stays listed under such a rule\n    and only its call is refused, so `fold` protects a non-MCP tool a session lists.\n"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/controller.py",
+        "why": "a tool the deny list took out was unknown to the model, so it never asked ToolSearch, which empstack's hook answers by giving the tool back; a session start names them, an MCP server for its tools",
+        "from": "            outputs.extend(self._toolprune_notices(seen))\n\n        pause = sidecall.paused",
+        "to": "            outputs.extend(self._toolprune_notices(seen))\n        # empstack: a resumed conversation still carries the line its first start added.\n        if self.host.name == \"claude\" and source in (\"startup\", \"clear\", \"compact\"):\n            line = self._pruned_line()\n            if line:\n                outputs.append(self.host.context(\"SessionStart\", line))\n\n        pause = sidecall.paused"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/controller.py",
+        "why": "for the patch above: the line",
+        "from": "            pass\n\n    def _toolprune_notices(self, seen):",
+        "to": "            pass\n\n    def _pruned_line(self):\n        \"\"\"empstack: what the plugin's deny rules took out of this checkout's tool list, so the\n        model knows to ask ToolSearch, which empstack's hook answers by giving the tool back.\n        A server stands for its tools: 250 MCP tool names cost 6,293 prompt tokens a request\n        (Claude Code 2.1.332).\"\"\"\n        servers, named = {}, []\n        for t in sorted(denylist.applied_for(self.store, self.ctx.repo.root, self.host.name)):\n            bits = t.split(\"__\")\n            if bits[0] == \"mcp\" and len(bits) > 2:\n                servers[bits[1]] = servers.get(bits[1], 0) + 1\n            else:\n                named.append(t)\n        parts = [\", \".join(named)] if named else []\n        if servers:\n            parts.append(\"the tools of these MCP servers: \"\n                         + \", \".join(f\"{s} ({n})\" for s, n in servers.items()))\n        if not parts:\n            return None\n        return (\"[empstack] Tool pruning left out tools this repository's sessions never used: \"\n                f\"{'; '.join(parts)}. A ToolSearch with the server's name, plus words from a \"\n                \"tool's name if you know them, gives the tools back; then search again.\")\n\n    def _toolprune_notices(self, seen):"
       }
     ]
   }

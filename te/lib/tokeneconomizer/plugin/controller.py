@@ -153,6 +153,11 @@ class LiveController:
         if (self.cfg.toolprune != "off" and denylist.supports(self.host.name)
                 and not self.cfg.shadow):
             outputs.extend(self._toolprune_notices(seen))
+        # empstack: a resumed conversation still carries the line its first start added.
+        if self.host.name == "claude" and source in ("startup", "clear", "compact"):
+            line = self._pruned_line()
+            if line:
+                outputs.append(self.host.context("SessionStart", line))
 
         pause = sidecall.paused(self.host.name, self.ctx.root)
         calls_a_model = "distiller" in self.cfg.microskills or self.cfg.loopguard != "off"
@@ -219,6 +224,28 @@ class LiveController:
                 fh.write(traceback.format_exc())
         except Exception:
             pass
+
+    def _pruned_line(self):
+        """empstack: what the plugin's deny rules took out of this checkout's tool list, so the
+        model knows to ask ToolSearch, which empstack's hook answers by giving the tool back.
+        A server stands for its tools: 250 MCP tool names cost 6,293 prompt tokens a request
+        (Claude Code 2.1.332)."""
+        servers, named = {}, []
+        for t in sorted(denylist.applied_for(self.store, self.ctx.repo.root, self.host.name)):
+            bits = t.split("__")
+            if bits[0] == "mcp" and len(bits) > 2:
+                servers[bits[1]] = servers.get(bits[1], 0) + 1
+            else:
+                named.append(t)
+        parts = [", ".join(named)] if named else []
+        if servers:
+            parts.append("the tools of these MCP servers: "
+                         + ", ".join(f"{s} ({n})" for s, n in servers.items()))
+        if not parts:
+            return None
+        return ("[empstack] Tool pruning left out tools this repository's sessions never used: "
+                f"{'; '.join(parts)}. A ToolSearch with the server's name, plus words from a "
+                "tool's name if you know them, gives the tools back; then search again.")
 
     def _toolprune_notices(self, seen):
         """The deny list's lines at session start, each said once: what `auto` removed from this
