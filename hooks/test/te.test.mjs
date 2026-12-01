@@ -21,6 +21,14 @@ function lab() {
 const config = (env) => JSON.parse(readFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), "utf8"));
 const deny = (repo) => JSON.parse(readFileSync(join(repo, ".claude", "settings.local.json"), "utf8")).permissions.deny;
 
+// TokenEconomizer's environment in a test, without a TE_DISABLE the shell may have set.
+function teEnv(env) {
+  const all = { ...process.env, ...env };
+  delete all.TE_DISABLE;
+  return all;
+}
+const prune = (repo, env, ...tools) => spawnSync("sh", [te, "--cwd", repo, "toolprune", "apply", ...tools], { env: teEnv(env) });
+
 test("session start adds the protect list once and keeps the person's settings", () => {
   const { env } = lab();
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
@@ -211,7 +219,7 @@ const search = (repo, query, matches = []) => ({
 test("a ToolSearch that misses a pruned tool restores it and says to search again", { skip: !hasTe && "needs python 3.10+" }, () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, "src"));
-  spawnSync("sh", [te, "--cwd", repo, "toolprune", "apply", "CronList", "CronCreate"], { env: { ...process.env, ...env } });
+  prune(repo, env, "CronList", "CronCreate");
   assert.deepEqual(deny(repo).sort(), ["CronCreate", "CronList"]);
 
   const r = runGuard(search(repo, "select:CronList"), env);
@@ -224,12 +232,29 @@ test("a ToolSearch that misses a pruned tool restores it and says to search agai
   assert.match(JSON.parse(runGuard(search(repo, "cron create"), env).stdout).hookSpecificOutput.additionalContext, /left CronCreate out/);
 });
 
+const use = (repo, tool_name) => ({ ...events.PreToolUse, cwd: join(repo, "src"), tool_name, tool_input: {} });
+
+test("a call of a pruned tool is refused once with a reason that names TokenEconomizer, and the rule is lifted", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, "src"));
+  prune(repo, env, "ListPlugins", "CronList");
+
+  const out = JSON.parse(runGuard(use(repo, "ListPlugins"), env).stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, "deny");
+  assert.equal(
+    out.permissionDecisionReason,
+    "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
+  );
+  assert.deepEqual(deny(repo), ["CronList"]);
+  assert.equal(runGuard(use(repo, "ListPlugins"), env).stdout, "");
+});
+
 test("a deny rule the person wrote, a found tool, or an unrelated search gets no note", () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, ".claude"), { recursive: true });
   mkdirSync(join(repo, "src"));
   writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["CronList"] } }));
-  for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook")])
+  for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook"), use(repo, "CronList"), use(repo, "Bash")])
     assert.equal(runGuard(stdin, env).stdout, "");
   assert.deepEqual(deny(repo), ["CronList"]);
 });
