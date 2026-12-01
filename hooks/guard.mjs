@@ -12,7 +12,7 @@ import { stateRoot } from "./lib/store.mjs";
 const HANDLERS = {
   SessionStart: ["entry", "compact", "te"],
   UserPromptSubmit: ["finish", "route", "language"],
-  PreToolUse: ["repeat", "delegate", "route"],
+  PreToolUse: ["te", "repeat", "delegate", "route"],
   PostToolUse: ["repeat", "throwaway", "te", "reread", "language"],
   PostToolUseFailure: ["repeat", "language"],
   Stop: ["finish", "language"],
