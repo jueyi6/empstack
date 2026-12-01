@@ -125,6 +125,24 @@
         "why": "for the patch above: PostToolUse reopens the turn",
         "from": "            data = None\n        g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)\n",
         "to": "            data = None\n        data = data or self._reopen(s, key)     # empstack: a turn a Stop hook sent back\n        g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)\n"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/fold.py",
+        "why": "Claude Code 2.1.330 keeps a built-in deferred tool (ListPlugins, CronCreate) listed under a deny rule and only refuses its call, so the rule saved no token and blocked the tool; a non-MCP tool any session listed is protected, which gives the plugin's existing rules for it back",
+        "from": "    st = ctx.store.read(\"untool.json\") or {}\n    # The stage proposes never-used tools",
+        "to": "    st = ctx.store.read(\"untool.json\") or {}\n    # empstack: Claude Code keeps a built-in deferred tool listed under a deny rule (see\n    # denylist), so the rule saves nothing: a non-MCP tool a session listed is protected.\n    listed = set(st.get(\"listed_builtins\") or [])\n    if host == \"claude\" and transcript:\n        listed |= {t for t in trace.claude_deferred_tools(transcript) if not t.startswith(\"mcp__\")}\n        adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,\n                              catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))\n    # The stage proposes never-used tools"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/fold.py",
+        "why": "for the patch above: the tools sessions listed are kept, so a session that lists fewer (the CLI) does not propose them again",
+        "from": "        doc[\"restored_protected\"] = restored\n    ctx.store.write(\"untool.json\", doc)",
+        "to": "        doc[\"restored_protected\"] = restored\n    if listed:\n        doc[\"listed_builtins\"] = sorted(listed)\n    ctx.store.write(\"untool.json\", doc)"
+      },
+      {
+        "file": "te/lib/tokeneconomizer/plugin/denylist.py",
+        "why": "for the fold patch above: the module said every bare-name rule takes its tool out of the list",
+        "from": "    same rules in a project's `.claude/settings.local.json` took it to 23.\n",
+        "to": "    same rules in a project's `.claude/settings.local.json` took it to 23. Not every tool: on\n    2.1.330 a built-in deferred tool (ListPlugins, CronCreate) stays listed under such a rule\n    and only its call is refused, so `fold` protects a non-MCP tool a session lists.\n"
       }
     ]
   }

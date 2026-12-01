@@ -172,6 +172,13 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     from tokeneconomizer.config import ToolingConfig
     from tokeneconomizer.toolprune import ToolingStage
     st = ctx.store.read("untool.json") or {}
+    # empstack: Claude Code keeps a built-in deferred tool listed under a deny rule (see
+    # denylist), so the rule saves nothing: a non-MCP tool a session listed is protected.
+    listed = set(st.get("listed_builtins") or [])
+    if host == "claude" and transcript:
+        listed |= {t for t in trace.claude_deferred_tools(transcript) if not t.startswith("mcp__")}
+        adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
+                              catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))
     # The stage proposes never-used tools unused for the session floor; `enough_evidence`
     # decides among them.
     stage = ToolingStage(ToolingConfig(evidence=max(1, ctx.config.toolprune_min_sessions)),
@@ -277,6 +284,8 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
             _hold(doc, st, held, ctx.repo.root)
     if restored:
         doc["restored_protected"] = restored
+    if listed:
+        doc["listed_builtins"] = sorted(listed)
     ctx.store.write("untool.json", doc)
     return {"proposal": doc["proposal"], "pending": bool(doc.get("auto_pending")),
             "restored": restored}
