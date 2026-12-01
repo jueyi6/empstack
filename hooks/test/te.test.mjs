@@ -260,6 +260,27 @@ test("a deny rule the person wrote, a found tool, or an unrelated search gets no
   assert.deepEqual(deny(repo), ["CronList"]);
 });
 
+// What TokenEconomizer's SessionStart puts in the model's context about pruned tools.
+function prunedLine(repo, env, source = "startup") {
+  const r = teHook(env, { ...events.SessionStart, source, session_id: `s-${source}-${Math.random()}`, cwd: repo, transcript_path: "" });
+  assert.equal(r.status, 0, r.stderr);
+  const context = JSON.parse(r.stdout || "{}").hookSpecificOutput?.additionalContext ?? "";
+  return context.split("\n\n").find((p) => p.startsWith("[empstack] Tool pruning")) ?? null;
+}
+
+test("a session starts knowing which tools pruning left out, by MCP server, and not the person's own rules", { skip: !hasTe && "needs python 3.10+" }, () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, ".claude"), { recursive: true });
+  writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["mcp__mine__tool"] } }));
+  assert.equal(prunedLine(repo, env), null);
+
+  prune(repo, env, "mcp__comfy-mcp__run_workflow", "mcp__comfy-mcp__server_info", "mcp__claude-artifacts__publish", "CronCreate");
+  const line = "[empstack] Tool pruning left out tools this repository's sessions never used: CronCreate; the tools of these MCP servers: claude-artifacts (1), comfy-mcp (2). A ToolSearch with the server's name, plus words from a tool's name if you know them, gives the tools back; then search again.";
+  assert.equal(prunedLine(repo, env), line);
+  assert.equal(prunedLine(repo, env, "compact"), line);
+  assert.equal(prunedLine(repo, env, "resume"), null);
+});
+
 // One session that lists `listed` as deferred tools, folded by TokenEconomizer itself.
 function foldSession({ dir, env, repo }, id, listed) {
   const at = "2026-12-01T05:00:00.000Z";
