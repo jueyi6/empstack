@@ -198,7 +198,11 @@ async function tokenEconomizer(input, io) {
   if (input.agent_id) return;
   const home = await io.te.home();
   if (home === undefined) return;
-  const base = isAbsolute(home) ? `${home}/locks/claude/${safe(input.session_id)}` : undefined;
+  const sid = safe(input.session_id);
+  const base = isAbsolute(home) ? `${home}/locks/claude/${sid}` : undefined;
+  // TokenEconomizer's Python records each session at its first hook (repos.py `pin`). A session it never
+  // recorded has no hook that would apply the queue, as with no Python 3.10+, so its calls are left out.
+  if (base && !(await io.exists(`${home}/sessions/claude/${sid}.json`))) return;
   const enqueue = () => io.write(`${base}.queue/${queueName()}`, JSON.stringify(input)).then(() => true, (error) => (io.report("PostToolUse te queue", error), false));
   if (base && !mayBeError(input) && !(await io.exists(`${base}.hot`)) && (await enqueue())) return;
   try {
