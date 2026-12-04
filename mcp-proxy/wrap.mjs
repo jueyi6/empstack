@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Apply the idle proxy to Claude desktop configs by hand, the same way the switch does.
 //   node wrap.mjs [--idle 60m | --idle off | --undo] [--keep a,b] [--dry-run] [--node <path>] [config.json ...]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { desktopConfigPaths, findNode, parseKeep, parseMcpIdle, planMcpIdle, syncMcpIdle } from "./lib.mjs";
+import { desktopConfigPaths, findNode, parseKeep, parseMcpIdle, planMcpIdle, syncMcpIdle, tempDirsOf, wrappedNodes } from "./lib.mjs";
 
 const USAGE = "usage: node wrap.mjs [--idle 60m|off] [--undo] [--keep a,b] [--dry-run] [--node <path>] [config.json ...]";
 
@@ -49,7 +49,8 @@ function main() {
     const node = opts.node ?? findNode() ?? "node";
     for (const path of paths) {
       const text = readFileSync(path, "utf8");
-      const plan = planMcpIdle(text, opts.idle, { proxyPath, node, keep: opts.keep });
+      const liveNodes = wrappedNodes(text).filter(existsSync);
+      const plan = planMcpIdle(text, opts.idle, { proxyPath, node, keep: opts.keep, liveNodes, tempDirs: tempDirsOf(process.env) });
       console.log(`${path}: ${plan ? `would wrap ${plan.wrapped.join(", ") || "none"}, unwrap ${plan.unwrapped.join(", ") || "none"}` : "no change"}`);
       if (plan) console.log(diff(text, plan.text));
     }
