@@ -5,7 +5,7 @@ import { switchLine, switchName } from "./switch-line.mjs";
 export const MODELS = ["haiku", "sonnet", "opus", "fable"];
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-export const MODEL_IDS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2" };
+export { MODEL_IDS } from "./model-key.mjs";
 const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
 // Where an agent type's subagents auto-compact (`poteto-agent autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).

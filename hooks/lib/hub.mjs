@@ -1,6 +1,8 @@
 // Keeps each model's autocompact switch and settings.json autoCompactWindow in step both ways.
 // hub.json records the last agreed value per model, so a sync can tell which side changed.
 import { windowOf } from "./compaction.mjs";
+import { format } from "./mcp-idle.mjs";
+import { autocompactKey, modelKey } from "./model-key.mjs";
 import { MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, isAgentAutocompactLine, isAutocompactLine, parseSwitches, sizeName } from "./switchboard.mjs";
 import { switchName } from "./switch-line.mjs";
 
@@ -10,7 +12,8 @@ export function autocompactIn(settings) {
   const byModel = isObject(settings?.modelSettings) ? settings.modelSettings : {};
   return Object.fromEntries(
     MODELS.map((model) => {
-      const value = byModel[MODEL_IDS[model]]?.autoCompactWindow;
+      const key = autocompactKey(byModel, MODEL_IDS[model]);
+      const value = key === undefined ? undefined : byModel[key].autoCompactWindow;
       const w = value === undefined || value === null ? undefined : windowOf(String(value));
       return [model, typeof w === "number" ? w : "auto"];
     }),
@@ -33,18 +36,21 @@ function recordOf(text) {
   }));
 }
 
+// auto clears every key Claude Code would apply to the model, alias keys included; a size goes to the key it applies, else the model's id.
 function setAutocompact(settings, model, value) {
   const id = MODEL_IDS[model];
   if (value === "auto") {
-    const entry = settings.modelSettings?.[id];
-    if (!isObject(entry)) return;
-    delete entry.autoCompactWindow;
-    if (Object.keys(entry).length === 0) delete settings.modelSettings[id];
+    for (const [key, entry] of Object.entries(settings.modelSettings ?? {})) {
+      if (!isObject(entry) || modelKey(key) !== id) continue;
+      delete entry.autoCompactWindow;
+      if (Object.keys(entry).length === 0) delete settings.modelSettings[key];
+    }
     return;
   }
   settings.modelSettings ??= {};
-  if (!isObject(settings.modelSettings[id])) settings.modelSettings[id] = {};
-  settings.modelSettings[id].autoCompactWindow = value;
+  const key = autocompactKey(settings.modelSettings, id) ?? id;
+  if (!isObject(settings.modelSettings[key])) settings.modelSettings[key] = {};
+  settings.modelSettings[key].autoCompactWindow = value;
 }
 
 const valueText = (value) => (value === "auto" ? "auto" : sizeName(value));
@@ -229,7 +235,7 @@ export function syncHub({ board, settings, hub }) {
   const recorded = `${JSON.stringify({ autocompact: record }, null, 2)}\n`;
   return {
     board: text === board ? undefined : text,
-    settings: isSettingsChanged ? `${JSON.stringify(parsed, null, 2)}\n` : undefined,
+    settings: isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined,
     hub: recorded === hub ? undefined : recorded,
   };
 }
