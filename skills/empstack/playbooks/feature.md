@@ -1,10 +1,10 @@
 ### Feature
 
-**You own the design. Plan, review, verify.** Delegate implementation as the delegation mode allows. Stay in the lead.
+**You own the design. Plan, review, verify.** Delegate implementation as the delegation mode allows.
 
 1. Trace the affected subsystem.
 2. `architect` for the shape.
-3. Write the throughput checkpoint as four todo items, unless the mode is `focused` and nothing will fan out. A dimension that genuinely does not apply (single file, no fan-out) keeps its item with `n/a: <reason>` rather than being dropped:
+3. Write the throughput checkpoint as four todo items, unless the mode is `focused` and nothing will fan out. A dimension that does not apply keeps its item with `n/a: <reason>`:
    - **Blocking first steps.** Gates run before fan-out.
    - **Independent workstreams.** Disjoint files, services, or layers parallelize. Shared writes serialize.
    - **Shared mutable state.** Default to splitting the target (the **separate-before-serializing-shared-state** principle skill). Serialize only for real invariants.

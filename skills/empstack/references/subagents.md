@@ -1,8 +1,8 @@
 # Subagents
 
-Read before a task's first subagent. Other empstack skills are `../../<name>/SKILL.md` from this file. The terms are defined in `GLOSSARY.md` at the plugin root.
+Read before a task's first subagent. Terms are defined in `GLOSSARY.md` at the plugin root.
 
-**Delegation mode.** `mode` in `~/.claude/empstack/switches.md` sets how much of a task you hand off. The session-start note names it when it is not `balanced`.
+**Delegation mode.** `mode` in `~/.claude/empstack/switches.md` sets how much of a task you hand off.
 
 - `solo`: you do all the work. Start a subagent only when the person asks for one, and running a skill by name, such as `/empstack:how`, counts as asking. Where a step needs an agent that did not write the code, skip it and say so.
 - `focused`: you do the main work yourself, code included. Hand off bulk reads, independent verification, reviews, and panels.
@@ -11,14 +11,14 @@ Read before a task's first subagent. Other empstack skills are `../../<name>/SKI
 
 A playbook step that says to delegate follows the mode. Autopilot's owners and verifiers are the run itself, so they run in every mode but `solo`. In every mode, delegate a piece only when its brief is shorter than the work, even where a skill names how many agents to start, as the built-in `simplify` does. A brief that would have to spell out the edits means you make them.
 
-**Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish. A subagent's own spawns run in the foreground.
+**Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish; a subagent's own spawns run in the foreground.
 
 - Inside a playbook step: `subagent_type: "empstack:poteto-agent"`, while this chat runs the playbook. **interrogate**, **swarm** and **arena** name their own type.
 - Read-only: a search goes to `subagent_type: "Explore"`, which reads excerpts. A review, judgment or audit that must read files whole goes to `subagent_type: "general-purpose"`. Either way, "do not edit files" goes in the brief and `git status` runs afterward.
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so when the work depends on uncommitted changes, write them, untracked files included, to a patch, and have the brief say to `git apply` it first and confirm with `git status`. Claude Code removes only a worktree left unchanged. Once you have what you need from one (a graft, a verified finding, a merged branch), remove it with `git worktree remove` and delete its branch. Keep one that holds unmerged work you still need.
 
-**Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A hook reads only the first line that starts with `Switch:`. A brief without one reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work. The ladder below is a starting point, not a rule.
+**Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A brief without one reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work.
 
 The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then replaces the call's model, and its effort when the pin names one. Before the delegation plan, read that file if it exists. With `CLAUDE_CONFIG_DIR` set, it is `empstack/switches.md` under that folder. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A panel switch pinned as a list gets one seat per entry. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, which is your model for `general-purpose` and `empstack:poteto-agent`.
 
@@ -37,20 +37,20 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 
 **Briefs.** The kickoff's first line is `Read <path>/worker.md before anything else.`, `<path>` being the absolute path of the empstack skill's folder, the parent of this file's folder. The goal comes next. The rest says what done looks like and leaves the method to the worker.
 
-- Include why the goal matters, the done-when, the files and folders the worker may change, and what this chat already tried and saw fail.
+- Include why the goal matters (when not obvious), the done-when, the files and folders the worker may change, and what this chat already tried and saw fail.
 - Leave out steps, an implementation plan, summaries of code the worker can open itself, and the rules it already gets from [worker.md](../worker.md) or [worker-contract.md](worker-contract.md).
-- An investigation brief asks the question and sets its bounds. Keep your own theory out of it, because a worker given a theory looks for proof of it. To test one idea, ask the question whose answer would rule it in or out.
+- An investigation brief asks the question and sets its bounds. Keep your own theory out of it. To test one idea, ask the question whose answer would rule it in or out.
 - A review brief names the diff, the user's acceptance criteria, and the checks that already passed. It never includes the author's report.
 - When the scope changes, send one new brief that replaces the old one, not a series of patches.
 - A worker that is still running gets only the change, not the whole brief again.
 
-**Sessions you start.** A **Linked session** you start with a brief runs under [worker.md](../worker.md), and a hook refuses a brief without its first line. Nobody watches it. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
+**Sessions you start.** A **Linked session** you start with a brief runs under [worker.md](../worker.md), and a hook refuses a brief without its first line. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
 
 - Write its brief per **Briefs**, without a `Switch:` line, and say whether it may start agents.
 - Hold back no reversible change. To keep a call for yourself, ask for it under Open.
 - When its note arrives, read its last message whole with `list_events` before you report. Answer what it left open with `SendMessage`, take the rest yourself, and bring the person only the calls that are theirs.
 
-**Owning the result.** You own every subagent's work. Review the diff and write your own summary. A fix round, follow-up, retry, or next item goes to a fresh subagent with the original brief, later directives, and the prior report and branch. A fix round also gets the findings you accept and what you decided about each. `SendMessage` an existing one only when the work needs its checkout, uncommitted changes, or a running process. Until an agent reports, its work is unfinished, so do not describe it to the user as done.
+**Owning the result.** You own every subagent's work. Review the diff and write your own summary. A fix round, follow-up, retry, or next item goes to a fresh subagent with the original brief, later directives, and the prior report and branch. A fix round also gets the findings you accept and what you decided about each. `SendMessage` an existing one only when the work needs its checkout, uncommitted changes, or a running process. Until an agent reports, do not describe its work to the user as done.
 
 **A rejected fix.** A review can reject a worker's change more than once. Send back only the findings that hold up, where real use reaches the case or the damage cannot be reversed. A matter of taste or a hypothetical case is not a finding.
 

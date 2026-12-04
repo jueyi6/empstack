@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 const WORKERS = new Set(["empstack:poteto-agent", "general-purpose", "Explore"]);
+const COPY = /^empstack:poteto-agent-\d+[kM]?$/;
 
 const reference = fileURLToPath(new URL("../../skills/empstack/references/worker-contract.md", import.meta.url));
 
@@ -11,5 +12,5 @@ const context = [
 ].join(" ");
 
 export function SubagentStart(input) {
-  if (WORKERS.has(input.agent_type)) return { context };
+  if (WORKERS.has(input.agent_type) || COPY.test(input.agent_type ?? "")) return { context };
 }

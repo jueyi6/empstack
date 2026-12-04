@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # Interrogate
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
 Adversaries try to break a change or a design. A finding survives only when a run proves it. Report the findings. Do not apply fixes.
 
 ## Frame

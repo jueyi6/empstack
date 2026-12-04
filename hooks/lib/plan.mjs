@@ -1,12 +1,7 @@
-// The task list a session keeps: the desktop app's update_plan and wrap_up, or
-// Claude Code's TodoWrite, TaskCreate and TaskUpdate. Nothing here needs Node,
-// so the finish check replays a transcript with it and the hooks module follows
-// live tool calls with it.
 export const UPDATE_PLAN = "mcp__ccd_turn__update_plan";
 export const WRAP_UP = "mcp__ccd_turn__wrap_up";
 export const PLAN_TOOLS = [UPDATE_PLAN, WRAP_UP, "TodoWrite", "TaskCreate", "TaskUpdate"];
 
-// `items` is the app's or TodoWrite's list, `tasks` the CLI tasks by id.
 export const emptyPlan = () => ({ items: [], tasks: new Map() });
 
 const copy = (list) => list.map((t) => ({ content: t?.content, status: t?.status }));
@@ -41,5 +36,4 @@ export function planStep(plan, name, input, taskId) {
   return plan;
 }
 
-// The list's items, then the tasks in the order they were made.
 export const planItems = (plan) => [...plan.items, ...plan.tasks.values()];

@@ -47,6 +47,8 @@ Edit `CLAUDE.md` if it exists, else `AGENTS.md`, else create `CLAUDE.md`. Update
 [single-context or multi-context]. See `docs/agents/domain.md`.
 ```
 
+On GitLab, end the `### Issue tracker` summary with: "Write merge request (MR) descriptions per `playbooks/opening-a-pr.md`."
+
 Write the docs from the seed templates in this folder: [issue-tracker-github.md](./issue-tracker-github.md), [issue-tracker-gitlab.md](./issue-tracker-gitlab.md), [issue-tracker-local.md](./issue-tracker-local.md), [domain.md](./domain.md). For another tracker, write `docs/agents/issue-tracker.md` from the user's description, keeping every heading and bold label of the GitHub seed and replacing its commands. On a rerun with the doc already there, add only the headings and labels it lacks, ask the user only about those, and keep its hand edits.
 
 ## 5. Done

@@ -13,7 +13,7 @@ const contextFor = (agent_type) => {
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 };
 
-for (const agentType of ["empstack:poteto-agent", "general-purpose", "Explore"]) {
+for (const agentType of ["empstack:poteto-agent", "empstack:poteto-agent-200k", "empstack:poteto-agent-1M", "empstack:poteto-agent-150500", "general-purpose", "Explore"]) {
   test(`SubagentStart(${agentType}) gets the worker contract`, () => {
     const out = contextFor(agentType);
     assert.equal(out.hookEventName, "SubagentStart");
@@ -31,7 +31,7 @@ test("the contract links the reference by absolute path under the plugin root", 
   assert.equal(link, reference);
 });
 
-for (const agentType of ["empstack:comment-sicko", "Plan", "", undefined]) {
+for (const agentType of ["empstack:comment-sicko", "empstack:poteto-agent-x", "empstack:reviewer-200k", "Plan", "", undefined]) {
   test(`SubagentStart(${JSON.stringify(agentType)}) gets nothing`, () => {
     assert.equal(contextFor(agentType), undefined);
   });

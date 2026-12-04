@@ -4,7 +4,8 @@
 // node set.mjs off         turn it off
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { LANGUAGES, findLanguage, label, languageFile, readSettings, settingsText } from "../../hooks/lib/language.mjs";
+import { LANGUAGES, findLanguage, label, settingsText } from "../../hooks/lib/language.mjs";
+import { languageFile, readSettings } from "../../hooks/lib/language-file.mjs";
 
 const file = languageFile();
 const name = (process.argv[2] ?? "").trim();

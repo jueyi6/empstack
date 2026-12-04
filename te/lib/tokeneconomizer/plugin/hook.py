@@ -34,6 +34,8 @@ def run(payload, env, host_hint=None):
     ctx = LiveContext.build(host, host.cwd(payload, env), env,
                             session_id=host.session_id(payload) or None, settle=False)
     if not ctx.config.enabled:
+        from . import hookqueue     # empstack: a TokenEconomizer that is off drops the queue
+        hookqueue.discard(ctx.root, host.name, host.session_id(payload))
         return {}
     if hasattr(host, "record_event"):
         host.record_event(payload)

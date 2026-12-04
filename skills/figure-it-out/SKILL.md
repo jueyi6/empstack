@@ -6,9 +6,7 @@ disable-model-invocation: true
 
 # Figure it out
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
-When the task matches no playbook, design one. The deliverable before any code is the workflow itself: a sequence of phases that scales rigor to the task, runs the scientific method, and leaves a decision trail a human can audit after stepping away.
+When the task matches no playbook, design one. The deliverable before any code is the workflow: phases that scale rigor to the task and leave a decision trail a human can audit.
 
 ## Start
 
@@ -20,7 +18,7 @@ Ground first, then commit. If a Wayfinder map covers this work, read the frame o
 
 - The definition of done as a falsifiable predicate (the **prove-it-works** principle skill).
 - Scope, quantified: rough units and effort, plus the blockers grounding found.
-- The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less. Rigor is gates and artifacts, not "try harder".
+- The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less.
 
 Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but with the person there, wait for their yes on the framing before a multi-hour run.
 
@@ -28,7 +26,7 @@ Present the framing and tradeoffs before committing to a long run. Reversible wo
 
 Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first. Setup and verification come before features (the **foundational-thinking** principle skill).
 
-- Build the verification script before the work, with the baseline captured from the pre-change state, so the check reads as "old value vs new value".
+- Build the verification script before the work, with the baseline captured from the pre-change state,.
 - For one-way-door design decisions, run the **architect** skill, which runs **arena** for a large or contested design. Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the **laziness-protocol** principle skill).
 - Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (the **separate-before-serializing-shared-state** principle skill). Don't over-fan. Each worker's brief carries `Switch: figure-it-out workers`.
 - Write the designed phase list down. That list is what the human reviews.
@@ -45,7 +43,7 @@ Each unit is an experiment. State the hypothesis, make the smallest change, meas
 
 ## Phase D: Keep the audit trail
 
-Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR. The trail plus the diff is what lets the human come back and trust the work.
+Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR.
 
 ## Phase E: Verify and hand back
 

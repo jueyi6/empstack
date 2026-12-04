@@ -1,38 +1,44 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { docName, factParts, segment, sessionParts } from "./layout.mjs";
 
 export function stateRoot(env = process.env) {
   return env.EMPSTACK_STATE_DIR || env.CLAUDE_PLUGIN_DATA || join(tmpdir(), "empstack");
 }
 
-export const segment = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, "_") || "_";
-
-// On Windows, a rename onto a file fails with EPERM while another process
-// renames onto it, as the hooks of parallel tool calls do. It is tried again
-// for up to a second.
+// On Windows a rename onto a file fails with EPERM while another process renames onto or reads it. Retried up to a second, until it lands or another writer's file does (the later one):
+// waiting for this one starved a writer under load.
 const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
 const RETRY_MS = 1000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const fileId = (path) => statSync(path, { bigint: true, throwIfNoEntry: false })?.ino;
 
 function rename(from, to) {
   const end = Date.now() + RETRY_MS;
+  let held;
   for (let tries = 1; ; tries++) {
     try {
       return renameSync(from, to);
     } catch (error) {
-      if (!BUSY.has(error.code) || Date.now() > end) throw error;
+      if (!BUSY.has(error.code)) throw error;
+      const id = fileId(to);
+      if (tries === 1) held = id;
+      else if (id !== held) return rmSync(from, { force: true });
+      if (Date.now() > end) throw error;
       pause(Math.min(tries * 2, 20));
     }
   }
 }
 
-// A reader sees the old file or the new one, never half of one, and a failed
-// write leaves no temp file behind.
 export function writeJson(file, value, space) {
+  writeText(file, JSON.stringify(value, null, space) + (space ? "\n" : ""));
+}
+
+export function writeText(file, text) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
-  writeFileSync(tmp, JSON.stringify(value, null, space) + (space ? "\n" : ""));
+  writeFileSync(tmp, text);
   try {
     rename(tmp, file);
   } catch (error) {
@@ -49,39 +55,62 @@ export function readJson(file) {
   }
 }
 
-// Claude Code deletes a transcript after 30 days by default (cleanupPeriodDays),
-// so a session folder that no hook has written to for that long is removed.
-// Each prompt saves the session's cycle doc, which moves the folder's mtime.
-const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+// Claude Code deletes a transcript after 30 days (cleanupPeriodDays), so state no hook wrote to for that long goes: session folders and compaction digests.
+// Runs at session start at most daily, by a marker's mtime.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEEP_MS = 30 * DAY_MS;
 
-export function pruneSessions(keepId, env = process.env, now = Date.now()) {
-  const root = join(stateRoot(env), "sessions");
+export function pruneState(keepId, env = process.env, now = Date.now()) {
+  const root = stateRoot(env);
+  const marker = join(root, "pruned");
+  try {
+    if (now - statSync(marker).mtimeMs < DAY_MS) return;
+  } catch {}
+  try {
+    writeFileSync(marker, "");
+  } catch {
+    return;
+  }
+  pruneOld(join(root, "sessions"), now, segment(keepId));
+  let projects = [];
+  try {
+    projects = readdirSync(join(root, "digests"));
+  } catch {}
+  for (const project of projects) {
+    const dir = join(root, "digests", project);
+    pruneOld(dir, now);
+    try {
+      rmdirSync(dir);
+    } catch {}
+  }
+}
+
+function pruneOld(dir, now, keep) {
   let names;
   try {
-    names = readdirSync(root);
+    names = readdirSync(dir);
   } catch {
     return;
   }
   for (const name of names) {
-    const dir = join(root, name);
+    const path = join(dir, name);
     try {
-      if (name !== segment(keepId) && now - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
+      if (name !== keep && now - statSync(path).mtimeMs > KEEP_MS) rmSync(path, { recursive: true, force: true });
     } catch {}
   }
 }
 
 export function openStore(sessionId, env = process.env) {
-  const dir = join(stateRoot(env), "sessions", segment(sessionId));
-  const factDir = (kind, key) => join(dir, "facts", segment(kind), segment(key));
+  const dir = join(stateRoot(env), ...sessionParts(sessionId));
+  const factDir = (kind, key) => join(dir, ...factParts(kind, key));
   return {
     dir,
     fact(kind, key, id, value) {
-      writeJson(join(factDir(kind, key), `${segment(id)}.json`), value);
+      writeJson(join(factDir(kind, key), docName(id)), value);
     },
     hasFacts(kind) {
-      return existsSync(join(dir, "facts", segment(kind)));
+      return existsSync(join(dir, ...factParts(kind)));
     },
-    // True for the first caller with this id only, even when hooks run at the same time.
     claim(kind, id) {
       const d = join(dir, "claims", segment(kind));
       mkdirSync(d, { recursive: true });
@@ -108,10 +137,10 @@ export function openStore(sessionId, env = process.env) {
         .filter((v) => v !== undefined);
     },
     doc(name) {
-      return readJson(join(dir, `${segment(name)}.json`));
+      return readJson(join(dir, docName(name)));
     },
     save(name, value) {
-      writeJson(join(dir, `${segment(name)}.json`), value);
+      writeJson(join(dir, docName(name)), value);
     },
   };
 }

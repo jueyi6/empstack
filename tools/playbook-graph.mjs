@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { NEXT, STAGES, nextLine, slug, stageCatalog, stageStep } from "../hooks/lib/stages.mjs";
 
 export const ENTRY = "empstack";
-// The playbooks that land a change.
 const LANDINGS = ["shipping", "autopilot-full"];
 // Steps that start work the person has to ask for, each with the file and the
 // sentence that say so. `to` gates every step into a playbook, `from` every step out of one.
@@ -36,8 +35,6 @@ export function readRouting(root) {
   return { files, playbooks, texts: new Map([...files].map(([name, file]) => [name, readFileSync(file, "utf8")])) };
 }
 
-// Each problem is { node, rule, message }. The rules are catalog, next, reach,
-// stop, loop, land, ask and cite.
 export function routingProblems({ texts, playbooks }) {
   const problems = [];
   const fail = (node, rule, message) => problems.push({ node, rule, message });

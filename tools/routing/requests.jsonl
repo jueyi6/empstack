@@ -142,3 +142,7 @@
 {"id":"r148","lang":"en","expected":"agent:poteto-agent","text":"Lead agent situation: While leading this run, I need to hand an implementation slice to a subagent that loads the run's rules for helpers and the catalog of principles before it starts, rather than a bare helper that would skip them."}
 {"id":"r149","lang":"ko","expected":"skill:diagram","text":"방금 설명한 결제 승인 흐름을 상자랑 화살표로 된 컬러 그림으로 그려서 보여줘. 터미널에서도 열어볼 수 있으면 좋겠어."}
 {"id":"r150","lang":"en","expected":"skill:diagram","text":"Can you turn the way the sync worker, the queue and the API talk to each other into a picture I can look at, with colors for each part?"}
+{"id":"r151","lang":"ko","expected":"skill:session-autocompact","text":"이 세션만 자동압축 35만으로 설정해줘. 다른 세션은 건드리지 말고."}
+{"id":"r152","lang":"en","expected":"skill:session-autocompact","text":"For this chat only, let it run to about 450k before it auto-compacts. Leave my other sessions alone."}
+{"id":"r153","lang":"ko","expected":"skill:no-prose","text":"이 저장소의 CLAUDE.md랑 .claude/rules, 스킬 문서들이 너무 길어졌어. 코드나 린트로 강제할 수 있는 규칙은 그쪽으로 옮기고, 남은 글은 그게 정말 도움이 되는지 블라인드로 비교 실험해서 효과 없는 건 지워줘."}
+{"id":"r154","lang":"en","expected":"skill:no-prose","text":"Our agent docs have sprawled: AGENTS.md, CLAUDE.md, a pile of rules and skills. Turn whatever can be checked into lints or tests, then run a blind with-and-without comparison on what's left and delete the text that doesn't earn its place."}

@@ -1,14 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, runGuard, writeTranscript } from "./run.mjs";
+import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
+import { findShell, postToolUse } from "../lib/posttool.mjs";
 
-const te = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
-const hasTe = spawnSync("sh", [te, "--help"], { encoding: "utf8" }).status === 0;
+const teDir = fileURLToPath(new URL("../../te", import.meta.url));
+const te = join(teDir, "scripts", "te");
+const probe = spawnSync("sh", [te, "--help"], { encoding: "utf8" });
+const hasTe = probe.status === 0;
+// EMPSTACK_REQUIRE_TE=1: a machine that cannot run TokenEconomizer fails its tests instead of skipping them.
+const requireTe = process.env.EMPSTACK_REQUIRE_TE === "1";
+const needsTe = { skip: !hasTe && !requireTe && "needs python 3.10+ (EMPSTACK_REQUIRE_TE=1 fails instead)" };
+if (requireTe && !hasTe) test("TokenEconomizer runs here, as EMPSTACK_REQUIRE_TE=1 asks", () => assert.fail(`sh te --help: ${probe.error ?? probe.stderr}`));
+
+const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+
+// The bytecode files and folders under te/: the plugin folder stays as it was installed.
+function bytecode(dir = teDir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.name === "__pycache__" || entry.name.endsWith(".pyc")) return [path];
+    return entry.isDirectory() ? bytecode(path) : [];
+  });
+}
+const bytecodeBefore = bytecode();
 
 function lab() {
   const dir = mkdtempSync(join(tmpdir(), "empstack-te-"));
@@ -21,7 +40,6 @@ function lab() {
 const config = (env) => JSON.parse(readFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), "utf8"));
 const deny = (repo) => JSON.parse(readFileSync(join(repo, ".claude", "settings.local.json"), "utf8")).permissions.deny;
 
-// TokenEconomizer's environment in a test, without a TE_DISABLE the shell may have set.
 function teEnv(env) {
   const all = { ...process.env, ...env };
   delete all.TE_DISABLE;
@@ -92,7 +110,7 @@ test("a config.json that does not parse stays as it is, and gets the defaults on
   assert.deepEqual([c.toolprune, c.my_setting, c.history_import], ["on", 42, "on"]);
 });
 
-test("a repository's protect list adds to the global one instead of replacing it", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("a repository's protect list adds to the global one instead of replacing it", needsTe, () => {
   const { env, repo } = lab();
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["Agent", "Skill", "ToolSearch"] }));
@@ -101,7 +119,7 @@ test("a repository's protect list adds to the global one instead of replacing it
   assert.deepEqual(JSON.parse(run("config", "show").stdout).toolprune.toolprune_protect, ["Agent", "Skill", "ToolSearch", "MyTool"]);
 });
 
-test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", needsTe, () => {
   const { dir, env, repo } = lab();
   const rtk = JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "rtk hook claude" }] }] } });
   for (const folder of [join("home", ".claude"), "config"]) {
@@ -119,10 +137,10 @@ test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", { s
   assert.ok(!line.includes(slash(home)), line);
 });
 
-test("te-hook answers a subagent's tool call without touching TokenEconomizer's state", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("te-hook answers a subagent's tool call without touching TokenEconomizer's state", needsTe, () => {
   const { env, repo } = lab();
   const hooks = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8")).hooks;
-  const args = hooks.PostToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes("te-hook")).command.split('"').pop().trim().split(/\s+/);
+  const args = hooks.Stop.flatMap((g) => g.hooks).find((h) => h.command.includes("te-hook")).command.split('"').pop().trim().split(/\s+/);
   const hook = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
   for (const hook_event_name of ["PostToolUse", "PostToolUseFailure"]) {
     const input = JSON.stringify({ session_id: "s1", cwd: repo, transcript_path: "", hook_event_name, agent_id: "a1", tool_name: "Bash", tool_input: {}, tool_response: {} });
@@ -149,7 +167,6 @@ test("te-hook answers TE_DISABLE from the shell, for exactly the values TokenEco
     const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(events.Stop), env, encoding: "utf8" });
     return `${r.status} ${r.stdout.trim()}`;
   };
-  // config.py and hook.py: str(v).strip().lower() in ("1", "true", "yes", "on").
   for (const value of ["1", "true", "TRUE", "Yes", "on", " on ", "\ttrue\n", "\v1\f"])
     assert.equal(answer(value), "0 {}", JSON.stringify(value));
   for (const value of ["", "0", "no", "off", "false", "1 1", "truee", "y", "onn"])
@@ -167,6 +184,41 @@ test("te-hook beside no te_bootstrap.py answers {} and exits 0, not a blocking 2
   assert.equal(`${r.status} ${r.stdout.trim()}`, "0 {}", r.stderr);
 });
 
+test("te-hook runs the Python it wrote down for this TE_PYTHON under any PATH, and finds it again when that one is gone, changed or TE_PYTHON changes", () => {
+  const { dir } = lab();
+  const home = join(dir, "home");
+  mkdirSync(home);
+  const cache = join(home, "te-hook-python");
+  const python = fakePython(dir);
+  const other = join(dir, "other-python");
+  writeFileSync(other, "#!/bin/sh\ncat >/dev/null\necho '{\"ran\":\"cached\"}'\n", { mode: 0o755 });
+  const env = { ...process.env, TE_PYTHON: python, TOKENECONOMIZER_HOME: home };
+  delete env.TE_DISABLE;
+  const ran = (vars = env) => {
+    const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(events.Stop), env: vars, encoding: "utf8" });
+    return `${r.status} ${r.stdout.trim()}`;
+  };
+  assert.equal(ran(), '0 {"ran":"python"}');
+  const [key, found, flag] = readFileSync(cache, "utf8").split("\n");
+  assert.equal(key, python);
+  assert.equal(flag, "");
+  assert.ok(existsSync(found), found);
+  const write = (...lines) => writeFileSync(cache, `${lines.join("\n")}\n`);
+  write(key, other, "");
+  assert.equal(ran(), '0 {"ran":"cached"}');
+  // The hooks module runs it under Claude Code's PATH, the command hooks under Git Bash's.
+  const path = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
+  assert.equal(ran({ ...env, [path]: `${env[path]}${delimiter}${join(dir, "elsewhere")}` }), '0 {"ran":"cached"}');
+  const later = Date.now() / 1000 + 60;
+  utimesSync(other, later, later);
+  assert.equal(ran(), '0 {"ran":"python"}');
+  assert.equal(readFileSync(cache, "utf8"), `${key}\n${found}\n\n`);
+  write(key, join(dir, "gone-python"), "");
+  assert.equal(ran(), '0 {"ran":"python"}');
+  write(`${key}2`, other, "");
+  assert.equal(ran(), '0 {"ran":"python"}');
+});
+
 function findFile(dir, name) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
@@ -177,7 +229,7 @@ function findFile(dir, name) {
   }
 }
 
-test("calls after a Stop hook sends the turn back count once, in the turn they continue", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("calls after a Stop hook sends the turn back count once, in the turn they continue", needsTe, () => {
   const { env, repo } = lab();
   const hookEnv = { ...process.env, ...env };
   delete hookEnv.TE_DISABLE;
@@ -209,7 +261,47 @@ test("calls after a Stop hook sends the turn back count once, in the turn they c
   assert.equal(envelope().length, 2);
 });
 
-const search = (repo, query, matches = []) => ({
+test("a clean call is queued with no process and counted at the next te-hook event; an error-like one runs te-hook, which keeps the turn hot", needsTe, () => {
+  const { env, repo } = lab();
+  const base = { session_id: "s-queue", cwd: repo, transcript_path: "" };
+  const locks = join(env.TOKENECONOMIZER_HOME, "locks", "claude");
+  const queued = () => (existsSync(join(locks, "s-queue.queue")) ? readdirSync(join(locks, "s-queue.queue")).filter((f) => f.endsWith(".json")).length : 0);
+  const hot = () => existsSync(join(locks, "s-queue.hot"));
+  const send = (payload) => {
+    const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify({ ...payload, ...base }), env: teEnv(env), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const call = (prompt_id, n, stdout = `${n}`, command = `echo ${n}`) => {
+    const tool_response = { stdout, stderr: "", interrupted: false };
+    const r = runGuard({ ...events.PostToolUse, ...base, prompt_id, tool_input: { command }, tool_response, tool_use_id: `t${n}` }, { ...env, TE_DISABLE: "" });
+    assert.equal(r.code, 0, r.stderr);
+  };
+  const turns = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-queue.json"), "utf8")).turns.map((t) => [t.turn_key, t.tool_calls]);
+
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  call("p1", 1);
+  call("p1", 2);
+  assert.equal(queued(), 2);
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  assert.equal(queued(), 0);
+  assert.deepEqual(turns(), [["p1", 2]]);
+
+  send({ ...events.UserPromptSubmit, prompt_id: "p2", prompt: "next" });
+  // tail's exit status hides python's, so TokenEconomizer reads the output for an error.
+  call("p2", 3, "Traceback (most recent call last):\n  File \"x.py\", line 1\nValueError: boom", "python repro.py 2>&1 | tail -20");
+  assert.deepEqual([queued(), hot()], [0, true]);
+  call("p2", 4);
+  assert.equal(queued(), 0);
+  send({ ...events.Stop, prompt_id: "p2", stop_hook_active: false });
+  assert.deepEqual(turns(), [["p1", 2], ["p2", 2]]);
+
+  send({ ...events.UserPromptSubmit, prompt_id: "p3", prompt: "again" });
+  assert.equal(hot(), false);
+  call("p3", 5);
+  assert.equal(queued(), 1);
+});
+
+const search =(repo, query, matches = []) => ({
   ...events.PostToolUse,
   cwd: join(repo, "src"),
   tool_name: "ToolSearch",
@@ -217,7 +309,7 @@ const search = (repo, query, matches = []) => ({
   tool_response: { matches, query, total_deferred_tools: 69 },
 });
 
-test("a ToolSearch that misses a pruned tool restores it and says to search again", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("a ToolSearch that misses a pruned tool restores it and says to search again", needsTe, () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, "src"));
   prune(repo, env, "CronList", "CronCreate");
@@ -235,32 +327,32 @@ test("a ToolSearch that misses a pruned tool restores it and says to search agai
 
 const use = (repo, tool_name) => ({ ...events.PreToolUse, cwd: join(repo, "src"), tool_name, tool_input: {} });
 
-test("a call of a pruned tool is refused once with a reason that names TokenEconomizer, and the rule is lifted", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("a call of a pruned tool is refused once with a reason that names TokenEconomizer, and the rule is lifted", needsTe, async () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, "src"));
   prune(repo, env, "ListPlugins", "CronList");
 
-  const out = JSON.parse(runGuard(use(repo, "ListPlugins"), env).stdout).hookSpecificOutput;
+  const out = JSON.parse((await runPreToolUse(use(repo, "ListPlugins"), env)).stdout).hookSpecificOutput;
   assert.equal(out.permissionDecision, "deny");
   assert.equal(
     out.permissionDecisionReason,
     "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
   );
   assert.deepEqual(deny(repo), ["CronList"]);
-  assert.equal(runGuard(use(repo, "ListPlugins"), env).stdout, "");
+  assert.equal((await runPreToolUse(use(repo, "ListPlugins"), env)).stdout, "");
 });
 
-test("a deny rule the person wrote, a found tool, or an unrelated search gets no note", () => {
+test("a deny rule the person wrote, a found tool, or an unrelated search gets no note", async () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, ".claude"), { recursive: true });
   mkdirSync(join(repo, "src"));
   writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["CronList"] } }));
-  for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook"), use(repo, "CronList"), use(repo, "Bash")])
+  for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook")])
     assert.equal(runGuard(stdin, env).stdout, "");
+  for (const stdin of [use(repo, "CronList"), use(repo, "Bash")]) assert.equal((await runPreToolUse(stdin, env)).stdout, "");
   assert.deepEqual(deny(repo), ["CronList"]);
 });
 
-// What TokenEconomizer's SessionStart puts in the model's context about pruned tools.
 function prunedLine(repo, env, source = "startup") {
   const r = teHook(env, { ...events.SessionStart, source, session_id: `s-${source}-${Math.random()}`, cwd: repo, transcript_path: "" });
   assert.equal(r.status, 0, r.stderr);
@@ -268,7 +360,7 @@ function prunedLine(repo, env, source = "startup") {
   return context.split("\n\n").find((p) => p.startsWith("[empstack] Tool pruning")) ?? null;
 }
 
-test("a session starts knowing which tools pruning left out, by MCP server, and not the person's own rules", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("a session starts knowing which tools pruning left out, by MCP server, and not the person's own rules", needsTe, () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, ".claude"), { recursive: true });
   writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["mcp__mine__tool"] } }));
@@ -281,7 +373,6 @@ test("a session starts knowing which tools pruning left out, by MCP server, and 
   assert.equal(prunedLine(repo, env, "resume"), null);
 });
 
-// One session that lists `listed` as deferred tools, folded by TokenEconomizer itself.
 function foldSession({ dir, env, repo }, id, listed) {
   const at = "2026-12-01T05:00:00.000Z";
   const transcript = writeTranscript(join(dir, `${id}.jsonl`), [
@@ -294,7 +385,7 @@ function foldSession({ dir, env, repo }, id, listed) {
   assert.equal(fold.status, 0, fold.stderr);
 }
 
-test("a built-in tool a session lists is never pruned, in sessions that do not list it too, and an MCP tool keeps its rule", { skip: !hasTe && "needs python 3.10+" }, () => {
+test("a built-in tool a session lists is never pruned, in sessions that do not list it too, and an MCP tool keeps its rule", needsTe, () => {
   const box = lab();
   prune(box.repo, box.env, "ListPlugins", "mcp__srv__tool");
   foldSession(box, "s-desktop", ["CronList", "ListPlugins"]);
@@ -303,4 +394,143 @@ test("a built-in tool a session lists is never pruned, in sessions that do not l
   prune(box.repo, box.env, "ListPlugins");
   foldSession(box, "s-cli", []);
   assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
+});
+
+test("the hooks module finds Git's sh on Windows, where Claude Code's PATH has none, and plain sh elsewhere", async () => {
+  const B = "\\";
+  const shell = (files, how) => findShell({ windows: true, exists: async (path) => files.includes(path), ...how });
+  const git = ["C:", "Program Files", "Git"].join(B);
+  const path = [["C:", "WINDOWS", "system32"].join(B), `${git}${B}cmd`, ["C:", "Program Files", "nodejs"].join(B)].join(";");
+  assert.equal(await findShell({ windows: false, exists: async () => false }), "sh");
+  assert.equal(await shell([`${git}${B}cmd${B}git.exe`, `${git}${B}bin${B}sh.exe`], { path }), `${git}${B}bin${B}sh.exe`);
+  assert.equal(await shell([`${git}${B}cmd${B}git.exe`, `${git}${B}usr${B}bin${B}sh.exe`], { path }), `${git}${B}usr${B}bin${B}sh.exe`);
+  assert.equal(await shell([`${git}${B}mingw64${B}bin${B}git.exe`, `${git}${B}bin${B}sh.exe`], { path: `"${git}${B}mingw64${B}bin${B}";C:/x` }), `${git}${B}bin${B}sh.exe`);
+  const bash = ["D:", "tools", "Git", "bin", "bash.exe"].join(B);
+  assert.equal(await shell([bash, `${git}${B}cmd${B}git.exe`, `${git}${B}bin${B}sh.exe`], { path, gitBash: bash }), bash);
+  assert.equal(await shell([`${git}${B}cmd${B}git.exe`, `${git}${B}bin${B}sh.exe`], { path, gitBash: bash }), `${git}${B}bin${B}sh.exe`);
+  assert.equal(await shell([`${git}${B}cmd${B}git.exe`], { path }), undefined);
+  assert.equal(await shell([], { path: undefined }), undefined);
+});
+
+test("a call TokenEconomizer's hook cannot run for goes to the session's queue instead of being dropped", async () => {
+  const { env, repo } = lab();
+  const reports = [];
+  const io = { ...testIo(env), report: (where) => reports.push(where), te: { home: async () => env.TOKENECONOMIZER_HOME, run: async () => { throw new Error("spawn sh ENOENT"); } } };
+  const queue = join(env.TOKENECONOMIZER_HOME, "locks", "claude", "s-norun.queue");
+  const input = { ...events.PostToolUse, session_id: "s-norun", cwd: repo, transcript_path: "", tool_use_id: "t1", tool_input: { command: "npm test" }, tool_response: { stdout: "1 failing", stderr: "", interrupted: false } };
+  assert.deepEqual(await postToolUse(input, io), {});
+  const files = readdirSync(queue);
+  assert.equal(files.length, 1);
+  assert.equal(JSON.parse(readFileSync(join(queue, files[0]), "utf8")).tool_use_id, "t1");
+  assert.ok(reports.includes("PostToolUse te"), reports.join());
+});
+
+function queueCalls(env, sid, prompt_id, repo, from, count, at = Date.now()) {
+  const queue = join(env.TOKENECONOMIZER_HOME, "locks", "claude", `${sid}.queue`);
+  mkdirSync(queue, { recursive: true });
+  for (let n = from; n < from + count; n++) {
+    const name = `${`${at}000000`.padStart(20, "0")}-00000001-${String(n).padStart(6, "0")}.json`;
+    const input = { ...events.PostToolUse, session_id: sid, cwd: repo, transcript_path: "", prompt_id, tool_input: { command: `echo ${n}` }, tool_response: { stdout: `${n}`, stderr: "", interrupted: false }, tool_use_id: `t${n}` };
+    writeFileSync(join(queue, name), JSON.stringify(input));
+  }
+  return queue;
+}
+
+test("Stop counts every queued call of a long turn before it closes it, and a call left from before it opens no turn", needsTe, () => {
+  const { env, repo } = lab();
+  const base = { session_id: "s-long", cwd: repo, transcript_path: "" };
+  const send = (payload) => assert.equal(teHook(env, { ...payload, ...base }).status, 0);
+  const turns = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-long.json"), "utf8")).turns.map((t) => [t.turn_key, t.tool_calls]);
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  const queue = queueCalls(env, "s-long", "p1", repo, 0, 230);
+  const started = Date.now();
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  assert.deepEqual([readdirSync(queue).length, turns()], [0, [["p1", 230]]]);
+  // One the Stop did not get to: the next prompt drops it rather than open p1 again as interrupted.
+  queueCalls(env, "s-long", "p1", repo, 230, 1, started - 1000);
+  send({ ...events.UserPromptSubmit, prompt_id: "p2", prompt: "next" });
+  send({ ...events.Stop, prompt_id: "p2", stop_hook_active: false });
+  assert.deepEqual(turns(), [["p1", 230], ["p2", 0]]);
+});
+
+test("a session's queue left untouched past the idle limit is removed, events and all", needsTe, () => {
+  const { env, repo } = lab();
+  const old = queueCalls(env, "s-gone", "p1", repo, 0, 2);
+  const days = (Date.now() - 3 * 86400 * 1000) / 1000;
+  for (const name of readdirSync(old)) utimesSync(join(old, name), days, days);
+  utimesSync(old, days, days);
+  assert.equal(teHook(env, { ...events.UserPromptSubmit, session_id: "s-other", cwd: repo, transcript_path: "", prompt_id: "p1", prompt: "go" }).status, 0);
+  assert.equal(existsSync(old), false);
+});
+
+const DRAIN_MAX = Number(/^DRAIN_MAX_EVENTS = (\d+)/m.exec(readFileSync(join(teDir, "lib", "tokeneconomizer", "plugin", "hookqueue.py"), "utf8"))[1]);
+
+test("an event other than Stop leaves the call past its two drains' cap queued, and Stop applies it", needsTe, () => {
+  const { env, repo } = lab();
+  const base = { session_id: "s-cap", cwd: repo, transcript_path: "" };
+  const send = (payload) => assert.equal(teHook(env, { ...payload, ...base }).status, 0);
+  const queued = (queue) => readdirSync(queue).filter((f) => f.endsWith(".json")).length;
+  const turns = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-cap.json"), "utf8")).turns.map((t) => [t.turn_key, t.tool_calls]);
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  const queue = queueCalls(env, "s-cap", "p1", repo, 0, 2 * DRAIN_MAX + 1);
+  send({ ...events.PostToolUse, prompt_id: "p1", tool_input: { command: "echo live" }, tool_response: { stdout: "live", stderr: "", interrupted: false }, tool_use_id: "t-live" });
+  // At least one: on a loaded machine the drains' time budget can stop them sooner.
+  assert.ok(queued(queue) >= 1, `${queued(queue)} left`);
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  assert.deepEqual([queued(queue), turns()], [0, [["p1", 2 * DRAIN_MAX + 2]]]);
+});
+
+// Claude Code's own PATH on Windows comes from the registry: Git's cmd and mingw64\bin, no sh.
+test("on Windows, with no sh on PATH, the shell the hooks module finds runs te-hook", { skip: (process.platform !== "win32" && "Windows only") || needsTe.skip }, async () => {
+  const path = process.env[pathKey].split(delimiter).filter((dir) => dir && !existsSync(join(dir, "sh.exe"))).join(delimiter);
+  const shell = await findShell({ windows: true, path, exists: async (file) => existsSync(file) });
+  assert.ok(shell && existsSync(shell), `no sh found from Git on ${path}`);
+  const { env, repo } = lab();
+  const vars = { ...teEnv(env), [pathKey]: path };
+  const base = { session_id: "s-host", cwd: repo, transcript_path: "" };
+  const send = (payload) => {
+    const r = spawnSync(shell, [hookPath, "--host", "claude"], { input: JSON.stringify({ ...payload, ...base }), env: vars, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  send({ ...events.PostToolUse, prompt_id: "p1", tool_input: { command: "echo 1" }, tool_response: { stdout: "1", stderr: "", interrupted: false }, tool_use_id: "t1" });
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  const turns = JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-host.json"), "utf8")).turns;
+  assert.deepEqual(turns.map((t) => [t.turn_key, t.tool_calls]), [["p1", 1]]);
+});
+
+const exe = process.platform === "win32" ? ".exe" : "";
+const shOnly = process.env[pathKey].split(delimiter).find((dir) => dir && existsSync(join(dir, `sh${exe}`)) && !["python3", "python", "py"].some((p) => existsSync(join(dir, p + exe))));
+
+test("EMPSTACK_REQUIRE_TE=1 turns the skip of a machine with no Python into a failure", { skip: !shOnly && "no folder with sh and no Python" }, () => {
+  const run = (vars) => {
+    const env = { ...process.env, [pathKey]: shOnly, ...vars };
+    for (const name of ["NODE_TEST_CONTEXT", "TE_PYTHON", "EMPSTACK_REQUIRE_TE"]) delete env[name];
+    Object.assign(env, vars);
+    return spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=te doctor|EMPSTACK_REQUIRE_TE=1 asks", fileURLToPath(import.meta.url)], { env, encoding: "utf8" });
+  };
+  const skipped = run({});
+  assert.equal(skipped.status, 0, skipped.stdout);
+  assert.match(skipped.stdout, /^# skipped 1$/m);
+  const failed = run({ EMPSTACK_REQUIRE_TE: "1" });
+  assert.notEqual(failed.status, 0, failed.stdout);
+  assert.match(failed.stdout, /^# fail [1-9]/m);
+});
+
+// `-E` ignores PYTHONDONTWRITEBYTECODE and PYTHONPYCACHEPREFIX, so a Python started with it
+// writes bytecode beside the code unless it gets the prefix with `-X pycache_prefix=`. A probe
+// under -S imports nothing of the plugin.
+test("every Python TokenEconomizer starts under -E is given the hook's bytecode folder", () => {
+  const python = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? python(join(dir, e.name)) : e.name.endsWith(".py") ? [join(dir, e.name)] : []));
+  const starts = python(teDir).flatMap((file) => {
+    const lines = readFileSync(file, "utf8").split("\n");
+    return lines.flatMap((line, i) => (/"-E"/.test(line) && !/"-S"/.test(line) ? [[`${file}:${i + 1}`, lines.slice(i - 1, i + 2).join("\n")]] : []));
+  });
+  assert.ok(starts.length > 0);
+  for (const [where, text] of starts) assert.match(text, /pycache_prefix/, where);
+});
+
+// Last: after every te and te-hook run above.
+test("TokenEconomizer's runs leave no bytecode in the plugin folder", () => {
+  assert.deepEqual(bytecode().filter((path) => !bytecodeBefore.includes(path)), []);
 });

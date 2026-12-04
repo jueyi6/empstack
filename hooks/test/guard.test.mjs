@@ -1,12 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { events, runGuard } from "./run.mjs";
+import { ADAPTIVE } from "../handlers/entry.mjs";
+import { call, events, lab, runGuard } from "./run.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
+// The fixture is the entry output with adaptive autocompact off. With no board, or a
+// board with no adaptive autocompact line, it is on and ADAPTIVE follows the note.
+const sessionStartDefault = sessionStartBefore.replace(JSON.stringify(noteBefore), JSON.stringify(noteBefore + ADAPTIVE));
 
 function sessionStartWith(board) {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-entry-")), "switches.md");
@@ -16,26 +20,50 @@ function sessionStartWith(board) {
 const noteWith = (board) => JSON.parse(sessionStartWith(board)).hookSpecificOutput.additionalContext;
 
 test("SessionStart names the delegation switches only when they are off their defaults", () => {
-  assert.equal(sessionStartWith("mode: balanced\napproval: off\nnested subagents: on\nside fixes: goal\nbug-fix: opus high\n"), sessionStartBefore);
-  assert.equal(noteWith("mode: focused\n"), `${noteBefore} empstack switches: mode focused.`);
-  assert.equal(noteWith("side fixes: all\n"), `${noteBefore} empstack switches: side fixes all.`);
+  const fixed = "adaptive autocompact: off\n";
+  assert.equal(sessionStartWith(`mode: balanced\napproval: off\nnested subagents: on\nside fixes: goal\nbug-fix: opus high\n${fixed}`), sessionStartBefore);
+  assert.equal(noteWith(`mode: focused\n${fixed}`), `${noteBefore} empstack switches: mode focused.`);
+  assert.equal(noteWith(`autonomous scope: nearby\n${fixed}`), `${noteBefore} empstack switches: autonomous scope nearby.`);
+  assert.equal(noteWith(`side fixes: nearby\n${fixed}`), `${noteBefore} empstack switches: autonomous scope nearby.`, "a legacy line reads under its new name");
   assert.equal(
-    noteWith("approval: on\n"),
-    `${noteBefore} empstack switches: approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
+    noteWith(`subagent approval: on\n${fixed}`),
+    `${noteBefore} empstack switches: subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
   );
   assert.equal(
-    noteWith("mode: solo\nside fixes: all\napproval: on\n"),
-    `${noteBefore} empstack switches: mode solo, side fixes all, approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
+    noteWith(`mode: solo\nside fixes: nearby\napproval: on\n${fixed}`),
+    `${noteBefore} empstack switches: mode solo, autonomous scope nearby, subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
   );
+});
+
+test("SessionStart adds the adaptive autocompact rule unless it is off, a board with no adaptive autocompact line included", () => {
+  assert.equal(sessionStartWith("adaptive autocompact: off\n"), sessionStartBefore);
+  assert.equal(sessionStartWith("mode: balanced\n"), sessionStartDefault);
+  assert.equal(noteWith("adaptive autocompact: on\n"), noteBefore + ADAPTIVE);
+  assert.equal(noteWith("mode: solo\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: mode solo.${ADAPTIVE}`);
+});
+
+// The hooks module sets EMPSTACK_COMPACTING while an adaptive compaction waits for
+// the turn to end; the summary keeps what is unfinished, so Stop sends nothing back.
+test("Stop runs no handler while an adaptive compaction is queued; other events still run", () => {
+  const plan = [call("TodoWrite", { todos: [{ content: "step 1", status: "in_progress", activeForm: "x" }] })];
+  const ask = call("mcp__empstack__context", { compact: "keep the parser work", next: "design the budget CLI" });
+  const compacting = lab(undefined, { EMPSTACK_COMPACTING: "1" });
+  compacting.prompt("Now something else entirely.", "p1");
+  assert.equal(compacting.stop([...plan, ask]), undefined);
+  assert.ok(compacting.subStop([{ type: "user", message: { role: "user", content: "Go." } }], { agent_id: "w1", last_assistant_message: "" }));
+  const free = lab(undefined, { EMPSTACK_COMPACTING: "" });
+  free.prompt("Now something else entirely.", "p1");
+  assert.match(free.stop([...plan, ask]), /Your plan still has open items/);
 });
 
 const hooksJson = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8"));
 
 for (const source of ["startup", "resume", "clear"]) {
-  test(`SessionStart(${source}) prints the old entry output byte for byte`, () => {
+  test(`SessionStart(${source}) with no switchboard prints the entry output and the adaptive autocompact rule, byte for byte`, () => {
     const r = runGuard({ ...events.SessionStart, source });
     assert.equal(r.code, 0);
-    assert.equal(r.stdout, sessionStartBefore);
+    assert.notEqual(sessionStartDefault, sessionStartBefore);
+    assert.equal(r.stdout, sessionStartDefault);
   });
 }
 
@@ -63,24 +91,26 @@ for (const [label, stdin] of [
   });
 }
 
+// A file where TokenEconomizer's folder should be makes the te handler's
+// config write throw at SessionStart.
 const debugLab = (debug) => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-debug-"));
-  mkdirSync(join(dir, "sessions", events.PreToolUse.session_id, "facts", "fail"), { recursive: true });
-  return { log: join(dir, "hook-errors.log"), env: { EMPSTACK_STATE_DIR: dir, EMPSTACK_DEBUG: debug } };
+  writeFileSync(join(dir, "not-a-folder"), "");
+  const env = { EMPSTACK_STATE_DIR: dir, EMPSTACK_DEBUG: debug, TOKENECONOMIZER_HOME: join(dir, "not-a-folder") };
+  return { log: join(dir, "hook-errors.log"), env };
 };
-// A number for cwd makes the repeat handler's path.resolve throw, in a session
-// with a failure on record.
-const failures = ['{"hook_event_name":"SessionStart"', { ...events.PreToolUse, cwd: 5, tool_input: { file_path: "a" } }];
+const failures = ['{"hook_event_name":"SessionStart"', events.SessionStart];
 
-test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log and still prints nothing", () => {
+test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log, writes nothing to stderr, and a failed run prints nothing", () => {
   const { log, env } = debugLab("1");
   for (const stdin of failures) {
     const r = runGuard(stdin, env);
-    assert.deepEqual([r.code, r.stdout, r.stderr], [0, "", ""]);
+    assert.deepEqual([r.code, r.stderr], [0, ""]);
   }
+  assert.equal(runGuard(failures[0], env).stdout, "");
   const text = readFileSync(log, "utf8");
   assert.match(text, / guard\nSyntaxError/);
-  assert.match(text, / PreToolUse repeat\nTypeError/);
+  assert.match(text, / SessionStart te\nError/);
 });
 
 test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
@@ -91,12 +121,13 @@ test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
 
 const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
 const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
-const TE_EVENTS = ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"];
+const TE_EVENTS = ["SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"];
 const commandsOf = (event) => (hooksJson.hooks[event] ?? []).flatMap((g) => g.hooks);
 
-test("hooks.json sends every fixture event to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
+test("hooks.json sends every fixture event but the tool call ones, which the hooks module checks, to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
   const events_ = Object.keys(hooksJson.hooks);
-  assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === GUARD)).sort(), Object.keys(events).sort());
+  const toGuard = Object.keys(events).filter((e) => !["PreToolUse", "PostToolUse", "PostToolUseFailure"].includes(e));
+  assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === GUARD)).sort(), toGuard.sort());
   assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === TE)).sort(), TE_EVENTS);
   for (const event of events_)
     for (const h of commandsOf(event)) {

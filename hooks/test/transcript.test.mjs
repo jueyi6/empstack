@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { boundaryIndexes, linesAbove, planState, readJsonl, skillLine, skillsUsed, subagent } from "../lib/transcript.mjs";
+import { nodeIo } from "../lib/node-io.mjs";
+import { subagent } from "../lib/pretool.mjs";
+import { linesAbove } from "../lib/lines.mjs";
+import { boundaryIndexes, planState, readFrom, readJsonl, skillLine, skillsUsed } from "../lib/transcript.mjs";
 import { boundary, call } from "./run.mjs";
 
 const user = { type: "user", message: { content: "hi" } };
@@ -18,7 +21,7 @@ test("readJsonl skips blank and broken lines, and a missing file is empty", () =
   assert.deepEqual(readJsonl(join(dir, "missing.jsonl")), []);
 });
 
-test("subagent reads the depth from the meta file and the brief from the first line", () => {
+test("subagent reads the depth from the meta file and the brief from the first line", async () => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-tx-"));
   const sub = join(dir, "s", "subagents");
   mkdirSync(sub, { recursive: true });
@@ -26,10 +29,10 @@ test("subagent reads the depth from the meta file and the brief from the first l
   const brief = { type: "user", message: { content: [{ type: "text", text: "Goal: x." }, { type: "text", text: "Switch: autopilot owner" }] } };
   writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ spawnDepth: 1 }));
   writeFileSync(join(sub, "agent-a1.jsonl"), `${JSON.stringify(brief)}\n${JSON.stringify(user)}\n`);
-  assert.deepEqual(subagent(transcript, "a1"), { depth: 1, brief: "Goal: x.\nSwitch: autopilot owner" });
+  assert.deepEqual(await subagent(transcript, "a1", nodeIo()), { depth: 1, brief: "Goal: x.\nSwitch: autopilot owner" });
   writeFileSync(join(sub, "agent-a2.meta.json"), JSON.stringify({ agentType: "Explore" }));
-  assert.equal(subagent(transcript, "a2"), undefined, "no depth");
-  assert.equal(subagent(transcript, "a3"), undefined, "no meta file");
+  assert.equal(await subagent(transcript, "a2", nodeIo()), undefined, "no depth");
+  assert.equal(await subagent(transcript, "a3", nodeIo()), undefined, "no meta file");
 });
 
 test("boundaryIndexes finds every compaction boundary", () => {
@@ -91,6 +94,25 @@ test("readJsonl reads only the tail window, drops the cut line, and filters raw 
   const tail = JSON.stringify(user).length + JSON.stringify(boundary).length + 10;
   assert.deepEqual(readJsonl(file, { tailBytes: tail }), [user, boundary]);
   assert.deepEqual(readJsonl(file, { match: (raw) => raw.includes("compact_boundary") }), [boundary]);
+});
+
+const NOTE_BYTES = 1024 * 1024;
+test("readFrom: the 1 MiB past the offset reads every new line, a byte more drops the cut one", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "empstack-from-")), "t.jsonl");
+  const seen = "already read\n";
+  const last = "last line\n";
+  const lines = (bytes) => {
+    const first = "x".repeat(bytes - last.length - 1);
+    writeFileSync(file, `${seen}${first}\n${last}`);
+    return first;
+  };
+  const size = seen.length + NOTE_BYTES;
+  const first = lines(NOTE_BYTES);
+  assert.deepEqual(readFrom(file, seen.length, NOTE_BYTES), { lines: [first, "last line"], end: size });
+  lines(NOTE_BYTES + 1);
+  assert.deepEqual(readFrom(file, seen.length, NOTE_BYTES), { lines: ["last line"], end: size + 1 });
+  writeFileSync(file, `${seen}${first}\nhalf`);
+  assert.deepEqual(readFrom(file, seen.length, NOTE_BYTES), { lines: [first], end: seen.length + first.length + 1 });
 });
 
 const created = (useId, taskId) => ({

@@ -1,0 +1,58 @@
+// Adaptive autocompact: the Lead calls CONTEXT_TOOL to compact once its turn ends or to move its window. A tool call shows as a folded row;
+// answer text, an HTML comment included, shows as text.
+
+export const CONTEXT_TOOL = "mcp__empstack__context";
+
+// Set in the session's process while an adaptive compaction waits for the turn to end; command hooks inherit it.
+export const COMPACTING = "EMPSTACK_COMPACTING";
+
+export const asksCompaction = (line) =>
+  line?.type === "assistant" &&
+  Array.isArray(line.message?.content) &&
+  line.message.content.some((b) => b?.type === "tool_use" && b.name === CONTEXT_TOOL && typeof b.input?.compact === "string" && b.input.compact.trim() !== "");
+
+// Claude Code takes no compaction window under 100,000 tokens.
+const MIN_WINDOW = 100_000;
+
+export function windowOf(raw) {
+  const v = raw.trim().toLowerCase();
+  if (v === "default") return "default";
+  const m = /^(\d+(?:\.\d+)?)\s*([km]?)$/.exec(v);
+  if (!m) return undefined;
+  const tokens = Math.round(Number(m[1]) * (m[2] === "m" ? 1_000_000 : m[2] === "k" ? 1_000 : 1));
+  return tokens >= MIN_WINDOW ? tokens : undefined;
+}
+
+// The window Claude Code compacts at: CLAUDE_CODE_AUTO_COMPACT_WINDOW, then modelSettings for the model, then autoCompactWindow; none or "auto" is the model's own `max`.
+export function windowFrom(max, env, model, byModel, general) {
+  const own = typeof model === "string" ? (byModel?.[model] ?? byModel?.[model.replace(/\[.*\]$/, "")]) : undefined;
+  for (const value of [env, own?.autoCompactWindow, general]) {
+    if (value === undefined || value === null || value === "") continue;
+    const w = windowOf(String(value));
+    if (typeof w === "number") return Math.min(w, max);
+    if (String(value).trim().toLowerCase() === "auto") break;
+  }
+  return max;
+}
+
+// Claude Code auto-compacts this many tokens short of the compaction window
+// (measured on 2.1.332 at windows of 300k, 600k and 1M).
+const HEADROOM = 33_000;
+
+// Past this share of the compaction point the size line comes with every prompt; "If the work ahead needs this context" made every single-subject run raise the window.
+const NEAR = 0.75;
+export const isNear = (tokens, window) => tokens >= NEAR * (window - HEADROOM);
+export const NEAR_NOTE = "Raise autocompact only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact.";
+
+// The Lead may raise the window at most this share of its base; the next compaction restores the base, so raises cannot stack.
+const RAISE = 1.25;
+export const mostOf = (base, max) => Math.min(Math.round(RAISE * base), max);
+export const raiseNote = (most, base) => `${NEAR_NOTE} At most ${k(most)}, back to ${k(base)} once compacted.`;
+
+const k = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1_000)}k`);
+
+export function sizeNote(tokens, window) {
+  const near = `auto-compacts near ${k(window - HEADROOM)} (autocompact ${k(window)}).`;
+  return typeof tokens === "number" ? `empstack context: ${k(tokens)} tokens in use; ${near}` : `empstack context: ${near}`;
+}
+

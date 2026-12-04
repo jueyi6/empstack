@@ -13,7 +13,7 @@ ways out, tried in order:
 Run as a script, this file imports nothing from the package: the package may not be on
 `sys.path` until the spec's `PYTHONPATH` is applied.
 """
-import glob
+import glob     # empstack: glob, re and time sweep old spec files
 import json
 import os
 import re
@@ -77,7 +77,7 @@ def _sweep(env):
     except OSError:
         pass
     try:
-        open(mark, "w").close()
+        open(mark, "w", encoding="utf-8").close()
     except OSError:
         pass
     pattern = os.path.join(glob.escape(root), "repos", "*", "*", "te-spawn-*.json")

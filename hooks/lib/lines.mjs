@@ -1,0 +1,63 @@
+
+// Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
+// one took 16.9 s to read whole).
+export const TAIL_BYTES = 16 * 1024 * 1024;
+
+export function parseJsonl(text, match) {
+  const lines = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim() || (match && !match(line))) continue;
+    try {
+      lines.push(JSON.parse(line));
+    } catch {}
+  }
+  return lines;
+}
+
+// Claude Code keeps a subagent's own transcript and meta file in
+// <session transcript without .jsonl>/subagents/agent-<id>.<ext>. The session
+// transcript holds only the lead's lines.
+export const agentFile = (transcriptPath, agentId, ext = "jsonl") =>
+  `${String(transcriptPath).replace(/\.jsonl$/, "")}/subagents/agent-${agentId}.${ext}`;
+
+export function textOf(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((b) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).join("\n");
+}
+
+// A turn-starting message: typed, from another session (meta with an origin), or a task notification; not a tool result, skill text or compaction summary.
+export const opensTurn = (line) => {
+  if (line?.type !== "user" || line.isCompactSummary || (line.isMeta && !line.origin)) return false;
+  const content = line.message?.content;
+  return typeof content === "string" || (Array.isArray(content) && !content.some((b) => b?.type === "tool_result"));
+};
+
+export const isPrompt = (line) => opensTurn(line) && !line.isMeta && (!line.origin || line.origin.kind === "human");
+
+// A resumed or forked transcript can repeat a tool_use line.
+export function* toolUses(lines, from = 0) {
+  const seen = new Set();
+  for (let i = from; i < lines.length; i++) {
+    const content = lines[i]?.type === "assistant" ? lines[i].message?.content : undefined;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (block?.type !== "tool_use" || (block.id && seen.has(block.id))) continue;
+      if (block.id) seen.add(block.id);
+      yield block;
+    }
+  }
+}
+
+export const isBoundary = (line) => line?.type === "system" && line.subtype === "compact_boundary";
+
+// The lines above a tool call on the live branch, nearest first, to the last compaction; chained by parentUuid, so a rewound branch and sibling results are excluded. Nothing when the tool_use line is absent.
+export function* linesAbove(lines, toolUseId) {
+  const byUuid = new Map();
+  let call;
+  for (const line of lines) {
+    if (line?.uuid) byUuid.set(line.uuid, line);
+    if ([...toolUses([line])].some((b) => b.id === toolUseId)) call = line;
+  }
+  for (let line = call && byUuid.get(call.parentUuid); line && !isBoundary(line); line = byUuid.get(line.parentUuid)) yield line;
+}

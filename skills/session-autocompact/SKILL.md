@@ -1,0 +1,9 @@
+---
+name: session-autocompact
+description: Set or reset where this session alone auto-compacts, when the person asks in words. Args: a size such as 400k, or default.
+user-invocable: false
+---
+
+Asked for: $ARGUMENTS
+
+empstack's hooks module answers this skill with the autocompact size it set. If you are reading this line instead, the module did not load: tell the person that this needs empstack's hooks module, and that `/empstack-session-autocompact` does the same once it loads.

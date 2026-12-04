@@ -30,7 +30,7 @@ import json
 import os
 import pathlib
 import re
-import sqlite3
+# empstack: sqlite3 is imported by _sqlite(), when a database is read
 
 # Hermes's tool -> the name the mechanisms read. `patch` also has a mode that takes a whole V4A
 # patch, the format of Codex's `apply_patch` (below).
@@ -214,7 +214,15 @@ def hermes_session_usage(path):
 
 
 # -- the live database, for the plugin's own side calls --------------------------------------
+def _sqlite():
+    """sqlite3, imported here, not with this module: it takes a tenth of a second of every hook's
+    start on Windows (empstack), and only the reads below use it."""
+    import sqlite3
+    return sqlite3
+
+
 def _connect(db_path):
+    sqlite3 = _sqlite()
     con = sqlite3.connect(pathlib.Path(db_path).as_uri() + "?mode=ro", uri=True, timeout=5)
     con.row_factory = sqlite3.Row
     return con
@@ -262,6 +270,7 @@ def _private(message):
 
 def hermes_export(db_path, session_id, path):
     """Write a session's rows as the JSON this module reads; whether it was written."""
+    sqlite3 = _sqlite()     # empstack: imported on use
     try:
         con = _connect(db_path)
         try:
@@ -296,6 +305,7 @@ def hermes_export(db_path, session_id, path):
 def hermes_session_row(db_path, session_id):
     """(row or None, its usage rows) for one session; (None, []) when the database cannot be
     read. `row` is None too for a session that is not there."""
+    sqlite3 = _sqlite()     # empstack: imported on use
     try:
         con = _connect(db_path)
         try:
@@ -313,6 +323,7 @@ def hermes_session_row(db_path, session_id):
 def hermes_find_session(db_path, source, prompt, since):
     """The id of the session of `source` started after `since` whose first message is `prompt`:
     a side call killed at its timeout never printed its id. None when there is none."""
+    sqlite3 = _sqlite()     # empstack: imported on use
     try:
         con = _connect(db_path)
         try:

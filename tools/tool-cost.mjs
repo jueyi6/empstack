@@ -14,7 +14,6 @@ import { defers } from "../hooks/tools.ts";
 import { claude, claudeSync, MODEL, root } from "./routing/lib.mjs";
 
 const plugins = mkdtempSync(join(tmpdir(), "empstack-tool-cost-"));
-// A plugin whose only part is a hooks module, written by `write(dir)`.
 const plugin = (name, write) => {
   const dir = join(plugins, name);
   mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
@@ -47,7 +46,6 @@ async function session(pluginDir) {
   return { tokens: u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens, tools, cost: result.total_cost_usd ?? 0 };
 }
 
-// Runs fn over items, at most `width` at a time.
 async function pool(items, width, fn) {
   const out = new Array(items.length);
   let next = 0;

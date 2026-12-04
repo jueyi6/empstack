@@ -1,6 +1,6 @@
 # Review bot triage
 
-Use this reference when the Babysit playbook (`../playbooks/babysit.md`) handles review bot comments. The goal is not to ignore a review bot by default. The goal is to stop treating every comment as a required code change.
+Use this reference when the Babysit playbook (`../playbooks/babysit.md`) handles review bot comments.
 
 ## Decision rubric
 
@@ -10,11 +10,9 @@ Classify each review bot thread before acting:
 - `dismiss`: The comment is low-risk, and the current code or context proves the concern does not need a code change. Reply with a short reason that cites the proof and resolve the thread.
 - `ask`: The comment is high-severity, touches security, privacy, data loss, auth, or billing, or you cannot tell whether it is real. Ask the user instead of guessing.
 
-Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
-
 ## Learned pattern format
 
-Record a new pattern in `~/.claude/empstack/review-bot-patterns.md`, not in this file, which a plugin update replaces. Create that file if it is missing. Read it along with this one, and treat its patterns as documented. Use this shape:
+Record a new pattern in `~/.claude/empstack/review-bot-patterns.md`, not in this file, which a plugin update replaces. Create it if missing. Read it along with this one. Use this shape:
 
 ```markdown
 ### <short pattern name>
@@ -80,8 +78,6 @@ Do not auto-skip these categories, even if a previous PR dismissed something sim
 - High-severity findings.
 - Migration, schema, idempotency, concurrency, and cross-system behavior findings.
 
-Historical data showed humans sometimes dismiss security/data-flow comments. Treat those as author judgment calls, not team-wide skip rules.
-
 ## Candidate learnings from earlier babysits
 
 ### Manual reimplementations of native browser behavior
@@ -96,7 +92,7 @@ Historical data showed humans sometimes dismiss security/data-flow comments. Tre
 
 - Confidence: candidate
 - Skip when: Never skip the verification itself; it costs one command. When a PR ships a contract test that pins protocol or documentation prose (regexes over a SKILL.md, snapshot of doc wording), and the review bot claims "the test no longer matches the doc" (or vice versa), run that test on the PR tip before classifying. A red run confirms the claim empirically; a green run is a concrete disproof for the dismissal reply.
-- Do not skip when: n/a — this is a verification shortcut, not a dismissal pattern. Note that repeat-pass lean-dismiss heuristics would misfire here: prose-pinning tests drift precisely BECAUSE earlier fix rounds edit the prose.
+- Do not skip when: n/a — this is a verification shortcut, not a dismissal pattern.
 - Example signal: "Contract test omits the pre-fix wait" on a PR whose earlier fix commits reworded the pinned passage; the test run on the tip failed on exactly the cited assertion.
 - Source: one prose-pinning PR with eight review bot passes; the claim was real on pass 7 despite every earlier pass being fixed-and-resolved.
 
@@ -111,7 +107,7 @@ Historical data showed humans sometimes dismiss security/data-flow comments. Tre
 ### Widening a deliberately narrow error condition would mask the real error
 
 - Confidence: candidate
-- Skip when: The finding asks to broaden a narrow error condition (a specific `errno`, error code, or status class) into a catch-all, and that narrowness encodes a real distinction. The canonical shape is a dependency fallback gated on `ENOENT`: "binary is not installed" is a different situation from "the command ran and failed". Retrying on any non-zero exit would re-run a legitimate failure (not found, expired auth, network) against the fallback and then report the fallback's error, hiding the true one.
+- Skip when: The finding asks to broaden a narrow error condition (a specific `errno`, error code, or status class) into a catch-all, and that narrowness encodes a real distinction. Retrying on any non-zero exit would hide the true error behind the fallback's.
 - Do not skip when: The narrow condition misses a case in the SAME category (another "binary unusable" errno such as `EACCES`, another transport-level failure), the unhandled path loses data or leaves partial state, or the retry is idempotent AND the original error is still reported.
 - Example signal: "only retries when X fails with ENOENT … never tries the fallback even when a working Y exists", pointing at code whose fallback exists for a missing dependency rather than a failed operation.
 - Source: one CLI-rename PR whose fallback existed for a missing binary rather than a failed command.

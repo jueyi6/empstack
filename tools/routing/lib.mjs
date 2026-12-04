@@ -89,8 +89,6 @@ export async function judge(system, prompt) {
   }
 }
 
-// Every skill and agent with its description, from the working tree or, with
-// a ref, from that commit.
 export function items(ref) {
   const paths = ref
     ? git("ls-tree", "-r", "-z", "--name-only", ref, "--", "skills", "agents").split("\0")
@@ -105,7 +103,6 @@ export function items(ref) {
   return found.map(({ id, name }, i) => ({ id, name, description: frontmatter(texts[i])?.description ?? "" }));
 }
 
-// The files at `ref`, read by one git process.
 function show(ref, paths) {
   const out = execFileSync("git", ["cat-file", "--batch"], { cwd: root, input: paths.map((p) => `${ref}:${p}\n`).join(""), maxBuffer: 1 << 28 });
   let at = 0;

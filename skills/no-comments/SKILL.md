@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # No comments
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
 Spawn Comment Sicko. Act on accepted findings.
 
 Defer to Comment Sicko's fresh perspective.

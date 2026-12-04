@@ -19,20 +19,61 @@ _v=${_v#"${_v%%[![:space:]]*}"}
 _v=${_v%"${_v##*[![:space:]]}"}
 case $_v in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) no_change ;; esac
 self=$0
+# empstack: each $(...) starts a process, 10 to 40 ms apiece on Windows, so the steps every hook
+# takes use the shell's own expansions: the backslashes are turned here, and a path already in
+# the Windows form (C:/...) names the folder as it stands.
 if [ "${OS:-}" = Windows_NT ]; then
-  case $self in *\\*) self=$(printf '%s' "$self" | tr '\\' '/') ;; esac
+  case $self in *\\*)
+    _rest=$self; self=
+    while :; do
+      case $_rest in
+        *\\*) self=$self${_rest%%\\*}/; _rest=${_rest#*\\} ;;
+        *) self=$self$_rest; break ;;
+      esac
+    done ;;
+  esac
 fi
-dir=$(CDPATH= cd -- "${self%/*}" && pwd)
+case $self in
+  [A-Za-z]:/*/*) dir=${self%/*} ;;
+  *) dir=$(CDPATH= cd -- "${self%/*}" && pwd) ;;
+esac
 # Git Bash: `pwd` gives /c/Users/...; native Python reads that as C:\c\Users\... once MSYS path
 # conversion is off (MSYS_NO_PATHCONV=1, as in hooks), so pass it the Windows form instead.
 if [ "${OS:-}" = Windows_NT ]; then
-  dir=$(CDPATH= cd -- "$dir" && pwd -W 2>/dev/null) || dir=$(CDPATH= cd -- "${self%/*}" && pwd)
+  case $dir in
+    [A-Za-z]:/*) ;;
+    *) dir=$(CDPATH= cd -- "$dir" && pwd -W 2>/dev/null) || dir=$(CDPATH= cd -- "${self%/*}" && pwd) ;;
+  esac
 fi
 # empstack: in a half-removed plugin folder Python exits 2 on the missing file, which Claude
 # Code reads as a blocking hook error.
 [ -f "$dir/te_bootstrap.py" ] || no_change
 # Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.
 export PYTHONUTF8=1
+# empstack: the Python found last time, kept in TokenEconomizer's state folder with the TE_PYTHON
+# it was found under and read back with builtins, since finding it takes a process or more. The
+# hooks module runs this under Claude Code's own PATH and the command hooks under Git Bash's, so
+# PATH is not part of the key. A Python that is gone, changed since (newer than the record, as a
+# new version installed over it is), or another TE_PYTHON, is found again and written down anew.
+if [ -n "${TOKENECONOMIZER_HOME:-}" ]; then cache=$TOKENECONOMIZER_HOME
+elif [ "${OS:-}" = Windows_NT ]; then cache=${USERPROFILE:-${HOME:-}}/.tokeneconomizer
+else cache=${HOME:-}/.tokeneconomizer
+fi
+if [ -d "$cache" ]; then cache=$cache/te-hook-python; else cache=; fi
+key=${TE_PYTHON:-}
+if [ -n "$cache" ] && [ -f "$cache" ]; then
+  _key= _py= _arg=
+  { IFS= read -r _key; IFS= read -r _py; IFS= read -r _arg; } <"$cache" 2>/dev/null
+  if [ "$_key" = "$key" ] && [ -f "$_py" ] && ! [ "$_py" -nt "$cache" ]; then
+    [ -n "$_arg" ] && exec "$_py" "$_arg" "$dir/te_bootstrap.py" hook "$@"
+    exec "$_py" "$dir/te_bootstrap.py" hook "$@"
+  fi
+fi
+# Writes down the Python about to run, and the one flag it takes, for the next hook.
+remember() {
+  [ -n "$cache" ] && printf '%s\n%s\n%s\n' "$key" "$1" "${2:-}" >"$cache" 2>/dev/null
+  return 0
+}
 outside_windowsapps() {
   set -f; _ifs=$IFS; IFS=:
   for _d in $PATH; do
@@ -47,7 +88,9 @@ if [ "${OS:-}" = Windows_NT ]; then
   for py in "${TE_PYTHON:-}" python3 python py; do
     [ -n "$py" ] && p=$(command -v "$py" 2>/dev/null) || continue
     case $p in *WindowsApps*) p=$(outside_windowsapps "$py") || continue ;; esac
-    [ "$py" = py ] && exec "$p" -3 "$dir/te_bootstrap.py" hook "$@"
+    # empstack: remember the Python found, for the next call
+    if [ "$py" = py ]; then remember "$p" -3; exec "$p" -3 "$dir/te_bootstrap.py" hook "$@"; fi
+    remember "$p"
     exec "$p" "$dir/te_bootstrap.py" hook "$@"
   done
   for py in "${TE_PYTHON:-}" python3 python py; do
@@ -73,7 +116,8 @@ else
     command -v "$py" >/dev/null 2>&1 || continue
     "$py" -E -S -c "$probe" </dev/null >/dev/null 2>&1
     case $? in
-      0) exec "$py" "$dir/te_bootstrap.py" hook "$@" ;;
+      # empstack: remember the Python found, for the next call
+      0) _p=$(command -v "$py") && remember "$_p"; exec "$py" "$dir/te_bootstrap.py" hook "$@" ;;
       1) [ -n "$old" ] || old=$py ;;
     esac
   done

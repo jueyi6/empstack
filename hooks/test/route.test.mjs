@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { events, runGuard } from "./run.mjs";
+import { events, runGuard, runPreToolUse } from "./run.mjs";
 
 const BOARD = [
   "# empstack switches.",
@@ -39,67 +39,78 @@ function updatedInput(r) {
   return out.updatedInput;
 }
 
-const route = (env, toolInput) => updatedInput(runGuard(agentCall(toolInput), env));
-const untouched = (env, toolInput) => assert.equal(runGuard(agentCall(toolInput), env).stdout, "", toolInput.prompt);
+const route = async (env, toolInput) => updatedInput(await runPreToolUse(agentCall(toolInput), env));
+const untouched = async (env, toolInput) => assert.equal((await runPreToolUse(agentCall(toolInput), env)).stdout, "", toolInput.prompt);
 
-test("a pinned switch replaces the call's model and effort and keeps the rest of the input", () => {
+test("a pinned switch replaces the call's model and effort and keeps the rest of the input", async () => {
   const { env } = lab();
   const prompt = brief("Switch: bug-fix");
-  assert.deepEqual(route(env, { prompt, model: "opus", effort: "xhigh" }), {
+  assert.deepEqual(await route(env, { prompt, model: "opus", effort: "xhigh" }), {
     description: "Fix the bug",
     subagent_type: "empstack:poteto-agent",
     prompt,
     model: "sonnet",
     effort: "medium",
   });
-  untouched(env, { prompt, model: "sonnet", effort: "medium" });
+  await untouched(env, { prompt, model: "sonnet", effort: "medium" });
 });
 
-test("a switch pinned to a model alone keeps the call's effort", () => {
+test("a switch pinned to a model alone keeps the call's effort", async () => {
   const { env } = lab();
-  const got = route(env, { prompt: brief("Switch: feature"), model: "sonnet", effort: "low" });
+  const got = await route(env, { prompt: brief("Switch: feature"), model: "sonnet", effort: "low" });
   assert.deepEqual([got.model, got.effort], ["opus", "low"]);
-  const bare = route(env, { prompt: brief("Switch: feature") });
+  const bare = await route(env, { prompt: brief("Switch: feature") });
   assert.deepEqual([bare.model, "effort" in bare], ["opus", false]);
 });
 
-test("a Korean brief longer than one 64 KB stdin chunk comes back unchanged", () => {
+test("a Korean brief longer than 64 KB comes back unchanged", async () => {
   const { env } = lab();
   const prompt = `${brief("Switch: bug-fix")}\n${"한글".repeat(40000)}`;
-  assert.equal(route(env, { prompt }).prompt, prompt, "the brief changed on its way through guard.mjs");
+  assert.equal((await route(env, { prompt })).prompt, prompt, "the brief changed on its way through the checks");
 });
 
-test("inherit drops the call's model and effort", () => {
+test("inherit drops the call's model and effort", async () => {
   const { env } = lab();
-  const got = route(env, { prompt: brief("Switch: hillclimb"), model: "opus", effort: "high" });
+  const got = await route(env, { prompt: brief("Switch: hillclimb"), model: "opus", effort: "high" });
   assert.deepEqual(["model" in got, "effort" in got], [false, false]);
-  untouched(env, { prompt: brief("Switch: hillclimb") });
+  await untouched(env, { prompt: brief("Switch: hillclimb") });
 });
 
-test("auto, an unknown switch and no Switch line leave the call as the lead wrote it", () => {
+test("auto, an unknown switch and no Switch line leave the call as the lead wrote it", async () => {
   const { env } = lab();
   for (const prompt of [brief("Switch: perf-issue"), brief("Switch: deploy"), "Goal: fix it."]) {
-    untouched(env, { prompt, model: "haiku", effort: "low" });
+    await untouched(env, { prompt, model: "haiku", effort: "low" });
   }
 });
 
-test("a pinned default covers a spawn that names no switch", () => {
+test("a seat's window leaves routing as it was: the model and effort still route, and auto with a window leaves the call alone", async () => {
+  const { env } = lab("verifier: haiku 150k\nbug-fix: sonnet high 200k\nfeature: auto 150k\nhillclimb: inherit 150k\n");
+  const verifier = await route(env, { prompt: brief("Switch: verifier"), model: "opus", effort: "low" });
+  assert.deepEqual([verifier.model, verifier.effort, verifier.subagent_type], ["haiku", "low", "empstack:poteto-agent"]);
+  const fix = await route(env, { prompt: brief("Switch: bug-fix") });
+  assert.deepEqual([fix.model, fix.effort], ["sonnet", "high"]);
+  await untouched(env, { prompt: brief("Switch: feature"), model: "opus", effort: "high" });
+  const inherit = await route(env, { prompt: brief("Switch: hillclimb"), model: "opus" });
+  assert.equal("model" in inherit, false);
+});
+
+test("a pinned default covers a spawn that names no switch", async () => {
   const { env } = lab("default: opus medium\n");
-  const got = route(env, { prompt: "Goal: look around.", model: "haiku" });
+  const got = await route(env, { prompt: "Goal: look around.", model: "haiku" });
   assert.deepEqual([got.model, got.effort], ["opus", "medium"]);
 });
 
-test("a missing switchboard leaves calls and prompts alone", () => {
+test("a missing switchboard leaves calls and prompts alone", async () => {
   const { env } = lab(null);
-  untouched(env, { prompt: brief("Switch: bug-fix") });
+  await untouched(env, { prompt: brief("Switch: bug-fix") });
   assert.equal(runGuard(events.UserPromptSubmit, env).stdout, "");
   assert.equal(runGuard(events.UserPromptSubmit, env).stdout, "");
 });
 
-test("other tools are not routed", () => {
+test("other tools are not routed", async () => {
   const { env } = lab();
   const call = { ...events.PreToolUse, tool_input: { command: "echo", description: "Switch: bug-fix" } };
-  assert.equal(runGuard(call, env).stdout, "");
+  assert.equal((await runPreToolUse(call, env)).stdout, "");
 });
 
 function notice(r) {
@@ -110,7 +121,7 @@ function notice(r) {
   return out.additionalContext;
 }
 
-test("a switchboard change is noticed once, with the same bytes for the same diff", () => {
+test("a switchboard change is noticed once, with the same bytes for the same diff", async () => {
   const { file, env } = lab();
   const prompts = ["s1", "s2"].map((session_id) => ({ ...events.UserPromptSubmit, session_id }));
   for (const p of prompts) {
@@ -130,11 +141,11 @@ test("a switchboard change is noticed once, with the same bytes for the same dif
   );
   assert.equal(first, second);
   for (const p of prompts) assert.equal(notice(runGuard(p, env)), "", "already noticed");
-  const routed = route(env, { prompt: brief("Switch: bug-fix") });
+  const routed = await route(env, { prompt: brief("Switch: bug-fix") });
   assert.deepEqual([routed.model, routed.effort], ["opus", "xhigh"], "routing reads the current file");
 });
 
-test("a comment-only edit is not announced", () => {
+test("a comment-only edit is not announced", async () => {
   const { file, env } = lab();
   assert.equal(notice(runGuard(events.UserPromptSubmit, env)), "");
   writeFileSync(file, BOARD.replace("# empstack switches.", "# empstack switches, edited.").replace("mode: focused", "mode: focused  # the default"));

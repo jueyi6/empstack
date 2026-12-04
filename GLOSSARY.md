@@ -44,15 +44,26 @@ A **Subagent** that starts with the **Lead**'s whole conversation instead of a b
 ## Settings
 
 **Switch**:
-One named setting that decides the model and effort for the **Subagents** started at one place in empstack.
+One named setting that decides the model and effort for the **Subagents** started at one place in empstack, and, when its value ends with a size such as `150k`, where those that run as `poteto-agent` auto-compact.
 _Avoid_: role
 
 **Switchboard**:
-The one file, `~/.claude/empstack/switches.md`, that holds every **Switch** and the delegation settings. With `CLAUDE_CONFIG_DIR` set, it sits under that folder instead of `~/.claude`.
+The one file, `~/.claude/empstack/switches.md`, that holds every **Switch**, the delegation settings and each model's **Autocompact line**. With `CLAUDE_CONFIG_DIR` set, it sits under that folder instead of `~/.claude`.
 _Avoid_: models file
+
+**Autocompact line**:
+A **Switchboard** line such as `haiku autocompact: 200k` or `opus autocompact: auto`: where sessions and **Subagents** on that model auto-compact. It is not a **Switch**. It is kept in step both ways with `modelSettings.<model id>.autoCompactWindow` in Claude Code's `settings.json`.
+_Avoid_: window line (reads as the model's context window). `<model> window:` is the old form, still read.
 
 **Ladder**:
 The table in `skills/empstack/references/subagents.md` that suggests a model and effort for each kind of work. Under a **Switch** set to `auto`, the AI starting the subagent makes the pick, with this table as its starting point.
+
+**Adaptive autocompact**:
+The `adaptive autocompact: on` setting, under which the **Lead** decides when its own chat compacts and at what autocompact size, through the tool `mcp__empstack__context`.
+
+**MCP idle proxy**:
+`mcp-proxy/proxy.mjs`, which stands between the Claude desktop app and one of its local (stdio) MCP servers: it starts the server on its first tool call and stops it after an idle time. The **Switchboard** line `mcp idle: 60m` (or `off`) makes empstack route the desktop app's servers through it at each session start. It is not a **Switch**.
+_Avoid_: MCP wrapper, lazy server
 
 **Delegation mode**:
 How much of a task the **Lead** hands to **Subagents**: solo, focused, balanced, or swarm.

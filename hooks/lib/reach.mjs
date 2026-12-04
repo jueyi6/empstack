@@ -1,22 +1,17 @@
-// Files that use a name this cycle's edits redefined, and that the cycle never
-// opened: the callers a plain grep finds in files of the same language.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, isAbsolute, join } from "node:path";
-import { textOf, toolUses } from "./transcript.mjs";
+import { textOf, toolUses } from "./lines.mjs";
 
 // The hook itself runs under a 5 s timeout, so all git calls share this budget.
 const GIT_MS = 3000;
 const MIN_NAME = 3;
 const MAX_NAMES = 10;
-// A name used by more unseen files than this is reported as a count.
 const WIDE = 15;
 
 const PUB = String.raw`(?:pub(?:\([^)]*\))?\s+)?`;
 
-// One entry per language, whose files are the only ones searched for its names.
-// Group 1 of each definition form is the name. A `module` form defines a
-// JavaScript name no other file can use unless the file exports it.
+// Per language; group 1 of each form is the name. A `module` form's name is unusable elsewhere unless the file exports it.
 const LANGUAGES = [
   {
     exts: [".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts"],
@@ -27,7 +22,6 @@ const LANGUAGES = [
       { module: true, re: /^(?:export\s+)?(?:declare\s+)?interface\s+([A-Za-z_$][\w$]*)/ },
       { module: true, re: /^(?:export\s+)?(?:declare\s+)?type\s+([A-Za-z_$][\w$]*)\s*[=<]/ },
       { module: true, re: /^(?:export\s+)?(?:declare\s+)?(?:const\s+)?enum\s+([A-Za-z_$][\w$]*)/ },
-      // A class method: indented, a name, a parameter list without nested parentheses, then `{`.
       {
         re: /^\s+(?:(?:public|private|protected|static|async|readonly|override|abstract|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\([^()]*\)\s*(?::[^={}]*)?\{\s*$/,
       },
@@ -51,7 +45,6 @@ const LANGUAGES = [
   },
 ];
 
-// Words the method form would read as a name. Shorter ones fall below MIN_NAME.
 const KEYWORDS = new Set([
   "for", "while", "switch", "catch", "return", "function", "constructor", "else", "try",
   "with", "typeof", "await", "yield", "new", "delete", "super", "this", "throw", "case", "void",
@@ -59,8 +52,6 @@ const KEYWORDS = new Set([
 
 const languageOf = (file) => LANGUAGES.find((l) => l.exts.includes(extname(file).toLowerCase()));
 
-// Names whose definition line in `before` is gone from `after`. `exported(name)`
-// says whether the file exports a name its definition line does not.
 function changedNames(defs, before, after, exported) {
   const kept = new Set(after.split(/\r?\n/).map((l) => l.trim()));
   const names = [];
@@ -84,7 +75,6 @@ function readText(file) {
   }
 }
 
-// `export { a, name }`, `module.exports = { name }`, `exports.name = ...`.
 function exportsName(text, name) {
   const n = name.replaceAll("$", "\\$");
   return new RegExp(String.raw`\bexport\s*\{[^}]*\b${n}\b|\bexports\b[^\n]*\b${n}\b`).test(text);
@@ -95,9 +85,7 @@ function strings(value, out) {
   else if (value && typeof value === "object") for (const v of Object.values(value)) strings(v, out);
 }
 
-// tool_use id -> { failed, original }, `original` being the text a Write
-// replaced, which Claude Code records on the result line. Also every tool input
-// and result text of the lines.
+// tool_use id -> { failed, original }; `original` is the text a Write replaced, which Claude Code records on the result line.
 function scan(lines) {
   const results = new Map();
   const texts = [];
@@ -115,8 +103,7 @@ function scan(lines) {
   return { results, texts };
 }
 
-// Each successful edit as { file, pairs: [{ before, after }] }. A Write that
-// created its file changed no definition another file could use yet.
+// A Write that created its file changed no definition another file could use yet.
 function* edits(lines, results) {
   for (const { id, name, input } of toolUses(lines)) {
     const file = input?.file_path;
@@ -129,8 +116,6 @@ function* edits(lines, results) {
   }
 }
 
-// The nearest folder at or above `dir` that holds `.git`, a folder, or a file in
-// a worktree or submodule.
 function repoRoot(dir, cache) {
   if (!cache.has(dir)) {
     const parent = dirname(dir);
@@ -139,7 +124,6 @@ function repoRoot(dir, cache) {
   return cache.get(dir);
 }
 
-// Whether `text` holds `path` whole, after a character no path holds or `./`:
 // `src/a.mjs` is not named inside `other/src/a.mjs` or `src/a.mjs.bak`.
 export function holdsPath(text, path) {
   if (!text.includes(path)) return false;
@@ -147,15 +131,11 @@ export function holdsPath(text, path) {
   return new RegExp(String.raw`(?:^|[^\w.~/-])(?:\./)?${escaped}(?![\w.-])`, "m").test(text);
 }
 
-// holdsPath's two character classes: the one before a path, and the one after it.
 const PATH_CHAR = /[\w.~/-]/;
 const NAME_CHAR = /[\w.-]/;
 const ANCHOR = 3;
 
-// The `paths` that `text` holds whole, as holdsPath decides it for each path.
-// The text is scanned once for each distinct last three characters of a path,
-// not once per path, which takes seconds on a long transcript. Each place those
-// characters end is looked up by the last segment of the paths ending in them.
+// Scanned once per distinct last three characters of a path, not once per path, which takes seconds on a long transcript.
 export function heldPaths(text, paths) {
   const held = new Set();
   const opens = (at) => at === 0 || !PATH_CHAR.test(text[at - 1]);
@@ -249,9 +229,7 @@ export function unvisitedUses(lines) {
       }
     }
 
-  // An edited file counts as seen too: its path is in the edit's input. Windows
-  // paths ignore letter case. A file is named by its path relative to its repo,
-  // its absolute path, or the absolute path as Git Bash writes C:/x, /c/x.
+  // An edited file counts as seen: its path is in the edit's input. Windows paths ignore case; a file is named relative, absolute, or Git Bash style (C:/x, /c/x).
   const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
   const slashed = (s) => fold(s.replace(/\\/g, "/"));
   const seenText = slashed(texts.join("\n"));
@@ -263,9 +241,7 @@ export function unvisitedUses(lines) {
     forms.set(key, [fold(file), absolute, absolute.replace(/^([a-z]):\//, "/$1/")]);
   }
   const held = heldPaths(seenText, [...forms.values()].flat());
-  // Seen when the text holds one of the paths whole and the relative one at
-  // all. An absolute path holds the relative one, unless the file name has a
-  // backslash, which slashed() turned into a slash.
+  // Seen when the text holds one of the paths whole and the relative one at all; slashed() turned a backslash in a file name into a slash.
   const seen = ([relative, ...absolutes]) =>
     held.has(relative) || absolutes.some((p) => held.has(p) && (p.endsWith(relative) || seenText.includes(relative)));
   const users = new Map(); // name -> Set of files

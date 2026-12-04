@@ -1,12 +1,48 @@
-export type SwitchValue = 'auto' | 'inherit' | { model: string; effort?: string }
+export type Model = 'sonnet' | 'opus' | 'haiku' | 'fable'
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+// One seat: auto keeps the call's model and effort, inherit drops both, a model
+// pins them. autocompact, at least 100000, is where the subagent auto-compacts.
+export type SwitchValue =
+  | { model: 'auto' | 'inherit'; effort?: never; autocompact?: number }
+  | { model: Model; effort?: Effort; autocompact?: number }
+// A `<model> autocompact` line's value: a size, or auto for the model's own
+// context window.
+export type AutocompactSize = number | 'auto'
+export type Autocompact = Partial<Record<Model, AutocompactSize>>
 export type Switchboard = {
   mode: 'solo' | 'focused' | 'balanced' | 'swarm'
   approval: 'on' | 'off'
   nestedSubagents: 'off' | 'autopilot' | 'on'
-  sideFixes: 'goal' | 'all'
-  pane: 'on' | 'off'
+  autonomousScope: 'goal' | 'nearby'
+  sidebar: 'on' | 'off'
+  adaptiveAutocompact: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
+  autocompact: Autocompact
+  agentAutocompact: Map<string, number>
+  // The `mcp idle` line's value as the sidebar writes it (off, 30m, 2h), or
+  // undefined with no line, or one that is neither a time nor off: then
+  // empstack never reads or writes a desktop config.
+  mcpIdle: string | undefined
+  mcpIdleKeep: string[]
+  // Each line whose value does not read, by its name, with the value as
+  // written: it counts as the setting's fallback, or auto for a seat.
+  unreadable: Map<string, string>
 }
+export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'mcpIdle' | 'mcpIdleKeep' | 'unreadable'>
+export declare const MODELS: readonly Model[]
+export declare const EFFORTS: readonly Effort[]
+export declare const SETTING_OPTIONS: { readonly [K in SettingKey]: readonly Switchboard[K][] }
+export declare const MODEL_IDS: Record<Model, string>
+export declare function currentName(name: string): string | undefined
+export declare function currentValue(name: string, value: string): string | undefined
+export declare const SETTING_NAMES: string[]
+export declare function isAutocompactLine(name: string): boolean
+export declare function isAgentAutocompactLine(name: string): boolean
+export declare function isAgentTypeName(type: string): boolean
+export declare function agentSize(board: Switchboard, type: string, prompt: unknown): number | undefined
+export declare function autocompactValue(raw: string): AutocompactSize | undefined
 export declare function settingLines(text: string): string[]
 export declare function parseSwitches(text: string): Switchboard
+export declare function sizeName(tokens: number): string
 export declare function valueFor(models: Switchboard['models'], prompt: unknown): SwitchValue
+export declare function isSeat(raw: string): boolean

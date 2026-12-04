@@ -1,13 +1,9 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
+import { isBoundary, parseJsonl, TAIL_BYTES, toolUses } from "./lines.mjs";
 import { emptyPlan, planItems, planStep } from "./plan.mjs";
-import { readJson } from "./store.mjs";
 
-// Hooks run under a 5 s timeout and transcripts reach hundreds of MB (a 763 MB
-// one took 16.9 s to read whole).
-export const TAIL_BYTES = 16 * 1024 * 1024;
-
-function readTail(path, tailBytes) {
+export function readTail(path, tailBytes) {
   const fd = openSync(path, "r");
   try {
     const size = fstatSync(fd).size;
@@ -21,42 +17,7 @@ function readTail(path, tailBytes) {
   }
 }
 
-// The first line of a JSONL file, read from at most `maxBytes` at its start.
-function readFirst(path, maxBytes = 256 * 1024) {
-  try {
-    const fd = openSync(path, "r");
-    try {
-      const buf = Buffer.allocUnsafe(maxBytes);
-      const text = buf.subarray(0, readSync(fd, buf, 0, maxBytes, 0)).toString("utf8");
-      const end = text.indexOf("\n");
-      return JSON.parse(end < 0 ? text : text.slice(0, end));
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return undefined;
-  }
-}
-
-// Claude Code keeps a subagent's own transcript and meta file in
-// <session transcript without .jsonl>/subagents/agent-<id>.<ext>. The session
-// transcript holds only the lead's lines.
-export const agentFile = (transcriptPath, agentId, ext = "jsonl") =>
-  join(String(transcriptPath).replace(/\.jsonl$/, ""), "subagents", `agent-${agentId}.${ext}`);
-
-// A subagent's depth (1 for one the lead started) and the brief its lead wrote:
-// `spawnDepth` in its meta file, the brief as the first line of its transcript.
-// Undefined when the meta file is missing or has no depth.
-export function subagent(transcriptPath, agentId) {
-  const file = (ext) => agentFile(transcriptPath, agentId, ext);
-  const depth = readJson(file("meta.json"))?.spawnDepth;
-  if (typeof depth !== "number") return undefined;
-  return { depth, brief: textOf(readFirst(file("jsonl"))?.message?.content) };
-}
-
-// The whole lines a JSONL file holds past byte `from`, from at most its last
-// `maxBytes`, and the byte after the last of them. A `from` past the end of the
-// file, as after the file was replaced, reads from its tail.
+// The whole lines past byte `from`, from at most the last `maxBytes`, and the byte after them. A `from` past the end (file replaced) reads from the tail.
 export function readFrom(path, from, maxBytes) {
   const fd = openSync(path, "r");
   try {
@@ -67,7 +28,6 @@ export function readFrom(path, from, maxBytes) {
     const read = buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
     const whole = read.lastIndexOf(10) + 1;
     const text = read.subarray(0, whole).toString("utf8");
-    // A read that starts after `from` starts inside a line.
     const lines = (start === at ? text : text.slice(text.indexOf("\n") + 1)).split("\n");
     return { lines: lines.filter((l) => l.trim()), end: start + whole };
   } finally {
@@ -82,47 +42,7 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   } catch {
     return [];
   }
-  const lines = [];
-  for (const line of text.split("\n")) {
-    if (!line.trim() || (match && !match(line))) continue;
-    try {
-      lines.push(JSON.parse(line));
-    } catch {}
-  }
-  return lines;
-}
-
-// The text blocks of a message or tool result content.
-export function textOf(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map((b) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).join("\n");
-}
-
-// A message that starts a turn: one the person typed, one from another session
-// or a task notification. Not a tool result, skill text or compaction summary.
-// Claude Code marks a message from another session as meta, with an origin.
-export const opensTurn = (line) => {
-  if (line?.type !== "user" || line.isCompactSummary || (line.isMeta && !line.origin)) return false;
-  const content = line.message?.content;
-  return typeof content === "string" || (Array.isArray(content) && !content.some((b) => b?.type === "tool_result"));
-};
-
-// A message the person typed.
-export const isPrompt = (line) => opensTurn(line) && !line.isMeta && (!line.origin || line.origin.kind === "human");
-
-// A resumed or forked transcript can repeat a tool_use line.
-export function* toolUses(lines, from = 0) {
-  const seen = new Set();
-  for (let i = from; i < lines.length; i++) {
-    const content = lines[i]?.type === "assistant" ? lines[i].message?.content : undefined;
-    if (!Array.isArray(content)) continue;
-    for (const block of content) {
-      if (block?.type !== "tool_use" || (block.id && seen.has(block.id))) continue;
-      if (block.id) seen.add(block.id);
-      yield block;
-    }
-  }
+  return parseJsonl(text, match);
 }
 
 function createdTaskIds(lines) {
@@ -135,26 +55,10 @@ function createdTaskIds(lines) {
   return ids;
 }
 
-export const isBoundary = (line) => line?.type === "system" && line.subtype === "compact_boundary";
-
 export function boundaryIndexes(lines) {
   const found = [];
   lines.forEach((l, i) => isBoundary(l) && found.push(i));
   return found;
-}
-
-// The lines above a tool call on the conversation's live branch, nearest first,
-// back to the last compaction. Lines chain by parentUuid, so a rewound branch,
-// and a sibling call's result from the same reply, are never among them.
-// Nothing when the call's tool_use line is not in `lines`.
-export function* linesAbove(lines, toolUseId) {
-  const byUuid = new Map();
-  let call;
-  for (const line of lines) {
-    if (line?.uuid) byUuid.set(line.uuid, line);
-    if ([...toolUses([line])].some((b) => b.id === toolUseId)) call = line;
-  }
-  for (let line = call && byUuid.get(call.parentUuid); line && !isBoundary(line); line = byUuid.get(line.parentUuid)) yield line;
 }
 
 export const skillLine = (raw) => raw.includes("compact_boundary") || (raw.includes('"tool_use"') && /skill/i.test(raw));
@@ -171,7 +75,6 @@ export function skillsUsed(lines, sinceBoundary = -1) {
 
 const CLOSED = new Set(["completed", "deleted"]);
 
-// The open items of the task list, replayed from the transcript.
 export function planState(lines) {
   const created = createdTaskIds(lines);
   const plan = emptyPlan();

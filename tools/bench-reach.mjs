@@ -25,7 +25,6 @@ const FILES = Number(opt.files);
 const BYTES = Number(opt.mb) * 1024 * 1024;
 const RUNS = Number(opt.runs);
 
-// A seeded generator, so every run builds the same input.
 let seed = 42;
 const random = () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -61,10 +60,6 @@ function buildRepo() {
   return files;
 }
 
-// A prompt, then tool calls and results until the file reaches BYTES, then an
-// edit that renames greet. The results read some files whole by each path
-// form, name others only inside a longer path, and fill the rest with code and
-// Korean prose that mention .mjs files.
 function buildTranscript(files) {
   const lines = [{ type: "user", message: { role: "user", content: "greet 이름을 바꿔 줘." } }];
   let id = 0;
@@ -102,7 +97,6 @@ function buildTranscript(files) {
   return lines;
 }
 
-// The hooks/ tree at `rev`, tests left out, in a folder of its own.
 function hooksAt(rev) {
   const dir = join(work, `hooks-${rev.replace(/[^\w.-]/g, "_")}`);
   const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "hooks"], { encoding: "utf8" });
@@ -119,7 +113,6 @@ const median = (list) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-// unvisitedUses in this process, and the whole Stop hook as Claude Code runs it.
 async function time(hooks, lines, transcript) {
   const { unvisitedUses } = await import(pathToFileURL(join(hooks, "lib", "reach.mjs")).href);
   const inProcess = [];

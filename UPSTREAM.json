@@ -2,8 +2,8 @@
   "pstack": {
     "repo": "cursor/plugins",
     "path": "harness/pstack/claude-code",
-    "version": "0.15.49",
-    "commit": "4d5593ed7f5d978ab643800443aad3d8c131d289",
+    "version": "0.15.51",
+    "commit": "eae858f3b0c8f6feb1cc2b37095d13133261fc58",
     "rename": {
       "poteto-mode": "empstack",
       "poteto-help": "help",
@@ -21,7 +21,7 @@
     "repo": "mattpocock/skills",
     "path": "skills",
     "version": "1.3.2",
-    "commit": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
+    "commit": "e4d08bbd9e963d9c2ffabefe892a6b2e7f3d1ed1",
     "take": {
       "productivity/grilling": "grill",
       "engineering/grill-with-docs": "grill",
@@ -36,126 +36,10 @@
   "tokeneconomizer": {
     "repo": "microsoft/TokenEconomizer",
     "version": "0.1.0",
-    "commit": "747b8016538c13da7ba9d455b89e5e6595bf5294",
+    "commit": "7993da53b42288263e2837c96707a2fc30f90066",
     "vendor": {
       "tokeneconomizer": "te/lib/tokeneconomizer",
       "plugin/scripts": "te/scripts"
-    },
-    "patch": [
-      {
-        "file": "te/lib/tokeneconomizer/plugin/controller.py",
-        "why": "empstack ships TokenEconomizer's commands as /empstack:te-<name>, so its notices name those",
-        "from": "return f\"/tokeneconomizer:{name}\"",
-        "to": "return f\"/{'empstack:te-' if self.host.name == 'claude' else 'tokeneconomizer:'}{name}\""
-      },
-      {
-        "file": "te/scripts/te_bootstrap.py",
-        "why": "on Windows the launcher picks the first Python on PATH unchecked, so a newer Python installed beside an old one never ran",
-        "from": "    if sys.version_info < MIN_VERSION:\n        if mode == \"hook\":\n",
-        "to": "    if sys.version_info < MIN_VERSION:\n        # empstack: on Windows the launcher runs the first Python on PATH without checking its\n        # version, so an old one there hides a newer one. Rerun under `py -3`, the newest\n        # installed Python 3, when it is new enough. This costs nothing when the Python is new.\n        if os.name == \"nt\" and not os.environ.get(\"TE_PYTHON\") and not os.environ.get(\"EMPSTACK_TE_RERUN\"):\n            import subprocess\n            probe = \"import sys; sys.exit(sys.version_info < %r)\" % (MIN_VERSION,)\n            null = open(os.devnull, \"r+\")\n            try:\n                newer = subprocess.call([\"py\", \"-3\", \"-E\", \"-S\", \"-c\", probe],\n                                        stdin=null, stdout=null, stderr=null) == 0\n            except OSError:\n                newer = False\n            null.close()\n            if newer:\n                env = dict(os.environ, EMPSTACK_TE_RERUN=\"1\")\n                return subprocess.call([\"py\", \"-3\", os.path.abspath(__file__)] + sys.argv[1:], env=env)\n        if mode == \"hook\":\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/winspawn.py",
-        "why": "for the spec-file patch below: it sweeps old spec files and filters the spec's environment",
-        "from": "import json\nimport os\nimport subprocess\nimport sys\nimport tempfile\n",
-        "to": "import glob\nimport json\nimport os\nimport re\nimport subprocess\nimport sys\nimport tempfile\nimport time\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/winspawn.py",
-        "why": "a spec file stays on disk when its hook is killed before WMI starts the child, and it held the whole environment, the session's messaging token, email and account UUIDs among it; it now holds no secret-named variable (the job signs in from the agent's own config folder), and a spawn removes the ones killed hooks left in any repository's state, at most once every 10 minutes",
-        "from": "def _spawn_wmi(cmd, cwd, env, log_path):\n    fd, spec = tempfile.mkstemp(prefix=\"te-spawn-\", suffix=\".json\",\n                                dir=os.path.dirname(log_path))\n",
-        "to": "# empstack: a spec file stays on disk when its hook is killed before WMI starts the child, so it\n# holds no variable named for a credential or for who the person is. The job needs none of them:\n# the agent CLI it calls signs in from its own config folder.\n_SECRET = re.compile(r\"PASSW|SECRET|CREDENTIAL|APIKEY\"\n                     r\"|(?:^|[_-])(?:TOKEN|KEY|AUTH|OAUTH|COOKIE|EMAIL|UUID)S?(?:[_-]|$)\", re.I)\n_STALE_S = 600      # a spec file this old was never read: the child removes it first thing\n\n\ndef _sweep(env):\n    \"\"\"Remove the spec files killed hooks left in every repository's state, not only this one:\n    most sit in repositories never opened again. A marker keeps it to once per _STALE_S, so a\n    spawn mostly pays one stat for it.\"\"\"\n    from .paths import state_root\n    root = state_root(env)\n    mark = os.path.join(root, \"spawn-sweep\")\n    try:\n        if time.time() - os.path.getmtime(mark) < _STALE_S:\n            return\n    except OSError:\n        pass\n    try:\n        open(mark, \"w\").close()\n    except OSError:\n        pass\n    pattern = os.path.join(glob.escape(root), \"repos\", \"*\", \"*\", \"te-spawn-*.json\")\n    for path in glob.glob(pattern):\n        try:\n            if time.time() - os.path.getmtime(path) > _STALE_S:\n                os.remove(path)\n        except OSError:\n            pass\n\n\ndef _spawn_wmi(cmd, cwd, env, log_path):\n    _sweep(env)\n    fd, spec = tempfile.mkstemp(prefix=\"te-spawn-\", suffix=\".json\",\n                                dir=os.path.dirname(log_path))\n    env = {k: v for k, v in env.items() if not _SECRET.search(k)}\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/config.py",
-        "why": "a repository's toolprune_protect replaced the global list, so the repository file /empstack:te-config writes could leave SendUserFile, SendMessage and the desktop app's task tools open to pruning; each source now adds to the list",
-        "from": "            return False\n        setattr(self, key, v)\n",
-        "to": "            return False\n        if key == \"toolprune_protect\":\n            # empstack: each source adds to the tools the sources below it protect, so a\n            # repository's list cannot leave a globally protected tool open to pruning.\n            v = cur + [t for t in v if t not in cur]\n        setattr(self, key, v)\n"
-      },
-      {
-        "file": "te/scripts/te_bootstrap.py",
-        "why": "a subagent's PostToolUse imported the package and ran the whole hook, about 500 ms, to answer {}; with the --host claude hooks.json passes, the bootstrap answers it before any import",
-        "from": "        return 1\n    # Everything the plugin writes under its state root is derived from the agents' session\n",
-        "to": "        return 1\n    # empstack: the controller answers a subagent's PostToolUse `{}`, but only after the package\n    # import, the context, the session lock and the queue drain, about 500 ms per tool call. With\n    # the `--host claude` hooks.json passes, the payload is Claude Code's, whose `agent_id` marks\n    # a subagent, so the call is answered here before any import.\n    stdin = None\n    if mode == \"hook\" and \"--host\" in rest[:-1] and rest[rest.index(\"--host\") + 1] == \"claude\":\n        import io\n        import json\n        raw = sys.stdin.buffer.read()\n        if b'\"agent_id\"' in raw:\n            try:\n                payload = json.loads(raw.decode(\"utf-8\"))\n            except ValueError:\n                payload = None\n            if (isinstance(payload, dict) and payload.get(\"agent_id\")\n                    and payload.get(\"hook_event_name\") in (\"PostToolUse\", \"PostToolUseFailure\")):\n                sys.stdout.write(\"{}\\n\")\n                return 0\n        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding=\"utf-8\")\n    # Everything the plugin writes under its state root is derived from the agents' session\n"
-      },
-      {
-        "file": "te/scripts/te_bootstrap.py",
-        "why": "for the patch above: the hook reads the payload the bootstrap already read",
-        "from": "            return hook.main(rest)\n",
-        "to": "            return hook.main(rest, stdin=stdin)\n"
-      },
-      {
-        "file": "te/scripts/te_bootstrap.py",
-        "why": "Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every hook call compiled the package from source; its bytecode is kept under the state home, never in the plugin folder",
-        "from": "    os.umask(0o077)\n    # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).\n",
-        "to": "    os.umask(0o077)\n    # empstack: Claude Code runs hooks with PYTHONDONTWRITEBYTECODE=1, so every call compiled\n    # the package from source. Its bytecode is kept under the state home instead, never in the\n    # plugin folder; a PYTHONPYCACHEPREFIX of the person's own is left as it is.\n    if sys.pycache_prefix is None:\n        sys.dont_write_bytecode = False\n        sys.pycache_prefix = os.path.join(_state_home(), \"pycache\")\n    # Where this plugin is, for the stable launcher the hooks keep (`paths.ensure_launcher`).\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/cli.py",
-        "why": "te doctor looked for rtk's hook only in ~/.claude/settings.json, so with CLAUDE_CONFIG_DIR set it missed the hook Claude Code runs and could name a stale one",
-        "from": "    found = []\n    for path in (os.path.expanduser(\"~/.claude/settings.json\"),\n                 *glob.glob(os.path.expanduser(\"~/.copilot/hooks/*.json\"))):\n",
-        "to": "    # empstack: Claude Code's settings.json sits beside its projects folder, under\n    # CLAUDE_CONFIG_DIR when that is set.\n    from ..trace import claude_projects_dir\n    found = []\n    for path in (os.path.join(os.path.dirname(claude_projects_dir()), \"settings.json\"),\n                 *glob.glob(os.path.expanduser(\"~/.copilot/hooks/*.json\"))):\n"
-      },
-      {
-        "file": "te/scripts/te-hook",
-        "why": "with TE_DISABLE set, te-hook still started Python, a median 340-390 ms a call on Windows, only for hook.py to answer {}; the launcher answers {} itself under the rule config.py and hook.py read the variable by (stripped, lowercased, one of 1/true/yes/on), in 60-85 ms",
-        "from": "# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.\nself=$0\n",
-        "to": "# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.\n# empstack: answer \"no change\" from the shell. `cat` drains stdin in about 30 ms; the builtin\n# `read` takes a byte at a time, about 1.4 s for a 1 MB payload, so it is only the fallback.\nno_change() {\n  cat >/dev/null 2>&1 || while IFS= read -r _line; do :; done\n  echo '{}'\n  exit 0\n}\n# empstack: TE_DISABLE counts as set under the rule config.py and hook.py use,\n# str(v).strip().lower() in (\"1\", \"true\", \"yes\", \"on\"); answering here saves the Python start.\n_v=${TE_DISABLE:-}\n_v=${_v#\"${_v%%[![:space:]]*}\"}\n_v=${_v%\"${_v##*[![:space:]]}\"}\ncase $_v in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) no_change ;; esac\nself=$0\n"
-      },
-      {
-        "file": "te/scripts/te-hook",
-        "why": "in a half-removed plugin folder te-hook ran Python on the missing te_bootstrap.py, and CPython exits 2 there (3.14, measured on Windows), which Claude Code reads as a blocking hook error; te-hook answers {} with exit 0 when the file is missing",
-        "from": "fi\n# Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.\n",
-        "to": "fi\n# empstack: in a half-removed plugin folder Python exits 2 on the missing file, which Claude\n# Code reads as a blocking hook error.\n[ -f \"$dir/te_bootstrap.py\" ] || no_change\n# Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/controller.py",
-        "why": "when another Stop hook sent the model back (empstack's language and finish checks do), it kept working under the same prompt_id, but TE had closed the turn at the first Stop and returned at once from the next one (stop_hook_active), so the calls in between sat in an open turn: the next prompt closed it as a second, interrupted turn, and a session that ended there never closed it (765 pairs of consecutive turns under one prompt_id in 414 local Claude Code sessions); a call under the prompt of the turn the last Stop closed now reopens that turn, its summary comes off the list until it closes again, and the envelope learns it once",
-        "from": "        summary = g.summary(stopped_normally)\n        if g.cum_turns and stopped_normally:\n            loopguard.record_turn(self.store, g, level=self.cfg.loopguard_aggr,\n                              overrides=self.cfg.loopguard_thresholds)\n        s[\"turns\"] = (s.get(\"turns\") or [])[-(TURN_HISTORY - 1):] + [summary]\n        s[\"judge_tokens\"] = float(s.get(\"judge_tokens\", 0) or 0) + g.judge_tokens\n        s[\"writer_tokens\"] = float(s.get(\"writer_tokens\", 0) or 0) + g.writer_tokens\n        s[\"turn\"] = None\n        return summary\n\n    def user_prompt(self):\n",
-        "to": "        summary = g.summary(stopped_normally)\n        # empstack: a turn `_reopen` opened again feeds the envelope once, at its first green close.\n        fed = g.turn_key and s.get(\"fed_turn\") == g.turn_key\n        if g.cum_turns and stopped_normally and not fed:\n            loopguard.record_turn(self.store, g, level=self.cfg.loopguard_aggr,\n                              overrides=self.cfg.loopguard_thresholds)\n            if summary[\"resolved_proxy\"]:\n                s[\"fed_turn\"] = g.turn_key\n        s[\"turns\"] = (s.get(\"turns\") or [])[-(TURN_HISTORY - 1):] + [summary]\n        s[\"judge_tokens\"] = float(s.get(\"judge_tokens\", 0) or 0) + g.judge_tokens\n        s[\"writer_tokens\"] = float(s.get(\"writer_tokens\", 0) or 0) + g.writer_tokens\n        s[\"turn\"] = None\n        s[\"closed_turn\"] = data\n        return summary\n\n    def _reopen(self, s, key):\n        \"\"\"empstack: the turn the last Stop closed, open again for a call under its prompt: another\n        Stop hook sent the agent back, or a background task woke it. Its summary comes off the list,\n        to be written again when the turn closes, so the turn and its calls count once.\"\"\"\n        data = s.get(\"closed_turn\")\n        turns = s.get(\"turns\") or []\n        if not (key and data and data.get(\"turn_key\") == key\n                and turns and turns[-1].get(\"turn_key\") == key):\n            return None\n        last = turns.pop()\n        for k in (\"judge_tokens\", \"writer_tokens\"):\n            s[k] = float(s.get(k, 0) or 0) - float(last.get(k, 0) or 0)\n        s[\"closed_turn\"] = None\n        return data\n\n    def user_prompt(self):\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/controller.py",
-        "why": "for the patch above: a Stop with stop_hook_active closes the reopened turn instead of returning at once; TE's own Stop never blocks, so it needs no guard against a Stop loop",
-        "from": "    def stop(self):\n        if self.cfg.loopguard == \"off\" or self.p.get(\"stop_hook_active\"):\n            return {}\n",
-        "to": "    def stop(self):\n        # empstack: a Stop after another Stop hook's block closes the turn `_reopen` opened again;\n        # with no call since the block, no turn is open and nothing changes.\n        if self.cfg.loopguard == \"off\":\n            return {}\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/controller.py",
-        "why": "for the patch above: PostToolUse reopens the turn",
-        "from": "            data = None\n        g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)\n",
-        "to": "            data = None\n        data = data or self._reopen(s, key)     # empstack: a turn a Stop hook sent back\n        g = loopguard.TurnGuard(data=data) if data else loopguard.TurnGuard(turn_key=key)\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/fold.py",
-        "why": "Claude Code 2.1.330 keeps a built-in deferred tool (ListPlugins, CronCreate) listed under a deny rule and only refuses its call, so the rule saved no token and blocked the tool; a non-MCP tool any session listed is protected, which gives the plugin's existing rules for it back",
-        "from": "    st = ctx.store.read(\"untool.json\") or {}\n    # The stage proposes never-used tools",
-        "to": "    st = ctx.store.read(\"untool.json\") or {}\n    # empstack: Claude Code keeps a built-in deferred tool listed under a deny rule (see\n    # denylist), so the rule saves nothing: a non-MCP tool a session listed is protected.\n    listed = set(st.get(\"listed_builtins\") or [])\n    if host == \"claude\" and transcript:\n        listed |= {t for t in trace.claude_deferred_tools(transcript) if not t.startswith(\"mcp__\")}\n        adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,\n                              catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))\n    # The stage proposes never-used tools"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/fold.py",
-        "why": "for the patch above: the tools sessions listed are kept, so a session that lists fewer (the CLI) does not propose them again",
-        "from": "        doc[\"restored_protected\"] = restored\n    ctx.store.write(\"untool.json\", doc)",
-        "to": "        doc[\"restored_protected\"] = restored\n    if listed:\n        doc[\"listed_builtins\"] = sorted(listed)\n    ctx.store.write(\"untool.json\", doc)"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/denylist.py",
-        "why": "for the fold patch above: the module said every bare-name rule takes its tool out of the list",
-        "from": "    same rules in a project's `.claude/settings.local.json` took it to 23.\n",
-        "to": "    same rules in a project's `.claude/settings.local.json` took it to 23. Not every tool: on\n    2.1.330 a built-in deferred tool (ListPlugins, CronCreate) stays listed under such a rule\n    and only its call is refused, so `fold` protects a non-MCP tool a session lists.\n"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/controller.py",
-        "why": "a tool the deny list took out was unknown to the model, so it never asked ToolSearch, which empstack's hook answers by giving the tool back; a session start names them, an MCP server for its tools",
-        "from": "            outputs.extend(self._toolprune_notices(seen))\n\n        pause = sidecall.paused",
-        "to": "            outputs.extend(self._toolprune_notices(seen))\n        # empstack: a resumed conversation still carries the line its first start added.\n        if self.host.name == \"claude\" and source in (\"startup\", \"clear\", \"compact\"):\n            line = self._pruned_line()\n            if line:\n                outputs.append(self.host.context(\"SessionStart\", line))\n\n        pause = sidecall.paused"
-      },
-      {
-        "file": "te/lib/tokeneconomizer/plugin/controller.py",
-        "why": "for the patch above: the line",
-        "from": "            pass\n\n    def _toolprune_notices(self, seen):",
-        "to": "            pass\n\n    def _pruned_line(self):\n        \"\"\"empstack: what the plugin's deny rules took out of this checkout's tool list, so the\n        model knows to ask ToolSearch, which empstack's hook answers by giving the tool back.\n        A server stands for its tools: 250 MCP tool names cost 6,293 prompt tokens a request\n        (Claude Code 2.1.332).\"\"\"\n        servers, named = {}, []\n        for t in sorted(denylist.applied_for(self.store, self.ctx.repo.root, self.host.name)):\n            bits = t.split(\"__\")\n            if bits[0] == \"mcp\" and len(bits) > 2:\n                servers[bits[1]] = servers.get(bits[1], 0) + 1\n            else:\n                named.append(t)\n        parts = [\", \".join(named)] if named else []\n        if servers:\n            parts.append(\"the tools of these MCP servers: \"\n                         + \", \".join(f\"{s} ({n})\" for s, n in servers.items()))\n        if not parts:\n            return None\n        return (\"[empstack] Tool pruning left out tools this repository's sessions never used: \"\n                f\"{'; '.join(parts)}. A ToolSearch with the server's name, plus words from a \"\n                \"tool's name if you know them, gives the tools back; then search again.\")\n\n    def _toolprune_notices(self, seen):"
-      }
-    ]
+    }
   }
 }

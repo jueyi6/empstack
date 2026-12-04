@@ -1,0 +1,200 @@
+import type { EngineInterface, PromptSubmitInput } from 'claude-code'
+
+import { isNear, mostOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
+import { autocompactIn } from './lib/hub.mjs'
+import { withShape } from './lib/summary.mjs'
+import type { SessionAutocompact } from './panel'
+
+// Adaptive autocompact, on with `adaptive autocompact: on`. A window set by the tool or /empstack-session-autocompact sets CLAUDE_CODE_AUTO_COMPACT_WINDOW in this session's process alone, outranking autoCompactWindow settings.
+// The person's window is the base; the Lead's goes at most 25% above it (mostOf) until the next compaction restores the base.
+
+const UNSET = 'unset'
+const stored = (value: string) => (value === UNSET ? undefined : value)
+let original: string | undefined
+let base: string | undefined
+let current: string | undefined
+let isRecorded = false
+// Claude Code fixes the window at process start, so a later settings.json change waits for the next session.
+let byModel: unknown
+let general: unknown
+// One adaptive compaction per request, so a Lead that asks again in the turn its
+// own compaction started cannot loop. A task notification is no request.
+let isArmed = true
+let queued: { compact: string; next?: string } | undefined
+let keep: string | undefined
+// Beside a prompt the size line returns only once the window changes or the chat nears where it compacts.
+let shown: number | undefined
+
+async function record($: EngineInterface) {
+  if (isRecorded) return
+  const [now, start, chosen] = await Promise.all([$.env.get('CLAUDE_CODE_AUTO_COMPACT_WINDOW'), $.env.get('EMPSTACK_AUTOCOMPACT_START'), $.env.get('EMPSTACK_AUTOCOMPACT_BASE')])
+  current = now
+  original = start === undefined ? now : stored(start)
+  base = chosen === undefined ? original : stored(chosen)
+  ;[byModel, general] = await Promise.all([
+    $.settings.read({ key: 'modelSettings' }).catch(() => undefined),
+    $.settings.read({ key: 'autoCompactWindow' }).catch(() => undefined),
+  ])
+  isRecorded = true
+}
+
+export async function begin($: EngineInterface) {
+  await record($)
+}
+
+export async function sessionAutocompact($: EngineInterface): Promise<SessionAutocompact> {
+  const [{ context }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
+  return {
+    model,
+    size: windowFrom(context.window, current, model, byModel, general),
+    isSessionOnly: typeof windowOf(current ?? '') === 'number',
+    autocompact: autocompactIn({ modelSettings: byModel }),
+  }
+}
+
+export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string | undefined> {
+  if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
+  // The request an adaptive compaction carries on needs no size line: it just compacted.
+  if (e.command || (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name)) return undefined
+  return size($, false)
+}
+
+export async function stepSize($: EngineInterface): Promise<string | undefined> {
+  return size($, true)
+}
+
+async function measure($: EngineInterface) {
+  const [{ context }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
+  const of = (env: string | undefined) => windowFrom(context.window, env, model, byModel, general)
+  const based = of(base)
+  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window) }
+}
+
+async function size($: EngineInterface, isStep: boolean): Promise<string | undefined> {
+  try {
+    const { tokens, window, base, most } = await measure($)
+    if (typeof tokens !== 'number') return undefined
+    const near = isNear(tokens, window)
+    if (!isStep && shown === window && !near) return undefined
+    shown = window
+    // Past the most it may raise to, nothing is left to decide.
+    return near && most > window ? `${sizeNote(tokens, window)} ${raiseNote(most, base)}` : sizeNote(tokens, window)
+  } catch {
+    return undefined
+  }
+}
+
+async function setWindow($: EngineInterface, value: string | undefined): Promise<string | undefined> {
+  if (value !== current && (await $.env.get('EMPSTACK_AUTOCOMPACT_START')) === undefined) await $.env.set('EMPSTACK_AUTOCOMPACT_START', original ?? UNSET)
+  const set = await $.env.set('CLAUDE_CODE_AUTO_COMPACT_WINDOW', value)
+  if ('deny' in set) return set.deny
+  current = value
+  return undefined
+}
+
+async function choose($: EngineInterface, window: number | 'default'): Promise<string | undefined> {
+  await record($)
+  const value = window === 'default' ? original : String(window)
+  const denied = await setWindow($, value)
+  if (denied || value === base) return denied
+  await $.env.set('EMPSTACK_AUTOCOMPACT_BASE', value ?? UNSET)
+  base = value
+  return undefined
+}
+
+async function raise($: EngineInterface, window: number | 'default') {
+  const { most } = await measure($)
+  await setWindow($, window === 'default' ? base : String(Math.min(window, most)))
+}
+
+export async function compacted($: EngineInterface) {
+  if (!isRecorded || current === base) return
+  await setWindow($, base).catch(() => undefined)
+}
+
+export async function autocompact($: EngineInterface, args: string): Promise<string> {
+  const arg = args.trim()
+  const window = arg === '' ? undefined : windowOf(arg)
+  if (arg !== '' && window === undefined) return 'Usage: /empstack-session-autocompact [400k | default]. A size is at least 100k.'
+  try {
+    const denied = window === undefined ? undefined : await choose($, window)
+    if (denied) return `Not changed: ${denied}`
+    const now = await measure($)
+    const line = sizeNote(now.tokens, now.window)
+    return window === undefined ? line : `${line} This session only; other sessions keep theirs.`
+  } catch (error) {
+    return `Not changed: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+export async function setSessionAutocompact($: EngineInterface, arg: string): Promise<string | undefined> {
+  const window = windowOf(arg)
+  if (window === undefined) return 'not a size of 100k or more, or default'
+  try {
+    return await choose($, window)
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
+
+// The interactive CLI compacts through $.session.compact; a headless session (SDK, -p, desktop app) refuses that and uses /compact, which runs once idle, before `next`.
+// The desktop app shows that /compact as the person's message, so it goes bare and summaryOf hands the summarizer the instructions.
+async function compactWith($: EngineInterface, instructions: string) {
+  if (!(await $.session.info()).isInteractive) {
+    keep = instructions
+    await $.command.run({ command: 'compact' })
+    return true
+  }
+  return !('skip' in (await $.session.compact({ instructions: withShape(instructions) })))
+}
+
+export function summaryOf(): string | undefined {
+  const text = keep
+  keep = undefined
+  return text
+}
+
+const given = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
+
+export async function request($: EngineInterface, e: { compact?: unknown; next?: unknown; autocompact?: unknown; window?: unknown }) {
+  const compact = given(e.compact)
+  const asked = given(e.autocompact) ?? given(e.window)
+  const window = asked === undefined ? undefined : windowOf(asked)
+  if (asked !== undefined && window === undefined) return { deny: 'autocompact takes a size such as 400k, at least 100k, or default.' }
+  if (!compact && window === undefined) return { deny: 'Give compact, autocompact, or both.' }
+  const said: string[] = []
+  if (window !== undefined) {
+    await raise($, window)
+    const now = await measure($)
+    said.push(sizeNote(now.tokens, now.window))
+  }
+  if (compact && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
+  else if (compact) {
+    isArmed = false
+    queued = { compact, next: given(e.next) }
+    await $.env.set('EMPSTACK_COMPACTING', '1')
+    said.push('empstack compacts as this turn ends. End it now in one line.')
+  }
+  return { result: said.join(' ') }
+}
+
+// The request carried on arrives as its own message, so the summary leaves it out.
+const without = (compact: string, next: string | undefined) =>
+  next ? `${compact}
+
+The next request arrives as its own message right after this summary. Leave it out of the summary: ${next}` : compact
+
+// An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row module.tsx draws empty.
+export async function act($: EngineInterface, isAnswered: boolean) {
+  const job = queued
+  if (!job) return
+  queued = undefined
+  try {
+    await $.env.set('EMPSTACK_COMPACTING', undefined)
+    if (!isAnswered) return
+    shown = undefined
+    if ((await compactWith($, without(job.compact, job.next))) && job.next) {
+      await $.prompt.submit({ text: job.next })
+    }
+  } catch {}
+}

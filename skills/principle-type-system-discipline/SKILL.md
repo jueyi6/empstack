@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # Type System Discipline
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
 Make the compiler reject impossible states, mismatched primitives, and unhandled variants.
 
 - **Brand semantic primitives.** If two arguments share a primitive type but mean different things, give each its own type. Validate once at creation.

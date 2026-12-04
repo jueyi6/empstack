@@ -1,0 +1,235 @@
+// Keeps each model's autocompact switch and settings.json autoCompactWindow in step both ways.
+// hub.json records the last agreed value per model, so a sync can tell which side changed.
+import { windowOf } from "./compaction.mjs";
+import { MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, isAgentAutocompactLine, isAutocompactLine, parseSwitches, sizeName } from "./switchboard.mjs";
+import { switchName } from "./switch-line.mjs";
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+export function autocompactIn(settings) {
+  const byModel = isObject(settings?.modelSettings) ? settings.modelSettings : {};
+  return Object.fromEntries(
+    MODELS.map((model) => {
+      const value = byModel[MODEL_IDS[model]]?.autoCompactWindow;
+      const w = value === undefined || value === null ? undefined : windowOf(String(value));
+      return [model, typeof w === "number" ? w : "auto"];
+    }),
+  );
+}
+
+// hub.json's record, each value checked; a record written before the rename keeps its values under `windows`.
+function recordOf(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text ?? "");
+  } catch {
+    return {};
+  }
+  const record = isObject(parsed?.autocompact) ? parsed.autocompact : parsed?.windows;
+  if (!isObject(record)) return {};
+  return Object.fromEntries(MODELS.flatMap((model) => {
+    const value = record[model] === undefined ? undefined : autocompactValue(String(record[model]));
+    return value === undefined ? [] : [[model, value]];
+  }));
+}
+
+function setAutocompact(settings, model, value) {
+  const id = MODEL_IDS[model];
+  if (value === "auto") {
+    const entry = settings.modelSettings?.[id];
+    if (!isObject(entry)) return;
+    delete entry.autoCompactWindow;
+    if (Object.keys(entry).length === 0) delete settings.modelSettings[id];
+    return;
+  }
+  settings.modelSettings ??= {};
+  if (!isObject(settings.modelSettings[id])) settings.modelSettings[id] = {};
+  settings.modelSettings[id].autoCompactWindow = value;
+}
+
+const valueText = (value) => (value === "auto" ? "auto" : sizeName(value));
+
+function nameOf(line) {
+  const body = line.replace(/(^|\s)#.*$/, "");
+  const at = body.indexOf(":");
+  return at < 0 ? undefined : switchName(body.slice(0, at));
+}
+
+const commentAt = (line) => {
+  const m = /(^|\s)(#.*)$/.exec(line);
+  return m ? line.length - m[2].length : undefined;
+};
+
+const withComment = (head, column, comment) => `${head}${" ".repeat(Math.max(1, column - head.length))}${comment}`;
+
+function withValue(line, head, value) {
+  const cr = line.endsWith("\r") ? "\r" : "";
+  const body = line.slice(0, line.length - cr.length);
+  const colon = body.indexOf(":");
+  const rest = body.slice(colon + 1);
+  const column = commentAt(rest);
+  const next = `${head}:${value ?? (column === undefined ? rest : rest.slice(0, column).trimEnd())}`;
+  return (column === undefined ? next : withComment(next, colon + 1 + column, rest.slice(column))) + cr;
+}
+
+const LEGACY_COMMENTS = new Map([
+  [
+    "# A window line (a size, or auto) syncs both ways with settings.json; a change applies from the next session.",
+    "# An autocompact line (a size, or auto) syncs both ways with settings.json; a change applies from the next session.",
+  ],
+  ["# off: the empstack pane opens only by /empstack-panel", "# off: the empstack sidebar opens only by /empstack-sidebar"],
+  ["# all: an autonomous run also fixes what it finds off the goal", "# nearby: an autonomous run also fixes what it finds in the code it works on"],
+  ["# off | autopilot | on", "# which subagents may start their own: off | autopilot (Autopilot's PR owners) | on"],
+]);
+
+export function withLegacyLinesRenamed(text) {
+  const lines = text.split("\n");
+  const names = new Set(lines.map(nameOf));
+  return lines
+    .flatMap((line) => {
+      const cr = line.endsWith("\r") ? "\r" : "";
+      const whole = LEGACY_COMMENTS.get(line.slice(0, line.length - cr.length));
+      if (whole) return [whole + cr];
+      const name = nameOf(line);
+      if (name === undefined) return [line];
+      const current = currentName(name);
+      if (current && names.has(current)) return [];
+      const head = line.slice(0, line.indexOf(":"));
+      const body = line.slice(0, line.length - cr.length).replace(/(^|\s)#.*$/, "");
+      const value = currentValue(current ?? name, body.slice(body.indexOf(":") + 1));
+      const old = new RegExp(`${name.split(" ").map(escaped).join("\\s+")}(?=[\`*\\s]*$)`, "i");
+      const renamed = current || value ? withValue(line, current ? head.replace(old, current) : head, value && ` ${value}`) : line;
+      const comment = [...LEGACY_COMMENTS.keys()].find((c) => renamed.endsWith(c + cr));
+      return [comment ? renamed.slice(0, renamed.length - comment.length - cr.length) + LEGACY_COMMENTS.get(comment) + cr : renamed];
+    })
+    .join("\n");
+}
+
+const escaped = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function withAutocompactLine(text, model, value) {
+  const lines = text.split("\n");
+  const cr = text.includes("\r\n") ? "\r" : "";
+  const name = `${model} autocompact`;
+  const at = lines.findLastIndex((line) => nameOf(line) === name);
+  if (at >= 0) {
+    lines[at] = withValue(lines[at], name, ` ${valueText(value)}`);
+    return lines.join("\n");
+  }
+  const head = `${name}: ${valueText(value)}`;
+  const isSetting = (line) => {
+    const n = nameOf(line);
+    return n !== undefined && (SETTING_NAMES.includes(currentName(n) ?? n) || isAutocompactLine(n));
+  };
+  const anchor = lines.findLastIndex(isSetting);
+  // Align with the settings' first comment, else the template's column; a line added earlier may have pushed its own past it.
+  const commented = lines.find((line) => isSetting(line) && commentAt(line.replace(/\r$/, "")) !== undefined);
+  const column = commented === undefined ? 30 : commentAt(commented.replace(/\r$/, ""));
+  const family = model[0].toUpperCase() + model.slice(1);
+  const article = /^[AEIOU]/.test(family) ? "an" : "a";
+  const added = withComment(head, column, `# where ${article} ${family} session or subagent auto-compacts; kept in step with settings.json`);
+  const first = lines.findIndex((line) => nameOf(line) !== undefined);
+  const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
+  return withInserted(lines, anchor >= 0 ? anchor + 1 : first >= 0 ? first : end, added, cr);
+}
+
+const isSettingLine = (line) => {
+  const n = nameOf(line);
+  return n !== undefined && (SETTING_NAMES.includes(currentName(n) ?? n) || isAutocompactLine(n) || isAgentAutocompactLine(n) || n === "mcp idle");
+};
+
+const uncommented = (line) => (/^#\s?/.test(line) ? line.replace(/^#\s?/, "") : undefined);
+
+export function withLine(text, name, value) {
+  const lines = text.split("\n");
+  const key = switchName(name);
+  const at = lines.findLastIndex((line) => nameOf(line) === key);
+  if (at >= 0) {
+    lines[at] = withValue(lines[at], name, ` ${value}`);
+    return lines.join("\n");
+  }
+  const off = lines.findIndex((line) => {
+    const body = uncommented(line);
+    return body !== undefined && nameOf(body) === key;
+  });
+  if (off >= 0) {
+    const line = lines[off];
+    const body = uncommented(line);
+    const set = withValue(body, name, ` ${value}`);
+    const cr = set.endsWith("\r") ? "\r" : "";
+    const bare = set.slice(0, set.length - cr.length);
+    const column = commentAt(bare);
+    lines[off] = (column === undefined ? bare : withComment(bare.slice(0, column).trimEnd(), column + line.length - body.length, bare.slice(column))) + cr;
+    return lines.join("\n");
+  }
+  const cr = text.includes("\r\n") ? "\r" : "";
+  const added = `${name}: ${value}`;
+  const isSetting = isSettingLine(added);
+  const isAutocompact = (line) => {
+    const n = nameOf(line);
+    return n !== undefined && (isAutocompactLine(n) || isAgentAutocompactLine(n));
+  };
+  const near = isAgentAutocompactLine(key) ? lines.findLastIndex(isAutocompact) : -1;
+  const anchor = near >= 0 ? near : isSetting ? lines.findLastIndex(isSettingLine) : -1;
+  const first = lines.findIndex((line) => nameOf(line) !== undefined);
+  const end = lines.at(-1) === "" ? lines.length - 1 : lines.length;
+  return withInserted(lines, anchor >= 0 ? anchor + 1 : isSetting && first >= 0 ? first : end, added, cr);
+}
+
+// The lines joined with `line` put at `at`, ended with `cr` like the rest: one
+// put after a last line that has no newline gives that line the ending instead.
+function withInserted(lines, at, line, cr) {
+  if (at === lines.length && at > 0 && !lines[at - 1].endsWith("\r")) lines[at - 1] += cr;
+  else line += cr;
+  lines.splice(at, 0, line);
+  return lines.join("\n");
+}
+
+export function withoutLine(text, name) {
+  return text
+    .split("\n")
+    .map((line) => {
+      if (nameOf(line) !== switchName(name)) return line;
+      const cr = line.endsWith("\r") ? "\r" : "";
+      const bare = line.slice(0, line.length - cr.length);
+      const column = commentAt(bare);
+      return `# ${column === undefined ? bare : withComment(bare.slice(0, column).trimEnd(), column - 2, bare.slice(column))}${cr}`;
+    })
+    .join("\n");
+}
+
+// One sync. `board` is switches.md, `settings` settings.json, `hub` hub.json. Old-name lines are renamed first. Per model, s = switch, t = settings, last = record:
+// no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
+// Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
+export function syncHub({ board, settings, hub }) {
+  let text = withLegacyLinesRenamed(board);
+  let parsed;
+  try {
+    parsed = settings === undefined ? {} : JSON.parse(settings.replace(/^﻿/, ""));
+  } catch {
+    parsed = undefined;
+  }
+  if (!isObject(parsed) || (parsed.modelSettings !== undefined && !isObject(parsed.modelSettings))) {
+    return { board: text === board ? undefined : text, settings: undefined, hub: undefined };
+  }
+  const switches = parseSwitches(text).autocompact;
+  const now = autocompactIn(parsed);
+  const last = recordOf(hub);
+  let isSettingsChanged = false;
+  const record = {};
+  for (const model of MODELS) {
+    const [s, t, l] = [switches[model], now[model], last[model]];
+    const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
+    if (isSwitchKept) {
+      setAutocompact(parsed, model, s);
+      isSettingsChanged = true;
+    } else if (s !== t) text = withAutocompactLine(text, model, t);
+    record[model] = isSwitchKept ? s : t;
+  }
+  const recorded = `${JSON.stringify({ autocompact: record }, null, 2)}\n`;
+  return {
+    board: text === board ? undefined : text,
+    settings: isSettingsChanged ? `${JSON.stringify(parsed, null, 2)}\n` : undefined,
+    hub: recorded === hub ? undefined : recorded,
+  };
+}

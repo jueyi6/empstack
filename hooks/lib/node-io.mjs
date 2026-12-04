@@ -1,0 +1,61 @@
+import { spawnSync } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { languageFile } from "./language-file.mjs";
+import { isSet } from "./posttool.mjs";
+import { writeText } from "./store.mjs";
+import { readFrom, readTail } from "./transcript.mjs";
+
+const TE = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
+const TE_HOOK = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
+
+const attempt = (read) => {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+};
+
+function head(path, bytes) {
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.allocUnsafe(bytes);
+    return buf.subarray(0, readSync(fd, buf, 0, bytes, 0)).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function claim(path) {
+  mkdirSync(dirname(path), { recursive: true });
+  try {
+    writeFileSync(path, "", { flag: "wx" });
+    return true;
+  } catch (error) {
+    if (error.code === "EEXIST") return false;
+    throw error;
+  }
+}
+
+export const nodeIo = (env = process.env) => ({
+  read: async (path) => attempt(() => readFileSync(path, "utf8")),
+  exists: async (path) => existsSync(path),
+  list: async (path) => attempt(() => readdirSync(path)) ?? [],
+  head: async (path, bytes) => attempt(() => head(path, bytes)),
+  tail: async (path, bytes) => attempt(() => readTail(path, bytes)),
+  readFrom: async (path, from, maxBytes) => attempt(() => readFrom(path, from, maxBytes)),
+  write: async (path, text) => writeText(path, text),
+  claim: async (path) => claim(path),
+  languageFile: async () => languageFile(env),
+  restore: async (root, tools) => {
+    spawnSync("sh", [TE, "--cwd", root, "toolprune", "restore", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
+  },
+  te: {
+    home: async () => (isSet(env.TE_DISABLE) || isSet(env.TE_SIDECALL) ? undefined : env.TOKENECONOMIZER_HOME || join(homedir(), ".tokeneconomizer")),
+    run: async (input) =>
+      spawnSync("sh", [TE_HOOK, "--host", "claude"], { input: JSON.stringify(input), env, timeout: 60_000, encoding: "utf8", windowsHide: true }).stdout,
+  },
+});

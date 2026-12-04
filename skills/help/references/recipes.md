@@ -7,6 +7,7 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 - `/empstack:empstack read <thread>. restate the underlying issue in your own words, in plain words.`
 - `/empstack:in-your-own-words <long or messy ask>`
 - `/empstack:sharpen <the prompt you're about to send>`
+- `/empstack:reframe <what you're building, in your own words>`
 - `/empstack:empstack investigate why <symptom>. give me what we know, what data you used, and your best hypotheses. don't change any code yet.`
 - `use /empstack:how to understand <subsystem>. then use /empstack:why to find out why it broke recently.`
 - `/empstack:recall my work on <topic> from last week, then read <issue>.`
@@ -34,6 +35,7 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 ## Review and ship
 
 - `/empstack:interrogate the whole branch, but skeptically. don't change anything yet. no nitpicks unless it's a real bug or regression.` Read the Dropped list too.
+- `/empstack:no-prose <dir or repo>` audits agent-facing markdown, encodes enforceable rules in code and lints, and prunes the rest by blinded ablation.
 - `/empstack:create-formal-verification-skill prove <property> holds in <module>, even when <steps> interleave or retry.` After merges or refactors in that code: `/empstack:maintain-formal-verification-skill`.
 - `/empstack:swarm check every package under <dir> against its check script. one worker per package. one report.`
 - `/empstack:empstack open the pr. small ordered commits, evidence in the description.`

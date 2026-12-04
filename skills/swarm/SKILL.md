@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # Swarm
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
 ## Start
 
 Open a task list with one entry per phase before launching anything.

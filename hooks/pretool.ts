@@ -1,0 +1,31 @@
+import type { EngineInterface, Register, ToolCallInput } from 'claude-code'
+
+import { io } from './io'
+import { preToolUse } from './lib/pretool.mjs'
+
+
+const RESERVED = new Set(['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent'])
+
+async function check($: EngineInterface, e: ToolCallInput) {
+  const [session_id, cwd, info] = await Promise.all([$.session.id(), $.session.cwd(), $.session.info()])
+  const input = {
+    tool_name: e.tool,
+    tool_input: Object.fromEntries(Object.entries(e).filter(([key]) => !RESERVED.has(key))),
+    tool_use_id: e.tool_use_id,
+    session_id,
+    cwd,
+    transcript_path: info.transcriptPath,
+    ...(e.agentId !== undefined && { agent_id: e.agentId }),
+  }
+  return preToolUse(input, io($))
+}
+
+export const register = (on: Parameters<Register>[0]) => {
+  on('tool.call', async ($, e, next) => {
+    const result = await check($, e).catch(() => ({}) as Awaited<ReturnType<typeof preToolUse>>)
+    if (result.deny !== undefined) return { deny: result.deny }
+    if (result.updatedInput === undefined) return next(e)
+    const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))
+    return next({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)
+  })
+}
