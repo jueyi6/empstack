@@ -13,7 +13,7 @@ mcp idle: 60m              # or 2h, or off to put every server back
 mcp idle keep: my-server   # optional: servers that stay always on
 ```
 
-At each Claude Code session start, empstack's hooks module applies the line to every desktop app config it finds. It wraps stdio servers that are not wrapped yet and rewrites wrapped ones when the time, the Node path or the proxy's Node flags changed. With `off`, it unwraps them all. Without an `mcp idle` line, empstack never reads or writes the desktop config.
+At each Claude Code session start, empstack's hooks module applies the line to every desktop app config it finds. It wraps stdio servers that are not wrapped yet and rewrites wrapped ones when the time or the proxy's Node flags changed, or when their Node is gone. With `off`, it unwraps them all. Without an `mcp idle` line, empstack never reads or writes the desktop config.
 
 Restart the Claude desktop app after a change. When a session start changed a config, Claude says so once with your first prompt, and the empstack sidebar marks the `mcp idle` row "(restart the desktop app)".
 
@@ -26,7 +26,8 @@ Keep a server always on when it holds state you would lose on a stop, such as a 
 - Before its first write to a config, empstack copies the file to `<config>.empstack-backup` and never overwrites that copy.
 - A config that does not parse as JSON is left alone and reported.
 - The proxy is copied to `~/.claude/empstack/mcp-proxy/proxy.mjs` (under `CLAUDE_CONFIG_DIR` when set), and the configs point there. A plugin update or uninstall never breaks them.
-- The configs start the proxy with the absolute path of `node`, because GUI apps often lack your shell's `PATH`.
+- The configs start the proxy with the absolute path of `node`, because GUI apps often lack your shell's `PATH`. empstack takes the first `node` on `PATH` that outlives a reboot, passing over fnm's per-shell links (`fnm_multishells`), temp folders and `node_modules/.bin`; with only such a link, it takes the install the link points to. A wrapped entry keeps its `node` while that file exists, so sessions that find another `node` do not rewrite the config.
+- Only empstack's proxy counts as wrapped: a `proxy.mjs` under `empstack/mcp-proxy/`, or one started with `--idle-minutes`. A server that runs another `mcp-proxy/proxy.mjs` is wrapped like any other, and `off` leaves it as it is.
 
 ### Where it looks
 

@@ -1318,6 +1318,46 @@ test('mcp idle: a config already routed the same way is left as it is, and asks 
   expect(submitted[0]?.context ?? []).toEqual([])
 })
 
+const FNM_NODE = '/run/user/1000/fnm_multishells/4242_1733400000000/bin/node'
+const nodeOf = (files: Record<string, string | undefined>) => JSON.parse(at(files, DESKTOP_CONFIG) ?? '{}').mcpServers?.files?.command
+
+test('mcp idle: a session whose PATH finds another node leaves a config wrapped with a node that still exists', async ($, on) => {
+  const wrapped = applyMcpIdle(DESKTOP_TEXT, '60m', { proxyPath: '/home/me/.claude/empstack/mcp-proxy/proxy.mjs', node: '/usr/bin/node' }) ?? ''
+  const world = desktop('adaptive autocompact: off\nmcp idle: 60m\n', wrapped)
+  const { writes, submitted } = engine(on, { ...world, disk: { ...world.disk, '/opt/bin/node': '' } })
+  await $.session.start(START)
+  await $.prompt.submit(typed('hi'))
+  expect(writes.filter(name => name.includes('Claude'))).toEqual([])
+  expect(submitted[0]?.context ?? []).toEqual([])
+})
+
+test('mcp idle: a wrapped node that is gone is replaced by the node this session finds', async ($, on) => {
+  const wrapped = applyMcpIdle(DESKTOP_TEXT, '60m', { proxyPath: '/home/me/.claude/empstack/mcp-proxy/proxy.mjs', node: '/gone/node' }) ?? ''
+  const { files } = engine(on, desktop('mcp idle: 60m\n', wrapped))
+  await $.session.start(START)
+  expect(nodeOf(files)).toBe('/usr/bin/node')
+})
+
+test("mcp idle: fnm's per-shell node is passed over for a stable one later on PATH", async ($, on) => {
+  const world = desktop('mcp idle: 60m\n')
+  const { files, runs } = engine(on, { ...world, env: { PATH: '/run/user/1000/fnm_multishells/4242_1733400000000/bin:/usr/bin' }, disk: { ...world.disk, [FNM_NODE]: '' } })
+  await $.session.start(START)
+  expect(nodeOf(files)).toBe('/usr/bin/node')
+  expect(runs.filter(argv => argv[0] === FNM_NODE)).toEqual([])
+})
+
+test("mcp idle: with only fnm's per-shell node on PATH, the install it links to is written", async ($, on) => {
+  const real = '/home/me/.local/share/fnm/node-versions/v24.11.0/installation/bin/node'
+  const { files } = engine(on, {
+    ...desktop('mcp idle: 60m\n'),
+    env: { PATH: '/run/user/1000/fnm_multishells/4242_1733400000000/bin' },
+    disk: { [DESKTOP_CONFIG]: DESKTOP_TEXT, [FNM_NODE]: '', [real]: '' },
+    run: argv => (argv[0] === FNM_NODE && argv.includes('-p') ? `${real}\n` : undefined),
+  })
+  await $.session.start(START)
+  expect(nodeOf(files)).toBe(real)
+})
+
 test('the Switches block colors its headings, the value each row has, and a value it cannot read', async ($, on) => {
   engine(on, { language: '{"language":"English"}', switches: 'mode: solo\nfeature: opus 높게\n' })
   await $.session.start(START)
