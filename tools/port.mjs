@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-// First-pass port of upstream text into empstack's vocabulary.
-//
-// A maintainer aid, not a build step. It applies only the mechanical renames
-// (tool names, model slugs, paths, skill names). Everything it writes is then
-// read and finished by hand, and the committed files are the source of truth.
-// Write into a scratch folder, never into the repo.
-//
+// First-pass port of upstream text into empstack's vocabulary: mechanical renames only,
+// finished by hand. A maintainer aid, not a build step; write into a scratch folder, never the repo.
 //   node tools/port.mjs <pstack-claude-code-tree> <mattpocock-skills-repo> <out-dir>
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname, basename, isAbsolute, relative, resolve, sep } from "node:path";

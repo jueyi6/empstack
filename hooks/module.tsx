@@ -1,11 +1,21 @@
-import type { AgentInfo, EngineInterface, Register } from 'claude-code'
+import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { PLAN_TOOLS } from './lib/plan.mjs'
+import { act, autocompact, begin, compacted, request, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import { configDir, report } from './config'
+import { windowOf } from './lib/compaction.mjs'
+import { COPIED, agentFile } from './lib/agent-file.mjs'
+import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
+import { BACKUP_SUFFIX, findDesktopConfigs, parseConfig, parseMcpIdle, planMcpIdle, proxyParts, restartNote } from './lib/mcp-idle.mjs'
+import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
-import { parseSwitches } from './lib/switchboard.mjs'
+import { withShape } from './lib/summary.mjs'
+import { TIPS } from './lib/tips.mjs'
+import { agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import type { Model, Switchboard } from './lib/switchboard.mjs'
 import {
   LABELS,
   PLAYBOOKS,
+  POTETO,
   agentLine,
   catalogOf,
   labelsFor,
@@ -18,23 +28,29 @@ import {
   reported,
   skillKey,
   spawned,
+  switchesOf,
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, Catalog, Entry, Group, Listed, Mark, StepStatus } from './panel'
+import type { Agent, AgentStatus, Catalog, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
+import { register as posttool } from './posttool'
+import { register as pretool } from './pretool'
 import { register as tools } from './tools'
 
-// The plugin's one hooks module (Claude Code loads one per plugin). tools.ts
-// changes how tools are described. The rest keeps the empstack pane: the
-// workflow the session is in, what this turn opened, the subagents it started,
-// and every skill and playbook.
 const PANE = 'empstack'
-const COMMAND = 'empstack-panel'
-// Theme keys, so the shades follow the person's theme: green is done, yellow
-// is now, red failed. A mark with no color is waiting and draws dim.
+const COMMAND = 'empstack-sidebar'
+const LEGACY_COMMAND = 'empstack-panel'
+const AUTOCOMPACT = 'empstack-session-autocompact'
+// The Switches name column in cells, 2-cell indent included: the longest name, "subagent approval:", fits with a cell to spare.
+const SWITCH_NAME_WIDTH = 21
+// Theme keys: green is done, yellow is now, red failed; a mark with no color is waiting and draws dim.
 const DONE = 'success'
 const NOW = 'warning'
 const FAILED = 'error'
+const HEAD = 'suggestion'
+const VALUE = DONE
+const SIZE_WIDTH = { terminal: 5, other: 9 }
+const SUBMIT_WIDTH = 8
 const MAIN_STAGES = STAGES.filter(stage => stage !== 'Any stage')
 type Marked = { mark: string; color?: string }
 const MARK: Record<Mark, Marked> = { active: { mark: '● ', color: NOW }, used: { mark: '✓ ', color: DONE }, idle: { mark: '  ' } }
@@ -44,7 +60,6 @@ const STATUS: Record<AgentStatus, Marked> = {
   failed: { mark: '✗ ', color: FAILED },
   stopped: { mark: '✗ ', color: FAILED },
 }
-// `outline` marks a playbook step no task list tracks.
 const STEP: Record<StepStatus | 'outline', Marked> = {
   completed: { mark: '✓ ', color: DONE },
   in_progress: { mark: '● ', color: NOW },
@@ -54,7 +69,6 @@ const STEP: Record<StepStatus | 'outline', Marked> = {
 
 type Fold = Group | 'all'
 
-// The engine's agent statuses in the pane's words.
 const LISTED: Record<AgentInfo['status'], AgentStatus> = {
   pending: 'running',
   running: 'running',
@@ -68,34 +82,95 @@ const LISTED: Record<AgentInfo['status'], AgentStatus> = {
 let catalog: Catalog = new Map()
 let labels = LABELS.English
 const seen = unseen()
-// Opened once per load, so a pane the person closed stays closed.
+// Opened once per load, so a sidebar the person closed stays closed.
 let isOpened = false
-// `pane: off` in the switchboard: only /empstack-panel opens it.
-let isPaneOn = true
+let board = parseSwitches('')
+let boardPath: string | undefined
+let boardText: string | undefined
+let settingsPath: string | undefined
+let hubPath: string | undefined
+let started = board
+let isSidebarOn = true
+let isAdaptive = false
 const unfolded = new Set<Fold>()
 
-const load = async ($: EngineInterface) => {
+const readOr = ($: EngineInterface, path: string | undefined) =>
+  path === undefined
+    ? undefined
+    : $.fs.read(path).catch(async (error: unknown) => {
+        if (await $.fs.exists(path).catch(() => true)) report($, `read ${path}`, error)
+        return undefined
+      })
+
+async function configs($: EngineInterface) {
+  const dir = await configDir($)
+  boardPath = dir && `${dir}/empstack/switches.md`
+  settingsPath = dir && `${dir}/settings.json`
+  hubPath = dir && `${dir}/empstack/hub.json`
+  return Promise.all([readOr($, dir && `${dir}/empstack/language.json`), readOr($, boardPath)])
+}
+
+// undefined when there is none, null when it is there and cannot be read.
+async function settingsText($: EngineInterface, path: string): Promise<string | undefined | null> {
+  try {
+    return await $.fs.read(path)
+  } catch {
+    return (await $.fs.exists(path).catch(() => true)) ? null : undefined
+  }
+}
+
+// Settings go first and the record last, so a write that fails leaves the
+// record behind and the next sync tries again.
+async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
+  if (text === undefined || boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
+  const [settings, hub] = await Promise.all([settingsText($, settingsPath), readOr($, hubPath)])
+  const out = settings === null ? undefined : syncHub({ board: text, settings, hub })
+  if (!out) return text
+  if (out.settings !== undefined) await $.fs.write(settingsPath, out.settings)
+  if (out.board !== undefined) await $.fs.write(boardPath, out.board)
+  if (out.hub !== undefined) await $.fs.write(hubPath, out.hub)
+  return out.board ?? text
+}
+
+// settings.json is read only when the switchboard text changed, so an unchanged one costs one read.
+async function reread($: EngineInterface) {
+  if (boardPath === undefined) await configs($)
+  const read = await readOr($, boardPath)
+  boardText = read === boardText ? read : await syncAutocompact($, read).catch(() => read)
+  return seeBoard(parseSwitches(boardText ?? ''))
+}
+
+function seeBoard(read: Switchboard) {
+  const isChanged = JSON.stringify(switchesOf(read)) !== JSON.stringify(switchesOf(board))
+  board = read
+  return isChanged
+}
+
+const loadCatalog = async ($: EngineInterface) => {
   const root = $.plugin.root
-  const [entry, folders, files, info] = await Promise.all([
+  const [entry, folders, playbooks] = await Promise.all([
     $.fs.read(`${root}/skills/empstack/SKILL.md`),
     $.fs.list(`${root}/skills`),
-    $.fs.list(`${root}/${PLAYBOOKS}`),
-    $.session.info(),
-  ])
-  const config = (name: string) =>
-    info.configRoot === undefined ? undefined : $.fs.read(`${info.configRoot}/empstack/${name}`).catch(() => undefined)
-  const [playbooks, settings, board] = await Promise.all([
-    Promise.all(
-      files
-        .filter(f => f.kind === 'file' && f.name.endsWith('.md'))
-        .map(async f => [f.name.slice(0, -'.md'.length), await $.fs.read(`${root}/${PLAYBOOKS}/${f.name}`)] as const),
+    $.fs.list(`${root}/${PLAYBOOKS}`).then(files =>
+      Promise.all(
+        files
+          .filter(f => f.kind === 'file' && f.name.endsWith('.md'))
+          .map(async f => [f.name.slice(0, -'.md'.length), await $.fs.read(`${root}/${PLAYBOOKS}/${f.name}`)] as const),
+      ),
     ),
-    config('language.json'),
-    config('switches.md'),
   ])
   catalog = catalogOf(entry, folders.filter(f => f.kind === 'dir').map(f => f.name), new Map(playbooks))
+}
+
+// Apart from the catalog, so a skill or playbook that fails to read costs only the list.
+const loadConfigs = async ($: EngineInterface) => {
+  const [settings, text] = await configs($)
   labels = labelsFor(settings)
-  isPaneOn = parseSwitches(board ?? '').pane === 'on'
+  boardText = text
+  board = parseSwitches(text ?? '')
+  started = board
+  isSidebarOn = board.sidebar === 'on'
+  isAdaptive = board.adaptiveAutocompact === 'on'
 }
 
 const open = async ($: EngineInterface, placement?: 'widget') => {
@@ -103,89 +178,388 @@ const open = async ($: EngineInterface, placement?: 'widget') => {
   await $.ui.open({ id: PANE, title: 'empstack', ...(placement && { placement }) })
 }
 
-// Awaited, so the catalog is there before the first skill the session opens.
+// Awaited so the catalog exists before the first skill opens. Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
 const start = async ($: EngineInterface) => {
-  const [, panes, rows, agents] = await Promise.all([
-    load($).catch(() => undefined),
-    $.ui.panes(),
-    $.session.messages().catch(() => []),
-    $.agent.list().catch(() => []),
-    $.command.register({ name: COMMAND, description: 'Open the empstack pane: the workflow this session is in, and every skill and playbook' }),
+  const logged =
+    <T,>(where: string, fallback: T) =>
+    (error: unknown) => {
+      report($, `session start: ${where}`, error)
+      return fallback
+    }
+  const [, , , panes, rows, agents] = await Promise.all([
+    loadConfigs($).catch(logged('switchboard and language', undefined)),
+    loadCatalog($).catch(logged('skills and playbooks', undefined)),
+    findAgents($).catch(logged('agent files', undefined)),
+    $.ui.panes().catch(logged('panes', [])),
+    $.session.messages().catch(logged('messages', [])),
+    $.agent.list().catch(logged('agents', [])),
+    begin($).catch(logged('compaction', undefined)),
+    $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
+    $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
+    $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
   ])
-  // Every start is a fresh load (the first, a reload, a resume), so the pane
-  // starts empty: it rebuilds what the session opened so far.
+  boardText = await syncAutocompact($, boardText).catch(logged('autocompact sync', boardText))
+  seeBoard(parseSwitches(boardText ?? ''))
   try {
     const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString() }]))
     replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
-  } catch {
-    // the pane starts empty
+  } catch (error) {
+    report($, 'session start: replay', error)
   }
-  // A reload leaves the pane drawn by the old module; open it again so its buttons are live.
+  // A reload leaves the sidebar drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
+}
+
+// A subagent auto-compacts at its agent type's autoCompactWindow, which only lowers the size settings give it. So each size a seat names gets a copy of poteto-agent at that size,
+// and each `<agent type> autocompact` line a copy of that type from its file; spawns run on the copy. Claude Code's own types have no file and keep the settings' size.
+const copyName = (type: string, size: number) => `${type}-${sizeName(size)}`
+// The engine dispatches a type only from the turn after it registers, so a copy registered mid-turn waits in `pending` for the next prompt.
+const copies = new Set<string>()
+const pending = new Set<string>()
+// Copies that failed to register, by name; not retried until their size is no longer called for or the session restarts.
+const refusals = new Map<string, { type: string; reason: string }>()
+// Agent types the person defined (<config dir>/agents, the project's .claude/agents winning), found once per session start.
+// One with an unreadable kept field is not copied, so its spawns keep the type.
+type AgentFile = { name: string; path: string; unreadable: string[] }
+let agentFiles = new Map<string, AgentFile>()
+
+async function findAgents($: EngineInterface) {
+  const [dir, cwd] = await Promise.all([configDir($), $.session.cwd()])
+  const found = new Map<string, AgentFile>()
+  for (const folder of [dir && `${dir}/agents`, `${cwd}/.claude/agents`]) {
+    if (!folder) continue
+    const files = (await $.fs.list(folder).catch(() => [])).filter(file => file.kind === 'file' && file.name.endsWith('.md'))
+    for (const file of files) {
+      const path = `${folder}/${file.name}`
+      const text = await readOr($, path)
+      if (text === undefined) continue
+      const { fields, unreadable } = agentFile(text)
+      const name = typeof fields.name === 'string' && fields.name ? fields.name : file.name.slice(0, -'.md'.length)
+      if (isAgentTypeName(name)) found.set(name.toLowerCase(), { name, path, unreadable })
+    }
+  }
+  agentFiles = found
+}
+
+const agentTypes = () => [POTETO, ...[...agentFiles.values()].map(agent => agent.name).filter(name => name.toLowerCase() !== POTETO)]
+const uncopied = () =>
+  new Map<string, Uncopied>([
+    ...[...refusals.values()].map(({ type, reason }) => [type, { refused: reason }] as const),
+    ...[...agentFiles.values()].flatMap(agent => (agent.unreadable.length > 0 ? [[agent.name, { unreadable: agent.unreadable }] as const] : [])),
+  ])
+
+const wanted = ($: EngineInterface, read: Switchboard) => [
+  ...[...read.models.values()].flat().flatMap(seat => (seat.autocompact ? [[POTETO, seat.autocompact] as const] : [])),
+  ...read.agentAutocompact,
+].flatMap(([type, size]) => {
+  const file = type === POTETO ? { name: POTETO, path: `${$.plugin.root}/agents/${POTETO}.md`, unreadable: [] } : agentFiles.get(type)
+  return file && file.unreadable.length === 0 ? [{ name: file.name, path: file.path, size, copy: copyName(file.name, size) }] : []
+})
+
+// `isMidTurn` holds a copy back from spawns until the next prompt. A failed registration keeps spawns on their type, and its row says why.
+async function registerCopies($: EngineInterface, isMidTurn = false) {
+  const wants = new Map(wanted($, board).map(want => [want.copy, want]))
+  for (const copy of refusals.keys()) if (!wants.has(copy)) refusals.delete(copy)
+  const missing = [...wants.values()].filter(want => !copies.has(want.copy) && !pending.has(want.copy) && !refusals.has(want.copy))
+  await Promise.all(
+    missing.map(({ name, path, size, copy }) =>
+      (async () => {
+        const { fields, prompt, unreadable } = agentFile(await $.fs.read(path))
+        const found = agentFiles.get(name.toLowerCase())
+        if (unreadable.length > 0) {
+          if (found) found.unreadable = unreadable
+          return
+        }
+        await $.agent.register({
+          ...Object.fromEntries(Object.entries(fields).filter(([key]) => COPIED.includes(key))),
+          name: copy,
+          description: `${name} that auto-compacts at ${sizeName(size)}. empstack picks it: spawn ${name}.`,
+          prompt,
+          autoCompactWindow: size,
+        })
+        ;(isMidTurn ? pending : copies).add(copy)
+      })().catch((error: unknown) => {
+        refusals.set(copy, { type: name, reason: error instanceof Error ? error.message : String(error) })
+        $.ui.invalidate('ui.render')
+      }),
+    ),
+  )
+}
+
+function newTurnCopies() {
+  for (const copy of pending) copies.add(copy)
+  pending.clear()
+}
+
+function onCopy(e: AgentSpawnInput, plugin: string): AgentSpawnInput {
+  const type = e.subagentType === `${plugin}:${POTETO}` ? POTETO : e.subagentType.includes(':') ? undefined : agentFiles.get(e.subagentType.toLowerCase())?.name
+  const size = type && agentSize(board, type, e.prompt)
+  const copy = type && size !== undefined ? copyName(type, size) : undefined
+  return copy !== undefined && copies.has(copy) ? { ...e, subagentType: `${plugin}:${copy}` } : e
 }
 
 const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined
 
-// The pane only watches: a failure here costs it one update, never the event.
+// At session start, each desktop config the `mcp idle` switch rewrote, and the note for the first prompt asking for a desktop app restart.
+let desktopChanged: { path: string; wrapped: string[]; unwrapped: string[] }[] = []
+let desktopNote = ''
+// A sync this session changed a desktop config: the app needs a restart, even
+// after a later sync that changed nothing.
+let isRestartDue = false
+
+// The first node on PATH by absolute path, since a GUI app often lacks the shell's PATH.
+async function findNode($: EngineInterface, isWindows: boolean) {
+  const path = (await $.env.get('PATH')) || (await $.env.get('Path')) || ''
+  for (const dir of path.split(isWindows ? ';' : ':').filter(Boolean)) {
+    const node = `${dir.replace(/[\\/]+$/, '')}${isWindows ? '\\node.exe' : '/node'}`
+    if (await $.fs.stat(node).then(stat => stat.kind === 'file', () => false)) return node
+  }
+  return undefined
+}
+
+// Writes only a config whose text changes, after a one-time backup, and installs proxy.mjs outside the versioned plugin folder. An unparseable config is left alone.
+async function syncDesktop($: EngineInterface, read: Switchboard) {
+  desktopChanged = []
+  desktopNote = ''
+  const setting = read.mcpIdle === undefined ? null : parseMcpIdle(read.mcpIdle)
+  if (!setting) return
+  const [dir, info, profile, home, appData, localAppData, xdg] = await Promise.all([
+    configDir($),
+    $.session.info(),
+    $.env.get('USERPROFILE'),
+    $.env.get('HOME'),
+    $.env.get('APPDATA'),
+    $.env.get('LOCALAPPDATA'),
+    $.env.get('XDG_CONFIG_HOME'),
+  ])
+  const isWindows = info.platform === 'windows'
+  const homeDir = isWindows ? profile || home : home || profile
+  if (!dir || !homeDir) return
+  const slash = isWindows ? '\\' : '/'
+  const join = (...parts: string[]) => parts.join(slash).replace(/[\\/]+/g, slash)
+  const paths = await findDesktopConfigs({
+    env: { APPDATA: appData, LOCALAPPDATA: localAppData, XDG_CONFIG_HOME: xdg },
+    platform: info.platform,
+    home: homeDir,
+    join,
+    list: folder => $.fs.list(folder).then(entries => entries.map(entry => entry.name), () => []),
+    isFile: path => $.fs.stat(path).then(stat => stat.kind === 'file', () => false),
+  })
+  if (paths.length === 0) return
+  const proxyPath = join(...proxyParts(dir))
+  const node = setting.off ? '' : await findNode($, isWindows)
+  if (node === undefined) return report($, 'mcp idle', new Error('no node on PATH to run the proxy'))
+  if (!setting.off) {
+    const source = await $.fs.read(`${$.plugin.root}/mcp-proxy/proxy.mjs`)
+    if ((await readOr($, proxyPath)) !== source) await $.fs.write(proxyPath, source)
+  }
+  for (const path of paths) {
+    const text = await readOr($, path)
+    if (text === undefined) continue
+    const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep })
+    if (!plan) {
+      if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
+      continue
+    }
+    if (!(await $.fs.exists(`${path}${BACKUP_SUFFIX}`).catch(() => true))) await $.fs.write(`${path}${BACKUP_SUFFIX}`, text)
+    await $.fs.write(path, plan.text)
+    desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
+  }
+  desktopNote = restartNote(desktopChanged, setting)
+  if (desktopChanged.length > 0) isRestartDue = true
+}
+
+let refused: { line: string; reason: string } | undefined
+let editing: string | undefined
+// A Switches row's hover explanation, by what editing it changes.
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact' }
+const switchTip = ({ edit, name }: SwitchRow) =>
+  edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
+const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
+
+async function editBoard($: EngineInterface, change: (text: string) => string) {
+  if (boardPath === undefined) await configs($)
+  if (boardPath === undefined) throw new Error('no config folder')
+  const text = (await readOr($, boardPath)) ?? ''
+  const next = change(text)
+  if (next !== text) await $.fs.write(boardPath, next)
+  boardText = await syncAutocompact($, next).catch(() => next)
+  seeBoard(parseSwitches(boardText))
+  await registerCopies($, true).catch(() => undefined)
+}
+
+async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): Promise<string | undefined> {
+  const typed = value.trim()
+  const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
+  if (edit.kind === 'session') {
+    if (windowOf(raw) === undefined) return labels.badSize
+    return setSessionAutocompact($, raw)
+  }
+  if (edit.kind === 'autocompact') {
+    const size = autocompactValue(raw)
+    if (size === undefined) return labels.badAutocompact
+    await editBoard($, text => withAutocompactLine(text, edit.line.split(' ')[0] as Model, size))
+    return undefined
+  }
+  if (edit.kind === 'subagent') {
+    const size = autocompactValue(raw || 'default')
+    if (size === undefined) return labels.badAutocompact
+    await editBoard($, text => (size === 'auto' ? withoutLine(text, edit.line) : withLine(text, edit.line, sizeName(size))))
+    return undefined
+  }
+  if (edit.kind === 'seat') {
+    if (raw === '' || !raw.split(',').every(isSeat)) return labels.badSeat
+    await editBoard($, text => withLine(text, edit.line, raw.toLowerCase()))
+    return undefined
+  }
+  const isIdle = edit.line === 'mcp idle'
+  await editBoard($, text => (isIdle && value === labels.untouched ? withoutLine(text, edit.line) : withLine(text, edit.line, value)))
+  if (isIdle) {
+    await syncDesktop($, board)
+    desktopNote = ''
+  }
+  return undefined
+}
+
+const edited = ($: EngineInterface, edit: SwitchEdit, value: string) =>
+  applyEdit($, edit, value)
+    .catch((error: unknown) => {
+      report($, `sidebar edit ${edit.line}`, error)
+      return error instanceof Error ? error.message : String(error)
+    })
+    .then(reason => {
+      refused = reason === undefined ? undefined : { line: edit.line, reason }
+      if (reason === undefined && editing === fieldKey(edit)) editing = undefined
+      $.ui.invalidate('ui.render')
+    })
+
+function redrawn<T>($: EngineInterface, result: T): T {
+  $.ui.invalidate('ui.render')
+  return result
+}
+
+async function withSize<T extends { deny?: unknown; context?: readonly string[] }>($: EngineInterface, result: T): Promise<T> {
+  if (result.deny !== undefined) return result
+  const line = await stepSize($)
+  return line ? { ...result, context: [...(result.context ?? []), line] } : result
+}
+
+const doneSteps = () => planItems(seen.plan).filter(step => step.status === 'completed').length
+
 const show = ($: EngineInterface, key: () => string | undefined, fromMain: boolean) => {
   try {
     const shown = key()
     if (shown === undefined || !catalog.has(shown)) return
-    if (!isOpened && isPaneOn) void open($, 'widget').catch(() => undefined)
+    if (!isOpened && isSidebarOn) void open($, 'widget').catch(() => undefined)
     if (note(seen, shown, fromMain)) $.ui.invalidate('ui.render')
-  } catch {
-    // the pane misses this one
-  }
+  } catch {}
 }
 
 export const register: Register = (on, options) => {
   tools(on, options)
 
   on('session.start', async ($, e, next) => {
-    await start($).catch(() => undefined)
+    await start($).catch(error => report($, 'session start', error))
+    refusals.clear()
+    newTurnCopies()
+    await registerCopies($).catch(() => undefined)
+    await syncDesktop($, board).catch(error => report($, 'mcp idle', error))
+    if (isAdaptive)
+      await $.tool
+        .register({
+          name: 'context',
+          description:
+            'Compacts this conversation as your turn ends, or moves where it auto-compacts; this session only. compact: what the summary must keep, unfinished work too. next: the request to answer once compacted; empstack sends it. autocompact: a size such as 400k, at most 25% above the one the person set, or default; a compaction puts theirs back. Call it last, then end your turn in one line.',
+          inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } },
+          isDeferred: false,
+        })
+        .catch(() => undefined)
     return next(e)
   })
 
-  on('command.run', { command: COMMAND }, async $ => {
-    await open($).catch(() => undefined)
-    return { text: labels.opened }
-  })
+  on('tool.run', { tool: 'mcp__empstack__context' }, async ($, e) =>
+    isAdaptive && isMain(e)
+      ? redrawn($, await request($, e as { compact?: unknown; next?: unknown; autocompact?: unknown; window?: unknown }))
+      : { deny: 'Only the main conversation compacts or moves where it auto-compacts.' },
+  )
+
+  for (const command of [COMMAND, LEGACY_COMMAND])
+    on('command.run', { command }, async $ => {
+      await open($).catch(() => undefined)
+      return { text: labels.opened }
+    })
+  on('command.describe', { command: LEGACY_COMMAND }, ($, e, next) => next({ ...e, isHidden: true }))
+
+  on('command.run', { command: AUTOCOMPACT }, async ($, e) => redrawn($, { text: await autocompact($, e.args) }))
 
   on('skill.prompt', async ($, e, next) => {
-    show($, () => skillKey(e.skill, $.plugin.name), isMain(e))
+    const key = skillKey(e.skill, $.plugin.name)
+    show($, () => key, isMain(e))
+    if (key === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`) {
+      const asked = /^Asked for: (.*)$/m.exec(e.text)?.[1] ?? ''
+      return redrawn($, { text: `${await autocompact($, asked)}\nTell the person in one line what is set now.` })
+    }
     return next(e)
   })
 
   on('tool.call', { tool: ['Read'] }, async ($, e, next) => {
-    show($, () => (e.tool === 'Read' ? readKey(e.file_path, $.plugin.root) : undefined), isMain(e))
-    return next(e)
+    const key = e.tool === 'Read' ? readKey(e.file_path, $.plugin.root) : undefined
+    show($, () => key, isMain(e))
+    const result = await next(e)
+    return isAdaptive && isMain(e) && key?.startsWith('playbook/') ? withSize($, result) : result
   })
 
   on('tool.call', { tool: PLAN_TOOLS }, async ($, e, next) => {
     const result = await next(e)
+    if (!isMain(e)) return result
+    const done = isAdaptive ? doneSteps() : 0
     try {
-      if (!isMain(e)) return result
       planned(seen, e.tool, e, result)
       $.ui.invalidate('ui.render')
-    } catch {
-      // the pane misses this one
-    }
+    } catch {}
+    return isAdaptive && doneSteps() > done ? withSize($, result) : result
+  })
+
+  pretool(on)
+  posttool(on)
+
+  on('prompt.submit', async ($, e, next) => {
+    const wasActive = newTurn(seen)
+    if ((await reread($).catch(() => false)) || wasActive) $.ui.invalidate('ui.render')
+    newTurnCopies()
+    await registerCopies($).catch(() => undefined)
+    const desktop = isMain(e) ? desktopNote : ''
+    if (desktop) desktopNote = ''
+    // Claude Code takes the context the prompt carries into next(), not what
+    // comes back, so the size is read first.
+    const size = isAdaptive ? await sizeOf($, e) : undefined
+    const notes = [desktop, size].filter((line): line is string => Boolean(line))
+    return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (isMain(e)) await act($, e.reason === 'answer')
     return result
   })
 
-  on('prompt.submit', async ($, e, next) => {
-    if (newTurn(seen)) $.ui.invalidate('ui.render')
-    return next(e)
+  // Every compaction of the main conversation that stands gets the handoff shape after its instructions; a PreCompact hook's output would show in the /compact row. A precompute installs nothing.
+  on('session.compact', async ($, e, next) => {
+    const adaptive = e.trigger === 'manual' && isMain(e) ? summaryOf() : undefined
+    const instructions = withShape(e.instructions || adaptive)
+    const result = await next(instructions === e.instructions ? e : { ...e, instructions })
+    if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) redrawn($, await compacted($))
+    return result
   })
 
   on('agent.spawn', async ($, e, next) => {
-    const result = await next(e)
+    const spawn = onCopy(e, $.plugin.name)
+    const result = await next(spawn)
     const id = result.agentId
     if (id === undefined) return result
     try {
-      spawned(seen, { id, prompt: e.prompt, description: e.description, type: e.subagentType, model: result.model })
+      spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model })
       $.ui.invalidate('ui.render')
-      // The spawn does not carry the effort; the engine's agent list does.
       void $.agent
         .list()
         .then(list => {
@@ -193,11 +567,9 @@ export const register: Register = (on, options) => {
           if (effort !== undefined && listedEffort(seen, id, String(effort))) $.ui.invalidate('ui.render')
         })
         .catch(() => undefined)
-    } catch {
-      // the pane misses this one
-    }
+    } catch {}
     return result
-  })
+  }).catch(($, e, next) => next(e))
 
   on('agent.report', async ($, e, next) => {
     reported(seen, e.agentId, e.status)
@@ -205,10 +577,95 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // A prompt empstack submits is not the person's words, so its row draws empty; ctrl+o shows it dim.
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    const { origin, text, isExpanded } = e.props
+    if (origin.kind !== 'plugin' || origin.name !== $.plugin.name) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return isExpanded ? <Text dimColor>{text}</Text> : <Box />
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
-    const view = viewOf(catalog, seen)
-    // A stage a Next line names reads in the pane's words.
+    const { Box, Text, Button, Input } = $.ui.resolve(e)
+    const isTerminal = e.surface === 'terminal'
+    const sizeWidth = isTerminal ? SIZE_WIDTH.terminal : SIZE_WIDTH.other
+    const drawn = new Set<string>()
+    const tips: Record<string, string> = TIPS[labels === LABELS.Korean ? 'Korean' : 'English']
+    let keys = 0
+    const card = (text: string, indent: number, hover: { display: 'flex'; scope?: string }) => (
+      <Box display="none" hover={hover} paddingLeft={indent}>
+        <Text dimColor italic size="caption" wrap="wrap">
+          {text}
+        </Text>
+      </Box>
+    )
+    // A keyed Box is a hover scope: the card under the items shows while the pointer is over them.
+    const tipped = (key: string | undefined, indent: number, ...items: unknown[]) => {
+      const text = key === undefined ? undefined : tips[key]
+      if (text === undefined) return items as never
+      return (
+        <Box key={`tip${keys++}`} flexDirection="column">
+          {items as never}
+          {card(text, indent, { display: 'flex' })}
+        </Box>
+      )
+    }
+    // Side by side, an item heats a scope its card shares instead.
+    const scoped = (key: string, indent: number) => {
+      const scope = `tip${keys++}`
+      return { on: { scope }, card: card(tips[key] ?? '', indent, { scope, display: 'flex' }) }
+    }
+    const pressed = (button: unknown) => <Box key={`press${keys++}`}>{button as never}</Box>
+    const field = (edit: Exclude<SwitchEdit, { kind: 'option' }>, isUnreadable: boolean) => {
+      const key = fieldKey(edit)
+      drawn.add(key)
+      if (editing !== key)
+        return (
+          pressed(
+            <Button
+              key={key}
+              plain
+              hover={{ underline: true }}
+              onPress={() => {
+                editing = key
+                $.ui.invalidate('ui.render')
+              }}
+            >
+              <Text bold color={isUnreadable ? FAILED : VALUE}>
+                {edit.text}
+              </Text>
+            </Button>,
+          )
+        )
+      const width = edit.kind === 'seat' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
+      return (
+        <Box key={`field:${key}`} flexShrink={0} width={width + (isTerminal ? 0 : SUBMIT_WIDTH)}>
+          <Input key={key} value={edit.text} autoFocus submitLabel={labels.set} onSubmit={(value: string) => edited($, edit, value)} />
+        </Box>
+      )
+    }
+    const controls = (row: SwitchRow) => {
+      const edit = row.edit
+      if (edit?.kind === 'option' && row.options)
+        return row.options.flatMap((option, j) => [
+          // The desktop pads each Button, so its dot needs no spaces of its own.
+          ...(j > 0 ? [<Text key={`sep-${option}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
+          pressed(
+            <Button key={`set:${edit.line}:${option}`} plain hover={{ underline: true }} onPress={() => edited($, edit, option)}>
+              {option === row.value ? (
+                <Text bold color={VALUE}>
+                  {option}
+                </Text>
+              ) : (
+                <Text dimColor>{option}</Text>
+              )}
+            </Button>,
+          ),
+        ])
+      if (edit && edit.kind !== 'option') return [field(edit, row.unreadable !== undefined)]
+      return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
+    }
+    const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied())
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -228,28 +685,44 @@ export const register: Register = (on, options) => {
     const last = view.flow.length - 1
     const running = view.agents.filter(agent => agent.status === 'running').length
 
-    return (
+    const chips = MAIN_STAGES.map(stage => scoped(`stage/${stage}`, 0))
+
+    const pane = (
       <Box flexDirection="column">
-        <Text bold wrap="wrap">{view.stage ? `${labels[view.stage.group]} · ${view.stage.name}` : labels.noStage}</Text>
+        {tipped(
+          view.stage?.key,
+          0,
+          <Text bold wrap="wrap">
+            {view.stage ? `${labels[view.stage.group]} · ${view.stage.name}` : labels.noStage}
+          </Text>,
+        )}
         <Box flexDirection="row" flexWrap="wrap">
           {MAIN_STAGES.map((stage, i) => (
-            <Text bold={stage === current} color={stage === current ? NOW : undefined} dimColor={stage !== current}>
+            <Text bold={stage === current} color={stage === current ? NOW : undefined} dimColor={stage !== current} hover={chips[i]?.on}>
               {`${i > 0 ? ' › ' : ''}${labels[stage]}`}
             </Text>
           ))}
         </Box>
+        {chips.map(chip => chip.card)}
         {view.steps.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            {view.steps.map(step => (
-              <Box flexDirection="column">
-                {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
-                {step.agents.map(agent => agentRow(agent, '     '))}
-              </Box>
-            ))}
+            {tipped(
+              'ui/steps',
+              2,
+              view.steps.map(step => (
+                <Box flexDirection="column">
+                  {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
+                  {step.agents.map(agent => agentRow(agent, '     '))}
+                </Box>
+              )),
+            )}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
-          {view.flow.length > 0 && (
+          {view.flow.length > 0 &&
+            tipped(
+              'ui/flow',
+              0,
             <Text wrap="wrap">
               {`${labels.flow}  `}
               {view.flow.map((entry, i) => [
@@ -257,32 +730,155 @@ export const register: Register = (on, options) => {
                 <Text color={i === last ? NOW : DONE}>{i === last ? '●' : '✓'}</Text>,
               ])}
               {view.next.map(entry => ` → ${nameOf(entry)}`)}
-            </Text>
-          )}
-          <Text wrap="wrap" color={NOW}>{`${labels.turn}  ${names(view.active)}`}</Text>
+            </Text>,
+            )}
+          {tipped('ui/turn', 0, <Text wrap="wrap" color={NOW}>{`${labels.turn}  ${names(view.active)}`}</Text>)}
         </Box>
         {view.agents.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            <Text bold>{`${labels.agents} ${view.agents.length}${running > 0 ? ` · ${labels.running} ${running}` : ''}`}</Text>
+            {tipped('ui/agents', 2, <Text bold>{`${labels.agents} ${view.agents.length}${running > 0 ? ` · ${labels.running} ${running}` : ''}`}</Text>)}
             {view.agents.map(agent => agentRow(agent, '  '))}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
-          <Button key="all" plain onPress={toggle('all')}>
-            {`${unfolded.has('all') ? '∨' : '>'} ${labels.all} ${seen.session.size}/${catalog.size}`}
-          </Button>
+          {tipped(
+            'ui/all',
+            2,
+            <Button key="all" plain hover={{ underline: true }} onPress={toggle('all')}>
+              {`${unfolded.has('all') ? '∨' : '>'} ${labels.all} ${seen.session.size}/${catalog.size}`}
+            </Button>,
+          )}
           {unfolded.has('all') &&
-            view.groups.map(({ group, entries }) => (
-              <Box flexDirection="column">
-                <Button key={`g-${group}`} plain onPress={toggle(group)}>
-                  {`  ${unfolded.has(group) ? '∨' : '>'} ${labels[group]} ${entries.filter(x => x.mark !== 'idle').length}/${entries.length}`}
-                </Button>
-                {unfolded.has(group) &&
-                  entries.map(({ entry, mark }) => row('    ', MARK[mark], entry.name, mark === 'idle'))}
-              </Box>
-            ))}
+            view.groups.map(({ group, entries }) => {
+              return (
+                <Box flexDirection="column">
+                  {tipped(
+                    tips[`stage/${group}`] === undefined ? 'ui/group' : `stage/${group}`,
+                    4,
+                    <Button key={`g-${group}`} plain hover={{ underline: true }} onPress={toggle(group)}>
+                      {`  ${unfolded.has(group) ? '∨' : '>'} ${labels[group]} ${entries.filter(x => x.mark !== 'idle').length}/${entries.length}`}
+                    </Button>,
+                  )}
+                  {unfolded.has(group) && entries.map(({ entry, mark }) => tipped(entry.key, 6, row('    ', MARK[mark], entry.name, mark === 'idle')))}
+                </Box>
+              )
+            })}
+        </Box>
+        <Box flexDirection="column" marginTop={1}>
+          {tipped('ui/switches', 0, <Text bold>{labels.switches}</Text>)}
+          {(
+            [
+              ['', '', [{ rows: view.switches.sidebar }]],
+              [labels.delegationName, 'ui/delegation', [{ rows: view.switches.delegation }]],
+              [labels.autonomousName, 'ui/autonomous', [{ rows: view.switches.autonomous }]],
+              [
+                labels.autocompactName,
+                'ui/autocompact',
+                [
+                  { rows: [view.switches.adaptive, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
+                  { title: labels.builtinSizes, tipKey: 'ui/builtin sizes', rows: view.switches.autocompact },
+                  { title: labels.agentSizes, tipKey: 'ui/agent sizes', rows: view.switches.subagent },
+                ],
+              ],
+              [labels.modelsName, 'ui/models', [{ note: view.switches.modelsNote, rows: view.switches.models }]],
+              [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
+            ] as [string, string, { title?: string; tipKey?: string; note?: string; rows: SwitchRow[] }[]][]
+          ).filter(([title, , groups]) => title !== '' || groups.some(group => group.rows.length > 0)).map(([title, headKey, groups], i) => {
+            return (
+            <Box key={`switches-${i}`} flexDirection="column" paddingLeft={2} marginTop={i > 0 ? 1 : 0}>
+              {title !== '' &&
+                tipped(
+                  headKey,
+                  2,
+                  <Box key={`switch-head:${title}`}>
+                    <Text bold color={HEAD} wrap="wrap">
+                      {title}
+                    </Text>
+                  </Box>,
+                )}
+              {groups.flatMap(({ title: sub, tipKey, note, rows }) => {
+                return [
+                ...(sub
+                  ? [
+                      tipped(
+                        tipKey,
+                        4,
+                        <Box key={`switch-sub:${title}:${sub}`} paddingLeft={2}>
+                          <Text color={HEAD} wrap="wrap">
+                            {sub}
+                          </Text>
+                        </Box>,
+                      ),
+                    ]
+                  : []),
+                ...(note
+                  ? [
+                      <Box key={`switch-note:${title}:${note}`} paddingLeft={2}>
+                        <Text dimColor wrap="wrap">
+                          {note}
+                        </Text>
+                      </Box>,
+                    ]
+                  : []),
+                ...rows.flatMap((row: SwitchRow) => {
+                  const hint = row.hint ? <Text dimColor>{` ${row.hint}`}</Text> : null
+                  const why = refused !== undefined && refused.line === row.edit?.line ? refused.reason : undefined
+                  const id = `${title}:${sub ?? note ?? ''}:${row.name}`
+                  const inset = sub ? 4 : 2
+                  return [
+                    tipped(
+                      switchTip(row),
+                      inset + 2,
+                    <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset}>
+                      <Box width={SWITCH_NAME_WIDTH - inset}>
+                        <Text dimColor>{`${row.name}:`}</Text>
+                      </Box>
+                      {row.unreadable !== undefined ? (
+                        <Text wrap="wrap">
+                          <Text color={FAILED}>{`${row.unreadable} → ${row.value}`}</Text>
+                          {hint}
+                        </Text>
+                      ) : (
+                        <Box flexDirection="row" flexWrap="wrap">
+                          {controls(row)}
+                          {hint}
+                        </Box>
+                      )}
+                    </Box>,
+                    ),
+                    ...(row.unreadable !== undefined && row.edit
+                      ? [
+                          <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={SWITCH_NAME_WIDTH}>
+                            {controls(row)}
+                          </Box>,
+                        ]
+                      : []),
+                    ...(why !== undefined
+                      ? [
+                          <Box key={`refused:${id}`} paddingLeft={SWITCH_NAME_WIDTH}>
+                            <Text color={FAILED} wrap="wrap">{`${labels.notSaved} ${why}`}</Text>
+                          </Box>,
+                        ]
+                      : []),
+                    ...(row.problem !== undefined
+                      ? [
+                          <Box key={`switch-problem:${id}`} paddingLeft={SWITCH_NAME_WIDTH}>
+                            <Text color={FAILED} wrap="wrap">{row.problem}</Text>
+                          </Box>,
+                        ]
+                      : []),
+                  ]
+                }),
+              ]
+              })}
+            </Box>
+            )
+          })}
         </Box>
       </Box>
     )
+    // A field whose row is gone closes, so its row coming back does not open it.
+    if (editing !== undefined && !drawn.has(editing)) editing = undefined
+    return pane
   })
 }

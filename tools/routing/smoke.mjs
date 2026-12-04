@@ -11,7 +11,6 @@ import { parseArgs } from "node:util";
 import { claude, jsonl, MODEL, root } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "3" } } });
-// Each task and the file it must open first.
 const CASES = [
   ["t01", "work too big and unclear for one session", "skills/empstack/playbooks/wayfinder.md"],
   ["t04", "a feature the user has not decided", "skills/empstack/playbooks/interview.md"],
@@ -21,7 +20,6 @@ const text = Object.fromEntries(jsonl("tasks.jsonl").map((t) => [t.id, t.text]))
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", root, "--add-dir", root,
   "--tools", "Skill,Read", "--max-turns", "3", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
-// The first file the session reads, relative to this checkout, and its cost.
 async function once(prompt) {
   const { out, err } = await claude(ARGS, prompt, { prepare: (cwd) => execFileSync("git", ["init", "-q"], { cwd }) });
   let first;

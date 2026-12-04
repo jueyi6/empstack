@@ -1,14 +1,14 @@
 ### Wayfinder
 
-The user has an idea too big for one agent session, with questions nobody can state yet, so the way from here to the **goal** is unclear. Wayfinder finds that way. It does not start building toward the goal. It writes the way down as a **shared map** on the repo's issue tracker, then works its **decision tickets** one at a time until nothing is left to decide. A decision ticket is a question whose resolution is a decision, not a slice of a build.
+The idea is too big for one session and its questions cannot all be stated yet, so the way to the **goal** is unclear. Wayfinder writes the way down as a **shared map** on the repo's issue tracker, then works its **decision tickets** one at a time until nothing is left to decide. A decision ticket is a question whose resolution is a decision, not a slice of a build. It does not build toward the goal.
 
 Every other empstack skill lives at `../../<name>/SKILL.md`. Other playbooks are `<title>.md` beside this file.
 
-The goal varies per effort, and naming it is the first step of creating the map. It might be a spec to hand off, a decision to lock before planning, or a change made in place such as a data-structure migration.
+Naming the goal is the first step of creating the map. It might be a spec to hand off, a decision to lock before planning, or a change made in place such as a data-structure migration.
 
 #### Plan, don't do
 
-Each ticket resolves a decision, and the map is done when nothing is left to decide before someone builds. Wanting to just do the work means nothing is left to decide: go to [Done](#done). An effort can override this in its **Notes**. Absent that, produce decisions, not deliverables.
+Each ticket resolves a decision, and the map is done when nothing is left to decide before someone builds. Wanting to just do the work means nothing is left to decide: go to [Done](#done). An effort can override this in its **Notes**.
 
 #### Who decides
 
@@ -18,7 +18,7 @@ The Build rules of **empstack** hold here with one change. A **user ticket** is 
 
 The map is one item on the tracker, and each ticket is a child of it. Read the "Wayfinding operations" section of `docs/agents/issue-tracker.md` for how this repo's tracker does each step on the map and its tickets. With no tracker doc, run **setup-tracker** first, choosing local markdown when there is no remote. A step the doc lacks is in the seed for its tracker in `../../setup-tracker/`, and another tracker gets it from a rerun of **setup-tracker**.
 
-The map is an index, not a store. A decision lives in one place, its ticket. The map gists it in one line and links. In everything the user reads, name a ticket by its title, with the link inside the name, never by a bare number.
+A decision lives in its ticket; the map gists it in one line and links. In everything the user reads, name a ticket by its title, with the link inside the name, never by a bare number.
 
 ```markdown
 ## Goal
@@ -42,7 +42,7 @@ The map is an index, not a store. A decision lives in one place, its ticket. The
 <work ruled outside the goal, one line each with why>
 ```
 
-Open tickets are not listed in the body. They are open child issues, found by query. For a wayfinder effort the map is the decision log, so **show-me-your-work** adds no second log for the planning.
+Open tickets are not listed in the body. They are open child issues, found by query. The map is the decision log, so **show-me-your-work** adds no second log for the planning.
 
 #### Tickets
 
@@ -72,17 +72,17 @@ Every answer states its evidence or a label: measured, inferred, or guess. A gue
 
 #### Unstated questions and scope
 
-The map is deliberately incomplete. Do not write tickets for what you cannot state yet. **Not yet specified** holds the unstated questions: the suspected question, the area to revisit. Resolving a ticket can make some of them precise, and each one that becomes precise becomes a ticket.
+Do not write tickets for what you cannot state yet. **Not yet specified** holds the unstated questions: the suspected question, the area to revisit. Each one that becomes precise becomes a ticket.
 
 - **Ticket** when you can state the question precisely now, even if it is blocked.
 - **Not yet specified** when you cannot. Do not split an unstated question into ticket-sized pieces in advance.
-- **Out of scope** when the work lies outside the goal. It is not an unstated question and never becomes a ticket. A ticket that turns out to lie outside the goal is closed, with one line under Out of scope saying why. It stays out of Decisions so far.
+- **Out of scope** when the work lies outside the goal. A ticket that turns out to lie outside the goal is closed, with one line under Out of scope saying why. It stays out of Decisions so far.
 
 #### Create the map
 
-The user brings an idea. Creating the map takes one session and resolves no ticket by hand.
+Creating the map takes one session and resolves no ticket by hand.
 
-1. **Name the goal** with **grill**. It fixes the scope, so it is settled first.
+1. **Name the goal** with **grill**.
 2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question and the open decisions fit one session, you do not need a map. Say so and name the Build stage and its playbook, or take the Decomposition playbook.
 3. **Create the map**: Goal and Notes filled in, the unstated questions listed under Not yet specified.
 4. **Create the tickets you can state now** as children. A decision the user settled while you grilled gets its ticket too, recorded as step 4 of Work through the map says. Then wire blocking edges and cross-references in a second pass, once the issues have ids.
@@ -91,15 +91,13 @@ The user brings an idea. Creating the map takes one session and resolves no tick
 
 #### Work through the map
 
-The user brings a map. Resolve one ticket per session. Research tickets are the exception.
+Resolve one ticket per session. Research tickets are the exception.
 
 1. Load the map body, not every ticket.
 2. Choose the ticket the user named, else the first ready ticket. Claim it before any work.
 3. Resolve it as its label says. Fetch the body of a related or closed ticket only when you need its detail. Read the skills the map's Notes name.
 4. Record it: post the answer as a resolution comment, close the ticket, and add its line to Decisions so far.
 5. Update the map: create and wire tickets the answer raised, turn each unstated question it made precise into a ticket, close what it put out of scope. If it overturns an earlier decision, reopen that as a new ticket and fix the map. Do not patch around it (Attack the Premise).
-
-Other sessions may be editing the tracker at the same time.
 
 #### Done
 

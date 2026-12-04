@@ -1,7 +1,4 @@
-// The only list of supported languages. `names` are the native and other names
-// that select one, besides its English name. Chinese comes before Japanese, so
-// text in Han alone reads as Chinese and text with kana as Japanese. Nothing here
-// needs Node, so the hooks module reads the language setting with it too.
+// Chinese comes before Japanese, so Han alone reads as Chinese and text with kana as Japanese.
 export const LANGUAGES = [
   { name: "Korean", script: "Hangul", names: ["한국어", "한국말"] },
   { name: "Chinese", script: "Han", names: ["中文", "汉语", "漢語", "简体中文", "繁體中文", "普通话", "Mandarin"] },

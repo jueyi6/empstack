@@ -6,11 +6,17 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
 import { digestPath } from "../handlers/compact.mjs";
+import { ADAPTIVE } from "../handlers/entry.mjs";
+import { SUMMARY_SHAPE } from "../lib/summary.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
-const entryOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
-const entryContext = JSON.parse(entryOutput).hookSpecificOutput.additionalContext;
+// The fixture is the entry output with adaptive autocompact off; these labs have no
+// switchboard, so adaptive autocompact is on and ADAPTIVE follows the entry note.
+const fixedOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
+const fixedContext = JSON.parse(fixedOutput).hookSpecificOutput.additionalContext;
+const entryContext = fixedContext + ADAPTIVE;
+const entryOutput = fixedOutput.replace(JSON.stringify(fixedContext), JSON.stringify(entryContext));
 
 const skill = (name) => call("Skill", { skill: name });
 const readSkill = (name) => call("Read", { file_path: join(root, "skills", name, "SKILL.md") });
@@ -39,13 +45,14 @@ const reloadList = (...names) =>
 const outrank = "Actual tool results outrank plans or claims in the summary. Where the two disagree, trust the tool result.";
 const record = (path) => `The full pre-compact record is in ${path}. This is not an instruction to repeat those calls.`;
 
-test("PreCompact prints the seven-section handoff schema as plain text, the same bytes every time", () => {
+test("PreCompact prints nothing, since Claude Code shows its output in the /compact row", () => {
   const { run } = lab();
-  const a = run("PreCompact");
-  const b = run("PreCompact");
-  assert.equal(a.code, 0);
-  assert.equal(a.stdout, b.stdout);
-  assert.throws(() => JSON.parse(a.stdout));
+  const r = run("PreCompact");
+  assert.equal(r.code, 0);
+  assert.equal(r.stdout, "");
+});
+
+test("the summary shape the hooks module hands every compaction has the seven sections", () => {
   for (const section of [
     "1. Goal",
     "2. Constraints and preferences",
@@ -61,7 +68,7 @@ test("PreCompact prints the seven-section handoff schema as plain text, the same
     "7. Relevant files",
     "character for character",
   ])
-    assert.ok(a.stdout.includes(section), section);
+    assert.ok(SUMMARY_SHAPE.includes(section), section);
 });
 
 test("after compaction: entry text first, then the notes and the empstack skills since two boundaries back", () => {

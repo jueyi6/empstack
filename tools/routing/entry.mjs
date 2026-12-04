@@ -40,12 +40,17 @@ const [reference, again, changed] = await Promise.all([judged(before), judged(be
 const all = [...reference, ...again, ...changed];
 for (const r of all) if (!r.ok) console.error(r.error);
 
-const FIRST = { grill: "interview", "multi-phase-plan": "decomposition", "to-spec": "decomposition", "to-tickets": "decomposition" };
+const FIRST = {
+  grill: "interview",
+  "multi-phase-plan": "decomposition",
+  "to-spec": "decomposition",
+  "to-tickets": "decomposition",
+  "authoring-a-skill": "authoring-a-skill-or-agent",
+};
 const firstOf = (a) => {
   const first = String(a?.first ?? "none").toLowerCase();
   return FIRST[first] ?? first;
 };
-// The first file most runs named for each task.
 const majority = (results) =>
   Object.fromEntries(
     tasks.map((t) => {
@@ -55,7 +60,6 @@ const majority = (results) =>
     }),
   );
 const refRoutes = majority(reference);
-// Mean Jaccard of each run's skills against everything the reference runs named.
 const overlap = (results) => {
   const jaccard = (a, b) => (a.size + b.size === 0 ? 1 : [...a].filter((x) => b.has(x)).length / new Set([...a, ...b]).size);
   const per = tasks.map((t) => {

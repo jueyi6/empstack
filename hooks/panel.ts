@@ -1,29 +1,23 @@
-// What the empstack pane shows: the workflow the session is in (its stage, the
-// steps of its task list or else of its playbook, each subagent under the step
-// it started in, the playbooks it has moved through and what comes next), what
-// this turn opened, and every playbook and skill the plugin ships, in groups.
-// No Node and no engine calls, so hooks/module.tsx draws it and node tests check it.
 import { findLanguage } from './lib/language-names.mjs'
 import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
+import { MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
+
+export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
 export type Group = (typeof GROUPS)[number]
 
-// A playbook's first numbered list cut to the leads, and the names its Next line gives.
 export type Outline = { steps: string[]; next: string[] }
-// key is `playbook/<file name>`, `skill/<folder>`, or `stage/<stage>` for a stage
-// a Next line names. A playbook's name is its title, and its outline is there
-// once its file is read.
+// key is `playbook/<file name>`, `skill/<folder>`, or `stage/<stage>` for a stage a Next line names.
 export type Entry = { key: string; name: string; group: Group; outline?: Outline }
 export type Catalog = Map<string, Entry>
 
 export type AgentStatus = 'running' | 'completed' | 'failed' | 'stopped'
-// `label` is the switch the brief names on its `Switch:` line, else the description.
-// `effort` comes later, from the engine's agent list. `step` is the task-list
-// step in progress when it started.
+// `label` is the switch the brief names, else the description. `effort` comes later from the engine's agent list.
 export type Agent = {
   id: string
   label: string
@@ -33,31 +27,55 @@ export type Agent = {
   status: AgentStatus
   step: string | undefined
 }
-// What a spawn tells: `model` is the id it resolved to.
 export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
 
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
 export type Step = { text: string; status: StepStatus }
 
-// `flow` is the playbooks the main session moved through, oldest first; the
-// last is the stage it is at. `plan` is its task list. `agents` keeps spawn order.
 export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent> }
 
 export type Mark = 'active' | 'used' | 'idle'
 // `status` is undefined for a playbook step, which no task list tracks.
 export type StepView = { text: string; status: StepStatus | undefined; agents: Agent[] }
+// A Switches row: `name: value` plus a hint such as `(next session)`. `unreadable` is the value as the file writes it when it does not read; `value` is then what it counts as.
+export type SwitchRow = {
+  name: string
+  value: string
+  options?: readonly string[]
+  hint?: string
+  unreadable?: string
+  problem?: string
+  edit?: SwitchEdit
+}
+export type SwitchEdit =
+  | { kind: 'option'; line: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat'; line: string; text: string }
+export type Uncopied = { unreadable: readonly string[] } | { refused: string }
+export type SwitchesView = {
+  sidebar: SwitchRow[]
+  delegation: SwitchRow[]
+  autonomous: SwitchRow[]
+  adaptive: SwitchRow
+  thisSession: SwitchRow | undefined
+  autocompact: SwitchRow[]
+  subagent: SwitchRow[]
+  modelsNote: string
+  models: SwitchRow[]
+  desktop: SwitchRow[]
+}
 export type View = {
   stage: Entry | undefined
   steps: StepView[]
   next: Entry[]
   flow: Entry[]
   active: Entry[]
-  // The subagents under no step shown.
   agents: Agent[]
   groups: { group: Group; entries: { entry: Entry; mark: Mark }[] }[]
+  switches: SwitchesView
 }
 
-// Where the playbooks are, under the plugin root.
+export const POTETO = 'poteto-agent'
+
 export const PLAYBOOKS = 'skills/empstack/playbooks'
 
 const MAX_AGENTS = 20
@@ -69,7 +87,6 @@ const skillGroup = (folder: string): Group =>
 
 const plain = (text: string): string => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').trim()
 
-// A step's bold lead, else its first sentence, without its closing stop.
 function stepLead(step: string): string {
   const lead = plain(/^\*\*(.+?)\*\*/.exec(step)?.[1] ?? step.split(/(?<=[.:])\s/)[0] ?? step).replace(/[.:]$/, '')
   return lead.length > MAX_STEP ? `${lead.slice(0, MAX_STEP - 1)}…` : lead
@@ -86,8 +103,6 @@ export function outlineOf(playbook: string): Outline {
   return { steps, next }
 }
 
-// `entry` is the entry skill's text, `skills` the folder names under skills/,
-// `playbooks` each playbook's text by file name.
 export function catalogOf(entry: string, skills: string[], playbooks: Map<string, string> = new Map()): Catalog {
   const catalog: Catalog = new Map()
   const add = (entry: Entry) => catalog.set(entry.key, entry)
@@ -101,7 +116,6 @@ export function catalogOf(entry: string, skills: string[], playbooks: Map<string
   return catalog
 }
 
-// A Next line names a stage, a playbook by its title, or a skill.
 function nextEntry(catalog: Catalog, name: string): Entry | undefined {
   const stage = STAGES.find(s => s === name)
   if (stage) return { key: `stage/${stage}`, name: stage, group: stage }
@@ -119,7 +133,6 @@ const canonical = (path: string): string => {
   return parts.join('/')
 }
 
-// The key a Read of `path` loads, when it is a skill or a playbook under `root`.
 export function readKey(path: string, root: string): string | undefined {
   const base = canonical(root).replace(/\/$/, '')
   const file = canonical(path)
@@ -129,14 +142,12 @@ export function readKey(path: string, root: string): string | undefined {
   return skill ? `skill/${skill[1]}` : undefined
 }
 
-// The key of a skill the Skill tool or a slash command ran, when it is `plugin`'s.
 export const skillKey = (skill: string, plugin: string): string | undefined =>
   skill.startsWith(`${plugin}:`) ? `skill/${skill.slice(plugin.length + 1)}` : undefined
 
 export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map() })
 
-// A subagent's read counts as opened, but only the main session moves the stage
-// and the flow. True when the pane has something new to show.
+// A subagent's read counts as opened, but only the main session moves the stage and the flow.
 export function note(seen: Seen, key: string, isMain: boolean): boolean {
   const isNew = !seen.turn.has(key)
   seen.session.add(key)
@@ -146,27 +157,22 @@ export function note(seen: Seen, key: string, isMain: boolean): boolean {
   return true
 }
 
-// True when something was active.
 export function newTurn(seen: Seen): boolean {
   const had = seen.turn.size > 0
   seen.turn.clear()
   return had
 }
 
-// Applies a call to one of PLAN_TOOLS (lib/plan.mjs) to the main session's task
-// list. A TaskCreate's id is in its result.
 export function planned(seen: Seen, tool: string, input: unknown, result?: unknown): void {
   const task = tool === 'TaskUpdate' ? seen.plan.tasks.get(String((input as { taskId?: unknown } | undefined)?.taskId)) : undefined
   const before = task?.content
   planStep(seen.plan, tool, input, (result as { result?: { task?: { id?: unknown } } } | undefined)?.result?.task?.id)
-  // A renamed task keeps the subagents that started under it.
   if (task && typeof task.content === 'string' && task.content !== before)
     for (const agent of seen.agents.values()) if (agent.step === before) agent.step = task.content
 }
 
 const STEP_STATUSES: readonly unknown[] = ['pending', 'in_progress', 'completed']
 
-// The task list's steps that have a text and an open or done status.
 const planSteps = (seen: Seen): Step[] =>
   planItems(seen.plan).flatMap(({ content, status }) =>
     typeof content === 'string' && STEP_STATUSES.includes(status) ? [{ text: content, status: status as StepStatus }] : [],
@@ -185,7 +191,6 @@ export function spawned(seen: Seen, spawn: Spawn): void {
   }
 }
 
-// True when the agent is still listed.
 export function listedEffort(seen: Seen, id: string, effort: string): boolean {
   const agent = seen.agents.get(id)
   if (agent) agent.effort = effort
@@ -200,23 +205,16 @@ export function reported(seen: Seen, id: string, status: Exclude<AgentStatus, 'r
 export const agentLine = (agent: Agent): string =>
   [agent.label, agent.type, agent.effort ? `${agent.model} ${agent.effort}` : agent.model].filter(Boolean).join(' · ')
 
-// One tool use of the main conversation as the engine stores it (its ToolUseSummary).
 export type Use = { tool: string; input: Record<string, unknown>; result?: unknown; isError?: true; agentId?: string }
-// An agent the engine still lists, its status in the pane's words.
 export type Listed = { status: AgentStatus; model?: string; effort?: string }
 
 const stringOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-// One message of the main conversation as `$.session.messages()` returns it.
 export type Row = { role: string; text: string; toolUses: Use[] }
 
-// A skill the person ran by typing its command, which runs no tool.
 const TYPED = /<command-name>\/([^<\s]+)<\/command-name>/
 
-// A module that starts fresh (a reload, a resumed session) puts the main
-// conversation's typed skills and tool uses through the steps the live hooks
-// take, in order. An agent the engine no longer lists ended with its call. Both
-// happen between turns, so no turn is open after.
+// A fresh module (reload, resume) replays the main conversation's typed skills and tool uses through the live hooks' steps; an agent the engine no longer lists ended with its call.
 export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: string; plugin: string; listed: Map<string, Listed> }): void {
   for (const row of rows) {
     const typed = row.role === 'user' && skillKey(TYPED.exec(row.text)?.[1] ?? '', at.plugin)
@@ -239,11 +237,121 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
   newTurn(seen)
 }
 
-export function viewOf(catalog: Catalog, seen: Seen): View {
+const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
+const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact']
+
+const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
+const seatsText = (value: SwitchValue | SwitchValue[]): string => (Array.isArray(value) ? value : [value]).map(seatText).join(', ')
+
+export function switchesOf(
+  board: Switchboard,
+  started: Switchboard = board,
+  session?: SessionAutocompact,
+  labels: Labels = LABELS.English,
+  isDesktopChanged = false,
+  agents: readonly string[] = [POTETO],
+  uncopied: ReadonlyMap<string, Uncopied> = new Map(),
+): SwitchesView {
+  const unreadable = (name: string) => {
+    const raw = board.unreadable.get(name)
+    return raw === undefined ? {} : { unreadable: raw, hint: labels.unreadable }
+  }
+  const setting = (key: SettingKey, name: string): SwitchRow => ({
+    name,
+    value: board[key],
+    options: SETTING_OPTIONS[key],
+    edit: { kind: 'option', line: name },
+    ...(NEXT_SESSION.includes(key) && board[key] !== started[key] ? { hint: labels.nextSession } : {}),
+    ...unreadable(name),
+  })
+  const sidebar = setting('sidebar', 'sidebar')
+  const thisSession: SwitchRow | undefined = session && {
+    name: labels.thisSession,
+    value: sizeName(session.size),
+    edit: { kind: 'session', line: '', text: sizeName(session.size) },
+  }
+  const nameOf = (size: AutocompactSize) => (size === 'auto' ? labels.defaultSize : sizeName(size))
+  const autocompact = MODELS.map((model): SwitchRow => {
+    const size = board.autocompact[model] ?? session?.autocompact[model] ?? 'auto'
+    const isNextSession = session !== undefined && session.autocompact[model] !== size
+    return {
+      name: model,
+      value: nameOf(size),
+      edit: { kind: 'autocompact', line: `${model} autocompact`, text: nameOf(size) },
+      ...(isNextSession ? { hint: labels.nextSession } : {}),
+    }
+  })
+  // A type with no file (built-in or a typo) has no copy, so its size never applies.
+  const lined = [...board.agentAutocompact.keys(), ...[...board.unreadable.keys()].filter(isAgentAutocompactLine).map(line => line.slice(0, -' autocompact'.length))]
+  const types = [...agents, ...lined.filter(type => !agents.some(agent => agent.toLowerCase() === type))]
+  const subagent = [...new Set(types)].map((type): SwitchRow => {
+    const line = `${type} autocompact`
+    const size = board.agentAutocompact.get(type.toLowerCase())
+    const value = size === undefined ? labels.defaultSize : sizeName(size)
+    const why = uncopied.get(type)
+    const problem = !agents.some(agent => agent.toLowerCase() === type.toLowerCase())
+      ? labels.noAgentFile
+      : why && ('refused' in why ? `${labels.refused} ${why.refused}` : `${labels.notCopied} ${why.unreadable.join(', ')}`)
+    return {
+      name: type,
+      value,
+      edit: { kind: 'subagent', line, text: value },
+      ...unreadable(line.toLowerCase()),
+      ...(problem ? { problem } : {}),
+    }
+  })
+  const fallback = board.models.get('default')
+  const seat = (name: string, line: string, value: string): SwitchRow => ({
+    name,
+    value,
+    edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value },
+    ...unreadable(line),
+  })
+  const models: SwitchRow[] = [
+    seat(labels.noSwitch, 'default', fallback ? seatsText(fallback) : 'auto'),
+    ...[...board.models].flatMap(([name, value]) => (name === 'default' ? [] : [seat(name, name, seatsText(value))])),
+  ]
+  // No line reads as untouched: empstack leaves the desktop app's config alone.
+  const idle = board.mcpIdle ?? labels.untouched
+  const desktop: SwitchRow[] = [
+    {
+      name: 'mcp idle',
+      value: idle,
+      options: [labels.untouched, ...MCP_IDLE_OPTIONS, ...(MCP_IDLE_OPTIONS.includes(idle) || idle === labels.untouched ? [] : [idle])],
+      edit: { kind: 'option', line: 'mcp idle' },
+      ...(isDesktopChanged ? { hint: labels.restartDesktop } : {}),
+      ...unreadable('mcp idle'),
+    },
+    ...(board.mcpIdle !== undefined && board.mcpIdleKeep.length > 0 ? [{ name: 'mcp idle keep', value: board.mcpIdleKeep.join(', ') }] : []),
+  ]
+  return {
+    sidebar: sidebar.hint || sidebar.unreadable !== undefined ? [sidebar] : [],
+    delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
+    autonomous: [setting('autonomousScope', 'autonomous scope')],
+    adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
+    thisSession,
+    autocompact,
+    subagent,
+    modelsNote: 'auto · inherit · custom',
+    models,
+    desktop,
+  }
+}
+
+export function viewOf(
+  catalog: Catalog,
+  seen: Seen,
+  board: Switchboard = parseSwitches(''),
+  started: Switchboard = board,
+  session?: SessionAutocompact,
+  labels: Labels = LABELS.English,
+  isDesktopChanged = false,
+  agentTypes: readonly string[] = [POTETO],
+  uncopied: ReadonlyMap<string, Uncopied> = new Map(),
+): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
   const stage = catalog.get(seen.flow.at(-1) ?? '')
-  // Running ones first, then the newest; the sort keeps that order within each.
   const agents = [...seen.agents.values()].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
   const plan = planSteps(seen)
   const steps: StepView[] =
@@ -263,28 +371,48 @@ export function viewOf(catalog: Catalog, seen: Seen): View {
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied),
   }
 }
 
-type Labels = Record<Group | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened', string>
+export type Labels = Record<
+  | Group
+  | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
+  | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
+  | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
+  | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
+  string
+>
 
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', agents: 'Subagents', running: 'running',
-    all: 'All playbooks and skills', none: 'none yet', opened: 'empstack pane opened.',
+    all: 'All playbooks and skills', none: 'none yet', opened: 'empstack sidebar opened.',
+    switches: 'Switches', nextSession: '(next session)',
+    thisSession: 'this session',
+    delegationName: 'subagent delegation', autonomousName: 'autonomous runs', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
+    noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
+    desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
+    set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
+    badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
   },
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', agents: '서브에이전트', running: '실행 중',
-    all: '전체 목록', none: '아직 없음', opened: 'empstack 패널을 열었음.',
+    all: '전체 목록', none: '아직 없음', opened: 'empstack 사이드바를 열었음.',
+    switches: '스위치', nextSession: '(다음 세션)',
+    thisSession: '이 세션',
+    delegationName: '서브에이전트 위임', autonomousName: '무인 실행', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
+    noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
+    desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
+    set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
+    badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
   },
 }
 
-// `settings` is the text of ~/.claude/empstack/language.json. The pane has
-// Korean and English words.
 export function labelsFor(settings: string | undefined): Labels {
   try {
     return findLanguage(JSON.parse(settings ?? '').language)?.name === 'Korean' ? LABELS.Korean : LABELS.English

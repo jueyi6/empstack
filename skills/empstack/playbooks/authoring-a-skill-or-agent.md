@@ -1,0 +1,22 @@
+### Authoring or modifying a skill or agent
+
+**You own its voice.**
+
+1. Use the `skill-creator` skill if the session has one. It is the authoring guide for SKILL.md files.
+2. Validate the skill: frontmatter has `name` and `description`, referenced files exist, cross-skill links resolve.
+3. Test cases if structural. Skip if subjective.
+4. Run **Opening a PR**.
+
+When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per the **encode-lessons-in-structure** principle skill. Delegate to other skills by path. A workflow you keep hitting but isn't captured → propose a new skill.
+
+**An agent**, a subagent type, takes these steps in place of 1 to 3.
+
+1. Write `<type>.md` in `~/.claude/agents/` for every project (`agents/` under `CLAUDE_CONFIG_DIR` when set), or in `<repo>/.claude/agents/` for one.  Frontmatter: `name` (letters, digits, `-`, `_`), `description` (when to delegate to it), and as needed `tools`, `disallowedTools`, `model`, `effort`, `permissionMode`, `maxTurns`, `skills`, `memory`, `mcpServers`, `hooks`.
+2. Wire it into the switchboard, `~/.claude/empstack/switches.md`.
+   - Model: a switch line `<name>: <model> <effort>`, or `inherit` for the file's `model`. Whatever starts the agent (a skill, a playbook, a `CLAUDE.md` line) names `subagent_type: "<type>"` and puts `Switch: <name>` in the brief. A brief without one reads `default`.
+   - Autocompact: `<type> autocompact: <size>`, 100k or more, or the type's row under the sidebar's `by subagent type` (`서브에이전트 종류별`). empstack registers a copy `empstack:<type>-<size>` with that `autoCompactWindow` and sends each spawn of `<type>` to it.  The copy keeps the body and `tools`, `disallowedTools`, `model`, `effort`, `permissionMode`, `maxTurns`, `skills`, `initialPrompt`, `memory`, `isolation`, `background` and `omitClaudeMd`. An agent with `mcpServers` or `hooks`, or with one of those fields empstack cannot read, gets no copy, and the type's row says which field in red. Built-in types (general-purpose, Explore, Plan) and other plugins' agents keep their model's size.
+3. Verify. A new file gets its `by subagent type` row and its copy from the next session or `/reload-plugins`. Spawn it once on a small task and confirm it reported, as `empstack:<type>-<size>` on its sidebar line when it has a size.
+
+**Reply:** summary of the skill or agent, key design decisions, validation notes. For an agent, its switch, its size and the verifying spawn.
+
+**Next:** none for a file outside a repo, else the **Opening a PR** playbook.

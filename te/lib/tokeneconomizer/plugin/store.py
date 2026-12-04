@@ -64,11 +64,24 @@ def _replace(src, dst):
     return _retrying(lambda: os.replace(src, dst))
 
 
+# empstack: the text of each document this process wrote, by path, with the file's modification
+# time and size as the write left it. A hook applying queued events reads back the session
+# document it wrote a moment before, once per event; on Windows, opening a file just written
+# takes about 10 ms (the virus scanner reads it first), and a stat does not.
+_WROTE = {}
+
+
+def _stamp(st):
+    return st.st_mtime_ns, st.st_size
+
+
 class Store:
     """One directory of JSON documents and append-only JSONL logs."""
 
     def __init__(self, base):
         self.base = os.path.abspath(base)
+        # empstack: documents `held` keeps in memory, by name, as JSON text; None while none is.
+        self._held = None
 
     def path(self, *parts):
         return os.path.join(self.base, *parts)
@@ -82,8 +95,20 @@ class Store:
         """The document, or `default` when it is missing or is not JSON. Any other failure is
         raised: taken for a missing document, a file another process has open would read as an
         empty state, and the caller's next write would replace the real one with it."""
+        # empstack: a document this process wrote is read from memory while the file is unchanged
+        if (self._held or {}).get(name) is not None:
+            return json.loads(self._held[name])
+        path = self.path(name)
+        known = _WROTE.get(path)
+        if known is not None:
+            try:
+                if _stamp(os.stat(path)) == known[0]:
+                    return json.loads(known[1])
+            except OSError:
+                pass
+
         def load():
-            with open(self.path(name), encoding="utf-8") as fh:
+            with open(path, encoding="utf-8") as fh:
                 return json.load(fh)
         try:
             return _retrying(load)
@@ -91,19 +116,57 @@ class Store:
             return default
 
     def write(self, name, obj):
+        # empstack: inside `held`, the document is written once, when the block ends
+        if self._held is not None and name in self._held:
+            self._held[name] = json.dumps(obj)
+            return self.path(name)
+        return self._write(name, obj)
+
+    def _write(self, name, obj):
         target = self.path(name)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         tmp = f"{target}.{os.getpid()}.tmp"
+        text = json.dumps(obj, indent=2, sort_keys=True)
+        _WROTE.pop(target, None)
         try:
             with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(obj, fh, indent=2, sort_keys=True)
+                fh.write(text)
             _replace(tmp, target)
+            try:
+                stamp = _stamp(os.stat(target))
+            except OSError:
+                stamp = None
+            # The file as this write left it, not one another process put there since.
+            size = len(text.encode("utf-8")) + (text.count("\n") if _WINDOWS else 0)
+            if stamp is not None and stamp[1] == size:
+                _WROTE[target] = (stamp, text)
         finally:
             try:
                 os.unlink(tmp)
             except FileNotFoundError:
                 pass
         return target
+
+    @contextlib.contextmanager
+    def held(self, *names):
+        """empstack: the block's writes of `names` kept in memory and written once, at `flush` or
+        when it ends. A hook applying a few hundred queued tool calls would rewrite the session
+        document once per call, about 5 ms apiece on Windows."""
+        self._held = dict.fromkeys(names)
+        try:
+            yield self
+        finally:
+            try:
+                self.flush()
+            finally:
+                self._held = None
+
+    def flush(self):
+        """Write the documents `held` keeps, and go on holding them."""
+        for name, text in (self._held or {}).items():
+            if text is not None:
+                self._held[name] = None
+                self._write(name, json.loads(text))
 
     def append(self, name, record):
         target = self.path(name)

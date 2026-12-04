@@ -6,26 +6,27 @@ disable-model-invocation: true
 
 # Set up empstack
 
-Setup runs once after install, and again only when the user wants to change something, so take the time to explain. Assume the user has just installed empstack and knows none of its words.
+Assume the user has just installed empstack and knows none of its words.
 
 - Speak in the user's language.
 - Before each choice, say in plain words what it changes in their daily use, what it costs, and which answer you recommend and why.
 - Never ask with a term you have not explained.
-- Put the explanation in the question and in each option's description. The dialog can hide the text above it.
+- Put the explanation in the question and in each option's description.
 - Mark the recommended option `(Recommended)` and list it first. With a switchboard already there, also mark the current value `(current)`.
+- Call a subagent a subagent everywhere, in the explanations, the questions and the options, in the user's language (서브에이전트 in Korean). Use no other word for it.
 
 ## The words to explain first
 
 Open with these, in a few plain sentences, before the first question.
 
-- **Subagent**, or helper. Another Claude that this one starts for one piece of the work. It gets a short written brief, works on its own, and hands back a report. Helpers let parts of a task run at once and put a second pair of eyes on a change. Each one starts fresh and reads its own instructions first, so each one adds token usage.
-- **Switchboard.** One settings file, `~/.claude/empstack/switches.md`, or `empstack/switches.md` under `CLAUDE_CONFIG_DIR` when Claude Code runs with that set. No chat loads it, so it costs no tokens. empstack's hooks, small scripts Claude Code runs by itself at set moments, read it each time a helper starts, and the next prompt names any line that changed. A change applies from the next helper on, even in a chat that is already open.
-- **Switch.** One place in empstack's workflows where helpers start, such as `bug-fix`, the helper that writes a bug fix, or `verifier`, the helper that checks a change it did not write. A switch says which model its helpers run on and how hard they think.
-- **Model and effort.** The model is which Claude runs. `opus` is the strongest, `sonnet` is faster and cheaper, and `haiku` and `fable` are other Claude models. Each name always means its newest version. Effort is how long the model thinks before it acts: `low`, `medium`, `high`, `xhigh` or `max`. More effort is more careful, slower, and uses more tokens.
+- **Subagent.** Another Claude that this one starts for one piece of the work. It gets a short written brief, works on its own, and hands back a report. Each one starts fresh, so each adds token usage.
+- **Switchboard.** One settings file, `~/.claude/empstack/switches.md`, or `empstack/switches.md` under `CLAUDE_CONFIG_DIR` when Claude Code runs with that set. No chat loads it, so it costs no tokens. empstack's hooks, small scripts Claude Code runs by itself at set moments, read it each time a subagent starts, and the next prompt names any line that changed. A change applies from the next subagent on. The empstack sidebar shows and edits it.
+- **Switch.** One place in empstack's workflows where subagents start, such as `bug-fix`, the subagent that writes a bug fix, or `verifier`, the subagent that checks a change it did not write. A switch says which model its subagents run on and how hard they think.
+- **Model and effort.** The model is which Claude runs. `opus` is the strongest, `sonnet` is faster and cheaper, and `haiku` and `fable` are other Claude models. Each name means its newest version. Effort is how long the model thinks before it acts: `low`, `medium`, `high`, `xhigh` or `max`. More effort is more careful, slower, and uses more tokens.
 
 ## 0. Python and Node
 
-Explain first. empstack includes TokenEconomizer, which lowers what each chat costs: it learns which tools a repository never uses and stops loading them, and it stops a turn that is stuck in a loop. It is written in Python, so it needs Python 3.10 or newer on this computer. Without it, the rest of empstack works and TokenEconomizer does nothing.
+Explain first. empstack includes TokenEconomizer, which lowers what each chat costs: it learns which tools a repository never uses and stops loading them, and it stops a turn that is stuck in a loop. It needs Python 3.10 or newer on this computer. Without it, the rest of empstack works and TokenEconomizer does nothing.
 
 Run `"${CLAUDE_PLUGIN_ROOT}/te/scripts/te" doctor`, which picks a Python the way the hooks do. Its first line gives the version, `python <version> ok`, or says the Python is too old, or nothing answers.
 
@@ -41,9 +42,9 @@ empstack needs Node 22.18 or newer. The PR watcher Babysit and Shipping use to f
 
 ## 1. Read what is there
 
-If the switchboard exists, its settings and pinned switches are the current choices. A `grandchildren` line, the old name, becomes `nested subagents` with the same value. Any other switch not in the shape below is retired. Drop its line and tell the user.
+If the switchboard exists, its settings and pinned switches are the current choices. Old names become new ones with the same value: `grandchildren` becomes `nested subagents`, `approval` becomes `subagent approval`, and `side fixes` becomes `autonomous scope`, its old value `all` becoming `nearby`. Any other switch not in the shape below is retired. Drop its line and tell the user.
 
-Look for an old models file in `~/.claude/rules/`: `empstack-models.md`, `mpstack-models.md`, or `pstack-models.md`. Every session loads it, and no hook reads it any more. If one exists, show its role lines and ask with `AskUserQuestion` whether to start every switch at `auto` or carry its values over as pins. Recommend `auto`, since the ladder holds the same rule. Copy no line as it is. To carry a value over:
+Look for an old models file in `~/.claude/rules/`: `empstack-models.md`, `mpstack-models.md`, or `pstack-models.md`. Every session loads it; no hook reads it. If one exists, show its role lines and ask with `AskUserQuestion` whether to start every switch at `auto` or carry its values over as pins. Recommend `auto`. Copy no line as it is. To carry a value over:
 
 - `feature, refactoring` sets both `feature` and `refactoring`. Another role whose name is a switch keeps its name.
 - `auto` and `inherit-parent` become `inherit`, because they ran the role on the session's model.
@@ -54,55 +55,76 @@ Look for an old models file in `~/.claude/rules/`: `empstack-models.md`, `mpstac
 
 Ask all four in one `AskUserQuestion` call, one question each, from these explanations. The first option under each is the default and the recommendation.
 
-**`mode`: how much of the work Claude hands to helpers.** `../empstack/references/subagents.md` has the full rule.
+**`mode`: how much of the work Claude hands to subagents.** `../empstack/references/subagents.md` has the full rule.
 
-- `balanced`: Claude plans and reviews, hands each well-defined piece of the coding to a helper, and checks the helper's diff. The main chat stays on design and review, and each helper adds some tokens.
-- `focused`: Claude writes the code itself, and uses helpers only for large searches, reviews and independent checks. Fewer tokens, and slower on large tasks.
-- `solo`: Claude does everything itself, and starts a helper only when the user asks for one, which includes typing a skill such as `/empstack:how`. The fewest tokens. A step that needs someone other than the author, such as an independent review, is skipped, and Claude says so.
-- `swarm`: Claude splits the work across many helpers that run at once, and mostly coordinates. Fastest on a large task with separate parts, and the most tokens.
+- `balanced`: Claude plans and reviews, hands each well-defined piece of the coding to a subagent, and checks the subagent's diff. The main chat stays on design and review, and each subagent adds some tokens.
+- `focused`: Claude writes the code itself, and uses subagents only for large searches, reviews and independent checks. Fewer tokens, and slower on large tasks.
+- `solo`: Claude does everything itself, and starts a subagent only when the user asks for one, which includes typing a skill such as `/empstack:how`. The fewest tokens. A step that needs someone other than the author, such as an independent review, is skipped, and Claude says so.
+- `swarm`: Claude splits the work across many subagents that run at once, and mostly coordinates. Fastest on a large task with separate parts, and the most tokens.
 
-**`approval`: whether Claude asks before it starts helpers.**
+**`subagent approval`: whether Claude asks before it starts subagents.**
 
-- `off`: Claude says in one sentence which helpers it will start and on which model, then starts them. The user can stop it at any time.
-- `on`: Claude shows that plan and waits for a yes before the first helper, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions.
+- `off`: Claude says in one sentence which subagents it will start and on which model, then starts them. The user can stop it at any time.
+- `on`: Claude shows that plan and waits for a yes before the first subagent, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions.
 
-**`nested subagents`: whether a helper may start helpers of its own.** Claude Code lets a helper start its own helpers, which its docs call nested subagents. Each layer multiplies the token cost and makes the run harder to follow, so empstack limits who may.
+**`nested subagents`: whether a subagent may start subagents of its own.**
 
-- `autopilot`: only inside Autopilot, empstack's hands-off mode that takes a set of pull requests all the way to merge. There one owner helper per pull request starts its own builders and checkers. Everywhere else a helper does its work itself.
-- `on`: any helper Claude started may start its own, when its brief says it may.
-- `off`: no helper may, Autopilot's owners included, so each owner does all of its pull request's work itself.
+- `autopilot`: only inside Autopilot, empstack's hands-off mode that takes a set of pull requests all the way to merge. There one owner subagent per pull request starts its own builders and checkers. Everywhere else a subagent does its work itself.
+- `on`: any subagent Claude started may start its own, when its brief says it may.
+- `off`: no subagent may, Autopilot's owners included, so each owner does all of its pull request's work itself.
 
 In every setting, a nested subagent never starts another one.
 
-**`side fixes`: what a long unattended run fixes besides its goal.** An Autonomous run is a long job Claude does without stopping to ask, such as "keep going until the tests pass" or work left running overnight. On the way it finds other problems.
+**`autonomous scope`: what a long unattended run fixes besides its goal.** An Autonomous run is a long job Claude does without stopping to ask, such as "keep going until the tests pass" or work left running overnight. Either way, a problem outside the code, tests and tools the run works in is only listed for the user.
 
-- `goal`: fix only what blocks or slows the goal, and list the rest for the user as follow-ups. The change stays small and easy to review.
-- `all`: also fix each problem it finds that supports the goal, each in its own pull request. More gets done, with more pull requests to review.
+- `goal`: fix only what the goal cannot be reached without, or what makes reaching it much slower. List the rest for the user as follow-ups. The change stays small and easy to review.
+- `nearby`: also fix the problems it finds in the code, tests and tools it works in, even when the goal does not need them, each in its own pull request. More gets done, with more pull requests to review.
 
-## 3. Ask about models
+## 3. Ask about adaptive autocompact
 
-Explain the three values a switch takes, then ask with `AskUserQuestion` whether to keep every switch automatic or pin some. Recommend automatic, or keeping the user's pins when the switchboard has some.
+Explain first. A chat holds a limited amount of text, its context. When it reaches a set size, its autocompact point, Claude Code compacts it: it writes a summary of everything so far and carries on from the summary.
 
-- `auto`: the AI that starts each helper picks its model and effort, judging the job. Its starting point is the ladder in `../empstack/references/subagents.md`: a one-fact check on `sonnet high`, routine work on `opus medium`, plans, reviews and the hardest work on `opus xhigh`, and the rest on `opus high`.
-- `inherit`: the helper runs on its agent type's own default, which for most helpers is the model of the chat that started it.
+Then ask with `AskUserQuestion`. The first option is the default and the recommendation.
+
+**`adaptive autocompact`: whether Claude may also decide when the chat compacts.**
+
+- `on`: Claude decides too. When a request does not build on the chat so far, it compacts at once and carries on with the request. When a little unfinished work needs what is only in the chat, it moves this chat's autocompact point up to 25% past the set size, and the next compaction puts it back. Main chat only. Applies from the next chat.
+- `off`: Claude Code compacts at the autocompact point, as it always has.
+
+## 4. Ask about models
+
+Explain the three values a switch takes and the optional size, then ask with `AskUserQuestion` whether to keep every switch automatic or pin some. Recommend automatic, or keeping the user's pins when the switchboard has some.
+
+- `auto`: the AI that starts each subagent picks its model and effort, judging the job. Its starting point is the ladder in `../empstack/references/subagents.md`: a one-fact check on `sonnet high`, routine work on `opus medium`, plans, reviews and the hardest work on `opus xhigh`, and the rest on `opus high`.
+- `inherit`: the subagent runs on its agent type's own default, which for most subagents is the model of the chat that started it.
 - `<model> <effort>`, a pin: that switch always runs on this model, for example `sonnet` to save usage or `opus xhigh` for care. A hook replaces the call's model, and its effort when the pin names one. The effort may be left off.
+- Any value may end with a size such as `150k`, `auto 150k` included: that switch's subagents that run as `poteto-agent` auto-compact there. It only lowers the size their model's autocompact line gives them, and a size under `100k` reads the whole value as `auto`.
 
-To pin, show every switch as one table, with what its helpers do (the comments in the shape below) and its current value, and ask which to change. Two switches are panels: `arena runners` and `interrogate reviewers`, where several helpers take the same question separately, each from its own angle, and none sees another's answer. A panel pin is a comma-separated list with one entry per helper. A value the Agent tool would reject reads as `auto`.
+`mcp idle` is not a switch, and setup does not ask about it. With a line such as `mcp idle: 60m`, empstack routes the Claude desktop app's local MCP servers through its idle proxy at each session start: a server starts on its first tool call and stops after that much idle time, which saves its memory but makes the next call wait for the start. `mcp idle keep: a, b` keeps the servers named always on, and `off` puts every server back. Each change needs a desktop app restart. With no line, empstack never touches the desktop app's config.
 
-## 4. Write the switchboard
+To pin, show every switch as one table, with what its subagents do (the comments in the shape below) and its current value, and ask which to change. Two switches are panels: `arena runners` and `interrogate reviewers`, where several subagents take the same question separately, each from its own angle, and none sees another's answer. A panel pin is a comma-separated list with one entry per subagent. A value the Agent tool would reject reads as `auto`.
 
-Write the file in this shape, with every switch the user did not pin at `auto`. Keep any comment lines the user added to an existing switchboard below the header. Keep `pane` as an existing switchboard sets it, else `on`; setup does not ask about it.
+## 5. Write the switchboard
+
+Write the file in this shape, with every switch the user did not pin at `auto`. Keep any comment lines the user added to an existing switchboard below the header. Keep `sidebar` (`pane` in an older switchboard) as an existing switchboard sets it, else `on`; setup does not ask about it. Keep each autocompact line (`<model> window` in an older switchboard) as an existing switchboard sets it, else `auto`. Keep any `<agent type> autocompact` line (`poteto-agent autocompact: 150k`; `adaptive autocompact` is the setting from step 3, not an agent type) as an existing switchboard sets it, after the autocompact lines, and write none otherwise. Keep `mcp idle` and `mcp idle keep` lines as an existing switchboard sets them, else write `mcp idle` commented out as below.
 
 ```
 # empstack switchboard. Hooks read it at every subagent spawn. No session loads it.
 # auto: the AI picks per call. inherit: the agent type's default model. Pin with "<model> <effort>".
 # A panel switch takes a list, one entry per seat.
+# An autocompact line (a size, or auto) syncs both ways with settings.json; a change applies from the next session.
 
 mode: balanced                # solo | focused | balanced | swarm
-approval: off                 # on: the first subagent waits for the person's yes
-nested subagents: autopilot   # off | autopilot | on
-side fixes: goal              # all: an autonomous run also fixes what it finds off the goal
-pane: on                      # off: the empstack pane opens only by /empstack-panel
+subagent approval: off        # on: the first subagent waits for the person's yes
+nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
+autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
+sidebar: on                   # off: the empstack sidebar opens only by /empstack-sidebar
+adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
+haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json
+sonnet autocompact: auto      # where a Sonnet session or subagent auto-compacts; kept in step with settings.json
+opus autocompact: auto        # where an Opus session or subagent auto-compacts; kept in step with settings.json
+fable autocompact: auto       # where a Fable session or subagent auto-compacts; kept in step with settings.json
+# mcp idle: 60m               # without the first #: the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
 
 default: auto                 # a spawn whose brief names no switch below
 bug-fix: auto                 # writes a bug fix
@@ -132,27 +154,19 @@ figure-it-out workers: auto   # one workstream of a large cross-cutting task
 
 If an old models file exists, ask whether to delete it, and delete it only on yes. While it stays, every session still loads its lines.
 
-## 5. Offer verification skills
+## 6. Offer the autocompact tour
 
-Explain each one plainly, then offer it. Each offer is made once, and a no ends it. Both are made for the project open now, and the user can ask for either later.
+Ask with `AskUserQuestion` whether the user wants a short tour of autocompact, the sizes at which chats compact. Recommend no for a user who has not changed a size before; they can ask any time. On yes, explain in a few plain sentences, pointing at the sidebar's autocompact block, where each row shows its size and takes a new one:
 
-- **create-verification-skill**, when the project has no way to drive the real app for proof (no `verify-*` skill or driver script). It writes a skill for this project that teaches Claude to start and use the real app, opening the page and clicking through or running the command line tool, so Claude proves a change works on the real thing instead of only running tests. Recommend it for a project with a UI or a CLI.
-- **create-formal-verification-skill**, when the project has no formal verification skill. Formal verification checks a model of the design against rules that must never break, such as "two users never get the same seat" or "every job finishes", and tries every order of events, not only the orders a test happens to run. It pays off for logic with many states or parts that run at once, such as a sync protocol, a job queue or a payment flow. Recommend it only when the project has such logic, since most projects do not need it.
+- `<model> autocompact`, one line per model: where sessions and subagents on that model compact, as a size such as `200k`, or `auto` for the model's own limit. empstack keeps it in step with `modelSettings.<model id>.autoCompactWindow` in Claude Code's `settings.json`, both ways, and a change applies from the next session.
+- `<agent type> autocompact`, such as `poteto-agent autocompact: 150k` or one for an agent the user wrote in `~/.claude/agents/`: where subagents of that type compact, when lower than their model's sessions. The sidebar lists `poteto-agent` and every agent file in `~/.claude/agents/` and the project's `.claude/agents/`. Claude Code's built-in types follow the session size. For `poteto-agent`, a switch's own size, the value's last token, wins over it.
+- This session alone: `/empstack-session-autocompact 400k` or the sidebar's `this session` row sets it at once, and `default` puts it back. Asking in words works too.
+- With `adaptive autocompact: on`, Claude may move this session's point up to 25% past the set size, and the next compaction puts it back.
 
-On yes, read `../<name>/SKILL.md` and follow it.
-
-When **create-formal-verification-skill** picks a TLA+ model, run `mise --version` before you write it. Its results are read with **statechart**, whose first run installs Java and TLC, the program that checks TLA+ models, through `mise`, a tool installer. If the command fails, ask with `AskUserQuestion` whether to install `mise`, and on yes run the line for this OS:
-
-- Windows: `winget install -e --id jdx.mise`
-- macOS: `brew install mise`
-- Linux: `curl https://mise.run | sh`
-
-A new install is on the PATH only in new sessions, so say so. On no, tell the user that **statechart** also runs with `TLA2TOOLS` set to the path of `tla2tools.jar` and `JAVA` set to a Java 11 or later binary.
-
-## 6. Reply language
+## 7. Reply language
 
 Optional. Explain that empstack can catch a reply that comes out mostly in English instead of the user's language and send it back once to be rewritten. Ask whether to turn that on. On a language, read `../language/SKILL.md` and follow it with that language.
 
-## 7. Finish
+## 8. Finish
 
-Show what was set as one short table: the four settings, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that its comments explain each line, and that `/empstack:setup` changes it again at any time. Anything installed in step 0 applies to chats opened from now on. Questions about empstack go to `/empstack:help`.
+Show what was set as one short table: the five settings, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar shows and edits every line, and that `/empstack:setup` changes it again at any time. Anything installed in step 0 applies to chats opened from now on. Questions about empstack go to `/empstack:help`.

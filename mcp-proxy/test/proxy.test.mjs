@@ -1,0 +1,389 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { NODE_FLAGS } from "../lib.mjs";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const PROXY = join(here, "..", "proxy.mjs");
+const FAKE = join(here, "fake-server.mjs");
+const IDLE_MINUTES = "0.01"; // 600 ms
+const dirs = [];
+const procs = new Set();
+// A test that fails mid-way leaves its proxy open, and an open proxy keeps this file's
+// process alive. Close every proxy the way a client does, then remove the folders.
+after(async () => {
+  await Promise.all([...procs].map((p) => stop(p)));
+  dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));
+});
+const it = (name, fn, opts = {}) => test(name, { timeout: 60_000, ...opts }, fn);
+
+function stop(proc) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
+  const exited = new Promise((r) => proc.once("exit", r));
+  proc.stdin.end();
+  const timer = setTimeout(() => proc.kill(), 8000);
+  return exited.finally(() => clearTimeout(timer));
+}
+
+function setup(tools = "echo,ask") {
+  const dir = mkdtempSync(join(tmpdir(), "mcp-proxy-test-"));
+  dirs.push(dir);
+  const env = {
+    ...process.env,
+    CLAUDE_CONFIG_DIR: dir,
+    FAKE_LOG: join(dir, "starts.log"),
+    FAKE_TOOLS: join(dir, "tools.txt"),
+    FAKE_CALLS: join(dir, "calls.log"),
+  };
+  writeFileSync(env.FAKE_TOOLS, tools);
+  const lines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : []);
+  const starts = () => lines(env.FAKE_LOG);
+  const lastTree = () => starts().at(-1).split(" ").slice(1).map(Number);
+  return { dir, env, starts, lastTree, calls: () => lines(env.FAKE_CALLS), setTools: (t) => writeFileSync(env.FAKE_TOOLS, t) };
+}
+
+function client(env, idle = IDLE_MINUTES, server = [process.execPath, FAKE], nodeFlags = []) {
+  const proc = spawn(process.execPath, [...nodeFlags, PROXY, "--idle-minutes", idle, "--", ...server], {
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  procs.add(proc);
+  const waiting = new Map();
+  const inbox = [];
+  const listeners = new Set();
+  let seq = 0;
+  let pending = [];
+  proc.stdout.setEncoding("utf8");
+  proc.stdout.on("data", (chunk) => {
+    let start = 0;
+    for (let i = chunk.indexOf("\n"); i >= 0; i = chunk.indexOf("\n", start)) {
+      pending.push(chunk.slice(start, i));
+      start = i + 1;
+      const msg = JSON.parse(pending.join(""));
+      pending = [];
+      if (msg.method === undefined) waiting.get(msg.id)?.(msg);
+      else {
+        inbox.push(msg);
+        listeners.forEach((l) => l(msg));
+      }
+    }
+    if (start < chunk.length) pending.push(chunk.slice(start));
+  });
+  proc.on("exit", (code) => waiting.forEach((resolve) => resolve({ exit: code })));
+  proc.stderr.resume();
+  const send = (msg) => proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
+  const c = {
+    proc,
+    inbox,
+    send,
+    request(method, params) {
+      const id = ++seq;
+      const p = new Promise((resolve) => waiting.set(id, resolve));
+      send({ id, method, ...(params ? { params } : {}) });
+      return p;
+    },
+    next(method) {
+      const seen = inbox.find((m) => m.method === method);
+      if (seen) return Promise.resolve(seen);
+      return new Promise((resolve) => {
+        const l = (m) => m.method === method && (listeners.delete(l), resolve(m));
+        listeners.add(l);
+      });
+    },
+    async open() {
+      const init = await c.request("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: { roots: {} },
+        clientInfo: { name: "test", version: "1" },
+      });
+      send({ method: "notifications/initialized" });
+      return init;
+    },
+    close: () => stop(proc),
+  };
+  return c;
+}
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (check()) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return check();
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const text = (res) => res.result.content[0].text;
+
+async function warmCache(env) {
+  const c = client(env, "0");
+  await c.open();
+  await c.request("tools/list");
+  const cacheDir = join(env.CLAUDE_CONFIG_DIR, "empstack", "mcp-proxy", "cache");
+  // The cache is written after the server answers, so wait for the file itself.
+  assert.ok(await until(() => existsSync(cacheDir) && readdirSync(cacheDir).some((f) => f.endsWith(".json"))));
+  await c.close();
+}
+
+it("the first run starts the real server once and fills the cache", async () => {
+  const t = setup();
+  const c = client(t.env);
+  const init = await c.open();
+  assert.equal(init.result.serverInfo.name, "fake");
+  const list = await c.request("tools/list");
+  assert.deepEqual(list.result.tools.map((x) => x.name), ["echo", "ask"]);
+  assert.equal(t.starts().length, 1);
+  await c.close();
+  const cached = readdirSync(join(t.dir, "empstack", "mcp-proxy", "cache"));
+  assert.equal(cached.length, 1);
+});
+
+it("with a cache, startup and lists never start the real server", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const before = t.starts().length;
+  const c = client(t.env);
+  const init = await c.open();
+  assert.equal(init.result.serverInfo.name, "fake");
+  assert.deepEqual((await c.request("tools/list")).result.tools.map((x) => x.name), ["echo", "ask"]);
+  assert.equal((await c.request("prompts/list")).error.code, -32601);
+  assert.deepEqual((await c.request("ping")).result, {});
+  await sleep(300);
+  assert.equal(t.starts().length, before);
+  await c.close();
+});
+
+it("a call starts the server, idle stops its whole tree, the next call restarts it", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const before = t.starts().length;
+  const c = client(t.env);
+  await c.open();
+
+  const first = await c.request("tools/call", { name: "echo", arguments: { n: 1 } });
+  assert.match(text(first), /^echo \{"n":1\}/);
+  assert.equal(t.starts().length, before + 1);
+  const [pid, childPid] = t.lastTree();
+  assert.ok(alive(pid) && alive(childPid));
+
+  assert.ok(await until(() => !alive(pid) && !alive(childPid)), "server and its child are gone after idle");
+
+  const second = await c.request("tools/call", { name: "echo", arguments: { n: 2 } });
+  assert.match(text(second), /^echo \{"n":2\}/);
+  assert.equal(t.starts().length, before + 2);
+  const [pid2] = t.lastTree();
+  assert.notEqual(pid2, pid);
+  await c.close();
+});
+
+it("calls in flight keep the server alive past the idle time", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const c = client(t.env);
+  await c.open();
+  const asked = c.request("tools/call", { name: "ask" });
+  const roots = await c.next("roots/list");
+  await sleep(1000); // longer than the idle time, with the call still open
+  const [pid] = t.lastTree();
+  assert.ok(alive(pid));
+  c.send({ id: roots.id, result: { roots: [{ uri: "file:///a" }, { uri: "file:///b" }] } });
+  assert.equal(text(await asked), "roots 2");
+  await c.close();
+});
+
+it("a cancelled call no longer keeps the server alive past the idle time", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const c = client(t.env);
+  await c.open();
+  c.request("tools/call", { name: "hang" }); // id 2
+  assert.ok(await until(() => t.calls().includes("hang")), "the server got the call");
+  const [pid, childPid] = t.lastTree();
+  c.send({ method: "notifications/cancelled", params: { requestId: 2, reason: "user" } });
+  assert.ok(await until(() => !alive(pid) && !alive(childPid)), "the server stops after idle");
+  await c.close();
+});
+
+it("a call cancelled while the server starts is never sent, and the server still stops after idle", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const before = t.starts().length;
+  const c = client(t.env);
+  await c.open();
+  c.request("tools/call", { name: "hang" }); // id 2
+  c.send({ method: "notifications/cancelled", params: { requestId: 2 } });
+  assert.ok(await until(() => t.starts().length > before), "the call started the server");
+  const [pid] = t.lastTree();
+  assert.ok(await until(() => !alive(pid)), "the server stops after idle");
+  assert.deepEqual(t.calls(), []);
+  await c.close();
+});
+
+it("a 20 MB message, a screenshot's size, relays through a proxy run with the configs' Node flags", async () => {
+  const t = setup();
+  const c = client(t.env, "0", undefined, NODE_FLAGS);
+  await c.open();
+  const bytes = 20_000_000;
+  const res = await c.request("tools/call", { name: "big", arguments: { bytes } });
+  assert.equal(res.exit, undefined, `the proxy exited with code ${res.exit}`);
+  assert.equal(res.result.content[0].data.length, bytes);
+  await c.close();
+});
+
+it("a changed tool list is announced and served after the server runs", async () => {
+  const t = setup("echo");
+  await warmCache(t.env);
+  t.setTools("echo,fresh");
+  const c = client(t.env, "0");
+  await c.open();
+  assert.deepEqual((await c.request("tools/list")).result.tools.map((x) => x.name), ["echo"]);
+  await c.request("tools/call", { name: "echo" });
+  await c.next("notifications/tools/list_changed");
+  assert.deepEqual((await c.request("tools/list")).result.tools.map((x) => x.name), ["echo", "fresh"]);
+  await c.close();
+
+  const later = client(t.env);
+  await later.open();
+  assert.deepEqual((await later.request("tools/list")).result.tools.map((x) => x.name), ["echo", "fresh"]);
+  await later.close();
+});
+
+it("closing the proxy stops the real server tree", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const c = client(t.env, "0");
+  await c.open();
+  await c.request("tools/call", { name: "echo" });
+  const [pid, childPid] = t.lastTree();
+  await c.close();
+  assert.ok(await until(() => !alive(pid) && !alive(childPid)));
+});
+
+it("a server that cannot start fails the call, not the proxy", async () => {
+  const t = setup();
+  const proc = spawn(process.execPath, [PROXY, "--", join(t.dir, "missing-server.exe")], {
+    env: t.env,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  procs.add(proc);
+  let out = "";
+  proc.stdout.on("data", (d) => (out += d));
+  proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "x" } })}\n`);
+  assert.ok(await until(() => out.includes("\n")));
+  assert.match(JSON.parse(out).error.message, /could not start the real server/);
+  await stop(proc);
+});
+
+it("a server named -- is read as the name, and the next -- starts the command", async () => {
+  const t = setup();
+  const proc = spawn(process.execPath, [PROXY, "--idle-minutes", "0", "--name", "--", "--empty-args", "--", process.execPath, FAKE], {
+    env: t.env,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  procs.add(proc);
+  let out = "";
+  proc.stdout.on("data", (d) => (out += d));
+  proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {} } })}\n`);
+  assert.ok(await until(() => out.includes("\n")));
+  assert.equal(JSON.parse(out).result?.serverInfo.name, "fake");
+  await stop(proc);
+});
+
+for (const viaCmd of [false, true]) {
+  it(`a .cmd launcher ${viaCmd ? "under cmd /c " : ""}starts, and idle stops its tree`, async () => {
+    const t = setup();
+    const dir = mkdtempSync(join(tmpdir(), "mcp proxy cmd-"));
+    dirs.push(dir);
+    copyFileSync(FAKE, join(dir, "fake-server.mjs"));
+    const launcher = join(dir, "fake server.cmd");
+    writeFileSync(launcher, `@"${process.execPath}" "${join(dir, "fake-server.mjs")}"\r\n`);
+    const c = client(t.env, IDLE_MINUTES, viaCmd ? ["cmd", "/c", launcher] : [launcher]);
+    await c.open();
+    assert.match(text(await c.request("tools/call", { name: "echo" })), /^echo/);
+    const [pid, childPid] = t.lastTree();
+    assert.ok(await until(() => !alive(pid) && !alive(childPid)), "the launcher's tree is gone after idle");
+    await c.close();
+  }, { skip: process.platform !== "win32" });
+}
+
+// Batch launchers that pass every argument they got to fake-server.mjs, `fake` being
+// its path from the launcher's folder: one line, as npx.cmd ends, or inside an
+// IF ( ... ) block, as older npm node_modules/.bin shims do.
+const LAUNCHERS = {
+  line: (fake) => `@"${process.execPath}" "%~dp0${fake}" %*\r\n`,
+  block: (fake) =>
+    `@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" "%~dp0${fake}" %*\r\n) ELSE (\r\n  "${process.execPath}" "%~dp0${fake}" %*\r\n)\r\n`,
+};
+function launcherDir(prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  dirs.push(dir);
+  copyFileSync(FAKE, join(dir, "fake-server.mjs"));
+  return dir;
+}
+
+// npx is both npx.cmd and an extensionless sh script in Node's folder; cmd.exe runs npx.cmd.
+it("a bare command finds name.cmd on PATH, not the extensionless file beside it", async () => {
+  const t = setup();
+  const dir = launcherDir("mcp-proxy-path-");
+  writeFileSync(join(dir, "fake"), '#!/bin/sh\nexec node fake-server.mjs "$@"\n');
+  writeFileSync(join(dir, "fake.cmd"), LAUNCHERS.line("fake-server.mjs"));
+  const pathKey = Object.keys(t.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const env = { ...t.env, [pathKey]: `${dir}${delimiter}${t.env[pathKey] ?? ""}` };
+  const c = client(env, "0", ["fake"]);
+  await c.open();
+  assert.match(text(await c.request("tools/call", { name: "echo" })), /^echo/);
+  await c.close();
+}, { skip: process.platform !== "win32" });
+
+const ODD_ARGS = ["%PATH%", "trail\\", "next", 'say "hi"', 'back\\"q', "a&b|c<d>e", "x^y", "!bang!", "(x)", "a,b;c=d", "*?", "a b", "", "한글"];
+for (const [kind, parts, body] of [
+  ["a .cmd launcher", ["launch.cmd"], LAUNCHERS.line("fake-server.mjs")],
+  ["an npm node_modules/.bin shim", ["node_modules", ".bin", "shim.cmd"], LAUNCHERS.block("..\\..\\fake-server.mjs")],
+]) {
+  it(`${kind} in a folder with spaces and Korean gets every argument as written`, async () => {
+    const t = setup();
+    const path = join(launcherDir("mcp proxy 한글 "), ...parts);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, body);
+    const env = { ...t.env, FAKE_ARGV: join(t.dir, "argv.json") };
+    const c = client(env, "0", [path, ...ODD_ARGS]);
+    await c.open();
+    assert.deepEqual(JSON.parse(readFileSync(env.FAKE_ARGV, "utf8")), ODD_ARGS);
+    await c.close();
+  }, { skip: process.platform !== "win32" });
+}
+
+// The real npx, as Windows configs name it: npx.cmd beside node.exe, run through cmd.exe, which starts the package's bin through its own .cmd shim. The package is a local folder with spaces and Korean in its path, so nothing goes to the registry.
+it("a bare npx runs a package through the real npx.cmd, and its server gets every argument as written", async () => {
+  const t = setup();
+  const dir = launcherDir("mcp proxy npx 한글 ");
+  writeFileSync(join(dir, "bin.mjs"), '#!/usr/bin/env node\nimport "./fake-server.mjs";\n');
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fake-mcp", version: "1.0.0", type: "module", bin: { "fake-mcp": "bin.mjs" } }));
+  const env = {
+    ...t.env,
+    FAKE_ARGV: join(t.dir, "argv.json"),
+    npm_config_cache: join(t.dir, "npm-cache"),
+    npm_config_update_notifier: "false",
+    npm_config_audit: "false",
+    npm_config_fund: "false",
+  };
+  const c = client(env, "0", ["npx", "-y", dir, ...ODD_ARGS]);
+  await c.open();
+  assert.deepEqual(JSON.parse(readFileSync(env.FAKE_ARGV, "utf8")), ODD_ARGS);
+  assert.match(text(await c.request("tools/call", { name: "echo" })), /^echo/);
+  await c.close();
+}, { skip: process.platform !== "win32" });

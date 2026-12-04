@@ -1,14 +1,14 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { claudeDir } from "./home.mjs";
 import { LANGUAGES, findLanguage } from "./language-names.mjs";
 
 export { LANGUAGES, findLanguage };
 
+export const HEAD = "[empstack language]";
+export const REPLY_LETTERS = 30;
+export const MINIMUM = 0.25;
+
 const letters = (script) => new RegExp(`(?=\\p{L})${script}`, "gu");
 
-// Script -> its letters. Latin-script languages are left out on purpose: their
-// letters cannot be told from English.
+// Script -> letters. Latin-script languages are left out: their letters cannot be told from English.
 const SCRIPTS = {
   Hangul: letters("\\p{sc=Hangul}"),
   Han: letters("\\p{sc=Han}"),
@@ -24,8 +24,8 @@ const LATIN = letters("\\p{sc=Latin}");
 
 export const label = (language) => `${language.name} (${language.names[0]})`;
 
-// Code, URLs and paths are not prose.
 const NOT_PROSE = [
+  /<!--[\s\S]*?(-->|$)/g,
   /(```|~~~)[\s\S]*?(\1|$)/g,
   /`[^`\n]*`/g,
   /\b(?:https?|ftp|file):\/\/\S+|\bwww\.\S+/g,
@@ -39,7 +39,6 @@ const prose = (text) => NOT_PROSE.reduce((t, re) => t.replace(re, " "), String(t
 
 const count = (text, re) => text.match(re)?.length ?? 0;
 
-// The language's letters over its letters plus Latin letters, in the prose only.
 export function share(text, language) {
   const p = prose(text);
   const own = count(p, SCRIPTS[language.script]);
@@ -55,19 +54,6 @@ export function detect(text) {
     if (!best || s.own > best.own) best = { language, ...s };
   }
   return best;
-}
-
-// The hook's setting only. It sits outside ~/.claude/rules, so no session loads
-// it. Telling the model which language to answer in is the user's own memory.
-export const languageFile = (env = process.env) =>
-  env.EMPSTACK_LANGUAGE_FILE || join(claudeDir(env), "empstack", "language.json");
-
-export function readSettings(env = process.env) {
-  try {
-    return findLanguage(JSON.parse(readFileSync(languageFile(env), "utf8")).language ?? "");
-  } catch {
-    return undefined;
-  }
 }
 
 export const settingsText = (language) => `${JSON.stringify({ language: language.name })}\n`;

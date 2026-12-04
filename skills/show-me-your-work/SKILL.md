@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # Show me your work
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
 Keep one canonical log.
 
 ## The format
@@ -23,7 +21,7 @@ Copy `references/decision-log-template.tsv` (the header row) to start a clean lo
 - **evidence.** A link or path that proves it: commit SHA, PR number, `file:line`, or an artifact, trace, or screenshot path. Never a paragraph.
 - **result.** The outcome or predicate state: `tests green`, `reverted`, `pixel-diff 0`, `INCONCLUSIVE`, `open`.
 
-An example, plain-spoken so a reviewer reads it at a glance.
+Example:
 
 ```
 ts	phase	decision	why	evidence	result
@@ -35,7 +33,7 @@ ts	phase	decision	why	evidence	result
 
 ## Logging a row
 
-Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the **unslop** skill applies to log text too).
+Write each entry the way you'd tell a teammate what you did: plain words, concrete actions (the **unslop** skill applies to log text).
 
 Use the helper `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>`. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
 
@@ -45,7 +43,7 @@ A run is one agent conversation, including its later turns and any summary of it
 
 ## Where it lives
 
-By default the log is a working artifact, not committed. Keep it at `.empstack/<task-slug>.tsv`, which git ignores.
+By default the log is not committed. Keep it at `.empstack/<task-slug>.tsv`, which git ignores.
 
 Commit it only when the work is ambitious enough that a reviewer needs the trail to trust the result. Such a log starts at a tracked path from its first row, such as `decisions.tsv` in the work dir.
 
@@ -66,7 +64,7 @@ Correct the log, not the story. The audit never edits or removes a row, even an 
 
 ## Cross-model review of the trail
 
-Before handing back, spawn a subagent with `Switch: trail reviewer`, its model your own pick. Another model than the one that did the work shares fewer of its blind spots. Self-review is not a substitute. The subagent reads the audit trail and the run's transcript, then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
+Before handing back, spawn a subagent with `Switch: trail reviewer`, its model your own pick. Self-review is not a substitute. The subagent reads the audit trail and the run's transcript, then flags what the user should pay attention to. It scans for what is suboptimal or risky and does not redo the work.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.
@@ -77,8 +75,8 @@ Every reply for a run that produced a trail ends with an "Attention" section. Le
 
 ## Reviewing the trail
 
-Read top to bottom, follow the evidence pointers, spot-check. GitHub renders a committed TSV as a table. `column -s$'\t' -t <logfile>` renders it in a terminal.
+Read top to bottom, follow the evidence pointers, spot-check. `column -s$'\t' -t <logfile>` renders it in a terminal.
 
 ## Composing this skill
 
-Other skills route their audit trail here instead of inventing one. Reference it by name and let it own the format. Don't restate the columns.
+Other skills route their audit trail here by name. Don't restate the columns.

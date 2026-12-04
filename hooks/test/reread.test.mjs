@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NOTE } from "../handlers/reread.mjs";
+import { NOTE } from "../lib/posttool.mjs";
 import { boundary, call, events, runGuard, runGuardAsync, writeTranscript } from "./run.mjs";
 
 const FILE = "/home/u/lab/src/big.js";
@@ -11,7 +11,6 @@ const RANGED = { file_path: FILE, offset: 1, limit: 100 };
 const textOf = (lines) => Array.from({ length: lines }, (_, i) => `const line${i} = "${"x".repeat(40)}";`).join("\n");
 const BIG = textOf(100);
 
-// Read's result for a whole file holding `content`.
 const whole = (content = BIG) => {
   const n = content.split("\n").length;
   return { filePath: FILE, content, numLines: n, startLine: 1, totalLines: n };
@@ -38,7 +37,6 @@ function conversation({ agent } = {}) {
   });
   const c = {
     env,
-    // Writes the line and returns its uuid.
     append(line, parent = lines.at(-1)?.uuid ?? null) {
       const uuid = `u${lines.length}`;
       lines.push({ uuid, parentUuid: parent, ...line });
@@ -55,7 +53,6 @@ function conversation({ agent } = {}) {
     },
     hook: (id, input, file) => runGuard(payload(id, input, file), env).stdout,
     hookAsync: (id, input, file) => runGuardAsync(payload(id, input, file), env),
-    // One Read: its tool_use line, its hook, and the result the model then sees. Returns that result.
     read({ input = { file_path: FILE }, content = BIG, file = whole(content), parent } = {}) {
       const id = c.use(input, parent);
       const out = c.hook(id, input, file);

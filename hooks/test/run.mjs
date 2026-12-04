@@ -4,8 +4,18 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nodeIo } from "../lib/node-io.mjs";
+import { preToolUse } from "../lib/pretool.mjs";
+import { format } from "../lib/result.mjs";
+import { stateRoot } from "../lib/store.mjs";
+import { switchesFile } from "../lib/switches.mjs";
 
 const guard = fileURLToPath(new URL("../guard.mjs", import.meta.url));
+const posttool = fileURLToPath(new URL("posttool-run.mjs", import.meta.url));
+const script = (stdin) => {
+  const event = typeof stdin === "string" ? /"hook_event_name"\s*:\s*"(\w+)"/.exec(stdin)?.[1] : stdin.hook_event_name;
+  return event === "PostToolUse" || event === "PostToolUseFailure" ? posttool : guard;
+};
 export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", import.meta.url), "utf8"));
 
 const isolated = (env) => ({
@@ -19,15 +29,29 @@ const isolated = (env) => ({
 
 const asText = (stdin) => (typeof stdin === "string" ? stdin : JSON.stringify(stdin));
 
+const pluginRoot = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
+
+export const testIo = (vars) => ({
+  ...nodeIo(vars),
+  report: () => {},
+  stateRoot: async () => stateRoot(vars),
+  switchesFile: async () => switchesFile(vars),
+  pluginRoot,
+});
+
+export async function runPreToolUse(stdin, env = {}) {
+  const io = testIo(isolated(env));
+  return { code: 0, stdout: format("PreToolUse", await preToolUse(stdin, io)) };
+}
+
 export function runGuard(stdin, env = {}) {
-  const r = spawnSync(process.execPath, [guard], { input: asText(stdin), env: isolated(env), encoding: "utf8" });
+  const r = spawnSync(process.execPath, [script(stdin)], { input: asText(stdin), env: isolated(env), encoding: "utf8" });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-// For hooks that Claude Code runs at the same time, as it does for parallel tool calls.
 export function runGuardAsync(stdin, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [guard], { env: isolated(env) });
+    const child = spawn(process.execPath, [script(stdin)], { env: isolated(env) });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
@@ -46,11 +70,9 @@ export function writeTranscript(file, lines) {
   return file;
 }
 
-// One session's state, for the hooks that keep it between events. A transcript
-// may hold pairs of lines one level deep.
-export function lab(report = "Status: done\n\nResult: fixed.") {
+export function lab(report = "Status: done\n\nResult: fixed.", extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), "empstack-lab-"));
-  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state"), ...extraEnv };
   let n = 0;
   const transcript = (lines) => writeTranscript(join(dir, `t${n++}.jsonl`), lines.flat());
   const context = (stdin) => {

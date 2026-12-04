@@ -7,6 +7,7 @@ export function merge(results) {
     if (r.deny && merged.deny === undefined) merged.deny = r.deny;
     if (r.updatedInput && merged.updatedInput === undefined) merged.updatedInput = r.updatedInput;
     if (r.toolOutput && merged.toolOutput === undefined) merged.toolOutput = r.toolOutput;
+    if (r.notice && merged.notice === undefined) merged.notice = r.notice;
   }
   if (contexts.length) merged.context = contexts.join("\n\n");
   return merged;

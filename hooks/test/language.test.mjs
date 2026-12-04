@@ -5,7 +5,8 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, runGuard, runGuardAsync, writeTranscript } from "./run.mjs";
+import { events, runGuard, runGuardAsync, testIo, writeTranscript } from "./run.mjs";
+import { postToolUse } from "../lib/posttool.mjs";
 import { detect, findLanguage, share } from "../lib/language.mjs";
 
 const SET = fileURLToPath(new URL("../../skills/language/set.mjs", import.meta.url));
@@ -33,8 +34,6 @@ function lab() {
     context({ ...events.UserPromptSubmit, prompt, prompt_id, transcript_path: transcript(lines), ...extra });
   const stop = (reply, extra = {}, before = [typed("고쳐 줘")]) =>
     context({ ...events.Stop, transcript_path: transcript([...before, said(reply)]), last_assistant_message: reply, ...extra });
-  // One live transcript: each call appends its lines, then runs the hook of the
-  // tool call they end with.
   const live = join(dir, "live.jsonl");
   writeFileSync(live, "");
   const append = (lines) => appendFileSync(live, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
@@ -81,6 +80,11 @@ test("Stop: code blocks, inline code, URLs and paths do not count as English", (
     "https://docs.example.com/hooks/reference/stop-event",
   ].join("\n");
   assert.equal(stop(reply), undefined);
+});
+
+test("share: HTML comments do not count as English", () => {
+  const reply = "다른 주제라 정리하고 시작함.\n<!-- Keep the unfinished README comparison and the files read -->\n<!-- design a budget CLI";
+  assert.deepEqual(share(reply, findLanguage("Korean")), { own: 12, letters: 12, ratio: 1 });
 });
 
 test("share: Windows backslash paths do not count as English", () => {
@@ -211,20 +215,11 @@ test("PostToolUse: on a 32 MB transcript, a tool call reads only the end", async
   const far = said(ENGLISH.repeat(Math.ceil((32 * 1024 * 1024) / ENGLISH.length)));
   writeFileSync(live, [typed("훅을 고쳐 줘"), far].map((l) => `${JSON.stringify(l)}\n`).join(""));
   append(note(KOREAN));
-  const { PostToolUse } = await import("../handlers/language.mjs");
-  const keep = { state: process.env.EMPSTACK_STATE_DIR, language: process.env.EMPSTACK_LANGUAGE_FILE };
-  Object.assign(process.env, { EMPSTACK_STATE_DIR: join(dir, "in-process"), EMPSTACK_LANGUAGE_FILE: file });
-  try {
-    const input = { ...events.PostToolUse, transcript_path: live };
-    assert.equal(PostToolUse(input), undefined);
-    // The next call reads on from there.
-    append(note(ENGLISH));
-    assert.equal(PostToolUse(input).context, REMINDER);
-  } finally {
-    for (const [name, value] of [["EMPSTACK_STATE_DIR", keep.state], ["EMPSTACK_LANGUAGE_FILE", keep.language]])
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-  }
+  const io = testIo({ ...process.env, EMPSTACK_STATE_DIR: join(dir, "in-process"), EMPSTACK_LANGUAGE_FILE: file, TE_DISABLE: "1" });
+  const input = { ...events.PostToolUse, transcript_path: live };
+  assert.equal((await postToolUse(input, io)).context, undefined);
+  append(note(ENGLISH));
+  assert.equal((await postToolUse(input, io)).context, REMINDER);
 });
 
 const englishBefore = [typed("hi"), said(ENGLISH)];

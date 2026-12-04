@@ -38,3 +38,5 @@
 {"id":"t38","lang":"en","text":"Implement the remaining three settings pages and don't stop until they're all done. I'll be offline all day."}
 {"id":"t39","lang":"en","text":"Add a `--json` output flag to our `deploy status` command, and make sure it actually works when you run it."}
 {"id":"t40","lang":"ko","text":"캐시를 Redis로 할지 인메모리로 할지 아직 못 정했어. 우리 서비스에 뭐가 맞을지 같이 정하자."}
+{"id":"t41","lang":"ko","text":"나만의 리뷰 에이전트 만들어서 스위치보드에 연결해줘. 모델은 opus high, autocompact는 150k로."}
+{"id":"t42","lang":"en","text":"Create a custom subagent type for our migration reviews, give it its own model switch and autocompact size, and make it show up in the empstack sidebar."}

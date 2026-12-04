@@ -1,4 +1,4 @@
-import { pruneSessions } from "../lib/store.mjs";
+import { pruneState } from "../lib/store.mjs";
 import { parseSwitches, readSwitches } from "../lib/switches.mjs";
 
 const context = [
@@ -7,22 +7,25 @@ const context = [
   "In an unattended run under any empstack skill, read and follow Unattended runs in `../empstack/SKILL.md`.",
 ].join(" ");
 
-// One more sentence only for switches off their defaults, so the default note
-// stays byte for byte what it was.
 const DEFAULTS = parseSwitches("");
 
-function settings({ mode, sideFixes, approval }) {
+function settings({ mode, autonomousScope, approval }) {
   const set = [
     mode !== DEFAULTS.mode && `mode ${mode}`,
-    sideFixes !== DEFAULTS.sideFixes && `side fixes ${sideFixes}`,
-    approval !== DEFAULTS.approval && `approval ${approval}`,
+    autonomousScope !== DEFAULTS.autonomousScope && `autonomous scope ${autonomousScope}`,
+    approval !== DEFAULTS.approval && `subagent approval ${approval}`,
   ].filter(Boolean);
   if (!set.length) return "";
   const wait = approval === "on" ? ", so show the delegation plan and wait for the person's yes before the first subagent" : "";
   return ` empstack switches: ${set.join(", ")}${wait}.`;
 }
 
+// `adaptive autocompact: on`: hooks/module.tsx registers the tool this rule names.
+export const ADAPTIVE =
+  " empstack compaction is yours, judged by relevance, not room: when a request doesn't build on your context (another subject or files), done or not, compact first, at any size. Say so in one line and call mcp__empstack__context with what to keep and the request; empstack compacts as your turn ends and answers it. Kept context is re-read every turn. Size lines are for room.";
+
 export function SessionStart(input) {
-  pruneSessions(input.session_id);
-  return { context: context + settings(readSwitches()) };
+  pruneState(input.session_id);
+  const switches = readSwitches();
+  return { context: context + settings(switches) + (switches.adaptiveAutocompact === "on" ? ADAPTIVE : "") };
 }

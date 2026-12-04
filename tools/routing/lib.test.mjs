@@ -12,7 +12,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const bin = mkdtempSync(join(tmpdir(), "empstack 라우팅-"));
 process.on("exit", () => rmSync(bin, { recursive: true, force: true }));
 
-// FAKE_CLAUDE picks what it does: echo its input, answer as a judge, fail, or hang.
 writeFileSync(
   join(bin, "fake-claude.mjs"),
   `import { readFileSync } from "node:fs";

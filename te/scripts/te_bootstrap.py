@@ -360,7 +360,7 @@ def main():
         if os.name == "nt" and not os.environ.get("TE_PYTHON") and not os.environ.get("EMPSTACK_TE_RERUN"):
             import subprocess
             probe = "import sys; sys.exit(sys.version_info < %r)" % (MIN_VERSION,)
-            null = open(os.devnull, "r+")
+            null = open(os.devnull, "r+", encoding="utf-8")
             try:
                 newer = subprocess.call(["py", "-3", "-E", "-S", "-c", probe],
                                         stdin=null, stdout=null, stderr=null) == 0
@@ -413,7 +413,7 @@ def main():
     try:
         if mode == "hook":
             from tokeneconomizer.plugin import hook
-            return hook.main(rest, stdin=stdin)
+            return hook.main(rest, stdin=stdin)     # empstack: the payload read above
         from tokeneconomizer.plugin import cli
         return cli.main(rest)
     except ImportError:

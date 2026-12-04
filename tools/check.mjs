@@ -7,20 +7,20 @@ import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { parseSwitches } from "../hooks/lib/switches.mjs";
+import { ADAPTIVE } from "../hooks/handlers/entry.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 import { claudeSync } from "./routing/lib.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// Character budgets for text every session or every task pays for.
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
-const SESSION_START_BUDGET = 560; // the session-start hook's note
+const SESSION_START_BUDGET = 935; // the session-start hook's note with no switchboard, adaptive autocompact's rule included
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
-const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram"]);
+const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram", "session-autocompact"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
   "setup", "language", "te-config", "te-toolprune", "te-repos",
@@ -29,13 +29,13 @@ const MANUAL = new Set([
   // It maintains empstack itself.
   "update-empstack",
   // They rework something of the person's on request: a prompt, a description,
-  // a catch-up as video, or this chat's lessons as skill edits.
-  "sharpen", "reframe", "ketchup-video", "reflect",
+  // a catch-up as video, this chat's lessons as skill edits, or the repo's
+  // agent-facing docs, rules and skills.
+  "sharpen", "reframe", "ketchup-video", "reflect", "no-prose",
 ]);
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);
 
-// Words that mean a line was written for another harness or vendor.
 const FORBIDDEN = [
   /\bcursor-team-kit\b/i,
   /\bBugbot\b/i,
@@ -82,8 +82,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-// A frontmatter line the reader cannot take fails the file, so no YAML form gets
-// past a budget unread.
 const readFrontmatter = (text, file) => frontmatter(text, (line) => fail(file, `frontmatter line not read: ${line}`));
 
 const skillsDir = join(root, "skills");
@@ -138,7 +136,9 @@ readFileSync(requestsFile, "utf8").trim().split(/\r?\n/).forEach((line, i) => {
 for (const [id, n] of asked) if (n < 2) fail(requestsFile, `${id} has ${n} request(s); add one in Korean and one in English`);
 
 const sessionStartFile = join(root, "hooks", "test", "fixtures", "session-start.expected");
-const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext;
+// The fixture is the note under `adaptive autocompact: off`; a switchboard with no
+// adaptive autocompact line, the default, adds its rule.
+const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
 
 const routing = readRouting(root);
@@ -147,8 +147,6 @@ const entryFile = routing.files.get(ENTRY);
 if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget ${ENTRY_BUDGET}`);
 if (!/^## Unattended runs\r?$/m.test(entry)) fail(entryFile, "the session-start note points to an Unattended runs section");
 
-// tools/playbook-graph.mjs proves the routing graph from the entry skill's stage
-// step through every playbook.
 for (const p of routingProblems(routing)) fail(routing.files.get(p.node), p.message);
 
 const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
@@ -183,7 +181,6 @@ for (const seed of seeds.slice(1))
   if (seedShape(seed) !== seedShape(seeds[0]))
     fail(join(skillsDir, "setup-tracker", seed), `headings or Wayfinding labels differ from ${seeds[0]}`);
 
-// Every spawn point names its switch, and the switchboard lists exactly these.
 const SWITCHES = {
   "bug-fix": ["skills/empstack/playbooks/bug-fix.md"],
   feature: ["skills/empstack/playbooks/feature.md"],
@@ -215,7 +212,6 @@ for (const [name, files] of Object.entries(SWITCHES)) {
     else if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
 }
 
-// Setup writes a switchboard with these switches and `default`, all at `auto`.
 const setupFile = join(skillsDir, "setup", "SKILL.md");
 const template = /```\r?\n(# empstack switchboard[\s\S]*?)```/.exec(readFileSync(setupFile, "utf8"))?.[1];
 if (!template) fail(setupFile, "switchboard template not found");
@@ -225,7 +221,7 @@ else {
   for (const name of wanted) if (!written.has(name)) fail(setupFile, `switchboard template lacks "${name}"`);
   for (const [name, value] of written) {
     if (!wanted.includes(name)) fail(setupFile, `switchboard template names unknown switch "${name}"`);
-    else if (value !== "auto") fail(setupFile, `switchboard template sets "${name}" to ${JSON.stringify(value)}, not auto`);
+    else if (Array.isArray(value) || value.model !== "auto" || value.autocompact !== undefined) fail(setupFile, `switchboard template sets "${name}" to ${JSON.stringify(value)}, not auto`);
   }
 }
 
@@ -242,20 +238,16 @@ for (const file of textFiles) {
     if (fenced && file.endsWith(".md")) return;
     if (!exempt) for (const re of FORBIDDEN) if (re.test(line)) fail(file, `line ${i + 1}: forbidden term ${re}`);
     if (!file.endsWith(".md")) return;
-    // A `Switch:` line must name a switch from SWITCHES, a seat number or `<n>` allowed.
     for (const m of line.matchAll(/`Switch: ([^`]+)`/g)) {
       const name = m[1].replace(/ (<[a-z]+>|\d+)$/, "");
       if (name !== "<name>" && !(name in SWITCHES)) fail(file, `line ${i + 1}: unknown switch "${name}"`);
     }
-    // Relative markdown links must resolve.
     for (const m of line.matchAll(/\]\((\.{1,2}\/[^)#\s]+|[A-Za-z0-9_.-]+\/[^)#\s:]+|[A-Za-z0-9_-]+\.md)(#[^)]*)?\)/g)) {
       if (!existsSync(resolve(dirname(file), m[1]))) fail(file, `line ${i + 1}: broken link ${m[1]}`);
     }
-    // `../name/SKILL.md` pointers must name a real skill.
     for (const m of line.matchAll(/\.\.\/([a-z0-9-]+)\/SKILL\.md/g)) {
       if (!skills.includes(m[1])) fail(file, `line ${i + 1}: no skill ${m[1]}`);
     }
-    // /empstack:name and empstack:name references must name a real skill or agent.
     for (const m of line.matchAll(/\bempstack:([a-z0-9-]+)/g)) {
       if (!skills.includes(m[1]) && !agents.includes(m[1]))
         fail(file, `line ${i + 1}: no skill empstack:${m[1]}`);
@@ -270,7 +262,7 @@ const HAND_BUILT_CLAUDE_DIR = [
   /(?<!CLAUDE_CONFIG_DIR:-)\$\{?HOME\}?\/\.claude\b/, // shell
   /expanduser\(\s*["']~[\\/]\.claude/, // Python
 ];
-// te/ is upstream code, so a hit there is fixed by a patch in UPSTREAM.json.
+// A hit in te/ is fixed in te/ itself, marked with a `# empstack:` comment.
 const codeFiles = ["hooks", "skills", "tools", "te"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
   /\.(mjs|js|ts|sh|py)$/.test(f),
 );
@@ -278,7 +270,7 @@ for (const file of codeFiles) {
   if (relative(root, file).split(sep).join("/") === "hooks/lib/home.mjs") continue;
   readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
     if (HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
-      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ through an UPSTREAM.json patch`);
+      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
   });
 }
 
@@ -291,8 +283,9 @@ for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"
   }
 }
 
-// The version is the pstack version the tree is ported from, so it moves only
-// when pstack's does. A manifest that does not parse is reported above.
+// The version is the pstack version the tree is ported from, with one more
+// number for each release of empstack's own changes on it (0.15.49.1), and
+// CHANGELOG.md has its entry. A manifest that does not parse is reported above.
 const manifest = (f) => {
   try {
     return JSON.parse(readFileSync(join(root, f), "utf8"));
@@ -302,13 +295,10 @@ const manifest = (f) => {
 };
 const version = manifest(".claude-plugin/plugin.json").version;
 const pstackVersion = manifest("UPSTREAM.json").pstack?.version ?? "";
-if (version !== pstackVersion) fail(join(root, ".claude-plugin", "plugin.json"), `version "${version}" must be pstack's ${pstackVersion} from UPSTREAM.json`);
-
-// The vendored TokenEconomizer carries every patch UPSTREAM.json lists.
-for (const { file, from, to } of JSON.parse(readFileSync(join(root, "UPSTREAM.json"), "utf8")).tokeneconomizer?.patch ?? []) {
-  const text = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : "";
-  if (!text.includes(to) || text.includes(from)) fail(join(root, file), "lacks its UPSTREAM.json patch; apply it, or rerun tools/vendor-tokeneconomizer.mjs");
-}
+if (version !== pstackVersion && !(version?.startsWith(`${pstackVersion}.`) && /^[1-9]\d*$/.test(version.slice(pstackVersion.length + 1))))
+  fail(join(root, ".claude-plugin", "plugin.json"), `version "${version}" must be pstack's ${pstackVersion} from UPSTREAM.json, or ${pstackVersion}.<n> for a release of empstack's own changes`);
+else if (!readFileSync(join(root, "CHANGELOG.md"), "utf8").includes(`\n## ${version} (`))
+  fail(join(root, "CHANGELOG.md"), `has no "## ${version} (<date>)" entry for the version in .claude-plugin/plugin.json`);
 
 // A file that starts with #! is run directly, so git must store it executable,
 // and only such a file. Vendored code keeps upstream's modes.
@@ -324,7 +314,6 @@ for (const entry of index.split("\0")) {
 
 if (process.argv.includes("--lint-only")) report();
 
-// Every test file in the tree, new ones too, but te/'s, which are upstream's.
 const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!te"], { cwd: root, encoding: "utf8" })
   .split("\0")
   .filter((f) => f && existsSync(join(root, f)))
@@ -352,7 +341,6 @@ const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inhe
 rmSync(hostile, { recursive: true, force: true });
 if (testRun.status !== 0) problems.push("node --test failed");
 
-// hooks/test/*.test.tsx run the hooks module in Claude Code's own engine.
 // `claude plugin test` takes every *.test.ts under the folder it is given,
 // watch-pr's node tests too, so it gets a copy holding the manifest and hooks/.
 // CI has no claude, so they run on a maintainer's machine.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { call, events, lab } from "./run.mjs";
+import { boundary, call, events, lab } from "./run.mjs";
 
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const kickoff = (text) => ({ type: "user", message: { role: "user", content: text } });
@@ -150,4 +150,33 @@ test("8 continuations per cycle across main and subagents, then none", () => {
   assert.equal(subStop([kickoff("Go.")], { agent_id: "w5", last_assistant_message: "" }), undefined);
   prompt("Next request.", "p2");
   assert.ok(subStop([kickoff("Go.")], { agent_id: "w5", last_assistant_message: "" }));
+});
+
+// Adaptive autocompact: the turn that calls the context tool, and the requests after it.
+const ASK = () => call("mcp__empstack__context", { compact: "keep the parser work, steps 2 and 3 open", next: "design the budget CLI" });
+const OPEN = () => todos("completed", "in_progress", "pending");
+
+test("Stop: a turn that called the context tool still gets the plan check from the handler itself", () => {
+  // guard.mjs skips Stop while EMPSTACK_COMPACTING is set; without it, the plan check stands.
+  const { prompt, stop } = lab();
+  prompt("Now something else entirely.", "p1");
+  assert.match(stop([OPEN(), ASK(), said("Another subject, so I compact first.")]), /Your plan still has open items/);
+});
+
+test("Stop: after an adaptive compaction the plan it broke into stays parked; after an automatic one it does not", () => {
+  const { prompt, stop } = lab();
+  prompt("design the budget CLI", "p2");
+  assert.equal(stop([OPEN(), ASK(), said("Compacting first."), boundary, said("Here is the design.")]), undefined);
+  prompt("And the next part.", "p3");
+  assert.match(stop([OPEN(), ASK(), said("Compacting first."), boundary, todos("pending"), said("Started.")]), /- step 1 \(pending\)/);
+  prompt("Go on.", "p4");
+  assert.match(stop([OPEN(), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
+});
+
+test("Stop: a context call before the last prompt does not park the plan an automatic compaction lands in", () => {
+  const { prompt, stop } = lab();
+  prompt("Go on.", "p1");
+  assert.match(stop([OPEN(), ASK(), kickoff("Keep going."), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
+  prompt("Again.", "p2");
+  assert.match(stop([OPEN(), call("mcp__empstack__context", { window: "600k" }), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
 });

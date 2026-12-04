@@ -6,17 +6,13 @@ disable-model-invocation: true
 
 # Automate me
 
-Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
-
-A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay-mode`, `priya-mode`).
-
-This skill orchestrates three others: an inline mining pass (see step 1), the `skill-creator` skill (authoring, when the session has one), and the **unslop** skill (prose discipline). It sequences them. It doesn't replace them.
+Turn the user's working conventions into one `-mode` skill (e.g. `jay-mode`, `priya-mode`). It sequences an inline mining pass (step 1), the `skill-creator` skill (when the session has one), and the **unslop** skill.
 
 ## Flow
 
 ### 0. Check for an existing skill
 
-Look recursively for `.claude/skills/**/*-mode/SKILL.md` and `~/.claude/skills/*-mode/SKILL.md` matching the user's handle. Mode skills can live in a personal category directory (`.claude/skills/<handle>/`), not only at the top level. If one exists, confirm intent with `AskUserQuestion` (unless they already said "update my skill" or similar):
+Look recursively for `.claude/skills/**/*-mode/SKILL.md` and `~/.claude/skills/*-mode/SKILL.md` matching the user's handle. If one exists, confirm intent with `AskUserQuestion` (unless they already said "update my skill" or similar):
 
 - Update the existing skill (default for repeat runs)
 - Start fresh (rare, ask why before doing it)
@@ -43,11 +39,11 @@ Cross-check across slices before elevating a signal. Patterns seen in 2+ slices 
 
 ### 2. Ask the user directly
 
-Mining misses intent that hasn't come up yet. Use the `AskUserQuestion` tool (structured multi-choice) rather than asking the user to type from scratch.
-
-Shape: one or two questions with 2-4 options each, the most the tool takes, and `multiSelect: true` for category questions. Start broad ("Which areas matter most?"), then follow up on selected areas with specific options. After the structured rounds, one free-form chat question catches anything the options missed.
+Use the `AskUserQuestion` tool (structured multi-choice).
 
 Don't dump 20 questions.
+
+Shape: one or two questions with 2-4 options each, the most the tool takes, and `multiSelect: true` for category questions. Start broad ("Which areas matter most?"), then follow up on selected areas with specific options. After the structured rounds, one free-form chat question catches anything the options missed.
 
 ### 3. Cluster findings
 
@@ -62,7 +58,7 @@ Group the combined signals into sections. Common ones (use only what applies):
 - **Process**: git worktrees, commits, PRs, review/merge tooling.
 - **Skills**: skill-authoring habits, fix-the-skill-first, proposing new skills.
 
-The **empstack** skill shows the shape. Read it for granularity. Don't copy its content. The user's rules are not the same as empstack's.
+The **empstack** skill shows the shape. Read it for granularity; don't copy its content.
 
 ### 4. Draft the skill
 
@@ -78,7 +74,7 @@ Use the `skill-creator` skill to author the skill. Placement:
 
 Apply the **unslop** skill and `skill-creator`'s writing guidelines to every line.
 
-Show the draft to the user and take feedback. Expect multiple iterations. Cut ruthlessly. A mode skill is not a manual.
+Show the draft to the user and take feedback. Cut ruthlessly. A mode skill is not a manual.
 
 ### 6. Land it
 
@@ -87,17 +83,15 @@ A skill under `~/.claude/skills/` is done once written, with no commit. A skill 
 ## Guardrails
 
 - **Don't overfit to one conversation.** A preference stated once and contradicted another time is noise. Require multiple instances before codifying it.
-- **Don't be clever.** Restating other skills' contents, inventing metaphors, or writing "poetic" prose for an agent reader is cost without benefit. Keep it operational.
+- **Don't be clever.** No restating other skills, metaphors or poetic prose. Keep it operational.
 - **Reference, don't inline.** Other skills the user relies on should appear as path references, not pasted excerpts. Same for any principle docs they maintain elsewhere.
-- **Keep sections minimal.** Only add a section if the user has a specific, non-default rule there. "Communicate clearly" is not a section. "Short paragraphs. Tables when comparing options. Bullets only when items are genuinely parallel." is.
+- **Keep sections minimal.** Only add a section if the user has a specific, non-default rule there.
 - **Name conventions generic.** Use "the user" or "the human" in imperatives, not the author's first name.
 - **Don't force symmetry.** If a user has no process rules worth writing down, skip the Process section entirely.
 
 ## Evaluation
 
-A `-mode` skill is subjective output. A `skill-creator`-style test/iterate benchmark loop isn't useful here. Vibe-check with the user: does it read like them? Did it miss anything? Then ship.
-
-Run a description-optimization loop only if the skill's trigger accuracy turns out to be a problem in practice.
+Skip `skill-creator`'s benchmark loop. Check with the user: does it read like them? Did it miss anything? Then ship. Run a description-optimization loop only if trigger accuracy proves a problem.
 
 ## When not to use
 

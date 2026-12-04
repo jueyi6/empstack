@@ -1,8 +1,7 @@
-// tools/check.mjs reports a broken tree as problems, not as a stack trace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,18 +9,17 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
 
-// A git repo holding the tree's files as they are now, with the same modes.
 function copyTree() {
   const dir = mkdtempSync(join(tmpdir(), "empstack check-"));
   const files = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(Boolean);
   for (const f of files) {
     try {
       cpSync(join(root, f), join(dir, f));
-    } catch {} // a tracked file deleted in the working tree
+    } catch {}
   }
   git(dir, "init", "-q");
   git(dir, "add", "-A");
-  const executable = git(root, "ls-files", "--stage").split("\n").filter((l) => l.startsWith("100755 ")).map((l) => l.split("\t")[1]);
+  const executable = git(root, "ls-files", "--stage").split("\n").filter((l) => l.startsWith("100755 ")).map((l) => l.split("\t")[1]).filter((f) => existsSync(join(root, f)));
   git(dir, "update-index", "--chmod=+x", ...executable);
   return dir;
 }

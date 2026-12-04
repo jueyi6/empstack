@@ -52,6 +52,7 @@ class LiveController:
         self.cfg = ctx.config
         self.sid = self.host.session_id(self.p)
         self.replaying = False      # a queued event applied later: no one reads its answer
+        self.queued_at = None       # empstack: when a replayed event was queued
 
     # ---- plumbing -----------------------------------------------------------------------
     def _sess_name(self):
@@ -84,6 +85,10 @@ class LiveController:
         if self.host.name == "codex":
             return f"$tokeneconomizer:{name}"    # the plugin's Codex skills
         return f"te --host {self.host.name} {name}"
+
+    def _at(self):
+        """empstack: when the event happened: a replayed one when it was queued."""
+        return self.queued_at or time.time()
 
     def _log(self, kind, **fields):
         self.store.append("events.jsonl", dict(
@@ -348,6 +353,7 @@ class LiveController:
         return data
 
     def user_prompt(self):
+        hookqueue.mark(self, False)         # empstack: a new turn's guard has seen no call
         if self.cfg.loopguard == "off" and not (self.cfg.repomap == "on"
                                              and self.host.prompt_context):
             return {}
@@ -366,6 +372,7 @@ class LiveController:
             # outcome is unknown, so it is recorded but does not feed the envelope.
             self._close_turn(s, stopped_normally=False)
             s["turn"] = loopguard.TurnGuard(turn_key=self.host.turn_key(self.p)).to_dict()
+            s["boundary"] = self._at()      # empstack: a call queued before this opens no turn
             if self.host.name == "droid":
                 # The log's calls so far belong to turns already closed: the new turn
                 # reconciles only what comes after this mark (#231). Only a Droid that drops
@@ -391,6 +398,7 @@ class LiveController:
             self._reconcile_droid_failures(s, g)
             s["turn"] = g.to_dict()
         summary = self._close_turn(s, stopped_normally=self.host.stopped_normally(self.p))
+        s["boundary"] = self._at()          # empstack: a call queued before this opens no turn
         if summary:
             self._log("turn", **summary)
         self._save(s)
@@ -475,6 +483,10 @@ class LiveController:
         # redirect and notice -- and a stuck turn's calls are mostly failures.
         event = self.p.get("hook_event_name") or "PostToolUse"
         s = self._session()
+        # empstack: a queued call from before the last Stop or prompt belongs to a turn already
+        # over, which that hook closed without it; opening a turn for it would miscount both.
+        if self.replaying and self._at() < float(s.get("boundary") or 0):
+            return {}
         key = self.host.turn_key(self.p)
         data = s.get("turn")
         if data and key and data.get("turn_key") and data["turn_key"] != key:
@@ -541,6 +553,11 @@ class LiveController:
                         out = merge_outputs(out, self.host.context(event, self.host.relay(text)))
         s["turn"] = g.to_dict()
         self._save(s)
+        # empstack: every rule the guard decides by needs an error output in the segment. So
+        # while it has none and no verdict or decision waits, a call whose own output cannot
+        # count as one is answered `{}`, and the hooks module answers it without this hook.
+        hookqueue.mark(self, bool(g.st.error_outputs or g.held or g.judge_pending
+                                  or g.nudge_ready))
         return out
 
     # ---- SessionEnd ---------------------------------------------------------------------

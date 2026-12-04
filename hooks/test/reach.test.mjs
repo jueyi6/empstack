@@ -11,7 +11,6 @@ const HEAD = "[empstack finish check]";
 const INTRO = "Your edits changed these names, and this turn never opened these files that use them:";
 const CLOSE = "Check each one, or say in your reply why it is unaffected.";
 const typed = (text, promptId) => ({ type: "user", ...(promptId && { promptId }), message: { role: "user", content: text } });
-// A message another session sent, which opens a cycle of its own.
 const peer = (promptId) => ({
   type: "user",
   isMeta: true,

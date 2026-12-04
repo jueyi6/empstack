@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ADAPTIVE } from "../handlers/entry.mjs";
+import { COMPACTING, CONTEXT_TOOL, asksCompaction, sizeNote, windowFrom, windowOf } from "../lib/compaction.mjs";
+
+const use = (name, input) => ({ type: "tool_use", id: "t1", name, input });
+const assistant = (...content) => ({ type: "assistant", message: { content } });
+
+test("an assistant call to the context tool with a compact asks for a compaction", () => {
+  assert.equal(asksCompaction(assistant({ type: "text", text: "Another subject." }, use(CONTEXT_TOOL, { compact: "keep the API design", next: "build the importer" }))), true);
+  assert.equal(asksCompaction(assistant(use(CONTEXT_TOOL, { compact: "keep X" }))), true);
+});
+
+test("an autocompact size alone, an empty compact, another tool, text or a user line asks for nothing", () => {
+  assert.equal(asksCompaction(assistant(use(CONTEXT_TOOL, { autocompact: "600k" }))), false);
+  assert.equal(asksCompaction(assistant(use(CONTEXT_TOOL, { window: "600k" }))), false, "the legacy input name");
+  assert.equal(asksCompaction(assistant(use(CONTEXT_TOOL, { compact: "   ", next: "build it" }))), false);
+  assert.equal(asksCompaction(assistant(use(CONTEXT_TOOL, { compact: 3 }))), false);
+  assert.equal(asksCompaction(assistant(use("Read", { compact: "keep X" }))), false);
+  assert.equal(asksCompaction(assistant({ type: "text", text: "<!-- empstack compact: keep X -->" })), false);
+  assert.equal(asksCompaction({ type: "user", message: { content: [use(CONTEXT_TOOL, { compact: "keep X" })] } }), false);
+  assert.equal(asksCompaction({ type: "assistant", message: { content: "keep X" } }), false);
+  assert.equal(asksCompaction(undefined), false);
+});
+
+test("window sizes: k, M, plain tokens and default; too small or garbled is none", () => {
+  assert.equal(windowOf("600k"), 600_000);
+  assert.equal(windowOf(" 1M "), 1_000_000);
+  assert.equal(windowOf("1.5m"), 1_500_000);
+  assert.equal(windowOf("250000"), 250_000);
+  assert.equal(windowOf("Default"), "default");
+  assert.equal(windowOf("90k"), undefined);
+  assert.equal(windowOf("big"), undefined);
+});
+
+test("the window is the env var, else the model's autoCompactWindow, else the general one, else the model's own, never above it", () => {
+  const byModel = { "claude-opus-5-5": { autoCompactWindow: 300_000 }, "claude-sonnet-5-5": { autoCompactWindow: "auto" } };
+  const M = 1_000_000;
+  assert.equal(windowFrom(M, "600000", "claude-opus-5-5", byModel, 500_000), 600_000);
+  assert.equal(windowFrom(M, undefined, "claude-opus-5-5", byModel, 500_000), 300_000);
+  assert.equal(windowFrom(M, undefined, "claude-opus-5-5[1m]", byModel, 500_000), 300_000);
+  assert.equal(windowFrom(M, undefined, "claude-haiku-5-5", byModel, "400k"), 400_000);
+  assert.equal(windowFrom(M, undefined, "claude-sonnet-5-5", byModel, 500_000), M);
+  assert.equal(windowFrom(M, undefined, "claude-haiku-5-5", undefined, undefined), M);
+  assert.equal(windowFrom(200_000, undefined, "claude-opus-5-5", byModel, 500_000), 200_000);
+  assert.equal(windowFrom(M, undefined, undefined, byModel, 500_000), 500_000);
+});
+
+test("the size note names the tokens in use and where auto-compaction comes", () => {
+  assert.equal(sizeNote(120_000, 1_000_000), "empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).");
+  assert.equal(sizeNote(412_345, 600_000), "empstack context: 412k tokens in use; auto-compacts near 567k (autocompact 600k).");
+  assert.equal(sizeNote(undefined, 1_000_000), "empstack context: auto-compacts near 967k (autocompact 1M).");
+});
+
+test("the session-start rule names the context tool and shows no HTML comment, which the chat would render", () => {
+  assert.equal(CONTEXT_TOOL, "mcp__empstack__context");
+  assert.equal(COMPACTING, "EMPSTACK_COMPACTING");
+  assert.ok(ADAPTIVE.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
+  assert.doesNotMatch(ADAPTIVE, /<!--|-->/);
+});

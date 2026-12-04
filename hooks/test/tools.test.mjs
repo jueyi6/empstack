@@ -4,7 +4,6 @@ import { DEFER, MERMAID_NOTE, defers, register } from "../tools.ts";
 
 const hooks = [];
 register((event, filter, handler) => hooks.push({ event, filter, handler }));
-// Runs the hook registered for `tool` on a tool Claude Code described as `described`.
 const describe = (tool, described) => hooks.find((h) => h.filter.tool.includes(tool)).handler({}, { name: tool }, async () => described);
 
 test("the module only changes how tools are described", () => {

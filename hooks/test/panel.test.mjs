@@ -18,9 +18,11 @@ import {
   reported,
   skillKey,
   spawned,
+  switchesOf,
   unseen,
   viewOf,
 } from "../panel.ts";
+import { SETTING_OPTIONS, parseSwitches } from "../lib/switchboard.mjs";
 
 const root = join(import.meta.dirname, "..", "..");
 const dir = join(root, "skills", "empstack", "playbooks");
@@ -31,7 +33,7 @@ const groupOf = (view, key) => view.groups.find((g) => g.entries.some((x) => x.e
 const PLAN = "mcp__ccd_turn__update_plan";
 const steps = (seen) => viewOf(catalog, seen).steps.map((s) => [s.text, s.status]);
 
-test("the pane lists every playbook under its stage by its title, and every skill once", () => {
+test("the sidebar lists every playbook under its stage by its title, and every skill once", () => {
   const view = viewOf(catalog, unseen());
   assert.equal(view.groups.flatMap((g) => g.entries).length, playbooks.size + skills.length);
   assert.equal(groupOf(view, "playbook/bug-fix"), "Build");
@@ -136,7 +138,6 @@ test("the app's task list shows as steps, moved by advance, done and start, and 
 
 test("Claude Code's own task tools show as steps after the list", () => {
   const seen = unseen();
-  // The inputs and results a headless session gave the tool.call hook.
   planned(seen, "TaskCreate", { subject: "Alpha step", description: "Alpha step" }, { result: { task: { id: "1", subject: "Alpha step" } }, text: "Task #1 created successfully: Alpha step" });
   planned(seen, "TaskCreate", { subject: "Beta step", description: "Beta step" }, { result: { task: { id: "2", subject: "Beta step" } } });
   planned(seen, "TaskCreate", { subject: "No id", description: "" }, { text: "failed" });
@@ -187,7 +188,7 @@ test("a subagent shows by the switch its brief names, running ones first", () =>
   assert.deepEqual(agents.map(agentLine), ["Find callers · Explore · haiku-5-5", "bug-fix · empstack:poteto-agent · sonnet-5-5 high"]);
 });
 
-test("the pane keeps the last 20 subagents, dropping finished ones first", () => {
+test("the sidebar keeps the last 20 subagents, dropping finished ones first", () => {
   const seen = unseen();
   for (let i = 0; i < 25; i++) {
     spawned(seen, { id: `a${i}`, prompt: "", description: `task ${i}`, type: "Explore", model: "claude-haiku-5-5" });
@@ -199,7 +200,7 @@ test("the pane keeps the last 20 subagents, dropping finished ones first", () =>
   assert.ok(ids.includes("a24") && !ids.includes("a1"));
 });
 
-test("a fresh pane replays the conversation's tool uses, with no turn open", () => {
+test("a fresh sidebar replays the conversation's tool uses, with no turn open", () => {
   const seen = unseen();
   const listed = new Map([["a1", { status: "completed", model: "claude-opus-5-5", effort: "xhigh" }]]);
   const agent = (id, line, more = {}) => ({ tool: "Agent", input: { prompt: `Switch: ${line}\n`, description: line, subagent_type: "Explore" }, agentId: id, ...more });
@@ -244,7 +245,134 @@ test("a replay counts a skill the person ran by typing its command", () => {
   assert.deepEqual([...seen.session], ["skill/ketchup"]);
 });
 
-test("the pane speaks the language empstack's settings name", () => {
+const text = ({ name, value, options, hint, unreadable }) =>
+  `${name}: ${unreadable !== undefined ? `${unreadable} → ${value}` : options ? options.map((option) => (option === value ? `[${option}]` : option)).join(" · ") : value}${hint ? ` ${hint}` : ""}`;
+
+const settingRows = (view) => [...view.sidebar, ...view.delegation, ...view.autonomous, view.adaptive];
+
+test("the view shows the switchboard's settings with every value each takes, then autocompact, then every model switch, the default first", () => {
+  const board = parseSwitches(
+    "mode: focused\nadaptive autocompact: on\nsidebar: off\nhaiku autocompact: 200k\nopus autocompact: auto\nbug-fix: Sonnet   # writes a bug fix\nfeature: opus xhigh 150K\nexplorer: haiku huge\narena runners: auto, opus\ninterrogate reviewers: auto, auto\nverifier: inherit\npr-review: auto 1M\ndefault: opus medium\n",
+  );
+  const { sidebar, delegation, autonomous, adaptive, autocompact, subagent, models, modelsNote, desktop } = viewOf(catalog, unseen(), board).switches;
+  assert.deepEqual(sidebar, [], "sidebar shows only while a change waits");
+  assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: off · [autopilot] · on"]);
+  assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
+  assert.equal(text(adaptive), "adaptive autocompact: [on] · off");
+  assert.deepEqual([...delegation, ...autonomous, adaptive].map((row) => row.edit.line), ["mode", "subagent approval", "nested subagents", "autonomous scope", "adaptive autocompact"]);
+  assert.deepEqual(delegation[0].options, SETTING_OPTIONS.mode, "the options come from the parser's own lists");
+  // Every model has a row; with this session's size not known yet, one with
+  // no line is auto. A seat's own size shows on the seat's row.
+  assert.deepEqual(autocompact.map(text), ["haiku: 200k", "sonnet: default", "opus: default", "fable: default"]);
+  assert.deepEqual(subagent.map(text), ["poteto-agent: default"]);
+  assert.deepEqual(autocompact[0].edit, { kind: "autocompact", line: "haiku autocompact", text: "200k" }, "a session size writes the model's line");
+  // auto ones too; a value the Agent tool would reject reads as auto, marked unreadable.
+  assert.deepEqual(models.map(text), [
+    "no switch: opus medium",
+    "bug-fix: sonnet",
+    "feature: opus xhigh 150k",
+    "explorer: haiku huge → auto (unreadable)",
+    "arena runners: auto, opus",
+    "interrogate reviewers: auto, auto",
+    "verifier: inherit",
+    "pr-review: auto 1M",
+  ]);
+  assert.equal(modelsNote, "auto · inherit · custom");
+  assert.deepEqual(desktop.map(text), ["mcp idle: [untouched] · off · 30m · 60m · 2h"], "with no mcp idle line the desktop app is untouched");
+  assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto"], "with no default line, a brief that names no switch is auto");
+  assert.deepEqual(viewOf(catalog, unseen()).switches, switchesOf(parseSwitches("")));
+  assert.deepEqual([LABELS.English.switches, LABELS.Korean.switches], ["Switches", "스위치"]);
+});
+
+test("the Switches sub-headings, notes and the default row speak the sidebar's language", () => {
+  const korean = switchesOf(parseSwitches(""), undefined, undefined, LABELS.Korean);
+  assert.deepEqual(korean.models.map(text), ["스위치 없음: auto"]);
+  assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h"]);
+  const headings = (labels) => [labels.delegationName, labels.autonomousName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
+  assert.deepEqual(headings(LABELS.English), ["subagent delegation", "autonomous runs", "autocompact", "sessions · built-in subagents", "by subagent type", "subagent model · effort", "Claude desktop app"]);
+  assert.deepEqual(headings(LABELS.Korean), ["서브에이전트 위임", "무인 실행", "autocompact", "세션 · 기본 서브에이전트", "서브에이전트 종류별", "서브에이전트 모델 · 추론 강도", "Claude 데스크톱 앱"]);
+});
+
+test("a setting, seat or mcp idle value that does not read shows as written, with what it counts as, marked unreadable", () => {
+  const board = parseSwitches("mode: turbo\nsidebar: hidden\nfeature: opus 높게\ndefault: sonnet hi\nmcp idle: soon\n");
+  const view = switchesOf(board, board, undefined, LABELS.Korean);
+  assert.deepEqual(settingRows(view).filter((row) => row.unreadable !== undefined).map(text), [
+    "sidebar: hidden → on (읽을 수 없음)",
+    "mode: turbo → balanced (읽을 수 없음)",
+  ]);
+  assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "feature: opus 높게 → auto (읽을 수 없음)"]);
+  assert.deepEqual(view.desktop.map(text), ["mcp idle: soon → 손대지 않음 (읽을 수 없음)"]);
+});
+
+test("the mcp idle row: the value set, one outside the offered list among them, keep, and a restart hint once a config changed", () => {
+  const rows = (line, changed) => switchesOf(parseSwitches(line), undefined, undefined, undefined, changed).desktop.map(text);
+  assert.deepEqual(rows("mcp idle: 60m\n"), ["mcp idle: untouched · off · 30m · [60m] · 2h"]);
+  assert.deepEqual(rows("mcp idle: 90\nmcp idle keep: a, b\n", true), [
+    "mcp idle: untouched · off · 30m · 60m · 2h · [90m] (restart the desktop app)",
+    "mcp idle keep: a, b",
+  ]);
+  assert.deepEqual(rows("mcp idle: off\n"), ["mcp idle: untouched · [off] · 30m · 60m · 2h"]);
+});
+
+const SESSION = { model: "claude-opus-5-5[1m]", size: 300_000, isSessionOnly: false, autocompact: { haiku: 200_000, sonnet: "auto", opus: 300_000, fable: "auto" } };
+
+test("this session's row shows its size alone, and a size that moved since it started waits for the next session", () => {
+  const board = parseSwitches("haiku autocompact: 150k\nsonnet autocompact: auto\nopus autocompact: 300k\nfable window: 400k\n");
+  const view = switchesOf(board, board, SESSION);
+  assert.equal(text(view.thisSession), "this session: 300k");
+  assert.deepEqual(view.thisSession.edit, { kind: "session", line: "", text: "300k" }, "no model rides on the row");
+  assert.deepEqual(view.autocompact.map(text), ["haiku: 150k (next session)", "sonnet: default", "opus: 300k", "fable: 400k (next session)"]);
+  const own = { ...SESSION, model: "claude-mystery-1", size: 1_000_000, isSessionOnly: true };
+  assert.equal(text(switchesOf(parseSwitches(""), undefined, own, LABELS.Korean).thisSession), "이 세션: 1M");
+  // A model with no line shows the size this session started with.
+  assert.deepEqual(switchesOf(parseSwitches(""), undefined, SESSION).autocompact.map(text), ["haiku: 200k", "sonnet: default", "opus: 300k", "fable: default"]);
+  assert.deepEqual(switchesOf(parseSwitches(""), undefined, SESSION, LABELS.Korean).autocompact.map(text), ["haiku: 200k", "sonnet: 기본값", "opus: 300k", "fable: 기본값"], "default speaks the sidebar's language");
+});
+
+test("each agent type the module can copy has a row, then any other a line names, at its line's size, else default", () => {
+  const board = parseSwitches("poteto-agent autocompact: 150k\naaa-agent autocompact: 120k\nghost autocompact: 200k\nbroken autocompact: 90k\n");
+  const { subagent } = switchesOf(board, board, undefined, LABELS.Korean, false, ["poteto-agent", "AAA-agent", "reviewer"]);
+  assert.deepEqual(subagent.map(text), [
+    "poteto-agent: 150k",
+    "AAA-agent: 120k",
+    "reviewer: 기본값",
+    "ghost: 200k",
+    "broken: 90k → 기본값 (읽을 수 없음)",
+  ]);
+  assert.deepEqual(subagent[1].edit, { kind: "subagent", line: "AAA-agent autocompact", text: "120k" }, "the line is written with the type's own name");
+  // A type a line names with no file of its own, a built-in or a typo, has no copy, so its size never applies.
+  assert.deepEqual(subagent.map((row) => row.problem), [undefined, undefined, undefined, "크기 적용 안 됨, 에이전트 파일 없음", "크기 적용 안 됨, 에이전트 파일 없음"]);
+  const builtin = parseSwitches("Explore autocompact: 200k\n");
+  assert.deepEqual(switchesOf(builtin, builtin).subagent.map((row) => [row.name, row.problem]), [["poteto-agent", undefined], ["explore", "size not applied, no agent file"]]);
+  // The adaptive autocompact setting reads like `<type> autocompact` but is no agent type, even when its value does not read.
+  const adaptive = parseSwitches("adaptive autocompact: 200k\n");
+  assert.deepEqual(switchesOf(adaptive, adaptive).subagent.map((row) => row.name), ["poteto-agent"]);
+  // A type whose file has a field that does not read, or whose copy the engine refused, says why its size does not apply.
+  const why = new Map([["reviewer", { unreadable: ["tools", "maxTurns"] }], ["AAA-agent", { refused: "bad tools" }]]);
+  const uncopied = switchesOf(board, board, undefined, LABELS.Korean, false, ["poteto-agent", "AAA-agent", "reviewer"], why).subagent;
+  assert.deepEqual(uncopied.map((row) => row.problem), [
+    undefined,
+    "크기 적용 안 됨, 거부됨: bad tools",
+    "크기 적용 안 됨, 읽을 수 없음: tools, maxTurns",
+    "크기 적용 안 됨, 에이전트 파일 없음",
+    "크기 적용 안 됨, 에이전트 파일 없음",
+  ]);
+});
+
+test("sidebar and adaptive autocompact, read only at session start, are marked when the file has moved on since", () => {
+  const started = parseSwitches("sidebar: off\nadaptive autocompact: on\nmode: solo\n");
+  const now = parseSwitches("sidebar: on\nadaptive autocompact: on\nmode: swarm\n");
+  const marked = (view) => settingRows(view).filter((row) => row.hint).map(text);
+  assert.deepEqual(marked(switchesOf(now, started)), ["sidebar: [on] · off (next session)"], "mode applies at once, and adaptive autocompact did not change");
+  assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: [on] · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
+  assert.deepEqual(marked(switchesOf(now)), [], "with no start given, nothing waits");
+  assert.deepEqual(settingRows(switchesOf(now)).map((row) => row.name), ["mode", "subagent approval", "nested subagents", "autonomous scope", "adaptive autocompact"], "sidebar shows only while a change waits");
+  assert.deepEqual(switchesOf(now, started).sidebar.map(text), ["sidebar: [on] · off (next session)"], "and then first");
+  assert.deepEqual(marked(viewOf(catalog, unseen(), now, started, undefined, LABELS.Korean).switches), ["sidebar: [on] · off (다음 세션)"]);
+  assert.deepEqual(marked(switchesOf(parseSwitches("pane: on\nadaptive autocompact: on\n"), started)), ["sidebar: [on] · off (next session)"], "a legacy pane line reads as sidebar");
+});
+
+test("the sidebar speaks the language empstack's settings name", () => {
   assert.equal(labelsFor('{"language":"Korean"}').Build, "구현");
   assert.equal(labelsFor('{"language":"한국어"}'), LABELS.Korean);
   assert.equal(labelsFor('{"language":"Japanese"}'), LABELS.English);

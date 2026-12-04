@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore } from "../lib/store.mjs";
+import { openStore, pruneState } from "../lib/store.mjs";
 import { events, runGuard } from "./run.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "empstack-store-"));
@@ -65,7 +65,9 @@ test("session start removes session folders untouched for 30 days, but not its o
 });
 
 // The hooks of parallel tool calls save the same doc at once. On Windows a
-// rename onto a file another process is renaming onto fails with EPERM.
+// rename onto a file another process is renaming onto fails with EPERM. Every
+// save returns, and the doc ends as the last save of some writer: a save that
+// gave way to another one did so only after that one landed.
 test("parallel saves of one doc all land and leave no temp file", async () => {
   const root = fresh();
   const saver = `import { openStore } from ${JSON.stringify(new URL("../lib/store.mjs", import.meta.url).href)};
@@ -82,4 +84,33 @@ for (let i = 0; i < 50; i++) openStore("s1").save("ok-main", { at: i });`;
   );
   assert.deepEqual(errors.filter(Boolean), []);
   assert.deepEqual(readdirSync(join(root, "sessions", "s1")), ["ok-main.json"]);
+  assert.deepEqual(openStore("s1", { EMPSTACK_STATE_DIR: root }).doc("ok-main"), { at: 49 });
+});
+
+test("digests untouched for 30 days go, and so does a project left with none", () => {
+  const root = fresh();
+  const env = { EMPSTACK_STATE_DIR: root };
+  const now = Date.now();
+  const digest = (project, name, daysOld) => {
+    const dir = join(root, "digests", project);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, name);
+    writeFileSync(file, "## auto compaction\n\nsummary\n\n");
+    const t = (now - daysOld * 24 * 60 * 60 * 1000) / 1000;
+    utimesSync(file, t, t);
+    return file;
+  };
+  digest("old", "a.md", 40);
+  digest("mixed", "stale.md", 31);
+  digest("mixed", "fresh.md", 2);
+  pruneState("s1", env, now);
+  assert.deepEqual(readdirSync(join(root, "digests")), ["mixed"]);
+  assert.deepEqual(readdirSync(join(root, "digests", "mixed")), ["fresh.md"]);
+  // Within a day of that run, it does not look again.
+  digest("later", "b.md", 40);
+  pruneState("s1", env, now + 60 * 60 * 1000);
+  assert.ok(existsSync(join(root, "digests", "later", "b.md")));
+  pruneState("s1", env, now + 25 * 60 * 60 * 1000);
+  assert.ok(!existsSync(join(root, "digests", "later")));
+  pruneState("s1", { EMPSTACK_STATE_DIR: join(root, "none") }, now);
 });

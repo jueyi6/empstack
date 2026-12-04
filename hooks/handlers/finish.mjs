@@ -1,7 +1,9 @@
 import { openStore } from "../lib/store.mjs";
 import { agentKey } from "../lib/identity.mjs";
 import { unvisitedUses } from "../lib/reach.mjs";
-import { isPrompt, planState, readJsonl, textOf } from "../lib/transcript.mjs";
+import { asksCompaction } from "../lib/compaction.mjs";
+import { isPrompt, textOf } from "../lib/lines.mjs";
+import { boundaryIndexes, planState, readJsonl } from "../lib/transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
 const REACH_FILES = 8;
@@ -27,8 +29,6 @@ function reach(lines) {
   ].join("\n");
 }
 
-// The cycle opens at the prompt UserPromptSubmit saw, a message from another
-// session included. Its transcript line carries that prompt's id.
 function cycleStart(lines, cycle) {
   const at = lines.findIndex((l) => l?.type === "user" && l.promptId === cycle);
   return at >= 0 ? at : lines.findLastIndex(isPrompt) + 1;
@@ -67,7 +67,6 @@ function report(input, lines) {
   return "";
 }
 
-// SubagentStop hooks of parallel workers can run at once.
 function emit({ store, cycle, done }, agent, checks) {
   const n = done.filter((c) => c.agent === agent).length;
   store.fact("continue", cycle, `${agent}-${n}`, { agent, reasons: Object.keys(checks) });
@@ -78,6 +77,16 @@ export function UserPromptSubmit(input) {
   if (input.agent_id) return;
   if (String(input.prompt ?? "").trimStart().startsWith("<task-notification>")) return;
   openStore(input.session_id).save("cycle", { id: input.prompt_id || "none" });
+}
+
+// An adaptive compaction parks the plan: its summary keeps the open items, so only lines from the last such compaction on count.
+function sinceAdaptive(lines) {
+  const boundaries = boundaryIndexes(lines);
+  for (let b = boundaries.length - 1; b >= 0; b--) {
+    for (let i = boundaries[b] - 1; i >= 0 && !isPrompt(lines[i]); i--)
+      if (asksCompaction(lines[i])) return lines.slice(boundaries[b]);
+  }
+  return lines;
 }
 
 export function Stop(input) {
@@ -91,7 +100,7 @@ export function Stop(input) {
   const lines = readJsonl(input.transcript_path);
   const checks = {};
   if (planLeft) {
-    const open = planState(lines);
+    const open = planState(sinceAdaptive(lines));
     if (open.length) checks.plan = openItems(open);
   }
   if (reachLeft) {

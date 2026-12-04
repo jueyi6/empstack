@@ -1,13 +1,19 @@
 import { expect, test } from 'claude-code/testing'
-import type { FoundElement, TestBody } from 'claude-code/testing'
-import type { AgentInfo, SessionMessage } from 'claude-code'
+import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
+import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
+
+import { failKey } from '../lib/identity.mjs'
+import { SUMMARY_SHAPE } from '../lib/summary.mjs'
+import { TIPS } from '../lib/tips.mjs'
+import { NODE_FLAGS, applyMcpIdle } from '../lib/mcp-idle.mjs'
 
 // Runs under `claude plugin test .`: the hooks module as the engine loads it.
 
-// The entry skill's stage step and skill folders the pane reads at session start.
 const ENTRY = '# empstack\n\n## 1. Name the stage\n\n- **Build** (Bug fix, Feature): a change.\n- **Ship** (Shipping): a change to land.\n\n## Build\n'
 const BUG_FIX = '### Bug fix\n\n1. Reproduce it yourself. Then more.\n2. **Plan the fix.** Cross a boundary? `architect`.\n\n**Next:** the **Shipping** playbook, or another **Build** playbook.\n'
 const FOLDERS = ['empstack', 'grill', 'principle-prove-it-works']
+const PROXY = '// the mcp idle proxy\n'
+const POTETO = '---\nname: poteto-agent\ndescription: Subagent for code.\n---\n\n# Poteto subagent\n\nRead worker.md first.\n'
 const PANE = {
   plugin: 'empstack',
   component: 'Pane',
@@ -31,8 +37,6 @@ const SPAWN = {
   fork: false,
 } as const
 
-// A row as the pane draws it: its whole text, and the colors of its marks,
-// the Texts nested in it. Green is the theme's success, yellow its warning.
 const shown = (row: FoundElement | undefined) => ({
   text: row?.text,
   marks: (row?.children ?? []).flatMap(child =>
@@ -40,39 +44,220 @@ const shown = (row: FoundElement | undefined) => ({
   ),
 })
 
-// What the engine holds: language.json, the switchboard, and the main
-// conversation when the module starts.
-type World = { language?: string; switches?: string; history?: () => SessionMessage[] }
+const ENGINE_READ_MAX = 4 * 1024 * 1024
+function base64(bytes: Uint8Array) {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  return btoa(text)
+}
 
-// Stands for the engine. `root` is the plugin's root, which its first read names;
-// `opens` counts the pane's opens.
-const engine = (on: Parameters<TestBody>[1], { language = '', switches = '', history = () => [] }: World = {}) => {
+type World = {
+  language?: string
+  switches?: string | null
+  history?: () => SessionMessage[]
+  env?: Record<string, string | undefined>
+  platform?: 'windows' | 'linux'
+  settings?: Record<string, unknown>
+  settingsFile?: string
+  hubFile?: string
+  usage?: () => { tokens: number; window: number }
+  isInteractive?: boolean
+  isRegisterRefused?: boolean
+  disk?: Record<string, string>
+  run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | void
+  cwd?: string
+  unreadable?: RegExp
+}
+
+const engine = (
+  on: Parameters<TestBody>[1],
+  {
+    language = '',
+    switches = '',
+    history = () => [],
+    env = {},
+    platform = 'linux',
+    settings = {},
+    settingsFile,
+    hubFile,
+    usage = () => ({ tokens: 50_000, window: 1_000_000 }),
+    isInteractive = true,
+    isRegisterRefused = false,
+    disk: diskFiles,
+    run = () => undefined,
+    cwd = '/repo/src',
+    unreadable,
+  }: World = {},
+) => {
+  const disk = new Map(Object.entries(diskFiles ?? {}))
+  const touched: string[] = []
+  const runs: (readonly string[])[] = []
+  const toasts: string[] = []
+  const calls: Record<string, unknown>[] = []
+  // A `disk` path as the module named it: the engine hands paths over resolved,
+  // with a drive letter on Windows.
+  const slashed = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:\//, '/')
+  const inside = (dir: string) => [...disk.keys()].filter(path => path.startsWith(`${slashed(dir)}/`))
   let root = ''
   let opens = 0
+  let board = switches
+  let boardReads = 0
+  let invalidations = 0
+  let settingsReads = 0
+  const files: Record<string, string | undefined> = { 'settings.json': settingsFile, 'empstack/hub.json': hubFile }
+  const writes: string[] = []
+  const submitted: PromptSubmitInput[] = []
+  const vars: Record<string, string | undefined> = { HOME: '/home/me', ...env }
+  const sets: string[] = []
+  const tools: { name: string; inputSchema?: unknown }[] = []
+  const registered: { name: string; description: string; prompt: string; autoCompactWindow?: number }[] = []
+  const types: string[] = []
+  const configDir = vars.CLAUDE_CONFIG_DIR ?? `${platform === 'windows' ? vars.USERPROFILE : vars.HOME}/.claude`
+  on('env.get', (_, e) => ({ value: vars[e.name] }))
+  on('env.set', (_, e) => {
+    sets.push(`${e.name}=${e.value ?? ''}`)
+    vars[e.name] = e.value
+    return { value: {} }
+  })
   on('session.messages', () => ({ value: history() }))
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('settings.read', (_, e) => ({ value: 'key' in e && e.key ? settings[e.key] : settings }))
   on('fs.read', (_, e) => {
+    touched.push(slashed(e.path))
+    if (unreadable?.test(e.path)) throw new Error(`EACCES: ${e.path}`)
+    const stored = disk.get(slashed(e.path))
+    if (stored !== undefined) {
+      const from = e.offset ?? 0
+      const bytes = new TextEncoder().encode(stored).subarray(from, e.length === undefined ? undefined : from + e.length)
+      // As the engine: a read whose answer would be over 4 MiB rejects.
+      if (bytes.length > ENGINE_READ_MAX || (e.length ?? 0) > ENGINE_READ_MAX) throw new Error(`a read over 4 MiB: ${e.path}`)
+      return { value: e.as === 'bytes' ? { base64: base64(bytes) } : new TextDecoder().decode(bytes) }
+    }
     const entry = /^(.*)[\\/]skills[\\/]empstack[\\/]SKILL\.md$/.exec(e.path)
     if (entry) root = entry[1] ?? ''
-    const file = e.path.endsWith('language.json') ? language : e.path.endsWith('switches.md') ? switches : undefined
-    return { value: file ?? (e.path.endsWith('bug-fix.md') ? BUG_FIX : ENTRY) }
+    const path = e.path.replace(/\\/g, '/')
+    if (path.endsWith(`${configDir}/empstack/language.json`)) return { value: language }
+    if (path.endsWith(`${configDir}/empstack/switches.md`)) {
+      boardReads++
+      if (board === null) throw new Error(`ENOENT: ${path}`)
+      return { value: board }
+    }
+    for (const name of Object.keys(files))
+      if (path.endsWith(`${configDir}/${name}`)) {
+        if (name === 'settings.json') settingsReads++
+        const text = files[name]
+        if (text === undefined) throw new Error(`ENOENT: ${path}`)
+        return { value: text }
+      }
+    if (path.endsWith('/agents/poteto-agent.md')) return { value: POTETO }
+    if (path.endsWith('/mcp-proxy/proxy.mjs') && !path.includes(`${configDir}/`)) return { value: PROXY }
+    return { value: e.path.endsWith('bug-fix.md') ? BUG_FIX : ENTRY }
   })
+  const inConfig = (path: string) => {
+    const slashed = path.replace(/\\/g, '/')
+    const at = slashed.indexOf(`${configDir}/`)
+    return at < 0 ? slashed : slashed.slice(at + configDir.length + 1)
+  }
+  on('fs.exists', (_, e) => {
+    if (diskFiles) return { value: disk.has(slashed(e.path)) || inside(e.path).length > 0 }
+    const name = inConfig(e.path)
+    return { value: name in files ? files[name] !== undefined : true }
+  })
+  on('fs.stat', (_, e) => {
+    touched.push(slashed(e.path))
+    const stored = disk.get(slashed(e.path))
+    if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
+    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: 0, isLink: false } }
+  })
+  on('session.id', () => ({ value: 'S1' }))
+  on('session.cwd', () => ({ value: cwd }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: '/data' } }))
+  on('process.run', (_, e) => {
+    // On Windows the engine starts only a command named by its absolute path.
+    if (platform === 'windows' && !/^([A-Za-z]:[\\/]|\\\\)/.test(e.argv[0] ?? '')) throw new Error(`cannot start ${e.argv[0]}: not an absolute path`)
+    runs.push(e.argv)
+    const stdout = run(e.argv, disk, e.init?.stdin)
+    return { value: { exitCode: 0, stdout: stdout ?? '', stderr: '' } }
+  })
+  on('fs.write', (_, e) => {
+    if (diskFiles) disk.set(slashed(e.path), e.text)
+    const name = inConfig(e.path)
+    writes.push(name)
+    if (name === 'empstack/switches.md') board = e.text
+    else files[name] = e.text
+    return { value: undefined }
+  })
+  on('session.usage', () => ({ value: { startedAt: 0, context: { ...usage(), percent: 5 }, rateLimits: [] } }))
   on('fs.list', (_, e) => {
+    touched.push(slashed(e.path))
+    if (inside(e.path).length > 0) {
+      const names = new Set(inside(e.path).map(path => path.slice(slashed(e.path).length + 1).split('/')[0] ?? ''))
+      return { value: [...names].map(name => ({ name, kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false })) }
+    }
     const isPlaybooks = /playbooks$/.test(e.path)
     const names = isPlaybooks ? ['bug-fix.md'] : FOLDERS
     return { value: names.map(name => ({ name, kind: isPlaybooks ? ('file' as const) : ('dir' as const), size: 0, mtimeMs: 0, isLink: false })) }
   })
-  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', configRoot: '/cfg', sysname: 'test' } }))
-  on('command.register', () => ({ value: { command: 'empstack-panel' } }))
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, isInteractive } }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('tool.register', (_, e) => {
+    tools.push({ name: e.name, inputSchema: e.inputSchema })
+    return { value: { tool: `mcp__empstack__${e.name}` } }
+  })
   on('ui.open', () => {
     opens++
     return { value: { isPlaced: true } }
   })
   on('ui.panes', () => ({ value: [] }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.invalidate', (_, e, next) => {
+    invalidations++
+    return next(e)
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('tool.call', () => ({ result: {} }))
-  on('prompt.submit', (_, e) => ({ text: e.text }))
-  on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a1' }))
-  return { root: () => root, opens: () => opens }
+  on('classic.PostToolUse', () => ({}))
+  on('classic.PostToolUseFailure', () => ({}))
+  on('tool.call', (_, e) => {
+    calls.push(e)
+    return { result: {} }
+  })
+  on('prompt.submit', (_, e) => {
+    submitted.push(e)
+    return { text: e.text }
+  })
+  on('agent.register', (_, e) => {
+    if (isRegisterRefused) return { deny: 'refused' }
+    registered.push(e)
+    return { value: { agent: `empstack:${e.name}` } }
+  })
+  on('agent.spawn', (_, e) => {
+    types.push(e.subagentType)
+    return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
+  })
+  return {
+    registered,
+    types,
+    root: () => root,
+    opens: () => opens,
+    submitted,
+    sets,
+    tools,
+    edit: (text: string) => (board = text),
+    board: () => board ?? '',
+    files,
+    writes,
+    settingsReads: () => settingsReads,
+    boardReads: () => boardReads,
+    invalidations: () => invalidations,
+    disk,
+    runs,
+    calls,
+    toasts,
+    touched,
+  }
 }
 
 test('a playbook the session reads is its stage, with its steps and what comes next, on every surface', async ($, on) => {
@@ -86,7 +271,7 @@ test('a playbook the session reads is its stage, with its steps and what comes n
     const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
     expect(await text(/^Build · /)).toBe('Build · Bug fix')
     expect(await text(/› Build$/)).toBe(' › Build')
-    expect(await text(/Reproduce/)).toBe(' · Reproduce it yourself')
+    expect(await text(/Reproduce it/)).toBe(' · Reproduce it yourself')
     expect(await text(/Plan the fix/)).toBe(' · Plan the fix')
     expect(shown(await ui.find({ type: 'Text', text: /^Flow/ }))).toEqual({ text: 'Flow  Bug fix ● → Shipping → Build', marks: ['warning'] })
     expect(await text(/^This turn/)).toBe('This turn  Bug fix')
@@ -94,7 +279,7 @@ test('a playbook the session reads is its stage, with its steps and what comes n
   }
 })
 
-test('a stage a Next line names reads in the pane\'s language', async ($, on) => {
+test('a stage a Next line names reads in the sidebar\'s language', async ($, on) => {
   const { root } = engine(on, { language: '{"language":"한국어"}' })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
@@ -167,7 +352,6 @@ test('a subagent with no task list shows by its switch while it runs, and with a
 })
 
 test('a module that starts fresh shows the conversation so far', async ($, on) => {
-  // Read as the module asks, once it has read its entry skill and so named its root.
   const conversation = (root: string): SessionMessage[] => [
     { role: 'user', text: 'fix the parser', toolUses: [] },
     {
@@ -197,17 +381,1565 @@ test('a module that starts fresh shows the conversation so far', async ($, on) =
   await ui.unmount()
 })
 
-test('with the pane switched off, it opens only by its command', async ($, on) => {
-  const { root, opens } = engine(on, { language: '{"language":"English"}', switches: 'mode: balanced\npane: off   # on: the pane opens by itself\n' })
+test('with the sidebar switched off, it opens only by its command, the old name included', async ($, on) => {
+  const { root, opens } = engine(on, { language: '{"language":"English"}', switches: 'mode: balanced\nsidebar: off   # on: the sidebar opens by itself\n' })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
   expect(opens()).toBe(0)
-  await $.command.run({ command: 'empstack-panel', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })
+  const run = (command: string) => $.command.run({ command, args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })
+  expect((await run('empstack-sidebar')).text).toBe('empstack sidebar opened.')
   expect(opens()).toBe(1)
+  await run('empstack-panel')
+  expect(opens()).toBe(2)
 })
 
-test('a Read the pane cannot place still runs', async ($, on) => {
+test('the old command name still runs but is hidden from the menu, and the new one is listed', async ($, on) => {
+  engine(on)
+  on('command.describe', (_, e) => ({ description: e.description, isHidden: e.isHidden }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const describe = (command: string) =>
+    $.command.describe({ command, description: 'd', isHidden: false, immediate: false, provider: { plugin: 'empstack', tier: 'user' } })
+  expect((await describe('empstack-panel')).isHidden).toBe(true)
+  expect((await describe('empstack-sidebar')).isHidden).toBe(false)
+})
+
+test('a Read the sidebar cannot place still runs', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(await $.tool.call({ tool: 'Read', file_path: 'C:\\elsewhere\\notes.md' })).toBeDefined()
+})
+
+// Each keyed Box is one line: `name: value`, a bold value in brackets, an open field as `<text>`; the desktop's bare dot between Buttons reads as ` · `.
+const flat = (node: unknown, isRow: boolean): string => {
+  if (typeof node === 'string') return node === '·' ? ' · ' : node
+  if (typeof node !== 'object' || node === null) return ''
+  const element = node as FoundElement
+  if (element.type === 'Input') return `<${String(element.props.value ?? '')}> ${String(element.props.submitLabel ?? '')}`
+  if (!('children' in node)) return ''
+  const inner = element.children.map(child => flat(child, isRow)).join('')
+  return isRow && element.type === 'Text' && element.props.bold ? `[${inner}]` : inner
+}
+const switchRows = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }, heading: string) => {
+  if (!(await ui.findAll({ type: 'Text' })).some(text => text.text === heading)) return []
+  const boxes = (await ui.findAll({ type: 'Box' })).filter(box => /^switch(-head|-sub|-note|-problem)?:/.test(box.key ?? ''))
+  return [
+    heading,
+    ...boxes.map(box => {
+      const key = box.key ?? ''
+      const [name = '', value = ''] = box.children.map(child => flat(child, key.startsWith('switch:')))
+      if (key.startsWith('switch-head:')) return name
+      if (key.startsWith('switch-problem:')) return `    ${name}`
+      return key.startsWith('switch-note:') || key.startsWith('switch-sub:') ? `  ${name}` : `${name} ${value}`
+    }),
+  ]
+}
+
+const SETTINGS = [
+  'subagent delegation',
+  'mode: solo · focused · [balanced] · swarm',
+  'subagent approval: on · [off]',
+  'nested subagents: off · [autopilot] · on',
+  'autonomous runs',
+  'autonomous scope: [goal] · nearby',
+]
+const ADAPTIVE = 'adaptive autocompact: [on] · off'
+const OFF = 'adaptive autocompact: on · [off]'
+const sizeRows = (sizes: string[]) => ['haiku', 'sonnet', 'opus', 'fable'].map((model, i) => `${model}: ${sizes[i]}`)
+const AUTO = ['[default]', '[default]', '[default]', '[default]']
+const AUTO_KO = ['[기본값]', '[기본값]', '[기본값]', '[기본값]']
+const autocompactRows = (session: string, main: string[], agents = ['poteto-agent: [default]'], adaptive = ADAPTIVE) => [
+  'autocompact',
+  adaptive,
+  `this session: [${session}]`,
+  '  sessions · built-in subagents',
+  ...sizeRows(main),
+  '  by subagent type',
+  ...agents,
+]
+const AUTOCOMPACT = autocompactRows('1M', AUTO)
+const AUTOCOMPACT_OFF = autocompactRows('1M', AUTO, undefined, OFF)
+const agentRows = (rows: string[]) => {
+  const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
+  return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
+}
+const MODELS_HEAD = ['subagent model · effort', '  auto · inherit · custom']
+const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
+
+test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
+  const switches = [
+    'mode: swarm',
+    'subagent approval: on',
+    'nested subagents: on',
+    'autonomous scope: nearby',
+    'adaptive autocompact: off',
+    'sidebar: on',
+    '',
+    'feature: opus high        # writes feature code',
+    'default: sonnet           # a spawn whose brief names no switch below',
+    'arena runners: auto, auto # panel: competing attempts at one task',
+  ].join('\n')
+  engine(on, { language: '{"language":"한국어"}', switches })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await switchRows(ui, '스위치')).toEqual([
+    '스위치',
+    '서브에이전트 위임',
+    'mode: solo · focused · balanced · [swarm]',
+    'subagent approval: [on] · off',
+    'nested subagents: off · autopilot · [on]',
+    '무인 실행',
+    'autonomous scope: goal · [nearby]',
+    'autocompact',
+    'adaptive autocompact: on · [off]',
+    '이 세션: [1M]',
+    '  세션 · 기본 서브에이전트',
+    ...sizeRows(AUTO_KO),
+    '  서브에이전트 종류별',
+    'poteto-agent: [기본값]',
+    '서브에이전트 모델 · 추론 강도',
+    '  auto · inherit · custom',
+    '스위치 없음: [sonnet]',
+    'feature: [opus high]',
+    'arena runners: [auto, auto]',
+    'Claude 데스크톱 앱',
+    'mcp idle: [손대지 않음] · off · 30m · 60m · 2h',
+  ])
+  // The value a setting has is drawn bold, the rest dim.
+  const swarm = (await ui.findAll({ type: 'Text' })).filter(text => text.text === 'swarm' || text.text === 'solo')
+  expect(swarm.map(text => [text.text, text.props.bold === true, text.props.dimColor === true])).toEqual([
+    ['solo', false, true],
+    ['swarm', true, false],
+  ])
+  await ui.unmount()
+})
+
+test('a switchboard edited mid-session shows after the next prompt, and an unchanged one redraws nothing', async ($, on) => {
+  const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', ...SETTINGS, ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', ...DESKTOP])
+  await ui.unmount()
+
+  const [reads, redraws] = [boardReads(), invalidations()]
+  await $.prompt.submit(typed('hi'))
+  expect([boardReads() - reads, invalidations() - redraws]).toEqual([1, 0])
+
+  edit('mode: solo\nbug-fix: sonnet\narena runners: sonnet, opus high\nverifier: inherit\n')
+  // A drawing does not read the file; the next prompt does.
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).at(-3)).toBe('no switch: [auto]')
+  await ui.unmount()
+  await $.prompt.submit(typed('again'))
+  expect([boardReads() - reads, invalidations() - redraws]).toEqual([2, 1])
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await switchRows(ui, 'Switches')).toEqual([
+    'Switches',
+    'subagent delegation',
+    'mode: [solo] · focused · balanced · swarm',
+    ...SETTINGS.slice(2),
+    ...AUTOCOMPACT,
+    ...MODELS_HEAD,
+    'no switch: [auto]',
+    'bug-fix: [sonnet]',
+    'arena runners: [sonnet, opus high]',
+    'verifier: [inherit]',
+    ...DESKTOP,
+  ])
+  await ui.unmount()
+})
+
+test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact edited mid-session says it waits for the next session', async ($, on) => {
+  const { edit } = engine(on, { language: '{"language":"English"}', switches: 'sidebar: on\nadaptive autocompact: off\nfeature: opus high 150k\narena runners: auto 1M, auto\n' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await switchRows(ui, 'Switches')).toEqual([
+    'Switches',
+    ...SETTINGS,
+    ...AUTOCOMPACT_OFF,
+    ...MODELS_HEAD,
+    'no switch: [auto]',
+    'feature: [opus high 150k]',
+    'arena runners: [auto 1M, auto]',
+    ...DESKTOP,
+  ])
+  await ui.unmount()
+
+  edit('sidebar: off\nadaptive autocompact: on\nmode: solo\nfeature: opus high 150k\n')
+  await $.prompt.submit(typed('hi'))
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).slice(1, 10)).toEqual([
+    'sidebar: on · [off] (next session)',
+    'subagent delegation',
+    'mode: [solo] · focused · balanced · swarm',
+    ...SETTINGS.slice(2),
+    'autocompact',
+    'adaptive autocompact: [on] · off (next session)',
+  ])
+  await ui.unmount()
+
+  edit('sidebar: on\nadaptive autocompact: off\n')
+  await $.prompt.submit(typed('again'))
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).slice(1, 9)).toEqual([...SETTINGS, 'autocompact', OFF])
+  await ui.unmount()
+})
+
+test('the next-session hint is in the sidebar\'s language', async ($, on) => {
+  const { edit } = engine(on, { language: '{"language":"한국어"}' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  edit('adaptive autocompact: off\n')
+  await $.prompt.submit(typed('hi'))
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, '스위치'))[8]).toBe('adaptive autocompact: on · [off] (다음 세션)')
+  await ui.unmount()
+})
+
+const autocompactLine = (text: string, model: string) => text.split('\n').find(line => line.startsWith(`${model} autocompact:`))?.split(' #')[0]?.trim()
+const HUB_BOARD = 'mode: balanced          # solo | focused | balanced | swarm\nadaptive autocompact: off\n\ndefault: auto\n'
+
+test('at session start, a switchboard with no autocompact lines gets them from settings.json, and the sidebar shows where each compacts', async ($, on) => {
+  const settingsFile = '{\n  "theme": "dark",\n  "modelSettings": { "claude-haiku-5-5": { "autoCompactWindow": 110000 } }\n}\n'
+  const { board, files, writes } = engine(on, {
+    language: '{"language":"English"}',
+    switches: HUB_BOARD,
+    settingsFile,
+    settings: { modelSettings: { 'claude-haiku-5-5': { autoCompactWindow: 110_000 } } },
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(writes).toEqual(['empstack/switches.md', 'empstack/hub.json'])
+  expect(board().split('\n').slice(0, 7)).toEqual([
+    'mode: balanced          # solo | focused | balanced | swarm',
+    'adaptive autocompact: off',
+    'haiku autocompact: 110k # where a Haiku session or subagent auto-compacts; kept in step with settings.json',
+    'sonnet autocompact: auto # where a Sonnet session or subagent auto-compacts; kept in step with settings.json',
+    'opus autocompact: auto  # where an Opus session or subagent auto-compacts; kept in step with settings.json',
+    'fable autocompact: auto # where a Fable session or subagent auto-compacts; kept in step with settings.json',
+    '',
+  ])
+  expect(files['settings.json']).toBe(settingsFile)
+  expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' } })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).slice(7, 17)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
+  await ui.unmount()
+})
+
+test('at session start, a switchboard from before the renames is migrated in place once, and its legacy record still counts', async ($, on) => {
+  const legacy = [
+    'mode: balanced                # solo | focused | balanced | swarm',
+    'pane: off                     # off: the empstack pane opens only by /empstack-panel',
+    'haiku window: 300k            # where a Haiku session or subagent auto-compacts; kept in step with settings.json',
+    'sonnet window: auto           # mine',
+    'sonnet autocompact: 250k',
+    '',
+    'default: auto',
+    '',
+  ].join('\n')
+  // The record says haiku agreed at 200k: the switch moved since, so settings follow it.
+  const settingsFile = '{ "modelSettings": { "claude-haiku-5-5": { "autoCompactWindow": 200000 }, "claude-sonnet-5-5": { "autoCompactWindow": 250000 } } }'
+  const { board, files, writes, opens, root } = engine(on, {
+    language: '{"language":"English"}',
+    switches: legacy,
+    settingsFile,
+    hubFile: '{"windows":{"haiku":200000,"sonnet":250000,"opus":"auto","fable":"auto"}}',
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(board().split('\n').slice(0, 7)).toEqual([
+    'mode: balanced                # solo | focused | balanced | swarm',
+    'sidebar: off                  # off: the empstack sidebar opens only by /empstack-sidebar',
+    'haiku autocompact: 300k       # where a Haiku session or subagent auto-compacts; kept in step with settings.json',
+    'sonnet autocompact: 250k',
+    'opus autocompact: auto        # where an Opus session or subagent auto-compacts; kept in step with settings.json',
+    'fable autocompact: auto       # where a Fable session or subagent auto-compacts; kept in step with settings.json',
+    '',
+  ])
+  expect(JSON.parse(files['settings.json'] ?? '').modelSettings['claude-haiku-5-5'].autoCompactWindow).toBe(300_000)
+  expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 300_000, sonnet: 250_000, opus: 'auto', fable: 'auto' } })
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(opens()).toBe(0)
+  const written = writes.length
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(writes.length).toBe(written)
+})
+
+test('an autocompact line edited mid-session writes settings.json at the next prompt, and waits for the next session', async ($, on) => {
+  const { board, edit, files, writes, settingsReads } = engine(on, { language: '{"language":"English"}', switches: HUB_BOARD, settingsFile: '{\n  "theme": "dark"\n}\n' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const reads = settingsReads()
+  // An unchanged switchboard reads no settings.
+  await $.prompt.submit(typed('hi'))
+  expect(settingsReads() - reads).toBe(0)
+
+  edit(board().split('haiku autocompact: auto').join('haiku autocompact: 200k'))
+  await $.prompt.submit(typed('again'))
+  expect(settingsReads() - reads).toBe(1)
+  expect(JSON.parse(files['settings.json'] ?? '')).toEqual({ theme: 'dark', modelSettings: { 'claude-haiku-5-5': { autoCompactWindow: 200_000 } } })
+  expect(files['settings.json']).toBe('{\n  "theme": "dark",\n  "modelSettings": {\n    "claude-haiku-5-5": {\n      "autoCompactWindow": 200000\n    }\n  }\n}\n')
+  expect(autocompactLine(board(), 'haiku')).toBe('haiku autocompact: 200k')
+  expect(writes.slice(2)).toEqual(['settings.json', 'empstack/hub.json'])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('haiku:'))).toBe('haiku: [200k] (next session)')
+  await ui.unmount()
+
+  // Set back to auto: the key goes, and the entry it leaves empty.
+  edit(board().split('haiku autocompact: 200k').join('haiku autocompact: auto'))
+  await $.prompt.submit(typed('back'))
+  expect(JSON.parse(files['settings.json'] ?? '')).toEqual({ theme: 'dark', modelSettings: {} })
+})
+
+test('settings.json edited mid-session reaches the switch line at the next session start', async ($, on) => {
+  const { board, files } = engine(on, { language: '{"language":"English"}', switches: HUB_BOARD, settingsFile: '{}\n' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  files['settings.json'] = '{ "modelSettings": { "claude-sonnet-5-5": { "autoCompactWindow": 300000 } } }'
+  await $.prompt.submit(typed('hi'))
+  expect(autocompactLine(board(), 'sonnet')).toBe('sonnet autocompact: auto')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(autocompactLine(board(), 'sonnet')).toBe('sonnet autocompact: 300k')
+  expect(JSON.parse(files['empstack/hub.json'] ?? '').autocompact.sonnet).toBe(300_000)
+})
+
+test('a settings.json that does not parse stops the sync: only the legacy names are renamed', async ($, on) => {
+  const { edit, writes, files } = engine(on, { language: '{"language":"English"}', switches: 'haiku window: 200k\n', settingsFile: '{ "theme": ', hubFile: '{"windows":{"haiku":"auto"}}' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  edit('haiku autocompact: 300k\n')
+  await $.prompt.submit(typed('hi'))
+  expect(writes).toEqual(['empstack/switches.md'])
+  expect(files['settings.json']).toBe('{ "theme": ')
+})
+
+test('with no switchboard there is nothing to sync', async ($, on) => {
+  const { writes } = engine(on, { language: '{"language":"English"}', switches: null, settingsFile: '{}' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit(typed('hi'))
+  expect(writes).toEqual([])
+})
+
+test('this session\'s row uses the size it started with, and the size the command sets', async ($, on) => {
+  const settings: Record<string, unknown> = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 300_000 } } }
+  engine(on, { language: '{"language":"English"}', switches: HUB_BOARD, settings, settingsFile: JSON.stringify(settings) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // A settings change mid-session moves nothing until the next session.
+  settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: [300k]')
+  await ui.unmount()
+  await $.command.run({ command: 'empstack-session-autocompact', args: '400k' })
+  ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: [400k]')
+  await ui.unmount()
+})
+
+const spawnOf = ($: Parameters<TestBody>[0], line: string, type = 'empstack:poteto-agent') =>
+  $.agent.spawn({ ...SPAWN, subagentType: type, provider: { plugin: 'empstack', tier: 'user' }, prompt: `Read worker.md first.\n${line}\nTask: the rest.` })
+
+test('each window the switchboard names gets a copy of poteto-agent, and a poteto-agent spawn whose seat names one runs on it', async ($, on) => {
+  const { registered, types } = engine(on, {
+    language: '{"language":"English"}',
+    switches: 'verifier: haiku 150k\narena runners: opus high 200k, sonnet\nexplorer: auto 150k\nfeature: opus high\n',
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(registered.map(spec => [spec.name, spec.autoCompactWindow])).toEqual([
+    ['poteto-agent-150k', 150000],
+    ['poteto-agent-200k', 200000],
+  ])
+  expect(registered[0]?.prompt).toBe('# Poteto subagent\n\nRead worker.md first.')
+  expect(registered[0]?.description).toMatch(/^poteto-agent that auto-compacts at 150k\. .*spawn poteto-agent\.$/)
+
+  await spawnOf($, 'Switch: verifier')
+  await spawnOf($, 'Switch: arena runners 1')
+  await spawnOf($, 'Switch: arena runners 2')
+  await spawnOf($, 'Switch: explorer')
+  await spawnOf($, 'Switch: feature')
+  await spawnOf($, 'Goal: no switch line.')
+  await spawnOf($, 'Switch: verifier', 'general-purpose')
+  await spawnOf($, 'Switch: verifier', 'empstack:comment-sicko')
+  expect(types).toEqual([
+    'empstack:poteto-agent-150k',
+    'empstack:poteto-agent-200k',
+    'empstack:poteto-agent',
+    'empstack:poteto-agent-150k',
+    'empstack:poteto-agent',
+    'empstack:poteto-agent',
+    'general-purpose',
+    'empstack:comment-sicko',
+  ])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /^ {2}. verifier · empstack:poteto-agent-150k/ }))?.text).toBe('  ● verifier · empstack:poteto-agent-150k · opus-5-5')
+  await ui.unmount()
+})
+
+test('a window added mid-session gets its copy at the next prompt, once', async ($, on) => {
+  const { registered, types, edit } = engine(on, { language: '{"language":"English"}', switches: 'verifier: haiku\n' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(registered).toEqual([])
+
+  edit('verifier: haiku 150k\n')
+  await spawnOf($, 'Switch: verifier')
+  await $.prompt.submit(typed('hi'))
+  await spawnOf($, 'Switch: verifier')
+  await $.prompt.submit(typed('again'))
+  expect(registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
+  expect(types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
+})
+
+test('a copy the engine refuses leaves the spawn on poteto-agent', async ($, on) => {
+  const { registered, types } = engine(on, { switches: 'verifier: haiku 150k\n', isRegisterRefused: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await spawnOf($, 'Switch: verifier')
+  expect([registered, types]).toEqual([[], ['empstack:poteto-agent']])
+})
+
+const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false) => {
+  const { submitted, sets, root, tools } = engine(on, { switches, settings, isInteractive: !isHeadless, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }) })
+  const sent = {
+    root,
+    tools,
+    tokens: 120_000,
+    compactions: [] as string[],
+    veto: undefined as string | undefined,
+    commands: [] as string[],
+    env: sets,
+    prompts: () => submitted.filter(e => e.origin.kind === 'plugin').map(e => [e.text, ...(e.context ?? [])]),
+    contexts: () => submitted.filter(e => e.origin.kind !== 'plugin').map(e => e.context),
+  }
+  on('session.compact', (_, e) => {
+    if (isHeadless && e.trigger === 'plugin') throw new Error('not available in a headless (-p / SDK) session yet')
+    if (sent.veto) return { skip: sent.veto }
+    // Every summary ends with the handoff shape; what came before it is recorded.
+    const [given, rest] = (e.instructions ?? '').split(SUMMARY_SHAPE)
+    sent.compactions.push(rest === '' ? given.trimEnd() : `no handoff shape: ${e.instructions}`)
+    return { messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }
+  })
+  on('command.run', { command: 'compact' }, (_, e) => {
+    sent.commands.push(e.args)
+    return { text: '' }
+  })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  return sent
+}
+const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
+const answered = (answer: string, agentId?: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId && { agentId }) }) as const
+const CONTEXT = 'mcp__empstack__context'
+type Asked = { compact?: string; next?: string; autocompact?: string; window?: string }
+const ask = ($: Parameters<TestBody>[0], input: Asked, agentId?: string) =>
+  $.tool.run({ tool: CONTEXT, tool_use_id: 'c1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: unknown; deny?: string }>
+const KEEP = { compact: 'keep the API design', next: 'build the importer' }
+// The summarizer is told to leave out the request that follows it.
+const KEPT = 'keep the API design\n\nThe next request arrives as its own message right after this summary. Leave it out of the summary: build the importer'
+const QUEUED = 'empstack compacts as this turn ends. End it now in one line.'
+const ONCE = 'Not compacting: this request already compacted once. Answer it.'
+
+test('with adaptive autocompact off, prompts carry no size, no context tool is listed, and a turn end does nothing', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: off\n')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit(typed('hi'))
+  await $.turn.complete(answered('Done.'))
+  expect(sent.tools).toEqual([])
+  expect(sent.contexts()).toEqual([undefined])
+  expect(sent.compactions).toEqual([])
+  expect(sent.env).toEqual([])
+})
+
+test('adaptive autocompact is on by default: a switchboard with no such line lists the context tool at session start', async ($, on) => {
+  const sent = adaptive(on, 'mode: solo\n')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(sent.tools.map(tool => tool.name)).toEqual(['context'])
+})
+
+test('adaptive: session start lists the context tool, with string inputs compact, next and autocompact', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(sent.tools).toEqual([
+    { name: 'context', inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } } },
+  ])
+})
+
+test('adaptive: a size the tool cannot read, or a call with neither compact nor autocompact, is denied and changes nothing', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const bad = 'autocompact takes a size such as 400k, at least 100k, or default.'
+  expect(await ask($, { autocompact: 'huge' })).toEqual({ deny: bad })
+  expect(await ask($, { window: 'huge' })).toEqual({ deny: bad })
+  expect(await ask($, { autocompact: '50k', compact: 'keep X' })).toEqual({ deny: bad })
+  expect(await ask($, { next: 'build it' })).toEqual({ deny: 'Give compact, autocompact, or both.' })
+  expect(await ask($, { compact: '   ' })).toEqual({ deny: 'Give compact, autocompact, or both.' })
+  await $.turn.complete(answered('Done.'))
+  expect(sent.env).toEqual([])
+  expect(sent.compactions).toEqual([])
+})
+
+test('adaptive: EMPSTACK_COMPACTING is set while a compaction is queued and cleared as the turn ends', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(await ask($, KEEP)).toEqual({ result: QUEUED })
+  expect(sent.env).toEqual(['EMPSTACK_COMPACTING=1'])
+  expect(sent.compactions).toEqual([])
+  await $.turn.complete(answered('Compacting first.'))
+  expect(sent.env).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
+  expect(sent.compactions).toEqual([KEPT])
+  // A window alone queues nothing, so it sets no flag.
+  await $.prompt.submit(typed('next task'))
+  await ask($, { autocompact: '600k' })
+  await $.turn.complete(answered('Done.'))
+  expect(sent.env.filter(v => v.startsWith('EMPSTACK_COMPACTING'))).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
+})
+
+test('adaptive: a prompt carries the context size once, then with every prompt past 75% of where it compacts, asking about room', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const t of [120_000, 150_000, 200_000, 201_000, 210_000]) {
+    sent.tokens = t
+    await $.prompt.submit(typed('hi'))
+  }
+  const near = (tokens: string) => [`empstack context: ${tokens} tokens in use; auto-compacts near 267k (autocompact 300k). Raise autocompact only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact. At most 375k, back to 300k once compacted.`]
+  expect(sent.contexts()).toEqual([
+    ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
+    undefined,
+    undefined,
+    near('201k'),
+    near('210k'),
+  ])
+})
+
+test('adaptive: near the window of the model itself, with no room to raise it, the size line asks nothing', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  sent.tokens = 740_000
+  await $.prompt.submit(typed('hi'))
+  expect(sent.contexts()).toEqual([['empstack context: 740k tokens in use; auto-compacts near 967k (autocompact 1M).']])
+})
+
+test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // The window moves as the tool answers, not at the turn's end.
+  expect(await ask($, { autocompact: '1M' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).' })
+  await $.turn.complete(answered('Long work ahead.'))
+  await $.prompt.submit(typed('go'))
+  await ask($, { autocompact: '600k' })
+  await $.turn.complete(answered('Still more.'))
+  // A precompute installs nothing, and a subagent's compaction is its own.
+  await $.session.compact({ trigger: 'precompute', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  await $.session.compact({ trigger: 'auto', agentId: 'a1', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  await $.prompt.submit(typed('next'))
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='])
+  expect(sent.contexts()).toEqual([
+    ['empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).'],
+    ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
+  ])
+})
+
+test('adaptive: the window the person sets is the base, which a compaction puts back unless vetoed', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'empstack-session-autocompact', args: '400k' })
+  await ask($, { autocompact: '800k' })
+  await $.turn.complete(answered('Long work ahead.'))
+  sent.veto = 'a PreCompact hook said no'
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  await $.prompt.submit(typed('go'))
+  sent.veto = undefined
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000', 'EMPSTACK_AUTOCOMPACT_BASE=400000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000'])
+  expect(sent.contexts()).toEqual([['empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k).']])
+})
+
+test('adaptive: in a workflow the size comes as a playbook is read or a step is done, not with each prompt', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const line = (tokens: string) => [`empstack context: ${tokens} tokens in use; auto-compacts near 967k (autocompact 1M).`]
+  const read = await $.tool.call({ tool: 'Read', file_path: `${sent.root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(read.context).toEqual(line('120k'))
+  const plan = (items: { content: string; status: 'pending' | 'in_progress' | 'completed' }[]) =>
+    $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items })
+  expect((await plan([{ content: 'Reproduce', status: 'in_progress' }, { content: 'Fix', status: 'pending' }])).context).toBeUndefined()
+  await $.prompt.submit(typed('go on'))
+  sent.tokens = 135_000
+  expect((await plan([{ content: 'Reproduce', status: 'completed' }, { content: 'Fix', status: 'in_progress' }])).context).toEqual(line('135k'))
+  expect((await $.tool.call({ tool: 'Read', file_path: 'C:/elsewhere/notes.md' })).context).toBeUndefined()
+  expect(sent.contexts()).toEqual([undefined])
+})
+
+test('adaptive: a size the tool sets moves where it compacts, and the size line says so; the legacy input name window still works', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit(typed('hi'))
+  await ask($, { window: '600k' })
+  await $.turn.complete(answered('Long work ahead.'))
+  await $.prompt.submit(typed('go'))
+  expect(await ask($, { autocompact: 'default' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).' })
+  await $.turn.complete(answered('All done.'))
+  await $.prompt.submit(typed('thanks'))
+  // The first change keeps the window the session started with, for a reloaded module.
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='])
+  expect(sent.contexts()).toEqual([
+    ['empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).'],
+    ['empstack context: 120k tokens in use; auto-compacts near 567k (autocompact 600k).'],
+    ['empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).'],
+  ])
+})
+
+test('adaptive: the size line counts from the autoCompactWindow settings, the model\'s own first, and a window the tool sets outranks both', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {
+    modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 300_000 }, 'claude-sonnet-5-5': { autoCompactWindow: 250_000 } },
+    autoCompactWindow: 500_000,
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit(typed('hi'))
+  await ask($, { autocompact: '600k' })
+  await $.turn.complete(answered('Long work ahead.'))
+  await $.prompt.submit(typed('go'))
+  await ask($, { autocompact: 'default' })
+  await $.turn.complete(answered('All done.'))
+  await $.prompt.submit(typed('thanks'))
+  expect(sent.contexts()).toEqual([
+    ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
+    ['empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).'],
+    ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
+  ])
+})
+
+test('adaptive: the size line keeps the settings the session started with; a settings change mid-session waits for the next session', async ($, on) => {
+  const settings: Record<string, unknown> = { autoCompactWindow: 300_000 }
+  const sent = adaptive(on, 'adaptive autocompact: on\n', settings)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
+  settings.autoCompactWindow = 200_000
+  await $.prompt.submit(typed('hi'))
+  expect(sent.contexts()).toEqual([['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).']])
+})
+
+test('adaptive: a compact call compacts as the turn ends, then sends the next request, once per prompt the person sends', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(await ask($, KEEP)).toEqual({ result: QUEUED })
+  expect(sent.compactions).toEqual([])
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions).toEqual([KEPT])
+  // The request alone, with no size line; its row draws empty.
+  expect(sent.prompts()).toEqual([['build the importer']])
+  // The turn its own compaction started asks again: refused, so it cannot loop.
+  expect(await ask($, KEEP)).toEqual({ result: ONCE })
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions.length).toBe(1)
+  await $.prompt.submit(typed('next task'))
+  await ask($, { compact: 'keep the plan' })
+  await $.turn.complete(answered('Moving on.'))
+  expect(sent.compactions).toEqual([KEPT, 'keep the plan'])
+  expect(sent.prompts().length).toBe(1)
+})
+
+test('adaptive: a headless session, which refuses $.session.compact, compacts through /compact and still goes on', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  // The desktop app shows /compact as the person's message, so it goes bare and
+  // the summarizer gets the instructions from the compaction it starts.
+  expect(sent.commands).toEqual([''])
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(sent.compactions).toEqual([KEPT, ''])
+  expect(sent.prompts()).toEqual([['build the importer']])
+})
+
+test('adaptive: a compaction a hook vetoes sends no next request, and a task notification asks nothing new', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  sent.veto = 'a PreCompact hook said no'
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.prompts()).toEqual([])
+  sent.veto = undefined
+  await $.prompt.submit({ text: '<task-notification>done</task-notification>', wait: false, origin: { kind: 'task-notification' } } as never)
+  expect(await ask($, KEEP)).toEqual({ result: ONCE })
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions).toEqual([])
+})
+
+test('/empstack-session-autocompact shows this session\'s window, sets it, and puts back the one it started with, adaptive autocompact on or off', async ($, on) => {
+  const sent = adaptive(on, '', { autoCompactWindow: 500_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const run = async (args: string) => (await $.command.run({ command: 'empstack-session-autocompact', args })).text
+  expect(await run('')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k).')
+  expect(await run('600k')).toBe('empstack context: 120k tokens in use; auto-compacts near 567k (autocompact 600k). This session only; other sessions keep theirs.')
+  expect(await run('50k')).toBe('Usage: /empstack-session-autocompact [400k | default]. A size is at least 100k.')
+  expect(await run('default')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k). This session only; other sessions keep theirs.')
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000', 'EMPSTACK_AUTOCOMPACT_BASE=600000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=', 'EMPSTACK_AUTOCOMPACT_BASE=unset'])
+})
+
+test('the person sets any window, 1M from 300k included, and it becomes the base the Lead raises from', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const run = async (args: string) => (await $.command.run({ command: 'empstack-session-autocompact', args })).text
+  expect(await run('1M')).toBe('empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M). This session only; other sessions keep theirs.')
+  expect(await run('400k')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k). This session only; other sessions keep theirs.')
+  await ask($, { autocompact: '1M' })
+  await $.turn.complete(answered('Long work ahead.'))
+  await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(sent.env.filter(v => v.startsWith('CLAUDE_CODE_AUTO_COMPACT_WINDOW='))).toEqual([
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000',
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000',
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000',
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000',
+  ])
+})
+
+test('adaptive: a subagent cannot call the context tool, and its turn end runs nothing the main conversation queued', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const refused = { deny: 'Only the main conversation compacts or moves where it auto-compacts.' }
+  expect(await ask($, KEEP, 'a1')).toEqual(refused)
+  expect(await ask($, { autocompact: '600k' }, 'a1')).toEqual(refused)
+  await $.turn.complete(answered('Done.', 'a1'))
+  expect(sent.env).toEqual([])
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.', 'a1'))
+  expect(sent.compactions).toEqual([])
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions).toEqual([KEPT])
+})
+
+test('adaptive: an interrupted turn drops the compaction it queued', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await ask($, KEEP)
+  await $.turn.complete({ ...answered('Done.'), isAborted: true, reason: 'aborted' })
+  expect(sent.env).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions).toEqual([])
+  expect(sent.prompts()).toEqual([])
+})
+
+test('the switchboard is read from .claude in the home folder, USERPROFILE on Windows', async ($, on) => {
+  const { root, opens } = engine(on, { switches: 'sidebar: off\n', env: { USERPROFILE: 'C:/Users/me', HOME: '/wrong' }, platform: 'windows' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(opens()).toBe(0)
+})
+
+test('CLAUDE_CONFIG_DIR wins over the home folder', async ($, on) => {
+  const { submitted } = engine(on, { switches: 'adaptive autocompact: on\n', env: { CLAUDE_CONFIG_DIR: '/elsewhere' }, usage: () => ({ tokens: 50_000, window: 200_000 }) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit(typed('hi'))
+  expect(submitted.map(e => e.context)).toEqual([['empstack context: 50k tokens in use; auto-compacts near 167k (autocompact 200k).']])
+})
+
+const jsonl = (...lines: unknown[]) => lines.map(line => `${JSON.stringify(line)}\n`).join('')
+let useId = 0
+const used = (name: string, input: Record<string, unknown>) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `u${++useId}`, name, input }] } })
+const said = (text: string) => ({ type: 'user', message: { role: 'user', content: text } })
+const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
+const PRUNED = '/repo/.claude/settings.local.json'
+const denied = (...tools: string[]) => JSON.stringify({ permissions: { deny: tools } })
+const restore = (mine: string[]) => (argv: readonly string[], disk: Map<string, string>) => {
+  const lifted = argv.slice(argv.indexOf('restore') + 1).filter(tool => !mine.includes(tool))
+  const deny = (JSON.parse(disk.get(PRUNED) ?? '{}').permissions?.deny ?? []) as string[]
+  disk.set(PRUNED, denied(...deny.filter(tool => !lifted.includes(tool))))
+}
+
+test('a call of a tool TokenEconomizer pruned is refused once, with its rule lifted, and the next call runs', async ($, on) => {
+  const { runs, calls } = engine(on, { disk: { [PRUNED]: denied('ListPlugins', 'CronList'), '/repo/.git/HEAD': 'ref' }, run: restore([]) })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'ListPlugins' })).deny).toBe(
+    "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
+  )
+  expect(runs.length).toBe(1)
+  expect([runs[0]?.[0], runs[0]?.slice(2)]).toEqual(['sh', ['--cwd', '/repo', 'toolprune', 'restore', 'ListPlugins']])
+  expect(runs[0]?.[1]).toMatch(/[\\/]te[\\/]scripts[\\/]te$/)
+  expect((await $.tool.call({ tool: 'ListPlugins' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toBeUndefined()
+  expect(calls.map(call => call.tool)).toEqual(['ListPlugins', 'Bash'])
+  expect(runs.length).toBe(1)
+})
+
+test('a deny rule the person wrote, or one past the repository root, is left to Claude Code', async ($, on) => {
+  const { runs, calls } = engine(on, { disk: { [PRUNED]: denied('CronList'), '/repo/src/.git/HEAD': 'ref' }, run: restore(['CronList']) })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'CronList' })).deny).toBeUndefined()
+  expect(runs).toEqual([])
+  expect(calls.map(call => call.tool)).toEqual(['CronList'])
+})
+
+test('a pruned tool restore keeps is not refused', async ($, on) => {
+  const { runs } = engine(on, { disk: { [PRUNED]: denied('CronList'), '/repo/.git/HEAD': 'ref' }, run: restore(['CronList']) })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'CronList' })).deny).toBeUndefined()
+  expect(runs.length).toBe(1)
+})
+
+const REPEATED =
+  '[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.'
+
+async function failures(agent?: string) {
+  const key = await failKey({ tool_name: 'Bash', tool_input: { command: 'ls /missing' }, cwd: '/repo/src', ...(agent && { agent_id: agent }) })
+  return Object.fromEntries([1, 2, 3].map(n => [`/data/sessions/S1/facts/fail/${key}/t${n}.json`, JSON.stringify({ at: n })]))
+}
+
+test('the fourth identical failing call is refused, whatever its description, until a success, and a subagent counts apart', async ($, on) => {
+  const { disk, calls } = engine(on, { disk: await failures() })
+  await $.session.start(START)
+  const ls = (extra: Record<string, unknown> = {}) => $.tool.call({ tool: 'Bash', command: 'ls /missing', description: 'once more', ...extra })
+  expect((await ls()).deny).toBe(REPEATED)
+  expect((await ls({ description: 'another try' })).deny).toBe(REPEATED)
+  expect((await ls({ command: 'ls /other' })).deny).toBeUndefined()
+  expect((await ls({ agentId: 'a1' })).deny).toBeUndefined()
+  disk.set('/data/sessions/S1/ok-main.json', JSON.stringify({ at: 10 }))
+  expect((await ls()).deny).toBeUndefined()
+  expect(calls.length).toBe(3)
+})
+
+test("a subagent's own three failures refuse its fourth call, not the main conversation's", async ($, on) => {
+  engine(on, { disk: await failures('a1') })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing', agentId: 'a1' })).deny).toBe(REPEATED)
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing' })).deny).toBeUndefined()
+})
+
+test("in an empstack session the first Agent call waits for the subagents reference, and a nested subagent's waits for nothing", async ($, on) => {
+  const entry = used('Skill', { skill: 'empstack:empstack' })
+  const { root, disk, calls } = engine(on, { disk: { '/t.jsonl': jsonl(said('fix it'), entry) } })
+  await $.session.start(START)
+  const spawn = (extra: Record<string, unknown> = {}) => $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', ...extra })
+  expect((await spawn()).deny).toMatch(/^\[empstack\] Read .+[\\/]skills[\\/]empstack[\\/]references[\\/]subagents\.md before this session's first subagent, then call Agent again\.$/)
+  disk.set('/t.jsonl', jsonl(said('fix it'), entry, used('Read', { file_path: `${root()}/skills/empstack/references/subagents.md` })))
+  expect((await spawn()).deny).toBeUndefined()
+  disk.set('/t/subagents/agent-a1.meta.json', JSON.stringify({ spawnDepth: 2 }))
+  disk.set('/t/subagents/agent-a1.jsonl', jsonl(said('Goal: x.\nSwitch: autopilot owner')))
+  expect((await spawn({ agentId: 'a1' })).deny).toBe('[empstack] A nested subagent may not start agents. Do the work yourself, or report what is left to your lead.')
+  expect(calls.length).toBe(1)
+})
+
+// The engine answers at most 4 MiB a read, so a longer transcript is read in
+// ranges. Here a long note stands between the prompt and the entry skill's
+// call, which ends the file and, one byte over, starts in the first range and
+// ends in the second.
+const padded = (bytes: number) => {
+  const head = jsonl(said('fix it'))
+  const tail = jsonl(used('Skill', { skill: 'empstack:empstack' }))
+  const note = (n: number) => jsonl({ type: 'assistant', message: { content: [{ type: 'text', text: 'x'.repeat(n) }] } })
+  return head + note(bytes - head.length - tail.length - note(0).length) + tail
+}
+for (const [label, bytes] of [['4 MiB', ENGINE_READ_MAX], ['4 MiB and a byte', ENGINE_READ_MAX + 1]] as const)
+  test(`a transcript of ${label} is read whole: the entry skill's call at its end makes the first Agent call wait`, async ($, on) => {
+    const transcript = padded(bytes)
+    expect(transcript.length).toBe(bytes)
+    engine(on, { disk: { '/t.jsonl': transcript } })
+    await $.session.start(START)
+    expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it' })).deny).toMatch(/subagents\.md before this session's first subagent/)
+  })
+
+test('approval on: after the reference the first spawn waits for the person\'s yes, and a session the lead starts needs the worker kickoff', async ($, on) => {
+  const read = used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })
+  const { disk } = engine(on, { switches: 'subagent approval: on\n', disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x' })).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+SKILL\.md asks for and end your turn\. Spawn after the user's yes\.$/)
+  const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt })
+  expect((await session('Goal: check every path.')).deny).toMatch(/^\[empstack\] Nobody watches a session you start[\s\S]*worker\.md before anything else/)
+  expect((await session('Read "C:/My Docs/skills/empstack/worker.md" before anything else.\n\nGoal: check.')).deny).toBeUndefined()
+  disk.set('/t.jsonl', `${disk.get('/t.jsonl')}${jsonl(said('Yes, go ahead.'))}`)
+  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x' })).deny).toBeUndefined()
+})
+
+test("a pinned switch rewrites an Agent call's model and effort, and inherit drops both", async ($, on) => {
+  const { calls } = engine(on, { switches: 'bug-fix: sonnet medium\nhillclimb: inherit\nperf-issue: auto\n' })
+  await $.session.start(START)
+  const spawn = (prompt: string) => $.tool.call({ tool: 'Agent', prompt, description: 'Fix it', subagent_type: 'empstack:poteto-agent', model: 'opus', effort: 'xhigh' })
+  await spawn('Goal: fix it.\nSwitch: bug-fix')
+  expect(calls.at(-1)).toMatchObject({ tool: 'Agent', prompt: 'Goal: fix it.\nSwitch: bug-fix', description: 'Fix it', subagent_type: 'empstack:poteto-agent', model: 'sonnet', effort: 'medium' })
+  await spawn('Switch: hillclimb')
+  expect(['model' in (calls.at(-1) ?? {}), 'effort' in (calls.at(-1) ?? {}), calls.at(-1)?.description]).toEqual([false, false, 'Fix it'])
+  await spawn('Switch: perf-issue')
+  expect(calls.at(-1)).toMatchObject({ model: 'opus', effort: 'xhigh' })
+})
+
+const DESKTOP_CONFIG = '/home/me/.config/Claude/claude_desktop_config.json'
+const DESKTOP_TEXT = `${JSON.stringify({ mcpServers: { files: { command: 'files-mcp', args: ['--root', '/x'] }, web: { type: 'http', url: 'https://example.invalid' } } }, null, 2)}\n`
+const desktop = (switches: string, text = DESKTOP_TEXT) => ({
+  language: '{"language":"English"}',
+  switches,
+  env: { PATH: '/opt/bin:/usr/bin' },
+  disk: { [DESKTOP_CONFIG]: text, '/usr/bin/node': '' },
+})
+// A file the module wrote, by its path; the engine hands paths over with a drive letter on Windows.
+const at = (files: Record<string, string | undefined>, path: string) => Object.entries(files).find(([name]) => name.replace(/^[A-Za-z]:/, '') === path)?.[1]
+const undrived = (names: string[]) => names.map(name => name.replace(/^[A-Za-z]:/, ''))
+const RESTART = 'empstack routed through its MCP idle proxy these Claude desktop app MCP servers at session start: files. Tell the person once, in one line, to restart the Claude desktop app to apply it.'
+
+test('mcp idle: at session start each stdio server is routed through the proxy, once, and the first prompt asks for a desktop app restart', async ($, on) => {
+  // Compaction fixed, so a prompt's context holds only what mcp idle adds.
+  const { files, writes, submitted } = engine(on, desktop('adaptive autocompact: off\nmcp idle: 60m\n'))
+  await $.session.start(START)
+  const written = JSON.parse(at(files, DESKTOP_CONFIG) ?? '')
+  expect(written.mcpServers.files).toEqual({
+    command: '/usr/bin/node',
+    args: [...NODE_FLAGS, '/home/me/.claude/empstack/mcp-proxy/proxy.mjs', '--idle-minutes', '60', '--name', 'files', '--', 'files-mcp', '--root', '/x'],
+  })
+  expect(written.mcpServers.web).toEqual({ type: 'http', url: 'https://example.invalid' })
+  expect(at(files, `${DESKTOP_CONFIG}.empstack-backup`)).toBe(DESKTOP_TEXT)
+  expect(files['empstack/mcp-proxy/proxy.mjs']).toBe(PROXY)
+  expect(undrived(writes.filter(name => name.includes('Claude') || name.includes('mcp-proxy'))).sort()).toEqual([DESKTOP_CONFIG, `${DESKTOP_CONFIG}.empstack-backup`, 'empstack/mcp-proxy/proxy.mjs'].sort())
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).slice(-2)).toEqual(['Claude desktop app', 'mcp idle: untouched · off · 30m · [60m] · 2h (restart the desktop app)'])
+  await ui.unmount()
+
+  await $.prompt.submit(typed('hi'))
+  await $.prompt.submit(typed('again'))
+  expect(submitted.map(prompt => prompt.context ?? [])).toEqual([[RESTART], []])
+})
+
+test('mcp idle: with no line no desktop config is read, stat or listed, and off puts the servers back byte for byte', async ($, on) => {
+  const absent = engine(on, desktop('mode: solo\n'))
+  await $.session.start(START)
+  await $.prompt.submit(typed('hi'))
+  expect(absent.touched.filter(path => /Claude|node$/.test(path))).toEqual([])
+  expect(absent.writes.filter(name => name.includes('Claude'))).toEqual([])
+})
+
+test('mcp idle: off unwraps a config wrapped before back to its bytes, and a wrapped config already in step is not written', async ($, on) => {
+  const wrapped = applyMcpIdle(DESKTOP_TEXT, '60m', { proxyPath: '/home/me/.claude/empstack/mcp-proxy/proxy.mjs', node: '/usr/bin/node' }) ?? ''
+  const off = engine(on, desktop('mcp idle: off\n', wrapped))
+  await $.session.start(START)
+  expect(at(off.files, DESKTOP_CONFIG)).toBe(DESKTOP_TEXT)
+  expect(off.writes.filter(name => name.includes('mcp-proxy'))).toEqual([])
+})
+
+test('mcp idle: a config already routed the same way is left as it is, and asks for no restart', async ($, on) => {
+  const wrapped = applyMcpIdle(DESKTOP_TEXT, '60m', { proxyPath: '/home/me/.claude/empstack/mcp-proxy/proxy.mjs', node: '/usr/bin/node' }) ?? ''
+  const { writes, submitted } = engine(on, desktop('adaptive autocompact: off\nmcp idle: 60m\n', wrapped))
+  await $.session.start(START)
+  await $.prompt.submit(typed('hi'))
+  expect(writes.filter(name => name.includes('Claude'))).toEqual([])
+  expect(submitted[0]?.context ?? []).toEqual([])
+})
+
+test('the Switches block colors its headings, the value each row has, and a value it cannot read', async ($, on) => {
+  engine(on, { language: '{"language":"English"}', switches: 'mode: solo\nfeature: opus 높게\n' })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = await ui.findAll({ type: 'Text' })
+  const color = (text: string) => texts.find(found => found.text === text)?.props
+  expect(color('subagent delegation')).toMatchObject({ bold: true, color: 'suggestion' })
+  expect(color('solo')).toMatchObject({ bold: true, color: 'success' })
+  expect(color('focused')).toMatchObject({ dimColor: true })
+  expect(color('mode:')).toMatchObject({ dimColor: true })
+  expect(color('opus 높게 → auto')).toMatchObject({ color: 'error' })
+  expect((await switchRows(ui, 'Switches')).filter(row => row.startsWith('feature'))).toEqual(['feature: opus 높게 → auto (unreadable)'])
+  await ui.unmount()
+})
+
+test('a skill or playbook that fails to read costs only the list: the switchboard and the sidebar language still load', async ($, on) => {
+  engine(on, { language: '{"language":"한국어"}', switches: 'mode: solo\nhaiku autocompact: 200k\n', unreadable: /skills[\\/]empstack[\\/]SKILL\.md$/ })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = await switchRows(ui, '스위치')
+  expect(rows.slice(1, 3)).toEqual(['서브에이전트 위임', 'mode: [solo] · focused · balanced · swarm'])
+  expect(rows.filter(row => /^(haiku|sonnet|opus|fable):/.test(row)).length).toBe(4)
+  await ui.unmount()
+})
+
+const EDIT_BOARD = [
+  'mode: balanced                # solo | focused | balanced | swarm',
+  'adaptive autocompact: off     # on: Claude compacts early',
+  'haiku autocompact: auto       # where a Haiku session or subagent auto-compacts',
+  'sonnet autocompact: auto',
+  'opus autocompact: auto',
+  'fable autocompact: auto',
+  '# mcp idle: 60m               # without the first #: the desktop app servers stop when idle',
+  '',
+  'feature: auto                 # writes feature code',
+  '',
+].join('\n')
+const typeIn = async (ui: Pick<Mounted, 'press' | 'input'>, key: string, text: string) => {
+  await ui.press({ key })
+  await ui.input({ key, text })
+}
+const refusal = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }) =>
+  (await ui.findAll({ type: 'Text' })).filter(text => text.props.color === 'error').map(text => text.text)
+
+test('a press on an option writes that line, its comment kept, and the sidebar shows it at once', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:mode:swarm' })
+  expect(world.board().split('\n')[0]).toBe('mode: swarm                   # solo | focused | balanced | swarm')
+  await ui.press({ key: 'set:nested subagents:on' })
+  expect(world.board().split('\n')[6]).toBe('nested subagents: on')
+  await ui.press({ key: 'set:adaptive autocompact:on' })
+  const rows = await switchRows(ui, 'Switches')
+  expect(rows.slice(1, 9)).toEqual([
+    'subagent delegation',
+    'mode: solo · focused · balanced · [swarm]',
+    'subagent approval: on · [off]',
+    'nested subagents: off · autopilot · [on]',
+    'autonomous runs',
+    'autonomous scope: [goal] · nearby',
+    'autocompact',
+    'adaptive autocompact: [on] · off (next session)',
+  ])
+  expect(await refusal(ui)).toEqual([])
+  await ui.unmount()
+})
+
+test("a model's autocompact size typed in the sidebar writes its line and settings.json, and a size that does not read changes nothing", async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n', settings: {} })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:haiku autocompact', '200k')
+  expect(world.board().split('\n')[2]).toBe('haiku autocompact: 200k       # where a Haiku session or subagent auto-compacts')
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings['claude-haiku-5-5']).toEqual({ autoCompactWindow: 200_000 })
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('haiku:'))).toBe('haiku: [200k] (next session)')
+
+  const before = world.board()
+  await typeIn(ui, 'edit:haiku autocompact', '50k')
+  expect(world.board()).toBe(before)
+  expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
+  // A refused value keeps its field open, to be fixed there; the next edit that takes clears it.
+  await ui.input({ key: 'edit:haiku autocompact', text: 'auto' })
+  expect(await refusal(ui)).toEqual([])
+  await ui.unmount()
+})
+
+const AAA = '---\nname: AAA-agent\ndescription: Reviews.\ntools: Read, Grep\ncolor: red\n---\n\nReview it.\n'
+
+test('an agent type the person defined is listed by subagent type; a size typed there writes its line and registers its copy, which its spawns run on', async ($, on) => {
+  const world = engine(on, {
+    language: '{"language":"English"}',
+    switches: EDIT_BOARD,
+    disk: { '/home/me/.claude/agents/aaa.md': AAA, '/repo/src/.claude/agents/notes.txt': 'not an agent' },
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // Built-in types have no file, so only poteto-agent and the person's own are listed.
+  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['poteto-agent: [default]', 'AAA-agent: [default]'])
+
+  await typeIn(ui, 'edit:AAA-agent autocompact', '120K')
+  expect(world.board().split('\n').slice(5, 7)).toEqual(['fable autocompact: auto', 'AAA-agent autocompact: 120k'])
+  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['poteto-agent: [default]', 'AAA-agent: [120k]'])
+  expect(world.registered.map(spec => [spec.name, spec.autoCompactWindow, spec.prompt, (spec as { tools?: unknown; color?: unknown }).tools, 'color' in spec])).toEqual([
+    ['AAA-agent-120k', 120_000, 'Review it.', ['Read', 'Grep'], false],
+  ])
+  // Claude Code dispatches a type from the turn after it registers: until the next prompt, spawns keep the type.
+  await $.agent.spawn({ ...SPAWN, subagentType: 'AAA-agent', prompt: 'Review.' })
+  await $.prompt.submit(typed('go'))
+  await $.agent.spawn({ ...SPAWN, subagentType: 'AAA-agent', prompt: 'Review.' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Review.' })
+
+  // poteto-agent's line; a seat's own size still wins for it.
+  await typeIn(ui, 'edit:poteto-agent autocompact', '150k')
+  await typeIn(ui, 'edit:feature', 'opus high 200k')
+  await spawnOf($, 'Switch: feature')
+  await $.prompt.submit(typed('go'))
+  await spawnOf($, 'Switch: feature')
+  await spawnOf($, 'Goal: no switch line.')
+  expect(world.types).toEqual([
+    'AAA-agent',
+    'empstack:AAA-agent-120k',
+    'general-purpose',
+    'empstack:poteto-agent',
+    'empstack:poteto-agent-200k',
+    'empstack:poteto-agent-150k',
+  ])
+  expect(world.registered.map(spec => spec.name)).toEqual(['AAA-agent-120k', 'poteto-agent-150k', 'poteto-agent-200k'])
+
+  // Not a size: refused, the file kept. auto comments the line out, and spawns stay on the type.
+  const before = world.board()
+  await typeIn(ui, 'edit:AAA-agent autocompact', '90k')
+  expect(world.board()).toBe(before)
+  expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
+  await ui.input({ key: 'edit:AAA-agent autocompact', text: 'auto' })
+  expect(world.board().split('\n')[6]).toBe('# AAA-agent autocompact: 120k')
+  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['poteto-agent: [150k]', 'AAA-agent: [default]'])
+  await $.agent.spawn({ ...SPAWN, subagentType: 'AAA-agent', prompt: 'Review.' })
+  expect(world.types.at(-1)).toBe('AAA-agent')
+  expect(await refusal(ui)).toEqual([])
+  await ui.unmount()
+})
+
+test('a copy the engine refuses is not tried again, nor its file read, until its size changes; its row says why', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: `${EDIT_BOARD}verifier: haiku 150k\n`, isRegisterRefused: true })
+  await $.session.start(START)
+  const reads = () => world.touched.filter(path => path.endsWith('/agents/poteto-agent.md')).length
+  expect(reads()).toBe(1)
+  for (const text of ['one', 'two', 'three']) await $.prompt.submit(typed(text))
+  expect(reads()).toBe(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await refusal(ui)).toEqual([expect.stringMatching(/^size not applied, refused: \S/)])
+
+  // Another size is another copy, tried once; going back tries the first again.
+  world.edit(`${EDIT_BOARD}verifier: haiku 200k\n`)
+  await $.prompt.submit(typed('four'))
+  await $.prompt.submit(typed('five'))
+  expect(reads()).toBe(2)
+  world.edit(`${EDIT_BOARD}verifier: haiku 150k\n`)
+  await $.prompt.submit(typed('six'))
+  expect(reads()).toBe(3)
+  // With no size called for, the row has nothing to say.
+  world.edit(EDIT_BOARD)
+  await $.prompt.submit(typed('seven'))
+  expect(await refusal(ui)).toEqual([])
+  await ui.unmount()
+})
+
+const ISOLATED = '﻿---\nname: iso\ndescription: Isolated.\ntools: Read\neffort: 5000\nisolation: worktree\nbackground: true\nomitClaudeMd: true\n--- \n\nWork apart.\n'
+const HOOKED = '---\nname: hooked\ndescription: With hooks.\nhooks:\n  PreToolUse:\n    - matcher: Bash\nmcpServers:\n  - github\n---\n\nWork.\n'
+test('a copy keeps isolation, background and omitClaudeMd; a type with hooks or mcpServers, or with no file, gets none, and its row says why', async ($, on) => {
+  const world = engine(on, {
+    language: '{"language":"English"}',
+    switches: `${EDIT_BOARD}iso autocompact: 200k\nhooked autocompact: 200k\nExplore autocompact: 150k\n`,
+    disk: { '/home/me/.claude/agents/iso.md': ISOLATED, '/home/me/.claude/agents/hooked.md': HOOKED },
+  })
+  await $.session.start(START)
+  expect(world.registered).toEqual([
+    {
+      name: 'iso-200k',
+      description: 'iso that auto-compacts at 200k. empstack picks it: spawn iso.',
+      prompt: 'Work apart.',
+      tools: ['Read'],
+      effort: 5000,
+      isolation: 'worktree',
+      background: true,
+      omitClaudeMd: true,
+      autoCompactWindow: 200_000,
+    },
+  ])
+  await $.agent.spawn({ ...SPAWN, subagentType: 'iso', prompt: 'x' })
+  await $.agent.spawn({ ...SPAWN, subagentType: 'hooked', prompt: 'x' })
+  await $.agent.spawn({ ...SPAWN, subagentType: 'Explore', prompt: 'x' })
+  expect(world.types).toEqual(['empstack:iso-200k', 'hooked', 'Explore'])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await refusal(ui)).toEqual(['size not applied, unreadable: hooks, mcpServers', 'size not applied, no agent file'])
+  await ui.unmount()
+})
+
+test('a copy registered mid-turn from the sidebar takes spawns from the next prompt on', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:poteto-agent autocompact', '150k')
+  expect(world.registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
+  await spawnOf($, 'Goal: mid-turn.')
+  await $.prompt.submit(typed('next'))
+  await spawnOf($, 'Goal: next turn.')
+  expect(world.types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
+  expect(world.registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
+  await ui.unmount()
+})
+
+test('an open field stays open while another row is edited, and closes when its row goes, not opening when it comes back', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const fields = async () => (await ui.findAll({ type: 'Input' })).map(input => input.key)
+  await ui.press({ key: 'edit:feature' })
+  await ui.press({ key: 'set:mode:swarm' })
+  expect([world.board().split('\n')[0], await fields()]).toEqual(['mode: swarm                   # solo | focused | balanced | swarm', ['edit:feature']])
+
+  world.edit(world.board().replace(/^feature:.*\n/m, ''))
+  await $.prompt.submit(typed('gone'))
+  expect(await fields()).toEqual([])
+  world.edit(`${world.board()}feature: auto\n`)
+  await $.prompt.submit(typed('back'))
+  expect(await fields()).toEqual([])
+  await ui.unmount()
+})
+
+test('a switch typed in the sidebar writes its seat; a seat Claude Code would reject is refused, in the sidebar language', async ($, on) => {
+  const world = engine(on, { language: '{"language":"한국어"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:feature', 'Opus high 150k')
+  expect(world.board().split('\n')[8]).toBe('feature: opus high 150k       # writes feature code')
+  expect((await switchRows(ui, '스위치')).find(row => row.startsWith('feature'))).toBe('feature: [opus high 150k]')
+  await typeIn(ui, 'edit:default', 'sonnet')
+  expect(world.board().split('\n').at(-2)).toBe('default: sonnet')
+
+  const before = world.board()
+  await typeIn(ui, 'edit:feature', 'gpt-5 high')
+  expect(world.board()).toBe(before)
+  expect((await refusal(ui))[0]).toMatch(/^저장 안 함: auto, inherit/)
+  await ui.unmount()
+})
+
+test("this session's size typed in the sidebar sets it as the command does, and one under 100k is refused", async ($, on) => {
+  const settings: Record<string, unknown> = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 300_000 } } }
+  const world = engine(on, { language: '{"language":"English"}', switches: HUB_BOARD, settings, settingsFile: JSON.stringify(settings) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:this session', '400k')
+  expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: [400k]')
+  await typeIn(ui, 'edit:this session', '90k')
+  expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: <400k> set')
+  expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
+  await ui.input({ key: 'edit:this session', text: 'default' })
+  expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: [300k]')
+  // This session's size is no switchboard line.
+  expect(world.board()).not.toMatch(/400k/)
+  await ui.unmount()
+})
+
+test('mcp idle pressed in the sidebar brings back the commented line, routes the desktop config at once, and untouched comments it out again', async ($, on) => {
+  const world = engine(on, desktop(EDIT_BOARD))
+  await $.session.start(START)
+  expect(world.writes.filter(name => name.includes('Claude'))).toEqual([])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:mcp idle:60m' })
+  expect(world.board().split('\n')[6]).toBe('mcp idle: 60m                 # without the first #: the desktop app servers stop when idle')
+  expect(JSON.parse(at(world.files, DESKTOP_CONFIG) ?? '{}').mcpServers.files.command).toBe('/usr/bin/node')
+  expect((await switchRows(ui, 'Switches')).at(-1)).toBe('mcp idle: untouched · off · 30m · [60m] · 2h (restart the desktop app)')
+
+  await ui.press({ key: 'set:mcp idle:untouched' })
+  expect(world.board()).toBe(EDIT_BOARD)
+  // Untouched leaves the desktop config as the last sync left it; the restart still waits.
+  expect(JSON.parse(at(world.files, DESKTOP_CONFIG) ?? '{}').mcpServers.files.command).toBe('/usr/bin/node')
+  expect((await switchRows(ui, 'Switches')).at(-1)).toBe('mcp idle: [untouched] · off · 30m · 60m · 2h (restart the desktop app)')
+  await ui.unmount()
+  // The sidebar said it: no note for the model.
+  await $.prompt.submit(typed('hi'))
+  expect(world.submitted[0]?.context ?? []).toEqual([])
+})
+
+test('under the pointer, a sidebar item reveals what it does, and a value it can change underlines', async ($, on) => {
+  engine(on, { language: '{"language":"Korean"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  type Node = { type: string; props?: Record<string, unknown>; hover?: { scope?: string; display?: string; underline?: boolean }; children?: unknown[]; parent?: Node }
+  const nodes: Node[] = []
+  const walk = (node: unknown, parent?: Node) => {
+    if (typeof node !== 'object' || node === null || !('type' in node)) return
+    const at = Object.assign(node as Node, { parent })
+    nodes.push(at)
+    for (const child of at.children ?? []) walk(child, at)
+  }
+  walk(await ui.drawn())
+  const textOf = (node: unknown): string =>
+    typeof node === 'string' ? node : typeof node === 'object' && node !== null ? ((node as Node).children ?? []).map(textOf).join('') : ''
+  const isCard = (node: Node) => node.props?.display === 'none' && node.hover?.display === 'flex'
+  // The card shows while the pointer is over the keyed Box that holds the item, or over a member of its scope.
+  const cardFor = (item: Node | undefined) => {
+    if (item?.hover?.scope !== undefined) return textOf(nodes.find(node => isCard(node) && node.hover?.scope === item.hover?.scope))
+    let box = item?.parent
+    while (box !== undefined && box.props?.key === undefined) box = box.parent
+    const card = (box?.children ?? []).find(child => typeof child === 'object' && child !== null && isCard(child as Node) && (child as Node).hover?.scope === undefined)
+    return card === undefined ? undefined : textOf(card)
+  }
+  const row = (name: string) => nodes.find(node => typeof node.props?.key === 'string' && node.props.key.startsWith('switch:') && node.props.key.endsWith(`:${name}`))
+  expect(cardFor(row('mode'))).toBe(TIPS.Korean['switch/mode'])
+  expect(cardFor(row('이 세션'))).toBe(TIPS.Korean['switch/this session'])
+  expect(cardFor(row('feature'))).toBe(TIPS.Korean['switch/model switch'])
+  expect(cardFor(nodes.find(node => node.type === 'Text' && textOf(node) === ' › 구현'))).toBe(TIPS.Korean['stage/Build'])
+  const pressable = nodes.filter(node => node.type === 'Button' && /^(set|edit):/.test(String(node.props?.key ?? '')))
+  expect(pressable.length).toBeGreaterThan(10)
+  expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
+  await ui.unmount()
+})
+
+test('the Switches block draws its Buttons and fields on every surface, and a press there edits the switchboard', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(await ui.findAll({ type: 'Input' })).toEqual([])
+    expect((await ui.findAll({ type: 'Button' })).flatMap(button => ((button.key ?? '').startsWith('edit:') ? [button.key] : []))).toEqual([
+      'edit:this session',
+      'edit:haiku autocompact',
+      'edit:sonnet autocompact',
+      'edit:opus autocompact',
+      'edit:fable autocompact',
+      'edit:poteto-agent autocompact',
+      'edit:default',
+      'edit:feature',
+    ])
+    expect((await ui.findAll({ type: 'Button' })).filter(button => (button.key ?? '').startsWith('set:mode:')).length).toBe(4)
+    await ui.press({ key: 'set:subagent approval:on' })
+    expect(world.board().split('\n').find(line => line.startsWith('subagent approval'))).toBe('subagent approval: on')
+    await ui.press({ key: 'set:subagent approval:off' })
+    await typeIn(ui, 'edit:feature', 'sonnet')
+    expect(world.board().split('\n').find(line => line.startsWith('feature'))).toBe('feature: sonnet               # writes feature code')
+    await typeIn(ui, 'edit:feature', 'auto')
+    await ui.unmount()
+  }
+})
+
+test('a size or a switch rests as its value in green; a press opens it in a field with an apply button, one at a time, and applying it closes the field', async ($, on) => {
+  const world = engine(on, { language: '{"language":"한국어"}', switches: EDIT_BOARD, settingsFile: '{}\n', settings: {} })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const value = async (key: string) => {
+    const button = await ui.find({ key })
+    const text = button?.children.find((child): child is FoundElement => typeof child === 'object' && child !== null && 'props' in child)
+    return [button?.type, button?.text, text?.props.color, text?.props.bold]
+  }
+  const fields = async () => (await ui.findAll({ type: 'Input' })).map(input => [input.key, input.props.value, input.props.submitLabel])
+  expect(await value('edit:haiku autocompact')).toEqual(['Button', '기본값', 'success', true])
+  expect(await value('edit:feature')).toEqual(['Button', 'auto', 'success', true])
+  expect(await fields()).toEqual([])
+
+  await ui.press({ key: 'edit:haiku autocompact' })
+  expect(await fields()).toEqual([['edit:haiku autocompact', '기본값', '적용']])
+  // Another value moves the field there; the first rests again, unchanged.
+  await ui.press({ key: 'edit:poteto-agent autocompact' })
+  expect(await fields()).toEqual([['edit:poteto-agent autocompact', '기본값', '적용']])
+  expect(await value('edit:haiku autocompact')).toEqual(['Button', '기본값', 'success', true])
+  await ui.press({ key: 'edit:haiku autocompact' })
+  await ui.input({ key: 'edit:haiku autocompact', text: '200k' })
+  expect(world.board().split('\n')[2]).toBe('haiku autocompact: 200k       # where a Haiku session or subagent auto-compacts')
+  expect(await fields()).toEqual([])
+  expect(await value('edit:haiku autocompact')).toEqual(['Button', '200k', 'success', true])
+  // The sidebar's own word for the model's size reads back, in either language.
+  await typeIn(ui, 'edit:haiku autocompact', '기본값')
+  expect(world.board().split('\n')[2]).toBe('haiku autocompact: auto       # where a Haiku session or subagent auto-compacts')
+  expect(await value('edit:haiku autocompact')).toEqual(['Button', '기본값', 'success', true])
+  await typeIn(ui, 'edit:haiku autocompact', '200k')
+
+  // A value that does not read keeps the field open, the reason in red under the row.
+  await typeIn(ui, 'edit:feature', 'gpt-5 high')
+  expect(await fields()).toEqual([['edit:feature', 'auto', '적용']])
+  expect((await refusal(ui))[0]).toMatch(/^저장 안 함: auto, inherit/)
+  await ui.input({ key: 'edit:feature', text: 'opus high' })
+  expect(await fields()).toEqual([])
+  expect(await value('edit:feature')).toEqual(['Button', 'opus high', 'success', true])
+  expect(await refusal(ui)).toEqual([])
+  await ui.unmount()
+})
+
+const REVIEWER = '---\nname: reviewer\ndescription: Reviews.\ntools:\n  - Read\n  - "Bash(git log:*)"\n---\n\nReview.\n'
+const BROKEN = '---\nname: broken\ndescription: Breaks.\ntools: [Read, Grep\n---\n\nBreak.\n'
+
+test('a legacy switchboard edited in mid-session draws the whole Switches block in Korean on the desktop', async ($, on) => {
+  const settings = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 310_000 } } }
+  const world = engine(on, {
+    language: '{"language":"한국어"}',
+    switches: 'mode: balanced\n',
+    settings,
+    settingsFile: JSON.stringify(settings),
+    disk: { '/home/me/.claude/agents/aaa.md': AAA, '/home/me/.claude/agents/broken.md': BROKEN, '/repo/src/.claude/agents/reviewer.md': REVIEWER },
+  })
+  await $.session.start(START)
+  const legacy = [
+    'mode: balanced                # solo | focused | balanced | swarm',
+    "approval: on                  # on: the first subagent waits for the person's yes",
+    'side fixes: all               # all: an autonomous run also fixes what it finds off the goal',
+    'adaptive autocompact: on',
+    'haiku window: 200k            # where a Haiku session or subagent auto-compacts',
+    'sonnet window: auto',
+    'opus window: 310k',
+    'fable window: auto',
+    'haiku subagent autocompact: 150k',
+    'poteto-agent autocompact: 150k',
+    'reviewer autocompact: 120k',
+    'broken autocompact: 130k',
+    '',
+    'feature: opus high            # writes feature code',
+    'verifier: haiku 150k',
+    '',
+  ].join('\n')
+  world.edit(legacy)
+  world.disk.set('/home/me/.claude/empstack/switches.md', legacy)
+  await $.prompt.submit(typed('hi'))
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'edit:opus autocompact' })
+  expect(await switchRows(ui, '스위치')).toEqual([
+    '스위치',
+    '서브에이전트 위임',
+    'mode: solo · focused · [balanced] · swarm',
+    'subagent approval: [on] · off',
+    'nested subagents: off · [autopilot] · on',
+    '무인 실행',
+    'autonomous scope: goal · [nearby]',
+    'autocompact',
+    'adaptive autocompact: [on] · off',
+    '이 세션: [310k]',
+    '  세션 · 기본 서브에이전트',
+    'haiku: [200k] (다음 세션)',
+    'sonnet: [기본값]',
+    'opus: <310k> 적용',
+    'fable: [기본값]',
+    '  서브에이전트 종류별',
+    'poteto-agent: [150k]',
+    'AAA-agent: [기본값]',
+    'broken: [130k]',
+    '    크기 적용 안 됨, 읽을 수 없음: tools',
+    'reviewer: [120k]',
+    '서브에이전트 모델 · 추론 강도',
+    '  auto · inherit · custom',
+    '스위치 없음: [auto]',
+    'feature: [opus high]',
+    'verifier: [haiku 150k]',
+    'Claude 데스크톱 앱',
+    'mcp idle: [손대지 않음] · off · 30m · 60m · 2h',
+  ])
+  expect(await refusal(ui)).toEqual(['크기 적용 안 됨, 읽을 수 없음: tools'])
+  expect(world.board().split('\n').slice(0, 8)).toEqual([
+    'mode: balanced                # solo | focused | balanced | swarm',
+    "subagent approval: on         # on: the first subagent waits for the person's yes",
+    'autonomous scope: nearby      # nearby: an autonomous run also fixes what it finds in the code it works on',
+    'adaptive autocompact: on',
+    'haiku autocompact: 200k       # where a Haiku session or subagent auto-compacts',
+    'sonnet autocompact: auto',
+    'opus autocompact: 310k',
+    'fable autocompact: auto',
+  ])
+  // The block-list type is copied with its tools; the broken one is not, and its spawns keep the type.
+  const copied = world.registered.map(spec => [spec.name, (spec as { tools?: unknown }).tools])
+  expect(copied.filter(([name]) => name !== 'poteto-agent-150k')).toEqual([['reviewer-120k', ['Read', 'Bash(git log:*)']]])
+  await $.agent.spawn({ ...SPAWN, subagentType: 'reviewer', prompt: 'Review.' })
+  await $.agent.spawn({ ...SPAWN, subagentType: 'broken', prompt: 'Break.' })
+  expect(world.types.slice(-2)).toEqual(['empstack:reviewer-120k', 'broken'])
+  await ui.unmount()
+})
+
+const TE_LOCKS = '/home/me/.tokeneconomizer/locks/claude'
+const AT = { session_id: 'S1', cwd: '/repo/src', transcript_path: '/t.jsonl' } as const
+const queued = (disk: Map<string, string>, locks = TE_LOCKS) => [...disk.keys()].filter(path => path.startsWith(`${locks}/S1.queue/`))
+const echo = (n: number, extra: Record<string, unknown> = {}) => ({
+  ...AT,
+  tool_name: 'Bash',
+  tool_input: { command: `echo ${n}` },
+  tool_response: { stdout: `${n}`, stderr: '', interrupted: false },
+  tool_use_id: `p${n}`,
+  ...extra,
+})
+const missing = (n: number, error = "Exit code 2\nls: cannot access '/missing': No such file or directory") => ({
+  ...AT,
+  tool_name: 'Bash',
+  tool_input: { command: 'ls /missing' },
+  tool_use_id: `f${n}`,
+  error,
+})
+const TE_ANSWER = JSON.stringify({
+  hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'TokenEconomizer: try another way.' },
+  systemMessage: 'TokenEconomizer nudged this turn.',
+})
+const teHook = (stdins: string[]) => (argv: readonly string[], _: Map<string, string>, stdin?: string) => {
+  if (!argv[1]?.endsWith('te-hook')) return
+  stdins.push(stdin ?? '')
+  return TE_ANSWER
+}
+
+test('a clean call is queued for TokenEconomizer, in order, with no process', async ($, on) => {
+  const { disk, runs, toasts } = engine(on, { disk: {} })
+  await $.session.start(START)
+  expect((await $.classic.PostToolUse(echo(1))).additionalContext).toBeUndefined()
+  await $.classic.PostToolUse(echo(2))
+  expect(runs).toEqual([])
+  expect(toasts).toEqual([])
+  const files = queued(disk)
+  expect(files).toHaveLength(2)
+  expect([...files].sort()).toEqual(files)
+  expect(files[0]).toMatch(/\/S1\.queue\/\d{20}-\d{8}-\d{6}\.json$/)
+  expect(JSON.parse(disk.get(files[0] ?? '') ?? '{}')).toMatchObject({ hook_event_name: 'PostToolUse', ...AT, tool_use_id: 'p1', tool_response: { stdout: '1' } })
+})
+
+test('on Windows the queue is in the home folder USERPROFILE names', async ($, on) => {
+  const { disk, runs } = engine(on, { disk: {}, platform: 'windows', env: { USERPROFILE: 'C:\\Users\\me' } })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1))
+  expect(runs).toEqual([])
+  expect(queued(disk, '/Users/me/.tokeneconomizer/locks/claude')).toHaveLength(1)
+})
+
+// The engine starts a command on Windows only by its absolute path, and sh is
+// none of Windows' own: the module runs the sh of the Git on PATH.
+test("on Windows TokenEconomizer's scripts run under the sh of the Git on PATH, by its absolute path", async ($, on) => {
+  const stdins: string[] = []
+  const te = teHook(stdins)
+  const { runs } = engine(on, {
+    disk: {
+      '/Users/me/.tokeneconomizer/locks/claude/S1.hot': '',
+      '/Program Files/Git/cmd/git.exe': '',
+      '/Program Files/Git/bin/sh.exe': '',
+      [PRUNED]: denied('CronList'),
+      '/repo/.git/HEAD': 'ref',
+    },
+    platform: 'windows',
+    env: { USERPROFILE: 'C:\\Users\\me', PATH: 'C:\\Windows\\system32;"C:\\Program Files\\Git\\cmd"' },
+    run: (argv, disk, stdin) => (argv[1]?.endsWith('te-hook') ? te(argv, disk, stdin) : restore([])(argv, disk)),
+  })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'CronList' })).deny).toMatch(/The rule is lifted now: call CronList again\.$/)
+  expect((await $.classic.PostToolUse(echo(1))).additionalContext).toEqual(['TokenEconomizer: try another way.'])
+  expect(runs.map(argv => argv[0])).toEqual(['C:\\Program Files\\Git\\bin\\sh.exe', 'C:\\Program Files\\Git\\bin\\sh.exe'])
+  expect(runs.map(argv => argv[1]?.replace(/\\/g, '/').split('/').at(-1))).toEqual(['te', 'te-hook'])
+})
+
+test('while the turn is hot, a clean call runs TokenEconomizer, whose context reaches the model and notice the person', async ($, on) => {
+  const stdins: string[] = []
+  const { disk, runs, toasts } = engine(on, { disk: { [`${TE_LOCKS}/S1.hot`]: '' }, run: teHook(stdins) })
+  await $.session.start(START)
+  expect((await $.classic.PostToolUse(echo(1))).additionalContext).toEqual(['TokenEconomizer: try another way.'])
+  expect(runs).toHaveLength(1)
+  expect(runs[0]?.[0]).toBe('sh')
+  expect(runs[0]?.[1]).toMatch(/[\\/]te[\\/]scripts[\\/]te-hook$/)
+  expect(runs[0]?.slice(2)).toEqual(['--host', 'claude'])
+  expect(JSON.parse(stdins[0] ?? '{}')).toMatchObject({ hook_event_name: 'PostToolUse', ...AT, tool_use_id: 'p1' })
+  expect(toasts).toEqual(['TokenEconomizer nudged this turn.'])
+  expect(queued(disk)).toEqual([])
+})
+
+test('a call whose output could count as an error runs TokenEconomizer, and a failure takes no tool output', async ($, on) => {
+  const stdins: string[] = []
+  const { disk, runs } = engine(on, { disk: {}, run: teHook(stdins) })
+  await $.session.start(START)
+  const result = await $.classic.PostToolUseFailure(missing(1, 'Exit code 1\nTraceback (most recent call last):\nValueError: boom'))
+  expect(result).toEqual({ additionalContext: ['TokenEconomizer: try another way.'] })
+  await $.classic.PostToolUse(echo(2, { tool_response: { stdout: 'not ok 3 - parses', stderr: '', interrupted: false } }))
+  expect(runs).toHaveLength(2)
+  expect(stdins.map(stdin => JSON.parse(stdin).hook_event_name)).toEqual(['PostToolUseFailure', 'PostToolUse'])
+  expect(queued(disk)).toEqual([])
+})
+
+test('a Read of a file that mentions errors is still queued', async ($, on) => {
+  const { disk, runs } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.classic.PostToolUse({ ...AT, tool_name: 'Read', tool_input: { file_path: '/repo/src/a.py' }, tool_response: { type: 'text', file: { content: 'raise ValueError("x")' } }, tool_use_id: 'r1' })
+  expect(runs).toEqual([])
+  expect(queued(disk)).toHaveLength(1)
+})
+
+for (const env of [{ TE_DISABLE: '1' }, { TE_SIDECALL: 'yes' }])
+  test(`${Object.keys(env)[0]} leaves TokenEconomizer out`, async ($, on) => {
+    const { disk, runs } = engine(on, { disk: {}, env })
+    await $.session.start(START)
+    await $.classic.PostToolUseFailure(missing(1, 'Exit code 1\nValueError: boom'))
+    await $.classic.PostToolUse(echo(2))
+    expect([runs, queued(disk)]).toEqual([[], []])
+  })
+
+test("a subagent's call leaves TokenEconomizer out", async ($, on) => {
+  const { disk, runs } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.classic.PostToolUseFailure({ ...missing(1, 'Exit code 1\nValueError: boom'), agent_id: 'a1' })
+  await $.classic.PostToolUse({ ...echo(2), agent_id: 'a1' })
+  expect([runs, queued(disk)]).toEqual([[], []])
+})
+
+test('three failures the module records refuse the fourth identical call, and a success lifts it', async ($, on) => {
+  const { calls } = engine(on, { disk: {} })
+  await $.session.start(START)
+  for (const n of [1, 2, 3]) await $.classic.PostToolUseFailure(missing(n))
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing' })).deny).toBe(REPEATED)
+  await $.classic.PostToolUse(echo(4))
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing' })).deny).toBeUndefined()
+  expect(calls.map(call => call.command)).toEqual(['ls /missing'])
+})
+
+test('a prompt empstack submits draws as nothing in the chat and as a dim line in the full transcript; any other row is left as it is', async ($, on) => {
+  engine(on, {})
+  await $.session.start(START)
+  const row = async (origin: Record<string, string>, isExpanded = false) => {
+    const ui = await $.ui.mount({ plugin: 'empstack', surface: 'desktop', component: 'UserMessage', requestId: 'r1', props: { text: 'build the importer', origin, isExpanded } } as never)
+    const drawn = [(await ui.findAll({ type: 'Box' })).length, (await ui.findAll({ type: 'Text' })).map(text => [text.text, text.props.dimColor === true])]
+    await ui.unmount()
+    return drawn
+  }
+  expect(await row({ kind: 'plugin', name: 'empstack' })).toEqual([1, []])
+  expect(await row({ kind: 'plugin', name: 'empstack' }, true)).toEqual([0, [['build the importer', true]]])
+  expect(await row({ kind: 'composer' })).toEqual([0, []])
+  expect(await row({ kind: 'plugin', name: 'notes' })).toEqual([0, []])
 })

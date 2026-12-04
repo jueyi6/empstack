@@ -1,60 +1,138 @@
-// What the switchboard says: its settings and its switches. Nothing here needs
-// Node, so the hooks module reads the board with it too; switches.mjs reads the
-// file.
+import { windowOf } from "./compaction.mjs";
+import { mcpIdleName, parseKeep, parseMcpIdle } from "./mcp-idle.mjs";
 import { switchLine, switchName } from "./switch-line.mjs";
 
-// The values the Agent tool accepts.
-const MODELS = new Set(["sonnet", "opus", "haiku", "fable"]);
-const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
+export const MODELS = ["haiku", "sonnet", "opus", "fable"];
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-const SETTINGS = {
-  mode: { key: "mode", fallback: "balanced", parse: oneOf("solo", "focused", "balanced", "swarm") },
-  approval: { key: "approval", fallback: "off", parse: oneOf("on", "off") },
-  "nested subagents": { key: "nestedSubagents", fallback: "autopilot", parse: oneOf("off", "autopilot", "on") },
-  "side fixes": { key: "sideFixes", fallback: "goal", parse: oneOf("goal", "all") },
-  pane: { key: "pane", fallback: "on", parse: oneOf("on", "off") },
-};
+export const MODEL_IDS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2" };
+const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
+const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
+// Where an agent type's subagents auto-compact (`poteto-agent autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).
+const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
+const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
 
-function oneOf(...allowed) {
-  return (v) => (allowed.includes(v) ? v : undefined);
+const RENAMED = { pane: "sidebar", approval: "subagent approval", "side fixes": "autonomous scope" };
+
+export function currentName(name) {
+  if (Object.hasOwn(RENAMED, name)) return RENAMED[name];
+  const [, model] = LEGACY_AUTOCOMPACT_LINE.exec(name) ?? [];
+  return model && `${model} autocompact`;
 }
 
-// Each `name: value` line with its comment removed. A comment is a line that
-// starts with `#`, or ` #` and what follows it.
+// An autocompact value: 100k or more, or auto (the sidebar also says default). Anything else reads as no line.
+export function autocompactValue(raw) {
+  const v = raw.trim().toLowerCase();
+  if (v === "auto" || v === "default") return "auto";
+  const w = windowOf(v);
+  return typeof w === "number" ? w : undefined;
+}
+
+const SETTINGS = {
+  mode: { key: "mode", fallback: "balanced", options: ["solo", "focused", "balanced", "swarm"] },
+  "subagent approval": { key: "approval", fallback: "off", options: ["on", "off"] },
+  "nested subagents": { key: "nestedSubagents", fallback: "autopilot", options: ["off", "autopilot", "on"] },
+  "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
+  sidebar: { key: "sidebar", fallback: "on", options: ["on", "off"] },
+  "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
+};
+
+export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));
+
+// A comment starts with `#` at line start or ` #`.
 export const settingLines = (text) =>
   text
     .split(/\r?\n/)
     .map((l) => l.replace(/(^|\s)#.*$/, "").trim())
     .filter((l) => l.includes(":"));
 
-// A value is "auto", "inherit", { model, effort? }, or a list of those for a
-// panel. Anything the Agent tool would reject reads as "auto".
-function parseValue(raw) {
-  const v = raw.trim().toLowerCase();
-  if (v === "inherit") return "inherit";
-  const [model, effort, ...rest] = v.split(/\s+/);
-  if (rest.length || !MODELS.has(model) || (effort !== undefined && !EFFORTS.has(effort))) return "auto";
-  return effort ? { model, effort } : { model };
+const AUTO = Object.freeze({ model: "auto" });
+
+// A seat is { model, effort?, autocompact? }: model is "auto", "inherit" or one the Agent tool accepts; effort only with such a model.
+// A switch holds one seat or a list for a panel. isSeat tells an invalid seat (a size under 100k included), which reads as auto.
+export const isSeat = (raw) => parseSeat(raw) !== AUTO || /^auto$/i.test(raw.trim());
+function parseSeat(raw) {
+  const tokens = raw.trim().toLowerCase().split(/\s+/);
+  const last = windowOf(tokens.at(-1) ?? "");
+  const autocompact = typeof last === "number" ? last : undefined;
+  if (autocompact !== undefined) tokens.pop();
+  const [model, effort, ...rest] = tokens;
+  const isNamed = MODELS.includes(model);
+  if (rest.length || !(isNamed || model === "auto" || model === "inherit") || (effort !== undefined && !(isNamed && EFFORTS.includes(effort)))) return AUTO;
+  return { model, ...(effort && { effort }), ...(autocompact && { autocompact }) };
 }
 
 export function parseSwitches(text) {
   const out = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.fallback]));
   const models = new Map();
-  for (const line of settingLines(text)) {
+  const autocompact = {};
+  const agentAutocompact = new Map();
+  let mcpIdle;
+  let mcpIdleKeep = [];
+  const unreadable = new Map();
+  const lines = settingLines(text).map((line) => {
     const at = line.indexOf(":");
     const name = switchName(line.slice(0, at));
-    const raw = line.slice(at + 1);
-    const setting = SETTINGS[name];
-    if (setting) out[setting.key] = setting.parse(raw.trim().toLowerCase()) ?? setting.fallback;
-    else models.set(name, raw.includes(",") ? raw.split(",").map(parseValue) : parseValue(raw));
+    return { name: currentName(name) ?? name, isLegacy: currentName(name) !== undefined, raw: line.slice(at + 1) };
+  });
+  const legacySized = new Set();
+  for (const { name, raw, isLegacy } of [...lines.filter((l) => l.isLegacy), ...lines.filter((l) => !l.isLegacy)]) {
+    const setting = Object.hasOwn(SETTINGS, name) ? SETTINGS[name] : undefined;
+    const [, model] = AUTOCOMPACT_LINE.exec(name) ?? [];
+    const [, agent] = model ? [] : (AGENT_AUTOCOMPACT_LINE.exec(name) ?? []);
+    unreadable.delete(name);
+    if (setting) {
+      const written = raw.trim().toLowerCase();
+      const value = setting.legacy?.[written] ?? written;
+      out[setting.key] = setting.options.includes(value) ? value : setting.fallback;
+      if (!setting.options.includes(value)) unreadable.set(name, raw.trim());
+    } else if (model) {
+      // A line that does not read still wins over a legacy line.
+      const value = autocompactValue(raw);
+      if (value !== undefined) {
+        autocompact[model] = value;
+        if (isLegacy) legacySized.add(model);
+        else legacySized.delete(model);
+      } else if (!isLegacy && legacySized.has(model)) delete autocompact[model];
+    } else if (agent) {
+      const value = autocompactValue(raw);
+      if (typeof value === "number") agentAutocompact.set(agent, value);
+      else agentAutocompact.delete(agent);
+      if (value === undefined) unreadable.set(name, raw.trim());
+    } else if (DROPPED_LINE.test(name)) {
+    } else if (name === "mcp idle") {
+      // No line, or a value that is neither a time nor off, leaves the desktop app alone.
+      const setting = parseMcpIdle(raw);
+      mcpIdle = setting ? mcpIdleName(setting) : undefined;
+      if (!setting) unreadable.set(name, raw.trim());
+    } else if (name === "mcp idle keep") mcpIdleKeep = parseKeep(raw);
+    else {
+      const seats = raw.split(",");
+      models.set(name, seats.length > 1 ? seats.map(parseSeat) : parseSeat(raw));
+      if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
+    }
   }
-  return { ...out, models };
+  return { ...out, models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable };
 }
 
-// The value for the switch a brief names. No line or an unknown name reads the
-// `default` switch.
+export const SETTING_NAMES = Object.keys(SETTINGS);
+export const currentValue = (name, value) => (Object.hasOwn(SETTINGS, name) ? SETTINGS[name].legacy?.[value.trim().toLowerCase()] : undefined);
+export const isAutocompactLine = (name) => AUTOCOMPACT_LINE.test(currentName(name) ?? name);
+// `adaptive autocompact` is a setting, not an agent type's size.
+export const isAgentAutocompactLine = (name) => !isAutocompactLine(name) && !Object.hasOwn(SETTINGS, name) && AGENT_AUTOCOMPACT_LINE.test(name);
+// An agent type a `<type> autocompact` line can name: one word, no colon or markup, not a model name.
+export const isAgentTypeName = (type) =>
+  !type.includes(":") && switchName(type) === type.toLowerCase() && isAgentAutocompactLine(`${switchName(type)} autocompact`);
+
+// Where a subagent of `type` auto-compacts: for poteto-agent the size its seat names first, then its type's line.
+export const agentSize = (board, type, prompt) =>
+  (type === "poteto-agent" ? valueFor(board.models, prompt).autocompact : undefined) ?? board.agentAutocompact.get(type.toLowerCase());
+
+export const sizeName = (tokens) =>
+  tokens % 1_000_000 === 0 ? `${tokens / 1_000_000}M` : tokens % 1_000 === 0 ? `${tokens / 1_000}k` : String(tokens);
+
 export function valueFor(models, prompt) {
-  return lookup(models, switchLine(prompt)) ?? lookup(models, "default") ?? "auto";
+  return lookup(models, switchLine(prompt)) ?? lookup(models, "default") ?? AUTO;
 }
 
 function lookup(models, name) {
@@ -64,8 +142,7 @@ function lookup(models, name) {
   if (seat && models.has(seat[1])) return seatOf(models.get(seat[1]), Number(seat[2]));
 }
 
-// A panel list needs a seat. No seat, or a seat past the list's end, is "auto".
 function seatOf(value, seat) {
   if (!Array.isArray(value)) return value;
-  return (seat && value[seat - 1]) || "auto";
+  return (seat && value[seat - 1]) || AUTO;
 }

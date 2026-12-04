@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.15.51 (2026-12-04)
+
+Ported pstack 0.15.51, mattpocock/skills 1.3.2 @ e4d08bbd and TokenEconomizer 0.1.0 @ 7993da53.
+
+### Added
+
+- **`/empstack:no-prose`** audits a repo's agent-facing docs, rules and skills: it moves rules that code, lints or tests can enforce out of the prose, and keeps only the text that wins a blinded with-and-without comparison.
+- **Adaptive autocompact** (`adaptive autocompact: on`, the default). Claude compacts when a new request doesn't build on the chat, and it can move this session's autocompact point a little. `adaptive autocompact: off` turns it off.
+- **`/empstack-session-autocompact`** shows or sets where this session alone auto-compacts.
+- **Autocompact sizes in the switchboard.** `<model> autocompact` lines stay in step with `settings.json`. `<agent type> autocompact` lines and a size on a switch (`verifier: haiku 150k`) set where subagents compact, your own agent types included.
+- **`mcp idle`** stops the Claude desktop app's idle MCP servers and starts them again on the next call. `mcp idle keep` names the servers that stay on.
+- **Sidebar Switches block.** It shows every setting and size, and you edit them in place: click an option, or click a size and apply. Under the pointer, each stage, playbook, skill, section and setting shows what it does, and a value you can change underlines.
+- The "Authoring a skill or agent" playbook also covers making your own subagent type.
+
+### Changed
+
+- The Eval playbook preregisters its checks and threshold, runs a control arm and repeat trials, grades with deterministic checks before the judge, and cancels the judge's order bias.
+- statechart's instructions are tighter, with open-goal proof outcomes and the named colors.
+- domain-modeling says what to do when a decision changes: write a new ADR and delete the old one. setup-tracker's GitHub ready query is one `gh api` call.
+- TokenEconomizer recognizes more test runs (Windows spellings, `py`, npm/pnpm/yarn options, PHPUnit, CTest, cached Go runs, wrapped shells), learns from the calls a subagent made, and runs its background process on a safe `sys.path`.
+- Versions: empstack follows the pstack version, and a release of empstack's own changes on the same pstack version adds a number (`0.15.51.1`).
+- Renamed: `approval` → `subagent approval`, `side fixes` → `autonomous scope` (`all` → `nearby`), `pane` → `sidebar`, `/empstack-panel` → `/empstack-sidebar`. Old names still work, and the switchboard is renamed in place once.
+- Tool calls are about 3x faster (median 641 → 177 ms): PostToolUse and PreToolUse no longer start a process.
+- Setup is shorter: it says "subagent" everywhere, no longer offers the verification skills, and ends with an optional autocompact tour.
+- After adaptive autocompact compacts, only the request it carries on is sent, and it shows as nothing in the chat.
+- The sidebar shows an autocompact size that is not set as `default` (`기본값` in Korean), and its size fields take `default` as well as `auto`.
+- For maintainers: TokenEconomizer is ported by meaning, each change in `te/` marked `# empstack:`, and the `UPSTREAM.json` patch list is gone.
+
+### Fixed
+
+- On Windows, error-like tool calls never reached TokenEconomizer, so its loop guard and tool restore didn't run.
+- A turn with hundreds of tool calls was split at Stop and recorded as interrupted.
+- MCP idle proxy:
+  - It crashed on large messages (screenshots).
+  - A bare `npx` failed to start.
+  - Arguments to `.cmd` launchers were mangled.
+  - A cancelled request kept the server from ever idling out.
+- Sized subagent copies:
+  - Sized copies of `poteto-agent` lost the worker contract.
+  - A copy silently dropped `isolation`, `background`, `hooks` and `mcpServers`.
+- Agent files with a BOM or unusual frontmatter could produce a wrong copy.
+- The switchboard parser crashed on a line named `constructor`.
+- A `settings.json` with a BOM stopped the switchboard migration.
+- CRLF switchboards got mixed line endings.
+- The hooks module never found the switchboard or `language.json`.
+
 ## 2026-12-01: a tool that tool pruning left out comes back when it is called or searched, and a session starts knowing what was left out
 
 - TokenEconomizer's tool pruning writes bare-name `permissions.deny` rules into a repository's `.claude/settings.local.json`. On Claude Code 2.1.330 such a rule takes an MCP tool out of the deferred tool list, but it leaves a built-in deferred tool such as `ListPlugins` or `CronCreate` listed and only refuses the call, with "Permission to use ListPlugins has been denied." and no cause. In this repository 24 of 275 rules were of that kind. They saved no token and blocked the tool.

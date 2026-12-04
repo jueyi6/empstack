@@ -16,13 +16,12 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 Once it is installed, Claude Code works this way.
 
 - **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 24 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
-- **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 5 of 70 skills, and the other 65 cost nothing until a step opens one.
+- **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 6 of 72 skills, and the other 66 cost nothing until a step opens one.
 - **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
-- **Loops get caught early.** A call that failed 3 times in a row with the same input is refused on the next try, with no model call. After about 18 tool calls, a judge model looks for a larger loop and redirects the turn once.
-- **Unfinished work goes back.** A turn that ends with open plan items is sent back once with the list. So are a subagent report with no `Status:` line, and an edit that changed a definition while the files that use it went unopened.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
-- **Compaction keeps the plan.** The summary is written as a handoff, and afterward the model is told which skills and playbooks to reread and where the full transcript is.
-- **It is tested where people run it.** `tools/check.mjs` holds every always-loaded text to a size budget, and on every pull request and every push to `main` it runs the tests on Ubuntu, Windows and macOS. The tests run with home paths that hold a space and Korean letters, and with git settings changed from their defaults.
+- **Adaptive autocompact.** With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-session-autocompact 400k` sets where this session alone auto-compacts, and `default` puts it back. Asking in words does the same.
+- **The switchboard holds each model's autocompact size.** `haiku autocompact: 200k` (also `sonnet`, `opus` and `fable`; `auto` or `default` is the model's own context window) sets where that model's sessions and subagents auto-compact. It stays in step with `modelSettings.<model id>.autoCompactWindow` in `settings.json` both ways, and on the first sync the values in `settings.json` win. A changed size applies from the next session.
+- **It is tested where people run it.** `tools/check.mjs` holds every always-loaded text to a size budget, and every pull request and every push to `main` runs the tests on Ubuntu, Windows and macOS.
 
 The details are under [What runs on its own](#what-runs-on-its-own).
 
@@ -55,38 +54,205 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 
 Each playbook ends by naming the one that comes next. Session pickup, Pause safely, Autonomous run and Worktree cleanup work at any stage.
 
-`/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the reply-language check below.
+`/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the reply-language check below. [Playbooks](#playbooks) and [Skills](#skills) list them all.
+
+## Playbooks
+
+The entry skill opens one of these for each task. They live in [`skills/empstack/playbooks/`](skills/empstack/playbooks/), and each ends by naming the next.
+
+| Stage | Playbook | What it does |
+| --- | --- | --- |
+| Wayfind | [Wayfinder](skills/empstack/playbooks/wayfinder.md) | For work too big for one session. Writes a map of decision tickets on your tracker, then resolves one ticket per session. It does not build. |
+| Decide | [Interview](skills/empstack/playbooks/interview.md) | Asks rounds of questions, each with a recommended answer, through `grill`, until what to build is settled. |
+| Decide | [Prototype](skills/empstack/playbooks/prototype.md) | Builds throwaway variants fast to settle a design choice that a run can decide. The real build follows Feature. |
+| Decide | [Investigation](skills/empstack/playbooks/investigation.md) | Read-only. Answers a question about the code with a cited explanation or a recommendation, and changes nothing. |
+| Decompose | [Decomposition](skills/empstack/playbooks/decomposition.md) | Splits settled work into tickets, one PR each, with blocking edges and a Proof line. You approve the breakdown. It implements nothing. |
+| Build | [Bug fix](skills/empstack/playbooks/bug-fix.md) | Starts from a reproduction. Every shipped line traces to runtime evidence. |
+| Build | [Feature](skills/empstack/playbooks/feature.md) | Traces the subsystem, designs the change, delegates the build, and verifies it in the real app. |
+| Build | [Refactoring](skills/empstack/playbooks/refactoring.md) | Changes structure while behavior stays pinned. A bug or missing feature it finds is split out. |
+| Build | [Perf issue](skills/empstack/playbooks/perf-issue.md) | Takes a baseline trace and a target first, then ties each fix to a measurement. |
+| Build | [Hillclimb](skills/empstack/playbooks/hillclimb.md) | Improves one metric toward a target in a loop: one change, one measurement, keep or revert. |
+| Build | [Runtime forensics](skills/empstack/playbooks/runtime-forensics.md) | Instruments the live process (CPU profile, heap snapshot, trace) and returns a cited diagnosis, not a fix. |
+| Build | [Trace forensics](skills/empstack/playbooks/trace-forensics.md) | Diagnoses from a capture that already exists, such as a cpuprofile or spindump, without running it again. |
+| Build | [Visual parity](skills/empstack/playbooks/visual-parity.md) | Keeps a UI pixel-exact against a screenshot baseline, proved by image diff. |
+| Build | [Authoring a skill or agent](skills/empstack/playbooks/authoring-a-skill-or-agent.md) | Writes or edits a SKILL.md or an agent definition, including a model switch and an autocompact size for your own agent type. |
+| Build | [Eval](skills/empstack/playbooks/eval.md) | Designs a blinded experiment that compares candidates, runs it, and sums up the result. |
+| Ship | [Opening a PR](skills/empstack/playbooks/opening-a-pr.md) | A worktree off trunk, small commits, `/simplify` over the diff, then the PR. Runs only when you asked for a PR or the run is unattended. |
+| Ship | [Babysit](skills/empstack/playbooks/babysit.md) | Watches open PRs in one of three modes: `drive` to merge-ready, `threads-only`, or a one-pass `check`. |
+| Ship | [Shipping](skills/empstack/playbooks/shipping.md) | Has each PR verified by an agent that did not write it, then lands the verified run from the root of the stack. |
+| Ship | [Autopilot-full](skills/empstack/playbooks/autopilot-full.md) | Carries a queue of PRs from build to merge, one owner per PR, with a review swarm proving the code before it lands. |
+| Ship | [Autopilot-stack](skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full that stops when each PR is verified and green, and hands them to you unmerged. |
+| Any | [Autonomous run](skills/empstack/playbooks/autonomous-run.md) | States a checkable exit condition, then drives to it without stopping. |
+| Any | [Session pickup](skills/empstack/playbooks/session-pickup.md) | Resumes from the earlier trail (a resume note, a transcript, a branch) without redoing it. |
+| Any | [Pause safely](skills/empstack/playbooks/pause-safely.md) | Stops at a safe point and leaves a checkpoint a fresh agent can resume from. Only when you ask. |
+| Any | [Worktree cleanup](skills/empstack/playbooks/worktree-cleanup.md) | Audits git worktrees and simulators by size, age, merge state and the chats that use them, and deletes only what is proved unused. |
+
+Large or cross-cutting work that no playbook fits goes to the `figure-it-out` skill.
+
+## Skills
+
+Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it.
+
+- **Claude**: in the model's skill listing. Claude starts it when a request fits, and you can type it.
+- **You**: starts only when you type it. These change your setup, show state you asked for, or rework something of yours.
+- **Step**: kept out of the listing so it costs nothing. A playbook step opens it when the step needs it, and you can type it any time.
+
+### Entry and help
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`empstack`](skills/empstack/SKILL.md) | The workflow. Names the stage and the playbook for a non-trivial task, then runs it. A session-start hook sends tasks here, so you rarely type it. | Claude |
+| [`help`](skills/help/SKILL.md) | Answers questions about empstack, and which skill fits a job. | Claude |
+| [`session-autocompact`](skills/session-autocompact/SKILL.md) | Sets where this session alone auto-compacts when you ask in words ("compact this session at 350k"), or puts it back. It has no `/empstack:` command; type `/empstack-session-autocompact 400k` or `default` instead. | Claude |
+
+### Catching up and understanding
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`recall`](skills/recall/SKILL.md) | Rebuilds your context on a topic from your recent sessions. | Claude |
+| [`ketchup`](skills/ketchup/SKILL.md) | Catches you up on this chat since your last message, in plain words and small visuals, and lists every item waiting on you. | Claude |
+| [`ketchup-video`](skills/ketchup-video/SKILL.md) | The same catch-up as a short subtitled slide video, with the waiting calls as text under it. | You |
+| [`diagram`](skills/diagram/SKILL.md) | Draws a flow, structure or plan as a color picture from Mermaid text, in the desktop app or a terminal. | Claude |
+| [`bro`](skills/bro/SKILL.md) | Says the last reply again in plain words, with no jargon. | Step |
+| [`in-your-own-words`](skills/in-your-own-words/SKILL.md) | Restates your goal and the problem in the agent's own words, so you can check it understood before it starts. | Step |
+| [`how`](skills/how/SKILL.md) | Explains how a subsystem works now, and where new code should go. | Step |
+| [`why`](skills/why/SKILL.md) | Explains why code is built the way it is, or where a number came from, cited from its history. | Step |
+| [`teach`](skills/teach/SKILL.md) | Runs `how`, `why` or both on a change or subsystem and explains the result plainly. | Step |
+| [`sharpen`](skills/sharpen/SKILL.md) | Rewrites a prompt to make the task deeper, not bigger: what a top professional would add, their material and methods, an outside check. It returns the prompt and does not do the task. | You |
+| [`reframe`](skills/reframe/SKILL.md) | Teaches the expert terms for what you are building, including terms from nearby fields, checks every cited source, and restates your idea in them. | You |
+
+### Planning and design
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`grill`](skills/grill/SKILL.md) | Interviews you until every open decision is settled, up to five numbered questions a round, each with a recommended answer. The Interview playbook runs it. | Step |
+| [`architect`](skills/architect/SKILL.md) | Before code that crosses a function boundary, sketches two shapes for the types, signatures and module boundaries, picks one, and guides the build. | Step |
+| [`domain-modeling`](skills/domain-modeling/SKILL.md) | Keeps the project's terms in `GLOSSARY.md` and records decisions as ADRs while you design. | Step |
+| [`setup-tracker`](skills/setup-tracker/SKILL.md) | Records where this repo's issues and domain docs live. The Wayfinder and Decomposition playbooks need it, once per repo. | Step |
+| [`research`](skills/research/SKILL.md) | Researches a question in primary sources and saves a cited report file. A background agent does the reading. | Step |
+| [`figure-it-out`](skills/figure-it-out/SKILL.md) | For large or cross-cutting work no playbook fits: designs a custom playbook first, then runs it with a decision log you can audit afterward. | Step |
+| [`arena`](skills/arena/SKILL.md) | Gives several candidates the same brief, has them judge each other, picks a winner and grafts the best parts of the others into it. | Step |
+| [`swarm`](skills/swarm/SKILL.md) | Splits work into parallel slices or a race between workers, and merges the results into one report. | Step |
+
+### Review and quality
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`interrogate`](skills/interrogate/SKILL.md) | Adversarial review: several reviewers try to break a change or design, and only findings a run proves are kept. It reports and does not fix. | Step |
+| [`blast-radius`](skills/blast-radius/SKILL.md) | Finds what a small change could break outside its own diff, proved by running code. | Step |
+| [`no-comments`](skills/no-comments/SKILL.md) | Before review, cuts needless comments from a diff with the `comment-sicko` agent, which did not write them, and flags workaround code. | Step |
+| [`typescript-best-practices`](skills/typescript-best-practices/SKILL.md) | TypeScript rules for any `.ts` or `.tsx` work. | Step |
+| [`tdd`](skills/tdd/SKILL.md) | Fixes a bug test-first, when you ask for TDD or a cheap local test exists. | Step |
+| [`benchmark-checklist`](skills/benchmark-checklist/SKILL.md) | A checklist that vets a benchmark or speedup number before anyone reports or acts on it. | Step |
+| [`show-me-your-work`](skills/show-me-your-work/SKILL.md) | Keeps a one-row-per-decision log during long or unattended work, so a reviewer can audit it afterward. | Step |
+
+### Verification
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`create-verification-skill`](skills/create-verification-skill/SKILL.md) | Writes a project skill (`verify-*`) that drives your app like a user, to prove UI, CLI or service behavior. | Step |
+| [`maintain-verification-skill`](skills/maintain-verification-skill/SKILL.md) | Checks that verification skill and its feature map against the live app, and fixes what drifted. | Step |
+| [`create-formal-verification-skill`](skills/create-formal-verification-skill/SKILL.md) | Writes a project skill that formally verifies risky code tests rarely reach, such as races, state machines and invariants. | Step |
+| [`maintain-formal-verification-skill`](skills/maintain-formal-verification-skill/SKILL.md) | Updates the formal verification after the code changes, reruns it, and says whether a failure is model drift or a real bug. | Step |
+| [`statechart`](skills/statechart/SKILL.md) | Checks a TLA+ model or a Lean 4 proof and draws it as Mermaid charts, with the shortest path to each bad state or unproven gap. | Step |
+
+### Writing
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`technical-writing`](skills/technical-writing/SKILL.md) | Rules for writing or reviewing docs, READMEs, RFCs, PR descriptions and commit messages. | Step |
+| [`unslop`](skills/unslop/SKILL.md) | Cuts AI tells from any prose. | Step |
+
+### Lessons and agent rules
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`correct`](skills/correct/SKILL.md) | Finds the mistakes agents keep repeating in this repo and makes them impossible with types, lints or tests, each proved on a past mistake. | Step |
+| [`no-prose`](skills/no-prose/SKILL.md) | Audits the docs, rules and skills agents read, turns each rule a check can enforce into code, types, lints or tests, and keeps the remaining prose only if a blinded ablation shows it helps. | You |
+| [`reflect`](skills/reflect/SKILL.md) | Turns what this chat taught into edits to existing skills, and waits for your approval before editing. | You |
+| [`automate-me`](skills/automate-me/SKILL.md) | Turns your working habits into a personal `-mode` skill (such as `jay-mode`) that agents follow, or refreshes it. | Step |
+
+### Setup and maintenance
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`setup`](skills/setup/SKILL.md) | Checks Node and Python, and writes the switchboard where you pin each subagent's model and effort, choose how much gets delegated, and set autocompact sizes. | You |
+| [`language`](skills/language/SKILL.md) | `/empstack:language <language>` sends replies that come back in English to be rewritten in your language, or `off` stops it. | You |
+| [`update-empstack`](skills/update-empstack/SKILL.md) | Maintainer runbook: port new pstack, Matt Pocock and TokenEconomizer releases into empstack. | You |
+
+### TokenEconomizer
+
+| Skill | What it does | Starts |
+| --- | --- | --- |
+| [`te-status`](skills/te-status/SKILL.md) | Shows what TokenEconomizer learned and did in this repo. | You |
+| [`te-config`](skills/te-config/SKILL.md) | Shows or changes its settings: `show`, `set KEY=VALUE`, `unset KEY`, with `--global` for every repo. | You |
+| [`te-toolprune`](skills/te-toolprune/SKILL.md) | Shows the tools left out of this repo, gives one back, or applies pruning: `show`, `apply`, `restore`, `refresh-catalog`, `measure`. | You |
+| [`te-microskills`](skills/te-microskills/SKILL.md) | Shows the repo facts added at session start. | You |
+| [`te-repos`](skills/te-repos/SKILL.md) | Lists or merges the repos it keeps state for: `list`, `migrate`, `merge KEY [INTO]`. | You |
+
+### Principles
+
+24 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
+
+| Principle | When it applies, and the rule |
+| --- | --- |
+| [`laziness-protocol`](skills/principle-laziness-protocol/SKILL.md) | Tempted to add layers or size a diff: make the smallest change, lean to deletion. |
+| [`foundational-thinking`](skills/principle-foundational-thinking/SKILL.md) | Before writing logic: get the core types and data structures right first. |
+| [`redesign-from-first-principles`](skills/principle-redesign-from-first-principles/SKILL.md) | A new requirement meets an old design: redesign as if it had been there from day one. |
+| [`attack-the-premise`](skills/principle-attack-the-premise/SKILL.md) | Two fixes on one premise failed the same check: write the premise down and test it. |
+| [`subtract-before-you-add`](skills/principle-subtract-before-you-add/SKILL.md) | Before adding or rewriting: remove dead code first. |
+| [`minimize-reader-load`](skills/principle-minimize-reader-load/SKILL.md) | Code that is hard to trace: cut layers, hidden state and one-caller wrappers. |
+| [`outcome-oriented-execution`](skills/principle-outcome-oriented-execution/SKILL.md) | A rewrite or migration: go straight to the target, with no throwaway compatibility states. |
+| [`experience-first`](skills/principle-experience-first/SKILL.md) | A product, UX or scope tradeoff: choose what delights the user over what is easy to build. |
+| [`exhaust-the-design-space`](skills/principle-exhaust-the-design-space/SKILL.md) | A novel interaction or architecture: build 2 or 3 competing prototypes and compare. |
+| [`build-the-lever`](skills/principle-build-the-lever/SKILL.md) | Any non-trivial work: build the tool that does or proves it, so a reviewer can rerun it. |
+| [`model-the-domain`](skills/principle-model-the-domain/SKILL.md) | Stateful or heavily branching logic: encode it as a state machine, typed model or table. |
+| [`boundary-discipline`](skills/principle-boundary-discipline/SKILL.md) | Validation and error handling: guard at system boundaries, trust internal types. |
+| [`type-system-discipline`](skills/principle-type-system-discipline/SKILL.md) | Designing types or signatures: make illegal states unrepresentable. |
+| [`make-operations-idempotent`](skills/principle-make-operations-idempotent/SKILL.md) | Steps that rerun after crashes or retries: every run reaches the same end state. |
+| [`migrate-callers-then-delete-legacy-apis`](skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md) | Replacing an internal API: migrate every caller and delete the old one in one wave. |
+| [`separate-before-serializing-shared-state`](skills/principle-separate-before-serializing-shared-state/SKILL.md) | Parallel actors might write the same thing: remove the sharing before adding locks. |
+| [`prove-it-works`](skills/principle-prove-it-works/SKILL.md) | Before saying done: check the real artifact, not a proxy or "it compiles". |
+| [`fix-root-causes`](skills/principle-fix-root-causes/SKILL.md) | Debugging: fix where the system first went wrong. |
+| [`sequence-verifiable-units`](skills/principle-sequence-verifiable-units/SKILL.md) | Multi-step work or stacked PRs: small units, each verified before the next. |
+| [`test-behavior-not-implementation`](skills/principle-test-behavior-not-implementation/SKILL.md) | Writing or keeping a test: assert what users of the code can observe. |
+| [`explain-the-number`](skills/principle-explain-the-number/SKILL.md) | A measured number: find what limits it, and rule out that it measured something else. |
+| [`guard-the-context-window`](skills/principle-guard-the-context-window/SKILL.md) | Large outputs or many reads: send bulk work to subagents and keep summaries. |
+| [`never-block-on-the-human`](skills/principle-never-block-on-the-human/SKILL.md) | Tempted to ask "should I do X?" on reversible work: do it, show the result, let the person correct it. |
+| [`encode-lessons-in-structure`](skills/principle-encode-lessons-in-structure/SKILL.md) | The same correction a second time: encode it as a lint, check or script, not more text. |
 
 ## What runs on its own
 
 - **Loop guard**, in two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call in between, is refused on the next try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 - **Tool pruning.** A tool a repository leaves unused over several sessions is no longer loaded there. When the model later searches for it or calls it, a hook gives it back in the same session and says pruning, not the user, had refused it. A built-in tool Claude Code keeps listed under a rule is never pruned, since the rule would save nothing. Each session starts with one line naming what was left out, an MCP server for its tools: about 460 tokens where the names took about 6,300.
 - **Repeat reads.** A Read of a file the same agent already read, with the same offset and limit and the same text back, is answered with a one-line note pointing to the earlier result while that result is still in the agent's context. The lead and each subagent count apart, and a compaction or a rewind starts the count over.
-- **Deferred tools.** Tools few tasks call, such as `Artifact`, `PowerShell` and `Workflow` and the desktop app's browser, artifacts and docs tools, are listed by name only, and ToolSearch loads one when the model needs it. A CLI request drops from about 39,800 prompt tokens to 18,000.
+- **Deferred tools.** Tools few tasks call, such as `Artifact`, `PowerShell` and `Workflow` and the desktop app's browser, artifacts and docs tools, are listed by name only, and ToolSearch loads one when the model needs it.
 - **Color diagrams.** Asked for a picture, the model writes Mermaid text and the `diagram` skill draws it as a color SVG that follows the light or dark theme. The desktop app shows it in the file pane, and a terminal opens it in the browser. The renderer, Pele, installs on first use into `~/.claude/empstack/diagram` (2.3 MB from npm). The desktop app's file-sending tool is told that a `.mmd` file shows as plain text.
 - **Repository facts.** A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
 - **Finish checks.** A turn that ends with open plan items, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish. So is one whose edits changed a definition (a signature, a rename, a removal) while files that use the name went unopened that turn. It gets the list once and checks each file or says why it is unaffected.
 - **Compaction.** The summary is written as a handoff, and after it the model is told which skills and playbooks to reread and where the full transcript is.
-- **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `approval: on` in the switchboard, the first subagent waits for your yes after the plan.
-- **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for. At `auto`, the AI that starts the subagent picks the model and effort itself, with the ladder as a starting point.
+- **Adaptive autocompact.** On by default; `adaptive autocompact: off` turns it off. The lead sees one line (about 25 tokens) with the context size and where the chat auto-compacts, after a playbook it reads and after a step it finishes. Outside a workflow the line comes beside the first prompt and when the size changes, and beside every prompt past 75% of the compaction point, where it adds when to raise the point: only for short remaining work that needs details living only in the chat. The size is the one Claude Code compacts at, from `autoCompactWindow` in settings (the model's own under `modelSettings` first). The lead gets a tool, `mcp__empstack__context`, listed only while adaptive autocompact is on, with `compact` (what the summary must keep), `next` (the request to start once compacted) and `autocompact` (`400k`, or `default`). When the turn ends, the session compacts the way `/compact` does, keeps its ID, and sends `next`. `autocompact` changes this session alone, at most 25% above the size you set or the session started with, and the next compaction puts it back. The `next` request shows as nothing in the chat (dim in the full transcript, ctrl+o), so nothing appears as yours. Adaptive autocompact compacts at most once per request, so the lead cannot loop.
+- **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, the first subagent waits for your yes after the plan.
+- **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for. At `auto`, the AI that starts the subagent picks the model and effort itself, with the ladder as a starting point. A size at the end of a value, as in `verifier: haiku 150k` or `feature: auto 150k`, sets where that switch's subagents auto-compact: empstack registers a copy of `poteto-agent` with that `autoCompactWindow` and runs the spawn on it. It only lowers the size your settings give a subagent, at least `100k`, and other agent types such as `general-purpose` keep the settings' size.
 - **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that.
 - **Linked sessions.** In the desktop app, a session the lead starts must get the worker rules on its brief's first line, or a hook refuses it. So it decides what can be undone, and does not stop on a question nobody sees.
-- **Side fixes.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `side fixes: all` it fixes everything it finds that supports the goal, each in its own PR.
+- **Autonomous scope.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `autonomous scope: nearby` it also fixes what it finds in the code, tests and tools it works in, each in its own PR. Anything outside those stays a follow-up either way.
 - **Reply-language check.** With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. Notes between tool calls are checked as the turn runs: an English one gets a reminder to write the rest of the turn in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
-- **empstack pane.** The first skill or playbook a session opens puts an empstack pane beside the chat, minimized where the app allows. It shows the workflow the task is in: the stage and playbook, the playbook's steps or the session's task list with the step in progress, each subagent with its switch, model and effort under the step it started in, the playbooks the session has moved through and the next one. Below that are what this turn opened and, folded, every playbook and skill by group. The app decides where the pane sits, and `/empstack-panel` opens it again after you close it. With `pane: off` in the switchboard it opens only by that command. After `/reload-plugins` or in a resumed session it rebuilds from the conversation. It adds nothing to the model's context. With Korean set as the reply language, the pane is in Korean.
+- **MCP idle proxy.** Off until you add its line. The Claude desktop app starts every local (stdio) MCP server in its config when it launches and keeps each running until it quits. With `mcp idle: 60m` in the switchboard (or `30m`, `2h`, any time), those servers go through `mcp-proxy/proxy.mjs` from each session start: it starts the real server on its first tool call and stops the server's whole process tree after that much idle time. `mcp idle keep: a, b` leaves the servers it names always on, and `mcp idle: off` puts every server back. empstack writes a config only when its text changes, after a one-time `<config>.empstack-backup`, and Claude tells you once to restart the desktop app. Without an `mcp idle` line, empstack never reads or writes a desktop config. An idle proxy holds about 13 MB. Claude Code's own MCP servers are not touched. See `mcp-proxy/README.md`.
+- **empstack sidebar.** The first skill or playbook a session opens puts a sidebar beside the chat, minimized where the app allows. It shows the stage and playbook, the playbook's steps or the session's task list with the step in progress, each subagent with its switch, model and effort under the step it started in, the playbooks passed through and the next one, what this turn opened, and, folded, every playbook and skill by group. A Switches block at the bottom shows every switchboard setting, one per row under sub-headings, each listing every value it takes with the current one bold in green (`mode:  solo · focused · balanced · swarm`): `subagent delegation` (`mode`, `subagent approval`, `nested subagents`), `autonomous runs` (`autonomous scope`), `autocompact` (`adaptive autocompact`, `this session:`, a row for each of `haiku`, `sonnet`, `opus` and `fable`, and a row for `poteto-agent`, each agent file in `~/.claude/agents/` and the project's `.claude/agents/`, and any type a line names), `subagent model · effort` (`no switch`, then every model switch in file order, with its size when it names one: `feature:  opus high 150k`) and `Claude desktop app` (`mcp idle`, and `mcp idle keep` when it names servers). A line empstack cannot read shows in red with the value it uses instead (`mode:  swram → balanced (unreadable)`). Each row is also where you change it: press a value to write it into the switchboard, comments kept; press a size or a switch to open a field with a `set` button. A value that does not read is not saved, and the reason shows in red under the row. Under the pointer, each stage, playbook, skill, section and setting shows a line on what it does, and a value you can change underlines. `this session:` sets this session alone, as `/empstack-session-autocompact` does; a model's or agent type's size applies from the next session, and `default` (or `auto`) comments its line out; on `mcp idle`, a time or `off` applies to the desktop configs at once, and `untouched` comments the line out. An agent file with a field empstack cannot copy (a `tools` list it cannot parse, say) gets no size copy, and its row says why. The sidebar rereads the switchboard at each prompt. `adaptive autocompact`, `sidebar` and the autocompact lines take effect only in a new session, and their rows show "(next session)". `/empstack-sidebar` opens it again after you close it; with `sidebar: off` it opens only by that command. After `/reload-plugins` or in a resumed session it rebuilds from the conversation. It adds nothing to the model's context. With Korean set as the reply language, it is in Korean.
 
-Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`.
+Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos` (see [TokenEconomizer](#tokeneconomizer)).
 
 ## Small by design
 
-The model's skill listing shows five skills: the entry skill, plus `help`, `recall`, `ketchup` and `diagram` for requests made outside a task. The other 65 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250) and the session-start note (560).
+The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `ketchup`, `diagram` and `session-autocompact` for requests made outside a task. The other 66 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250) and the session-start note (935).
 
 ## How it is built
 
 - **pstack first.** Where pstack and Matt's skills overlap, pstack's skill ships. Matt's overlapping skills are left out.
 - **One track.** Matt's wayfinder, spec and ticket skills became playbooks beside pstack's, so every task goes through one catalog of stages and each playbook names the next. Wayfinder's tickets are resolved with pstack's tools, and a finished map is settled input to what follows.
 - **Claude only.** Every agent runs on a Claude model. Cursor-only tools and paths are replaced with what Claude Code has.
-- **TokenEconomizer, patched in one place.** Its Claude Code runtime is copied into `te/`, and the patch list in `UPSTREAM.json` is applied on top. empstack's glue lives in `hooks/handlers/te.mjs`.
+- **TokenEconomizer, ported by meaning.** Its Claude Code runtime lives in `te/`. Every line empstack changed there carries a `# empstack:` comment, and `node tools/te-drift.mjs` lists them against the pinned upstream. empstack's glue lives in `hooks/handlers/te.mjs`.
 
 ## Layout
 
@@ -95,25 +261,30 @@ The model's skill listing shows five skills: the entry skill, plus `help`, `reca
 | `skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `skills/<name>/` | Every other skill and command. |
 | `agents/` | `poteto-agent` (subagent for any work) and `comment-sicko` (comment review). |
-| `hooks/` | `guard.mjs` and its handlers, the hooks module `module.tsx` (with `tools.ts` and the pane's `panel.ts`), and the hook tests. |
-| `te/` | TokenEconomizer, with the patches `UPSTREAM.json` lists. |
+| `hooks/` | `guard.mjs` and its handlers, the hooks module `module.tsx` (with `tools.ts` and the sidebar's `panel.ts`), and the hook tests. |
+| `mcp-proxy/` | The `mcp idle` switch: `proxy.mjs` starts a Claude desktop app MCP server on its first tool call and stops it after an idle time, and `wrap.mjs` routes the desktop configs through it by hand. The hooks module does the same at session start with `hooks/lib/mcp-idle.mjs`. See `mcp-proxy/README.md`. |
+| `te/` | TokenEconomizer, with empstack's changes marked `# empstack:`. |
 | `UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `tools/upstream.mjs` | Read-only check: what changed upstream since the pins. |
 | `tools/check.mjs` | Lint, size budgets and the hook tests. |
 | `tools/playbook-graph.mjs` | The routing checks in `tools/check.mjs`. They follow every path from the entry skill's stages through each playbook's **Next:** line. |
 | `tools/port.mjs` | The mechanical substitutions, as an aid for a hand port of pstack and Matt's skills. |
-| `tools/vendor-tokeneconomizer.mjs` | Copies a TokenEconomizer bundle into `te/` and applies its patches. |
 | `tools/tool-cost.mjs` | What each tool's schema costs per request, and what `hooks/tools.ts` saves. |
+| `tools/te-drift.mjs` | What empstack changed in `te/` against the pinned TokenEconomizer, upstream's own change between two commits, and upstream's tests run on `te/`. |
+| `tools/port-review.mjs` | The lead's review after a port: each upstream hunk beside the empstack hunk it became, with a token row and a checklist line. |
+| `tools/token-report.mjs` | What a change costs in tokens, per file and in the text every session or task pays for. |
+| `tools/hook-bench.mjs` | Times every hook per event against a git revision. |
+| `tools/live-check.mjs` | Real sessions on Haiku at low effort with the host's own PATH and scratch homes: TokenEconomizer, the session-start note, hook errors, files written into the plugin folder, skills followed, the MCP proxy. |
 | `tools/bench-reach.mjs` | Times the finish check on one long synthetic transcript, for this tree and a git revision, and says whether both give the same answer. |
 | `tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's stages, and which listed skill a real session starts and which file it opens first. |
 
 ## Updating
 
-For users: a release is a new `version` in `.claude-plugin/plugin.json`. The version is the pstack version empstack is ported from, such as `0.15.49`, and it moves only when pstack's does. Claude Code updates the plugin only when the version changes. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update empstack` and `claude plugin update empstack@empstack`. It applies to new sessions.
+For users: a release is a new `version` in `.claude-plugin/plugin.json`. The version is the pstack version empstack is ported from, such as `0.15.49`; a release of empstack's own changes on the same pstack version adds a number, `0.15.49.1`, `0.15.49.2`. [CHANGELOG.md](CHANGELOG.md) lists what each release changed. Claude Code updates the plugin only when the version changes. With marketplace auto-update on, Claude Code fetches it, or run `claude plugin marketplace update empstack` and `claude plugin update empstack@empstack`. It applies to new sessions.
 
-A fix that lands between pstack versions goes to new installs at once. An existing install gets it with the next pstack version, or sooner if you reinstall with `claude plugin uninstall empstack@empstack --keep-data` and `claude plugin install empstack@empstack`. `--keep-data` keeps empstack's session state.
+A fix that lands between pstack versions goes to new installs at once. An existing install gets it with the next release, such as `0.15.49.1` or the next pstack version, or sooner if you reinstall with `claude plugin uninstall empstack@empstack --keep-data` and `claude plugin install empstack@empstack`. `--keep-data` keeps empstack's session state.
 
-For maintainers: `skills/update-empstack/SKILL.md` is the runbook. `node tools/upstream.mjs` shows what changed, pstack and Matt's skills are merged by meaning, TokenEconomizer is rebuilt, copied and patched with `tools/vendor-tokeneconomizer.mjs`, then `node tools/check.mjs`, a smoke test, `version` set to the pstack version, and a push. `CHANGELOG.md` records each port.
+For maintainers: `skills/update-empstack/SKILL.md` is the runbook. `node tools/upstream.mjs` shows what changed, subagents merge every change by meaning, TokenEconomizer included, the lead reviews them with `tools/port-review.mjs` and `tools/token-report.mjs`, then `node tools/check.mjs` and the checks for what changed (`tools/hook-bench.mjs`, `tools/live-check.mjs`, the routing benchmarks), `version` set to the pstack version, and a push on the maintainer's yes. `CHANGELOG.md` records each port.
 
 ## Credits and license
 
