@@ -5,7 +5,20 @@ import { configDir, report } from './config'
 import { windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
-import { BACKUP_SUFFIX, findDesktopConfigs, parseConfig, parseMcpIdle, planMcpIdle, proxyParts, restartNote } from './lib/mcp-idle.mjs'
+import {
+  BACKUP_SUFFIX,
+  findDesktopConfigs,
+  isTemporaryNode,
+  nodeCandidates,
+  parseConfig,
+  parseMcpIdle,
+  pickNode,
+  planMcpIdle,
+  proxyParts,
+  restartNote,
+  tempDirsOf,
+  wrappedNodes,
+} from './lib/mcp-idle.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { withShape } from './lib/summary.mjs'
@@ -307,14 +320,21 @@ let desktopNote = ''
 // after a later sync that changed nothing.
 let isRestartDue = false
 
-// The first node on PATH by absolute path, since a GUI app often lacks the shell's PATH.
-async function findNode($: EngineInterface, isWindows: boolean) {
-  const path = (await $.env.get('PATH')) || (await $.env.get('Path')) || ''
-  for (const dir of path.split(isWindows ? ';' : ':').filter(Boolean)) {
-    const node = `${dir.replace(/[\\/]+$/, '')}${isWindows ? '\\node.exe' : '/node'}`
-    if (await $.fs.stat(node).then(stat => stat.kind === 'file', () => false)) return node
-  }
-  return undefined
+const isFileAt = ($: EngineInterface, path: string) => $.fs.stat(path).then(stat => stat.kind === 'file', () => false)
+
+// A node by absolute path, since a GUI app often lacks the shell's PATH: the first
+// on PATH that is not temporary, else the file a temporary one (fnm's per-shell
+// link) points to, else that temporary one.
+async function findNode($: EngineInterface, isWindows: boolean, tempDirs: string[]) {
+  const [path, fnmDir] = await Promise.all([$.env.get('PATH').then(async value => value || (await $.env.get('Path'))), $.env.get('FNM_DIR')])
+  const found: string[] = []
+  for (const node of nodeCandidates({ path: path ?? '', isWindows, fnmDir })) if (await isFileAt($, node)) found.push(node)
+  const node = pickNode(found, tempDirs)
+  if (node === undefined || !isTemporaryNode(node, tempDirs)) return node
+  const real = await $.process
+    .run([node, '-p', 'require("fs").realpathSync(process.execPath)'], { timeoutMs: 4000 })
+    .then(({ stdout }) => stdout.trim(), () => '')
+  return real && !isTemporaryNode(real, tempDirs) && (await isFileAt($, real)) ? real : node
 }
 
 // Writes only a config whose text changes, after a one-time backup, and installs proxy.mjs outside the versioned plugin folder. An unparseable config is left alone.
@@ -323,7 +343,7 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
   desktopNote = ''
   const setting = read.mcpIdle === undefined ? null : parseMcpIdle(read.mcpIdle)
   if (!setting) return
-  const [dir, info, profile, home, appData, localAppData, xdg] = await Promise.all([
+  const [dir, info, profile, home, appData, localAppData, xdg, temp, tmp, tmpdir] = await Promise.all([
     configDir($),
     $.session.info(),
     $.env.get('USERPROFILE'),
@@ -331,7 +351,11 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
     $.env.get('APPDATA'),
     $.env.get('LOCALAPPDATA'),
     $.env.get('XDG_CONFIG_HOME'),
+    $.env.get('TEMP'),
+    $.env.get('TMP'),
+    $.env.get('TMPDIR'),
   ])
+  const tempDirs = tempDirsOf({ TEMP: temp, TMP: tmp, TMPDIR: tmpdir })
   const isWindows = info.platform === 'windows'
   const homeDir = isWindows ? profile || home : home || profile
   if (!dir || !homeDir) return
@@ -347,7 +371,7 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
   })
   if (paths.length === 0) return
   const proxyPath = join(...proxyParts(dir))
-  const node = setting.off ? '' : await findNode($, isWindows)
+  const node = setting.off ? '' : await findNode($, isWindows, tempDirs)
   if (node === undefined) return report($, 'mcp idle', new Error('no node on PATH to run the proxy'))
   if (!setting.off) {
     const source = await $.fs.read(`${$.plugin.root}/mcp-proxy/proxy.mjs`)
@@ -356,7 +380,9 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
   for (const path of paths) {
     const text = await readOr($, path)
     if (text === undefined) continue
-    const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep })
+    const liveNodes: string[] = []
+    if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
+    const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
     if (!plan) {
       if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
       continue
