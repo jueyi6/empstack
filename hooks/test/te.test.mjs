@@ -417,6 +417,8 @@ test("a call TokenEconomizer's hook cannot run for goes to the session's queue i
   const reports = [];
   const io = { ...testIo(env), report: (where) => reports.push(where), te: { home: async () => env.TOKENECONOMIZER_HOME, run: async () => { throw new Error("spawn sh ENOENT"); } } };
   const queue = join(env.TOKENECONOMIZER_HOME, "locks", "claude", "s-norun.queue");
+  mkdirSync(join(env.TOKENECONOMIZER_HOME, "sessions", "claude"), { recursive: true });
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "sessions", "claude", "s-norun.json"), "{}");
   const input = { ...events.PostToolUse, session_id: "s-norun", cwd: repo, transcript_path: "", tool_use_id: "t1", tool_input: { command: "npm test" }, tool_response: { stdout: "1 failing", stderr: "", interrupted: false } };
   assert.deepEqual(await postToolUse(input, io), {});
   const files = readdirSync(queue);
