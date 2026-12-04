@@ -1,0 +1,33 @@
+// How Claude Code (2.1.332) keys modelSettings: by canonical model, which an alias and the model's other spellings also name.
+
+export const MODEL_IDS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2" };
+
+// opusplan is Sonnet outside plan mode. "best" depends on the account and provider, so it names no model here.
+const ALIASES = { ...MODEL_IDS, opusplan: MODEL_IDS.sonnet };
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// The canonical model a modelSettings key or model name stands for: case, [1m] and an alias aside, a dated, Bedrock or Vertex spelling is the model itself.
+export function modelKey(name) {
+  const v = name.trim().toLowerCase().replace(/\[[12]m\]$/, "");
+  if (Object.hasOwn(ALIASES, v)) return ALIASES[v];
+  return v
+    .slice(v.lastIndexOf("/") + 1)
+    .replace(/^(?:[a-z-]+\.)?anthropic\./, "")
+    .replace(/-v\d+(?::\d+)?$/, "")
+    .replace(/[-@]\d{8}$/, "");
+}
+
+// The modelSettings key whose autoCompactWindow Claude Code applies to `model`: the key spelled exactly as the canonical name wherever it sits,
+// else the first key that names the model. An entry with no autoCompactWindow takes no part.
+export function autocompactKey(byModel, model) {
+  if (!isObject(byModel) || typeof model !== "string") return undefined;
+  const id = modelKey(model);
+  let first;
+  for (const [key, entry] of Object.entries(byModel)) {
+    if (!isObject(entry) || entry.autoCompactWindow === undefined || entry.autoCompactWindow === null || modelKey(key) !== id) continue;
+    if (key === id) return key;
+    first ??= key;
+  }
+  return first;
+}

@@ -58,3 +58,23 @@ test("the session-start rule names the context tool and shows no HTML comment, w
   assert.ok(ADAPTIVE.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
   assert.doesNotMatch(ADAPTIVE, /<!--|-->/);
 });
+
+// Claude Code 2.1.332 keys modelSettings by canonical model: an alias, [1m], dated, Bedrock and Vertex spellings and case all match,
+// the key spelled exactly as the canonical name wins wherever it sits, else the first key that resolves to the model.
+test("a modelSettings key the way Claude Code reads it: aliases and other spellings match, the exact id wins, else the first", () => {
+  const M = 1_000_000;
+  const of = (byModel, model = "claude-opus-5-5") => windowFrom(M, undefined, model, byModel, undefined);
+  assert.equal(of({ opus: { autoCompactWindow: 300_000 } }), 300_000);
+  assert.equal(of({ "Opus[1m]": { autoCompactWindow: 300_000 } }), 300_000);
+  assert.equal(of({ opus: { autoCompactWindow: 300_000 } }, "claude-opus-5-5[1m]"), 300_000);
+  assert.equal(of({ "claude-opus-5-5-20261101": { autoCompactWindow: 300_000 } }), 300_000);
+  assert.equal(of({ "us.anthropic.claude-opus-5-5-20261101-v1:0": { autoCompactWindow: 300_000 } }), 300_000);
+  assert.equal(of({ "claude-opus-5-5@20261101": { autoCompactWindow: 300_000 } }), 300_000);
+  assert.equal(of({ opus: { autoCompactWindow: 400_000 }, "claude-opus-5-5": { autoCompactWindow: 300_000 } }), 300_000, "the exact id wins though it comes later");
+  assert.equal(of({ opus: { autoCompactWindow: 300_000 }, "opus[1m]": { autoCompactWindow: 400_000 } }), 300_000, "else the first that matches");
+  assert.equal(of({ "claude-opus-5-5": { effortLevel: "high" }, opus: { autoCompactWindow: 300_000 } }), 300_000, "an entry with no autoCompactWindow takes no part");
+  assert.equal(of({ opus: { autoCompactWindow: "auto" } }), M);
+  assert.equal(of({ opusplan: { autoCompactWindow: 300_000 } }, "claude-sonnet-5-5"), 300_000, "opusplan is Sonnet outside plan mode");
+  assert.equal(of({ sonnet: { autoCompactWindow: 300_000 } }), M, "another model's alias");
+  assert.equal(of({ "claude-opus-5-50": { autoCompactWindow: 300_000 } }), M, "a longer name is another model");
+});

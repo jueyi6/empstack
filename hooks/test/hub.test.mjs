@@ -274,3 +274,36 @@ test("the sidebar's edits set a line in place, its comment and column kept, brin
   assert.equal(off, board, "on, then untouched, gives back the same text");
   assert.equal(withoutLine(board, "mcp idle"), board, "a line already commented out stays as it is");
 });
+
+test("an alias key in settings.json reads the way Claude Code applies it", () => {
+  assert.deepEqual(autocompactIn({ modelSettings: { opus: { autoCompactWindow: 300_000 }, "Haiku[1m]": { autoCompactWindow: 200_000 }, sonnet: { autoCompactWindow: 400_000 }, "claude-sonnet-5-5": { autoCompactWindow: 250_000 } } }), {
+    haiku: 200_000,
+    sonnet: 250_000,
+    opus: 300_000,
+    fable: "auto",
+  });
+  const out = syncHub({ board: BOARD, settings: settingsOf({ opus: 300_000 }), hub: undefined });
+  assert.equal(lineOf(out.board, "opus").split(" #")[0].trim(), "opus autocompact: 300k");
+});
+
+test("a switch moved to auto deletes every key that applies to the model, alias keys too", () => {
+  const settings = JSON.stringify({ modelSettings: { opus: { autoCompactWindow: 300_000 }, "claude-opus-5-5[1m]": { autoCompactWindow: 300_000, effortLevel: "high" }, sonnet: { autoCompactWindow: 250_000 } } });
+  const out = syncHub({ board: withAutocompactLine(BOARD, "sonnet", 250_000), settings, hub: hubOf({ opus: 300_000, sonnet: 250_000 }) });
+  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { "claude-opus-5-5[1m]": { effortLevel: "high" }, sonnet: { autoCompactWindow: 250_000 } } });
+  assert.equal(autocompactIn(JSON.parse(out.settings)).opus, "auto");
+});
+
+test("a switch moved to a size writes the key Claude Code applies, so the new size takes effect", () => {
+  const settings = settingsOf({ opus: 300_000 });
+  const out = syncHub({ board: boardWith("opus", 400_000), settings, hub: hubOf({ opus: 300_000 }) });
+  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { opus: { autoCompactWindow: 400_000 } } });
+  assert.equal(autocompactIn(JSON.parse(out.settings)).opus, 400_000);
+});
+
+test("a rewritten settings.json keeps its byte order mark, line endings, indent and final newline", () => {
+  const settings = `﻿{\r\n\t"theme": "dark",\r\n\t"modelSettings": {}\r\n}\r\n`;
+  const out = syncHub({ board: boardWith("haiku", 200_000), settings, hub: hubOf({}) });
+  assert.equal(out.settings, `﻿{\r\n\t"theme": "dark",\r\n\t"modelSettings": {\r\n\t\t"claude-haiku-5-5": {\r\n\t\t\t"autoCompactWindow": 200000\r\n\t\t}\r\n\t}\r\n}\r\n`);
+  const bare = syncHub({ board: boardWith("haiku", 200_000), settings: '{\n    "theme": "dark"\n}', hub: hubOf({}) });
+  assert.equal(bare.settings, '{\n    "theme": "dark",\n    "modelSettings": {\n        "claude-haiku-5-5": {\n            "autoCompactWindow": 200000\n        }\n    }\n}');
+});

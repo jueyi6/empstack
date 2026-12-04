@@ -1,6 +1,8 @@
 // Adaptive autocompact: the Lead calls CONTEXT_TOOL to compact once its turn ends or to move its window. A tool call shows as a folded row;
 // answer text, an HTML comment included, shows as text.
 
+import { autocompactKey } from "./model-key.mjs";
+
 export const CONTEXT_TOOL = "mcp__empstack__context";
 
 // Set in the session's process while an adaptive compaction waits for the turn to end; command hooks inherit it.
@@ -25,7 +27,8 @@ export function windowOf(raw) {
 
 // The window Claude Code compacts at: CLAUDE_CODE_AUTO_COMPACT_WINDOW, then modelSettings for the model, then autoCompactWindow; none or "auto" is the model's own `max`.
 export function windowFrom(max, env, model, byModel, general) {
-  const own = typeof model === "string" ? (byModel?.[model] ?? byModel?.[model.replace(/\[.*\]$/, "")]) : undefined;
+  const key = autocompactKey(byModel, model);
+  const own = key === undefined ? undefined : byModel[key];
   for (const value of [env, own?.autoCompactWindow, general]) {
     if (value === undefined || value === null || value === "") continue;
     const w = windowOf(String(value));

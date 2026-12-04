@@ -80,7 +80,8 @@ export function wrap(name, entry, { minutes, proxyPath, node }) {
   return withCommand(real, node, [...proxyArgs, real.command, ...(real.args ?? [])]);
 }
 
-function format(config, original) {
+// `config` as JSON in `original`'s style: its byte order mark, line endings, indent and final newline.
+export function format(config, original) {
   const indent = /\n([ \t]+)"/.exec(original)?.[1] ?? "  ";
   const eol = original.includes("\r\n") ? "\r\n" : "\n";
   const bom = original.charCodeAt(0) === 0xfeff ? original[0] : "";
