@@ -1,12 +1,24 @@
 // Node side of the `mcp idle` switch: finds the desktop configs and writes them, for wrap.mjs.
 // The rewrite itself is hooks/lib/mcp-idle.mjs.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BACKUP_SUFFIX, desktopConfigPlaces, parseConfig, parseMcpIdle, planMcpIdle, proxyParts } from "../hooks/lib/mcp-idle.mjs";
+import {
+  BACKUP_SUFFIX,
+  desktopConfigPlaces,
+  isTemporaryNode,
+  nodeCandidates,
+  parseConfig,
+  parseMcpIdle,
+  pickNode,
+  planMcpIdle,
+  proxyParts,
+  tempDirsOf,
+  wrappedNodes,
+} from "../hooks/lib/mcp-idle.mjs";
 
-export { NODE_FLAGS, applyMcpIdle, isWrapped, parseKeep, parseMcpIdle, planMcpIdle, unwrap, wrap } from "../hooks/lib/mcp-idle.mjs";
+export { NODE_FLAGS, applyMcpIdle, isWrapped, parseKeep, parseMcpIdle, planMcpIdle, tempDirsOf, unwrap, wrap, wrappedNodes } from "../hooks/lib/mcp-idle.mjs";
 
 export const PROXY_SOURCE = fileURLToPath(new URL("./proxy.mjs", import.meta.url));
 
@@ -34,13 +46,22 @@ export function desktopConfigPaths({ env = process.env, platform = process.platf
   return [...new Set(found)].filter(isFile);
 }
 
+// The node running this, then each on PATH: the first that is not temporary, else
+// the file a temporary one (fnm's per-shell link) points to, else that one.
 export function findNode(env = process.env, platform = process.platform) {
-  if (/^node(\.exe)?$/i.test(basename(process.execPath))) return process.execPath;
-  const names = platform === "win32" ? ["node.exe"] : ["node"];
-  for (const dir of (env.PATH || env.Path || "").split(delimiter).filter(Boolean)) {
-    for (const n of names) if (isFile(join(dir, n))) return join(dir, n);
+  const isWindows = platform === "win32";
+  const tempDirs = tempDirsOf(env);
+  const running = /^node(\.exe)?$/i.test(basename(process.execPath)) ? [process.execPath] : [];
+  const onPath = nodeCandidates({ path: env.PATH || env.Path || "", isWindows, fnmDir: env.FNM_DIR });
+  const node = pickNode([...new Set([...running, ...onPath])].filter(isFile), tempDirs);
+  if (node === undefined) return null;
+  if (!isTemporaryNode(node, tempDirs)) return node;
+  try {
+    const real = realpathSync(node);
+    return isTemporaryNode(real, tempDirs) ? node : real;
+  } catch {
+    return node;
   }
-  return null;
 }
 
 /**
@@ -78,7 +99,8 @@ export function syncMcpIdle({ value, keep = [], env = process.env, platform = pr
       result.failed.push({ path, reason: err.code ?? err.message });
       continue;
     }
-    const plan = planMcpIdle(text, setting, { proxyPath, node: nodePath, keep });
+    const liveNodes = setting.off ? [] : wrappedNodes(text).filter(isFile);
+    const plan = planMcpIdle(text, setting, { proxyPath, node: nodePath, keep, liveNodes, tempDirs: tempDirsOf(env) });
     if (!plan) {
       if (parseConfig(text) === undefined) result.failed.push({ path, reason: "does not parse as JSON" });
       continue;

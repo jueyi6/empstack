@@ -38,20 +38,63 @@ const isStdio = (entry) =>
   typeof entry.command === "string" &&
   (entry.args === undefined || Array.isArray(entry.args)) &&
   (!entry.type || entry.type === "stdio");
-const isProxy = (arg) => /(^|[\\/])mcp-proxy[\\/]proxy\.mjs$/.test(arg ?? "");
+// empstack installs the proxy at <config dir>/empstack/mcp-proxy/proxy.mjs. Another
+// path counts only with empstack's own --idle-minutes before the `--`, so someone
+// else's mcp-proxy/proxy.mjs is a server like any other.
+const isProxyFile = (arg) => typeof arg === "string" && /(^|[\\/])mcp-proxy[\\/]proxy\.mjs$/.test(arg);
+const isEmpstackPath = (arg) => /(^|[\\/])empstack[\\/]mcp-proxy[\\/]proxy\.mjs$/.test(arg);
 
-function readWrapped(args) {
-  const at = Array.isArray(args) ? args.findIndex(isProxy) : -1;
-  if (at < 0) return null;
+function readAfter(args, at) {
   let empty = false;
+  let idle = false;
   for (let i = at + 1; i < args.length; i += VALUE_OPTIONS.has(args[i]) ? 2 : 1) {
     if (args[i] === EMPTY_ARGS) empty = true;
-    if (args[i] === "--") return i + 1 < args.length ? { command: args[i + 1], args: args.slice(i + 2), empty } : null;
+    if (args[i] === "--idle-minutes") idle = true;
+    if (args[i] === "--") return i + 1 < args.length ? { command: args[i + 1], args: args.slice(i + 2), empty, idle } : null;
+  }
+  return null;
+}
+
+function readWrapped(args) {
+  if (!Array.isArray(args)) return null;
+  for (let at = 0; at < args.length; at++) {
+    if (!isProxyFile(args[at])) continue;
+    const real = readAfter(args, at);
+    if (real && (real.idle || isEmpstackPath(args[at]))) return real;
   }
   return null;
 }
 
 export const isWrapped = (entry) => readWrapped(entry?.args) !== null;
+
+const slashed = (path) => String(path ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+
+// A node that can be gone after a reboot or once its shell ends: fnm's per-shell
+// links, anything under a temp folder, and the .bin folders npm and pnpm add for one run.
+export function isTemporaryNode(path, tempDirs = []) {
+  const p = slashed(path).toLowerCase();
+  if (/\/(fnm_multishells|node_modules\/\.bin|node-gyp-bin)\//.test(p)) return true;
+  if (/^\/tmp\/|^\/var\/folders\/|^\/private\/var\/folders\/|\/appdata\/local\/temp\//.test(p)) return true;
+  return tempDirs.some((dir) => dir && p.startsWith(`${slashed(dir).toLowerCase()}/`));
+}
+
+/** The first node that is not temporary, else the first; undefined for none. */
+export const pickNode = (found, tempDirs = []) => found.find((path) => !isTemporaryNode(path, tempDirs)) ?? found[0];
+
+/** Where to look for node, in order: each PATH folder, then fnm's default alias when FNM_DIR is set. */
+export function nodeCandidates({ path = "", isWindows, fnmDir }) {
+  const sep = isWindows ? "\\" : "/";
+  const dirs = path.split(isWindows ? ";" : ":").filter(Boolean);
+  if (fnmDir) dirs.push(isWindows ? `${fnmDir}\\aliases\\default` : `${fnmDir}/aliases/default/bin`);
+  return [...new Set(dirs.map((dir) => `${dir.replace(/[\\/]+$/, "")}${sep}${isWindows ? "node.exe" : "node"}`))];
+}
+
+/** The node each empstack-wrapped entry runs with, for the caller to check which still exist. */
+export function wrappedNodes(text) {
+  const servers = parseConfig(text)?.mcpServers;
+  if (!isObject(servers)) return [];
+  return [...new Set(Object.values(servers).filter((entry) => isStdio(entry) && isWrapped(entry)).map((entry) => entry.command))];
+}
 
 // Swapped in place to keep key order; `args` undefined drops the key, and an entry with none gets it right after `command`.
 function withCommand(entry, command, args) {
@@ -96,20 +139,28 @@ export function parseConfig(text) {
   }
 }
 
-export function planMcpIdle(text, value, { proxyPath, node, keep = [] }) {
+/**
+ * `liveNodes`: the wrapped entries' nodes (see wrappedNodes) that still exist. A
+ * wrapped entry keeps such a node unless it is temporary and `node` is not, so
+ * sessions whose PATH finds another node do not rewrite the config back and forth.
+ */
+export function planMcpIdle(text, value, { proxyPath, node, keep = [], liveNodes = [], tempDirs = [] }) {
   const setting = typeof value === "string" ? parseMcpIdle(value) : value;
   if (!setting) return undefined;
   const config = parseConfig(text);
   if (!isObject(config) || !isObject(config.mcpServers)) return undefined;
   const keepSet = new Set(keep);
+  const live = new Set(liveNodes);
+  const isKept = (path) => live.has(path) && (!isTemporaryNode(path, tempDirs) || isTemporaryNode(node, tempDirs));
   const servers = {};
   const wrapped = [];
   const unwrapped = [];
   for (const [name, entry] of Object.entries(config.mcpServers)) {
     servers[name] = entry;
     if (!isStdio(entry)) continue;
+    const runWith = isWrapped(entry) && isKept(entry.command) ? entry.command : node;
     const next =
-      setting.off || keepSet.has(name) ? unwrap(entry) : wrap(name, entry, { minutes: setting.minutes, proxyPath, node });
+      setting.off || keepSet.has(name) ? unwrap(entry) : wrap(name, entry, { minutes: setting.minutes, proxyPath, node: runWith });
     if (JSON.stringify(next) === JSON.stringify(entry)) continue;
     servers[name] = next;
     (isWrapped(next) ? wrapped : unwrapped).push(name);
@@ -153,6 +204,9 @@ export async function findDesktopConfigs({ env, platform, home, join, list, isFi
 }
 
 export const proxyParts = (configDir) => [configDir, "empstack", "mcp-proxy", "proxy.mjs"];
+
+/** Folders whose files may not outlive a reboot, from TEMP, TMP and TMPDIR. */
+export const tempDirsOf = (env = {}) => [env.TEMP, env.TMP, env.TMPDIR].filter(Boolean);
 
 export function restartNote(changed, setting) {
   const names = changed.flatMap((c) => [...c.wrapped, ...c.unwrapped]);
