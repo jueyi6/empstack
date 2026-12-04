@@ -1862,8 +1862,20 @@ const teHook = (stdins: string[]) => (argv: readonly string[], _: Map<string, st
   return TE_ANSWER
 }
 
+// TokenEconomizer's Python writes this record at the session's first hook; without it no hook
+// of the session will ever apply a queue, as with no Python 3.10+ to run them.
+const TE_PIN = { '/home/me/.tokeneconomizer/sessions/claude/S1.json': '{}' }
+
+test('a session TokenEconomizer never recorded leaves it out: nothing is queued or run', async ($, on) => {
+  const { disk, runs } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1))
+  await $.classic.PostToolUseFailure(missing(2, 'Exit code 1\nValueError: boom'))
+  expect([runs, queued(disk)]).toEqual([[], []])
+})
+
 test('a clean call is queued for TokenEconomizer, in order, with no process', async ($, on) => {
-  const { disk, runs, toasts } = engine(on, { disk: {} })
+  const { disk, runs, toasts } = engine(on, { disk: { ...TE_PIN } })
   await $.session.start(START)
   expect((await $.classic.PostToolUse(echo(1))).additionalContext).toBeUndefined()
   await $.classic.PostToolUse(echo(2))
@@ -1877,7 +1889,7 @@ test('a clean call is queued for TokenEconomizer, in order, with no process', as
 })
 
 test('on Windows the queue is in the home folder USERPROFILE names', async ($, on) => {
-  const { disk, runs } = engine(on, { disk: {}, platform: 'windows', env: { USERPROFILE: 'C:\\Users\\me' } })
+  const { disk, runs } = engine(on, { disk: { '/Users/me/.tokeneconomizer/sessions/claude/S1.json': '{}' }, platform: 'windows', env: { USERPROFILE: 'C:\\Users\\me' } })
   await $.session.start(START)
   await $.classic.PostToolUse(echo(1))
   expect(runs).toEqual([])
@@ -1892,6 +1904,7 @@ test("on Windows TokenEconomizer's scripts run under the sh of the Git on PATH, 
   const { runs } = engine(on, {
     disk: {
       '/Users/me/.tokeneconomizer/locks/claude/S1.hot': '',
+      '/Users/me/.tokeneconomizer/sessions/claude/S1.json': '{}',
       '/Program Files/Git/cmd/git.exe': '',
       '/Program Files/Git/bin/sh.exe': '',
       [PRUNED]: denied('CronList'),
@@ -1910,7 +1923,7 @@ test("on Windows TokenEconomizer's scripts run under the sh of the Git on PATH, 
 
 test('while the turn is hot, a clean call runs TokenEconomizer, whose context reaches the model and notice the person', async ($, on) => {
   const stdins: string[] = []
-  const { disk, runs, toasts } = engine(on, { disk: { [`${TE_LOCKS}/S1.hot`]: '' }, run: teHook(stdins) })
+  const { disk, runs, toasts } = engine(on, { disk: { ...TE_PIN, [`${TE_LOCKS}/S1.hot`]: '' }, run: teHook(stdins) })
   await $.session.start(START)
   expect((await $.classic.PostToolUse(echo(1))).additionalContext).toEqual(['TokenEconomizer: try another way.'])
   expect(runs).toHaveLength(1)
@@ -1924,7 +1937,7 @@ test('while the turn is hot, a clean call runs TokenEconomizer, whose context re
 
 test('a call whose output could count as an error runs TokenEconomizer, and a failure takes no tool output', async ($, on) => {
   const stdins: string[] = []
-  const { disk, runs } = engine(on, { disk: {}, run: teHook(stdins) })
+  const { disk, runs } = engine(on, { disk: { ...TE_PIN }, run: teHook(stdins) })
   await $.session.start(START)
   const result = await $.classic.PostToolUseFailure(missing(1, 'Exit code 1\nTraceback (most recent call last):\nValueError: boom'))
   expect(result).toEqual({ additionalContext: ['TokenEconomizer: try another way.'] })
@@ -1935,7 +1948,7 @@ test('a call whose output could count as an error runs TokenEconomizer, and a fa
 })
 
 test('a Read of a file that mentions errors is still queued', async ($, on) => {
-  const { disk, runs } = engine(on, { disk: {} })
+  const { disk, runs } = engine(on, { disk: { ...TE_PIN } })
   await $.session.start(START)
   await $.classic.PostToolUse({ ...AT, tool_name: 'Read', tool_input: { file_path: '/repo/src/a.py' }, tool_response: { type: 'text', file: { content: 'raise ValueError("x")' } }, tool_use_id: 'r1' })
   expect(runs).toEqual([])
