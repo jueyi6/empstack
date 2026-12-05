@@ -107,7 +107,9 @@ else
   # (the probe exits 1), so the bootstrap still fails open / says what it needs; a name that
   # runs no Python (a pyenv shim with no version set exits 127) is passed over. The probe
   # skips `site` (-E -S).
-  if [ -n "${TE_PYTHON:-}" ] && command -v "$TE_PYTHON" >/dev/null 2>&1; then
+  if [ -n "${TE_PYTHON:-}" ] && _p=$(command -v "$TE_PYTHON" 2>/dev/null); then
+    # empstack: remember the Python found, for the next call
+    remember "$_p"
     exec "$TE_PYTHON" "$dir/te_bootstrap.py" hook "$@"
   fi
   probe='import sys; sys.exit(sys.version_info < (3, 10))'
