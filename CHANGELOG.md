@@ -8,6 +8,7 @@
 - Model sizes set under an alias key such as `opus` in `modelSettings` show and apply as Claude Code applies them.
 - `mcp idle` keeps a node that still exists, so a reboot or a second session no longer rewrites the desktop config, and it leaves other MCP proxies alone.
 - Without Python 3.10+, tool calls no longer leave their output queued on disk.
+- On Linux and macOS, the hook remembers the Python `TE_PYTHON` names, as it already did on Windows.
 
 ## 0.15.51 (2026-12-04)
 
