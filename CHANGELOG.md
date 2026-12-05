@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.51.1 (2026-12-05)
+
+### Fixed
+
+- A Bash command that walks a whole filesystem or drive root (`find /`, `grep -r x /`, `ls -R /`, `du /`, `rg x /`, `find /c`) is refused before it runs. On Windows, Git Bash's `/` includes the registry, so such a walk never ends, and a stopped call left it running until RAM filled.
+- Model sizes set under an alias key such as `opus` in `modelSettings` show and apply as Claude Code applies them.
+- `mcp idle` keeps a node that still exists, so a reboot or a second session no longer rewrites the desktop config, and it leaves other MCP proxies alone.
+- Without Python 3.10+, tool calls no longer leave their output queued on disk.
+
 ## 0.15.51 (2026-12-04)
 
 Ported pstack 0.15.51, mattpocock/skills 1.3.2 @ e4d08bbd and TokenEconomizer 0.1.0 @ 7993da53.
