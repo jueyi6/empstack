@@ -1,3 +1,5 @@
+// Claude Code supplies the 'claude-code' types when it loads this module; no .d.ts for them exists on disk.
+// Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
 import { act, autocompact, begin, compacted, request, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'

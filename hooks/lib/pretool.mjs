@@ -13,6 +13,7 @@ import { agentKey, failKey } from "./identity.mjs";
 import { docName, factParts, sessionParts } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
 import { merge } from "./result.mjs";
+import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { switchLine } from "./switch-line.mjs";
 import { parseSwitches, valueFor } from "./switchboard.mjs";
 
@@ -183,8 +184,14 @@ async function route(input, io) {
   return { updatedInput: next };
 }
 
+async function walk(input) {
+  if (input.tool_name !== "Bash") return;
+  const root = rootScan(input.tool_input?.command);
+  if (root !== undefined) return { deny: rootScanDenial(root) };
+}
+
 // A check that fails is skipped; the first deny wins, in this order.
-const CHECKS = { te, repeat, delegate, route };
+const CHECKS = { walk, te, repeat, delegate, route };
 
 export async function preToolUse(input, io) {
   const results = await Promise.all(
