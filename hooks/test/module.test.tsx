@@ -463,7 +463,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'main: [auto]', 'subagents: [auto]', 'subagent model · effort', '  auto · inherit · custom']
+const MODELS_HEAD = ['prompt cache', 'main: [auto] · 5m · 1h', 'subagents: [auto] · 5m · 1h', 'subagent model · effort', '  auto · inherit · custom']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -499,8 +499,8 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  서브에이전트 종류별',
     'poteto-agent: [기본값]',
     '프롬프트 캐시',
-    '메인: [auto]',
-    '서브에이전트: [auto]',
+    '메인: [auto] · 5m · 1h',
+    '서브에이전트: [auto] · 5m · 1h',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [sonnet]',
@@ -1811,8 +1811,8 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     '    크기 적용 안 됨, 읽을 수 없음: tools',
     'reviewer: [120k]',
     '프롬프트 캐시',
-    '메인: [auto]',
-    '서브에이전트: [auto]',
+    '메인: [auto] · 5m · 1h',
+    '서브에이전트: [auto] · 5m · 1h',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [auto]',
@@ -2002,4 +2002,18 @@ test('a prompt empstack submits draws as nothing in the chat and as a dim line i
   expect(await row({ kind: 'plugin', name: 'empstack' }, true)).toEqual([0, [['build the importer', true]]])
   expect(await row({ kind: 'composer' })).toEqual([0, []])
   expect(await row({ kind: 'plugin', name: 'notes' })).toEqual([0, []])
+})
+
+test('a press on a prompt cache time writes that key to settings.json, and auto removes it', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings: {} })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:promptCacheTtl:1h' })
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '1h' })
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('main:'))).toBe('main: auto · 5m · [1h]')
+  await ui.press({ key: 'set:subagentPromptCacheTtl:5m' })
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '1h', subagentPromptCacheTtl: '5m' })
+  await ui.press({ key: 'set:promptCacheTtl:auto' })
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', subagentPromptCacheTtl: '5m' })
+  await ui.unmount()
 })

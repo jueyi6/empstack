@@ -134,6 +134,7 @@ export const TIPS = {
     'ui/agent sizes': 'Autocompact size per subagent type, such as poteto-agent.',
     'ui/models': 'Model and effort each switch\'s subagents run on.',
     'ui/desktop': 'Desktop app MCP server idle settings.',
+    'switch/prompt cache': 'auto leaves it to Claude Code; 5m or 1h is written to settings.json. A setting from an environment variable cannot be changed here.',
     'ui/prompt cache': 'How long Claude Code keeps the prompt cache, for the main chat and for subagents. Set promptCacheTtl and subagentPromptCacheTtl in settings.json to 5m or 1h.',
   },
   Korean: {
@@ -270,6 +271,7 @@ export const TIPS = {
     'ui/agent sizes': 'poteto-agent 같은 서브에이전트 종류별 자동 압축 크기',
     'ui/models': '각 스위치의 서브에이전트가 쓰는 모델과 추론 강도',
     'ui/desktop': '데스크톱 앱 MCP 서버의 유휴 종료 설정',
+    'switch/prompt cache': 'auto는 Claude Code에 맡김. 5m이나 1h는 settings.json에 씀. 환경 변수로 정한 값은 여기서 바꿀 수 없음',
     'ui/prompt cache': 'Claude Code가 프롬프트 캐시를 유지하는 시간 (메인과 서브에이전트). settings.json의 promptCacheTtl, subagentPromptCacheTtl을 5m이나 1h로 정함',
   },
 };

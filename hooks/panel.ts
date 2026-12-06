@@ -7,7 +7,9 @@ import { MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeNam
 import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: `auto` while no env or settings value sets it.
-export type CacheTtl = { main: string; sub: string }
+// A time an env var or FORCE_PROMPT_CACHING_5M sets outranks settings.json, so its row has nothing to edit.
+export type CacheTtl = { main: string; sub: string; isMainSet?: boolean; isSubSet?: boolean }
+export const CACHE_TTLS = ['auto', '5m', '1h'] as const
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
@@ -52,6 +54,7 @@ export type SwitchRow = {
 export type SwitchEdit =
   | { kind: 'option'; line: string }
   | { kind: 'session' | 'autocompact' | 'subagent' | 'seat'; line: string; text: string }
+  | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
 export type Uncopied = { unreadable: readonly string[] } | { refused: string }
 export type SwitchesView = {
   sidebar: SwitchRow[]
@@ -335,7 +338,12 @@ export function switchesOf(
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
     autocompact,
-    cache: ttl ? [{ name: labels.cacheMain, value: ttl.main }, { name: labels.cacheSub, value: ttl.sub }] : [],
+    cache: ttl
+      ? [
+          { name: labels.cacheMain, value: ttl.main, ...(ttl.isMainSet ? {} : { options: CACHE_TTLS, edit: { kind: 'cache', line: 'promptCacheTtl' } as const }) },
+          { name: labels.cacheSub, value: ttl.sub, ...(ttl.isSubSet ? {} : { options: CACHE_TTLS, edit: { kind: 'cache', line: 'subagentPromptCacheTtl' } as const }) },
+        ]
+      : [],
     subagent,
     modelsNote: 'auto · inherit · custom',
     models,

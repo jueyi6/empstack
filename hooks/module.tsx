@@ -191,6 +191,7 @@ const loadConfigs = async ($: EngineInterface) => {
 
 // Claude Code's prompt cache time, read at session start: its env and settings, else `auto` (5m, or 1h on some plans).
 let cacheTtl: CacheTtl = { main: 'auto', sub: 'auto' }
+let cacheFallback = 'auto'
 const readCacheTtl = async ($: EngineInterface) => {
   const [force, one, main, sub, mainSet, subSet] = await Promise.all([
     $.env.get('FORCE_PROMPT_CACHING_5M'),
@@ -201,8 +202,10 @@ const readCacheTtl = async ($: EngineInterface) => {
     $.settings.read({ key: 'subagentPromptCacheTtl' }).catch(() => undefined),
   ])
   const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
-  const fallback = one ? '1h' : 'auto'
-  cacheTtl = force ? { main: '5m', sub: '5m' } : { main: text(main) ?? text(mainSet) ?? fallback, sub: text(sub) ?? text(subSet) ?? fallback }
+  cacheFallback = one ? '1h' : 'auto'
+  cacheTtl = force
+    ? { main: '5m', sub: '5m', isMainSet: true, isSubSet: true }
+    : { main: text(main) ?? text(mainSet) ?? cacheFallback, sub: text(sub) ?? text(subSet) ?? cacheFallback, isMainSet: text(main) !== undefined, isSubSet: text(sub) !== undefined }
 }
 
 // The pane title carries the plugin version, read once at session start from the plugin manifest.
@@ -427,9 +430,9 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact' }
 const switchTip = ({ edit, name }: SwitchRow) =>
-  edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
+  edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
 
 async function editBoard($: EngineInterface, change: (text: string) => string) {
@@ -443,8 +446,27 @@ async function editBoard($: EngineInterface, change: (text: string) => string) {
   await registerCopies($, true).catch(() => undefined)
 }
 
+// settings.json is Claude Code's own file, so only the one key changes; `auto` removes it.
+async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
+  if (settingsPath === undefined) await configs($)
+  if (settingsPath === undefined) throw new Error('no config folder')
+  const text = await settingsText($, settingsPath)
+  if (text === null) throw new Error('settings.json cannot be read')
+  const settings = text === undefined ? {} : (JSON.parse(text) as Record<string, unknown>)
+  if (value === 'auto') delete settings[key]
+  else settings[key] = value
+  await $.fs.write(settingsPath, `${JSON.stringify(settings, null, 2)}
+`)
+  const shown = value === 'auto' ? cacheFallback : value
+  cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: shown } : { ...cacheTtl, sub: shown }
+}
+
 async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): Promise<string | undefined> {
   const typed = value.trim()
+  if (edit.kind === 'cache') {
+    await setCacheTtl($, edit.line, typed)
+    return undefined
+  }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
   if (edit.kind === 'session') {
     if (windowOf(raw) === undefined) return labels.badSize
@@ -703,7 +725,7 @@ export const register: Register = (on, options) => {
     }
     const controls = (row: SwitchRow) => {
       const edit = row.edit
-      if (edit?.kind === 'option' && row.options)
+      if ((edit?.kind === 'option' || edit?.kind === 'cache') && row.options)
         return row.options.flatMap((option, j) => [
           // The desktop pads each Button, so its dot needs no spaces of its own.
           ...(j > 0 ? [<Text key={`sep-${option}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
@@ -719,7 +741,7 @@ export const register: Register = (on, options) => {
             </Button>,
           ),
         ])
-      if (edit && edit.kind !== 'option') return [field(edit, row.unreadable !== undefined)]
+      if (edit && edit.kind !== 'option' && edit.kind !== 'cache') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
     const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied(), cacheTtl)
