@@ -11,6 +11,7 @@
 
 ### Changed
 
+- **reframe** names the `research` switch for its web-fetch agent.
 - The sidebar draws again once session start has loaded its state, so a reload no longer leaves it empty until the first prompt. The prompt cache rows show Claude Code's own default (main 1h, subagents 5m) with no `default` button, and re-read `settings.json` at each prompt.
 - Models are set only in the switchboard. The default models by kind of work table is gone, and every switch ships as `auto`: the AI that starts the subagent picks the model and effort.
 - Renamed: the `session-autocompact` skill and `/empstack-session-autocompact` → `adaptive-autocompact` and `/empstack-adaptive-autocompact` (the old command still works), and the `mcp__empstack__context` tool → `mcp__empstack__adaptive-autocompact`.
