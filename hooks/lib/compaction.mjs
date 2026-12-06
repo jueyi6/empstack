@@ -3,7 +3,7 @@
 
 import { autocompactKey } from "./model-key.mjs";
 
-export const CONTEXT_TOOL = "mcp__empstack__context";
+export const CONTEXT_TOOL = "mcp__empstack__adaptive-autocompact";
 
 // Set in the session's process while an adaptive compaction waits for the turn to end; command hooks inherit it.
 export const COMPACTING = "EMPSTACK_COMPACTING";
@@ -45,6 +45,10 @@ const HEADROOM = 33_000;
 // Past this share of the compaction point the size line comes with every prompt; "If the work ahead needs this context" made every single-subject run raise the window.
 const NEAR = 0.75;
 export const isNear = (tokens, window) => tokens >= NEAR * (window - HEADROOM);
+// At this share the size line carries the checkpoint note once per compaction cycle, early enough to write it before the summary has to carry everything.
+const HALF = 0.5;
+export const isHalf = (tokens, window) => tokens >= HALF * (window - HEADROOM);
+export const CHECKPOINT_NOTE = "Context is half full. Saving a checkpoint is recommended.";
 export const NEAR_NOTE = "Raise autocompact only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact.";
 
 // The Lead may raise the window at most this share of its base; the next compaction restores the base, so raises cannot stack.

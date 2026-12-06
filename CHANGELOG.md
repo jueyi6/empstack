@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The size line carries "Context is half full. Saving a checkpoint is recommended." once per compaction cycle, at 50% of where Claude Code compacts.
+- The sidebar title shows the plugin version, and a **prompt cache** block shows how long Claude Code keeps the cache for the main chat and for subagents (`promptCacheTtl`, `subagentPromptCacheTtl`, or `auto`).
+- New switches `upstream reader` and `upstream port` for an empstack update, and Switch lines on the `feature` and `swarm workers` workers and on the `verifier`.
+- `skills/empstack/references/panels.md` holds how a panel is seated.
+
+### Changed
+
+- Models are set only in the switchboard. The default models by kind of work table is gone, and every switch ships as `auto`: the AI that starts the subagent picks the model and effort.
+- Renamed: the `session-autocompact` skill and `/empstack-session-autocompact` → `adaptive-autocompact` and `/empstack-adaptive-autocompact` (the old command still works), and the `mcp__empstack__context` tool → `mcp__empstack__adaptive-autocompact`.
+- `/empstack:update-empstack` works from a ledger in `.empstack/update/` and ports by meaning. `tools/port.mjs` is gone.
+- Skill wording is tighter across the plugin, and nine descriptions (`architect`, `automate-me`, `no-comments`, `figure-it-out`, `reframe`, `setup-tracker`, `no-prose`, `guard-the-context-window`, `subtract-before-you-add`) match what the skills do in `README.md`, `README.ko.md` and the tips.
+- **blast-radius**: "Proof ladder" is now "Proof levels".
+- The "Authoring a skill or agent" playbook lists five rules for writing steps.
+
 ## 0.15.51.1 (2026-12-05)
 
 ### Fixed

@@ -53,7 +53,7 @@ test("the size note names the tokens in use and where auto-compaction comes", ()
 });
 
 test("the session-start rule names the context tool and shows no HTML comment, which the chat would render", () => {
-  assert.equal(CONTEXT_TOOL, "mcp__empstack__context");
+  assert.equal(CONTEXT_TOOL, "mcp__empstack__adaptive-autocompact");
   assert.equal(COMPACTING, "EMPSTACK_COMPACTING");
   assert.ok(ADAPTIVE.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
   assert.doesNotMatch(ADAPTIVE, /<!--|-->/);
@@ -77,4 +77,11 @@ test("a modelSettings key the way Claude Code reads it: aliases and other spelli
   assert.equal(of({ opusplan: { autoCompactWindow: 300_000 } }, "claude-sonnet-5-5"), 300_000, "opusplan is Sonnet outside plan mode");
   assert.equal(of({ sonnet: { autoCompactWindow: 300_000 } }), M, "another model's alias");
   assert.equal(of({ "claude-opus-5-50": { autoCompactWindow: 300_000 } }), M, "a longer name is another model");
+});
+
+test("the checkpoint note starts at half of where Claude Code compacts", async () => {
+  const { isHalf, CHECKPOINT_NOTE } = await import("../lib/compaction.mjs");
+  assert.equal(isHalf(133_000, 300_000), false);
+  assert.equal(isHalf(134_000, 300_000), true);
+  assert.match(CHECKPOINT_NOTE, /checkpoint/);
 });

@@ -8,12 +8,11 @@ disable-model-invocation: true
 
 When implementation convenience conflicts with user delight, choose delight.
 
-- Every feature, control, and option must be justified
-- Ship less, ship better (polished experience with three features beats rough one with ten)
-- Prototype before committing (design decisions are cheaper in throwaway HTML than production code)
-- Get the details right (transitions, alignment, spacing, feedback, error states)
-- Tighten the core loop (every feature should serve the central workflow or get out of the way)
+- Justify every feature, control, and option by the core workflow it serves. Cut what does not serve it.
+- Ship less, ship better. A polished experience with three features beats a rough one with ten.
+- Get the details right: transitions, alignment, spacing, feedback, error states.
+- Settle a choice that turns on feel with prototypes (**exhaust-the-design-space**).
 
-The user is whoever consumes the work. For a UI that is the end user. For a library or an internal API it is the colleague who imports it. The engineer who maintains the code next is a user too. Weigh their experience the same way, and explain impact from their perspective.
+The user is whoever consumes the work: the end user of a UI, the colleague who imports a library or internal API, and the engineer who maintains the code next. Weigh each one's experience the same way, and explain impact from their side.
 
-Foundations should serve the experience. Foundational thinking governs the *sequence* of work. This principle governs the *target*.
+**foundational-thinking** sets the order of the work. This principle sets the target, and the foundations serve it.

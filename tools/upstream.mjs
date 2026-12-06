@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Read-only upstream check. Compares the pins in UPSTREAM.json with each
-// upstream's default branch and lists the changed files empstack tracks.
+// upstream's default branch and lists the changed upstream files empstack
+// tracks, with their status, and the upstream commit messages since the pin.
+// It names no empstack path: which empstack document owns a change is the
+// maintainer's call, made by meaning (skills/update-empstack/SKILL.md).
 //   node tools/upstream.mjs                    summary
 //   node tools/upstream.mjs --diff <path>      print one upstream file's diff
+//   node tools/upstream.mjs --show <path>      print its text at the pin and at the head
 // Uses the public GitHub API. Set GITHUB_TOKEN to raise the rate limit.
 // tools/port-review.mjs and tools/token-report.mjs import its functions.
 import { readFileSync } from "node:fs";
@@ -31,29 +35,23 @@ export async function fileAt(repo, sha, path) {
   return res.text();
 }
 
-export function target(key, file) {
-  const pin = pins[key];
-  if (pin.vendor) {
-    const from = Object.keys(pin.vendor).find((f) => file.startsWith(f + "/"));
-    return from ? `${pin.vendor[from]}/${file.slice(from.length + 1)}` : null;
-  }
-  if (!file.startsWith(pin.path + "/")) return null;
+// Whether empstack follows an upstream file: everything but what UPSTREAM.json
+// leaves out. pstack: its skills/ and agents/ trees minus `skip`. Matt: the
+// skills under `take`. TokenEconomizer: the `vendor` folders. `rename` and
+// `take` values only name the empstack counterpart a maintainer starts from.
+export function tracked(key, file, pin = pins[key]) {
+  if (pin.vendor) return Object.keys(pin.vendor).some((f) => file.startsWith(f + "/"));
+  if (!file.startsWith(pin.path + "/")) return false;
   const rest = file.slice(pin.path.length + 1);
-  if (key === "pstack") {
-    if (pin.skip.some((s) => rest.startsWith(s))) return null;
-    const m = /^skills\/([^/]+)\/(.*)$/.exec(rest);
-    if (m) return `skills/${pin.rename[m[1]] ?? m[1]}/${m[2]}`;
-    if (rest.startsWith("agents/")) return rest;
-    return null;
-  }
-  // A take value ending in .md is the one file the upstream SKILL.md lands in.
-  for (const [from, to] of Object.entries(pin.take)) {
-    if (!rest.startsWith(from + "/")) continue;
-    if (to.endsWith(".md")) return rest === `${from}/SKILL.md` ? `skills/${to}` : null;
-    return `skills/${to}/${rest.slice(from.length + 1)}`;
-  }
-  return null;
+  if (key === "pstack") return !pin.skip.some((s) => rest.startsWith(s)) && /^(skills|agents)\//.test(rest);
+  return Object.keys(pin.take ?? {}).some((from) => rest.startsWith(from + "/"));
 }
+
+// A Matt skill added upstream that `take` leaves out, listed so a useful new one is noticed.
+export const untaken = (key, f, pin = pins[key]) => key === "matt" && f.status === "added" && /SKILL\.md$/.test(f.filename) && !tracked(key, f.filename, pin);
+
+// The changed file a --diff or --show argument names: its full upstream path or a tail of it.
+export const named = (files, want) => files.find((f) => f.filename === want || f.filename.endsWith("/" + want));
 
 // The compare API lists at most 300 changed files, all on its first page, and
 // says nothing when it cuts the rest. At the cap, diff the two trees instead.
@@ -77,6 +75,7 @@ async function treeDiff(repo, from, to) {
 
 // The files changed between two commits of an upstream: `from` defaults to the
 // pin, `to` to the default branch's head. Past the cap a file has no patch.
+// `since` is the commit date of `from`, where the commit log starts.
 export async function compare(key, from = pins[key].commit, to) {
   const pin = pins[key];
   const head = to ?? (await api(`repos/${pin.repo}/commits/HEAD`)).sha;
@@ -84,33 +83,74 @@ export async function compare(key, from = pins[key].commit, to) {
   const data = await api(`repos/${pin.repo}/compare/${from}...${head}?per_page=1`);
   let files = data.files ?? [];
   if (files.length >= FILE_CAP) files = await treeDiff(pin.repo, from, head);
-  return { pin, total: data.total_commits, from, head, files };
+  return { pin, total: data.total_commits, from, head, files, since: data.merge_base_commit?.commit?.committer?.date };
+}
+
+// The upstream commits after the pin that touch the pin's folder, newest
+// first, as { sha, subject }. Stops at `max`, and says so with `more`.
+const COMMIT_CAP = 300;
+export async function commitLog(key, { from, head, since }, max = COMMIT_CAP) {
+  const pin = pins[key];
+  const out = [];
+  for (let page = 1; out.length < max; page++) {
+    const query = new URLSearchParams({ sha: head, per_page: "100", page: String(page) });
+    if (pin.path) query.set("path", pin.path);
+    if (since) query.set("since", since);
+    const batch = await api(`repos/${pin.repo}/commits?${query}`);
+    out.push(...batch.filter((c) => c.sha !== from).map((c) => ({ sha: c.sha, subject: c.commit.message.split("\n")[0] })));
+    if (batch.length < 100) return { commits: out, more: false };
+  }
+  return { commits: out.slice(0, max), more: true };
+}
+
+// The summary lines for one upstream: its tracked files with their status,
+// new Matt skills not taken, and the commit subjects. Null when nothing tracked moved.
+export function summary(key, { pin, total, head, files }, log = { commits: [], more: false }) {
+  const changed = files.filter((f) => tracked(key, f.filename, pin));
+  const fresh = files.filter((f) => untaken(key, f, pin));
+  if (!changed.length && !fresh.length) return null;
+  const lines = [`${key}: ${changed.length} tracked file(s) changed since ${pin.version} @ ${pin.commit.slice(0, 8)}. Upstream head ${head.slice(0, 8)} (${total} commits).`];
+  for (const f of changed) lines.push(`  ${f.status.padEnd(8)} ${f.filename}`);
+  for (const f of fresh) lines.push(`  new upstream skill, not taken: ${f.filename}`);
+  if (log.commits.length) {
+    lines.push(`  commits${pin.path ? ` touching ${pin.path}` : ""}, newest first:`);
+    for (const c of log.commits) lines.push(`    ${c.sha.slice(0, 8)} ${c.subject}`);
+    if (log.more) lines.push(`    ... more; see https://github.com/${pin.repo}/compare/${pin.commit.slice(0, 12)}...${head.slice(0, 12)}`);
+  }
+  return lines.join("\n");
 }
 
 async function main() {
   const diffArg = process.argv.indexOf("--diff");
+  const showArg = process.argv.indexOf("--show");
   let changed = false;
   for (const key of Object.keys(pins)) {
-    const { pin, total, head, files } = await compare(key);
+    const r = await compare(key);
+    const { pin, total, head, files } = r;
     if (diffArg > 0) {
-      const want = process.argv[diffArg + 1];
-      const hit = files.find((f) => f.filename === want || f.filename.endsWith("/" + want));
-      if (hit) console.log(`--- ${pin.repo} ${hit.filename} (${hit.status})\n${hit.patch ?? "(no text patch; fetch the file)"}`);
+      const hit = named(files, process.argv[diffArg + 1]);
+      if (hit) console.log(`--- ${pin.repo} ${hit.filename} (${hit.status})\n${hit.patch ?? "(no text patch; use --show)"}`);
       continue;
     }
-    const tracked = files.map((f) => ({ ...f, to: target(key, f.filename) })).filter((f) => f.to);
-    // Matt skills empstack does not take, listed so a new useful one is noticed.
-    const untaken = key === "matt" ? files.filter((f) => f.status === "added" && /SKILL\.md$/.test(f.filename) && !target(key, f.filename)) : [];
-    if (!tracked.length && !untaken.length) {
+    if (showArg > 0) {
+      const hit = named(files, process.argv[showArg + 1]);
+      if (!hit) continue;
+      const [before, after] = await Promise.all([fileAt(pin.repo, pin.commit, hit.filename), fileAt(pin.repo, head, hit.filename)]);
+      console.log(`=== ${pin.repo} ${hit.filename} (${hit.status})`);
+      console.log(`--- at the pin ${pin.commit.slice(0, 8)}\n${before || "(not there)"}`);
+      console.log(`--- at the head ${head.slice(0, 8)}\n${after || "(not there)"}`);
+      continue;
+    }
+    const moved = files.some((f) => tracked(key, f.filename) || untaken(key, f));
+    const text = moved && summary(key, r, await commitLog(key, r));
+    if (!text) {
       console.log(`${key}: up to date for tracked files (pin ${pin.version} @ ${pin.commit.slice(0, 8)}, ${total} upstream commit(s) since)`);
       continue;
     }
     changed = true;
-    console.log(`${key}: ${tracked.length} tracked file(s) changed since ${pin.version} @ ${pin.commit.slice(0, 8)}. Upstream head ${head.slice(0, 8)} (${total} commits).`);
-    for (const f of tracked) console.log(`  ${f.status.padEnd(8)} ${f.filename}\n           -> ${f.to}`);
-    for (const f of untaken) console.log(`  new upstream skill, not taken: ${f.filename}`);
+    console.log(text);
   }
-  if (diffArg < 0) process.exit(changed ? 2 : 0);
+  if (diffArg < 0 && showArg < 0) process.exit(changed ? 2 : 0);
 }
 
 if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) await main();

@@ -6,16 +6,6 @@ disable-model-invocation: true
 
 # Outcome-Oriented Execution
 
-Optimize for the intended, verifiable end state rather than preserving smooth intermediate states.
+In a planned rewrite or migration with explicit phase boundaries, optimize for the verifiable end state, not smooth intermediate states. Keeping every step fully stable often breeds temporary compatibility code that becomes long-lived debt. Converge on the target architecture and prove correctness at explicit verification points.
 
-**Why:** Keeping every intermediate step fully stable often creates temporary compatibility code that becomes long-lived debt. Converge on the target architecture and prove correctness at explicit verification boundaries.
-
-**Core rule:**
-- Prioritize end-state integrity over transitional stability
-- Intermediate breakage is acceptable when it is planned, scoped, and reversible
-
-**Guardrails:**
-- Use this for planned rewrites and migrations with explicit phase boundaries
-- Declare where temporary breakage is acceptable
-- Keep high-signal checks for actively touched areas while migrating
-- Require full static and runtime verification at plan completion
+Intermediate breakage is fine when it is planned, scoped, and reversible. Declare up front where it may happen. While migrating, keep high-signal checks on the areas you touch. At plan completion, run full static and runtime verification.

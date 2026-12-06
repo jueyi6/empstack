@@ -20,7 +20,7 @@ const SESSION_START_BUDGET = 935; // the session-start hook's note with no switc
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
-const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram", "session-autocompact"]);
+const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram", "adaptive-autocompact"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
   "setup", "language", "te-config", "te-toolprune", "te-repos",
@@ -191,8 +191,8 @@ const SWITCHES = {
   watcher: ["skills/empstack/playbooks/autonomous-run.md"],
   "artifact parser": ["skills/empstack/playbooks/trace-forensics.md", "skills/empstack/playbooks/runtime-forensics.md"],
   "transcript reader": ["skills/empstack/playbooks/worktree-cleanup.md", "skills/empstack/playbooks/session-pickup.md"],
-  "swarm workers": ["skills/swarm/SKILL.md", "skills/empstack/playbooks/autopilot-full.md"],
-  verifier: ["skills/empstack/playbooks/shipping.md", "skills/empstack/playbooks/autopilot-full.md"],
+  "swarm workers": ["skills/swarm/SKILL.md", "skills/empstack/playbooks/autopilot-full.md", "skills/empstack/playbooks/feature.md"],
+  verifier: ["skills/empstack/playbooks/shipping.md", "skills/empstack/playbooks/autopilot-full.md", "skills/figure-it-out/SKILL.md"],
   "visual-parity workers": ["skills/empstack/playbooks/visual-parity.md"],
   "arena runners": ["skills/arena/SKILL.md"],
   "arena cross-judge": ["skills/arena/SKILL.md", "skills/empstack/playbooks/eval.md"],
@@ -205,6 +205,8 @@ const SWITCHES = {
   "feature reader": ["skills/maintain-verification-skill/SKILL.md"],
   "trail reviewer": ["skills/show-me-your-work/SKILL.md"],
   "figure-it-out workers": ["skills/figure-it-out/SKILL.md"],
+  "upstream reader": ["skills/update-empstack/SKILL.md"],
+  "upstream port": ["skills/update-empstack/SKILL.md"],
 };
 for (const [name, files] of Object.entries(SWITCHES)) {
   for (const f of files)
@@ -240,7 +242,7 @@ for (const file of textFiles) {
     if (!file.endsWith(".md")) return;
     for (const m of line.matchAll(/`Switch: ([^`]+)`/g)) {
       const name = m[1].replace(/ (<[a-z]+>|\d+)$/, "");
-      if (name !== "<name>" && !(name in SWITCHES)) fail(file, `line ${i + 1}: unknown switch "${name}"`);
+      if (name !== "<name>" && name !== "default" && !(name in SWITCHES)) fail(file, `line ${i + 1}: unknown switch "${name}"`);
     }
     for (const m of line.matchAll(/\]\((\.{1,2}\/[^)#\s]+|[A-Za-z0-9_.-]+\/[^)#\s:]+|[A-Za-z0-9_-]+\.md)(#[^)]*)?\)/g)) {
       if (!existsSync(resolve(dirname(file), m[1]))) fail(file, `line ${i + 1}: broken link ${m[1]}`);

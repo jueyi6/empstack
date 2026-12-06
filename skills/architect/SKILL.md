@@ -1,11 +1,15 @@
 ---
 name: architect
-description: Design types, signatures, and module boundaries before writing code, then guide the build.
+description: Before coding, sketch two designs for types, signatures and module boundaries, and pick the one callers need to know least about.
 disable-model-invocation: true
 ---
 
 # Architect
 
-Before writing code, trace every system the change touches, then sketch two different shapes for it (types, signatures, module boundaries) and pick the one where each piece of state has one owner, each task has one way to do it, and callers need to know least. Redesign instead of patching if workarounds repeat.
+Before writing code, trace every system that interacts with the change. Then design a better structure instead of patching with workarounds. Outline two different shapes (types, signatures, module boundaries). In both:
+1. Each piece of state has one owner.
+2. Each task has one way to be done.
 
-For a large design, or one with several hard-to-reverse shapes, run the **arena** skill instead of sketching alone. To attack a design already chosen, run **interrogate**.
+Pick the shape where callers need to know the least.
+
+For a large design affecting multiple systems, or one with hard-to-reverse decisions, run **arena** instead of outlining alone. To stress-test a chosen design, run **interrogate**.

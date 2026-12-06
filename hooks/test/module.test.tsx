@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
+import { CHECKPOINT_NOTE } from '../lib/compaction.mjs'
 import { failKey } from '../lib/identity.mjs'
 import { SUMMARY_SHAPE } from '../lib/summary.mjs'
 import { TIPS } from '../lib/tips.mjs'
@@ -462,7 +463,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['subagent model · effort', '  auto · inherit · custom']
+const MODELS_HEAD = ['prompt cache', 'main: [auto]', 'subagents: [auto]', 'subagent model · effort', '  auto · inherit · custom']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -497,6 +498,9 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     ...sizeRows(AUTO_KO),
     '  서브에이전트 종류별',
     'poteto-agent: [기본값]',
+    '프롬프트 캐시',
+    '메인: [auto]',
+    '서브에이전트: [auto]',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [sonnet]',
@@ -725,7 +729,7 @@ test('this session\'s row uses the size it started with, and the size the comman
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: [300k]')
   await ui.unmount()
-  await $.command.run({ command: 'empstack-session-autocompact', args: '400k' })
+  await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await switchRows(ui, 'Switches'))[9]).toBe('this session: [400k]')
   await ui.unmount()
@@ -822,7 +826,7 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
 }
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
 const answered = (answer: string, agentId?: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId && { agentId }) }) as const
-const CONTEXT = 'mcp__empstack__context'
+const CONTEXT = 'mcp__empstack__adaptive-autocompact'
 type Asked = { compact?: string; next?: string; autocompact?: string; window?: string }
 const ask = ($: Parameters<TestBody>[0], input: Asked, agentId?: string) =>
   $.tool.run({ tool: CONTEXT, tool_use_id: 'c1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: unknown; deny?: string }>
@@ -846,14 +850,14 @@ test('with adaptive autocompact off, prompts carry no size, no context tool is l
 test('adaptive autocompact is on by default: a switchboard with no such line lists the context tool at session start', async ($, on) => {
   const sent = adaptive(on, 'mode: solo\n')
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  expect(sent.tools.map(tool => tool.name)).toEqual(['context'])
+  expect(sent.tools.map(tool => tool.name)).toEqual(['adaptive-autocompact'])
 })
 
 test('adaptive: session start lists the context tool, with string inputs compact, next and autocompact', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(sent.tools).toEqual([
-    { name: 'context', inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } } },
+    { name: 'adaptive-autocompact', inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } } },
   ])
 })
 
@@ -897,7 +901,7 @@ test('adaptive: a prompt carries the context size once, then with every prompt p
   const near = (tokens: string) => [`empstack context: ${tokens} tokens in use; auto-compacts near 267k (autocompact 300k). Raise autocompact only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact. At most 375k, back to 300k once compacted.`]
   expect(sent.contexts()).toEqual([
     ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
-    undefined,
+    [`empstack context: 150k tokens in use; auto-compacts near 267k (autocompact 300k). ${CHECKPOINT_NOTE}`],
     undefined,
     near('201k'),
     near('210k'),
@@ -909,7 +913,7 @@ test('adaptive: near the window of the model itself, with no room to raise it, t
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   sent.tokens = 740_000
   await $.prompt.submit(typed('hi'))
-  expect(sent.contexts()).toEqual([['empstack context: 740k tokens in use; auto-compacts near 967k (autocompact 1M).']])
+  expect(sent.contexts()).toEqual([[`empstack context: 740k tokens in use; auto-compacts near 967k (autocompact 1M). ${CHECKPOINT_NOTE}`]])
 })
 
 test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {
@@ -936,7 +940,7 @@ test('adaptive: the Lead raises the window 25% above the base at most, and a com
 test('adaptive: the window the person sets is the base, which a compaction puts back unless vetoed', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'empstack-session-autocompact', args: '400k' })
+  await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   await ask($, { autocompact: '800k' })
   await $.turn.complete(answered('Long work ahead.'))
   sent.veto = 'a PreCompact hook said no'
@@ -1061,13 +1065,13 @@ test('adaptive: a compaction a hook vetoes sends no next request, and a task not
   expect(sent.compactions).toEqual([])
 })
 
-test('/empstack-session-autocompact shows this session\'s window, sets it, and puts back the one it started with, adaptive autocompact on or off', async ($, on) => {
+test('/empstack-adaptive-autocompact shows this session\'s window, sets it, and puts back the one it started with, adaptive autocompact on or off', async ($, on) => {
   const sent = adaptive(on, '', { autoCompactWindow: 500_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const run = async (args: string) => (await $.command.run({ command: 'empstack-session-autocompact', args })).text
+  const run = async (args: string) => (await $.command.run({ command: 'empstack-adaptive-autocompact', args })).text
   expect(await run('')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k).')
   expect(await run('600k')).toBe('empstack context: 120k tokens in use; auto-compacts near 567k (autocompact 600k). This session only; other sessions keep theirs.')
-  expect(await run('50k')).toBe('Usage: /empstack-session-autocompact [400k | default]. A size is at least 100k.')
+  expect(await run('50k')).toBe('Usage: /empstack-adaptive-autocompact [400k | default]. A size is at least 100k.')
   expect(await run('default')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k). This session only; other sessions keep theirs.')
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000', 'EMPSTACK_AUTOCOMPACT_BASE=600000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=', 'EMPSTACK_AUTOCOMPACT_BASE=unset'])
 })
@@ -1075,7 +1079,7 @@ test('/empstack-session-autocompact shows this session\'s window, sets it, and p
 test('the person sets any window, 1M from 300k included, and it becomes the base the Lead raises from', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const run = async (args: string) => (await $.command.run({ command: 'empstack-session-autocompact', args })).text
+  const run = async (args: string) => (await $.command.run({ command: 'empstack-adaptive-autocompact', args })).text
   expect(await run('1M')).toBe('empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M). This session only; other sessions keep theirs.')
   expect(await run('400k')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k). This session only; other sessions keep theirs.')
   await ask($, { autocompact: '1M' })
@@ -1806,6 +1810,9 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'broken: [130k]',
     '    크기 적용 안 됨, 읽을 수 없음: tools',
     'reviewer: [120k]',
+    '프롬프트 캐시',
+    '메인: [auto]',
+    '서브에이전트: [auto]',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [auto]',

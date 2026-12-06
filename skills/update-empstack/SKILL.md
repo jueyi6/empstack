@@ -6,42 +6,77 @@ disable-model-invocation: true
 
 # Update empstack
 
-empstack is a hand-merged copy of three upstreams, pinned in `UPSTREAM.json` at the repo root. An update ports what changed upstream since the pins. Nothing is generated. Work in a clone of the empstack repo, not in the plugin cache. Tools that read GitHub need `GITHUB_TOKEN=$(gh auth token)`. The person starts every update. Nothing runs on a schedule.
+empstack is a hand-merged and reshaped copy of three upstreams, pinned in `UPSTREAM.json` at the repo root. One upstream file can feed several empstack documents, and one document can hold ideas from several upstream skills. An update reads what changed upstream in meaning since the pins, and edits the empstack document that owns each idea. Nothing is generated or copied over wholesale. The person starts every update, and nothing runs on a schedule.
 
-## 1. See what changed
+## See what changed
 
-Run `node tools/upstream.mjs`. It compares each pin with the upstream default branch and prints the changed files that empstack tracks, each with the empstack path it lands in. "Up to date" for all → report that and stop.
+1. Work in a clone of the empstack repo, not in the plugin cache. Tools that read GitHub need `GITHUB_TOKEN=$(gh auth token)`.
+2. Run `node tools/upstream.mjs`. For each upstream it prints the changed files empstack tracks, with their status, and the upstream commit messages since the pin.
+   - "Up to date" for all → report that and stop.
+   - "new upstream skill, not taken" → a Matt skill outside `take` in `UPSTREAM.json`. Read it like the other changes.
+3. Save a token baseline before touching anything: `node tools/token-report.mjs --save before`.
 
-Save a token baseline before touching anything: `node tools/token-report.mjs --save before`.
+## Summarize each change
 
-## 2. Port each change
+1. Group the listed files by change. The commit messages show which files one change touched.
+2. Give each group to a read-only subagent (`general-purpose`, with "do not edit files" and `Switch: upstream reader` in its brief), all in one message. The brief names the group's files and the commands that show them, run with `GITHUB_TOKEN=$(gh auth token)`: `node tools/upstream.mjs --show <upstream path>` for the text at the pin and at the head, and `--diff <upstream path>` for the hunks. It asks for one paragraph per change, in upstream's terms and with no empstack path: what upstream now does or says differently, and why when a commit message says.
 
-Split the listed files into groups that touch different empstack files, and give each group to an `empstack:poteto-agent` subagent. Each one reads the upstream diff (`node tools/upstream.mjs --diff <upstream path>`) and applies its meaning to the empstack file. Nothing is copied over wholesale.
+## Place each change
 
-- **Skill bodies ported from pstack** (most of `skills/`): run `tools/port.mjs` on a fresh checkout into a scratch folder to see the mechanical port (tool names, model values, paths, skill prefixes). Then apply the diff and make the new text Claude-native. Never overwrite the repo with its output.
-- **Hand-written files**: `skills/empstack/SKILL.md`, `skills/help/SKILL.md`, `skills/setup/SKILL.md`, `skills/grill/SKILL.md`, `skills/research/SKILL.md`, `skills/setup-tracker/SKILL.md`, and the playbooks `wayfinder.md`, `decomposition.md` and `interview.md` in `skills/empstack/playbooks/`. Upstream changes to their sources (`poteto-mode`, `poteto-help`, `setup-pstack`, `grilling`, `grill-with-docs`, `research`, `setup-matt-pocock-skills`, `wayfinder`, `to-spec`, `to-tickets`) are merged by meaning. Matt's `wayfinder` lands in `playbooks/wayfinder.md`, and his `to-spec` and `to-tickets` in `playbooks/decomposition.md`. A take value in `UPSTREAM.json` that ends in `.md` names that file. Upstream's `playbooks/authoring-a-skill.md` lands in `playbooks/authoring-a-skill-or-agent.md`, whose agent steps are empstack's own. Keep these files short.
-- **watch-pr** (`skills/empstack/scripts/watch-pr/`): runs on Node, so upstream's Bun parts are merged by meaning. A `commander` option becomes an entry in `OPTIONS` in `cli.ts`, and a `bun:test` `expect()` becomes `node:assert` (`assertMatches` for `toMatchObject`). Upstream's `bootstrap.ts` and `bun.lock` are skipped. When `package.json` changes, run `npm install --package-lock-only` in `skills/empstack/scripts/` so CI's `npm ci` still matches it.
-- **TokenEconomizer** (`te/`) ported by meaning like the rest. `node tools/te-drift.mjs --upstream <old> <new>` shows upstream's own change, laid out as `te/` is. Every line empstack changes in `te/` carries a `# empstack:` comment saying why, and `node tools/te-drift.mjs` shows all of empstack's changes against the pin. Keep the executable bit on `scripts/te` and `scripts/te-hook` (`git update-index --chmod=+x`). If its hook events or command arguments changed, update `hooks/hooks.json` and the `te-*` skills to match.
-- **New upstream skill**: pstack → port it. Matt → take it only if it does a job pstack has no skill for, and say so in the report. Add it to `UPSTREAM.json` and to the table in `skills/help/SKILL.md`.
-- **Removed or renamed upstream skill**: do the same here and fix every reference.
+1. Start the ledger at `.empstack/update/<yyyy-mm-dd>.md`, a scratch file that git ignores.
+2. For each note, find the empstack document that owns its idea. Search the repo for the idea itself. `rename` and `take` in `UPSTREAM.json` name each upstream skill's empstack counterpart, which is a place to start reading.
+   - pstack's `playbooks/authoring-a-skill.md` → `skills/empstack/playbooks/authoring-a-skill-or-agent.md`, whose agent steps are empstack's own.
+3. Decide what the note becomes:
+   - It fits empstack as upstream put it → `apply`.
+   - It fits once reshaped for empstack → `apply adapted`, with the reason.
+   - A Matt change to an idea a pstack skill or playbook owns → `do not take`, because pstack wins.
+   - It needs another vendor's model or a Cursor-only tool → `do not take`, because empstack is Claude only.
+   - empstack already says it → `do not take`, because it is already covered.
+   - A new upstream skill from pstack → `apply`. From Matt → `apply` when it does a job no pstack skill does, with that job as the reason.
+   - A removed or renamed upstream skill → `apply`, with every empstack document that names it as a destination.
+4. Write the note's block in the ledger:
 
-Rules that every port keeps:
+   ```
+   ## <upstream key> <upstream path>[, <upstream path> ...]
+   Note: <the subagent's paragraph>
+   Decision: apply | apply adapted | do not take
+   Destination: <empstack path>[, <empstack path> ...]
+   Reason: <why it was adapted, or why it was not taken>
+   ```
 
-- Claude only. No other vendor's model, no Cursor-only tool. A step with no Claude Code equivalent becomes `Skipped in Claude Code: <step>. <reason>.`
-- pstack wins. Where a Matt skill overlaps a pstack skill or playbook, the pstack one stays and the Matt text is dropped.
-- Only the `LISTED` skills in `tools/check.mjs` are model-invocable. Every other skill carries `disable-model-invocation: true` and is reached by path. A new skill gets a line in the entry skill or a playbook that names it, or a place in `MANUAL` when only the person can want what it does. The check fails until it has one.
-- In `skills/empstack/SKILL.md` the stage sentence comes before any tool call, and the Interview playbook does not apply the Build rules first. Every playbook sits under one stage and ends with a **Next:** line, and the check fails until a new one has both.
-- Cut filler. A sentence that repeats another file becomes a pointer to it.
+   The key is `pstack`, `matt` or `tokeneconomizer`. An upstream path is the one `tools/upstream.mjs` printed, or its tail.
 
-## 3. Review the port
+## Apply each change
 
-The lead reviews every subagent's work itself. `node tools/port-review.mjs --base HEAD` prints, for each changed upstream file, the upstream hunk, the empstack hunk it became, a token row and a checklist line. Answer each line: Claude only, pstack wins, the skill is `LISTED` or reached by a named line or `MANUAL`, the meaning of the upstream change arrived, and the tokens it costs are worth it. Send a file back to its subagent until its line holds.
+1. Group the `apply` and `apply adapted` blocks so that each empstack file has one owner.
+2. Write each group's brief. It holds the group's ledger blocks and says to edit each destination by meaning: the note says what changes, and the upstream text shows how upstream put it. It also carries these rules:
+   - Claude only. No other vendor's model, no Cursor-only tool. A step with no Claude Code equivalent becomes `Skipped in Claude Code: <step>. <reason>.`
+   - Only the `LISTED` skills in `tools/check.mjs` are model-invocable. Every other skill carries `disable-model-invocation: true` and is reached by path. A new skill gets a line in the entry skill or a playbook that names it, or a place in `MANUAL` when only the person can want what it does. The check fails until it has one.
+   - In `skills/empstack/SKILL.md` the stage sentence comes before any tool call, and the Interview playbook does not apply the Build rules first. Every playbook sits under one stage and ends with a **Next:** line, and the check fails until a new one has both.
+   - Cut filler. A sentence that repeats another file becomes a pointer to it.
+3. Add to each brief what its files need:
+   - watch-pr (`skills/empstack/scripts/watch-pr/`) → it runs on Node, so upstream's Bun parts arrive by meaning. A `commander` option becomes an entry in `OPTIONS` in `cli.ts`, and a `bun:test` `expect()` becomes `node:assert` (`assertMatches` for `toMatchObject`). When `package.json` changes, run `npm install --package-lock-only` in `skills/empstack/scripts/` so CI's `npm ci` still matches it.
+   - TokenEconomizer (`te/`) → `node tools/te-drift.mjs --upstream <old> <new>` shows upstream's own change, laid out as `te/` is. Every line empstack changes in `te/` carries a `# empstack:` comment saying why, and `node tools/te-drift.mjs` shows all of empstack's changes against the pin. Keep the executable bit on `scripts/te` and `scripts/te-hook` (`git update-index --chmod=+x`). If its hook events or command arguments changed, update `hooks/hooks.json` and the `te-*` skills to match.
+   - A new skill → add it to the table in `skills/help/SKILL.md`, two requests to `tools/routing/requests.jsonl` and a line to `tools/routing/follow.jsonl`. The check fails until it has them. A Matt skill also goes into `take` in `UPSTREAM.json`, and a pstack skill under a new name into `rename`.
+   - A removed or renamed upstream skill → remove or rename it here, and fix every reference.
+4. Give each group to an `empstack:poteto-agent` subagent whose brief carries `Switch: upstream port`, all in one message.
 
-Then `node tools/token-report.mjs --base HEAD --compare before` shows what every session and task now pays (listed descriptions, agent descriptions, the session-start note, the entry skill). Explain each growth in the report, or cut it.
+## Review the port
 
-## 4. Check what changed
+1. Run `node tools/port-review.mjs --base HEAD`. It reads the newest ledger in `.empstack/update/` (`--ledger <file>` names another). For each block that lands somewhere it prints the upstream hunk, the note, and for each destination the empstack diff, a token row and a checklist line. A `do not take` block prints its note and reason. Changed upstream files with no block come last.
+   - A `!!` line under a block → fix that block in the ledger.
+   - A file with no block → place it as [Place each change](#place-each-change) says.
+2. Answer each checklist line yourself, for every subagent's work: Claude only, pstack wins, the skill is `LISTED` or reached by a named line or `MANUAL`, the note's meaning arrived, and the tokens it costs are worth it.
+   - A line does not hold → send the file back to its subagent, and review it again.
+3. Read each `do not take` reason against its note, and confirm it holds.
+   - A reason does not hold → change the block's decision, and apply it as [Apply each change](#apply-each-change) says.
+4. Run `node tools/token-report.mjs --base HEAD --compare before`. It shows what every session and task now pays (listed descriptions, agent descriptions, the session-start note, the entry skill).
+5. Explain each growth in the report, or cut it.
 
-`node tools/check.mjs` always passes. Then run the checks for what the port touched:
+## Check
+
+1. Run `node tools/check.mjs` until it passes.
+2. Run the checks for what the port touched:
 
 | What changed | Checks |
 |---|---|
@@ -54,10 +89,14 @@ Then `node tools/token-report.mjs --base HEAD --compare before` shows what every
 | The MCP proxy | `node tools/live-check.mjs` (its check f) |
 | Claude Code itself, since the last port | `node tools/tool-cost.mjs`, `node tools/live-check.mjs`. A tool it lists as loaded in full that few tasks call goes into `DEFER` in `hooks/tools.ts`, and the token counts there are refreshed |
 
-A new skill needs two requests in `tools/routing/requests.jsonl` and a line in `tools/routing/follow.jsonl`, and the check fails until it has them. After the release is installed, `node tools/live-check.mjs --installed` runs the same checks on the installed copy.
+## Release
 
-## 5. Release
-
-Set the new `version` and `commit` in `UPSTREAM.json`. Set `version` in `.claude-plugin/plugin.json` to the new pstack version, such as `0.15.50`. A release of empstack's own changes while pstack has not moved adds one more number: `0.15.49.1`, then `0.15.49.2`. Add a `## <version> (<date>)` entry to `CHANGELOG.md` with a few short lines under `Added`, `Changed`, `Fixed` or `Removed`: what changed for the user, not how. For a port, one line names the pstack version.
-
-Commit, then push to `main` only on the user's yes. Claude Code updates the plugin only when `version` in `.claude-plugin/plugin.json` changes, so a push that keeps the version reaches new installs only. Report to the user: upstream versions before and after, what changed for them, the token change, anything skipped.
+1. Set the new `version` and `commit` in `UPSTREAM.json`.
+2. Set `version` in `.claude-plugin/plugin.json` to the new pstack version, such as `0.15.50`.
+   - A release of empstack's own changes while pstack has not moved → add one more number: `0.15.49.1`, then `0.15.49.2`.
+3. Add a `## <version> (<date>)` entry to `CHANGELOG.md` with a few short lines under `Added`, `Changed`, `Fixed` or `Removed`. Say what changed for the user, not how. For a port, one line names the pstack version.
+4. Write the ledger into that entry under `### From upstream`, one short line per block, in words a user knows: `<the change> → <the skill or playbook it landed in>`, or `<the change>: not taken, <why>`.
+5. Commit.
+6. Push to `main` only on the user's yes. Claude Code updates the plugin only when `version` in `.claude-plugin/plugin.json` changes, so a push that keeps the version reaches new installs only.
+7. Once the release is installed, run `node tools/live-check.mjs --installed`. It runs the same checks on the installed copy.
+8. Report to the user: upstream versions before and after, what changed for them, the token change, and what was not taken and why.

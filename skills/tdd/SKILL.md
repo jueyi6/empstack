@@ -4,38 +4,29 @@ description: Fix a bug test-first when asked for TDD or a cheap test exists.
 disable-model-invocation: true
 ---
 
-# TDD Bug Fix
+# TDD bug fix
 
-When fixing a bug with a clear, cheap test path, make the broken behavior executable before changing production code.
+Make the broken behavior executable before changing production code.
 
-Do not force a test when it would be impractical. If the available test would require broad test setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague reproduction steps, or large unrelated fixture churn, skip adding a new test and use the closest useful verification instead. If no practical test path is obvious, do not create one from scratch just to satisfy the workflow.
+## Steps
 
-## Workflow
+1. Pin down the bug: the intended behavior, the current behavior, the affected path, and the smallest observable reproduction.
+2. Pick the narrowest executable check: the closest unit, component, integration or regression test already used for that path.
+   - The test would need broad setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague repro steps or large unrelated fixture churn → add no new test. Use the closest executable regression check instead: a targeted script, a repro command, browser automation, a snapshot comparison, a log assertion or a focused integration check.
+   - The only test you could write is a bad one: it mostly tests mocks, encodes implementation details, depends on timing or unrelated global state, needs expensive infrastructure for a small fix, or would be deleted right after proving the fix → the same fallback. No new test beats a bad one.
+   - No practical test path is obvious → the same fallback, rather than building one from scratch for the workflow's sake.
+3. Write the smallest focused test that would have caught the bug. It encodes the intended behavior, not the implementation, and stays on the bug, with no broad fixture churn or unrelated coverage.
+   - The bug is flaky → make the test deterministic where possible, and document the signal it locks down.
+4. Run it before fixing, and confirm it fails for the intended reason.
+   - It passes, or fails for another reason → correct the test or the reproduction before touching the implementation.
+5. Make the smallest production change that gives the intended behavior and keeps nearby contracts.
+6. Rerun the test and confirm it passes.
 
-1. **Understand the bug.** Identify the intended behavior, current behavior, affected path, and smallest observable reproduction.
-2. **Choose the narrowest executable check.** Prefer the closest unit, component, integration, or regression test already used for that codepath.
-3. **Write the failing test first.** Add the smallest focused test that would have caught the bug. It must encode intended behavior, not mirror the implementation.
-4. **Run the new test before fixing.** Confirm it fails for the intended reason. If it passes or fails for an unrelated reason, correct the test or reproduction before editing the implementation.
-5. **Fix the bug.** Make the smallest production change that satisfies the intended behavior while preserving nearby contracts.
-6. **Rerun the regression test.** Confirm the test now passes.
+Change an existing test or weaken its assertions only when the expected behavior has really changed and the reason is clear, never to match a wrong implementation.
 
-## If a Failing Test Is Impractical
+## Report
 
-Use the closest executable regression check instead: a targeted script, manual reproduction command, browser automation, snapshot comparison, log assertion, or focused integration check.
-
-Prefer no new test over a bad one: one that mostly tests mocks, encodes current implementation details, depends on timing or unrelated global state, needs expensive infrastructure for a small fix, or would be deleted immediately after proving the fix.
-
-## Guardrails
-
-- Do not change tests merely to match a wrong implementation.
-- Do not weaken existing assertions unless the expected behavior has genuinely changed and the reason is clear.
-- Keep the regression test focused on the bug. Avoid broad fixture churn or unrelated coverage expansion.
-- If the bug is flaky, make the test deterministic where possible and document the signal being locked down.
-
-## Final Response
-
-Report the evidence, not just the outcome:
-
-- Name the failing-before test or executable check and the failure it produced.
-- Name the passing-after test run and any nearby validation performed.
-- If failing-before evidence could not be demonstrated, state why and describe the closest regression check used instead.
+Give the evidence, not just the outcome:
+- the failing-before test or check, and the failure it produced
+- the passing-after run, and any nearby validation
+- when failing-before evidence could not be shown, why, and the closest regression check used instead

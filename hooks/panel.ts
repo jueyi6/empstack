@@ -6,6 +6,8 @@ import { switchLine } from './lib/switch-line.mjs'
 import { MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
+// How long Claude Code keeps the prompt cache: `auto` while no env or settings value sets it.
+export type CacheTtl = { main: string; sub: string }
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
@@ -58,6 +60,7 @@ export type SwitchesView = {
   adaptive: SwitchRow
   thisSession: SwitchRow | undefined
   autocompact: SwitchRow[]
+  cache: SwitchRow[]
   subagent: SwitchRow[]
   modelsNote: string
   models: SwitchRow[]
@@ -251,6 +254,7 @@ export function switchesOf(
   isDesktopChanged = false,
   agents: readonly string[] = [POTETO],
   uncopied: ReadonlyMap<string, Uncopied> = new Map(),
+  ttl?: CacheTtl,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -331,6 +335,7 @@ export function switchesOf(
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
     autocompact,
+    cache: ttl ? [{ name: labels.cacheMain, value: ttl.main }, { name: labels.cacheSub, value: ttl.sub }] : [],
     subagent,
     modelsNote: 'auto · inherit · custom',
     models,
@@ -348,6 +353,7 @@ export function viewOf(
   isDesktopChanged = false,
   agentTypes: readonly string[] = [POTETO],
   uncopied: ReadonlyMap<string, Uncopied> = new Map(),
+  ttl?: CacheTtl,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -371,7 +377,7 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl),
   }
 }
 
@@ -380,7 +386,7 @@ export type Labels = Record<
   | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
-  | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
+  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
   string
 >
 
@@ -392,6 +398,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     thisSession: 'this session',
     delegationName: 'subagent delegation', autonomousName: 'autonomous runs', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
+    cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
@@ -405,6 +412,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     thisSession: '이 세션',
     delegationName: '서브에이전트 위임', autonomousName: '무인 실행', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
+    cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',

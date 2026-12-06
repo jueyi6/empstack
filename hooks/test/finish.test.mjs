@@ -153,7 +153,7 @@ test("8 continuations per cycle across main and subagents, then none", () => {
 });
 
 // Adaptive autocompact: the turn that calls the context tool, and the requests after it.
-const ASK = () => call("mcp__empstack__context", { compact: "keep the parser work, steps 2 and 3 open", next: "design the budget CLI" });
+const ASK = () => call("mcp__empstack__adaptive-autocompact", { compact: "keep the parser work, steps 2 and 3 open", next: "design the budget CLI" });
 const OPEN = () => todos("completed", "in_progress", "pending");
 
 test("Stop: a turn that called the context tool still gets the plan check from the handler itself", () => {
@@ -178,5 +178,5 @@ test("Stop: a context call before the last prompt does not park the plan an auto
   prompt("Go on.", "p1");
   assert.match(stop([OPEN(), ASK(), kickoff("Keep going."), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
   prompt("Again.", "p2");
-  assert.match(stop([OPEN(), call("mcp__empstack__context", { window: "600k" }), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
+  assert.match(stop([OPEN(), call("mcp__empstack__adaptive-autocompact", { window: "600k" }), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
 });

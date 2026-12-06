@@ -379,3 +379,10 @@ test("the sidebar speaks the language empstack's settings name", () => {
   assert.equal(labelsFor("not json"), LABELS.English);
   assert.equal(labelsFor(undefined), LABELS.English);
 });
+
+test("the prompt cache rows show Claude Code's time for the main chat and for subagents, and none before it is read", () => {
+  const board = parseSwitches("");
+  assert.deepEqual(switchesOf(board).cache, []);
+  const rows = switchesOf(board, board, undefined, LABELS.English, false, ["poteto-agent"], new Map(), { main: "5m", sub: "1h" }).cache;
+  assert.deepEqual(rows.map((row) => [row.name, row.value]), [["main", "5m"], ["subagents", "1h"]]);
+});

@@ -9,7 +9,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Seed notes titled `Quarterly plan` and `Grocery list`.
 - Put `control-notes` and the `notes` CLI on `PATH`.
 - Run `control-notes doctor` and require the expected URL, data directory, and build revision.
-- Never drive an instance that was not started by this verification run.
+- Drive only an instance that this verification run started.
 
 ## Driving conventions
 
@@ -18,7 +18,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Treat every command as literal. Keep quoted names and flags unchanged.
 - Run browser actions through `control-notes browser`.
 - Run terminal actions through `control-notes cli -- <command>`.
-- Restore seeded data after a mutation. Do not remove proof artifacts during cleanup.
+- Restore seeded data after a mutation. Keep the evidence through cleanup.
 
 ## Proof and skip reporting
 
@@ -26,7 +26,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - UI proof includes an ARIA snapshot and a screenshot with the app identity visible.
 - CLI proof includes the command, stdout, stderr, and exit code.
 - Mutation proof includes a read-only second view of the stored value.
-- Record the feature ID and entry point used with every artifact.
+- Record the feature ID and entry point used with every evidence file.
 - Report an unreachable path with the attempted command and the unmet precondition.
 - Do not report a skipped entry point as verified through a different path.
 

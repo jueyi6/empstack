@@ -22,7 +22,7 @@ function settings({ mode, autonomousScope, approval }) {
 
 // `adaptive autocompact: on`: hooks/module.tsx registers the tool this rule names.
 export const ADAPTIVE =
-  " empstack compaction is yours, judged by relevance, not room: when a request doesn't build on your context (another subject or files), done or not, compact first, at any size. Say so in one line and call mcp__empstack__context with what to keep and the request; empstack compacts as your turn ends and answers it. Kept context is re-read every turn. Size lines are for room.";
+  " empstack compaction is yours, judged by relevance, not room: when a request doesn't build on your context (another subject or files), compact first, at any size. Say so in one line and call mcp__empstack__adaptive-autocompact with what to keep and the request; empstack compacts as your turn ends and answers it. Kept context is re-read every turn. Size lines are for room.";
 
 export function SessionStart(input) {
   pruneState(input.session_id);

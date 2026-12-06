@@ -21,27 +21,50 @@ A check can be both updated and bug: the update makes the verification describe 
 
 ## Edit scope
 
-Edit only the verification: models, driver code, property files, and the verify skill itself. Never edit product code during a run, unless the user asks you to. When a property fails on the current code, do not weaken the property or the model to make it pass. Report the failure.
+Edit only the verification: models, driver code, property files, and the verify skill itself. Leave product code alone unless the user asks you to change it. When a property fails on the current code, report the failure, and keep the property and the model as strong as they were. Put the verification updates in a change of their own, separate from any product fix.
 
-## Pass
+## Find the checks
 
-1. **Find the checks.** A verify skill has no fixed name, so find it by what it does: a project skill that runs a model checker, a prover, or another verifier against named code. Read each one you find, or the one the user named. For each check, collect the property, the code it covers, the bounds and assumptions, the command that runs it, and the commit where it was last confirmed to describe the code. If no verify skill exists, stop and point at `/empstack:create-formal-verification-skill`. If the skill does not record a sync commit, use the last commit that changed the verification files, and say that you did.
+1. Find the verify skill by what it does, since it has no fixed name: a project skill that runs a model checker, a prover, or another verifier against named code. Take the one the user named, else each one you find.
+   - None exists → stop and point at `/empstack:create-formal-verification-skill`.
+2. Read each one you took. For each check, collect the property, the code it covers, the bounds and assumptions, the command that runs it, and the sync commit, where it was last confirmed to describe the code.
+   - The skill records no sync commit → use the last commit that changed the verification files, and say that you did.
 
-2. **Run it as it is.** Run each check once before you change anything, and record the result. A pass here shows only that the old description still holds. A failure can be drift or a bug. Do not decide which until step 5.
+## Run each check as it is
 
-3. **Read every change to covered code.** Diff the covered files from the sync commit to the current commit, and read each commit message. Also look for code that moved: a covered function that is renamed, split, or moved to another file is still covered code. Also look for new code that touches the state that a check guards, such as a new function that writes the same fields. For each change, decide which of these it is:
+1. Run each check once before you change anything, and record the result. A pass shows only that the old description still holds. A failure can be drift or a bug: judge it after the rerun, not now.
+
+## Read every change to covered code
+
+1. Diff the covered files from the sync commit to the current commit, and read each commit message.
+2. Look for covered code that moved. A covered function that is renamed, split, or moved to another file is still covered code.
+3. Look for new code that touches the state a check guards, such as a new function that writes the same fields.
+4. Decide which kind each change is:
    - **No effect.** The change does not alter anything the verification describes, such as formatting, comments, or code paths that the verification does not cover. Check this against the model or its driver code, not against the commit message.
    - **The verification no longer describes the code.** A step that was one indivisible action is now two, a branch was added or removed, a check moved, a new path reaches the guarded state, or a value now has a different range. The model or its driver code must change.
    - **The promise changed on purpose.** The change alters what the code promises, and evidence in the change says that this is intended: the doc comment, the tests, the changelog, or the commit message. The property must change, and you must cite that evidence.
    - **The promise may be broken.** The code changed, and no evidence says that the promise changed. Treat a failure that follows as a bug candidate.
 
-4. **Update from the code, not from the result.** Change the model or its driver code so that each changed part again points to code that a reviewer can open, and keep one indivisible step in the code as one step in the verification. Write the update from the code before you rerun, and do not shape it by what makes the check pass. Change a property only for a promise that changed on purpose. Write down the old wording, the new wording, and the evidence. Keep the bounds unless the change makes them wrong. If you must reduce a bound, say so in the report.
+## Update from the code, not from the result
 
-5. **Rerun and judge each result.**
-   - **Pass:** the check can now pass on a description that has lost the ability to fail. Break the new code the way the property guards against, such as removing a new check or reordering a new step, and confirm that the check catches it. Then drop the break.
-   - **Fail:** replay the counterexample against the real code, step by step. If a step cannot happen in the code, the verification is wrong. Fix the verification, and say what was wrong. If every step can happen, it is a bug. Name the commit that introduced it, tell the counterexample as a sequence of steps in the code's own words, and state the harm in one sentence. If a cheap test or reproduction against the real code shows the bug, add it to the report as evidence. Do not commit it to the product code.
+1. Change the model or its driver code so that each changed part again points to code that a reviewer can open, and one indivisible step in the code stays one step in the verification. Write the update from the code before you rerun, never shaped by what makes the check pass.
+2. Change a property only for a promise that changed on purpose. Write down the old wording, the new wording, and the evidence.
+3. Keep the bounds unless the change makes them wrong.
+   - A bound must shrink → say so in the report.
 
-6. **Update the verify skill.** Update the code that each check covers, the commands, the bounds, the assumptions, and the sync commit. Set the sync commit to the commit that you checked. Do not move the sync commit for a blocked check, and say so in the report. Then follow the verify skill once as the next agent would, so that you know its steps still run.
+## Rerun and judge each result
+
+1. Rerun each check.
+   - Pass → the check can now pass on a description that has lost the ability to fail. Break the new code the way the property guards against, such as removing a new check or reordering a new step, and confirm that the check catches it. Then drop the break.
+   - Fail → replay the counterexample against the real code, step by step.
+     - A step cannot happen in the code → the verification is wrong. Fix the verification, and say what was wrong.
+     - Every step can happen → it is a bug. Name the commit that introduced it, tell the counterexample as a sequence of steps in the code's own words, and state the harm in one sentence. A cheap test or reproduction against the real code that shows the bug goes in the report as evidence, not into the product code.
+
+## Update the verify skill
+
+1. Update the code that each check covers, the commands, the bounds, the assumptions, and the sync commit. Set the sync commit to the commit that you checked.
+   - A blocked check → keep its sync commit where it was, and say so in the report.
+2. Follow the verify skill once as the next agent would, so that you know its steps still run.
 
 ## Report
 
@@ -54,5 +77,3 @@ Tell the user, for each check:
 - what the verification still does not cover, including new code that it should cover and does not.
 
 Say outright which failures were drift in the verification and which were bugs in the code. For a check that passed before you updated it and fails after, say that the old pass was on a stale description.
-
-Put the verification updates in a change of their own, separate from any product fix.

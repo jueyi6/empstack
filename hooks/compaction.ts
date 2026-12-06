@@ -1,11 +1,11 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
-import { isNear, mostOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
+import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
 
-// Adaptive autocompact, on with `adaptive autocompact: on`. A window set by the tool or /empstack-session-autocompact sets CLAUDE_CODE_AUTO_COMPACT_WINDOW in this session's process alone, outranking autoCompactWindow settings.
+// Adaptive autocompact, on with `adaptive autocompact: on`. A window set by the tool or /empstack-adaptive-autocompact sets CLAUDE_CODE_AUTO_COMPACT_WINDOW in this session's process alone, outranking autoCompactWindow settings.
 // The person's window is the base; the Lead's goes at most 25% above it (mostOf) until the next compaction restores the base.
 
 const UNSET = 'unset'
@@ -24,6 +24,8 @@ let queued: { compact: string; next?: string } | undefined
 let keep: string | undefined
 // Beside a prompt the size line returns only once the window changes or the chat nears where it compacts.
 let shown: number | undefined
+// The checkpoint note comes once per compaction cycle.
+let isCheckpointed = false
 
 async function record($: EngineInterface) {
   if (isRecorded) return
@@ -75,10 +77,13 @@ async function size($: EngineInterface, isStep: boolean): Promise<string | undef
     const { tokens, window, base, most } = await measure($)
     if (typeof tokens !== 'number') return undefined
     const near = isNear(tokens, window)
-    if (!isStep && shown === window && !near) return undefined
+    const due = !isCheckpointed && isHalf(tokens, window)
+    if (!isStep && shown === window && !near && !due) return undefined
     shown = window
+    if (due) isCheckpointed = true
     // Past the most it may raise to, nothing is left to decide.
-    return near && most > window ? `${sizeNote(tokens, window)} ${raiseNote(most, base)}` : sizeNote(tokens, window)
+    const line = near && most > window ? `${sizeNote(tokens, window)} ${raiseNote(most, base)}` : sizeNote(tokens, window)
+    return due ? `${line} ${CHECKPOINT_NOTE}` : line
   } catch {
     return undefined
   }
@@ -108,6 +113,7 @@ async function raise($: EngineInterface, window: number | 'default') {
 }
 
 export async function compacted($: EngineInterface) {
+  isCheckpointed = false
   if (!isRecorded || current === base) return
   await setWindow($, base).catch(() => undefined)
 }
@@ -115,7 +121,7 @@ export async function compacted($: EngineInterface) {
 export async function autocompact($: EngineInterface, args: string): Promise<string> {
   const arg = args.trim()
   const window = arg === '' ? undefined : windowOf(arg)
-  if (arg !== '' && window === undefined) return 'Usage: /empstack-session-autocompact [400k | default]. A size is at least 100k.'
+  if (arg !== '' && window === undefined) return 'Usage: /empstack-adaptive-autocompact [400k | default]. A size is at least 100k.'
   try {
     const denied = window === undefined ? undefined : await choose($, window)
     if (denied) return `Not changed: ${denied}`
@@ -193,6 +199,7 @@ export async function act($: EngineInterface, isAnswered: boolean) {
     await $.env.set('EMPSTACK_COMPACTING', undefined)
     if (!isAnswered) return
     shown = undefined
+    isCheckpointed = false
     if ((await compactWith($, without(job.compact, job.next))) && job.next) {
       await $.prompt.submit({ text: job.next })
     }

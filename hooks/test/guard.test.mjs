@@ -46,7 +46,7 @@ test("SessionStart adds the adaptive autocompact rule unless it is off, a board 
 // the turn to end; the summary keeps what is unfinished, so Stop sends nothing back.
 test("Stop runs no handler while an adaptive compaction is queued; other events still run", () => {
   const plan = [call("TodoWrite", { todos: [{ content: "step 1", status: "in_progress", activeForm: "x" }] })];
-  const ask = call("mcp__empstack__context", { compact: "keep the parser work", next: "design the budget CLI" });
+  const ask = call("mcp__empstack__adaptive-autocompact", { compact: "keep the parser work", next: "design the budget CLI" });
   const compacting = lab(undefined, { EMPSTACK_COMPACTING: "1" });
   compacting.prompt("Now something else entirely.", "p1");
   assert.equal(compacting.stop([...plan, ask]), undefined);

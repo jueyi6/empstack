@@ -1,5 +1,5 @@
-{"id":"r001","lang":"ko","expected":"skill:architect","text":"알림 서비스 새로 만들기 전에 어떤 타입과 함수 인터페이스, 파일 경계를 둘지 먼저 잡아줘. 구현하는 동안에도 그 틀에서 벗어나는지 계속 봐줘."}
-{"id":"r002","lang":"en","expected":"skill:architect","text":"Before anyone writes the new billing sync, lay out the data types, the function interfaces and how the files should be split, then keep checking the code against that plan while it gets written."}
+{"id":"r001","lang":"ko","expected":"skill:architect","text":"알림 서비스 새로 만들기 전에 어떤 타입과 함수 인터페이스, 파일 경계를 둘지 먼저 잡아줘."}
+{"id":"r002","lang":"en","expected":"skill:architect","text":"Before anyone writes the new billing sync, lay out the data types, the function interfaces and how the files should be split."}
 {"id":"r003","lang":"ko","expected":"skill:arena","text":"같은 요구사항으로 설정 파일 파서를 여러 에이전트가 각자 따로 짜게 하고, 제일 나은 걸 골라서 나머지에서 좋은 부분만 가져와 합쳐줘."}
 {"id":"r004","lang":"en","expected":"skill:arena","text":"Have three agents each write their own version of the onboarding email generator from the identical brief, then keep the best one and fold in the good ideas from the other two."}
 {"id":"r005","lang":"ko","expected":"skill:automate-me","text":"내가 평소에 에이전트한테 일 시키는 방식을 최근 대화들 뒤져서 나만의 개인 스킬로 만들어줘. 앞으로 어떤 에이전트든 내 방식대로 하게."}
@@ -142,7 +142,7 @@
 {"id":"r148","lang":"en","expected":"agent:poteto-agent","text":"Lead agent situation: While leading this run, I need to hand an implementation slice to a subagent that loads the run's rules for helpers and the catalog of principles before it starts, rather than a bare helper that would skip them."}
 {"id":"r149","lang":"ko","expected":"skill:diagram","text":"방금 설명한 결제 승인 흐름을 상자랑 화살표로 된 컬러 그림으로 그려서 보여줘. 터미널에서도 열어볼 수 있으면 좋겠어."}
 {"id":"r150","lang":"en","expected":"skill:diagram","text":"Can you turn the way the sync worker, the queue and the API talk to each other into a picture I can look at, with colors for each part?"}
-{"id":"r151","lang":"ko","expected":"skill:session-autocompact","text":"이 세션만 자동압축 35만으로 설정해줘. 다른 세션은 건드리지 말고."}
-{"id":"r152","lang":"en","expected":"skill:session-autocompact","text":"For this chat only, let it run to about 450k before it auto-compacts. Leave my other sessions alone."}
+{"id":"r151","lang":"ko","expected":"skill:adaptive-autocompact","text":"이 세션만 자동압축 35만으로 설정해줘. 다른 세션은 건드리지 말고."}
+{"id":"r152","lang":"en","expected":"skill:adaptive-autocompact","text":"For this chat only, let it run to about 450k before it auto-compacts. Leave my other sessions alone."}
 {"id":"r153","lang":"ko","expected":"skill:no-prose","text":"이 저장소의 CLAUDE.md랑 .claude/rules, 스킬 문서들이 너무 길어졌어. 코드나 린트로 강제할 수 있는 규칙은 그쪽으로 옮기고, 남은 글은 그게 정말 도움이 되는지 블라인드로 비교 실험해서 효과 없는 건 지워줘."}
 {"id":"r154","lang":"en","expected":"skill:no-prose","text":"Our agent docs have sprawled: AGENTS.md, CLAUDE.md, a pile of rules and skills. Turn whatever can be checked into lints or tests, then run a blind with-and-without comparison on what's left and delete the text that doesn't earn its place."}

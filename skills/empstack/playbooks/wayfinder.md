@@ -59,7 +59,7 @@ Each ticket records one type, as the tracker doc's **Child ticket** says. A tick
 | Type | Who | Resolve it with |
 | --- | --- | --- |
 | `research` | agent | A fact a decision waits on. Outside the repo → **research**. What the code does now → **how**. Why it is shaped this way → **why**. |
-| `prototype` | agent or user | "How should it look or behave" is the question. Run the Prototype playbook: throwaway variants behind one switcher. A behavior or timing question is yours, settled by what the run shows. A look or interaction choice is the user's pick. Link the artifact from the ticket. |
+| `prototype` | agent or user | "How should it look or behave" is the question. Run the Prototype playbook: throwaway variants behind one switcher. A behavior or timing question is yours, settled by what the run shows. A look or interaction choice is the user's pick. Link the deliverable from the ticket. |
 | `grilling` | user | Conversation, the default. Run **grill**. A term resolved or a hard-to-reverse choice → **domain-modeling**. |
 | `task` | agent or user | Manual work a decision waits on: an account, access, data moved so its shape can be seen. Reversible → do it. Irreversible or yours alone to do → hand the user an exact checklist. The answer records what was done and the facts later tickets need. |
 

@@ -1,6 +1,6 @@
 ---
 name: figure-it-out
-description: Design a custom playbook with a decision log when no existing playbook fits the task.
+description: For large work no ready-made workflow fits, design a custom one and run it, keeping a decision log a reviewer can audit.
 disable-model-invocation: true
 ---
 
@@ -10,44 +10,51 @@ When the task matches no playbook, design one. The deliverable before any code i
 
 ## Start
 
-If the **empstack** skill is not loaded yet, read it first. Its Non-negotiables, Subagents, and Principles hold for this run. Then open a task list with the phases below as todos.
+1. Read the **empstack** skill if it is not loaded yet. Its Non-negotiables, Subagents, and Principles hold for this run.
+2. Open a task list with one entry per phase below.
+3. Start the decision trail with **show-me-your-work**, at a tracked path from its first row: this work is usually ambitious enough that the reviewer reads the trail in the PR. Add a row as each decision or step lands, in every phase, rather than writing the trail at the end.
 
 ## Phase A: Frame
 
-Ground first, then commit. If a Wayfinder map covers this work, read the frame off it: its Goal and its Decisions so far are settled, not reopened. If you cannot state the items below because decisions are open that no run can settle, and the work exceeds one session, stop and map it with the Wayfinder playbook (`../empstack/playbooks/wayfinder.md`) first. Don't start the run until you can state:
-
-- The definition of done as a falsifiable predicate (the **prove-it-works** principle skill).
-- Scope, quantified: rough units and effort, plus the blockers grounding found.
-- The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less.
-
-Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but with the person there, wait for their yes on the framing before a multi-hour run.
+1. Ground the work before you commit to a frame: look at what it touches, and note the blockers you find.
+   - A Wayfinder map covers this work → read the frame off it. Its Goal and its Decisions so far are settled, not reopened.
+   - Decisions are open that no run can settle, and the work exceeds one session → stop and map it with the Wayfinder playbook (`../empstack/playbooks/wayfinder.md`) first.
+2. State the frame. Start the run only once you can state all three:
+   - The definition of done as a falsifiable predicate (**prove-it-works**).
+   - Scope, quantified: rough units and effort, plus the blockers grounding found.
+   - The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less.
+3. Present the framing and tradeoffs before committing to a long run. Reversible work proceeds without waiting (**never-block-on-the-human**).
+   - The person is there and the run will take hours → wait for their yes on the framing.
 
 ## Phase B: Design the workflow
 
-Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first. Setup and verification come before features (the **foundational-thinking** principle skill).
-
-- Build the verification script before the work, with the baseline captured from the pre-change state,.
-- For one-way-door design decisions, run the **architect** skill, which runs **arena** for a large or contested design. Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the **laziness-protocol** principle skill).
-- Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (the **separate-before-serializing-shared-state** principle skill). Don't over-fan. Each worker's brief carries `Switch: figure-it-out workers`.
-- Write the designed phase list down. That list is what the human reviews.
-
-Then execute the design. Add its steps to the task list as concrete items between the Phase C and Phase D entries. Run each under the Phase C loop discipline, and weave the Phase D log through them, a row as each step lands, rather than saving the whole trail for the end.
+1. Decompose the work into atomic, independently landable units. Sequence the riskiest unknown first, and setup and verification before features (**foundational-thinking**).
+2. Build the verification script before the work, with its baseline captured from the pre-change state.
+3. Run **architect** for each one-way-door design decision. It runs **arena** for a large or contested design.
+   - Mechanical work whose shape is already concrete → skip it. A second arena over a settled design is over-engineering (**laziness-protocol**).
+4. Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (**separate-before-serializing-shared-state**). Each worker's brief carries `Switch: figure-it-out workers`.
+5. Write the designed phase list down. That list is what the human reviews.
+6. Add the designed steps to the task list as concrete items, between the Phase C and Phase D entries.
 
 ## Phase C: Run the loop
 
-Each unit is an experiment. State the hypothesis, make the smallest change, measure against the predicate on the real artifact, keep it if it advanced, revert it if it didn't. Apply the **sequence-verifiable-units** principle skill, verifying each unit before starting the next instead of batching checks at the end.
+Run each designed step as an experiment, and verify it before starting the next instead of batching checks at the end (**sequence-verifiable-units**).
 
-- Verify by inspecting the artifact, never a self-report. When something passes too easily, suspect the observation method before the system.
-- Pair delegated work with a judge. If a worker games the gate, reset and harden the contract. If the gate itself is wrong, fix the gate in its own change rather than routing around it.
-- A verdict is VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass. Don't hide a negative.
+1. State the hypothesis.
+2. Make the smallest change. Pair delegated work with a judge: a gate, or a subagent whose brief carries `Switch: verifier`.
+   - A worker games the gate → reset it and harden the contract.
+   - The gate itself is wrong → fix the gate in its own change rather than routing around it.
+3. Measure the change against the predicate on the real product. Inspect the deliverable itself, never a self-report.
+   - It passes too easily → suspect the observation method before the system.
+4. Give it a verdict: VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass.
+5. Keep the change if it advanced, revert it if it did not, and log the verdict, negatives included.
 
-## Phase D: Keep the audit trail
+## Phase D: Verify and hand back
 
-Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR.
-
-## Phase E: Verify and hand back
-
-Check the whole against the Phase A predicate on the real product, not just the verification script. Encode any recurring correction as a gate, a lint rule, a check, or a script (the **encode-lessons-in-structure** principle skill). Then follow `../empstack/playbooks/opening-a-pr.md`, which says when to open the PR.
+1. Check the whole against the Phase A predicate on the real product, not just the verification script.
+2. Encode any recurring correction as a gate, a lint rule, a check, or a script (**encode-lessons-in-structure**).
+3. Finish the trail as **show-me-your-work** says.
+4. Follow `../empstack/playbooks/opening-a-pr.md`, which says when to open the PR.
 
 **Reply:** the playbook you designed, the rigor level and why, the decision-trail path, what's verified against the predicate, and what's still open.
 

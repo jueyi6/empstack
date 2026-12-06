@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Ketchup video
 
-Follow [`/empstack:ketchup`](../ketchup/SKILL.md), but show what happened in a short subtitled video instead of its summary and visuals. Its window starts at the last message the user wrote before `/empstack:ketchup-video`, not before any earlier `/empstack:ketchup`. Writing and rendering the video, outside the repo, is the one exception to its read-only rule. The reply is ketchup's opening sentence, the video, shown as ketchup's Visuals section says, one line naming any work left that you can do yourself, and the action items. When the video shows a call's options, call each option by the name the video gives it. If the render fails, say so in one line and give only the calls.
+Follow [`/empstack:ketchup`](../ketchup/SKILL.md), but show what happened in a short subtitled video instead of its summary and visuals. Its window starts at the last message the user wrote before `/empstack:ketchup-video`, not before any earlier `/empstack:ketchup`. Writing and rendering the video, outside the repo, is the one exception to its read-only rule.
 
 ## Slides
 
@@ -24,6 +24,21 @@ Give each slide one short subtitle line, about ten words, that says its point th
 
 ## Render
 
-Render one silent landscape video, such as an mp4, with motion between slides. Every frame is the slide itself, edge to edge, above its subtitle strip. Make the frames from the slides, never by recording a screen, and burn each subtitle into its slide's frames so it stays on screen for the slide's whole hold. The hold is the time a slide is fully on screen, not counting the motion into or out of it. Hold each slide long enough to read the words it adds, at least one second for each three words. A slide adds its subtitle and each word that was not on the slide before it, including a label it changes. The first slide adds all its words. Words inside a screenshot do not count.
+Render one silent landscape video, such as an mp4, with motion between slides. Every frame is the slide itself, edge to edge, above its subtitle strip. Make the frames from the slides, never by recording a screen, and burn each subtitle into its slide's frames so it stays on screen for the slide's whole hold.
 
-Before you show the video, check the rendered file. Look at one frame from each slide at chat size, and check that its subtitle is readable and covers nothing. Measure each hold by matching the file's frames to the slide, not with a still-frame detector. Count the words each slide adds against its measured hold. Fix any slide you cannot read in that time, render again, and check again.
+The hold is the time a slide is fully on screen, not counting the motion into or out of it. Hold each slide long enough to read the words it adds, at least one second for each three words. A slide adds its subtitle and each word that was not on the slide before it, including a label it changes. The first slide adds all its words. Words inside a screenshot do not count.
+
+## Check
+
+Check the rendered file before you show it.
+
+1. Look at one frame from each slide at chat size, and check that its subtitle is readable and covers nothing.
+2. Measure each hold by matching the file's frames to the slide, not with a still-frame detector.
+3. Count the words each slide adds against its measured hold.
+   - A slide fails a check → fix it, render again, and check again.
+
+## Reply
+
+The reply is ketchup's opening sentence, the video, shown as ketchup's Visuals section says, one line naming any work left that you can do yourself, and the action items. When the video shows a call's options, call each option by the name the video gives it.
+
+- The render fails → say so in one line and give only the calls.

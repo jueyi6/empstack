@@ -8,6 +8,6 @@ disable-model-invocation: true
 
 Get the data shape right before writing logic. Define core types early, trace every access pattern, and choose structures that match the dominant paths. DRY the structure, not every line.
 
-Before sharing state between actors, ask what happens if another actor modifies it concurrently. If the answer is not "nothing", isolate.
+Setup comes first. Whatever helps every later phase (CI, tests, shared types) goes in right after the dead code comes out (**subtract-before-you-add**).
 
-Setup first. Whatever helps every later phase (CI, tests, shared types) goes first, after removing dead code. Keep commits small and single-purpose.
+Before actors share state, apply **separate-before-serializing-shared-state**.

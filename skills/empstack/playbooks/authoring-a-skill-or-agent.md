@@ -7,7 +7,15 @@
 3. Test cases if structural. Skip if subjective.
 4. Run **Opening a PR**.
 
-When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per the **encode-lessons-in-structure** principle skill. Delegate to other skills by path. A workflow you keep hitting but isn't captured → propose a new skill.
+When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per the **encode-lessons-in-structure** principle skill. A workflow you keep hitting but isn't captured → propose a new skill.
+
+Write steps by these rules.
+
+1. One step does one action, in running order, and refers to nothing later.
+2. Each branch goes on its own line as `If X → target`.
+3. The main path comes first and the exceptions after it.
+4. Point at another document by its path and heading, never by a step number or letter.
+5. State each rule once and link to it from elsewhere. A rule every run needs stays inline where it is used.
 
 **An agent**, a subagent type, takes these steps in place of 1 to 3.
 

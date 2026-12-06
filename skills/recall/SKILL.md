@@ -7,28 +7,47 @@ description: Rebuild the user's context from recent sessions on a topic.
 
 Other empstack skills live at `../<name>/SKILL.md`. Read one to run it.
 
-**Before you start or resume work, rebuild the user's recent working context and hand back a tight capsule of where things stand and what to do next.** Stay on-topic. Read only what the in-scope threads need, then stop.
+Rebuild the user's recent working context on a topic and hand back a tight capsule of where things stand and what to do next. Stay on the topic: read only what its threads need, then stop.
 
-Context lives in two records. Your own chat history holds what you did and decided. The shared record (source control, the issue tracker, chat and issue channels, long-form docs, error tracking) holds what happened around the same code under other names: symptoms users keep reporting, fixes that shipped and got reverted, errors still firing in prod. Don't reconstruct from transcripts alone.
+Context lives in two records. Your chat history holds what you did and decided. The shared record (source control, the issue tracker, chat and issue channels, long-form docs, error tracking) holds what happened around the same code under other names: symptoms users keep reporting, fixes that shipped and got reverted, errors still firing in prod. Read both.
 
-Before you search, read [references/reading-history.md](references/reading-history.md). It says where the transcripts are, to grep the compaction digests first, and how to weigh what history shows. The newest transcript is the current session. Put its absolute path in every subagent brief in steps 3 and 4.
+## Route
 
-1. Classify, then route. One specific prior chat to resume is the `session-pickup` playbook, not this. Turning habits into a durable skill is **automate-me**. If the user already gave you a full state capsule (paths, branch, the change), use it and skip the mining.
-2. Lock the scope before searching. Pin the window ("recent" is a real range, default the last 7 days), the topic if named, and the workspace (default the active one. Never read another project's transcripts without being asked). State the scope back. Never quietly turn "all" into "recent N".
-3. Fan out across your chat history. Spawn parallel subagents with `Switch: history reader`, each taking a slice of the corpus. Tell every subagent to order candidates by real modification time (`ls -t`) and never by UUID name, grep the topic first and then read only the matching chats and only their relevant regions, and skip the current chat plus obvious noise (subagent, eval, and test chats). Each returns the same schema, one block per chat: topic, the user's goal, decisions, open threads, struggles and corrections, and artifacts (PRs, tickets, branches), each citing the chat UUID. For one or two chats, skip the fan-out and search directly.
-4. Sweep the shared record whenever the topic names a feature, file, subsystem, area, or bug. This is the default, and "my work on X" does not exempt it. Spawn one investigator subagent per source, as `general-purpose` so it keeps the session's MCP servers, with `Switch: record investigator`, and ask each "what's the current state, what's been tried and didn't hold, and what are users still reporting". Run them in parallel with the chat-history mining. Null results are findings. Skip an unavailable MCP and say so. Fold what comes back into the brief. Skip this step only for pure activity recall with no named target ("what did I do this week"), where your own history and live state are the entire answer.
-5. Verify against live state. Take the PRs, branches, and tickets that the mining and the sweep found and check them with `git` and `gh`. When the answer hinges on what an agent actually did (the tools it ran, files it read, errors it hit), read the full transcript, not just a trimmed local copy.
-6. Write the brief to the contract below. Group by thread. Stay on the named topic.
+1. Check that recall fits the request.
+   - One specific prior chat to resume → `../empstack/playbooks/session-pickup.md` instead.
+   - Turning habits into a durable skill → **automate-me** instead.
+   - The user already gave a full state capsule (paths, branch, the change) → use it, and skip the history readers.
 
-## Output contract
+## Scope
 
-Lead with the capsule, then the thread status, then the problems, then the next move.
+1. Pin the window. "Recent" is a real range, by default the last 7 days. Never quietly turn "all" into "recent N".
+2. Pin the topic, when one is named.
+3. Pin the workspace: the active one by default. Read another project's transcripts only when asked.
+4. State the scope back.
+
+## Search
+
+1. Read [references/reading-history.md](references/reading-history.md). It says where the transcripts are, to grep the compaction digests first, and how to weigh what history shows.
+2. Take the newest transcript's absolute path: it is the current session, and every brief below carries it.
+3. Spawn parallel history readers with `Switch: history reader`, each on a slice of the corpus. Each brief says to order candidates by real modification time (`ls -t`), never by UUID name; grep the topic first, then read only the matching chats and only their relevant regions; and skip the current chat and obvious noise (subagent, eval and test chats). Each returns one block per chat: topic, the user's goal, decisions, open threads, struggles and corrections, and the PRs, tickets and branches it touched, each citing the chat UUID.
+   - One or two chats → search them yourself, with no fan-out.
+4. In parallel with the history search, spawn one record investigator per shared-record source, as `general-purpose` so it keeps the session's MCP servers, with `Switch: record investigator`. Ask each what the current state is, what has been tried and did not hold, and what users are still reporting. "My work on X" still gets this sweep.
+   - Pure activity recall with no named feature, file, subsystem, area or bug ("what did I do this week") → skip the investigators. Your history and live state are the whole answer.
+   - An MCP source is unavailable → skip it and say so.
+5. Fold the readers' and investigators' results together, thread by thread. A null result is a finding.
+
+## Verify
+
+1. Check the PRs, branches and tickets the search found against live state with `git` and `gh`.
+   - The answer hinges on what an agent actually did (the tools it ran, files it read, errors it hit) → read the full transcript, not a trimmed local copy.
+
+## Brief
+
+Reply with the brief. Group by thread and stay on the named topic. Lead with the capsule, then the threads, then the problems, then the next move.
 
 - **Capsule.** At most 5 bullets. What this work is and where it stands overall.
-- **Threads.** One line each, prefixed with exactly one status tag: `[merged #N]`, `[open PR #N]`, `[in flight <branch>]`, `[verified, uncommitted]`, `[reverted #N]`, or `[planned, not started]`. A thread with no tag is not done yet, so tag it.
+- **Threads.** One line each, prefixed with exactly one status tag: `[merged #N]`, `[open PR #N]`, `[in flight <branch>]`, `[verified, uncommitted]`, `[reverted #N]`, or `[planned, not started]`. Every thread gets a tag.
 - **Problems.** At most 5, the recurring ones. Include the symptoms users keep reporting and any fix that shipped and was reverted, so the next attempt starts where the last one failed.
 - **Next move.** The single most useful next action, concrete.
 
-An adjacent feature or ticket stays out unless it blocks this one. When the capsule and thread lines outgrow a screen, cut detail before you cut threads. Write the brief through the **unslop** skill, cite chat findings by UUID and shared-record findings by their source (PR #, ticket ID, chat permalink, error-tracker issue), and sanitize private context before any public output.
-
-**Reply:** the brief, to the contract above.
+An adjacent feature or ticket stays out unless it blocks this one. When the capsule and thread lines outgrow a screen, cut detail before you cut threads. Write through the **unslop** skill, cite chat findings by UUID and shared-record findings by their source (PR #, ticket ID, chat permalink, error-tracker issue), and sanitize private context before any public output.

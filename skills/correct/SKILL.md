@@ -12,7 +12,8 @@ Assume every contributor is an agent that sees only the files it opened, copies 
 
 ## Find the mistake classes
 
-First, read recent commits, reverts, review comments, agent instruction files, and comments that explain workarounds. Group the mistakes into classes. A class counts once it has happened twice.
+1. Read recent commits, reverts, review comments, agent instruction files, and comments that explain workarounds.
+2. Group the mistakes into classes. A class counts once it has happened twice.
 
 ## Fix each class at the highest level that works
 
@@ -23,10 +24,16 @@ First, read recent commits, reverts, review comments, agent instruction files, a
 
 ## Fix and prove
 
-Then fix the most frequent classes now, one commit each. Prove each new check fails on a real past mistake. Run the same command locally and in CI. Exceptions go on the offending line with a reason, an expiry date, and a human's approval.
+1. Fix the most frequent classes now, one commit each.
+2. Prove each new check fails on a real past mistake.
+3. Run the same command locally and in CI.
+   - A line needs an exception → put it on that line with a reason, an expiry date, and a human's approval.
 
 ## Keep the rule table
 
-Last, keep a table in the agent instruction file that pairs each rule with what enforces it. When the operator corrects you, fix the mistake and add the rule. If the rule was already there and nothing enforces it, that's a repeat, so fix it at the highest level in the same change. Drop a rule once its mistake can't happen.
+1. Keep a table in the agent instruction file that pairs each rule with what enforces it.
+2. When the operator corrects you, fix the mistake and add the rule.
+   - The rule was already there and nothing enforces it → it is a repeat. Fix it at the highest level in the same change.
+3. Drop a rule once its mistake can't happen.
 
 **Reply:** each class with its evidence, the level you picked, and why a higher level didn't work.

@@ -1,46 +1,63 @@
 ---
 name: arena
-description: Run competing candidates on one task, then graft their best parts into the winner.
+description: Run competing candidates on one task, then graft the best parts of each into one result.
 disable-model-invocation: true
 ---
 
 # Arena
 
-Open a task list with one entry per phase (Frame, Fan out, Cross-judge, Pick, Graft, Verify) before launching anything.
+## Frame
 
-## Phase A: Frame
+1. State the deliverable each runner produces.
+   - The work is improving one measurable number against a target → the **Hillclimb** playbook instead.
+2. Write 3-6 gradeable criteria for success on this task, each with the bar that counts as passing. Runners see only the task.
 
-1. State the artifact each candidate is producing.
-2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. Candidates see only the task.
-3. Seat at least two runners. Seat n's brief carries `Switch: arena runners <n>`. Pick each seat's model and effort from the ladder in `../empstack/references/subagents.md`, by the work that seat does. A pinned seat overrides it, and a pinned list gets one seat per entry. If the Agent tool rejects a value, use the nearest valid effort of the same model or drop the seat, keep at least two runners, and say so. A model's family is its `model` value: `fable`, `opus`, `sonnet` or `haiku`. Seat more for multiple design directions; repeat one model when the work is generation-bound.
-4. Give each candidate its own output location (a git worktree where possible, otherwise `.empstack/arena/<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
+## Seat
 
-## Phase B: Fan out
+1. Seat the runners as a panel per `../empstack/references/panels.md`, more than two for several design directions. Without a git worktree, a runner's output goes to `.empstack/arena/<slug>/candidate-<n>/`.
+2. Seat n's brief carries `Switch: arena runners <n>`.
 
-Spawn all N subagents in one message as `general-purpose`, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
+## Spawn
 
-If a candidate produces no output, proceed with N-1 and note the dropout.
+1. Spawn all runners in one message as `general-purpose`. Each brief has the task, its own output path, and what to return: the deliverable and a short rationale naming the alternatives it rejected.
+   - A runner returns nothing → go on without it and note the dropout.
 
-## Phase C: Cross-judge
+## Judge
 
-After all Phase B candidates complete, spawn one judge (`subagent_type: "general-purpose"`, told not to edit files) whose brief carries `Switch: arena cross-judge`. Pick its model and effort yourself, preferably another model than yours and the runners'. A pinned switch overrides your pick. Give the judge a lens no runner had. If the Agent tool rejects a value, use the nearest valid effort of the same model, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+1. Prefer a model family other than yours and the runners' (`fable`, `opus`, `sonnet` or `haiku`).
+2. Give the judge a lens no runner had. It scores each candidate, by path label, on each criterion and recommends a base.
+3. Once every runner has reported, spawn it without waiting, and go straight to Synthesize. Its brief says not to edit files and carries `Switch: arena cross-judge`.
+   - The judge fails → go on without it.
 
-## Phase D: Pick a base
+## Synthesize
 
-Read every candidate end to end before picking. Score each against the rubric criterion by criterion, not on holistic feel, and compare with the cross-judge when Phase C ran one. On disagreement, read both rationales before deciding.
+1. Read every candidate end to end. Score each against the criteria, one criterion at a time.
+2. Open the judge's scores once it reports, and compare. If it is still running, wait for its notification, never poll. On disagreement, read both rationales before deciding.
+3. Pick the base to build on: the candidate a future maintainer can extend most easily without breaking invariants. When two feel tied, take the cleaner boundary or smaller API (**laziness-protocol**). The base only sets where you start.
+4. Go through every candidate, the base included, and mark what is worth keeping and what in the base should be replaced. A shape several runners reached on their own is the strongest keep.
+5. Graft the kept pieces into the base by hand (**redesign-from-first-principles**) so one mental model holds.
+   - The pieces will not fit one model → graft the set that does, and list the rest in the Report as options.
 
-Pick the base a future maintainer can extend most easily without breaking invariants. When two feel tied, prefer the cleaner boundary or smaller API, per the **laziness-protocol** principle skill.
+## Verify
 
-## Phase E: Graft
+1. Verify the result like any other output (**prove-it-works**).
+   - A problem the arena missed → a candidate caught it and you missed it: go back to Synthesize and mark what to keep again. No candidate did: add it as a criterion and go on to Decide.
 
-Walk each losing candidate once more for what is worth porting into the base, usually one or two things per candidate, not most of it. Fold each graft in by hand, per the **redesign-from-first-principles** principle skill, so the result stays coherent under one mental model. Don't paste mechanically.
+## Decide
 
-If the candidates converge on one shape, that is strong agreement. Ship the consensus shape; no graft is needed. If they wildly diverge, Phase A was under-specified. Reframe and re-run rather than averaging the divergence.
+1. Score the result on the criteria, side by side with the last round's scores if there was one. New criteria may be added, never swapped out.
+2. Every criterion passes → go to Report.
+3. A criterion regressed → revert to the previous result and count the round as no improvement.
+4. Some improved and none regressed → run another round from Seat. The result is the new base, the failing criteria are the task, one or two runners go, and each brief lists what was tried and failed.
+5. Nothing improved, or two extra rounds have run → stop. Report the best result so far, each round's scores and what blocks it, then ask the user.
 
-## Phase F: Verify
+## Report
 
-Verify the synthesized artifact like any other output, per the **prove-it-works** principle skill. If verification finds a problem the arena missed, either Phase A was wrong (re-frame and re-run) or a candidate caught it and you missed the graft (go back to Phase E). Don't paper over it.
-
-## Outputs
-
-One synthesized artifact, with a short synthesis note alongside naming the base and why, the cross-judge's verdict or that Phase C skipped the judge, each graft with its source candidate, what was rejected and why, any convergence or dropouts, and the verification result.
+One synthesized deliverable and a short note with:
+- the base and why
+- the judge's verdict, or that no judge ran
+- each graft and its source
+- what was rejected and why
+- each round's scores, when more than one ran
+- any convergence or dropouts
+- the verification result

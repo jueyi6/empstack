@@ -1,18 +1,14 @@
 ---
 name: principle-subtract-before-you-add
-description: Before adding or rewriting, remove dead code first.
+description: Before adding or rewriting, cut dead code and needless complexity first.
 disable-model-invocation: true
 ---
 
 # Subtract Before You Add
 
-When evolving a system, remove complexity first, then build. Default to subtraction.
+When evolving a system, remove complexity first, then build. Default to subtraction, and make simplification a continual investment. Leave the design slightly simpler and more capable behind the same or smaller API than you found it.
 
-Make simplification a continual investment. Leave the design slightly simpler and more capable behind the same or smaller API than you found it.
-
-- Sequence removal before construction
-- Cut before you polish (get to the minimum before investing in quality)
-- Design for observed usage, not speculative edge cases
-- No speculative validators, parsers, or guards beyond what the spec demands
-- Simplify prompts (remove redundant instructions, excessive templates)
-- When a reference has no novel content, delete it rather than leaving a stub
+- Cut before you polish. Reach the minimum before investing in quality.
+- Build for observed usage. Remove what serves only speculative edge cases, including validators, parsers, and guards beyond what the spec demands.
+- Simplify prompts: remove redundant instructions and excessive templates.
+- Delete a reference that has no novel content instead of leaving a stub.

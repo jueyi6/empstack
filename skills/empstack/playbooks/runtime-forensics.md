@@ -3,10 +3,10 @@
 **You own the diagnosis. Instrument the live process, don't theorize from source.**
 
 1. Capture the live signal on the matching interface by driving the real thing (Non-negotiables): a CPU profile for a spinning process, a heap snapshot for a leak, a CDP trace for a visual glitch.
-2. Reduce the artifact to the smoking gun: the function on the hot path, the retainer chain from the leaked object to a GC root, the loop firing without input. Parse large artifacts in a subagent whose brief carries `Switch: artifact parser` (the **guard-the-context-window** principle skill), and keep the reduced finding in the main thread.
+2. Reduce the capture to the smoking gun: the function on the hot path, the retainer chain from the leaked object to a GC root, the loop firing without input. Parse large captures in a subagent whose brief carries `Switch: artifact parser` (the **guard-the-context-window** principle skill), and keep the reduced finding in the main thread.
 3. Prove the mechanism before believing it. Inject instrumentation via CDP eval on the running process, or hotfix the live code without reloading, to confirm the hypothesis cheaply.
 4. Map the finding back to source: file, symbol, the line that allocates or schedules.
 
-**Reply:** the signal captured, the reduced finding, how you proved the mechanism, the source location, artifact paths. No fix unless asked.
+**Reply:** the signal captured, the reduced finding, how you proved the mechanism, the source location, capture paths. No fix unless asked.
 
 **Next:** the **Bug fix** or **Perf issue** playbook when the user asks for the fix.

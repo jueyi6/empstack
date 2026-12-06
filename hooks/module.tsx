@@ -47,7 +47,7 @@ import {
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, Catalog, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
+import type { Agent, AgentStatus, CacheTtl, Catalog, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
 import { register as posttool } from './posttool'
 import { register as pretool } from './pretool'
 import { register as tools } from './tools'
@@ -55,7 +55,8 @@ import { register as tools } from './tools'
 const PANE = 'empstack'
 const COMMAND = 'empstack-sidebar'
 const LEGACY_COMMAND = 'empstack-panel'
-const AUTOCOMPACT = 'empstack-session-autocompact'
+const AUTOCOMPACT = 'empstack-adaptive-autocompact'
+const LEGACY_AUTOCOMPACT = 'empstack-session-autocompact'
 // The Switches name column in cells, 2-cell indent included: the longest name, "subagent approval:", fits with a cell to spare.
 const SWITCH_NAME_WIDTH = 21
 // Theme keys: green is done, yellow is now, red failed; a mark with no color is waiting and draws dim.
@@ -188,9 +189,32 @@ const loadConfigs = async ($: EngineInterface) => {
   isAdaptive = board.adaptiveAutocompact === 'on'
 }
 
+// Claude Code's prompt cache time, read at session start: its env and settings, else `auto` (5m, or 1h on some plans).
+let cacheTtl: CacheTtl = { main: 'auto', sub: 'auto' }
+const readCacheTtl = async ($: EngineInterface) => {
+  const [force, one, main, sub, mainSet, subSet] = await Promise.all([
+    $.env.get('FORCE_PROMPT_CACHING_5M'),
+    $.env.get('ENABLE_PROMPT_CACHING_1H'),
+    $.env.get('CLAUDE_CODE_PROMPT_CACHE_TTL'),
+    $.env.get('CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'),
+    $.settings.read({ key: 'promptCacheTtl' }).catch(() => undefined),
+    $.settings.read({ key: 'subagentPromptCacheTtl' }).catch(() => undefined),
+  ])
+  const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
+  const fallback = one ? '1h' : 'auto'
+  cacheTtl = force ? { main: '5m', sub: '5m' } : { main: text(main) ?? text(mainSet) ?? fallback, sub: text(sub) ?? text(subSet) ?? fallback }
+}
+
+// The pane title carries the plugin version, read once at session start from the plugin manifest.
+let version = ''
+const readVersion = async ($: EngineInterface) => {
+  const manifest = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)) as { version?: unknown }
+  version = typeof manifest.version === 'string' ? manifest.version : ''
+}
+
 const open = async ($: EngineInterface, placement?: 'widget') => {
   isOpened = true
-  await $.ui.open({ id: PANE, title: 'empstack', ...(placement && { placement }) })
+  await $.ui.open({ id: PANE, title: version ? `empstack v${version}` : 'empstack', ...(placement && { placement }) })
 }
 
 // Awaited so the catalog exists before the first skill opens. Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
@@ -201,7 +225,9 @@ const start = async ($: EngineInterface) => {
       report($, `session start: ${where}`, error)
       return fallback
     }
-  const [, , , panes, rows, agents] = await Promise.all([
+  const [, , , , , panes, rows, agents] = await Promise.all([
+    readVersion($).catch(logged('plugin version', undefined)),
+    readCacheTtl($).catch(logged('prompt cache time', undefined)),
     loadConfigs($).catch(logged('switchboard and language', undefined)),
     loadCatalog($).catch(logged('skills and playbooks', undefined)),
     findAgents($).catch(logged('agent files', undefined)),
@@ -212,6 +238,7 @@ const start = async ($: EngineInterface) => {
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
+    $.command.register({ name: LEGACY_AUTOCOMPACT, description: `Old name of /${AUTOCOMPACT}`, argumentHint: '[400k | default]', immediate: true }).catch(logged(LEGACY_AUTOCOMPACT, undefined)),
   ])
   boardText = await syncAutocompact($, boardText).catch(logged('autocompact sync', boardText))
   seeBoard(parseSwitches(boardText ?? ''))
@@ -495,7 +522,7 @@ export const register: Register = (on, options) => {
     if (isAdaptive)
       await $.tool
         .register({
-          name: 'context',
+          name: 'adaptive-autocompact',
           description:
             'Compacts this conversation as your turn ends, or moves where it auto-compacts; this session only. compact: what the summary must keep, unfinished work too. next: the request to answer once compacted; empstack sends it. autocompact: a size such as 400k, at most 25% above the one the person set, or default; a compaction puts theirs back. Call it last, then end your turn in one line.',
           inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } },
@@ -505,7 +532,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('tool.run', { tool: 'mcp__empstack__context' }, async ($, e) =>
+  on('tool.run', { tool: 'mcp__empstack__adaptive-autocompact' }, async ($, e) =>
     isAdaptive && isMain(e)
       ? redrawn($, await request($, e as { compact?: unknown; next?: unknown; autocompact?: unknown; window?: unknown }))
       : { deny: 'Only the main conversation compacts or moves where it auto-compacts.' },
@@ -518,7 +545,9 @@ export const register: Register = (on, options) => {
     })
   on('command.describe', { command: LEGACY_COMMAND }, ($, e, next) => next({ ...e, isHidden: true }))
 
-  on('command.run', { command: AUTOCOMPACT }, async ($, e) => redrawn($, { text: await autocompact($, e.args) }))
+  for (const command of [AUTOCOMPACT, LEGACY_AUTOCOMPACT])
+    on('command.run', { command }, async ($, e) => redrawn($, { text: await autocompact($, e.args) }))
+  on('command.describe', { command: LEGACY_AUTOCOMPACT }, ($, e, next) => next({ ...e, isHidden: true }))
 
   on('skill.prompt', async ($, e, next) => {
     const key = skillKey(e.skill, $.plugin.name)
@@ -693,7 +722,7 @@ export const register: Register = (on, options) => {
       if (edit && edit.kind !== 'option') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied())
+    const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied(), cacheTtl)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -808,6 +837,7 @@ export const register: Register = (on, options) => {
                   { title: labels.agentSizes, tipKey: 'ui/agent sizes', rows: view.switches.subagent },
                 ],
               ],
+              [labels.cacheName, 'ui/prompt cache', [{ rows: view.switches.cache }]],
               [labels.modelsName, 'ui/models', [{ note: view.switches.modelsNote, rows: view.switches.models }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
             ] as [string, string, { title?: string; tipKey?: string; note?: string; rows: SwitchRow[] }[]][]

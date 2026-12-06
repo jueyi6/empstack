@@ -5,7 +5,7 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 # empstack
 
-Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **swarm** or `/empstack:swarm` means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
+Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **swarm** or `/empstack:swarm` means that file; a principle's folder is `principle-<name>`. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
 ## 1. Name the stage
 
@@ -20,7 +20,7 @@ Check Wayfind, then Decide, before any other stage.
 - **Ship** (Opening a PR, Babysit, Shipping, Autopilot-stack, Autopilot-full): a change to land.
 - **Any stage** (Autonomous run, Session pickup, Pause safely, Worktree cleanup): how the run itself goes.
 
-Large or cross-cutting work no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real artifact.
+Large or cross-cutting work no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real deliverable.
 
 ## Build
 
@@ -67,7 +67,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 **Verification**
 
-- **Prove It Works.** Before declaring done. Verify against the real artifact, not a proxy or "it compiles".
+- **Prove It Works.** Before declaring done. Verify against the real deliverable, not a proxy or "it compiles".
 - **Fix Root Causes.** Debugging. Fix where the system first went wrong. A guard is a fix only when the state it handles is legitimate.
 - **Sequence Work into Verifiable Units** (`principle-sequence-verifiable-units`). Multi-step work, stacking commits and PRs. Small units, each verified before the next.
 - **Test Behavior, Not Implementation.** Writing, changing, or keeping a test. Assert what users of the code can observe.
@@ -92,7 +92,7 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 
 **Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `subagent approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `subagent approval: on`, which the session-start note names, show it, end your turn for the person's typed yes, and ask again before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
 
-Before writing that plan, read `references/subagents.md` and follow it. It covers the delegation mode, which agent type to spawn, the `Switch:` line and the model ladder, writing briefs, and owning the result.
+Before writing that plan, read `references/subagents.md` and follow it. It covers the delegation mode, which agent type to spawn, the `Switch:` line, writing briefs, and owning the result.
 
 ### Writing the reply
 

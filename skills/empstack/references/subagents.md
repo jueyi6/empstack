@@ -18,20 +18,11 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so when the work depends on uncommitted changes, write them, untracked files included, to a patch, and have the brief say to `git apply` it first and confirm with `git status`. Claude Code removes only a worktree left unchanged. Once you have what you need from one (a graft, a verified finding, a merged branch), remove it with `git worktree remove` and delete its branch. Keep one that holds unmerged work you still need.
 
-**Switch line.** Every brief has a line of its own that reads `Switch: <name>`, the name the skill gives that spawn point, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A brief without one reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work.
+**Switch line.** A brief that belongs to a spawn point a skill names carries a line of its own that reads `Switch: <name>`, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A brief with no such line reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work. A panel seat follows `panels.md`.
 
-The person can pin a switch in `~/.claude/empstack/switches.md`. A hook then replaces the call's model, and its effort when the pin names one. Before the delegation plan, read that file if it exists. With `CLAUDE_CONFIG_DIR` set, it is `empstack/switches.md` under that folder. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A panel switch pinned as a list gets one seat per entry. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, which is your model for `general-purpose` and `empstack:poteto-agent`.
+The person pins a switch in `~/.claude/empstack/switches.md`, the one place models are set. A hook then replaces the call's model, and its effort when the pin names one. Before the delegation plan, read that file if it exists. With `CLAUDE_CONFIG_DIR` set, it is `empstack/switches.md` under that folder. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, which is your model for `general-purpose` and `empstack:poteto-agent`.
 
-| Work | `model effort` |
-|---|---|
-| A one-fact check or a trivial mechanical edit | `sonnet high` |
-| Routine or mechanical work | `opus medium` |
-| The hardest or subtlest work | `opus xhigh` |
-| Judgment and prose: plans, reviews, verdicts, docs | `opus xhigh` |
-| A panel seat (**arena**, **interrogate**) | The row for that seat's own work, picked per seat like any other call. Each seat gets its own lens and sees no other seat's output before it reports. |
-| Everything else | `opus high` |
-
-If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then drop `model`, and say so.
+If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then drop `model`, and say so. **Arena** replaces the second step: a runner still rejected is dropped, keeping at least two, and a cross-judge still rejected is skipped.
 
 **Nested subagents.** `nested subagents` in the switchboard decides which subagents may start subagents of their own, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A nested subagent never starts one.
 
@@ -55,7 +46,7 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 **A rejected fix.** A review can reject a worker's change more than once. Send back only the findings that hold up, where real use reaches the case or the damage cannot be reversed. A matter of taste or a hypothetical case is not a finding.
 
 1. After the first rejection, run a fix round with the findings that hold up.
-2. After the second rejection, find out why two rounds missed before a third one starts. The **attack-the-premise** principle skill says how. If the worker skipped work, split what is left into smaller briefs. If the problem is hard or its cause is unknown, run the retry on the ladder's row for the hardest work, with an agent type whose description covers that kind of problem, or do it yourself when none fits.
+2. After the second rejection, find out why two rounds missed before a third one starts. The **attack-the-premise** principle skill says how. If the worker skipped work, split what is left into smaller briefs. If the problem is hard or its cause is unknown, run the retry at the highest model and effort the Agent tool accepts, with an agent type whose description covers that kind of problem, or do it yourself when none fits.
 3. After the third rejection, take the work to the user.
 
 Partial and blocked reports are not rejections. For `partial`, hand the parts listed under Open to an agent that can finish them. For `blocked`, send the work out again only once you have what was missing, such as access, a decision, or a fact.

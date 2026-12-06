@@ -4,10 +4,12 @@
 // descriptions (LISTED in tools/check.mjs), the agents' descriptions, the
 // SessionStart hooks' notes (run for real in scratch state) and the entry skill.
 //   node tools/token-report.mjs [--base HEAD] [--all] [--top 30] [--pins]
-//                               [--save <name>] [--compare <name>]
+//                               [--ledger <file>] [--save <name>] [--compare <name>]
 // --all counts every changed text file, not only skills/ and agents/. --pins
-// adds the upstream files' sizes at the old pin (UPSTREAM.json at the base)
-// and the new one (needs GITHUB_TOKEN=$(gh auth token) against rate limits).
+// adds the tracked upstream files' sizes at the old pin (UPSTREAM.json at the
+// base) and the new one, beside the empstack files the update ledger landed
+// each in (the newest .empstack/update/*.md, or --ledger). It needs
+// GITHUB_TOKEN=$(gh auth token) against rate limits.
 // --save/--compare keep a baseline under os.tmpdir()/empstack-bench.
 // Tokens come from the count_tokens API when ANTHROPIC_API_KEY is set
 // (EMPSTACK_TOKEN_MODEL, default claude-haiku-5-5), else chars/4, marked est.
@@ -58,6 +60,7 @@ async function main() {
       all: { type: "boolean", default: false },
       top: { type: "string", default: "30" },
       pins: { type: "boolean", default: false },
+      ledger: { type: "string" },
       save: { type: "string" },
       compare: { type: "string" },
     },
@@ -119,28 +122,43 @@ async function main() {
   }
 }
 
+// What an upstream file and the empstack files its ledger block landed in did
+// to the count. "Δ ours" sums the block's destinations among the changed files.
+export function landed(entry, ours) {
+  if (!entry) return { where: "no ledger block", d: null };
+  if (entry.decision === "do not take") return { where: `not taken: ${entry.reason}`, d: null };
+  return { where: entry.destinations.join(", "), d: entry.destinations.reduce((s, p) => s + (ours.get(p) ?? 0), 0) };
+}
+
 async function pinRows(opt, counter, fileRows) {
-  const { compare, fileAt, pins, target } = await import("./upstream.mjs");
+  const { compare, fileAt, pins, tracked } = await import("./upstream.mjs");
+  const { findEntry, latestLedger, readLedger } = await import("./port-review.mjs");
+  const ledgerFile = opt.ledger ?? latestLedger();
+  const entries = ledgerFile ? readLedger(readOr(ledgerFile, "")) : [];
   const basePins = JSON.parse(showAt(opt.base, "UPSTREAM.json") ?? "{}");
   const ours = new Map(fileRows.map((r) => [r.path, r.d]));
   const rows = [];
   for (const key of Object.keys(pins)) {
-    const from = basePins[key]?.commit ?? pins[key].commit;
-    const to = pins[key].commit;
+    const pin = pins[key];
+    const from = basePins[key]?.commit ?? pin.commit;
+    const to = pin.commit;
     if (from === to) {
-      rows.push([`${key}: pin unchanged since ${opt.base}`, "", "", "", ""]);
+      rows.push([`${key}: pin unchanged since ${opt.base}`, "", "", "", "", ""]);
       continue;
     }
+    // Upstream text the model would read: skill and agent files, not vendored code.
     const { files } = await compare(key, from, to);
-    const tracked = files.map((f) => ({ ...f, to: target(key, f.filename) })).filter((f) => f.to && (opt.all || modelReads(f.to)));
-    const repo = pins[key].repo;
-    for (const f of tracked) {
-      const [a, b] = await Promise.all([fileAt(repo, from, f.filename), fileAt(repo, to, f.filename)]);
+    const read = files.filter((f) => tracked(key, f.filename) && (opt.all || (!pin.vendor && /\.(md|txt|json|ya?ml)$/.test(f.filename))));
+    for (const f of read) {
+      const [a, b] = await Promise.all([fileAt(pin.repo, from, f.filename), fileAt(pin.repo, to, f.filename)]);
       const [ta, tb] = await Promise.all([counter.count(a), counter.count(b)]);
-      rows.push([`${key} ${f.to}`, fmt(ta), fmt(tb), signed(tb - ta), ours.has(f.to) ? signed(ours.get(f.to)) : "0"]);
+      const { where, d } = landed(findEntry(entries, key, f.filename), ours);
+      rows.push([`${key} ${pin.path ? f.filename.slice(pin.path.length + 1) : f.filename}`, fmt(ta), fmt(tb), signed(tb - ta), d == null ? "-" : signed(d), where]);
     }
   }
-  console.log(`\nUpstream files, old pin -> new pin, beside empstack's own Δ\n${table(["file", "pin old", "pin new", "Δ up", "Δ ours"], rows)}`);
+  console.log(
+    `\nUpstream files, old pin -> new pin, beside empstack's own Δ where the ledger${ledgerFile ? ` (${ledgerFile})` : " (none found)"} landed them\n${table(["file", "pin old", "pin new", "Δ up", "Δ ours", "landed in"], rows)}`,
+  );
 }
 
 if (isMain(import.meta.url)) await main();

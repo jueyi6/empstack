@@ -6,11 +6,9 @@ disable-model-invocation: true
 
 # Redesign From First Principles
 
-When integrating a change, don't bolt it onto the existing design. Redesign as if the requirement had been a foundational assumption from the start.
+When a change meets an existing design, redesign as if the requirement had been a foundational assumption from the start, instead of bolting it on. That keeps the design's option value for the next change.
 
-- Read all affected files and understand the current design
-- Ask: "if we were writing this from scratch with this new requirement, what would we build?"
-- Propagate the change through every reference: types, docs, examples, rationale sections
-- Think about the whole redesign, then deliver it incrementally
-
-This is the method for preserving option value when integrating changes into an existing design.
+- Read all affected files and understand the current design.
+- Ask what you would build if you were writing this from scratch with the new requirement.
+- Propagate the change through every reference: types, docs, examples, rationale sections.
+- Think through the whole redesign, then deliver it in verifiable units (**sequence-verifiable-units**).

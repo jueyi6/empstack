@@ -29,11 +29,11 @@ Preconditions:
 - **Confirm persistence.** Return to the note list and reopen the note. Run `control-notes browser click --role link --name "All notes"` and `control-notes browser click --role link --name "Release checklist"`. The editor shows both saved values.
 - **Cancel draft.** Open a new note, enter `Discard me`, and choose `Cancel`. Run `control-notes browser click --role button --name "New note"`, `control-notes browser fill --role textbox --name "Title" --value "Discard me"`, and `control-notes browser click --role button --name "Cancel"`. The note list returns and has no `Discard me` link.
 - **CLI entry.** Create a second note. Run `control-notes cli -- notes create --title "CLI note" --body "Created from terminal" --format json`. Exit code `0` and stdout contain the new note ID and title.
-- **Proof.** Reopen both saved notes from `All notes`. Run `control-notes browser snapshot --aria --path artifacts/create-note/list.aria.txt` and `control-notes browser screenshot --path artifacts/create-note/list.png`. The artifacts show `Release checklist` and `CLI note`.
+- **Proof.** Reopen both saved notes from `All notes`. Run `control-notes browser snapshot --aria --path evidence/create-note/list.aria.txt` and `control-notes browser screenshot --path evidence/create-note/list.png`. Both files show `Release checklist` and `CLI note`.
 
 ## Gotchas
 
 - Pressing `n` while a textbox has focus types the character instead of opening a new editor.
 - Titles are trimmed on save. Assert the rendered title, not the draft input value.
 - A save status alone is insufficient proof. Reopen the note from the list.
-- Remove `Release checklist` and `CLI note` during fixture cleanup, but retain their proof artifacts.
+- Remove `Release checklist` and `CLI note` during fixture cleanup, but keep their evidence.

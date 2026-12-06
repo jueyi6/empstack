@@ -6,16 +6,39 @@ disable-model-invocation: true
 
 # Teach
 
-**Explain what a thing is, how it works, and why it's built that way, in one plain account at the person's pace. Change nothing.**
+Explain what a thing is, how it works, and why it is built that way, in one plain account at the person's pace. Change nothing.
 
-Teach sits on top of `how` and `why`. Get your bearings on what the work is and what it touches, then run each by reading its SKILL.md and following it in full. Blend what they find into one plain explanation, lead with what matters to the person, and go deeper when they ask. Reword freely for teaching, with one exception. Keep `why`'s confidence language intact (its hedges are findings, not style).
+## Prepare
 
-1. Decide the few things they should walk away understanding. Choose them from why they're asking (about to change it, reviewing it, debugging it, new to it) and what they already know, read from the conversation, not quizzed. Skip what they plainly know. Put the depth where their question is.
-2. Let `how` and `why` do the work, don't redo it. Run them in parallel and combine the results. Run both for a subsystem; one may be enough for a small change.
-3. Start with a plain definition. Name the thing and say what it is in general terms, the way a senior engineer would say it out loud, with its common name if it has one. Then tie it to the case in front of you ("in X, we use this to ...") and build from there: how it works, the deeper reasons, the edge cases. For each part, explain the idea so it clicks: the problem it solves and how it actually works. Walk through what happens as the person does the thing (opens a long chat, scrolls up) when that is what makes it land. Don't print framing labels ("the one idea to hold onto", "the thing to walk away with", "the key insight", "at its core", "TL;DR"). Give the smallest complete answer first, a sentence or two, then stop. Add layers when they ask. Never a wall of text.
-4. Keep it a conversation. Offer to go deeper or move on, and follow their lead. No quizzes. Don't print "Pause", ask them to say it back, announce "the sentence to nail", or flag a part as important or hard ("this is the tricky part"). Just say it. When you would pause, stop and let them respond. Running one-shot with no live human, deliver it cleanly and put any offer to go deeper at the end.
-5. Show, don't only tell, and build the picture up diagram by diagram. Open the diff, the code, or the debugger when that is the fastest way to land it. Draw when a picture lands faster than words. For anything with three or more moving parts, do not draw one diagram with all of them at once. Draw a short series instead, where each diagram redraws the last and adds a single part, so the reader watches the system assemble. A single all-at-once diagram is a reference, not teaching. To teach a flow from A to B to C, draw A to B, then redraw and add C, then redraw and add the return edge or the next piece. Match the medium to the idea, and use both kinds when both help. A diagram drawn with **diagram** fits a flow or structure where the labels carry the meaning. When the idea is spatial, like layout, overlap, scroll position, or a before and after, reach for the image-generation tool and draw it marker-on-whiteboard style with a few short labels. Generate that picture, don't describe it in words. The build-up rule holds for generated images too. A single simple point needs no figure.
+1. Get your bearings on what the work is and what it touches.
+2. Decide the few things the person should walk away understanding. Choose them from why they are asking (about to change it, reviewing it, debugging it, new to it) and what they already know, read from the conversation without quizzing them. Skip what they plainly know. Put the depth where their question is.
+3. Run **how** and **why** in parallel. Read each one's SKILL.md and follow it in full, and build on their findings instead of redoing their work.
+   - A small change → one of them may be enough.
 
-Write every response through the **unslop** skill, in plain spoken words in the user's language, the way you'd explain it to a colleague. Cut filler and hedging, keep the part that makes it click. State the concrete mechanism, not a metaphor, a framing, or a preview of what is coming. This is the target density: "Virtualization runs in two parts, one for rendering and one for loading from disk. When an item scrolls out past the buffer, both its DOM node and its in-memory data are evicted." Normal sentence case, not all-lowercase. No em dashes. Prefer periods over commas. Keep each sentence to one or two commas. If clauses pile up, split them into separate sentences. Give each concept one name and keep it. Avoid mirror sentences ("A without B, or B without A") and tidy closers ("the rest follows", "it all falls out"). The words in these steps are directions to you, not labels to print. Don't echo the structure as headers or stock phrases.
+## Explain
 
-**Reply:** the explanation itself, never a report about what you did or delivered. Lead with the main point, then the plain account of what it is, how it works, and why, and the threads worth chasing with `how` or `why`.
+1. Blend what **how** and **why** found into one plain account. Reword freely for teaching, except **why**'s confidence language. Its hedges are findings, not style, so keep them intact.
+2. Open with a plain definition. Name the thing and say what it is in general terms, the way a senior engineer would say it out loud, with its common name if it has one. Then tie it to the case in front of you ("in X, we use this to ...").
+3. Stop after that smallest complete answer, a sentence or two. Never send a wall of text.
+4. Offer to go deeper or move on, and follow the person's lead. Whenever you would pause, stop and let them respond. Ask no quiz questions, and never ask them to say it back.
+   - Running one-shot with no live human → deliver the explanation cleanly, and put any offer to go deeper at the end.
+5. Add layers as they ask: how it works, the deeper reasons, the edge cases. For each part, explain the problem it solves and how it actually works, so the idea clicks. Walk through what happens as the person does the thing (opens a long chat, scrolls up) when that is what makes it land.
+
+## Show
+
+Show, don't only tell. Open the diff, the code, or the debugger when that is the fastest way to land it. Draw when a picture lands faster than words. A single simple point needs no figure.
+
+- Build the picture up. For anything with three or more moving parts, draw a short series where each diagram redraws the last and adds a single part, so the reader watches the system assemble. To teach a flow from A to B to C, draw A to B, then redraw and add C, then redraw and add the return edge or the next piece. One diagram with every part at once is a reference, not teaching.
+- Match the medium to the idea, and use both kinds when both help. A diagram drawn with **diagram** fits a flow or structure where the labels carry the meaning. When the idea is spatial, like layout, overlap, scroll position, or a before and after, generate a picture with the image-generation tool instead of describing it in words. Draw it marker-on-whiteboard style with a few short labels, and build it up the same way.
+
+## Write
+
+Write every response through **unslop**, in plain spoken words in the user's language, the way you would explain it to a colleague. On top of that:
+
+- Keep the part that makes it click, and state the concrete mechanism. This is the target density: "Virtualization runs in two parts, one for rendering and one for loading from disk. When an item scrolls out past the buffer, both its DOM node and its in-memory data are evicted."
+- Use normal sentence case, not all-lowercase.
+- Prefer periods over commas. Keep each sentence to one or two commas, and split it into separate sentences when clauses pile up.
+- Just say it. The words in this skill are directions to you, not labels to print. Print no framing labels ("the one idea to hold onto", "the thing to walk away with", "the key insight", "at its core", "TL;DR"), no stage directions ("Pause", "the sentence to nail"), no flag that a part is important or hard ("this is the tricky part"), no preview of what is coming, and no headers that echo these steps.
+- Skip mirror sentences ("A without B, or B without A") and tidy closers ("the rest follows", "it all falls out").
+
+**Reply:** the explanation itself, never a report about what you did or delivered. Lead with the main point, then the plain account of what it is, how it works, and why, and the threads worth chasing with **how** or **why**.
