@@ -189,9 +189,8 @@ const loadConfigs = async ($: EngineInterface) => {
   isAdaptive = board.adaptiveAutocompact === 'on'
 }
 
-// Claude Code's prompt cache time, read at session start: its env and settings, else `auto` (5m, or 1h on some plans).
-let cacheTtl: CacheTtl = { main: 'auto', sub: 'auto' }
-let cacheFallback = 'auto'
+// Claude Code's prompt cache time, read at session start from its env and settings; '' when neither sets it.
+let cacheTtl: CacheTtl = { main: '', sub: '' }
 const readCacheTtl = async ($: EngineInterface) => {
   const [force, one, main, sub, mainSet, subSet] = await Promise.all([
     $.env.get('FORCE_PROMPT_CACHING_5M'),
@@ -201,11 +200,10 @@ const readCacheTtl = async ($: EngineInterface) => {
     $.settings.read({ key: 'promptCacheTtl' }).catch(() => undefined),
     $.settings.read({ key: 'subagentPromptCacheTtl' }).catch(() => undefined),
   ])
-  const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
-  cacheFallback = one ? '1h' : 'auto'
+  const valid = (value: unknown) => (value === '5m' || value === '1h' ? value : undefined)
   cacheTtl = force
     ? { main: '5m', sub: '5m', isMainSet: true, isSubSet: true }
-    : { main: text(main) ?? text(mainSet) ?? cacheFallback, sub: text(sub) ?? text(subSet) ?? cacheFallback, isMainSet: text(main) !== undefined, isSubSet: text(sub) !== undefined }
+    : { main: valid(main) ?? valid(mainSet) ?? '', sub: valid(sub) ?? valid(subSet) ?? '', isMainSet: valid(main) !== undefined, isSubSet: valid(sub) !== undefined, isOneHour: Boolean(one) }
 }
 
 // The pane title carries the plugin version, read once at session start from the plugin manifest.
@@ -453,18 +451,19 @@ async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagent
   const text = await settingsText($, settingsPath)
   if (text === null) throw new Error('settings.json cannot be read')
   const settings = text === undefined ? {} : (JSON.parse(text) as Record<string, unknown>)
-  if (value === 'auto') delete settings[key]
+  if (value === '') delete settings[key]
   else settings[key] = value
   await $.fs.write(settingsPath, `${JSON.stringify(settings, null, 2)}
 `)
-  const shown = value === 'auto' ? cacheFallback : value
-  cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: shown } : { ...cacheTtl, sub: shown }
+  cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: value } : { ...cacheTtl, sub: value }
 }
 
 async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): Promise<string | undefined> {
   const typed = value.trim()
   if (edit.kind === 'cache') {
-    await setCacheTtl($, edit.line, typed)
+    const isDefault = [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed)
+    if (!isDefault && typed !== '5m' && typed !== '1h') return labels.badCache
+    await setCacheTtl($, edit.line, isDefault ? '' : typed)
     return undefined
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed

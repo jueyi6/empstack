@@ -6,10 +6,10 @@ import { switchLine } from './lib/switch-line.mjs'
 import { MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
-// How long Claude Code keeps the prompt cache: `auto` while no env or settings value sets it.
+// How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for the main chat on a subscription, 1h.
 // A time an env var or FORCE_PROMPT_CACHING_5M sets outranks settings.json, so its row has nothing to edit.
-export type CacheTtl = { main: string; sub: string; isMainSet?: boolean; isSubSet?: boolean }
-export const CACHE_TTLS = ['auto', '5m', '1h'] as const
+export type CacheTtl = { main: string; sub: string; isMainSet?: boolean; isSubSet?: boolean; isOneHour?: boolean }
+export const CACHE_TTLS = ['5m', '1h'] as const
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
@@ -249,6 +249,19 @@ const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact']
 const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
 const seatsText = (value: SwitchValue | SwitchValue[]): string => (Array.isArray(value) ? value : [value]).map(seatText).join(', ')
 
+function cacheRows(ttl: CacheTtl, labels: Labels): SwitchRow[] {
+  const row = (name: string, value: string, isSet: boolean | undefined, line: 'promptCacheTtl' | 'subagentPromptCacheTtl', hint: string): SwitchRow => ({
+    name,
+    value: value === '' ? labels.defaultSize : value,
+    ...(isSet ? {} : { options: [labels.defaultSize, ...CACHE_TTLS], edit: { kind: 'cache', line } as const }),
+    ...(value === '' ? { hint } : {}),
+  })
+  return [
+    row(labels.cacheMain, ttl.main, ttl.isMainSet, 'promptCacheTtl', ttl.isOneHour ? '(1h)' : labels.cacheMainDefault),
+    row(labels.cacheSub, ttl.sub, ttl.isSubSet, 'subagentPromptCacheTtl', ttl.isOneHour ? '(1h)' : '(5m)'),
+  ]
+}
+
 export function switchesOf(
   board: Switchboard,
   started: Switchboard = board,
@@ -338,12 +351,7 @@ export function switchesOf(
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
     autocompact,
-    cache: ttl
-      ? [
-          { name: labels.cacheMain, value: ttl.main, ...(ttl.isMainSet ? {} : { options: CACHE_TTLS, edit: { kind: 'cache', line: 'promptCacheTtl' } as const }) },
-          { name: labels.cacheSub, value: ttl.sub, ...(ttl.isSubSet ? {} : { options: CACHE_TTLS, edit: { kind: 'cache', line: 'subagentPromptCacheTtl' } as const }) },
-        ]
-      : [],
+    cache: ttl ? cacheRows(ttl, labels) : [],
     subagent,
     modelsNote: 'auto · inherit · custom',
     models,
@@ -394,7 +402,7 @@ export type Labels = Record<
   | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
-  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
+  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'cacheMainDefault' | 'badCache' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
   string
 >
 
@@ -406,7 +414,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     thisSession: 'this session',
     delegationName: 'subagent delegation', autonomousName: 'autonomous runs', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
-    cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents',
+    cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents', cacheMainDefault: '(1h on a subscription, 5m on an API key)', badCache: '5m, 1h, or default',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
@@ -420,7 +428,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     thisSession: '이 세션',
     delegationName: '서브에이전트 위임', autonomousName: '무인 실행', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
-    cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트',
+    cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트', cacheMainDefault: '(구독은 1h, API 키는 5m)', badCache: '5m, 1h, 또는 기본값',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',

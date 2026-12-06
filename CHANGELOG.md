@@ -5,7 +5,7 @@
 ### Added
 
 - The size line carries "Context is half full. Saving a checkpoint is recommended." once per compaction cycle, at 50% of where Claude Code compacts.
-- The sidebar title shows the plugin version, and a **prompt cache** block shows how long Claude Code keeps the cache for the main chat and for subagents. Click `auto`, `5m` or `1h` to write `promptCacheTtl` or `subagentPromptCacheTtl` to `settings.json`; a time an environment variable sets is shown and not editable.
+- The sidebar title shows the plugin version, and a **prompt cache** block shows how long Claude Code keeps the cache for the main chat and for subagents. Click `default`, `5m` or `1h` to write `promptCacheTtl` or `subagentPromptCacheTtl` to `settings.json` (`default` removes the key: the main chat then gets 1h on a subscription and 5m on an API key, and subagents get 5m); a time an environment variable sets is shown and not editable.
 - New switches `upstream reader` and `upstream port` for an empstack update, and Switch lines on the `feature` and `swarm workers` workers and on the `verifier`.
 - `skills/empstack/references/panels.md` holds how a panel is seated.
 
