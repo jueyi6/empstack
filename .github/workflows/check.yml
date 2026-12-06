@@ -22,13 +22,13 @@ jobs:
         with:
           # The oldest Node empstack supports.
           node-version: 22.18.0
-      - run: node tools/check.mjs
+      - run: node dev/tools/check.mjs
   # Types come out the same on every OS and Node, so one run covers them.
   typecheck:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: skills/empstack/scripts
+        working-directory: plugin/skills/empstack/scripts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,7 +36,7 @@ jobs:
           node-version: 22.18.0
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-  # Every tracked script with a sh or bash shebang, outside upstream's te/.
+  # Every tracked script with a sh or bash shebang, outside upstream's plugin/te/.
   # SC2016 is left out: it flags the JavaScript the scripts pass to node -e in
   # single quotes on purpose.
   shellcheck:
@@ -44,6 +44,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git ls-files -z -- ':!te' \
+          git ls-files -z -- ':!plugin/te' \
             | xargs -0 awk 'FNR == 1 && /^#!.*[\/ ](ba)?sh( |$)/ { print FILENAME }' \
             | xargs shellcheck --exclude=SC2016

@@ -2,7 +2,7 @@
 // Times the finish check's reach step on one synthetic long transcript, for the
 // hooks in this tree and for the hooks at a git revision, and says whether both
 // give the same answer. Run from the repo root:
-//   node tools/bench-reach.mjs [--base main] [--files 2000] [--mb 5] [--runs 5]
+//   node dev/tools/bench-reach.mjs [--base main] [--files 2000] [--mb 5] [--runs 5]
 // The repo it builds lives in a temp folder whose path has spaces and Korean
 // letters, and some of its file names do too.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
-const here = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const here = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
   options: {
     base: { type: "string", default: "main" },
@@ -99,12 +99,12 @@ function buildTranscript(files) {
 
 function hooksAt(rev) {
   const dir = join(work, `hooks-${rev.replace(/[^\w.-]/g, "_")}`);
-  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "hooks"], { encoding: "utf8" });
-  for (const path of list.split("\n").filter((p) => p && !p.startsWith("hooks/test/"))) {
+  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks"], { encoding: "utf8" });
+  for (const path of list.split("\n").filter((p) => p)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), execFileSync("git", ["-C", here, "show", `${rev}:${path}`]));
   }
-  return join(dir, "hooks");
+  return join(dir, "plugin", "hooks");
 }
 
 const ms = (start) => Number(process.hrtime.bigint() - start) / 1e6;
@@ -154,7 +154,7 @@ try {
   }
 
   const base = await time(hooksAt(opt.base), lines, transcript);
-  const head = await time(join(here, "hooks"), lines, transcript);
+  const head = await time(join(here, "plugin", "hooks"), lines, transcript);
   const mb = (Buffer.byteLength(lines.map((l) => JSON.stringify(l)).join("\n")) / 1024 / 1024).toFixed(1);
   console.log(`Input: ${mb} MB transcript, ${FILES} files that use the renamed name, ${RUNS} runs each.`);
   console.log(`git grep alone: median ${median(grepMs).toFixed(0)} ms.`);

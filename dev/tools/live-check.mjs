@@ -6,11 +6,11 @@
 // no `sh`, unlike Git Bash's PATH), its own scratch EMPSTACK_STATE_DIR and
 // TOKENECONOMIZER_HOME, EMPSTACK_DEBUG=1, no switches or language file, no
 // user settings, no other plugins or MCP servers, and hook events in the stream.
-//   node tools/live-check.mjs                   checks a, b, c, d and f
-//   node tools/live-check.mjs --base <ref>      b compares the note with <ref>'s
-//   node tools/live-check.mjs --skill a,b       and e for those follow.jsonl lines
-//   node tools/live-check.mjs --follow          and e for every line
-//   node tools/live-check.mjs --installed       the installed plugin, not this checkout
+//   node dev/tools/live-check.mjs                   checks a, b, c, d and f
+//   node dev/tools/live-check.mjs --base <ref>      b compares the note with <ref>'s
+//   node dev/tools/live-check.mjs --skill a,b       and e for those follow.jsonl lines
+//   node dev/tools/live-check.mjs --follow          and e for every line
+//   node dev/tools/live-check.mjs --installed       the installed plugin, not this checkout
 //   --keep   keep the scratch folders (they are kept anyway when a check fails), with each
 //            session's stream.jsonl, and Claude Code's transcripts of them; a clean run
 //            removes both
@@ -22,10 +22,10 @@
 // c  every hook exits 0, and no session's hook-errors.log has a line.
 // d  the sessions change nothing in the plugin folder (no __pycache__, no state file): every
 //    path, size and mtime is the same before and after. The plugin is a copy of this
-//    checkout's files (`git ls-files -co --exclude-standard`) in a scratch folder whose name
+//    checkout's plugin/ files (`git ls-files -co --exclude-standard -- plugin`), laid out as an install is, in a scratch folder whose name
 //    has a space and Korean, as this checkout's has, so other work in the checkout during
 //    the run neither changes what runs nor shows up here.
-// e  for each tools/routing/follow.jsonl line {skill, request, expect, files?}: the session
+// e  for each dev/tools/routing/follow.jsonl line {skill, request, expect, files?}: the session
 //    loaded the skill's file (a Read of it, a Skill call, or a /empstack:<skill> request),
 //    and `expect`, a regex, matches the session's trace: one line per tool call
 //    (`Read: <path>`, `Skill: <name>`, `Bash: <command>`, paths with forward slashes),
@@ -33,7 +33,7 @@
 //    skills/ without .md (empstack/playbooks/eval). `files` seeds the session's folder.
 //    --skill matches the whole name, its first or its last part.
 // f  an MCP server in --mcp-config, wrapped as the mcp idle switch wraps one (node with
-//    NODE_FLAGS, mcp-proxy/proxy.mjs, then a bare command name the proxy finds through
+//    NODE_FLAGS, plugin/mcp-proxy/proxy.mjs, then a bare command name the proxy finds through
 //    PATH and PATHEXT), answers a 15 MB tool result, and the result reaches the session.
 // --installed loads the copy that installed_plugins.json records for empstack@empstack
 // (the one /reload-plugins refreshes) with --plugin-dir, so it runs under the same
@@ -47,10 +47,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { claudeDir } from "../hooks/lib/home.mjs";
-import { NODE_FLAGS } from "../hooks/lib/mcp-idle.mjs";
+import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { NODE_FLAGS } from "../../plugin/hooks/lib/mcp-idle.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
 export const NOTE_BUDGET = 1024;
 export const NOTE_GROWTH = 0.1;
@@ -305,12 +305,13 @@ function snapshot(dir) {
 }
 
 function copyCheckout(to) {
-  const files = git(["ls-files", "-z", "-c", "-o", "--exclude-standard"], root).stdout.split("\0").filter(Boolean);
+  const files = git(["ls-files", "-z", "-c", "-o", "--exclude-standard", "--", "plugin"], root).stdout.split("\0").filter(Boolean);
   for (const file of new Set(files)) {
     const from = join(root, file);
     if (!existsSync(from)) continue;
-    mkdirSync(dirname(join(to, file)), { recursive: true });
-    copyFileSync(from, join(to, file));
+    const dest = join(to, file.slice("plugin/".length));
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(from, dest);
   }
   return to;
 }
@@ -404,7 +405,7 @@ async function main() {
   console.log(`live check of ${installed ? `the installed empstack ${installed.version}` : "a copy of this checkout"} (${plugin}), haiku at effort low`);
   console.log(`host PATH: ${path.split(WIN ? ";" : ":").length} entries, sh ${sh ? `at ${sh}` : "not on it"}, claude at ${claude}`);
 
-  const lines = readFileSync(join(root, "tools", "routing", "follow.jsonl"), "utf8").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
+  const lines = readFileSync(join(root, "dev", "tools", "routing", "follow.jsonl"), "utf8").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
   const follow = opts.follow || opts.skill ? pickFollow(lines, (opts.skill ?? "").split(",").filter(Boolean), opts.follow) : [];
   if (opts.skill && !follow.length) throw new Error(`no follow.jsonl line for --skill ${opts.skill}`);
 
@@ -420,7 +421,7 @@ async function main() {
   mkdirSync(bin, { recursive: true });
   // The launcher runs a copy beside it: cmd.exe reads a .cmd in the OEM code page, so a
   // path with Korean in it, as this checkout's, would not survive inside the file.
-  copyFileSync(join(root, "mcp-proxy", "test", "fake-server.mjs"), join(bin, "fake-server.mjs"));
+  copyFileSync(join(root, "dev", "tests", "mcp-proxy", "fake-server.mjs"), join(bin, "fake-server.mjs"));
   if (WIN) writeFileSync(join(bin, "fakemcp.cmd"), '@node "%~dp0fake-server.mjs" %*\r\n');
   else writeFileSync(join(bin, "fakemcp"), `#!/bin/sh\nexec node "${join(bin, "fake-server.mjs")}" "$@"\n`, { mode: 0o755 });
   writeFileSync(join(mcp, "tools.txt"), "echo,big");
@@ -432,7 +433,7 @@ async function main() {
       mcpServers: {
         fake: {
           command: process.execPath,
-          args: [...NODE_FLAGS, join(root, "mcp-proxy", "proxy.mjs"), "--idle-minutes", "1", "--name", "live-check", "--", "fakemcp"],
+          args: [...NODE_FLAGS, join(root, "plugin", "mcp-proxy", "proxy.mjs"), "--idle-minutes", "1", "--name", "live-check", "--", "fakemcp"],
           env: {
             PATH: [bin, path].join(WIN ? ";" : ":"),
             FAKE_LOG: join(mcp, "log.txt"),
@@ -460,7 +461,7 @@ async function main() {
       args: ["--tools", "", "--mcp-config", config, "--allowedTools", "mcp__fake__big", "--max-turns", "3"],
     }),
     worktree
-      ? session(ctx, "base", { plugin: worktree, prompt: "Reply with the one word: ok.", args: ["--tools", "", "--max-turns", "1"] })
+      ? session(ctx, "base", { plugin: join(worktree, "plugin"), prompt: "Reply with the one word: ok.", args: ["--tools", "", "--max-turns", "1"] })
       : undefined,
     ...follow.map((line, i) =>
       session(ctx, `follow-${i + 1}`, {

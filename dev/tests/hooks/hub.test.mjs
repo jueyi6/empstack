@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autocompactIn, syncHub, withAutocompactLine, withLegacyLinesRenamed, withLine, withoutLine } from "../lib/hub.mjs";
-import { parseSwitches } from "../lib/switchboard.mjs";
+import { autocompactIn, syncHub, withAutocompactLine, withLegacyLinesRenamed, withLine, withoutLine } from "../../../plugin/hooks/lib/hub.mjs";
+import { parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switchboard.",

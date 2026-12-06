@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { call, lab } from "./run.mjs";
-import { heldPaths, holdsPath, unvisitedUses } from "../lib/reach.mjs";
+import { heldPaths, holdsPath, unvisitedUses } from "../../../plugin/hooks/lib/reach.mjs";
 
 const HEAD = "[empstack finish check]";
 const INTRO = "Your edits changed these names, and this turn never opened these files that use them:";

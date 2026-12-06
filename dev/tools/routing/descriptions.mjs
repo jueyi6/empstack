@@ -3,8 +3,8 @@
 // every item's description and picks one item for each request in
 // requests.jsonl. Items are shown under opaque keys, so only the description
 // can carry the answer. Run it after a description changes.
-//   node tools/routing/descriptions.mjs                the working tree
-//   node tools/routing/descriptions.mjs --base HEAD    and the descriptions at HEAD
+//   node dev/tools/routing/descriptions.mjs                the working tree
+//   node dev/tools/routing/descriptions.mjs --base HEAD    and the descriptions at HEAD
 //   --named   show the real names, as the model's skill listing does
 //   --runs N  judge calls per set, 3 by default. The median is reported.
 // Needs a signed-in claude CLI. A call costs about $0.08 with sonnet.

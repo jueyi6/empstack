@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentFile } from "../lib/agent-file.mjs";
+import { agentFile } from "../../../plugin/hooks/lib/agent-file.mjs";
 
 const file = (head) => `---\n${head}\n---\n\nReview it.\n`;
 

@@ -103,7 +103,6 @@ export const TIPS = {
     'skill/technical-writing': 'Rules for writing or reviewing docs, readmes, PRs and commit messages.',
     'skill/typescript-best-practices': 'TypeScript rules for any .ts or .tsx file.',
     'skill/unslop': 'Cut AI tells from any writing.',
-    'skill/update-empstack': 'Maintainer runbook to port upstream releases into empstack.',
     'skill/why': 'Explain why code is built this way, cited from its history.',
 
     'switch/sidebar': 'on opens this sidebar by itself; off opens it only by /empstack-sidebar.',
@@ -240,7 +239,6 @@ export const TIPS = {
     'skill/technical-writing': '문서, README, PR, 커밋 메시지를 쓰고 검토하는 규칙',
     'skill/typescript-best-practices': '.ts, .tsx 파일에 쓰는 TypeScript 규칙',
     'skill/unslop': '글에서 AI 티를 걷어냄',
-    'skill/update-empstack': '업스트림 릴리스를 empstack에 옮기는 관리자용 절차',
     'skill/why': '코드가 왜 이렇게 만들어졌는지 이력을 근거로 설명함',
 
     'switch/sidebar': 'on이면 사이드바가 저절로 열림. off면 /empstack-sidebar로만 엶',

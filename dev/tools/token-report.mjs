@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // What a change costs in tokens: each changed file the model reads, base vs
 // now, and the text every session or task pays for: the listed skills'
-// descriptions (LISTED in tools/check.mjs), the agents' descriptions, the
+// descriptions (LISTED in dev/tools/check.mjs), the agents' descriptions, the
 // SessionStart hooks' notes (run for real in scratch state) and the entry skill.
-//   node tools/token-report.mjs [--base HEAD] [--all] [--top 30] [--pins]
+//   node dev/tools/token-report.mjs [--base HEAD] [--all] [--top 30] [--pins]
 //                               [--ledger <file>] [--save <name>] [--compare <name>]
-// --all counts every changed text file, not only skills/ and agents/. --pins
-// adds the tracked upstream files' sizes at the old pin (UPSTREAM.json at the
+// --all counts every changed text file, not only plugin/skills/ and plugin/agents/. --pins
+// adds the tracked upstream files' sizes at the old pin (dev/UPSTREAM.json at the
 // base) and the new one, beside the empstack files the update ledger landed
 // each in (the newest .empstack/update/*.md, or --ledger). It needs
 // GITHUB_TOKEN=$(gh auth token) against rate limits.
@@ -24,20 +24,20 @@ import {
 
 export function alwaysOnTexts(dir) {
   const description = (file) => frontmatter(readOr(file, "") ?? "")?.description ?? "";
-  const listed = parseSet(readOr(join(dir, "tools", "check.mjs"), ""), "LISTED", { ENTRY: "empstack" });
-  const agents = readdirSync(join(dir, "agents")).filter((f) => f.endsWith(".md"));
+  const listed = parseSet(readOr(join(dir, "dev", "tools", "check.mjs"), ""), "LISTED", { ENTRY: "empstack" });
+  const agents = readdirSync(join(dir, "plugin", "agents")).filter((f) => f.endsWith(".md"));
   const scratch = mkdtempSync(join(tmpdir(), "empstack-tokens-"));
   try {
-    const env = hookEnv(dir, scratch);
+    const env = hookEnv(join(dir, "plugin"), scratch);
     const input = { ...events().SessionStart, cwd: join(scratch, "repo") };
-    const notes = hookCommands(dir)
+    const notes = hookCommands(join(dir, "plugin"))
       .filter((c) => c.event === "SessionStart")
       .map((c) => [`session start: ${c.label}`, hookContext(runHook(c.command, input, env).stdout)]);
     return [
-      [`skill listing (${listed.length} LISTED)`, listed.map((n) => `- empstack:${n}: ${description(join(dir, "skills", n, "SKILL.md"))}`).join("\n")],
-      [`agent descriptions (${agents.length})`, agents.map((f) => `- empstack:${f.slice(0, -3)}: ${description(join(dir, "agents", f))}`).join("\n")],
+      [`skill listing (${listed.length} LISTED)`, listed.map((n) => `- empstack:${n}: ${description(join(dir, "plugin", "skills", n, "SKILL.md"))}`).join("\n")],
+      [`agent descriptions (${agents.length})`, agents.map((f) => `- empstack:${f.slice(0, -3)}: ${description(join(dir, "plugin", "agents", f))}`).join("\n")],
       ...notes,
-      ["entry skill SKILL.md", readOr(join(dir, "skills", "empstack", "SKILL.md"), "")],
+      ["entry skill SKILL.md", readOr(join(dir, "plugin", "skills", "empstack", "SKILL.md"), "")],
     ];
   } finally {
     rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -109,7 +109,7 @@ async function main() {
   if (rest.length) shown.push([`... ${rest.length} more`, "", "", signed(rest.reduce((s, r) => s + r.d, 0))]);
   shown.push(["= all", fmt(fileRows.reduce((s, r) => s + (r.b ?? 0), 0)), fmt(fileRows.reduce((s, r) => s + (r.n ?? 0), 0)), signed(fileRows.reduce((s, r) => s + r.d, 0))]);
   const others = files.length - scoped.length;
-  console.log(`\nChanged files${opt.all ? "" : " the model reads (skills/, agents/)"}: ${fileRows.length}${others ? `; ${others} other changed file(s), --all counts them` : ""}`);
+  console.log(`\nChanged files${opt.all ? "" : " the model reads (plugin/skills/, plugin/agents/)"}: ${fileRows.length}${others ? `; ${others} other changed file(s), --all counts them` : ""}`);
   if (fileRows.length) console.log(table(["file", "base", "now", "Δ"], shown));
 
   if (opt.pins) await pinRows(opt, counter, fileRows);
@@ -135,7 +135,7 @@ async function pinRows(opt, counter, fileRows) {
   const { findEntry, latestLedger, readLedger } = await import("./port-review.mjs");
   const ledgerFile = opt.ledger ?? latestLedger();
   const entries = ledgerFile ? readLedger(readOr(ledgerFile, "")) : [];
-  const basePins = JSON.parse(showAt(opt.base, "UPSTREAM.json") ?? "{}");
+  const basePins = JSON.parse(showAt(opt.base, "dev/UPSTREAM.json") ?? "{}");
   const ours = new Map(fileRows.map((r) => [r.path, r.d]));
   const rows = [];
   for (const key of Object.keys(pins)) {

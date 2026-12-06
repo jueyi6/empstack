@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
-import { digestPath } from "../handlers/compact.mjs";
-import { ADAPTIVE } from "../handlers/entry.mjs";
-import { SUMMARY_SHAPE } from "../lib/summary.mjs";
+import { digestPath } from "../../../plugin/hooks/handlers/compact.mjs";
+import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
+import { SUMMARY_SHAPE } from "../../../plugin/hooks/lib/summary.mjs";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
+const root = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
 // The fixture is the entry output with adaptive autocompact off; these labs have no
 // switchboard, so adaptive autocompact is on and ADAPTIVE follows the entry note.

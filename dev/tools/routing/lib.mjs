@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { frontmatter } from "../frontmatter.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const root = resolve(here, "..", "..");
+export const root = resolve(here, "..", "..", "..");
+export const pluginRoot = join(root, "plugin");
 export const MODEL = process.env.JUDGE_MODEL ?? "sonnet";
 
 export const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -91,10 +92,11 @@ export async function judge(system, prompt) {
 
 export function items(ref) {
   const paths = ref
-    ? git("ls-tree", "-r", "-z", "--name-only", ref, "--", "skills", "agents").split("\0")
-    : [...readdirSync(join(root, "skills")).map((name) => `skills/${name}/SKILL.md`), ...readdirSync(join(root, "agents")).map((f) => `agents/${f}`)];
-  const skill = (path) => /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
-  const agent = (path) => /^agents\/([^/]+)\.md$/.exec(path)?.[1];
+    ? git("ls-tree", "-r", "-z", "--name-only", ref, "--", "skills", "agents", "plugin/skills", "plugin/agents").split("\0")
+    : [...readdirSync(join(pluginRoot, "skills")).map((name) => `plugin/skills/${name}/SKILL.md`), ...readdirSync(join(pluginRoot, "agents")).map((f) => `plugin/agents/${f}`)];
+  // A ref from before the plugin/ folder holds the same files at the repo root.
+  const skill = (path) => /^(?:plugin\/)?skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1];
+  const agent = (path) => /^(?:plugin\/)?agents\/([^/]+)\.md$/.exec(path)?.[1];
   const found = [
     ...paths.filter(skill).map((path) => ({ id: `skill:${skill(path)}`, name: skill(path), path })),
     ...paths.filter(agent).map((path) => ({ id: `agent:${agent(path)}`, name: agent(path), path })),

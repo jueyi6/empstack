@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
 
 function copyTree() {
@@ -27,15 +27,15 @@ function copyTree() {
 test("a renamed switch file, a skill with no description and agents/.DS_Store are reported", () => {
   const dir = copyTree();
   try {
-    renameSync(join(dir, "skills/empstack/playbooks/hillclimb.md"), join(dir, "skills/empstack/playbooks/hill-climb.md"));
-    const skill = join(dir, "skills/grill/SKILL.md");
+    renameSync(join(dir, "plugin/skills/empstack/playbooks/hillclimb.md"), join(dir, "plugin/skills/empstack/playbooks/hill-climb.md"));
+    const skill = join(dir, "plugin/skills/grill/SKILL.md");
     writeFileSync(skill, readFileSync(skill, "utf8").replace(/^description:.*\r?\n/m, ""));
-    writeFileSync(join(dir, "agents/.DS_Store"), "\0\0\0\x01Bud1");
-    const run = spawnSync(process.execPath, [join(dir, "tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
+    writeFileSync(join(dir, "plugin/agents/.DS_Store"), "\0\0\0\x01Bud1");
+    const run = spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
     assert.doesNotMatch(run.stderr, /\n\s+at /, "check.mjs crashed");
     assert.equal(run.status, 1, run.stdout + run.stderr);
-    assert.match(run.stdout, /^skills\/empstack\/playbooks\/hillclimb\.md: missing/m);
-    assert.match(run.stdout, /^skills\/grill\/SKILL\.md: no description$/m);
+    assert.match(run.stdout, /^plugin\/skills\/empstack\/playbooks\/hillclimb\.md: missing/m);
+    assert.match(run.stdout, /^plugin\/skills\/grill\/SKILL\.md: no description$/m);
     assert.doesNotMatch(run.stdout, /DS_Store/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

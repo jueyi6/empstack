@@ -4,13 +4,13 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { nodeIo } from "../lib/node-io.mjs";
-import { preToolUse } from "../lib/pretool.mjs";
-import { format } from "../lib/result.mjs";
-import { stateRoot } from "../lib/store.mjs";
-import { switchesFile } from "../lib/switches.mjs";
+import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
+import { format } from "../../../plugin/hooks/lib/result.mjs";
+import { stateRoot } from "../../../plugin/hooks/lib/store.mjs";
+import { switchesFile } from "../../../plugin/hooks/lib/switches.mjs";
 
-const guard = fileURLToPath(new URL("../guard.mjs", import.meta.url));
+const guard = fileURLToPath(new URL("../../../plugin/hooks/guard.mjs", import.meta.url));
 const posttool = fileURLToPath(new URL("posttool-run.mjs", import.meta.url));
 const script = (stdin) => {
   const event = typeof stdin === "string" ? /"hook_event_name"\s*:\s*"(\w+)"/.exec(stdin)?.[1] : stdin.hook_event_name;
@@ -29,7 +29,7 @@ const isolated = (env) => ({
 
 const asText = (stdin) => (typeof stdin === "string" ? stdin : JSON.stringify(stdin));
 
-const pluginRoot = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
+const pluginRoot = fileURLToPath(new URL("../../../plugin/", import.meta.url)).replace(/[\\/]$/, "");
 
 export const testIo = (vars) => ({
   ...nodeIo(vars),

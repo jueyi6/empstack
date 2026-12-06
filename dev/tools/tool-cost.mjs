@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// What each tool's schema costs per request, and what hooks/tools.ts
+// What each tool's schema costs per request, and what plugin/hooks/tools.ts
 // saves. Runs one-turn headless sessions with no user settings, plugins or
-// MCP servers: one bare, one with hooks/tools.ts as the only plugin,
+// MCP servers: one bare, one with plugin/hooks/tools.ts as the only plugin,
 // and one per tool with only that tool deferred. Rerun it after a Claude Code
-// update and keep DEFER and its comments in hooks/tools.ts current.
-//   node tools/tool-cost.mjs
+// update and keep DEFER and its comments in plugin/hooks/tools.ts current.
+//   node dev/tools/tool-cost.mjs
 // Needs a signed-in claude CLI. About 30 sessions at $0.07 each with sonnet.
 // Only the CLI's tools are measured; the desktop app's are not reachable here.
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defers } from "../hooks/tools.ts";
-import { claude, claudeSync, MODEL, root } from "./routing/lib.mjs";
+import { defers } from "../../plugin/hooks/tools.ts";
+import { claude, claudeSync, MODEL, pluginRoot } from "./routing/lib.mjs";
 
 const plugins = mkdtempSync(join(tmpdir(), "empstack-tool-cost-"));
 const plugin = (name, write) => {
@@ -62,7 +62,7 @@ try {
   const bare = await session();
   const tools = bare.tools.filter((t) => t !== "ToolSearch");
   const [withDefer, each] = await Promise.all([
-    session(plugin("defer-tools", (file) => copyFileSync(join(root, "hooks", "tools.ts"), file))),
+    session(plugin("defer-tools", (file) => copyFileSync(join(pluginRoot, "hooks", "tools.ts"), file))),
     pool(tools, 8, async (tool) => ({ tool, ...(await session(plugin(tool, deferOnly(tool)))) })),
   ]);
   const cost = [bare, withDefer, ...each].reduce((n, s) => n + s.cost, 0);
@@ -72,8 +72,8 @@ try {
   const rows = (keep) => saved.filter(keep).map((s) => `  ${s.tool.padEnd(24)} ${s.saved.toLocaleString("en-US").padStart(7)}`);
   const version = claudeSync(["--version"], { encoding: "utf8" }).stdout.trim();
   console.log(`${version}, ${MODEL}. Bare session: ${bare.tokens.toLocaleString("en-US")} prompt tokens, ${bare.tools.length} tools.`);
-  console.log(`hooks/tools.ts saves ${(bare.tokens - withDefer.tokens).toLocaleString("en-US")} tokens per request.`);
-  console.log(["Deferred by hooks/tools.ts, tokens each saves:", ...rows((s) => defers(s.tool))].join("\n"));
+  console.log(`plugin/hooks/tools.ts saves ${(bare.tokens - withDefer.tokens).toLocaleString("en-US")} tokens per request.`);
+  console.log(["Deferred by plugin/hooks/tools.ts, tokens each saves:", ...rows((s) => defers(s.tool))].join("\n"));
   console.log(["Loaded in full, tokens each would save if deferred:", ...rows((s) => !defers(s.tool) && s.saved >= 20)].join("\n"));
   console.log(`Already deferred by Claude Code: ${saved.filter((s) => !defers(s.tool) && s.saved < 20).map((s) => s.tool).join(", ")}`);
   console.log(`${each.length + 2} sessions, $${cost.toFixed(2)}`);

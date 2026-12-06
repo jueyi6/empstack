@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nodeIo } from "../lib/node-io.mjs";
-import { subagent } from "../lib/pretool.mjs";
-import { linesAbove } from "../lib/lines.mjs";
-import { boundaryIndexes, planState, readFrom, readJsonl, skillLine, skillsUsed } from "../lib/transcript.mjs";
+import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { subagent } from "../../../plugin/hooks/lib/pretool.mjs";
+import { linesAbove } from "../../../plugin/hooks/lib/lines.mjs";
+import { boundaryIndexes, planState, readFrom, readJsonl, skillLine, skillsUsed } from "../../../plugin/hooks/lib/transcript.mjs";
 import { boundary, call } from "./run.mjs";
 
 const user = { type: "user", message: { content: "hi" } };

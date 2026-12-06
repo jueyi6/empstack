@@ -2,7 +2,7 @@ import type { Register } from 'claude-code'
 
 
 // Tools whose full schema every request carries though few tasks call them; a deferred tool is listed by name and ToolSearch loads it. Claude Code defers most others itself.
-// Tokens each one saves per request, measured with `node tools/tool-cost.mjs`
+// Tokens each one saves per request, measured with `node dev/tools/tool-cost.mjs`
 // on Claude Code 2.1.332:
 export const DEFER: (string | RegExp)[] = [
   'Artifact', // 12,616

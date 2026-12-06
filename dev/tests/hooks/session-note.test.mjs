@@ -10,7 +10,7 @@ import { events, runGuard } from "./run.mjs";
 // Budget: the 931-character note (2026-12-04) plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
 const BUDGET = 1024;
 
-const teHook = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
+const teHook = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
 const hasSh = spawnSync("sh", ["-c", "exit 0"]).status === 0;
 
 const context = (stdout) => {

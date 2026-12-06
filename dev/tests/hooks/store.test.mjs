@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore, pruneState } from "../lib/store.mjs";
+import { openStore, pruneState } from "../../../plugin/hooks/lib/store.mjs";
 import { events, runGuard } from "./run.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "empstack-store-"));
@@ -70,7 +70,7 @@ test("session start removes session folders untouched for 30 days, but not its o
 // gave way to another one did so only after that one landed.
 test("parallel saves of one doc all land and leave no temp file", async () => {
   const root = fresh();
-  const saver = `import { openStore } from ${JSON.stringify(new URL("../lib/store.mjs", import.meta.url).href)};
+  const saver = `import { openStore } from ${JSON.stringify(new URL("../../../plugin/hooks/lib/store.mjs", import.meta.url).href)};
 for (let i = 0; i < 50; i++) openStore("s1").save("ok-main", { at: i });`;
   const errors = await Promise.all(
     Array.from({ length: 32 }, () =>

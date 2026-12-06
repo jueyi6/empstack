@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Times the hooks per event: each command hooks/hooks.json registers, run
+// Times the hooks per event: each command plugin/hooks/hooks.json registers, run
 // through sh as Claude Code runs it, with fixture input from
-// hooks/test/fixtures/events.json in scratch state; Stop's te-hook with 0, 50
+// dev/tests/hooks/fixtures/events.json in scratch state; Stop's te-hook with 0, 50
 // and 250 calls waiting in TokenEconomizer's queue; and, in process, the
 // hooks module's tool-call checks. Prints median and p90 ms per case, and per
 // event the sum of its cases' medians, so a hook that moved from a command to
 // the module, or was added, is compared too.
-//   node tools/hook-bench.mjs [--base <ref>] [--runs 15] [--save <name>] [--compare <name>]
+//   node dev/tools/hook-bench.mjs [--base <ref>] [--runs 15] [--save <name>] [--compare <name>]
 // --base runs the same bench in a temporary `git worktree` of <ref>, runs
 // interleaved, and exits 1 when a case's median or an event's total is more
 // than 10% and 5 ms slower, or a hook of this tree fails.
@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { events, git, hookCommands, hookEnv, isMain, loadBaseline, root, runHook, saveBaseline, table, worktree } from "./measure.mjs";
+import { events, git, hookCommands, hookEnv, isMain, loadBaseline, pluginRoot, root, runHook, saveBaseline, table, worktree } from "./measure.mjs";
 
 export function percentile(values, p) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -65,26 +65,26 @@ const fixture = (event, cwd) => {
 const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 200);
 
 async function runner(tree, c, scratch) {
-  const env = hookEnv(tree, scratch);
+  const env = hookEnv(join(tree, "plugin"), scratch);
   const repo = join(scratch, "repo");
   if (c.kind === "module") {
     const load = async (rel) => (existsSync(join(tree, rel)) ? import(pathToFileURL(join(tree, rel)).href) : {});
-    const { testIo } = await load("hooks/test/run.mjs");
-    const { preToolUse } = await load("hooks/lib/pretool.mjs");
-    const { postToolUse } = await load("hooks/lib/posttool.mjs");
+    const { testIo } = await load("dev/tests/hooks/run.mjs");
+    const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
+    const { postToolUse } = await load("plugin/hooks/lib/posttool.mjs");
     const fn = c.event === "PreToolUse" ? preToolUse : postToolUse;
     if (!testIo || !fn) return;
     const io = testIo(env);
     let n = 0;
     return async () => time(() => fn({ ...fixture(c.event, repo), tool_use_id: `bench${n++}` }, io));
   }
-  const cmd = hookCommands(tree).find((h) => h.event === c.event && h.label === c.label);
+  const cmd = hookCommands(join(tree, "plugin")).find((h) => h.event === c.event && h.label === c.label);
   if (!cmd) return;
   if (c.kind === "command") {
     const input = fixture(c.event, repo);
     return async () => check(runHook(cmd.command, input, env));
   }
-  const ups = hookCommands(tree).find((h) => h.event === "UserPromptSubmit" && h.label === c.label);
+  const ups = hookCommands(join(tree, "plugin")).find((h) => h.event === "UserPromptSubmit" && h.label === c.label);
   let turn = 0;
   return async () => {
     const prompt_id = `bench-${turn++}`;
@@ -123,7 +123,7 @@ async function main() {
   const scratch = mkdtempSync(join(tmpdir(), "empstack-hook-bench-"));
   const tree = opt.base && worktree(opt.base);
   const trees = { now: root, ...(tree && { base: tree.dir }) };
-  const cases = caseList(hookCommands(root), tree ? hookCommands(tree.dir) : []);
+  const cases = caseList(hookCommands(pluginRoot), tree ? hookCommands(join(tree.dir, "plugin")) : []);
   const results = Object.fromEntries(cases.map((c) => [c.id, {}]));
   const errors = [];
   let baseLeft = [];
@@ -188,11 +188,11 @@ async function main() {
 
   // The run must leave nothing in the checkout: hooks that write beside their
   // code would. Other work may add files to the checkout meanwhile, so a new
-  // untracked file outside hooks/ and te/ is only noted.
+  // untracked file outside plugin/hooks/ and plugin/te/ is only noted.
   const left = added(before, status(root));
-  const ours = left.filter((l) => l.startsWith("!!") || /^\?\? (hooks|te)\//.test(l));
+  const ours = left.filter((l) => l.startsWith("!!") || /^\?\? plugin\/(hooks|te)\//.test(l));
   const elsewhere = left.filter((l) => !ours.includes(l));
-  if (elsewhere.length) console.log(`note: these git status lines appeared during the run, outside hooks/ and te/ (other work?):\n  ${elsewhere.join("\n  ")}`);
+  if (elsewhere.length) console.log(`note: these git status lines appeared during the run, outside plugin/hooks/ and plugin/te/ (other work?):\n  ${elsewhere.join("\n  ")}`);
   if (baseLeft.length) console.log(`note: the base tree's run left:\n  ${baseLeft.join("\n  ")}`);
   const failed = errors.filter((e) => e.startsWith("now "));
   if (errors.length) console.log(`${failed.length ? "FAIL" : "note"}: hook(s) failed:\n  ${errors.join("\n  ")}`);

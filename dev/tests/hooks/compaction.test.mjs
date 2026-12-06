@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADAPTIVE } from "../handlers/entry.mjs";
-import { COMPACTING, CONTEXT_TOOL, asksCompaction, sizeNote, windowFrom, windowOf } from "../lib/compaction.mjs";
+import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
+import { COMPACTING, CONTEXT_TOOL, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
 
 const use = (name, input) => ({ type: "tool_use", id: "t1", name, input });
 const assistant = (...content) => ({ type: "assistant", message: { content } });
@@ -80,7 +80,7 @@ test("a modelSettings key the way Claude Code reads it: aliases and other spelli
 });
 
 test("the checkpoint note starts at half of where Claude Code compacts", async () => {
-  const { isHalf, CHECKPOINT_NOTE } = await import("../lib/compaction.mjs");
+  const { isHalf, CHECKPOINT_NOTE } = await import("../../../plugin/hooks/lib/compaction.mjs");
   assert.equal(isHalf(133_000, 300_000), false);
   assert.equal(isHalf(134_000, 300_000), true);
   assert.match(CHECKPOINT_NOTE, /checkpoint/);

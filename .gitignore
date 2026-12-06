@@ -1,2 +1,2 @@
-# npm install in skills/empstack/scripts/ fetches the watch-pr typecheck tools.
+# npm install in plugin/skills/empstack/scripts/ fetches the watch-pr typecheck tools.
 node_modules/

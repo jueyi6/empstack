@@ -98,10 +98,10 @@ test("clip drops file headers and caps the lines", () => {
 
 test("entryPoint says how the model reaches a file", () => {
   const reach = { listed: ["empstack", "help"], manual: ["setup"], namedBy: (s) => (s === "grill" ? ["empstack/playbooks/interview.md"] : []) };
-  assert.equal(entryPoint("skills/help/SKILL.md", reach), "LISTED");
-  assert.equal(entryPoint("skills/setup/SKILL.md", reach), "MANUAL");
-  assert.equal(entryPoint("skills/grill/SKILL.md", reach), "named by empstack/playbooks/interview.md");
-  assert.equal(entryPoint("skills/lost/SKILL.md", reach), "NONE: nothing starts it");
-  assert.equal(entryPoint("skills/empstack/playbooks/eval.md", reach), "playbook (entry skill routes)");
-  assert.equal(entryPoint("te/lib/x.py", reach), "hook (te)");
+  assert.equal(entryPoint("plugin/skills/help/SKILL.md", reach), "LISTED");
+  assert.equal(entryPoint("plugin/skills/setup/SKILL.md", reach), "MANUAL");
+  assert.equal(entryPoint("plugin/skills/grill/SKILL.md", reach), "named by empstack/playbooks/interview.md");
+  assert.equal(entryPoint("plugin/skills/lost/SKILL.md", reach), "NONE: nothing starts it");
+  assert.equal(entryPoint("plugin/skills/empstack/playbooks/eval.md", reach), "playbook (entry skill routes)");
+  assert.equal(entryPoint("plugin/te/lib/x.py", reach), "hook (te)");
 });

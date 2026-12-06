@@ -3,10 +3,10 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { STAGES } from "../lib/stages.mjs";
-import { TIPS } from "../lib/tips.mjs";
+import { STAGES } from "../../../plugin/hooks/lib/stages.mjs";
+import { TIPS } from "../../../plugin/hooks/lib/tips.mjs";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
+const root = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 
 test("every sidebar language explains every stage, playbook and skill, with the same keys", () => {
   const skills = join(root, "skills");

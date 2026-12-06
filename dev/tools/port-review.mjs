@@ -5,20 +5,20 @@
 // note, and for each destination the empstack diff (`git diff <base>`), a token
 // row and one checklist line for the lead to answer. A "do not take" block
 // prints its note and reason. Tracked upstream files with no block come last.
-//   node tools/port-review.mjs [--ledger <file>] [--base HEAD] [--file <path>] [--lines 40] [--full]
+//   node dev/tools/port-review.mjs [--ledger <file>] [--base HEAD] [--file <path>] [--lines 40] [--full]
 // A ledger block, one per change:
 //   ## <upstream key> <upstream path>[, <upstream path> ...]
 //   Note: what changed in meaning, one paragraph.
 //   Decision: apply | apply adapted | do not take
 //   Destination: <empstack path>[, <empstack path> ...]
 //   Reason: why it was adapted, or why it was not taken.
-// An upstream path is the full path tools/upstream.mjs prints or a tail of it.
-// The upstream range is the pin in UPSTREAM.json at <base> to the pin now, so a
+// An upstream path is the full path dev/tools/upstream.mjs prints or a tail of it.
+// The upstream range is the pin in dev/UPSTREAM.json at <base> to the pin now, so a
 // port that moved the pins reviews what it took. Where a pin did not move, the
 // range runs to upstream's head: what a port would still take.
 // --file keeps blocks whose upstream path or destination ends with <path>;
 // --lines caps each hunk (--full shows all). Needs GITHUB_TOKEN=$(gh auth token)
-// against GitHub's rate limit. Tokens as in tools/token-report.mjs.
+// against GitHub's rate limit. Tokens as in dev/tools/token-report.mjs.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,13 +43,13 @@ export function clip(diff, max) {
 }
 
 // How the model reaches the empstack file: the entry skill, LISTED or MANUAL
-// in tools/check.mjs, a skill file naming it, or nothing.
+// in dev/tools/check.mjs, a skill file naming it, or nothing.
 export function entryPoint(path, { listed, manual, namedBy }) {
-  if (path.startsWith("te/")) return "hook (te)";
-  if (path.startsWith("agents/")) return "agent";
-  const skill = /^skills\/([^/]+)\//.exec(path)?.[1];
+  if (path.startsWith("plugin/te/")) return "hook (te)";
+  if (path.startsWith("plugin/agents/")) return "agent";
+  const skill = /^plugin\/skills\/([^/]+)\//.exec(path)?.[1];
   if (!skill) return "?";
-  if (skill === "empstack") return path.startsWith("skills/empstack/playbooks/") ? "playbook (entry skill routes)" : "entry skill";
+  if (skill === "empstack") return path.startsWith("plugin/skills/empstack/playbooks/") ? "playbook (entry skill routes)" : "entry skill";
   if (listed.includes(skill)) return "LISTED";
   if (manual.includes(skill)) return "MANUAL";
   const by = namedBy(skill);
@@ -103,7 +103,7 @@ export function readLedger(text, keys = Object.keys(pins)) {
   return entries;
 }
 
-// The ledger block that covers an upstream file, matched as tools/upstream.mjs --diff matches.
+// The ledger block that covers an upstream file, matched as dev/tools/upstream.mjs --diff matches.
 export const findEntry = (entries, key, filename) => entries.find((e) => e.key === key && e.upstream.some((p) => filename === p || filename.endsWith("/" + p)));
 
 // The newest ledger: the last .md by name in `dir`, names being dates.
@@ -116,11 +116,11 @@ export function latestLedger(dir = join(root, ".empstack", "update")) {
 // The skill files (outside the skill itself and help) that name `skill` as
 // **name**, /empstack:name or ../name/.
 function namer() {
-  const files = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "skills/*.md"]).split("\0").filter(Boolean);
+  const files = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "plugin/skills/*.md"]).split("\0").filter(Boolean);
   const texts = files.map((f) => [f, readOr(join(root, f), "")]);
   return (skill) => {
     const re = new RegExp(`\\*\\*${skill}\\*\\*|/empstack:${skill}\\b|\\.\\./${skill}/`);
-    return texts.filter(([f, t]) => !f.startsWith(`skills/${skill}/`) && !f.startsWith("skills/help/") && re.test(t)).map(([f]) => f.replace(/^skills\//, ""));
+    return texts.filter(([f, t]) => !f.startsWith(`plugin/skills/${skill}/`) && !f.startsWith("plugin/skills/help/") && re.test(t)).map(([f]) => f.replace(/^plugin\/skills\//, ""));
   };
 }
 
@@ -152,15 +152,15 @@ async function main() {
   });
   const ledgerFile = opt.ledger ?? latestLedger();
   if (!ledgerFile || !existsSync(ledgerFile)) {
-    console.error(`no ledger${opt.ledger ? ` at ${opt.ledger}` : " in .empstack/update/"}. Write it as skills/update-empstack/SKILL.md says, or pass --ledger <file>.`);
+    console.error(`no ledger${opt.ledger ? ` at ${opt.ledger}` : " in .empstack/update/"}. Write it as .claude/skills/update-empstack/SKILL.md says, or pass --ledger <file>.`);
     process.exit(1);
   }
   const entries = readLedger(readFileSync(ledgerFile, "utf8"));
   const max = opt.full ? Infinity : Number(opt.lines);
   const counter = tokenCounter();
-  const check = readOr(join(root, "tools", "check.mjs"), "");
+  const check = readOr(join(root, "dev", "tools", "check.mjs"), "");
   const reach = { listed: parseSet(check, "LISTED", { ENTRY: "empstack" }), manual: parseSet(check, "MANUAL"), namedBy: namer() };
-  const basePins = JSON.parse(showAt(opt.base, "UPSTREAM.json") ?? "{}");
+  const basePins = JSON.parse(showAt(opt.base, "dev/UPSTREAM.json") ?? "{}");
   const sums = { blocks: 0, destinations: 0, unapplied: 0, skipped: 0, problems: 0, uncovered: 0, tokens: 0 };
   const wanted = (paths) => !opt.file || paths.some((p) => p.endsWith(opt.file));
 
@@ -206,7 +206,7 @@ async function main() {
       const oursText = ours ? clip(ours, max) : untrackedNew ? `(untracked new file)\n${clip(after.replace(/^/gm, "+"), max)}` : "(no change since base: not applied yet?)";
       console.log(`-- empstack ${dest} (git diff ${opt.base})\n${oursText}`);
       const hits = vendorHits(ours || (untrackedNew ? after.replace(/^/gm, "+") : ups.join("\n")));
-      let tokens = "(folder: tools/token-report.mjs counts its files)";
+      let tokens = "(folder: dev/tools/token-report.mjs counts its files)";
       if (!folder) {
         const [tb, ta] = await Promise.all([counter.count(before ?? ""), counter.count(after ?? "")]);
         sums.tokens += ta - tb;

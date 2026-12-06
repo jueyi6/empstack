@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // What empstack changed in its TokenEconomizer: a unified diff of upstream at the
-// commit UPSTREAM.json pins, laid out as te/ is, against te/.
+// commit dev/UPSTREAM.json pins, laid out as plugin/te/ is, against plugin/te/.
 //
-//   node tools/te-drift.mjs [--stat] [--commit <sha>]   upstream (pin or <sha>) vs te/
-//   node tools/te-drift.mjs --upstream <old> <new> [--stat]
+//   node dev/tools/te-drift.mjs [--stat] [--commit <sha>]   upstream (pin or <sha>) vs plugin/te/
+//   node dev/tools/te-drift.mjs --upstream <old> <new> [--stat]
 //                                                       upstream's own change, to port by meaning
-//   node tools/te-drift.mjs --test [--commit <sha>]     upstream's pytest suite against te/,
+//   node dev/tools/te-drift.mjs --test [--commit <sha>]     upstream's pytest suite against plugin/te/,
 //                                                       less the tests KNOWN lists
 //
 // The Claude Code bundle (scripts/build_plugin.py) is a plain copy: plugin/scripts and the
-// tokeneconomizer package, which UPSTREAM.json's `vendor` map lays out as te/ has them.
+// tokeneconomizer package, which dev/UPSTREAM.json's `vendor` map lays out as plugin/te/ has them.
 // Exports are cached under the system temp folder. Set GITHUB_TOKEN ($(gh auth token)) on 403s.
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,8 +17,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
-const te = JSON.parse(readFileSync(join(root, "UPSTREAM.json"), "utf8")).tokeneconomizer;
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const pluginRoot = join(root, "plugin");
+const te = JSON.parse(readFileSync(join(root, "dev", "UPSTREAM.json"), "utf8")).tokeneconomizer;
 const cache = join(tmpdir(), "empstack-te-upstream");
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -68,7 +69,7 @@ function diff(a, b, cwd) {
   process.stdout.write(r.stdout);
 }
 
-// Upstream tests that empstack's own changes in te/ break on purpose, each with
+// Upstream tests that empstack's own changes in plugin/te/ break on purpose, each with
 // why. --test leaves them out, so it fails only on what a port broke. A port
 // that changes one of these behaviors updates this list.
 const KNOWN = {
@@ -88,10 +89,10 @@ async function test(src) {
   try {
     const tree = join(work, "tree");
     cpSync(src, tree, { recursive: true });
-    // conftest.py puts the checkout first on sys.path, so te/ replaces the package in it.
+    // conftest.py puts the checkout first on sys.path, so plugin/te/ replaces the package in it.
     for (const [from, to] of [...Object.entries(te.vendor), ["plugin/lib/tokeneconomizer", "te/lib/tokeneconomizer"]]) {
       rmSync(join(tree, from), { recursive: true, force: true });
-      cpSync(join(root, to), join(tree, from), { recursive: true, filter: (p) => !skip(p.split(/[\\/]/).pop()) });
+      cpSync(join(pluginRoot, to), join(tree, from), { recursive: true, filter: (p) => !skip(p.split(/[\\/]/).pop()) });
     }
     // tests/test_dead_code.py lists the checkout's files with git.
     for (const git of [["init", "-q"], ["-c", "core.autocrlf=false", "add", "-A"]]) execFileSync("git", git, { cwd: tree, stdio: "ignore" });
@@ -129,7 +130,7 @@ if (flag("--upstream")) {
   if (flag("--test")) process.exit(await test(src));
   const work = mkdtempSync(join(tmpdir(), "empstack-te-drift-"));
   layOut(src, join(work, "a"));
-  copyText(join(root, "te"), join(work, "b", "te"));
+  copyText(join(pluginRoot, "te"), join(work, "b", "te"));
   diff("a", "b", work);
   rmSync(work, { recursive: true, force: true });
 }

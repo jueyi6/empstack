@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard } from "./run.mjs";
 
-const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugin");
 const reference = join(pluginRoot, "skills", "empstack", "references", "worker-contract.md");
 
 const contextFor = (agent_type) => {

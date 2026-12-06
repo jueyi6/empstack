@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runGuardAsync, testIo, writeTranscript } from "./run.mjs";
-import { postToolUse } from "../lib/posttool.mjs";
-import { detect, findLanguage, share } from "../lib/language.mjs";
+import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
+import { detect, findLanguage, share } from "../../../plugin/hooks/lib/language.mjs";
 
-const SET = fileURLToPath(new URL("../../skills/language/set.mjs", import.meta.url));
-const SKILL = fileURLToPath(new URL("../../skills/language/SKILL.md", import.meta.url));
+const SET = fileURLToPath(new URL("../../../plugin/skills/language/set.mjs", import.meta.url));
+const SKILL = fileURLToPath(new URL("../../../plugin/skills/language/SKILL.md", import.meta.url));
 
 const typed = (content) => ({ type: "user", message: { role: "user", content } });
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
@@ -93,7 +93,7 @@ test("share: Windows backslash paths do not count as English", () => {
 });
 
 test("detect: a 25 KB run of hex with no slash takes well under the hook timeout", () => {
-  // CPU time, not the clock: tools/check.mjs runs test files side by side, and
+  // CPU time, not the clock: dev/tools/check.mjs runs test files side by side, and
   // the wall time of the same work there reached 636 ms.
   const start = process.cpuUsage();
   assert.equal(detect(`이 값 확인해 줘 ${"deadbeef".repeat(3200)}`).language.name, "Korean");

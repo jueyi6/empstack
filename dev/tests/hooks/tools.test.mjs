@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFER, MERMAID_NOTE, defers, register } from "../tools.ts";
+import { DEFER, MERMAID_NOTE, defers, register } from "../../../plugin/hooks/tools.ts";
 
 const hooks = [];
 register((event, filter, handler) => hooks.push({ event, filter, handler }));

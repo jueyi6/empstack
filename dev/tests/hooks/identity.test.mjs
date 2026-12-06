@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { agentKey, callSignature } from "../lib/identity.mjs";
+import { agentKey, callSignature } from "../../../plugin/hooks/lib/identity.mjs";
 
 const cwd = resolve("/work/repo");
 

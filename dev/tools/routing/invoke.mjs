@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Do real Claude Code sessions, with this checkout as the only plugin, start
 // the skill a plain question calls for? Runs each case and records the first
-// Skill call. Only the LISTED skills in tools/check.mjs start this way, and
+// Skill call. Only the LISTED skills in dev/tools/check.mjs start this way, and
 // ketchup is left out because it needs an earlier session to catch up on.
-//   node tools/routing/invoke.mjs [--runs N]
+//   node dev/tools/routing/invoke.mjs [--runs N]
 // --runs is 2 by default. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
 import { parseArgs } from "node:util";
-import { claude, dollars, MODEL, root } from "./lib.mjs";
+import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" } } });
 const CASES = [
@@ -17,10 +17,10 @@ const CASES = [
   ["recall-en", "empstack:recall", "Where did I leave off on the watch-pr work over the last few sessions?"],
   ["diagram-ko", "empstack:diagram", "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘."],
   ["diagram-en", "empstack:diagram", "Draw me a picture of how a request moves from the browser through the API to the database."],
-  ["entry-en", "empstack:empstack", "Add a --json flag to tools/check.mjs that prints the problems as a JSON array."],
+  ["entry-en", "empstack:empstack", "Add a --json flag to dev/tools/check.mjs that prints the problems as a JSON array."],
   ["control-en", "none", "What is the capital of France?"],
 ];
-const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", root, "--tools", "Skill",
+const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", pluginRoot, "--tools", "Skill",
   "--max-turns", "2", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
 // The first skill the session starts, or an error when it never finished, so

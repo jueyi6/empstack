@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { NEXT, nextLine } from "../lib/stages.mjs";
+import { NEXT, nextLine } from "../../../plugin/hooks/lib/stages.mjs";
 import {
   LABELS,
   agentLine,
@@ -21,10 +21,10 @@ import {
   switchesOf,
   unseen,
   viewOf,
-} from "../panel.ts";
-import { SETTING_OPTIONS, parseSwitches } from "../lib/switchboard.mjs";
+} from "../../../plugin/hooks/panel.ts";
+import { SETTING_OPTIONS, parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
 
-const root = join(import.meta.dirname, "..", "..");
+const root = join(import.meta.dirname, "..", "..", "..", "plugin");
 const dir = join(root, "skills", "empstack", "playbooks");
 const playbooks = new Map(readdirSync(dir).map((f) => [f.replace(/\.md$/, ""), readFileSync(join(dir, f), "utf8")]));
 const skills = readdirSync(join(root, "skills"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);

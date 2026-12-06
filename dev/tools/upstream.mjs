@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// Read-only upstream check. Compares the pins in UPSTREAM.json with each
+// Read-only upstream check. Compares the pins in dev/UPSTREAM.json with each
 // upstream's default branch and lists the changed upstream files empstack
 // tracks, with their status, and the upstream commit messages since the pin.
 // It names no empstack path: which empstack document owns a change is the
-// maintainer's call, made by meaning (skills/update-empstack/SKILL.md).
-//   node tools/upstream.mjs                    summary
-//   node tools/upstream.mjs --diff <path>      print one upstream file's diff
-//   node tools/upstream.mjs --show <path>      print its text at the pin and at the head
+// maintainer's call, made by meaning (.claude/skills/update-empstack/SKILL.md).
+//   node dev/tools/upstream.mjs                    summary
+//   node dev/tools/upstream.mjs --diff <path>      print one upstream file's diff
+//   node dev/tools/upstream.mjs --show <path>      print its text at the pin and at the head
 // Uses the public GitHub API. Set GITHUB_TOKEN to raise the rate limit.
-// tools/port-review.mjs and tools/token-report.mjs import its functions.
+// dev/tools/port-review.mjs and dev/tools/token-report.mjs import its functions.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const pins = JSON.parse(readFileSync(resolve(root, "UPSTREAM.json"), "utf8"));
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const pins = JSON.parse(readFileSync(resolve(root, "dev", "UPSTREAM.json"), "utf8"));
 const headers = { "User-Agent": "empstack-upstream-check", Accept: "application/vnd.github+json" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
@@ -35,7 +35,7 @@ export async function fileAt(repo, sha, path) {
   return res.text();
 }
 
-// Whether empstack follows an upstream file: everything but what UPSTREAM.json
+// Whether empstack follows an upstream file: everything but what dev/UPSTREAM.json
 // leaves out. pstack: its skills/ and agents/ trees minus `skip`. Matt: the
 // skills under `take`. TokenEconomizer: the `vendor` folders. `rename` and
 // `take` values only name the empstack counterpart a maintainer starts from.

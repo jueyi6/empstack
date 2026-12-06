@@ -1,6 +1,6 @@
-// What tools/port-review.mjs, tools/token-report.mjs and tools/hook-bench.mjs
+// What dev/tools/port-review.mjs, dev/tools/token-report.mjs and dev/tools/hook-bench.mjs
 // share: git at a ref, a temporary worktree, token counts, the hook commands
-// hooks/hooks.json registers, compact tables and saved baselines.
+// plugin/hooks/hooks.json registers, compact tables and saved baselines.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const pluginRoot = join(root, "plugin");
 
 export const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
 
@@ -33,7 +34,7 @@ export function worktree(ref) {
 }
 
 // The names in `const <name> = new Set([...])` of a source text such as
-// tools/check.mjs, comments dropped; a bare identifier is looked up in `idents`.
+// dev/tools/check.mjs, comments dropped; a bare identifier is looked up in `idents`.
 export function parseSet(source, name, idents = {}) {
   const m = new RegExp(`const ${name} = new Set\\(\\[([\\s\\S]*?)\\]\\)`).exec(source);
   if (!m) return [];
@@ -120,7 +121,7 @@ export function hookContext(stdout) {
   }
 }
 
-export const events = () => JSON.parse(readFileSync(join(root, "hooks", "test", "fixtures", "events.json"), "utf8"));
+export const events = () => JSON.parse(readFileSync(join(root, "dev", "tests", "hooks", "fixtures", "events.json"), "utf8"));
 
 export const fmt = (n) => (n == null ? "-" : Math.round(n).toLocaleString("en-US"));
 export const signed = (n) => (n == null ? "-" : n === 0 ? "0" : `${n > 0 ? "+" : "-"}${fmt(Math.abs(n))}`);
@@ -145,6 +146,6 @@ export function loadBaseline(kind, name) {
 }
 
 // Files the model reads as text: skills and agents. Other files cost no prompt tokens.
-export const modelReads = (path) => /^(skills|agents)\//.test(path) && /\.(md|txt|json|ya?ml)$/.test(path);
+export const modelReads = (path) => /^plugin\/(skills|agents)\//.test(path) && /\.(md|txt|json|ya?ml)$/.test(path);
 
 export const isMain = (url) => resolve(process.argv[1] ?? "") === fileURLToPath(url);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NOTE } from "../lib/posttool.mjs";
+import { NOTE } from "../../../plugin/hooks/lib/posttool.mjs";
 import { boundary, call, events, runGuard, runGuardAsync, writeTranscript } from "./run.mjs";
 
 const FILE = "/home/u/lab/src/big.js";

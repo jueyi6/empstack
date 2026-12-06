@@ -2,11 +2,11 @@ import { expect, test } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
-import { CHECKPOINT_NOTE } from '../lib/compaction.mjs'
-import { failKey } from '../lib/identity.mjs'
-import { SUMMARY_SHAPE } from '../lib/summary.mjs'
-import { TIPS } from '../lib/tips.mjs'
-import { NODE_FLAGS, applyMcpIdle } from '../lib/mcp-idle.mjs'
+import { CHECKPOINT_NOTE } from '../../../plugin/hooks/lib/compaction.mjs'
+import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
+import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
+import { TIPS } from '../../../plugin/hooks/lib/tips.mjs'
+import { NODE_FLAGS, applyMcpIdle } from '../../../plugin/hooks/lib/mcp-idle.mjs'
 
 // Runs under `claude plugin test .`: the hooks module as the engine loads it.
 

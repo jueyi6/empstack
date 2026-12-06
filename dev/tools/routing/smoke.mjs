@@ -2,13 +2,13 @@
 // Do real sessions open the file the entry skill sends them to? Runs three
 // tasks from tasks.jsonl in a scratch git repo, with this checkout as the only
 // plugin, and records the first file each session reads.
-//   node tools/routing/smoke.mjs [--runs N]
+//   node dev/tools/routing/smoke.mjs [--runs N]
 // --runs is 3 by default. A session costs about $0.10 with sonnet. Needs a
 // signed-in claude CLI.
 import { execFileSync } from "node:child_process";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import { claude, jsonl, MODEL, root } from "./lib.mjs";
+import { claude, jsonl, MODEL, pluginRoot } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "3" } } });
 const CASES = [
@@ -17,7 +17,7 @@ const CASES = [
   ["t36", "a bug fix", "skills/empstack/playbooks/bug-fix.md"],
 ];
 const text = Object.fromEntries(jsonl("tasks.jsonl").map((t) => [t.id, t.text]));
-const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", root, "--add-dir", root,
+const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", pluginRoot, "--add-dir", pluginRoot,
   "--tools", "Skill,Read", "--max-turns", "3", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
 async function once(prompt) {
@@ -28,7 +28,7 @@ async function once(prompt) {
     try {
       const event = JSON.parse(line);
       for (const block of event.type === "assistant" ? event.message.content : [])
-        if (block.type === "tool_use" && block.name === "Read" && !first) first = relative(root, block.input.file_path).split("\\").join("/");
+        if (block.type === "tool_use" && block.name === "Read" && !first) first = relative(pluginRoot, block.input.file_path).split("\\").join("/");
       if (event.type === "result") cost = event.total_cost_usd ?? 0;
     } catch {}
   }

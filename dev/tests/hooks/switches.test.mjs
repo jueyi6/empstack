@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSwitches, switchLine, valueFor } from "../lib/switches.mjs";
-import { agentSize, currentName, currentValue, isAgentTypeName, MODEL_IDS, SETTING_OPTIONS, sizeName } from "../lib/switchboard.mjs";
+import { parseSwitches, switchLine, valueFor } from "../../../plugin/hooks/lib/switches.mjs";
+import { agentSize, currentName, currentValue, isAgentTypeName, MODEL_IDS, SETTING_OPTIONS, sizeName } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switches. auto: empstack picks. Pin with \"<model> <effort>\".",

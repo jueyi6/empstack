@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ENTRY, nextLine, readRouting, routingProblems } from "./playbook-graph.mjs";
 
-const real = readRouting(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
+const real = readRouting(resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "plugin"));
 const realProblems = routingProblems(real);
 const copy = () => ({ ...real, texts: new Map(real.texts) });
 const edit = (src, name, from, to) => {

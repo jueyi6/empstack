@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { NODE_FLAGS, applyMcpIdle, desktopConfigPaths, isWrapped, parseMcpIdle, syncMcpIdle } from "../lib.mjs";
+import { NODE_FLAGS, applyMcpIdle, desktopConfigPaths, isWrapped, parseMcpIdle, syncMcpIdle } from "../../../plugin/mcp-proxy/lib.mjs";
 
-const WRAP = fileURLToPath(new URL("../wrap.mjs", import.meta.url));
+const WRAP = fileURLToPath(new URL("../../../plugin/mcp-proxy/wrap.mjs", import.meta.url));
 const dirs = [];
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const tempDir = () => {

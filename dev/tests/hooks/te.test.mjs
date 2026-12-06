@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
-import { findShell, postToolUse } from "../lib/posttool.mjs";
+import { findShell, postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 
-const teDir = fileURLToPath(new URL("../../te", import.meta.url));
+const teDir = fileURLToPath(new URL("../../../plugin/te", import.meta.url));
 const te = join(teDir, "scripts", "te");
 const probe = spawnSync("sh", [te, "--help"], { encoding: "utf8" });
 const hasTe = probe.status === 0;
@@ -139,9 +139,9 @@ test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", nee
 
 test("te-hook answers a subagent's tool call without touching TokenEconomizer's state", needsTe, () => {
   const { env, repo } = lab();
-  const hooks = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8")).hooks;
+  const hooks = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8")).hooks;
   const args = hooks.Stop.flatMap((g) => g.hooks).find((h) => h.command.includes("te-hook")).command.split('"').pop().trim().split(/\s+/);
-  const hook = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
+  const hook = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
   for (const hook_event_name of ["PostToolUse", "PostToolUseFailure"]) {
     const input = JSON.stringify({ session_id: "s1", cwd: repo, transcript_path: "", hook_event_name, agent_id: "a1", tool_name: "Bash", tool_input: {}, tool_response: {} });
     assert.equal(spawnSync("sh", [hook, ...args], { input, env: { ...process.env, ...env }, encoding: "utf8" }).stdout.trim(), "{}");
@@ -149,7 +149,7 @@ test("te-hook answers a subagent's tool call without touching TokenEconomizer's 
   assert.deepEqual(existsSync(env.TOKENECONOMIZER_HOME) ? readdirSync(env.TOKENECONOMIZER_HOME).filter((f) => f !== "pycache") : [], []);
 });
 
-const hookPath = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
+const hookPath = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
 const teHook = (env, payload) => spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(payload), env: teEnv(env), encoding: "utf8" });
 
 // A stand-in for Python that says it ran, and fails as CPython does on a missing script.

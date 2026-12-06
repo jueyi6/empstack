@@ -16,12 +16,12 @@
 설치하고 나면 Claude Code가 이렇게 일합니다.
 
 - **모든 작업에 플레이북이 붙습니다.** 진입 스킬이 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 24개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
-- **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 72개 중 6개만 보이고, 나머지 66개는 단계에서 열 때까지 비용이 0입니다.
+- **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 71개 중 6개만 보이고, 나머지 65개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
 - **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
 - **모델별 자동 압축 크기는 스위치보드에서 정합니다.** `haiku autocompact: 200k`(`sonnet`, `opus`, `fable`도 같고, `auto` 또는 `default`는 모델 자체의 컨텍스트 크기)는 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점입니다. `settings.json`의 `modelSettings.<모델 id>.autoCompactWindow`와 양방향으로 맞춰지고, 처음 맞출 때는 `settings.json`의 값이 이깁니다. 바꾼 크기는 다음 세션부터 적용됩니다.
-- **실제로 쓰는 환경에서 검사합니다.** `tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다.
+- **실제로 쓰는 환경에서 검사합니다.** `dev/tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다.
 
 자세한 내용은 [알아서 돌아가는 것](#알아서-돌아가는-것)에 있습니다.
 
@@ -58,34 +58,34 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ## 플레이북
 
-진입 스킬이 작업마다 이 중 하나를 엽니다. 모두 [`skills/empstack/playbooks/`](skills/empstack/playbooks/)에 있고, 끝에서 다음 플레이북을 알려 줍니다.
+진입 스킬이 작업마다 이 중 하나를 엽니다. 모두 [`plugin/skills/empstack/playbooks/`](plugin/skills/empstack/playbooks/)에 있고, 끝에서 다음 플레이북을 알려 줍니다.
 
 | 단계 | 플레이북 | 하는 일 |
 | --- | --- | --- |
-| 지도 | [Wayfinder](skills/empstack/playbooks/wayfinder.md) | 한 세션에 담기지 않는 일에 씁니다. 트래커에 결정 티켓 지도를 쓰고, 세션마다 티켓 하나씩 풉니다. 직접 만들지는 않습니다. |
-| 결정 | [Interview](skills/empstack/playbooks/interview.md) | `grill`로 한 묶음씩 질문하고 질문마다 추천 답을 붙여, 무엇을 만들지 정해질 때까지 갑니다. |
-| 결정 | [Prototype](skills/empstack/playbooks/prototype.md) | 실행해 보면 정할 수 있는 설계 선택을, 버릴 시안을 빠르게 만들어 정합니다. 실제 구현은 Feature가 이어받습니다. |
-| 결정 | [Investigation](skills/empstack/playbooks/investigation.md) | 읽기 전용입니다. 코드에 대한 질문에 출처를 단 설명이나 추천으로 답하고, 아무것도 바꾸지 않습니다. |
-| 분해 | [Decomposition](skills/empstack/playbooks/decomposition.md) | 정해진 일을 PR 하나씩의 티켓으로 나누고, 선행 관계와 증명 줄을 답니다. 나눈 결과는 사용자가 승인하고, 구현은 하지 않습니다. |
-| 구현 | [Bug fix](skills/empstack/playbooks/bug-fix.md) | 재현부터 시작합니다. 내보내는 줄마다 실행 중에 얻은 증거가 있어야 합니다. |
-| 구현 | [Feature](skills/empstack/playbooks/feature.md) | 관련 서브시스템을 따라가 보고, 변경을 설계하고, 구현을 맡기고, 실제 앱에서 검증합니다. |
-| 구현 | [Refactoring](skills/empstack/playbooks/refactoring.md) | 동작은 고정한 채 구조만 바꿉니다. 도중에 찾은 버그나 빠진 기능은 따로 뗍니다. |
-| 구현 | [Perf issue](skills/empstack/playbooks/perf-issue.md) | 기준 트레이스와 목표치를 먼저 잡고, 수정마다 측정값을 붙입니다. |
-| 구현 | [Hillclimb](skills/empstack/playbooks/hillclimb.md) | 지표 하나를 목표까지 반복해서 올립니다. 변경 하나, 측정 하나, 유지 또는 되돌리기. |
-| 구현 | [Runtime forensics](skills/empstack/playbooks/runtime-forensics.md) | 돌고 있는 프로세스를 계측해서(CPU 프로필, 힙 스냅숏, 트레이스) 출처를 단 진단을 냅니다. 고치지는 않습니다. |
-| 구현 | [Trace forensics](skills/empstack/playbooks/trace-forensics.md) | cpuprofile이나 spindump처럼 이미 있는 캡처로, 다시 돌리지 않고 진단합니다. |
-| 구현 | [Visual parity](skills/empstack/playbooks/visual-parity.md) | UI를 스크린숏 기준선과 픽셀 단위로 똑같이 유지하고, 이미지 비교로 증명합니다. |
-| 구현 | [Authoring a skill or agent](skills/empstack/playbooks/authoring-a-skill-or-agent.md) | SKILL.md나 에이전트 정의를 쓰거나 고칩니다. 직접 만든 에이전트 종류에 모델 스위치와 자동 압축 크기를 주는 일도 여기서 합니다. |
-| 구현 | [Eval](skills/empstack/playbooks/eval.md) | 후보를 비교하는 블라인드 실험을 설계하고, 돌리고, 결과를 정리합니다. |
-| 출하 | [Opening a PR](skills/empstack/playbooks/opening-a-pr.md) | trunk에서 딴 worktree, 작은 커밋, diff에 `/simplify`, 그다음 PR입니다. PR을 요청했거나 무인 실행일 때만 돕니다. |
-| 출하 | [Babysit](skills/empstack/playbooks/babysit.md) | 열린 PR을 세 모드 중 하나로 지켜봅니다. 병합 가능할 때까지 미는 `drive`, 리뷰 스레드만 보는 `threads-only`, 한 번 훑는 `check`. |
-| 출하 | [Shipping](skills/empstack/playbooks/shipping.md) | PR마다 코드를 쓰지 않은 에이전트가 검증하게 하고, 검증된 묶음을 스택 맨 아래부터 올립니다. |
-| 출하 | [Autopilot-full](skills/empstack/playbooks/autopilot-full.md) | PR 큐를 구현부터 병합까지 끌고 갑니다. PR마다 담당이 하나씩 있고, 리뷰 스웜이 코드를 증명한 뒤에야 올립니다. |
-| 출하 | [Autopilot-stack](skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full과 같지만, PR마다 검증되고 초록불이면 멈추고 병합하지 않은 채 넘겨줍니다. |
-| 어느 단계든 | [Autonomous run](skills/empstack/playbooks/autonomous-run.md) | 확인할 수 있는 종료 조건을 먼저 정하고, 멈추지 않고 거기까지 갑니다. |
-| 어느 단계든 | [Session pickup](skills/empstack/playbooks/session-pickup.md) | 이전 흔적(재개 메모, 대화 기록, 브랜치)에서 이어 갑니다. 한 일을 다시 하지 않습니다. |
-| 어느 단계든 | [Pause safely](skills/empstack/playbooks/pause-safely.md) | 안전한 지점에서 멈추고, 새 에이전트가 이어받을 수 있는 체크포인트를 남깁니다. 요청할 때만 합니다. |
-| 어느 단계든 | [Worktree cleanup](skills/empstack/playbooks/worktree-cleanup.md) | git worktree와 시뮬레이터를 크기, 나이, 병합 상태, 쓰는 대화별로 점검하고, 안 쓴다고 확인된 것만 지웁니다. |
+| 지도 | [Wayfinder](plugin/skills/empstack/playbooks/wayfinder.md) | 한 세션에 담기지 않는 일에 씁니다. 트래커에 결정 티켓 지도를 쓰고, 세션마다 티켓 하나씩 풉니다. 직접 만들지는 않습니다. |
+| 결정 | [Interview](plugin/skills/empstack/playbooks/interview.md) | `grill`로 한 묶음씩 질문하고 질문마다 추천 답을 붙여, 무엇을 만들지 정해질 때까지 갑니다. |
+| 결정 | [Prototype](plugin/skills/empstack/playbooks/prototype.md) | 실행해 보면 정할 수 있는 설계 선택을, 버릴 시안을 빠르게 만들어 정합니다. 실제 구현은 Feature가 이어받습니다. |
+| 결정 | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | 읽기 전용입니다. 코드에 대한 질문에 출처를 단 설명이나 추천으로 답하고, 아무것도 바꾸지 않습니다. |
+| 분해 | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | 정해진 일을 PR 하나씩의 티켓으로 나누고, 선행 관계와 증명 줄을 답니다. 나눈 결과는 사용자가 승인하고, 구현은 하지 않습니다. |
+| 구현 | [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) | 재현부터 시작합니다. 내보내는 줄마다 실행 중에 얻은 증거가 있어야 합니다. |
+| 구현 | [Feature](plugin/skills/empstack/playbooks/feature.md) | 관련 서브시스템을 따라가 보고, 변경을 설계하고, 구현을 맡기고, 실제 앱에서 검증합니다. |
+| 구현 | [Refactoring](plugin/skills/empstack/playbooks/refactoring.md) | 동작은 고정한 채 구조만 바꿉니다. 도중에 찾은 버그나 빠진 기능은 따로 뗍니다. |
+| 구현 | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | 기준 트레이스와 목표치를 먼저 잡고, 수정마다 측정값을 붙입니다. |
+| 구현 | [Hillclimb](plugin/skills/empstack/playbooks/hillclimb.md) | 지표 하나를 목표까지 반복해서 올립니다. 변경 하나, 측정 하나, 유지 또는 되돌리기. |
+| 구현 | [Runtime forensics](plugin/skills/empstack/playbooks/runtime-forensics.md) | 돌고 있는 프로세스를 계측해서(CPU 프로필, 힙 스냅숏, 트레이스) 출처를 단 진단을 냅니다. 고치지는 않습니다. |
+| 구현 | [Trace forensics](plugin/skills/empstack/playbooks/trace-forensics.md) | cpuprofile이나 spindump처럼 이미 있는 캡처로, 다시 돌리지 않고 진단합니다. |
+| 구현 | [Visual parity](plugin/skills/empstack/playbooks/visual-parity.md) | UI를 스크린숏 기준선과 픽셀 단위로 똑같이 유지하고, 이미지 비교로 증명합니다. |
+| 구현 | [Authoring a skill or agent](plugin/skills/empstack/playbooks/authoring-a-skill-or-agent.md) | SKILL.md나 에이전트 정의를 쓰거나 고칩니다. 직접 만든 에이전트 종류에 모델 스위치와 자동 압축 크기를 주는 일도 여기서 합니다. |
+| 구현 | [Eval](plugin/skills/empstack/playbooks/eval.md) | 후보를 비교하는 블라인드 실험을 설계하고, 돌리고, 결과를 정리합니다. |
+| 출하 | [Opening a PR](plugin/skills/empstack/playbooks/opening-a-pr.md) | trunk에서 딴 worktree, 작은 커밋, diff에 `/simplify`, 그다음 PR입니다. PR을 요청했거나 무인 실행일 때만 돕니다. |
+| 출하 | [Babysit](plugin/skills/empstack/playbooks/babysit.md) | 열린 PR을 세 모드 중 하나로 지켜봅니다. 병합 가능할 때까지 미는 `drive`, 리뷰 스레드만 보는 `threads-only`, 한 번 훑는 `check`. |
+| 출하 | [Shipping](plugin/skills/empstack/playbooks/shipping.md) | PR마다 코드를 쓰지 않은 에이전트가 검증하게 하고, 검증된 묶음을 스택 맨 아래부터 올립니다. |
+| 출하 | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | PR 큐를 구현부터 병합까지 끌고 갑니다. PR마다 담당이 하나씩 있고, 리뷰 스웜이 코드를 증명한 뒤에야 올립니다. |
+| 출하 | [Autopilot-stack](plugin/skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full과 같지만, PR마다 검증되고 초록불이면 멈추고 병합하지 않은 채 넘겨줍니다. |
+| 어느 단계든 | [Autonomous run](plugin/skills/empstack/playbooks/autonomous-run.md) | 확인할 수 있는 종료 조건을 먼저 정하고, 멈추지 않고 거기까지 갑니다. |
+| 어느 단계든 | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | 이전 흔적(재개 메모, 대화 기록, 브랜치)에서 이어 갑니다. 한 일을 다시 하지 않습니다. |
+| 어느 단계든 | [Pause safely](plugin/skills/empstack/playbooks/pause-safely.md) | 안전한 지점에서 멈추고, 새 에이전트가 이어받을 수 있는 체크포인트를 남깁니다. 요청할 때만 합니다. |
+| 어느 단계든 | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | git worktree와 시뮬레이터를 크기, 나이, 병합 상태, 쓰는 대화별로 점검하고, 안 쓴다고 확인된 것만 지웁니다. |
 
 맞는 플레이북이 없는 크거나 여러 곳에 걸친 일은 `figure-it-out` 스킬로 갑니다.
 
@@ -101,94 +101,93 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`empstack`](skills/empstack/SKILL.md) | 워크플로 자체입니다. 사소하지 않은 작업의 단계와 플레이북을 정하고 돌립니다. 세션 시작 훅이 작업을 여기로 보내므로 직접 입력할 일은 드뭅니다. | Claude |
-| [`help`](skills/help/SKILL.md) | empstack 자체와, 어떤 일에 어떤 스킬이 맞는지에 답합니다. | Claude |
-| [`adaptive-autocompact`](skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 지점을 정하거나 되돌립니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`나 `default`를 입력합니다. | Claude |
+| [`empstack`](plugin/skills/empstack/SKILL.md) | 워크플로 자체입니다. 사소하지 않은 작업의 단계와 플레이북을 정하고 돌립니다. 세션 시작 훅이 작업을 여기로 보내므로 직접 입력할 일은 드뭅니다. | Claude |
+| [`help`](plugin/skills/help/SKILL.md) | empstack 자체와, 어떤 일에 어떤 스킬이 맞는지에 답합니다. | Claude |
+| [`adaptive-autocompact`](plugin/skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 지점을 정하거나 되돌립니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`나 `default`를 입력합니다. | Claude |
 
 ### 따라잡기와 이해
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`recall`](skills/recall/SKILL.md) | 최근 세션들에서 한 주제에 대한 맥락을 다시 모아 줍니다. | Claude |
-| [`ketchup`](skills/ketchup/SKILL.md) | 마지막 메시지 이후 이 대화에서 일어난 일을 쉬운 말과 작은 그림으로 정리하고, 사용자를 기다리는 항목을 모두 적습니다. | Claude |
-| [`ketchup-video`](skills/ketchup-video/SKILL.md) | 같은 정리를 자막 달린 짧은 슬라이드 영상으로 만들고, 기다리는 결정은 그 아래 글로 붙입니다. | 사용자 |
-| [`diagram`](skills/diagram/SKILL.md) | 흐름, 구조, 계획을 Mermaid 글로 써서 컬러 그림으로 그립니다. 데스크톱 앱과 터미널 모두에서 됩니다. | Claude |
-| [`bro`](skills/bro/SKILL.md) | 방금 한 답을 전문 용어 없이 쉬운 말로 다시 말합니다. | 단계 |
-| [`in-your-own-words`](skills/in-your-own-words/SKILL.md) | 사용자의 목표와 문제를 에이전트 자신의 말로 다시 말해서, 시작 전에 제대로 이해했는지 확인하게 합니다. | 단계 |
-| [`how`](skills/how/SKILL.md) | 서브시스템이 지금 어떻게 동작하는지, 새 코드는 어디에 둬야 하는지 설명합니다. | 단계 |
-| [`why`](skills/why/SKILL.md) | 코드가 왜 이렇게 생겼는지, 어떤 숫자가 어디서 왔는지 그 이력을 출처로 들어 설명합니다. | 단계 |
-| [`teach`](skills/teach/SKILL.md) | 변경이나 서브시스템에 `how`, `why` 또는 둘 다를 돌리고 결과를 쉽게 풀어 줍니다. | 단계 |
-| [`sharpen`](skills/sharpen/SKILL.md) | 프롬프트를 더 크게가 아니라 더 깊게 다시 씁니다. 최고 전문가라면 더할 것, 그들의 재료와 방법, 바깥 검증을 넣습니다. 프롬프트만 돌려주고 일 자체는 하지 않습니다. | 사용자 |
-| [`reframe`](skills/reframe/SKILL.md) | 만들려는 것을 부르는 전문 용어를 이웃 분야 용어까지 알려 주고, 인용한 출처를 모두 확인한 뒤, 사용자의 설명을 그 용어로 다시 씁니다. | 사용자 |
+| [`recall`](plugin/skills/recall/SKILL.md) | 최근 세션들에서 한 주제에 대한 맥락을 다시 모아 줍니다. | Claude |
+| [`ketchup`](plugin/skills/ketchup/SKILL.md) | 마지막 메시지 이후 이 대화에서 일어난 일을 쉬운 말과 작은 그림으로 정리하고, 사용자를 기다리는 항목을 모두 적습니다. | Claude |
+| [`ketchup-video`](plugin/skills/ketchup-video/SKILL.md) | 같은 정리를 자막 달린 짧은 슬라이드 영상으로 만들고, 기다리는 결정은 그 아래 글로 붙입니다. | 사용자 |
+| [`diagram`](plugin/skills/diagram/SKILL.md) | 흐름, 구조, 계획을 Mermaid 글로 써서 컬러 그림으로 그립니다. 데스크톱 앱과 터미널 모두에서 됩니다. | Claude |
+| [`bro`](plugin/skills/bro/SKILL.md) | 방금 한 답을 전문 용어 없이 쉬운 말로 다시 말합니다. | 단계 |
+| [`in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) | 사용자의 목표와 문제를 에이전트 자신의 말로 다시 말해서, 시작 전에 제대로 이해했는지 확인하게 합니다. | 단계 |
+| [`how`](plugin/skills/how/SKILL.md) | 서브시스템이 지금 어떻게 동작하는지, 새 코드는 어디에 둬야 하는지 설명합니다. | 단계 |
+| [`why`](plugin/skills/why/SKILL.md) | 코드가 왜 이렇게 생겼는지, 어떤 숫자가 어디서 왔는지 그 이력을 출처로 들어 설명합니다. | 단계 |
+| [`teach`](plugin/skills/teach/SKILL.md) | 변경이나 서브시스템에 `how`, `why` 또는 둘 다를 돌리고 결과를 쉽게 풀어 줍니다. | 단계 |
+| [`sharpen`](plugin/skills/sharpen/SKILL.md) | 프롬프트를 더 크게가 아니라 더 깊게 다시 씁니다. 최고 전문가라면 더할 것, 그들의 재료와 방법, 바깥 검증을 넣습니다. 프롬프트만 돌려주고 일 자체는 하지 않습니다. | 사용자 |
+| [`reframe`](plugin/skills/reframe/SKILL.md) | 만들려는 것을 부르는 전문 용어를 이웃 분야 용어까지 알려 주고, 인용한 출처를 모두 확인한 뒤, 사용자의 설명을 그 용어로 다시 씁니다. | 사용자 |
 
 ### 기획과 설계
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`grill`](skills/grill/SKILL.md) | 열린 결정이 모두 정해질 때까지 인터뷰합니다. 한 번에 번호 붙은 질문을 다섯 개까지, 질문마다 추천 답을 붙입니다. Interview 플레이북이 돌립니다. | 단계 |
-| [`architect`](skills/architect/SKILL.md) | 함수 경계를 넘는 코드를 쓰기 전에 타입, 시그니처, 모듈 경계의 모양을 두 가지 그려 보고, 호출하는 쪽이 가장 적게 알아도 되는 쪽을 고릅니다. 여러 시스템에 걸치거나 되돌리기 어려운 설계는 `arena`로 갑니다. | 단계 |
-| [`domain-modeling`](skills/domain-modeling/SKILL.md) | 설계하면서 프로젝트 용어를 `GLOSSARY.md`에 정리하고 결정을 ADR로 남깁니다. | 단계 |
-| [`setup-tracker`](skills/setup-tracker/SKILL.md) | 이 저장소의 이슈와 도메인 문서가 어디 있는지 기록합니다. Wayfinder와 Decomposition 플레이북에 필요하고, 저장소마다 한 번 합니다. | 단계 |
-| [`research`](skills/research/SKILL.md) | 질문을 1차 출처로 조사해서 출처를 단 보고서 파일로 저장합니다. 읽는 일은 백그라운드 에이전트가 합니다. | 단계 |
-| [`figure-it-out`](skills/figure-it-out/SKILL.md) | 맞는 플레이북이 없는 크거나 여러 곳에 걸친 일에 씁니다. 맞춤 플레이북을 먼저 설계하고, 나중에 검토할 수 있는 결정 기록을 남기며 돌립니다. | 단계 |
-| [`arena`](skills/arena/SKILL.md) | 후보 둘 이상에게 같은 작업을 맡기고 따로 둔 심판이 점수를 매기게 한 뒤, 각각의 좋은 부분을 골라 하나로 합칩니다. 점수가 오르는 동안 라운드를 두 번까지 더 돕니다. | 단계 |
-| [`swarm`](skills/swarm/SKILL.md) | 일을 병렬 조각이나 작업자 경주로 나누어 돌리고, 결과를 보고서 하나로 합칩니다. | 단계 |
+| [`grill`](plugin/skills/grill/SKILL.md) | 열린 결정이 모두 정해질 때까지 인터뷰합니다. 한 번에 번호 붙은 질문을 다섯 개까지, 질문마다 추천 답을 붙입니다. Interview 플레이북이 돌립니다. | 단계 |
+| [`architect`](plugin/skills/architect/SKILL.md) | 함수 경계를 넘는 코드를 쓰기 전에 타입, 시그니처, 모듈 경계의 모양을 두 가지 그려 보고, 호출하는 쪽이 가장 적게 알아도 되는 쪽을 고릅니다. 여러 시스템에 걸치거나 되돌리기 어려운 설계는 `arena`로 갑니다. | 단계 |
+| [`domain-modeling`](plugin/skills/domain-modeling/SKILL.md) | 설계하면서 프로젝트 용어를 `GLOSSARY.md`에 정리하고 결정을 ADR로 남깁니다. | 단계 |
+| [`setup-tracker`](plugin/skills/setup-tracker/SKILL.md) | 이 저장소의 이슈와 도메인 문서가 어디 있는지 기록합니다. Wayfinder와 Decomposition 플레이북에 필요하고, 저장소마다 한 번 합니다. | 단계 |
+| [`research`](plugin/skills/research/SKILL.md) | 질문을 1차 출처로 조사해서 출처를 단 보고서 파일로 저장합니다. 읽는 일은 백그라운드 에이전트가 합니다. | 단계 |
+| [`figure-it-out`](plugin/skills/figure-it-out/SKILL.md) | 맞는 플레이북이 없는 크거나 여러 곳에 걸친 일에 씁니다. 맞춤 플레이북을 먼저 설계하고, 나중에 검토할 수 있는 결정 기록을 남기며 돌립니다. | 단계 |
+| [`arena`](plugin/skills/arena/SKILL.md) | 후보 둘 이상에게 같은 작업을 맡기고 따로 둔 심판이 점수를 매기게 한 뒤, 각각의 좋은 부분을 골라 하나로 합칩니다. 점수가 오르는 동안 라운드를 두 번까지 더 돕니다. | 단계 |
+| [`swarm`](plugin/skills/swarm/SKILL.md) | 일을 병렬 조각이나 작업자 경주로 나누어 돌리고, 결과를 보고서 하나로 합칩니다. | 단계 |
 
 ### 리뷰와 품질
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`interrogate`](skills/interrogate/SKILL.md) | 적대적 리뷰입니다. 여러 리뷰어가 변경이나 설계를 깨 보고, 실행으로 증명된 지적만 남깁니다. 보고만 하고 고치지는 않습니다. | 단계 |
-| [`blast-radius`](skills/blast-radius/SKILL.md) | 변경이 자기 diff 밖에서 무엇을 깰 수 있는지 코드를 돌려서 찾습니다. | 단계 |
-| [`no-comments`](skills/no-comments/SKILL.md) | 리뷰 전에, 주석을 쓰지 않은 `comment-sicko` 에이전트로 diff의 쓸데없는 주석을 지우고, 짚어 낸 임시방편 코드를 고치고, "지우지 말 것" 같은 주석은 검사로 바꿉니다. | 단계 |
-| [`typescript-best-practices`](skills/typescript-best-practices/SKILL.md) | `.ts`, `.tsx` 작업에 쓰는 TypeScript 규칙입니다. | 단계 |
-| [`tdd`](skills/tdd/SKILL.md) | TDD를 요청했거나 값싼 로컬 테스트가 있을 때 버그를 테스트부터 고칩니다. | 단계 |
-| [`benchmark-checklist`](skills/benchmark-checklist/SKILL.md) | 벤치마크나 속도 향상 수치를 보고하거나 그에 따라 움직이기 전에 확인하는 체크리스트입니다. | 단계 |
-| [`show-me-your-work`](skills/show-me-your-work/SKILL.md) | 길거나 무인으로 도는 작업에서 결정마다 한 줄씩 기록을 남겨, 나중에 검토할 수 있게 합니다. | 단계 |
+| [`interrogate`](plugin/skills/interrogate/SKILL.md) | 적대적 리뷰입니다. 여러 리뷰어가 변경이나 설계를 깨 보고, 실행으로 증명된 지적만 남깁니다. 보고만 하고 고치지는 않습니다. | 단계 |
+| [`blast-radius`](plugin/skills/blast-radius/SKILL.md) | 변경이 자기 diff 밖에서 무엇을 깰 수 있는지 코드를 돌려서 찾습니다. | 단계 |
+| [`no-comments`](plugin/skills/no-comments/SKILL.md) | 리뷰 전에, 주석을 쓰지 않은 `comment-sicko` 에이전트로 diff의 쓸데없는 주석을 지우고, 짚어 낸 임시방편 코드를 고치고, "지우지 말 것" 같은 주석은 검사로 바꿉니다. | 단계 |
+| [`typescript-best-practices`](plugin/skills/typescript-best-practices/SKILL.md) | `.ts`, `.tsx` 작업에 쓰는 TypeScript 규칙입니다. | 단계 |
+| [`tdd`](plugin/skills/tdd/SKILL.md) | TDD를 요청했거나 값싼 로컬 테스트가 있을 때 버그를 테스트부터 고칩니다. | 단계 |
+| [`benchmark-checklist`](plugin/skills/benchmark-checklist/SKILL.md) | 벤치마크나 속도 향상 수치를 보고하거나 그에 따라 움직이기 전에 확인하는 체크리스트입니다. | 단계 |
+| [`show-me-your-work`](plugin/skills/show-me-your-work/SKILL.md) | 길거나 무인으로 도는 작업에서 결정마다 한 줄씩 기록을 남겨, 나중에 검토할 수 있게 합니다. | 단계 |
 
 ### 검증
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`create-verification-skill`](skills/create-verification-skill/SKILL.md) | 앱을 사용자처럼 조작해서 UI, CLI, 서비스 동작을 증명하는 프로젝트 스킬(`verify-*`)을 만듭니다. | 단계 |
-| [`maintain-verification-skill`](skills/maintain-verification-skill/SKILL.md) | 그 검증 스킬과 기능 지도를 실제 앱과 맞춰 보고 어긋난 곳을 고칩니다. | 단계 |
-| [`create-formal-verification-skill`](skills/create-formal-verification-skill/SKILL.md) | 경쟁 상태, 상태 기계, 불변식처럼 테스트가 잘 닿지 않는 위험한 코드를 형식 검증하는 프로젝트 스킬을 만듭니다. | 단계 |
-| [`maintain-formal-verification-skill`](skills/maintain-formal-verification-skill/SKILL.md) | 코드가 바뀐 뒤 형식 검증을 고쳐 다시 돌리고, 실패가 모델이 어긋난 것인지 진짜 버그인지 알려 줍니다. | 단계 |
-| [`statechart`](skills/statechart/SKILL.md) | TLA+ 모델이나 Lean 4 증명을 확인하고 Mermaid 차트로 그립니다. 나쁜 상태나 증명되지 않은 빈틈마다 가장 짧은 경로를 보여 줍니다. | 단계 |
+| [`create-verification-skill`](plugin/skills/create-verification-skill/SKILL.md) | 앱을 사용자처럼 조작해서 UI, CLI, 서비스 동작을 증명하는 프로젝트 스킬(`verify-*`)을 만듭니다. | 단계 |
+| [`maintain-verification-skill`](plugin/skills/maintain-verification-skill/SKILL.md) | 그 검증 스킬과 기능 지도를 실제 앱과 맞춰 보고 어긋난 곳을 고칩니다. | 단계 |
+| [`create-formal-verification-skill`](plugin/skills/create-formal-verification-skill/SKILL.md) | 경쟁 상태, 상태 기계, 불변식처럼 테스트가 잘 닿지 않는 위험한 코드를 형식 검증하는 프로젝트 스킬을 만듭니다. | 단계 |
+| [`maintain-formal-verification-skill`](plugin/skills/maintain-formal-verification-skill/SKILL.md) | 코드가 바뀐 뒤 형식 검증을 고쳐 다시 돌리고, 실패가 모델이 어긋난 것인지 진짜 버그인지 알려 줍니다. | 단계 |
+| [`statechart`](plugin/skills/statechart/SKILL.md) | TLA+ 모델이나 Lean 4 증명을 확인하고 Mermaid 차트로 그립니다. 나쁜 상태나 증명되지 않은 빈틈마다 가장 짧은 경로를 보여 줍니다. | 단계 |
 
 ### 글쓰기
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`technical-writing`](skills/technical-writing/SKILL.md) | 문서, README, RFC, PR 설명, 커밋 메시지를 쓰거나 검토할 때의 규칙입니다. | 단계 |
-| [`unslop`](skills/unslop/SKILL.md) | 어떤 글에서든 AI 티를 걷어 냅니다. | 단계 |
+| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | 문서, README, RFC, PR 설명, 커밋 메시지를 쓰거나 검토할 때의 규칙입니다. | 단계 |
+| [`unslop`](plugin/skills/unslop/SKILL.md) | 어떤 글에서든 AI 티를 걷어 냅니다. | 단계 |
 
 ### 교훈과 에이전트 규칙
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`correct`](skills/correct/SKILL.md) | 이 저장소에서 에이전트가 되풀이하는 실수를 찾아 타입, 린트, 테스트로 아예 못 하게 만듭니다. 하나하나 지난 실수로 증명합니다. | 단계 |
-| [`no-prose`](skills/no-prose/SKILL.md) | 에이전트가 읽는 문서, 규칙, 스킬을 점검합니다. 검사로 강제할 수 있는 규칙은 코드, 타입, 린트, 테스트로 바꾸고, 남은 글은 블라인드 제거 실험에서 도움이 된다고 나온 것만 남깁니다. | 사용자 |
-| [`reflect`](skills/reflect/SKILL.md) | 이 대화에서 배운 것을 기존 스킬의 수정안으로 바꾸고, 승인을 받은 뒤에 고칩니다. | 사용자 |
-| [`automate-me`](skills/automate-me/SKILL.md) | 최근 대화와 몇 가지 질문으로 사용자의 작업 습관을 익혀, 에이전트가 따르는 개인 스킬(`my-mode`, 프로젝트에서는 `<handle>-mode`)을 만들거나 고칩니다. | 단계 |
+| [`correct`](plugin/skills/correct/SKILL.md) | 이 저장소에서 에이전트가 되풀이하는 실수를 찾아 타입, 린트, 테스트로 아예 못 하게 만듭니다. 하나하나 지난 실수로 증명합니다. | 단계 |
+| [`no-prose`](plugin/skills/no-prose/SKILL.md) | 에이전트가 읽는 문서, 규칙, 스킬을 점검합니다. 검사로 강제할 수 있는 규칙은 코드, 타입, 린트, 테스트로 바꾸고, 남은 글은 블라인드 제거 실험에서 도움이 된다고 나온 것만 남깁니다. | 사용자 |
+| [`reflect`](plugin/skills/reflect/SKILL.md) | 이 대화에서 배운 것을 기존 스킬의 수정안으로 바꾸고, 승인을 받은 뒤에 고칩니다. | 사용자 |
+| [`automate-me`](plugin/skills/automate-me/SKILL.md) | 최근 대화와 몇 가지 질문으로 사용자의 작업 습관을 익혀, 에이전트가 따르는 개인 스킬(`my-mode`, 프로젝트에서는 `<handle>-mode`)을 만들거나 고칩니다. | 단계 |
 
 ### 설정과 관리
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`setup`](skills/setup/SKILL.md) | Node와 Python을 확인하고 스위치보드를 씁니다. 서브에이전트마다 모델과 추론 강도를 고정하고, 위임 정도와 자동 압축 크기를 정하는 곳입니다. | 사용자 |
-| [`language`](skills/language/SKILL.md) | `/empstack:language <언어>`로 영어로 나온 답을 그 언어로 다시 쓰게 하고, `off`로 끕니다. | 사용자 |
-| [`update-empstack`](skills/update-empstack/SKILL.md) | 관리자용 절차서입니다. pstack, Matt Pocock의 skills, TokenEconomizer의 새 릴리스를 empstack으로 옮깁니다. | 사용자 |
+| [`setup`](plugin/skills/setup/SKILL.md) | Node와 Python을 확인하고 스위치보드를 씁니다. 서브에이전트마다 모델과 추론 강도를 고정하고, 위임 정도와 자동 압축 크기를 정하는 곳입니다. | 사용자 |
+| [`language`](plugin/skills/language/SKILL.md) | `/empstack:language <언어>`로 영어로 나온 답을 그 언어로 다시 쓰게 하고, `off`로 끕니다. | 사용자 |
 
 ### TokenEconomizer
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`te-status`](skills/te-status/SKILL.md) | 이 저장소에서 TokenEconomizer가 배운 것과 한 일을 보여 줍니다. | 사용자 |
-| [`te-config`](skills/te-config/SKILL.md) | 설정을 보거나 바꿉니다. `show`, `set KEY=VALUE`, `unset KEY`, 모든 저장소에 적용하려면 `--global`. | 사용자 |
-| [`te-toolprune`](skills/te-toolprune/SKILL.md) | 이 저장소에서 뺀 도구를 보여 주고, 되살리거나 가지치기를 적용합니다. `show`, `apply`, `restore`, `refresh-catalog`, `measure`. | 사용자 |
-| [`te-microskills`](skills/te-microskills/SKILL.md) | 세션 시작 때 넣는 저장소 사실을 보여 줍니다. | 사용자 |
-| [`te-repos`](skills/te-repos/SKILL.md) | 상태를 기록하는 저장소 목록을 보거나 합칩니다. `list`, `migrate`, `merge KEY [INTO]`. | 사용자 |
+| [`te-status`](plugin/skills/te-status/SKILL.md) | 이 저장소에서 TokenEconomizer가 배운 것과 한 일을 보여 줍니다. | 사용자 |
+| [`te-config`](plugin/skills/te-config/SKILL.md) | 설정을 보거나 바꿉니다. `show`, `set KEY=VALUE`, `unset KEY`, 모든 저장소에 적용하려면 `--global`. | 사용자 |
+| [`te-toolprune`](plugin/skills/te-toolprune/SKILL.md) | 이 저장소에서 뺀 도구를 보여 주고, 되살리거나 가지치기를 적용합니다. `show`, `apply`, `restore`, `refresh-catalog`, `measure`. | 사용자 |
+| [`te-microskills`](plugin/skills/te-microskills/SKILL.md) | 세션 시작 때 넣는 저장소 사실을 보여 줍니다. | 사용자 |
+| [`te-repos`](plugin/skills/te-repos/SKILL.md) | 상태를 기록하는 저장소 목록을 보거나 합칩니다. `list`, `migrate`, `merge KEY [INTO]`. | 사용자 |
 
 ### 원칙
 
@@ -196,30 +195,30 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 | 원칙 | 언제, 어떻게 |
 | --- | --- |
-| [`laziness-protocol`](skills/principle-laziness-protocol/SKILL.md) | 층을 더하고 싶거나 diff 크기를 정할 때: 가장 작은 변경으로, 지우는 쪽으로 기웁니다. |
-| [`foundational-thinking`](skills/principle-foundational-thinking/SKILL.md) | 로직을 쓰기 전에: 핵심 타입과 자료 구조부터 바로잡습니다. |
-| [`redesign-from-first-principles`](skills/principle-redesign-from-first-principles/SKILL.md) | 새 요구가 기존 설계와 만날 때: 처음부터 있었던 것처럼 다시 설계합니다. |
-| [`attack-the-premise`](skills/principle-attack-the-premise/SKILL.md) | 같은 전제를 둔 수정 두 개가 같은 검사에서 실패했을 때: 전제를 적고 그것을 시험합니다. |
-| [`subtract-before-you-add`](skills/principle-subtract-before-you-add/SKILL.md) | 더하거나 다시 쓰기 전에: 죽은 코드와 불필요한 복잡함부터 걷어 냅니다. |
-| [`minimize-reader-load`](skills/principle-minimize-reader-load/SKILL.md) | 따라가기 어려운 코드: 층, 숨은 상태, 호출하는 곳이 하나뿐인 감싸기를 걷어 냅니다. |
-| [`outcome-oriented-execution`](skills/principle-outcome-oriented-execution/SKILL.md) | 다시 쓰기나 이전: 버릴 호환 상태 없이 곧장 목표로 갑니다. |
-| [`experience-first`](skills/principle-experience-first/SKILL.md) | 제품, UX, 범위를 두고 저울질할 때: 만들기 쉬운 쪽보다 사용자가 기뻐할 쪽을 고릅니다. |
-| [`exhaust-the-design-space`](skills/principle-exhaust-the-design-space/SKILL.md) | 새로운 상호작용이나 구조: 경쟁하는 프로토타입 2~3개를 만들어 비교합니다. |
-| [`build-the-lever`](skills/principle-build-the-lever/SKILL.md) | 사소하지 않은 모든 일: 그 일을 하거나 증명하는 도구를 만들어, 리뷰어가 다시 돌릴 수 있게 합니다. |
-| [`model-the-domain`](skills/principle-model-the-domain/SKILL.md) | 상태가 있거나 분기가 많은 로직: 상태 기계, 타입 모델, 표로 담습니다. |
-| [`boundary-discipline`](skills/principle-boundary-discipline/SKILL.md) | 검증과 오류 처리: 시스템 경계에서만 막고, 안쪽 타입은 믿습니다. |
-| [`type-system-discipline`](skills/principle-type-system-discipline/SKILL.md) | 타입이나 시그니처를 설계할 때: 잘못된 상태는 표현조차 못 하게 합니다. |
-| [`make-operations-idempotent`](skills/principle-make-operations-idempotent/SKILL.md) | 충돌이나 재시도 뒤 다시 도는 단계: 몇 번을 돌아도 같은 끝 상태에 닿게 합니다. |
-| [`migrate-callers-then-delete-legacy-apis`](skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md) | 내부 API를 바꿀 때: 호출하는 곳을 모두 옮기고 옛 API를 한 번에 지웁니다. |
-| [`separate-before-serializing-shared-state`](skills/principle-separate-before-serializing-shared-state/SKILL.md) | 병렬로 도는 쪽들이 같은 곳에 쓸 수 있을 때: 잠금을 더하기 전에 공유부터 없앱니다. |
-| [`prove-it-works`](skills/principle-prove-it-works/SKILL.md) | 끝났다고 말하기 전에: 대리 지표나 "컴파일된다"가 아니라 실제 결과물을 확인합니다. |
-| [`fix-root-causes`](skills/principle-fix-root-causes/SKILL.md) | 디버깅: 시스템이 처음 어긋난 곳을 고칩니다. |
-| [`sequence-verifiable-units`](skills/principle-sequence-verifiable-units/SKILL.md) | 여러 단계의 일이나 쌓인 PR: 작은 단위로 나누고, 하나씩 검증한 뒤 다음으로 갑니다. |
-| [`test-behavior-not-implementation`](skills/principle-test-behavior-not-implementation/SKILL.md) | 테스트를 쓰거나 남길 때: 코드를 쓰는 쪽이 볼 수 있는 동작을 확인합니다. |
-| [`explain-the-number`](skills/principle-explain-the-number/SKILL.md) | 측정한 숫자: 무엇이 그 숫자를 제한하는지 찾고, 엉뚱한 것을 잰 게 아닌지 배제합니다. |
-| [`guard-the-context-window`](skills/principle-guard-the-context-window/SKILL.md) | 큰 출력이나 잦은 읽기: 많은 양은 서브에이전트에 보내고 요약만 남깁니다. |
-| [`never-block-on-the-human`](skills/principle-never-block-on-the-human/SKILL.md) | 되돌릴 수 있는 일에 "X를 할까요?"라고 묻고 싶을 때: 하고, 결과를 보이고, 사용자가 고치게 합니다. |
-| [`encode-lessons-in-structure`](skills/principle-encode-lessons-in-structure/SKILL.md) | 같은 지적이 두 번째 나올 때: 글을 더하지 말고 린트, 검사, 스크립트로 박아 넣습니다. |
+| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | 층을 더하고 싶거나 diff 크기를 정할 때: 가장 작은 변경으로, 지우는 쪽으로 기웁니다. |
+| [`foundational-thinking`](plugin/skills/principle-foundational-thinking/SKILL.md) | 로직을 쓰기 전에: 핵심 타입과 자료 구조부터 바로잡습니다. |
+| [`redesign-from-first-principles`](plugin/skills/principle-redesign-from-first-principles/SKILL.md) | 새 요구가 기존 설계와 만날 때: 처음부터 있었던 것처럼 다시 설계합니다. |
+| [`attack-the-premise`](plugin/skills/principle-attack-the-premise/SKILL.md) | 같은 전제를 둔 수정 두 개가 같은 검사에서 실패했을 때: 전제를 적고 그것을 시험합니다. |
+| [`subtract-before-you-add`](plugin/skills/principle-subtract-before-you-add/SKILL.md) | 더하거나 다시 쓰기 전에: 죽은 코드와 불필요한 복잡함부터 걷어 냅니다. |
+| [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | 따라가기 어려운 코드: 층, 숨은 상태, 호출하는 곳이 하나뿐인 감싸기를 걷어 냅니다. |
+| [`outcome-oriented-execution`](plugin/skills/principle-outcome-oriented-execution/SKILL.md) | 다시 쓰기나 이전: 버릴 호환 상태 없이 곧장 목표로 갑니다. |
+| [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | 제품, UX, 범위를 두고 저울질할 때: 만들기 쉬운 쪽보다 사용자가 기뻐할 쪽을 고릅니다. |
+| [`exhaust-the-design-space`](plugin/skills/principle-exhaust-the-design-space/SKILL.md) | 새로운 상호작용이나 구조: 경쟁하는 프로토타입 2~3개를 만들어 비교합니다. |
+| [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | 사소하지 않은 모든 일: 그 일을 하거나 증명하는 도구를 만들어, 리뷰어가 다시 돌릴 수 있게 합니다. |
+| [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | 상태가 있거나 분기가 많은 로직: 상태 기계, 타입 모델, 표로 담습니다. |
+| [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | 검증과 오류 처리: 시스템 경계에서만 막고, 안쪽 타입은 믿습니다. |
+| [`type-system-discipline`](plugin/skills/principle-type-system-discipline/SKILL.md) | 타입이나 시그니처를 설계할 때: 잘못된 상태는 표현조차 못 하게 합니다. |
+| [`make-operations-idempotent`](plugin/skills/principle-make-operations-idempotent/SKILL.md) | 충돌이나 재시도 뒤 다시 도는 단계: 몇 번을 돌아도 같은 끝 상태에 닿게 합니다. |
+| [`migrate-callers-then-delete-legacy-apis`](plugin/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md) | 내부 API를 바꿀 때: 호출하는 곳을 모두 옮기고 옛 API를 한 번에 지웁니다. |
+| [`separate-before-serializing-shared-state`](plugin/skills/principle-separate-before-serializing-shared-state/SKILL.md) | 병렬로 도는 쪽들이 같은 곳에 쓸 수 있을 때: 잠금을 더하기 전에 공유부터 없앱니다. |
+| [`prove-it-works`](plugin/skills/principle-prove-it-works/SKILL.md) | 끝났다고 말하기 전에: 대리 지표나 "컴파일된다"가 아니라 실제 결과물을 확인합니다. |
+| [`fix-root-causes`](plugin/skills/principle-fix-root-causes/SKILL.md) | 디버깅: 시스템이 처음 어긋난 곳을 고칩니다. |
+| [`sequence-verifiable-units`](plugin/skills/principle-sequence-verifiable-units/SKILL.md) | 여러 단계의 일이나 쌓인 PR: 작은 단위로 나누고, 하나씩 검증한 뒤 다음으로 갑니다. |
+| [`test-behavior-not-implementation`](plugin/skills/principle-test-behavior-not-implementation/SKILL.md) | 테스트를 쓰거나 남길 때: 코드를 쓰는 쪽이 볼 수 있는 동작을 확인합니다. |
+| [`explain-the-number`](plugin/skills/principle-explain-the-number/SKILL.md) | 측정한 숫자: 무엇이 그 숫자를 제한하는지 찾고, 엉뚱한 것을 잰 게 아닌지 배제합니다. |
+| [`guard-the-context-window`](plugin/skills/principle-guard-the-context-window/SKILL.md) | 큰 출력이나 잦은 읽기: 많은 양은 서브에이전트에 보내고 요약만 남깁니다. |
+| [`never-block-on-the-human`](plugin/skills/principle-never-block-on-the-human/SKILL.md) | 되돌릴 수 있는 일에 "X를 할까요?"라고 묻고 싶을 때: 하고, 결과를 보이고, 사용자가 고치게 합니다. |
+| [`encode-lessons-in-structure`](plugin/skills/principle-encode-lessons-in-structure/SKILL.md) | 같은 지적이 두 번째 나올 때: 글을 더하지 말고 린트, 검사, 스크립트로 박아 넣습니다. |
 
 ## 알아서 돌아가는 것
 
@@ -238,27 +237,27 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 - **연결된 세션.** 데스크톱 앱에서 리드가 띄우는 세션은 지시문 첫 줄에 작업자 규칙을 받아야 하고, 없으면 훅이 막습니다. 그래서 되돌릴 수 있는 일은 스스로 정하고, 아무도 보지 않는 질문을 남긴 채 멈추지 않습니다.
 - **무인 실행 범위.** 무인 실행은 목표를 막는 문제만 고치고 나머지는 후속 작업으로 적어 둡니다. `autonomous scope: nearby`로 두면 작업하는 코드, 테스트, 도구 안에서 찾은 문제도 고치고, 하나마다 PR을 따로 엽니다. 그 밖의 문제는 어느 쪽이든 후속 작업으로 남습니다.
 - **답변 언어 교정.** 언어를 정해 두면(한국어, 일본어, 중국어, 러시아어처럼 라틴 문자를 쓰지 않는 언어) 대부분 영어로 나온 답변을 한 번 돌려보내 그 언어로 다시 쓰게 합니다. 도구 호출 사이에 쓰는 중간 메모는 턴이 진행되는 동안 확인하고, 영어 메모가 나오면 남은 턴을 그 언어로 쓰라고 알립니다. 정해 두지 않았을 때 그런 언어로 말했는데 영어 답이 오면, Claude가 설정을 제안합니다. 이 기능은 교정만 합니다. 어떤 언어로 답할지는 사용자 자신의 메모리(`CLAUDE.md`)에 적는 한 줄이고, 명령이 그 줄을 추가할지 물어봅니다.
-- **MCP 유휴 프록시.** 줄을 넣기 전에는 꺼져 있습니다. Claude 데스크톱 앱은 켜질 때 설정 파일에 있는 로컬(stdio) MCP 서버를 모두 띄우고, 앱을 끌 때까지 계속 켜 둡니다. 스위치보드에 `mcp idle: 60m`(`30m`, `2h` 등 아무 시간)을 두면, 세션을 시작할 때마다 이 서버들이 `mcp-proxy/proxy.mjs`를 거칩니다. 실제 서버는 처음 도구를 부를 때 켜고, 그 시간 동안 안 쓰면 서버와 그 하위 프로세스를 모두 끕니다. `mcp idle keep: a, b`에 적은 서버는 늘 켜 두고, `mcp idle: off`는 모든 서버를 원래대로 돌려놓습니다. empstack은 내용이 바뀔 때만 설정 파일을 쓰고, 처음 쓰기 전에 `<설정 파일>.empstack-backup`으로 한 번 복사해 둡니다. 바꾼 뒤에는 Claude가 데스크톱 앱을 다시 켜라고 한 번 알려 줍니다. `mcp idle` 줄이 없으면 empstack은 데스크톱 설정 파일을 읽지도 쓰지도 않습니다. 쉬고 있는 프록시 하나는 메모리를 약 13 MB 씁니다. Claude Code 자체의 MCP 서버는 건드리지 않습니다. 자세한 내용은 `mcp-proxy/README.md`에 있습니다.
+- **MCP 유휴 프록시.** 줄을 넣기 전에는 꺼져 있습니다. Claude 데스크톱 앱은 켜질 때 설정 파일에 있는 로컬(stdio) MCP 서버를 모두 띄우고, 앱을 끌 때까지 계속 켜 둡니다. 스위치보드에 `mcp idle: 60m`(`30m`, `2h` 등 아무 시간)을 두면, 세션을 시작할 때마다 이 서버들이 `plugin/mcp-proxy/proxy.mjs`를 거칩니다. 실제 서버는 처음 도구를 부를 때 켜고, 그 시간 동안 안 쓰면 서버와 그 하위 프로세스를 모두 끕니다. `mcp idle keep: a, b`에 적은 서버는 늘 켜 두고, `mcp idle: off`는 모든 서버를 원래대로 돌려놓습니다. empstack은 내용이 바뀔 때만 설정 파일을 쓰고, 처음 쓰기 전에 `<설정 파일>.empstack-backup`으로 한 번 복사해 둡니다. 바꾼 뒤에는 Claude가 데스크톱 앱을 다시 켜라고 한 번 알려 줍니다. `mcp idle` 줄이 없으면 empstack은 데스크톱 설정 파일을 읽지도 쓰지도 않습니다. 쉬고 있는 프록시 하나는 메모리를 약 13 MB 씁니다. Claude Code 자체의 MCP 서버는 건드리지 않습니다. 자세한 내용은 `mcp-proxy/README.md`에 있습니다.
 - **empstack 사이드바.** 세션이 스킬이나 playbook을 처음 열면 대화 옆에 사이드바가 뜹니다. 앱이 지원하면 작게 접힌 채로 뜹니다. 단계와 playbook, playbook의 단계 또는 세션의 할 일 목록과 진행 중인 단계, 그 단계에서 시작한 서브에이전트(스위치, 모델, effort), 지나온 playbook과 다음 playbook, 이번 턴에 연 것, 그리고 접힌 채로 묶음별 모든 playbook과 스킬을 보여 줍니다. 맨 아래 "스위치" 묶음은 스위치보드의 모든 설정을 소제목 아래에 한 줄씩 보여 주고, 설정 줄은 받는 값을 모두 나열하며 지금 값을 녹색 굵은 글씨로 씁니다(`mode:  solo · focused · balanced · swarm`). `서브에이전트 위임`(`mode`, `subagent approval`, `nested subagents`), `무인 실행`(`autonomous scope`), `autocompact`(`adaptive autocompact`, `이 세션:`, `haiku`, `sonnet`, `opus`, `fable` 네 모델 줄, 그리고 `poteto-agent`와 `~/.claude/agents/`와 프로젝트 `.claude/agents/`의 에이전트 파일, 줄이 이름을 든 유형마다 한 줄), `서브에이전트 모델 · effort`(`no switch`, 이어서 파일 순서대로 모든 모델 스위치와 크기를 적었으면 그 크기: `feature:  opus high 150k`), `Claude 데스크톱 앱`(`mcp idle`, 서버 이름을 적었으면 `mcp idle keep`)이 나옵니다. empstack이 읽지 못하는 줄은 빨간색으로, 대신 쓰는 값과 함께 "(unreadable)"로 표시됩니다(`mode:  swram → balanced (unreadable)`). 각 줄은 바로 고치는 자리이기도 합니다. 값을 누르면 스위치보드에 쓰이고 주석은 남습니다. 크기나 스위치는 누르면 `set` 버튼이 있는 입력란이 열립니다. 읽히지 않는 값은 저장되지 않고 이유가 줄 아래에 빨간색으로 나옵니다. 단계, playbook, 스킬, 묶음, 설정에 마우스를 올리면 하는 일이 한 줄로 나오고, 바꿀 수 있는 값에는 밑줄이 생깁니다. `이 세션:`은 `/empstack-adaptive-autocompact`처럼 이 세션만 바꾸고, 모델이나 에이전트 유형의 크기는 다음 세션부터 적용되며 `default`(또는 `auto`)는 그 줄을 주석 처리합니다. `mcp idle`은 시간이나 `off`가 데스크톱 설정에 바로 적용되고, `untouched`는 줄을 주석 처리합니다. empstack이 복사하지 못하는 필드(읽지 못하는 `tools` 목록 등)가 있는 에이전트 파일은 크기 사본이 없고, 그 줄이 이유를 알려 줍니다. 사이드바는 프롬프트마다 스위치보드를 다시 읽습니다. `adaptive autocompact`, `sidebar`, autocompact 줄은 새 세션에서만 적용되어 그 줄에 "(다음 세션)"이 붙습니다. 닫은 뒤에는 `/empstack-sidebar`로 다시 엽니다. `sidebar: off`이면 그 명령으로만 열립니다. `/reload-plugins` 뒤나 이어받은 세션에서는 대화에서 다시 만들어집니다. 모델의 컨텍스트에는 아무것도 더하지 않습니다. 답변 언어가 한국어이면 사이드바도 한국어입니다.
 
 TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos` ([TokenEconomizer](#tokeneconomizer) 참고).
 
 ## 작게 만든 이유
 
-모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `ketchup`, `diagram`, `adaptive-autocompact`입니다. 나머지 스킬과 명령 66개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `tools/check.mjs`가 실패합니다. 항상 실리는 글도 `tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 935자입니다.
+모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `ketchup`, `diagram`, `adaptive-autocompact`입니다. 나머지 스킬과 명령 65개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 935자입니다.
 
 ## 어떻게 만들었나
 
 - **pstack 우선.** pstack과 Matt의 스킬이 겹치는 일은 pstack 것만 넣었습니다.
 - **한 줄기.** Matt의 wayfinder, 스펙, 티켓 스킬은 pstack 플레이북 옆의 플레이북이 됐습니다. 모든 작업이 단계별 카탈로그 하나를 거치고, 플레이북마다 다음 플레이북을 알려 줍니다. wayfinder의 결정 티켓은 pstack의 도구로 풀고, 완성된 지도는 다음 단계가 정해진 입력으로 읽습니다.
 - **Claude 전용.** 모든 에이전트가 Claude 모델로 돕니다. Cursor 전용 도구와 경로는 Claude Code에 있는 것으로 바꿨습니다.
-- **TokenEconomizer도 뜻으로 옮깁니다.** Claude Code용 실행 부분은 `te/`에 있습니다. empstack이 고친 줄마다 `# empstack:` 주석이 붙어 있고, `node tools/te-drift.mjs`가 기준 커밋과 비교해 그 목록을 보여 줍니다. empstack 쪽 연결은 `hooks/handlers/te.mjs`에 있습니다.
+- **TokenEconomizer도 뜻으로 옮깁니다.** Claude Code용 실행 부분은 `plugin/te/`에 있습니다. empstack이 고친 줄마다 `# empstack:` 주석이 붙어 있고, `node dev/tools/te-drift.mjs`가 기준 커밋과 비교해 그 목록을 보여 줍니다. empstack 쪽 연결은 `plugin/hooks/handlers/te.mjs`에 있습니다.
 
 ## 업데이트는 어떻게 이루어지나
 
 **쓰는 사람 쪽**
 
-- 새 버전은 `.claude-plugin/plugin.json`의 `version`이 바뀔 때 나옵니다. 버전은 empstack이 옮겨 온 pstack 버전(예: `0.15.49`)을 따르고, 같은 pstack 버전에서 empstack만 바뀐 릴리스는 끝에 숫자를 하나 더 붙입니다(`0.15.49.1`, `0.15.49.2`). 릴리스마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다. Claude Code는 이 버전이 바뀌어야 업데이트를 받습니다.
+- 새 버전은 `plugin/.claude-plugin/plugin.json`의 `version`이 바뀔 때 나옵니다. 버전은 empstack이 옮겨 온 pstack 버전(예: `0.15.49`)을 따르고, 같은 pstack 버전에서 empstack만 바뀐 릴리스는 끝에 숫자를 하나 더 붙입니다(`0.15.49.1`, `0.15.49.2`). 릴리스마다 바뀐 점은 [CHANGELOG.md](CHANGELOG.md)에 있습니다. Claude Code는 이 버전이 바뀌어야 업데이트를 받습니다.
 - pstack 버전 사이에 들어간 수정은 새로 설치하면 바로 받습니다. 이미 설치했다면 다음 릴리스(`0.15.49.1` 같은 번호나 다음 pstack 버전) 때 받습니다. 더 일찍 받으려면 `claude plugin uninstall empstack@empstack --keep-data`와 `claude plugin install empstack@empstack`으로 다시 설치합니다. `--keep-data`는 empstack의 세션 기록을 남깁니다.
 - `/plugin` → Marketplaces에서 empstack 마켓의 자동 업데이트를 켜 두면 Claude Code가 알아서 받아옵니다. 직접 받으려면 터미널에서 다음 두 줄을 실행합니다.
 
@@ -271,39 +270,44 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 **관리하는 쪽**
 
-원본의 새 릴리스는 관리자가 손으로 옮깁니다. 절차는 [`skills/update-empstack/SKILL.md`](skills/update-empstack/SKILL.md)에 있습니다.
+원본의 새 릴리스는 관리자가 손으로 옮깁니다. 절차는 [`.claude/skills/update-empstack/SKILL.md`](.claude/skills/update-empstack/SKILL.md)에 있습니다. 프로젝트 스킬이라 이 저장소에서 연 세션에서만 켜지고 설치되지 않습니다.
 
-1. **무엇이 바뀌었나 본다.** `node tools/upstream.mjs`가 [`UPSTREAM.json`](UPSTREAM.json)의 기준 커밋과 원본의 최신 커밋을 비교해서 바뀐 원본 파일과 커밋 메시지를 보여 줍니다. empstack의 어느 파일에 해당하는지는 보여 주지 않습니다. 원본 파일 하나가 empstack의 여러 문서로 나뉘어 들어가기도 하고, 문서 하나에 여러 원본 스킬이 합쳐져 있기도 하기 때문입니다.
+1. **무엇이 바뀌었나 본다.** `node dev/tools/upstream.mjs`가 [`dev/UPSTREAM.json`](dev/UPSTREAM.json)의 기준 커밋과 원본의 최신 커밋을 비교해서 바뀐 원본 파일과 커밋 메시지를 보여 줍니다. empstack의 어느 파일에 해당하는지는 보여 주지 않습니다. 원본 파일 하나가 empstack의 여러 문서로 나뉘어 들어가기도 하고, 문서 하나에 여러 원본 스킬이 합쳐져 있기도 하기 때문입니다.
 2. **뜻을 요약한다.** 변경 묶음마다 서브에이전트가 원본의 이전 글과 새 글을 읽고, 무엇이 뜻으로 바뀌었는지 한 문단으로 적습니다.
 3. **자리를 정한다.** 리드가 요약마다 그 생각을 맡은 empstack 문서를 찾아 결정합니다. 그대로 반영, 고쳐서 반영, 받지 않음(이유와 함께: pstack 우선, Claude 전용이 아님, 이미 있음 등). 결정은 임시 기록 파일 `.empstack/update/<날짜>.md`에 변경마다 한 덩어리씩 적습니다.
-4. **옮긴다.** 정한 문서를 뜻에 맞게 고칩니다. 통째로 복사하는 일은 없습니다. TokenEconomizer도 같습니다(`tools/te-drift.mjs --upstream`이 원본의 변경을 보여 줌). 파일 묶음마다 서브에이전트가 고치고, 리드가 기록 파일을 바탕으로 `tools/port-review.mjs`와 `tools/token-report.mjs`로 직접 검토합니다.
-5. **검사한다.** `node tools/check.mjs`가 스킬 머리말, 링크, 금지 용어, 크기 상한, 플레이북 사이의 모든 경로, 훅 테스트를 확인합니다. 푸시할 때마다 GitHub에서도 같은 검사가 돕니다.
-6. **바뀐 곳을 실제로 돌려 본다.** 바뀐 곳에 맞는 검사만 돌립니다. 훅이면 `tools/hook-bench.mjs`와 `tools/live-check.mjs`, 진입 스킬이면 `node tools/routing/smoke.mjs`(길찾기, 미정 기능, 버그 수정 요청을 세 번씩 넣어 맞는 플레이북을 먼저 여는지 봄). 표는 절차서에 있습니다.
-7. **올린다.** `UPSTREAM.json`과 `CHANGELOG.md`를 고치고 `main`에 푸시합니다. `CHANGELOG.md`에는 기록 파일을 옮겨, 원본의 변경마다 어디에 들어갔는지, 또는 왜 받지 않았는지 한 줄씩 적습니다.
+4. **옮긴다.** 정한 문서를 뜻에 맞게 고칩니다. 통째로 복사하는 일은 없습니다. TokenEconomizer도 같습니다(`dev/tools/te-drift.mjs --upstream`이 원본의 변경을 보여 줌). 파일 묶음마다 서브에이전트가 고치고, 리드가 기록 파일을 바탕으로 `dev/tools/port-review.mjs`와 `dev/tools/token-report.mjs`로 직접 검토합니다.
+5. **검사한다.** `node dev/tools/check.mjs`가 스킬 머리말, 링크, 금지 용어, 크기 상한, 플레이북 사이의 모든 경로, 훅 테스트를 확인합니다. 푸시할 때마다 GitHub에서도 같은 검사가 돕니다.
+6. **바뀐 곳을 실제로 돌려 본다.** 바뀐 곳에 맞는 검사만 돌립니다. 훅이면 `dev/tools/hook-bench.mjs`와 `dev/tools/live-check.mjs`, 진입 스킬이면 `node dev/tools/routing/smoke.mjs`(길찾기, 미정 기능, 버그 수정 요청을 세 번씩 넣어 맞는 플레이북을 먼저 여는지 봄). 표는 절차서에 있습니다.
+7. **올린다.** `dev/UPSTREAM.json`과 `CHANGELOG.md`를 고치고 `main`에 푸시합니다. `CHANGELOG.md`에는 기록 파일을 옮겨, 원본의 변경마다 어디에 들어갔는지, 또는 왜 받지 않았는지 한 줄씩 적습니다.
 
 ## 폴더 구성
 
 | 경로 | 용도 |
 | --- | --- |
-| `skills/empstack/` | 진입 스킬, 플레이북, `worker.md`, PR 스크립트 |
-| `skills/<이름>/` | 그 밖의 스킬과 명령 |
-| `agents/` | `poteto-agent`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
-| `hooks/` | `guard.mjs`와 핸들러, 훅 모듈 `module.tsx`(`tools.ts`와 사이드바의 `panel.ts` 포함), 훅 테스트 |
-| `mcp-proxy/` | `mcp idle` 스위치. `proxy.mjs`는 Claude 데스크톱 앱의 MCP 서버를 첫 도구 호출 때 켜고 일정 시간 안 쓰면 끄며, `wrap.mjs`는 데스크톱 설정 파일이 이 프록시를 거치게 손으로 바꿈. 세션 시작 때는 훅 모듈이 `hooks/lib/mcp-idle.mjs`로 같은 일을 함. `mcp-proxy/README.md` 참고 |
-| `te/` | empstack의 변경에 `# empstack:` 주석을 단 TokenEconomizer |
-| `UPSTREAM.json` | 원본의 버전과 커밋 |
-| `tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 파일과 커밋을 보여 주는 읽기 전용 도구 |
-| `tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
-| `tools/playbook-graph.mjs` | `tools/check.mjs`의 경로 검사. 진입 스킬의 단계에서 각 플레이북의 **Next:** 줄을 따라 모든 경로를 확인 |
-| `tools/te-drift.mjs` | 기준 커밋의 TokenEconomizer와 `te/`의 차이, 원본 두 커밋 사이의 변경, `te/`에 대한 원본 테스트 실행 |
-| `tools/port-review.mjs` | 옮긴 뒤 리드의 검토. 기록 파일을 읽어 원본 변경과 요약을, 그것이 들어간 empstack 문서의 변경과 나란히, 토큰과 점검 항목과 함께 보여 줌. 받지 않은 변경은 그 이유를 보여 줌 |
-| `tools/token-report.mjs` | 변경이 드는 토큰. 파일마다, 그리고 모든 세션과 작업이 내는 글 |
-| `tools/hook-bench.mjs` | 이벤트마다 훅 시간을 git 리비전과 비교 |
-| `tools/live-check.mjs` | Haiku 낮은 추론 강도의 실세션 검사. 호스트의 PATH와 임시 홈으로 TokenEconomizer, 세션 시작 글, 훅 오류, 플러그인 폴더에 쓴 파일, 스킬 따르기, MCP 프록시를 확인 |
-| `tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `hooks/tools.ts`가 줄이는 양을 재는 도구 |
-| `tools/bench-reach.mjs` | 긴 합성 대화 기록 하나로 마무리 점검 시간을 지금 트리와 git 리비전에서 재고, 둘의 답이 같은지 알려 주는 도구 |
-| `tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
+| `plugin/` | Claude Code가 설치하는 부분. 마켓의 `source`가 여기를 가리켜서 `dev/`와 그 밖의 파일은 설치에 들어가지 않음 |
+| `plugin/skills/empstack/` | 진입 스킬, 플레이북, `worker.md`, PR 스크립트 |
+| `plugin/skills/<이름>/` | 그 밖의 스킬과 명령 |
+| `plugin/agents/` | `poteto-agent`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
+| `plugin/hooks/` | `guard.mjs`와 핸들러, 훅 모듈 `module.tsx`(`tools.ts`와 사이드바의 `panel.ts` 포함) |
+| `plugin/mcp-proxy/` | `mcp idle` 스위치. `proxy.mjs`는 Claude 데스크톱 앱의 MCP 서버를 첫 도구 호출 때 켜고 일정 시간 안 쓰면 끄며, `wrap.mjs`는 데스크톱 설정 파일이 이 프록시를 거치게 손으로 바꿈. 세션 시작 때는 훅 모듈이 `hooks/lib/mcp-idle.mjs`로 같은 일을 함. `mcp-proxy/README.md` 참고 |
+| `plugin/te/` | empstack의 변경에 `# empstack:` 주석을 단 TokenEconomizer |
+| `plugin/licenses/`, `plugin/GLOSSARY.md` | 원본 라이선스 원문, 스킬이 쓰는 용어 |
+| `dev/` | 설치에 들어가지 않는 관리자 파일 |
+| `dev/UPSTREAM.json` | 원본의 버전과 커밋 |
+| `dev/tests/` | 훅 테스트와 MCP 프록시 테스트 |
+| `dev/tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 파일과 커밋을 보여 주는 읽기 전용 도구 |
+| `dev/tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
+| `dev/tools/playbook-graph.mjs` | `dev/tools/check.mjs`의 경로 검사. 진입 스킬의 단계에서 각 플레이북의 **Next:** 줄을 따라 모든 경로를 확인 |
+| `dev/tools/te-drift.mjs` | 기준 커밋의 TokenEconomizer와 `plugin/te/`의 차이, 원본 두 커밋 사이의 변경, `plugin/te/`에 대한 원본 테스트 실행 |
+| `dev/tools/port-review.mjs` | 옮긴 뒤 리드의 검토. 기록 파일을 읽어 원본 변경과 요약을, 그것이 들어간 empstack 문서의 변경과 나란히, 토큰과 점검 항목과 함께 보여 줌. 받지 않은 변경은 그 이유를 보여 줌 |
+| `dev/tools/token-report.mjs` | 변경이 드는 토큰. 파일마다, 그리고 모든 세션과 작업이 내는 글 |
+| `dev/tools/hook-bench.mjs` | 이벤트마다 훅 시간을 git 리비전과 비교 |
+| `dev/tools/live-check.mjs` | Haiku 낮은 추론 강도의 실세션 검사. 호스트의 PATH와 임시 홈으로 TokenEconomizer, 세션 시작 글, 훅 오류, 플러그인 폴더에 쓴 파일, 스킬 따르기, MCP 프록시를 확인 |
+| `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
+| `dev/tools/bench-reach.mjs` | 긴 합성 대화 기록 하나로 마무리 점검 시간을 지금 트리와 git 리비전에서 재고, 둘의 답이 같은지 알려 주는 도구 |
+| `dev/tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
+| `.claude/skills/update-empstack/` | 관리자 절차서인 프로젝트 스킬. 이 저장소에서 연 세션에서만 켜지고 설치되지 않음 |
 
 ## 출처와 라이선스
 
-pstack은 © Lauren Tan, Matt Pocock의 skills는 © Matt Pocock, TokenEconomizer는 © Microsoft이며 모두 MIT입니다. 라이선스 원문은 `licenses/`에 있습니다. 합친 작업과 다시 쓴 글, 훅, 도구는 © jueyi6, MIT입니다. [`LICENSE`](LICENSE)를 보세요.
+pstack은 © Lauren Tan, Matt Pocock의 skills는 © Matt Pocock, TokenEconomizer는 © Microsoft이며 모두 MIT입니다. 라이선스 원문은 `plugin/licenses/`에 있습니다. 합친 작업과 다시 쓴 글, 훅, 도구는 © jueyi6, MIT입니다. [`LICENSE`](LICENSE)를 보세요.

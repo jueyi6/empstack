@@ -3,7 +3,7 @@
 // small, so routingProblems checks every path rather than a sample.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { NEXT, STAGES, nextLine, slug, stageCatalog, stageStep } from "../hooks/lib/stages.mjs";
+import { NEXT, STAGES, nextLine, slug, stageCatalog, stageStep } from "../../plugin/hooks/lib/stages.mjs";
 
 export const ENTRY = "empstack";
 const LANDINGS = ["shipping", "autopilot-full"];
@@ -24,9 +24,9 @@ const HANDS_BACK = /\bthe playbook\b/;
 const WAITS = /\b(?:person|user|operator)\b/;
 export { nextLine };
 
-// texts and files are keyed by node, the entry skill as ENTRY.
-export function readRouting(root) {
-  const skills = join(root, "skills");
+// `pluginRoot` is the plugin folder. texts and files are keyed by node, the entry skill as ENTRY.
+export function readRouting(pluginRoot) {
+  const skills = join(pluginRoot, "skills");
   const dir = join(skills, ENTRY, "playbooks");
   const files = new Map(readdirSync(dir).map((f) => [f.replace(/\.md$/, ""), join(dir, f)]));
   const playbooks = new Set(files.keys());
@@ -128,7 +128,7 @@ export function routingProblems({ texts, playbooks }) {
 
   // cite: each gate's sentence is still in its file.
   for (const { file, says } of GATES)
-    if (!texts.get(file)?.includes(says)) fail(file, "cite", `tools/playbook-graph.mjs relies on it saying "${says}", which it no longer does`);
+    if (!texts.get(file)?.includes(says)) fail(file, "cite", `dev/tools/playbook-graph.mjs relies on it saying "${says}", which it no longer does`);
 
   return problems;
 }

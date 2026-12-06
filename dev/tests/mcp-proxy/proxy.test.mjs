@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { NODE_FLAGS } from "../lib.mjs";
+import { NODE_FLAGS } from "../../../plugin/mcp-proxy/lib.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const PROXY = join(here, "..", "proxy.mjs");
+const PROXY = join(here, "..", "..", "..", "plugin", "mcp-proxy", "proxy.mjs");
 const FAKE = join(here, "fake-server.mjs");
 const IDLE_MINUTES = "0.01"; // 600 ms
 const dirs = [];

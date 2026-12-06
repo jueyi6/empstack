@@ -11,11 +11,12 @@
 
 ### Changed
 
+- The install is smaller and nothing changes at runtime. What Claude Code installs now sits in `plugin/`, and the marketplace `source` is `./plugin`. The maintainer files (`dev/tools/`, `dev/tests/`, `dev/UPSTREAM.json`) and the `update-empstack` runbook stay in the repo. `update-empstack` is a project skill in `.claude/skills/`, so `/update-empstack` runs only in a session opened in this repo and no longer appears as an installed skill. An existing local install reads the repo root as the plugin folder, so add the marketplace again and reinstall.
 - **reframe** names the `research` switch for its web-fetch agent.
 - The sidebar draws again once session start has loaded its state, so a reload no longer leaves it empty until the first prompt. The prompt cache rows show Claude Code's own default (main 1h, subagents 5m) with no `default` button, and re-read `settings.json` at each prompt.
 - Models are set only in the switchboard. The default models by kind of work table is gone, and every switch ships as `auto`: the AI that starts the subagent picks the model and effort.
 - Renamed: the `session-autocompact` skill and `/empstack-session-autocompact` → `adaptive-autocompact` and `/empstack-adaptive-autocompact` (the old command still works), and the `mcp__empstack__context` tool → `mcp__empstack__adaptive-autocompact`.
-- `/empstack:update-empstack` works from a ledger in `.empstack/update/` and ports by meaning. `tools/port.mjs` is gone.
+- `/update-empstack` works from a ledger in `.empstack/update/` and ports by meaning. `tools/port.mjs` is gone.
 - Skill wording is tighter across the plugin, and nine descriptions (`architect`, `automate-me`, `no-comments`, `figure-it-out`, `reframe`, `setup-tracker`, `no-prose`, `guard-the-context-window`, `subtract-before-you-add`) match what the skills do in `README.md`, `README.ko.md` and the tips.
 - **blast-radius**: "Proof ladder" is now "Proof levels".
 - The "Authoring a skill or agent" playbook lists five rules for writing steps.

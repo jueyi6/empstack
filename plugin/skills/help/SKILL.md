@@ -13,7 +13,7 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 - That skill names the task's stage and the playbook it takes: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Interview, Prototype, Investigation) when what to build is still open, **Decompose** (Decomposition) when settled work needs several PRs, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next one. The "Name the stage" section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title>.md`, and its Principles section lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
 - empstack has no planning mode of its own. Asking for a plan runs the Interview playbook. Settled work that needs several PRs then goes to the Decomposition playbook, which publishes tickets without building them.
 - The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall`, `ketchup` and `diagram` for questions asked outside a task, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
-- These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `sharpen`, `reframe`, `ketchup-video`, `reflect`, `no-prose` and `update-empstack`.
+- These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `sharpen`, `reframe`, `ketchup-video`, `reflect` and `no-prose`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` it shows the plan and waits for a yes.
 
 ## Setup
@@ -88,7 +88,6 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | See the tools left out of this repo, or give one back | [`/empstack:te-toolprune`](../te-toolprune/SKILL.md) |
 | See the repo facts injected at session start | [`/empstack:te-microskills`](../te-microskills/SKILL.md) |
 | List or merge the repos TokenEconomizer keeps state for | [`/empstack:te-repos`](../te-repos/SKILL.md) |
-| Port new upstream releases into empstack (maintainers) | [`/empstack:update-empstack`](../update-empstack/SKILL.md) |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description.
 

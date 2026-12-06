@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "empstack",
-      "source": "./",
+      "source": "./plugin",
       "description": "pstack, Matt Pocock's skills and TokenEconomizer merged into one token-lean Claude Code workflow. Self-contained."
     }
   ]

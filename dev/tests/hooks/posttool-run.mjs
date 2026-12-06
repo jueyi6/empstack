@@ -2,13 +2,13 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
-import { nodeIo } from "../lib/node-io.mjs";
-import { postToolUse } from "../lib/posttool.mjs";
-import { format } from "../lib/result.mjs";
-import { stateRoot } from "../lib/store.mjs";
-import { switchesFile } from "../lib/switches.mjs";
+import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
+import { format } from "../../../plugin/hooks/lib/result.mjs";
+import { stateRoot } from "../../../plugin/hooks/lib/store.mjs";
+import { switchesFile } from "../../../plugin/hooks/lib/switches.mjs";
 
-const pluginRoot = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
+const pluginRoot = fileURLToPath(new URL("../../../plugin/", import.meta.url)).replace(/[\\/]$/, "");
 
 function report(where, error) {
   if (process.env.EMPSTACK_DEBUG !== "1") return;

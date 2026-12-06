@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Lint for the empstack tree, then its tests. Run from the repo root:
-//   node tools/check.mjs [--lint-only]
-import { cpSync, readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+//   node dev/tools/check.mjs [--lint-only]
+import { cpSync, readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { parseSwitches } from "../hooks/lib/switches.mjs";
-import { ADAPTIVE } from "../hooks/handlers/entry.mjs";
+import { parseSwitches } from "../../plugin/hooks/lib/switches.mjs";
+import { ADAPTIVE } from "../../plugin/hooks/handlers/entry.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 import { claudeSync } from "./routing/lib.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const pluginRoot = join(root, "plugin");
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
@@ -26,8 +27,6 @@ const MANUAL = new Set([
   "setup", "language", "te-config", "te-toolprune", "te-repos",
   // They show state the person asked to see.
   "te-status", "te-microskills",
-  // It maintains empstack itself.
-  "update-empstack",
   // They rework something of the person's on request: a prompt, a description,
   // a catch-up as video, this chat's lessons as skill edits, or the repo's
   // agent-facing docs, rules and skills.
@@ -68,9 +67,9 @@ const FORBIDDEN = [
   /\bthe delegates?\b/i,
   /\borchestration level\b/i,
 ];
-// Files allowed to name upstream things: the maintainer runbook, the setup
-// skill (it migrates the old rule file), and the scripts taken from upstream.
-const EXEMPT = [/^skills\/update-empstack\//, /^skills\/setup\/SKILL\.md$/, /^skills\/[^/]+\/scripts\//];
+// Files allowed to name upstream things: the setup skill (it migrates the old
+// rule file), and the scripts taken from upstream.
+const EXEMPT = [/^plugin\/skills\/setup\/SKILL\.md$/, /^plugin\/skills\/[^/]+\/scripts\//];
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -84,7 +83,7 @@ function walk(dir, out = []) {
 
 const readFrontmatter = (text, file) => frontmatter(text, (line) => fail(file, `frontmatter line not read: ${line}`));
 
-const skillsDir = join(root, "skills");
+const skillsDir = join(pluginRoot, "skills");
 const skills = readdirSync(skillsDir).filter((n) => statSync(join(skillsDir, n)).isDirectory());
 
 for (const name of skills) {
@@ -105,20 +104,20 @@ for (const name of skills) {
   if (LISTED.has(name)) {
     if (hidden) fail(file, "a LISTED skill must be model-invocable");
     if (description.length > LISTING_BUDGET) fail(file, `description ${description.length} chars, budget ${LISTING_BUDGET}`);
-  } else if (!hidden) fail(file, "missing disable-model-invocation: true, or add it to LISTED in tools/check.mjs");
+  } else if (!hidden) fail(file, "missing disable-model-invocation: true, or add it to LISTED in dev/tools/check.mjs");
 }
-for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join(root, "tools", "check.mjs"), `no skill named ${name}`);
+for (const name of [...LISTED, ...MANUAL]) if (!skills.includes(name)) fail(join(root, "dev", "tools", "check.mjs"), `no skill named ${name}`);
 
-const agents = readdirSync(join(root, "agents")).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, ""));
+const agents = readdirSync(join(pluginRoot, "agents")).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, ""));
 for (const name of agents) {
-  const file = join(root, "agents", `${name}.md`);
+  const file = join(pluginRoot, "agents", `${name}.md`);
   const length = readFrontmatter(readFileSync(file, "utf8"), file)?.description?.length ?? 0;
   if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
 }
 
 // The routing benchmark asks for every skill and agent at least twice, so a
-// description change that confuses one shows up in tools/routing/descriptions.mjs.
-const requestsFile = join(root, "tools", "routing", "requests.jsonl");
+// description change that confuses one shows up in dev/tools/routing/descriptions.mjs.
+const requestsFile = join(root, "dev", "tools", "routing", "requests.jsonl");
 const asked = new Map([...skills.map((n) => `skill:${n}`), ...agents.map((n) => `agent:${n}`)].map((id) => [id, 0]));
 const requestIds = new Set();
 readFileSync(requestsFile, "utf8").trim().split(/\r?\n/).forEach((line, i) => {
@@ -135,13 +134,13 @@ readFileSync(requestsFile, "utf8").trim().split(/\r?\n/).forEach((line, i) => {
 });
 for (const [id, n] of asked) if (n < 2) fail(requestsFile, `${id} has ${n} request(s); add one in Korean and one in English`);
 
-const sessionStartFile = join(root, "hooks", "test", "fixtures", "session-start.expected");
+const sessionStartFile = join(root, "dev", "tests", "hooks", "fixtures", "session-start.expected");
 // The fixture is the note under `adaptive autocompact: off`; a switchboard with no
 // adaptive autocompact line, the default, adds its rule.
 const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
 
-const routing = readRouting(root);
+const routing = readRouting(pluginRoot);
 const entry = routing.texts.get(ENTRY);
 const entryFile = routing.files.get(ENTRY);
 if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget ${ENTRY_BUDGET}`);
@@ -167,7 +166,7 @@ const reached = new Set(LISTED);
 for (const name of reached) if (name !== "help") for (const next of named(name)) if (skills.includes(next)) reached.add(next);
 for (const name of skills)
   if (!reached.has(name) && !MANUAL.has(name))
-    fail(join(skillsDir, name, "SKILL.md"), "nothing starts this skill: name it from the entry skill or a playbook, or add it to LISTED or MANUAL in tools/check.mjs");
+    fail(join(skillsDir, name, "SKILL.md"), "nothing starts this skill: name it from the entry skill or a playbook, or add it to LISTED or MANUAL in dev/tools/check.mjs");
 
 // The tracker seeds share every heading and Wayfinding label, so a skill that
 // names one finds it in whichever seed a repo copied.
@@ -182,35 +181,35 @@ for (const seed of seeds.slice(1))
     fail(join(skillsDir, "setup-tracker", seed), `headings or Wayfinding labels differ from ${seeds[0]}`);
 
 const SWITCHES = {
-  "bug-fix": ["skills/empstack/playbooks/bug-fix.md"],
-  feature: ["skills/empstack/playbooks/feature.md"],
-  refactoring: ["skills/empstack/playbooks/refactoring.md"],
-  "perf-issue": ["skills/empstack/playbooks/perf-issue.md"],
-  hillclimb: ["skills/empstack/playbooks/hillclimb.md"],
-  "autopilot owner": ["skills/empstack/playbooks/autopilot-full.md"],
-  watcher: ["skills/empstack/playbooks/autonomous-run.md"],
-  "artifact parser": ["skills/empstack/playbooks/trace-forensics.md", "skills/empstack/playbooks/runtime-forensics.md"],
-  "transcript reader": ["skills/empstack/playbooks/worktree-cleanup.md", "skills/empstack/playbooks/session-pickup.md"],
-  "swarm workers": ["skills/swarm/SKILL.md", "skills/empstack/playbooks/autopilot-full.md", "skills/empstack/playbooks/feature.md"],
-  verifier: ["skills/empstack/playbooks/shipping.md", "skills/empstack/playbooks/autopilot-full.md", "skills/figure-it-out/SKILL.md"],
-  "visual-parity workers": ["skills/empstack/playbooks/visual-parity.md"],
-  "arena runners": ["skills/arena/SKILL.md"],
-  "arena cross-judge": ["skills/arena/SKILL.md", "skills/empstack/playbooks/eval.md"],
-  "interrogate reviewers": ["skills/interrogate/SKILL.md"],
-  "comment-sicko": ["skills/no-comments/SKILL.md"],
-  explorer: ["skills/how/SKILL.md", "skills/grill/SKILL.md"],
-  research: ["skills/research/SKILL.md", "skills/empstack/playbooks/wayfinder.md"],
-  "history reader": ["skills/recall/SKILL.md", "skills/automate-me/SKILL.md"],
-  "record investigator": ["skills/recall/SKILL.md"],
-  "feature reader": ["skills/maintain-verification-skill/SKILL.md"],
-  "trail reviewer": ["skills/show-me-your-work/SKILL.md"],
-  "figure-it-out workers": ["skills/figure-it-out/SKILL.md"],
-  "upstream reader": ["skills/update-empstack/SKILL.md"],
-  "upstream port": ["skills/update-empstack/SKILL.md"],
+  "bug-fix": ["plugin/skills/empstack/playbooks/bug-fix.md"],
+  feature: ["plugin/skills/empstack/playbooks/feature.md"],
+  refactoring: ["plugin/skills/empstack/playbooks/refactoring.md"],
+  "perf-issue": ["plugin/skills/empstack/playbooks/perf-issue.md"],
+  hillclimb: ["plugin/skills/empstack/playbooks/hillclimb.md"],
+  "autopilot owner": ["plugin/skills/empstack/playbooks/autopilot-full.md"],
+  watcher: ["plugin/skills/empstack/playbooks/autonomous-run.md"],
+  "artifact parser": ["plugin/skills/empstack/playbooks/trace-forensics.md", "plugin/skills/empstack/playbooks/runtime-forensics.md"],
+  "transcript reader": ["plugin/skills/empstack/playbooks/worktree-cleanup.md", "plugin/skills/empstack/playbooks/session-pickup.md"],
+  "swarm workers": ["plugin/skills/swarm/SKILL.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/empstack/playbooks/feature.md"],
+  verifier: ["plugin/skills/empstack/playbooks/shipping.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/figure-it-out/SKILL.md"],
+  "visual-parity workers": ["plugin/skills/empstack/playbooks/visual-parity.md"],
+  "arena runners": ["plugin/skills/arena/SKILL.md"],
+  "arena cross-judge": ["plugin/skills/arena/SKILL.md", "plugin/skills/empstack/playbooks/eval.md"],
+  "interrogate reviewers": ["plugin/skills/interrogate/SKILL.md"],
+  "comment-sicko": ["plugin/skills/no-comments/SKILL.md"],
+  explorer: ["plugin/skills/how/SKILL.md", "plugin/skills/grill/SKILL.md"],
+  research: ["plugin/skills/research/SKILL.md", "plugin/skills/empstack/playbooks/wayfinder.md"],
+  "history reader": ["plugin/skills/recall/SKILL.md", "plugin/skills/automate-me/SKILL.md"],
+  "record investigator": ["plugin/skills/recall/SKILL.md"],
+  "feature reader": ["plugin/skills/maintain-verification-skill/SKILL.md"],
+  "trail reviewer": ["plugin/skills/show-me-your-work/SKILL.md"],
+  "figure-it-out workers": ["plugin/skills/figure-it-out/SKILL.md"],
+  "upstream reader": [".claude/skills/update-empstack/SKILL.md"],
+  "upstream port": [".claude/skills/update-empstack/SKILL.md"],
 };
 for (const [name, files] of Object.entries(SWITCHES)) {
   for (const f of files)
-    if (!existsSync(join(root, f))) fail(join(root, f), "missing; update SWITCHES in tools/check.mjs");
+    if (!existsSync(join(root, f))) fail(join(root, f), "missing; update SWITCHES in dev/tools/check.mjs");
     else if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
 }
 
@@ -227,7 +226,7 @@ else {
   }
 }
 
-const textFiles = [...walk(skillsDir), ...walk(join(root, "agents")), ...walk(join(root, "hooks"))].filter((f) =>
+const textFiles = [...walk(skillsDir), ...walk(join(pluginRoot, "agents")), ...walk(join(pluginRoot, "hooks"))].filter((f) =>
   /\.(md|mjs|json)$/.test(f),
 );
 for (const file of textFiles) {
@@ -265,21 +264,21 @@ const HAND_BUILT_CLAUDE_DIR = [
   /expanduser\(\s*["']~[\\/]\.claude/, // Python
 ];
 // A hit in te/ is fixed in te/ itself, marked with a `# empstack:` comment.
-const codeFiles = ["hooks", "skills", "tools", "te"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
+const codeFiles = ["plugin/hooks", "plugin/skills", "plugin/te", "dev/tools", "dev/tests"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
   /\.(mjs|js|ts|sh|py)$/.test(f),
 );
 for (const file of codeFiles) {
-  if (relative(root, file).split(sep).join("/") === "hooks/lib/home.mjs") continue;
+  if (relative(root, file).split(sep).join("/") === "plugin/hooks/lib/home.mjs") continue;
   readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
     if (HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
-      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
+      fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from plugin/hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
   });
 }
 
-for (const f of [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "hooks/hooks.json", "UPSTREAM.json"]) {
+for (const f of ["plugin/.claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "plugin/hooks/hooks.json", "dev/UPSTREAM.json"]) {
   try {
     const json = JSON.parse(readFileSync(join(root, f), "utf8"));
-    if (json.modules?.length > 1) fail(join(root, f), "Claude Code loads one hooks module per plugin and refuses the whole plugin over a second one; register every handler from hooks/module.tsx");
+    if (json.modules?.length > 1) fail(join(root, f), "Claude Code loads one hooks module per plugin and refuses the whole plugin over a second one; register every handler from plugin/hooks/module.tsx");
   } catch (e) {
     fail(join(root, f), `invalid JSON: ${e.message}`);
   }
@@ -295,16 +294,20 @@ const manifest = (f) => {
     return {};
   }
 };
-const version = manifest(".claude-plugin/plugin.json").version;
-const pstackVersion = manifest("UPSTREAM.json").pstack?.version ?? "";
+const version = manifest("plugin/.claude-plugin/plugin.json").version;
+const pstackVersion = manifest("dev/UPSTREAM.json").pstack?.version ?? "";
 if (version !== pstackVersion && !(version?.startsWith(`${pstackVersion}.`) && /^[1-9]\d*$/.test(version.slice(pstackVersion.length + 1))))
-  fail(join(root, ".claude-plugin", "plugin.json"), `version "${version}" must be pstack's ${pstackVersion} from UPSTREAM.json, or ${pstackVersion}.<n> for a release of empstack's own changes`);
+  fail(join(pluginRoot, ".claude-plugin", "plugin.json"), `version "${version}" must be pstack's ${pstackVersion} from dev/UPSTREAM.json, or ${pstackVersion}.<n> for a release of empstack's own changes`);
 else if (!readFileSync(join(root, "CHANGELOG.md"), "utf8").includes(`\n## ${version} (`))
-  fail(join(root, "CHANGELOG.md"), `has no "## ${version} (<date>)" entry for the version in .claude-plugin/plugin.json`);
+  fail(join(root, "CHANGELOG.md"), `has no "## ${version} (<date>)" entry for the version in plugin/.claude-plugin/plugin.json`);
+
+// The marketplace installs plugin/ alone, so dev/ and the repo's other files stay out of an install.
+const marketSource = manifest(".claude-plugin/marketplace.json").plugins?.[0]?.source;
+if (marketSource !== "./plugin") fail(join(root, ".claude-plugin", "marketplace.json"), `the plugin's source is ${JSON.stringify(marketSource)}; it must be "./plugin"`);
 
 // A file that starts with #! is run directly, so git must store it executable,
 // and only such a file. Vendored code keeps upstream's modes.
-const index = execFileSync("git", ["ls-files", "--stage", "-z", "--", ":!te"], { cwd: root, encoding: "utf8" });
+const index = execFileSync("git", ["ls-files", "--stage", "-z", "--", ":!plugin/te"], { cwd: root, encoding: "utf8" });
 for (const entry of index.split("\0")) {
   const [, mode, path] = /^(100644|100755) \S+ \d\t(.+)$/s.exec(entry) ?? [];
   const file = path && join(root, path);
@@ -316,7 +319,7 @@ for (const entry of index.split("\0")) {
 
 if (process.argv.includes("--lint-only")) report();
 
-const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!te"], { cwd: root, encoding: "utf8" })
+const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!plugin/te"], { cwd: root, encoding: "utf8" })
   .split("\0")
   .filter((f) => f && existsSync(join(root, f)))
   .map((f) => join(root, f));
@@ -344,16 +347,21 @@ rmSync(hostile, { recursive: true, force: true });
 if (testRun.status !== 0) problems.push("node --test failed");
 
 // `claude plugin test` takes every *.test.ts under the folder it is given,
-// watch-pr's node tests too, so it gets a copy holding the manifest and hooks/.
+// watch-pr's node tests too, so it gets a copy holding the manifest, hooks/ and the module test.
 // CI has no claude, so they run on a maintainer's machine.
 if (claudeSync(["--version"]).status === 0) {
   const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
-  cpSync(join(root, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
-  cpSync(join(root, "hooks"), join(copy, "hooks"), { recursive: true });
+  cpSync(join(pluginRoot, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
+  cpSync(join(pluginRoot, "hooks"), join(copy, "hooks"), { recursive: true });
+  // The module test sits in dev/tests/hooks and reaches the hooks through
+  // ../../../plugin/hooks; in the copy it sits in hooks/test, where ../ is hooks.
+  const moduleTest = readFileSync(join(root, "dev", "tests", "hooks", "module.test.tsx"), "utf8").split("../../../plugin/hooks/").join("../");
+  mkdirSync(join(copy, "hooks", "test"));
+  writeFileSync(join(copy, "hooks", "test", "module.test.tsx"), moduleTest);
   const moduleRun = claudeSync(["plugin", "test", copy], { stdio: "inherit" });
   rmSync(copy, { recursive: true, force: true });
   if (moduleRun.status !== 0) problems.push("claude plugin test failed");
-} else console.log("skipped hooks/test/*.test.tsx: claude is not on PATH");
+} else console.log("skipped dev/tests/hooks/module.test.tsx: claude is not on PATH");
 
 report();
 

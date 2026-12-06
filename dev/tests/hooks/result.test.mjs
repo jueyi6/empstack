@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { format, merge } from "../lib/result.mjs";
+import { format, merge } from "../../../plugin/hooks/lib/result.mjs";
 
 test("merge: the first deny wins", () => {
   assert.equal(merge([{ context: "a" }, { deny: "first" }, { deny: "second" }]).deny, "first");

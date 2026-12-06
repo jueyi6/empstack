@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entry-skill benchmark. A judge loads skills/empstack/SKILL.md and says, for
+// Entry-skill benchmark. A judge loads plugin/skills/empstack/SKILL.md and says, for
 // each task in tasks.jsonl, the stage or route it names, the first playbook or
 // skill file it opens and the other skills it would read. The file at --base
 // is the reference. It is judged twice: the first runs set the answers, and
@@ -8,7 +8,7 @@
 // close to the reference skills as that second run. FIRST maps a file the
 // one-track change replaced to the file that replaced it, so either side can
 // be the older one.
-//   node tools/routing/entry.mjs [--base <ref>] [--runs N]
+//   node dev/tools/routing/entry.mjs [--base <ref>] [--runs N]
 // --base is HEAD by default, --runs 3. That is 3 x runs judge calls, about
 // $0.04 each with sonnet. Needs a signed-in claude CLI.
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ import { parseArgs } from "node:util";
 import { dollars, git, jsonl, judge, MODEL, root } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { base: { type: "string", default: "HEAD" }, runs: { type: "string", default: "3" } } });
-const FILE = "skills/empstack/SKILL.md";
+const FILE = "plugin/skills/empstack/SKILL.md";
 const before = git("show", `${opts.base}:${FILE}`);
 const after = readFileSync(join(root, FILE), "utf8");
 if (before.replace(/\r/g, "") === after.replace(/\r/g, "")) {

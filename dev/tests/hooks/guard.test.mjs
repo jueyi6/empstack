@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ADAPTIVE } from "../handlers/entry.mjs";
+import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
 import { call, events, lab, runGuard } from "./run.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
@@ -56,7 +56,7 @@ test("Stop runs no handler while an adaptive compaction is queued; other events 
   assert.match(free.stop([...plan, ask]), /Your plan still has open items/);
 });
 
-const hooksJson = JSON.parse(readFileSync(new URL("../hooks.json", import.meta.url), "utf8"));
+const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
 
 for (const source of ["startup", "resume", "clear"]) {
   test(`SessionStart(${source}) with no switchboard prints the entry output and the adaptive autocompact rule, byte for byte`, () => {

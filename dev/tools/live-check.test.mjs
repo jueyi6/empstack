@@ -77,7 +77,7 @@ test("every follow.jsonl line parses, names a file that exists and has a valid r
   for (const line of text.split(/\r?\n/).filter(Boolean)) {
     const l = JSON.parse(line);
     assert.ok(l.skill && l.request && l.expect, line);
-    readFileSync(new URL(`../${followFile(l.skill)}`, import.meta.url));
+    readFileSync(new URL(`../../plugin/${followFile(l.skill)}`, import.meta.url));
     new RegExp(l.expect, "im");
   }
 });

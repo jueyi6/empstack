@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyMcpIdle, isTemporaryNode, isWrapped, nodeCandidates, pickNode, planMcpIdle, wrappedNodes } from "../lib/mcp-idle.mjs";
+import { applyMcpIdle, isTemporaryNode, isWrapped, nodeCandidates, pickNode, planMcpIdle, wrappedNodes } from "../../../plugin/hooks/lib/mcp-idle.mjs";
 
 const PROXY = "/home/u/.claude/empstack/mcp-proxy/proxy.mjs";
 const STABLE = "/usr/bin/node";
