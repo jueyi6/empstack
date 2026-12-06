@@ -189,21 +189,31 @@ const loadConfigs = async ($: EngineInterface) => {
   isAdaptive = board.adaptiveAutocompact === 'on'
 }
 
-// Claude Code's prompt cache time, read at session start from its env and settings; '' when neither sets it.
-let cacheTtl: CacheTtl = { main: '', sub: '' }
-const readCacheTtl = async ($: EngineInterface) => {
-  const [force, one, main, sub, mainSet, subSet] = await Promise.all([
+// Claude Code's prompt cache time, read at session start and at every prompt. Unset, the main chat gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
+let cacheTtl: CacheTtl = { main: '1h', sub: '5m' }
+const readCacheTtl = async ($: EngineInterface): Promise<boolean> => {
+  const [force, one, main, sub, mainSet, subSet, block] = await Promise.all([
     $.env.get('FORCE_PROMPT_CACHING_5M'),
     $.env.get('ENABLE_PROMPT_CACHING_1H'),
     $.env.get('CLAUDE_CODE_PROMPT_CACHE_TTL'),
     $.env.get('CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'),
     $.settings.read({ key: 'promptCacheTtl' }).catch(() => undefined),
     $.settings.read({ key: 'subagentPromptCacheTtl' }).catch(() => undefined),
+    $.settings.read({ key: 'env' }).catch(() => undefined) as Promise<Record<string, unknown> | undefined>,
   ])
   const valid = (value: unknown) => (value === '5m' || value === '1h' ? value : undefined)
+  // An env var that settings.json's env block holds is edited there; one from the shell cannot be.
+  const inFile = (name: string) => block !== undefined && block !== null && name in block
+  const before = JSON.stringify(cacheTtl)
   cacheTtl = force
     ? { main: '5m', sub: '5m', isMainSet: true, isSubSet: true }
-    : { main: valid(main) ?? valid(mainSet) ?? '', sub: valid(sub) ?? valid(subSet) ?? '', isMainSet: valid(main) !== undefined, isSubSet: valid(sub) !== undefined, isOneHour: Boolean(one) }
+    : {
+        main: valid(block?.CLAUDE_CODE_PROMPT_CACHE_TTL) ?? valid(main) ?? valid(mainSet) ?? '1h',
+        sub: valid(block?.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL) ?? valid(sub) ?? valid(subSet) ?? (one ? '1h' : '5m'),
+        isMainSet: valid(main) !== undefined && !inFile('CLAUDE_CODE_PROMPT_CACHE_TTL'),
+        isSubSet: valid(sub) !== undefined && !inFile('CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'),
+      }
+  return JSON.stringify(cacheTtl) !== before
 }
 
 // The pane title carries the plugin version, read once at session start from the plugin manifest.
@@ -228,7 +238,7 @@ const start = async ($: EngineInterface) => {
     }
   const [, , , , , panes, rows, agents] = await Promise.all([
     readVersion($).catch(logged('plugin version', undefined)),
-    readCacheTtl($).catch(logged('prompt cache time', undefined)),
+    readCacheTtl($).catch(logged('prompt cache time', false)),
     loadConfigs($).catch(logged('switchboard and language', undefined)),
     loadCatalog($).catch(logged('skills and playbooks', undefined)),
     findAgents($).catch(logged('agent files', undefined)),
@@ -251,6 +261,8 @@ const start = async ($: EngineInterface) => {
   }
   // A reload leaves the sidebar drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
+  // A pane drawn while the state above was still loading holds the empty view until it is told to draw again.
+  $.ui.invalidate('ui.render')
 }
 
 // A subagent auto-compacts at its agent type's autoCompactWindow, which only lowers the size settings give it. So each size a seat names gets a copy of poteto-agent at that size,
@@ -444,15 +456,22 @@ async function editBoard($: EngineInterface, change: (text: string) => string) {
   await registerCopies($, true).catch(() => undefined)
 }
 
-// settings.json is Claude Code's own file, so only the one key changes; `auto` removes it.
+// settings.json is Claude Code's own file, so only the one key changes.
 async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
   const text = await settingsText($, settingsPath)
   if (text === null) throw new Error('settings.json cannot be read')
   const settings = text === undefined ? {} : (JSON.parse(text) as Record<string, unknown>)
-  if (value === '') delete settings[key]
-  else settings[key] = value
+  settings[key] = value
+  // The env var outranks the setting, so one kept in settings.json's env block moves with it.
+  const envName = key === 'promptCacheTtl' ? 'CLAUDE_CODE_PROMPT_CACHE_TTL' : 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'
+  const envBlock = settings.env
+  if (typeof envBlock === 'object' && envBlock !== null && envName in envBlock) {
+    const kept = { ...(envBlock as Record<string, unknown>) }
+    kept[envName] = value
+    settings.env = kept
+  }
   await $.fs.write(settingsPath, `${JSON.stringify(settings, null, 2)}
 `)
   cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: value } : { ...cacheTtl, sub: value }
@@ -461,9 +480,8 @@ async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagent
 async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): Promise<string | undefined> {
   const typed = value.trim()
   if (edit.kind === 'cache') {
-    const isDefault = [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed)
-    if (!isDefault && typed !== '5m' && typed !== '1h') return labels.badCache
-    await setCacheTtl($, edit.line, isDefault ? '' : typed)
+    if (typed !== '5m' && typed !== '1h') return labels.badCache
+    await setCacheTtl($, edit.line, typed)
     return undefined
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
@@ -603,7 +621,8 @@ export const register: Register = (on, options) => {
 
   on('prompt.submit', async ($, e, next) => {
     const wasActive = newTurn(seen)
-    if ((await reread($).catch(() => false)) || wasActive) $.ui.invalidate('ui.render')
+    const [boardChanged, cacheChanged] = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false)])
+    if (boardChanged || cacheChanged || wasActive) $.ui.invalidate('ui.render')
     newTurnCopies()
     await registerCopies($).catch(() => undefined)
     const desktop = isMain(e) ? desktopNote : ''

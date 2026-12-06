@@ -5,12 +5,13 @@
 ### Added
 
 - The size line carries "Context is half full. Saving a checkpoint is recommended." once per compaction cycle, at 50% of where Claude Code compacts.
-- The sidebar title shows the plugin version, and a **prompt cache** block shows how long Claude Code keeps the cache for the main chat and for subagents. Click `default`, `5m` or `1h` to write `promptCacheTtl` or `subagentPromptCacheTtl` to `settings.json` (`default` removes the key: the main chat then gets 1h on a subscription and 5m on an API key, and subagents get 5m); a time an environment variable sets is shown and not editable.
+- The sidebar title shows the plugin version, and a **prompt cache** block shows how long Claude Code keeps the cache for the main chat and for subagents. Click `5m` or `1h` to write `promptCacheTtl` or `subagentPromptCacheTtl` to `settings.json` (a matching entry in `settings.json`'s `env` block moves with it). Unset, the rows show Claude Code's own default: 1h for the main chat, 5m for subagents; a time the shell's environment sets is shown and not editable.
 - New switches `upstream reader` and `upstream port` for an empstack update, and Switch lines on the `feature` and `swarm workers` workers and on the `verifier`.
 - `skills/empstack/references/panels.md` holds how a panel is seated.
 
 ### Changed
 
+- The sidebar draws again once session start has loaded its state, so a reload no longer leaves it empty until the first prompt. The prompt cache rows show Claude Code's own default (main 1h, subagents 5m) with no `default` button, and re-read `settings.json` at each prompt.
 - Models are set only in the switchboard. The default models by kind of work table is gone, and every switch ships as `auto`: the AI that starts the subagent picks the model and effort.
 - Renamed: the `session-autocompact` skill and `/empstack-session-autocompact` → `adaptive-autocompact` and `/empstack-adaptive-autocompact` (the old command still works), and the `mcp__empstack__context` tool → `mcp__empstack__adaptive-autocompact`.
 - `/empstack:update-empstack` works from a ledger in `.empstack/update/` and ports by meaning. `tools/port.mjs` is gone.

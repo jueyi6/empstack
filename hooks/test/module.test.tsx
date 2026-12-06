@@ -463,7 +463,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'main: [default] · 5m · 1h (1h on a subscription, 5m on an API key)', 'subagents: [default] · 5m · 1h (5m)', 'subagent model · effort', '  auto · inherit · custom']
+const MODELS_HEAD = ['prompt cache', 'main: 5m · [1h]', 'subagents: [5m] · 1h', 'subagent model · effort', '  auto · inherit · custom']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -499,8 +499,8 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  서브에이전트 종류별',
     'poteto-agent: [기본값]',
     '프롬프트 캐시',
-    '메인: [기본값] · 5m · 1h (구독은 1h, API 키는 5m)',
-    '서브에이전트: [기본값] · 5m · 1h (5m)',
+    '메인: 5m · [1h]',
+    '서브에이전트: [5m] · 1h',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [sonnet]',
@@ -1811,8 +1811,8 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     '    크기 적용 안 됨, 읽을 수 없음: tools',
     'reviewer: [120k]',
     '프롬프트 캐시',
-    '메인: [기본값] · 5m · 1h (구독은 1h, API 키는 5m)',
-    '서브에이전트: [기본값] · 5m · 1h (5m)',
+    '메인: 5m · [1h]',
+    '서브에이전트: [5m] · 1h',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [auto]',
@@ -2004,16 +2004,59 @@ test('a prompt empstack submits draws as nothing in the chat and as a dim line i
   expect(await row({ kind: 'plugin', name: 'notes' })).toEqual([0, []])
 })
 
-test('a press on a prompt cache time writes that key to settings.json, and auto removes it', async ($, on) => {
+test('a press on a prompt cache time writes that key to settings.json', async ($, on) => {
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings: {} })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'set:promptCacheTtl:1h' })
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '1h' })
-  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('main:'))).toBe('main: default · 5m · [1h]')
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('main:'))).toBe('main: 5m · [1h]')
   await ui.press({ key: 'set:subagentPromptCacheTtl:5m' })
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '1h', subagentPromptCacheTtl: '5m' })
-  await ui.press({ key: 'set:promptCacheTtl:default' })
-  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', subagentPromptCacheTtl: '5m' })
+  await ui.unmount()
+})
+
+test('a prompt cache time held in settings.json env stays clickable and moves with the key', async ($, on) => {
+  const file = '{"env":{"CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL":"1h","KEEP":"x"}}\n'
+  const world = engine(on, {
+    language: '{"language":"English"}',
+    switches: EDIT_BOARD,
+    settingsFile: file,
+    settings: { env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h', KEEP: 'x' } },
+    env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h' },
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('subagents:'))).toBe('subagents: 5m · [1h]')
+  await ui.press({ key: 'set:subagentPromptCacheTtl:5m' })
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '5m', KEEP: 'x' }, subagentPromptCacheTtl: '5m' })
+  await ui.press({ key: 'set:subagentPromptCacheTtl:1h' })
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h', KEEP: 'x' }, subagentPromptCacheTtl: '1h' })
+  await ui.unmount()
+})
+
+test('a switchboard with many switch lines lists every one in the model block', async ($, on) => {
+  const names = ['bug-fix', 'feature', 'refactoring', 'perf-issue', 'hillclimb', 'autopilot owner', 'watcher', 'artifact parser', 'transcript reader', 'swarm workers', 'verifier', 'visual-parity workers', 'arena runners', 'arena cross-judge', 'interrogate reviewers', 'comment-sicko', 'explorer', 'research', 'history reader', 'record investigator', 'feature reader', 'trail reviewer', 'figure-it-out workers', 'upstream reader', 'upstream port']
+  const board = `${EDIT_BOARD}\ndefault: auto                 # a spawn whose brief names no switch below\n${names.map(name => `${name}: auto   # note`).join('\n')}\n`
+  engine(on, { language: '{"language":"English"}', switches: board, settingsFile: '{}\n', settings: {} })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = await switchRows(ui, 'Switches')
+  const at = rows.indexOf('subagent model · effort')
+  expect(rows.slice(at + 1).filter(row => /^(no switch|bug-fix|upstream port):/.test(row)).map(row => row.split(' ')[0])).toEqual(['no', 'bug-fix:', 'upstream'])
+  expect(rows.filter(row => names.some(name => row.startsWith(`${name}:`)))).toHaveLength(names.length)
+  await ui.unmount()
+})
+
+test('a prompt cache time edited by hand in settings.json shows at the next prompt', async ($, on) => {
+  const settings: Record<string, unknown> = {}
+  engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', settings })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const cache = async () => (await switchRows(ui, 'Switches')).filter(row => /^(main|subagents):/.test(row))
+  expect(await cache()).toEqual(['main: 5m · [1h]', 'subagents: [5m] · 1h'])
+  Object.assign(settings, { promptCacheTtl: '5m', env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h' } })
+  await $.prompt.submit(typed('go'))
+  expect(await cache()).toEqual(['main: [5m] · 1h', 'subagents: 5m · [1h]'])
   await ui.unmount()
 })
