@@ -74,7 +74,7 @@ Ask all four in one `AskUserQuestion` call, one question each, from these explan
 - `goal`: fix only what the goal cannot be reached without, or what makes reaching it much slower. List the rest for the user as follow-ups. The change stays small and easy to review.
 - `nearby`: also fix the problems it finds in the code, tests and tools it works in, even when the goal does not need them, each in its own pull request. More gets done, with more pull requests to review.
 
-**`workflow`: how closely Claude follows empstack's playbooks.** Not asked; the default suits most people. Say it only when the user asks about it. A session reads it when it starts.
+**`workflow`: how closely Claude follows empstack's playbooks.** Not asked; the default suits most people. Say it only when the user asks about it. The session-start note follows it from the next session.
 
 - `auto`: follows the model. Haiku and Sonnet run `guided`; Opus and Fable run `lite`.
 - `guided`: every model reads the stage's playbook and follows its steps.

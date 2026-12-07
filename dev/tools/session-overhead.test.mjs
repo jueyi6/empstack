@@ -132,6 +132,57 @@ test("a transcript under /subagents/ is a subagent", () => {
   assert.equal(scan([], "/u/projects/p/s1/subagents/a.jsonl").kind, "subagent");
 });
 
+const LITE_NOTE = "empstack is this user's engineering workflow, and yours is lite: how you solve the task is yours.";
+const GUIDED_NOTE = "empstack is this user's engineering workflow. For any non-trivial engineering task, your first tool call is the Skill `empstack:empstack`.";
+const stop = (content, hookEvent = "Stop") => j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent, content: [content] } });
+const reply = (id, output, model = "claude-opus-5-5") => j({ type: "assistant", message: { id, model, role: "assistant", content: [{ type: "text", text: "." }], usage: { input_tokens: 2, cache_read_input_tokens: 100, cache_creation_input_tokens: 10, output_tokens: output } } });
+
+test("a main session's tier is its last session note's, and none without one", () => {
+  assert.equal(scan([hook(LITE_NOTE)]).tier, "lite");
+  assert.equal(scan([hook(GUIDED_NOTE)]).tier, "guided");
+  assert.equal(scan([hook(GUIDED_NOTE), hook(LITE_NOTE)]).tier, "lite", "a compaction after /model gives a new note");
+  assert.equal(scan([hook("empstack context: 1%")]).tier, null);
+});
+
+test("a Stop hook's text forces a turn, charged with its first API call's last usage line", () => {
+  const row = scan([
+    user("go"),
+    reply("m0", 5),
+    stop("[empstack finish check]\n\nYour plan still has open items"),
+    reply("m1", 7),
+    reply("m1", 30),
+    reply("m2", 4),
+    user("next"),
+    reply("m3", 99),
+    j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent: "UserPromptSubmit", content: ["[empstack language] Reply in Korean"] } }),
+    reply("m4", 99),
+    j({ type: "attachment", attachment: { type: "hook_blocking_error", hookEvent: "Stop", blockingError: { blockingError: "another plugin says keep going" } } }),
+    reply("m5", 1),
+    stop("[empstack language] Reply in Korean"),
+    user("a prompt came before any call"),
+    reply("m6", 50),
+  ]);
+  assert.deepEqual(row.forced, {
+    finish: { turns: 1, input: 112, output: 30 },
+    foreign: { turns: 1, input: 112, output: 1 },
+    language: { turns: 1, input: 0, output: 0 },
+  });
+  assert.equal(row.injected.finish.count, 1);
+  assert.equal(row.injected.foreign, undefined, "a blocking error is not injected text");
+});
+
+test("SubagentStop counts in a subagent transcript, and the summary adds turns per source and tier", () => {
+  const sub = scan([user("brief"), stop("[empstack finish check] report", "SubagentStop"), reply("s1", 3)], "/p/s/subagents/a.jsonl");
+  const lite = scan([hook(LITE_NOTE), user("a"), stop("[empstack finish check] x"), reply("l1", 2), user("b")]);
+  const guided = scan([hook(GUIDED_NOTE), user("a")]);
+  const s = summarize([sub, lite, guided, scan([user("plain")])]);
+  assert.deepEqual(s.forced.map((f) => [f.id, f.sessions, f.turns, f.input]), [["finish", 2, 2, 224]]);
+  assert.deepEqual(s.tiers.map((t) => [t.tier, t.sessions, t.forcedTurns, t.prompts]), [["lite", 1, 1, 2], ["guided", 1, 0, 1], ["none", 1, 0, 1]]);
+  const out = report([sub, lite, guided], [{ mtime: 0 }], { days: 14 });
+  assert.match(out, /Main sessions by tier[^\n]*\n.*\nlite\s+1\s+0\s+-\s+2\s+1\s+50\nguided\s+1\s+0\s+-\s+1\s+0\s+0\n/);
+  assert.match(out, /Forced turns[^\n]*\n.*\nfinish\s+2\s+2\s+224\s+5\s+112$/);
+});
+
 test("the report shows empstack's total apart from foreign and legacy, per kind", () => {
   const main = scan([user("hi"), hook("empstack context: 1%", "foreign text"), assistant(use("a", "/x/empstack/plugin/skills/help/SKILL.md")), user([result("a", "y".repeat(400))])]);
   const sub = scan([hook("[empstack worker contract] go")], "/p/s/subagents/a.jsonl");

@@ -14,6 +14,11 @@
 // are not counted.
 // A prompt is a person-typed user turn: not a tool result, not isMeta, not a
 // skill body. In a subagent transcript the lead's brief is that turn.
+// A main session's tier is the one its last session note gave (lite or guided),
+// none without a note. A Stop or SubagentStop hook that sends text back makes
+// the model take one more turn: a forced turn. Its cost is its first API call,
+// which re-reads the whole context (real usage tokens, not est); the calls after
+// it may be work the person would have asked for anyway.
 import { createReadStream, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -47,6 +52,11 @@ export function classify(text) {
 }
 
 export const kindOf = (file) => (/[\\/]subagents[\\/]/.test(file) ? "subagent" : "main");
+export const tierOf = (note) => (/^empstack is this user's engineering workflow, and yours is lite\b/.test(note.trimStart()) ? "lite" : "guided");
+
+const STOP_EVENTS = new Set(["Stop", "SubagentStop"]);
+const STOP_KINDS = new Set(["hook_additional_context", "hook_blocking_error"]);
+const strings = (c) => (typeof c === "string" ? [c] : Array.isArray(c) ? c.filter((s) => typeof s === "string") : []);
 
 // The plugin-root-relative label of a Markdown file inside an empstack plugin's
 // skills/ or agents/ folder, or its GLOSSARY.md: the repo's plugin/ or old root
@@ -66,9 +76,11 @@ const add = (map, key, chars) => {
 
 // Feed one transcript's lines to feed(), then read row().
 export function scanner(file, project = "") {
-  const row = { file, project, kind: kindOf(file), prompts: 0, toolCalls: 0, injected: {}, instructions: { count: 0, chars: 0, files: {} } };
+  const row = { file, project, kind: kindOf(file), tier: null, prompts: 0, toolCalls: 0, injected: {}, instructions: { count: 0, chars: 0, files: {} }, forced: {} };
   const calls = new Set();
   const reads = new Map(); // tool_use id -> label of the instruction file it reads
+  const usage = new Map(); // first call's message id -> [forcing source, usage]; a message's last line carries its final usage
+  let pending = null; // the source of a forced turn whose first call has not come yet
   const instruction = (label, chars) => {
     row.instructions.count++;
     row.instructions.chars += chars;
@@ -76,7 +88,7 @@ export function scanner(file, project = "") {
   };
   function feed(line) {
     if (line.startsWith('{"type":"api-')) return;
-    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"hook_additional_context"')) return;
+    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"hook_additional_context"') && !line.includes('"hook_blocking_error"')) return;
     let o;
     try {
       o = JSON.parse(line);
@@ -84,10 +96,25 @@ export function scanner(file, project = "") {
       return;
     }
     if (o?.type === "attachment") {
-      if (o.attachment?.type !== "hook_additional_context") return;
-      const c = o.attachment.content;
-      for (const s of typeof c === "string" ? [c] : Array.isArray(c) ? c : []) if (typeof s === "string") add(row.injected, classify(s), s.length);
+      const a = o.attachment;
+      if (!STOP_KINDS.has(a?.type)) return;
+      const texts = a.type === "hook_additional_context" ? strings(a.content) : strings(a.blockingError?.blockingError);
+      if (a.type === "hook_additional_context")
+        for (const s of texts) {
+          const id = classify(s);
+          add(row.injected, id, s.length);
+          if (id === "session-note") row.tier = tierOf(s);
+        }
+      if (STOP_EVENTS.has(a.hookEvent) && texts.length) {
+        pending = classify(texts[0]);
+        (row.forced[pending] ??= { turns: 0, input: 0, output: 0 }).turns++;
+      }
     } else if (o?.type === "assistant") {
+      const id = o.message?.id;
+      if (id && o.message.usage) {
+        if (pending && !usage.has(id)) usage.set(id, [pending]), (pending = null);
+        if (usage.has(id)) usage.get(id)[1] = o.message.usage;
+      }
       for (const b of blocks(o.message?.content)) {
         if (b?.type !== "tool_use" || calls.has(b.id)) continue;
         calls.add(b.id);
@@ -107,10 +134,22 @@ export function scanner(file, project = "") {
       if (text.startsWith(SKILL_BODY)) {
         const label = instructionLabel(`${text.slice(SKILL_BODY.length).split(/\r?\n/, 1)[0].trim()}/SKILL.md`);
         if (label) instruction(label, text.length);
-      } else if (!o.isMeta && text.trim()) row.prompts++;
+      } else if (!o.isMeta && text.trim()) {
+        row.prompts++;
+        pending = null;
+      }
     }
   }
-  return { feed, row: () => row };
+  function done() {
+    for (const e of Object.values(row.forced)) Object.assign(e, { input: 0, output: 0 });
+    for (const [src, u] of usage.values()) {
+      const e = row.forced[src];
+      e.input += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+      e.output += u.output_tokens ?? 0;
+    }
+    return row;
+  }
+  return { feed, row: done };
 }
 
 export async function scanFile(file, project) {
@@ -182,7 +221,27 @@ export function summarize(rows) {
   });
   const files = {};
   for (const r of rows) for (const [label, e] of Object.entries(r.instructions.files)) (files[label] ??= { label, count: 0, chars: 0 }), (files[label].count += e.count), (files[label].chars += e.chars);
-  return { sources, outside, kinds, files: Object.values(files).sort((a, b) => b.chars - a.chars || (a.label < b.label ? -1 : 1)) };
+  const forced = {};
+  for (const r of rows)
+    for (const [id, e] of Object.entries(r.forced)) {
+      const f = (forced[id] ??= { id, sessions: 0, turns: 0, input: 0, output: 0 });
+      f.sessions++;
+      for (const k of ["turns", "input", "output"]) f[k] += e[k];
+    }
+  const ownTurns = (r) => sum(Object.entries(r.forced).map(([id, e]) => (OUTSIDE.includes(id) ? 0 : e.turns)));
+  const tiers = ["lite", "guided", "none"].map((tier) => {
+    const rs = rows.filter((r) => r.kind === "main" && (r.tier ?? "none") === tier);
+    const reading = rs.filter((r) => r.instructions.count);
+    return { tier, sessions: rs.length, reading: reading.length, overheadChars: mean(reading.map((r) => own(r) + r.instructions.chars)), forcedTurns: sum(rs.map(ownTurns)), prompts: sum(rs.map((r) => r.prompts)) };
+  });
+  return {
+    sources,
+    outside,
+    kinds,
+    tiers,
+    forced: Object.values(forced).sort((a, b) => b.turns - a.turns || (a.id < b.id ? -1 : 1)),
+    files: Object.values(files).sort((a, b) => b.chars - a.chars || (a.label < b.label ? -1 : 1)),
+  };
 }
 
 const one = (n) => (n == null ? "-" : (Math.round(n * 10) / 10).toLocaleString("en-US"));
@@ -211,6 +270,13 @@ export function report(rows, found, opt) {
 
   const perRows = s.kinds.map((k) => [k.kind, k.reading, one(k.prompts), one(k.toolCalls), fmt(k.injectedChars == null ? null : tokens(k.injectedChars)), fmt(k.overheadChars == null ? null : tokens(k.overheadChars)), one(k.overheadPerCall == null ? null : tokens(k.overheadPerCall))]);
   out.push(`\nPer-session overhead, empstack only (mean over sessions that read an empstack instruction; injected + instructions)\n${table(["kind", "n", "prompts", "tool calls", "injected est", "overhead est", "est per call"], perRows)}`);
+
+  const tierRows = s.tiers.filter((t) => t.sessions).map((t) => [t.tier, t.sessions, t.reading, fmt(t.overheadChars == null ? null : tokens(t.overheadChars)), t.prompts, t.forcedTurns, one(t.prompts ? (100 * t.forcedTurns) / t.prompts : null)]);
+  out.push(`\nMain sessions by tier (the last session note's; overhead: mean over sessions that read an instruction; forced: empstack's)\n${table(["tier", "sessions", "reading", "overhead est", "prompts", "forced turns", "per 100 prompts"], tierRows)}`);
+  if (s.forced.length) {
+    const forcedRows = s.forced.map((f) => [OUTSIDE.includes(f.id) ? `${f.id} (not empstack's)` : f.id, f.sessions, f.turns, fmt(f.input), fmt(f.output), fmt(f.turns ? f.input / f.turns : null)]);
+    out.push(`\nForced turns (a Stop or SubagentStop hook sent text back; tokens: API usage of each forced turn's first call)\n${table(["source", "sessions", "turns", "input tokens", "output tokens", "input per turn"], forcedRows)}`);
+  }
   return out.join("\n");
 }
 

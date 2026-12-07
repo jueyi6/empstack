@@ -55,6 +55,7 @@ export const NEAR_NOTE = "Raise autocompact only if the work left is short and n
 const RAISE = 1.25;
 export const mostOf = (base, max) => Math.min(Math.round(RAISE * base), max);
 export const raiseNote = (most, base) => `${NEAR_NOTE} At most ${k(most)}, back to ${k(base)} once compacted.`;
+export const raiseFact = (most, base) => `Autocompact can go up to ${k(most)}, back to ${k(base)} once compacted.`;
 
 const k = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1_000)}k`);
 

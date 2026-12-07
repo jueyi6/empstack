@@ -217,6 +217,27 @@ test("reach: once per cycle, again in the next cycle, and in the same continue a
   assert.match(stop(lines), /Your edits changed/);
 });
 
+test("reach: the lite workflow, by the model that answered last or by the switch, skips it and keeps the plan check", () => {
+  const root = repo();
+  const said = (model) => ({ type: "assistant", message: { model, content: [{ type: "text", text: "Done." }] } });
+  const board = (text) => {
+    const file = join(mkdtempSync(join(tmpdir(), "empstack-reach-board-")), "switches.md");
+    writeFileSync(file, text);
+    return { EMPSTACK_SWITCHES_FILE: file };
+  };
+  const run = (env, model) => {
+    const { prompt, stop } = lab(undefined, env);
+    prompt("Do it.", "p1");
+    return stop([typed("Rename greet."), todo, rename(root), said(model), said("<synthetic>")]);
+  };
+  const lite = run({}, "claude-opus-5-5");
+  assert.match(lite, /Your plan still has open items/);
+  assert.doesNotMatch(lite, /Your edits changed/);
+  assert.match(run({}, "claude-sonnet-5-5"), /Your edits changed/);
+  assert.match(run(board("workflow: guided\n"), "claude-fable-5-2"), /Your edits changed/);
+  assert.doesNotMatch(run(board("workflow: lite\n"), "claude-haiku-5-5"), /Your edits changed/);
+});
+
 test("reach: a name is looked up only in files of its own language", () => {
   const root = repo({
     "entry.mjs": "export const ENTRY = 1;\n",

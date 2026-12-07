@@ -12,7 +12,7 @@ Each ticket resolves a decision, and the map is done when nothing is left to dec
 
 #### Who decides
 
-The Build rules of **empstack** hold here with one change. A **user ticket** is the user's decision: put it to them and wait, however reversible it looks. An **agent ticket** is yours: proceed without asking, as Never Block on the Human says. Never answer a user ticket for the user.
+The Build and Contract rules of **empstack** hold here with one change. A **user ticket** is the user's decision: put it to them and wait, however reversible it looks. An **agent ticket** is yours: proceed without asking, as Never Block on the Human says. Never answer a user ticket for the user.
 
 #### The map
 

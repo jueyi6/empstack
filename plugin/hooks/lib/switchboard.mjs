@@ -1,4 +1,5 @@
 import { windowOf } from "./compaction.mjs";
+import { modelKey } from "./model-key.mjs";
 import { mcpIdleName, parseKeep, parseMcpIdle } from "./mcp-idle.mjs";
 import { switchLine, switchName } from "./switch-line.mjs";
 
@@ -6,6 +7,15 @@ export const MODELS = ["haiku", "sonnet", "opus", "fable"];
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export { MODEL_IDS } from "./model-key.mjs";
+
+// Procedure helps weaker models and costs frontier ones (Freehand, arXiv 2612.02442), so `workflow: auto` follows the model; one it cannot place is guided.
+const TIERS = { haiku: "guided", sonnet: "guided", opus: "lite", fable: "lite" };
+export function workflowFor(model, setting) {
+  if (setting === "guided" || setting === "lite") return setting;
+  const family = typeof model === "string" ? modelKey(model).match(/haiku|sonnet|opus|fable/)?.[0] : undefined;
+  return TIERS[family] ?? "guided";
+}
+
 const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
 // Where an agent type's subagents auto-compact (`poteto-agent autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).

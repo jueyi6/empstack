@@ -55,8 +55,9 @@ test("the size note names the tokens in use and where auto-compaction comes", ()
 test("the session-start rule names the context tool and shows no HTML comment, which the chat would render", () => {
   assert.equal(CONTEXT_TOOL, "mcp__empstack__adaptive-autocompact");
   assert.equal(COMPACTING, "EMPSTACK_COMPACTING");
-  assert.ok(ADAPTIVE.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
-  assert.doesNotMatch(ADAPTIVE, /<!--|-->/);
+  assert.ok(ADAPTIVE.guided.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
+  assert.ok(ADAPTIVE.lite.includes(`${CONTEXT_TOOL} takes what to keep and the request`));
+  for (const text of Object.values(ADAPTIVE)) assert.doesNotMatch(text, /<!--|-->/);
 });
 
 // Claude Code 2.1.332 keys modelSettings by canonical model: an alias, [1m], dated, Bedrock and Vertex spellings and case all match,

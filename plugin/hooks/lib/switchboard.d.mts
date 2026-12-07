@@ -47,3 +47,4 @@ export declare function parseSwitches(text: string): Switchboard
 export declare function sizeName(tokens: number): string
 export declare function valueFor(models: Switchboard['models'], prompt: unknown): SwitchValue
 export declare function isSeat(raw: string): boolean
+export declare function workflowFor(model: string | undefined, setting: Switchboard['workflow']): 'guided' | 'lite'

@@ -137,16 +137,16 @@ for (const [id, n] of asked) if (n < 2) fail(requestsFile, `${id} has ${n} reque
 const sessionStartFile = join(root, "dev", "tests", "hooks", "fixtures", "session-start.expected");
 // The fixture is the note under `adaptive autocompact: off`; a switchboard with no
 // adaptive autocompact line, the default, adds its rule.
-const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE;
+const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE.guided;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
-const liteStart = NOTES.lite + ADAPTIVE;
+const liteStart = NOTES.lite + ADAPTIVE.lite;
 if (liteStart.length > SESSION_START_BUDGET) fail(join(pluginRoot, "hooks", "handlers", "entry.mjs"), `the lite note is ${liteStart.length} chars, budget ${SESSION_START_BUDGET}`);
 
 const routing = readRouting(pluginRoot);
 const entry = routing.texts.get(ENTRY);
 const entryFile = routing.files.get(ENTRY);
 if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget ${ENTRY_BUDGET}`);
-if (!/^## Unattended runs\r?$/m.test(entry)) fail(entryFile, "the session-start note points to an Unattended runs section");
+if (!/^##+ Unattended runs\r?$/m.test(entry)) fail(entryFile, "the session-start note points to an Unattended runs section");
 
 for (const p of routingProblems(routing)) fail(routing.files.get(p.node), p.message);
 

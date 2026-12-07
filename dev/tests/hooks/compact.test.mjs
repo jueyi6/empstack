@@ -15,7 +15,7 @@ const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
 // switchboard, so adaptive autocompact is on and ADAPTIVE follows the entry note.
 const fixedOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const fixedContext = JSON.parse(fixedOutput).hookSpecificOutput.additionalContext;
-const entryContext = fixedContext + ADAPTIVE;
+const entryContext = fixedContext + ADAPTIVE.guided;
 const entryOutput = fixedOutput.replace(JSON.stringify(fixedContext), JSON.stringify(entryContext));
 
 const skill = (name) => call("Skill", { skill: name });

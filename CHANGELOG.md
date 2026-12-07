@@ -4,7 +4,8 @@
 
 ### Added
 
-- **Workflow by model tier** (`workflow: auto`, the default). Haiku and Sonnet keep the guided workflow: read the stage's playbook first and follow its steps. Opus and Fable get a lite session-start note: empstack's playbooks and principles are a catalog they read when a task matches, and the approval gates, worker kickoff, autonomy rules and reply rules still hold. `workflow: guided` or `workflow: lite` sets it for every model. A model empstack cannot place stays guided.
+- **Workflow by model tier** (`workflow: auto`, the default). Haiku and Sonnet keep the guided workflow: read the stage's playbook first and follow its steps. Opus and Fable get a lite session-start note: the entry skill's new Contract section (approval gates, worker kickoff, autonomy, reply rules, unattended runs, precedence) still binds, and its playbooks and principles are a catalog they read when a task matches. On lite the size line states the size and how far it can be raised, with no checkpoint or raise advice, the compaction rule states what the tool does and what kept context costs, and the finish check leaves an edit's reach to the model. `workflow: guided` or `workflow: lite` sets it for every model. A model empstack cannot place stays guided.
+- **session-overhead** (`dev/tools/session-overhead.mjs`) splits main sessions by tier and counts forced turns: each Stop or SubagentStop hook that sent text back, with its first API call's tokens.
 
 ### Changed
 

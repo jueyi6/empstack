@@ -895,8 +895,10 @@ test('adaptive: EMPSTACK_COMPACTING is set while a compaction is queued and clea
   expect(sent.env.filter(v => v.startsWith('EMPSTACK_COMPACTING'))).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
 })
 
+const GUIDED = 'adaptive autocompact: on\nworkflow: guided\n'
+
 test('adaptive: a prompt carries the context size once, then with every prompt past 75% of where it compacts, asking about room', async ($, on) => {
-  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  const sent = adaptive(on, GUIDED, { autoCompactWindow: 300_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   for (const t of [120_000, 150_000, 200_000, 201_000, 210_000]) {
     sent.tokens = t
@@ -913,11 +915,26 @@ test('adaptive: a prompt carries the context size once, then with every prompt p
 })
 
 test('adaptive: near the window of the model itself, with no room to raise it, the size line asks nothing', async ($, on) => {
-  const sent = adaptive(on)
+  const sent = adaptive(on, GUIDED)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   sent.tokens = 740_000
   await $.prompt.submit(typed('hi'))
   expect(sent.contexts()).toEqual([[`empstack context: 740k tokens in use; auto-compacts near 967k (autocompact 1M). ${CHECKPOINT_NOTE}`]])
+})
+
+// The engine here runs claude-opus-5-5, so `workflow: auto` is lite.
+test('adaptive: in the lite workflow the size line states the size and how far it can be raised, and advises nothing', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const t of [120_000, 150_000, 201_000]) {
+    sent.tokens = t
+    await $.prompt.submit(typed('hi'))
+  }
+  expect(sent.contexts()).toEqual([
+    ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
+    undefined,
+    ['empstack context: 201k tokens in use; auto-compacts near 267k (autocompact 300k). Autocompact can go up to 375k, back to 300k once compacted.'],
+  ])
 })
 
 test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {

@@ -14,7 +14,7 @@ Before any tool call, tell the user in one sentence which stage this task is at,
 Check Wayfind, then Decide, before any other stage.
 
 - **Wayfind** (Wayfinder): the work is more than one session can hold and the way there is unclear: the user does not know where to start, or it hangs on many open decisions.
-- **Decide** (Interview, Prototype, Investigation): Interview when what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. The rules under Build, except Subagents, do not apply until the interview ends. Prototype when a run can settle the choice. Investigation when the user wants an answer, not a change.
+- **Decide** (Interview, Prototype, Investigation): Interview when what to build is a product or preference call no experiment can settle, or the user says they have not decided something, even something technical, or they ask to plan, specify or be grilled. The rules under Build do not apply until the interview ends. Prototype when a run can settle the choice. Investigation when the user wants an answer, not a change.
 - **Decompose** (Decomposition): work already settled, to split into tickets or PRs. A request to plan the work is Decide.
 - **Build** (Bug fix, Feature, Refactoring, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Visual parity, Authoring a skill or agent, Eval): a change to make. Restate the user's goal and the smallest change that meets it.
 - **Ship** (Opening a PR, Babysit, Shipping, Autopilot-stack, Autopilot-full): a change to land.
@@ -28,8 +28,6 @@ Large or cross-cutting work no playbook fits → **figure-it-out**. A small task
 
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
-- Open each PR `## Why` and final report with the goal.
-- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then the goal, its `Switch:` line, and what Briefs in `references/subagents.md` adds. Eval candidates are the exception.
 - A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
@@ -82,6 +80,11 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 - **Encode Lessons in Structure.** Writing the same instruction twice. Encode it as a lint, flag, runtime check, or script. The operator corrects a mistake agents keep repeating → offer **correct**.
 
+## Contract
+
+- Open each PR `## Why` and final report with the goal.
+- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then the goal, its `Switch:` line, and what Briefs in `references/subagents.md` adds. Eval candidates are the exception.
+
 ### Autonomy
 
 Reversible work proceeds without asking. So do external actions the task calls for (team chat, ticket updates, starting evals). Ask before any other. Always pause for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
@@ -98,10 +101,10 @@ Before writing that plan, read `references/subagents.md` and follow it. It cover
 
 Short declarative sentences, no long dash, no colon as a connector. Lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Never hand the human a check you could run.
 
-## Unattended runs
+### Unattended runs
 
 "Don't stop", "going to bed", "run until done", "be fully autonomous", or starting an Autonomous run or Autopilot makes a run unattended. Keep going, and call no tool that shows the person a question. At a step that asks them, offers them something, or waits for their yes, act on the answer you would recommend when it can be undone, and record it as assumed in the decision trail or final report. List anything else in the final report as waiting on the person, such as a product or preference call, a security, privacy or data risk, or a call a skill says never to make for them.
 
-## Precedence
+### Precedence
 
 The user's instructions and saved memories outrank this skill. Keep the user's approval gates where a rule above says to proceed alone.
