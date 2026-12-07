@@ -74,14 +74,14 @@ async function measure($: EngineInterface) {
   return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window), model }
 }
 
-// The lite workflow gets the size alone: no checkpoint advice, and the raise as a fact.
+// The checkpoint hint only adds an option, so every workflow gets it; the lite workflow gets the raise as a fact, without the rule on when.
 async function size($: EngineInterface, isStep: boolean, workflow: Switchboard['workflow']): Promise<string | undefined> {
   try {
     const { tokens, window, base, most, model } = await measure($)
     const isLite = workflowFor(model, workflow) === 'lite'
     if (typeof tokens !== 'number') return undefined
     const near = isNear(tokens, window)
-    const due = !isLite && !isCheckpointed && isHalf(tokens, window)
+    const due = !isCheckpointed && isHalf(tokens, window)
     if (!isStep && shown === window && !near && !due) return undefined
     shown = window
     if (due) isCheckpointed = true

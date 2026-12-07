@@ -923,7 +923,7 @@ test('adaptive: near the window of the model itself, with no room to raise it, t
 })
 
 // The engine here runs claude-opus-5-5, so `workflow: auto` is lite.
-test('adaptive: in the lite workflow the size line states the size and how far it can be raised, and advises nothing', async ($, on) => {
+test('adaptive: in the lite workflow the size line keeps the checkpoint hint and gives the raise as a fact, with no rule on when', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   for (const t of [120_000, 150_000, 201_000]) {
@@ -932,7 +932,7 @@ test('adaptive: in the lite workflow the size line states the size and how far i
   }
   expect(sent.contexts()).toEqual([
     ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
-    undefined,
+    [`empstack context: 150k tokens in use; auto-compacts near 267k (autocompact 300k). ${CHECKPOINT_NOTE}`],
     ['empstack context: 201k tokens in use; auto-compacts near 267k (autocompact 300k). Autocompact can go up to 375k, back to 300k once compacted.'],
   ])
 })
