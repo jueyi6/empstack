@@ -74,6 +74,12 @@ Ask all four in one `AskUserQuestion` call, one question each, from these explan
 - `goal`: fix only what the goal cannot be reached without, or what makes reaching it much slower. List the rest for the user as follow-ups. The change stays small and easy to review.
 - `nearby`: also fix the problems it finds in the code, tests and tools it works in, even when the goal does not need them, each in its own pull request. More gets done, with more pull requests to review.
 
+**`workflow`: how closely Claude follows empstack's playbooks.** Not asked; the default suits most people. Say it only when the user asks about it. A session reads it when it starts.
+
+- `auto`: follows the model. Haiku and Sonnet run `guided`; Opus and Fable run `lite`.
+- `guided`: every model reads the stage's playbook and follows its steps.
+- `lite`: every model treats playbooks and principles as a catalog and reads one when it fits the job.
+
 ## Ask about adaptive autocompact
 
 1. Explain that a chat holds a limited amount of text, its context. When it reaches a set size, its autocompact point, Claude Code compacts it: it writes a summary of everything so far and carries on from the summary.
@@ -105,6 +111,7 @@ mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: the first subagent waits for the person's yes
 nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
+workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto picks by model
 sidebar: on                   # off: the empstack sidebar opens only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json

@@ -11,6 +11,7 @@ const BOARD = [
   "autonomous scope: nearby",
   "sidebar: off              # on: the sidebar opens by itself",
   "adaptive autocompact: on",
+  "workflow: lite",
   "",
   "default: auto",
   "bug-fix: sonnet high      # bug-fix playbook",
@@ -31,13 +32,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "on", adaptiveAutocompact: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "on", adaptiveAutocompact: "on", workflow: "auto" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", workflow: "lite" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -46,9 +47,9 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\n");
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nworkflow: turbo\n");
   assert.deepEqual(settings, DEFAULTS);
-  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"]]));
+  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["workflow", "turbo"]]));
 });
 
 test("switch values: pinned, model only, inherit, a panel list, and rejected values as auto", () => {
@@ -214,6 +215,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     autonomousScope: ["goal", "nearby"],
     sidebar: ["on", "off"],
     adaptiveAutocompact: ["on", "off"],
+    workflow: ["auto", "guided", "lite"],
   });
   const defaults = parseSwitches("");
   for (const [key, options] of Object.entries(SETTING_OPTIONS)) assert.ok(options.includes(defaults[key]), key);

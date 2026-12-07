@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Workflow by model tier** (`workflow: auto`, the default). Haiku and Sonnet keep the guided workflow: read the stage's playbook first and follow its steps. Opus and Fable get a lite session-start note: empstack's playbooks and principles are a catalog they read when a task matches, and the approval gates, worker kickoff, autonomy rules and reply rules still hold. `workflow: guided` or `workflow: lite` sets it for every model. A model empstack cannot place stays guided.
+
 ### Changed
 
 - **Bug fix**: a fix that rewrites how input is read is also run on inputs beyond the repro and compared with the old code.

@@ -12,12 +12,29 @@ const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalC
 // board with no adaptive autocompact line, it is on and ADAPTIVE follows the note.
 const sessionStartDefault = sessionStartBefore.replace(JSON.stringify(noteBefore), JSON.stringify(noteBefore + ADAPTIVE));
 
-function sessionStartWith(board) {
+function sessionStartWith(board, model) {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-entry-")), "switches.md");
   writeFileSync(file, board);
-  return runGuard({ ...events.SessionStart, source: "startup" }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
+  return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
-const noteWith = (board) => JSON.parse(sessionStartWith(board)).hookSpecificOutput.additionalContext;
+const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
+const LITE = /^empstack is this user's engineering workflow, and yours is lite: .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
+
+test("SessionStart gives Opus and Fable the lite note and keeps the guided one for Haiku, Sonnet and any model it cannot place", () => {
+  const off = "adaptive autocompact: off\n";
+  for (const model of ["claude-opus-5-5", "claude-opus-5-5[1m]", "opus", "claude-fable-5-2", "us.anthropic.claude-opus-4-1-v1:0"]) assert.match(noteWith(off, model), LITE, model);
+  for (const model of ["claude-haiku-5-5", "sonnet", "claude-sonnet-5-5[1m]", "opusplan", "some-other-model"]) assert.equal(sessionStartWith(off, model), sessionStartBefore, model);
+  assert.match(noteWith("mode: solo\n", "fable"), /yours is lite: .*empstack switches: mode solo\. empstack compaction is yours/);
+});
+
+test("`workflow: guided` or `lite` sets the note for every model, and a bad value reads as auto", () => {
+  const off = "adaptive autocompact: off\n";
+  assert.equal(sessionStartWith(`workflow: guided\n${off}`, "claude-opus-5-5"), sessionStartBefore);
+  assert.match(noteWith(`workflow: lite\n${off}`, "claude-haiku-5-5"), LITE);
+  assert.match(noteWith(`workflow: lite\n${off}`), LITE, "with no model in the input");
+  assert.match(noteWith(`workflow: turbo\n${off}`, "claude-fable-5-2"), LITE);
+  assert.equal(sessionStartWith(`workflow: auto\n${off}`, "claude-haiku-5-5"), sessionStartBefore);
+});
 
 test("SessionStart names the delegation switches only when they are off their defaults", () => {
   const fixed = "adaptive autocompact: off\n";

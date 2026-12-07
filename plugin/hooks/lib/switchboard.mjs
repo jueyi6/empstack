@@ -35,6 +35,7 @@ const SETTINGS = {
   "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
   sidebar: { key: "sidebar", fallback: "on", options: ["on", "off"] },
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
+  workflow: { key: "workflow", fallback: "auto", options: ["auto", "guided", "lite"] },
 };
 
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));

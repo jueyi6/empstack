@@ -16,6 +16,7 @@ export type Switchboard = {
   autonomousScope: 'goal' | 'nearby'
   sidebar: 'on' | 'off'
   adaptiveAutocompact: 'on' | 'off'
+  workflow: 'auto' | 'guided' | 'lite'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>
