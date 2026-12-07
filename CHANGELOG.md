@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Bug fix**: a fix that rewrites how input is read is also run on inputs beyond the repro and compared with the old code.
+
 ## 0.15.51.2 (2026-12-06)
 
 ### Added
