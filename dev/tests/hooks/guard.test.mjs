@@ -10,7 +10,7 @@ const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected
 const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
 // The fixture is the entry output with adaptive autocompact off. With no board, or a
 // board with no adaptive autocompact line, it is on and ADAPTIVE follows the note.
-const sessionStartDefault = sessionStartBefore.replace(JSON.stringify(noteBefore), JSON.stringify(noteBefore + ADAPTIVE.guided));
+const sessionStartDefault = sessionStartBefore.replace(JSON.stringify(noteBefore), JSON.stringify(noteBefore + ADAPTIVE));
 
 function sessionStartWith(board, model) {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-entry-")), "switches.md");
@@ -26,7 +26,7 @@ test("SessionStart gives Opus and Fable the lite note and keeps the guided one f
   for (const model of ["claude-haiku-5-5", "sonnet", "claude-sonnet-5-5[1m]", "opusplan", "some-other-model"]) assert.equal(sessionStartWith(off, model), sessionStartBefore, model);
   const lite = noteWith("mode: solo\n", "fable");
   assert.match(lite, /yours is lite: .*empstack switches: mode solo\. empstack compaction is yours/);
-  assert.ok(lite.endsWith(ADAPTIVE.lite), "the lite note carries the lite compaction rule");
+  assert.ok(lite.endsWith(ADAPTIVE), "the compaction rule is the same in every workflow");
 });
 
 test("`workflow: guided` or `lite` sets the note for every model, and a bad value reads as auto", () => {
@@ -57,8 +57,8 @@ test("SessionStart names the delegation switches only when they are off their de
 test("SessionStart adds the adaptive autocompact rule unless it is off, a board with no adaptive autocompact line included", () => {
   assert.equal(sessionStartWith("adaptive autocompact: off\n"), sessionStartBefore);
   assert.equal(sessionStartWith("mode: balanced\n"), sessionStartDefault);
-  assert.equal(noteWith("adaptive autocompact: on\n"), noteBefore + ADAPTIVE.guided);
-  assert.equal(noteWith("mode: solo\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: mode solo.${ADAPTIVE.guided}`);
+  assert.equal(noteWith("adaptive autocompact: on\n"), noteBefore + ADAPTIVE);
+  assert.equal(noteWith("mode: solo\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: mode solo.${ADAPTIVE}`);
 });
 
 // The hooks module sets EMPSTACK_COMPACTING while an adaptive compaction waits for

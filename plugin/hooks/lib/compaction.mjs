@@ -49,13 +49,12 @@ export const isNear = (tokens, window) => tokens >= NEAR * (window - HEADROOM);
 const HALF = 0.5;
 export const isHalf = (tokens, window) => tokens >= HALF * (window - HEADROOM);
 export const CHECKPOINT_NOTE = "Context is half full. Saving a checkpoint is recommended.";
-export const NEAR_NOTE = "Raise autocompact only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact.";
+export const NEAR_NOTE = `Raise autocompact (the autocompact argument of ${CONTEXT_TOOL}) only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact.`;
 
 // The Lead may raise the window at most this share of its base; the next compaction restores the base, so raises cannot stack.
 const RAISE = 1.25;
 export const mostOf = (base, max) => Math.min(Math.round(RAISE * base), max);
 export const raiseNote = (most, base) => `${NEAR_NOTE} At most ${k(most)}, back to ${k(base)} once compacted.`;
-export const raiseFact = (most, base) => `Autocompact can go up to ${k(most)}, back to ${k(base)} once compacted.`;
 
 const k = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1_000)}k`);
 

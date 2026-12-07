@@ -137,9 +137,9 @@ for (const [id, n] of asked) if (n < 2) fail(requestsFile, `${id} has ${n} reque
 const sessionStartFile = join(root, "dev", "tests", "hooks", "fixtures", "session-start.expected");
 // The fixture is the note under `adaptive autocompact: off`; a switchboard with no
 // adaptive autocompact line, the default, adds its rule.
-const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE.guided;
+const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
-const liteStart = NOTES.lite + ADAPTIVE.lite;
+const liteStart = NOTES.lite + ADAPTIVE;
 if (liteStart.length > SESSION_START_BUDGET) fail(join(pluginRoot, "hooks", "handlers", "entry.mjs"), `the lite note is ${liteStart.length} chars, budget ${SESSION_START_BUDGET}`);
 
 const routing = readRouting(pluginRoot);

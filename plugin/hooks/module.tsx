@@ -534,7 +534,7 @@ function redrawn<T>($: EngineInterface, result: T): T {
 
 async function withSize<T extends { deny?: unknown; context?: readonly string[] }>($: EngineInterface, result: T): Promise<T> {
   if (result.deny !== undefined) return result
-  const line = await stepSize($, board.workflow)
+  const line = await stepSize($)
   return line ? { ...result, context: [...(result.context ?? []), line] } : result
 }
 
@@ -629,7 +629,7 @@ export const register: Register = (on, options) => {
     if (desktop) desktopNote = ''
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const size = isAdaptive ? await sizeOf($, e, board.workflow) : undefined
+    const size = isAdaptive ? await sizeOf($, e) : undefined
     const notes = [desktop, size].filter((line): line is string => Boolean(line))
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   })

@@ -29,16 +29,12 @@ function settings({ mode, autonomousScope, approval }) {
 }
 
 // `adaptive autocompact: on`: hooks/module.tsx registers the tool this rule names.
-// Lite states the tool and the cost it saves, and leaves when to compact to the model.
-export const ADAPTIVE = {
-  guided:
-    " empstack compaction is yours, judged by relevance, not room: when a request doesn't build on your context (another subject or files), compact first, at any size. Say so in one line and call mcp__empstack__adaptive-autocompact with what to keep and the request; empstack compacts as your turn ends and answers it. Kept context is re-read every turn. Size lines are for room.",
-  lite: " empstack compaction is yours at any size: mcp__empstack__adaptive-autocompact takes what to keep and the request, compacts as your turn ends, then answers it. Kept context is re-read every turn, whether the request builds on it or not. Say so in one line when you call it.",
-};
+// Every workflow gets it: when compacting pays is about the harness, not how a task is solved.
+export const ADAPTIVE =
+  " empstack compaction is yours, judged by relevance, not room: when a request doesn't build on your context (another subject or files), compact first, at any size. Say so in one line and call mcp__empstack__adaptive-autocompact with what to keep and the request; empstack compacts as your turn ends and answers it. Kept context is re-read every turn. Size lines are for room.";
 
 export function SessionStart(input) {
   pruneState(input.session_id);
   const switches = readSwitches();
-  const workflow = workflowFor(input.model, switches.workflow);
-  return { context: NOTES[workflow] + settings(switches) + (switches.adaptiveAutocompact === "on" ? ADAPTIVE[workflow] : "") };
+  return { context: NOTES[workflowFor(input.model, switches.workflow)] + settings(switches) + (switches.adaptiveAutocompact === "on" ? ADAPTIVE : "") };
 }

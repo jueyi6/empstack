@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
-import { COMPACTING, CONTEXT_TOOL, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
+import { COMPACTING, CONTEXT_TOOL, NEAR_NOTE, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
 
 const use = (name, input) => ({ type: "tool_use", id: "t1", name, input });
 const assistant = (...content) => ({ type: "assistant", message: { content } });
@@ -55,9 +55,9 @@ test("the size note names the tokens in use and where auto-compaction comes", ()
 test("the session-start rule names the context tool and shows no HTML comment, which the chat would render", () => {
   assert.equal(CONTEXT_TOOL, "mcp__empstack__adaptive-autocompact");
   assert.equal(COMPACTING, "EMPSTACK_COMPACTING");
-  assert.ok(ADAPTIVE.guided.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
-  assert.ok(ADAPTIVE.lite.includes(`${CONTEXT_TOOL} takes what to keep and the request`));
-  for (const text of Object.values(ADAPTIVE)) assert.doesNotMatch(text, /<!--|-->/);
+  assert.ok(ADAPTIVE.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
+  assert.doesNotMatch(ADAPTIVE, /<!--|-->/);
+  assert.ok(NEAR_NOTE.startsWith(`Raise autocompact (the autocompact argument of ${CONTEXT_TOOL}) only if`), "the raise names the tool that does it");
 });
 
 // Claude Code 2.1.332 keys modelSettings by canonical model: an alias, [1m], dated, Bedrock and Vertex spellings and case all match,

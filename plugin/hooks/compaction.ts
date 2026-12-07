@@ -1,10 +1,8 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
-import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, raiseFact, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
+import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
-import { workflowFor } from './lib/switchboard.mjs'
-import type { Switchboard } from './lib/switchboard.mjs'
 import type { SessionAutocompact } from './panel'
 
 // Adaptive autocompact, on with `adaptive autocompact: on`. A window set by the tool or /empstack-adaptive-autocompact sets CLAUDE_CODE_AUTO_COMPACT_WINDOW in this session's process alone, outranking autoCompactWindow settings.
@@ -56,29 +54,27 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
   }
 }
 
-export async function sizeOf($: EngineInterface, e: PromptSubmitInput, workflow: Switchboard['workflow']): Promise<string | undefined> {
+export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string | undefined> {
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
   // The request an adaptive compaction carries on needs no size line: it just compacted.
   if (e.command || (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name)) return undefined
-  return size($, false, workflow)
+  return size($, false)
 }
 
-export async function stepSize($: EngineInterface, workflow: Switchboard['workflow']): Promise<string | undefined> {
-  return size($, true, workflow)
+export async function stepSize($: EngineInterface): Promise<string | undefined> {
+  return size($, true)
 }
 
 async function measure($: EngineInterface) {
   const [{ context }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
   const of = (env: string | undefined) => windowFrom(context.window, env, model, byModel, general)
   const based = of(base)
-  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window), model }
+  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window) }
 }
 
-// The checkpoint hint only adds an option, so every workflow gets it; the lite workflow gets the raise as a fact, without the rule on when.
-async function size($: EngineInterface, isStep: boolean, workflow: Switchboard['workflow']): Promise<string | undefined> {
+async function size($: EngineInterface, isStep: boolean): Promise<string | undefined> {
   try {
-    const { tokens, window, base, most, model } = await measure($)
-    const isLite = workflowFor(model, workflow) === 'lite'
+    const { tokens, window, base, most } = await measure($)
     if (typeof tokens !== 'number') return undefined
     const near = isNear(tokens, window)
     const due = !isCheckpointed && isHalf(tokens, window)
@@ -86,7 +82,7 @@ async function size($: EngineInterface, isStep: boolean, workflow: Switchboard['
     shown = window
     if (due) isCheckpointed = true
     // Past the most it may raise to, nothing is left to decide.
-    const line = near && most > window ? `${sizeNote(tokens, window)} ${(isLite ? raiseFact : raiseNote)(most, base)}` : sizeNote(tokens, window)
+    const line = near && most > window ? `${sizeNote(tokens, window)} ${raiseNote(most, base)}` : sizeNote(tokens, window)
     return due ? `${line} ${CHECKPOINT_NOTE}` : line
   } catch {
     return undefined

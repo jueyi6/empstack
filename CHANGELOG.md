@@ -4,11 +4,12 @@
 
 ### Added
 
-- **Workflow by model tier** (`workflow: auto`, the default). Haiku and Sonnet keep the guided workflow: read the stage's playbook first and follow its steps. Opus and Fable get a lite session-start note: the entry skill's new Contract section (approval gates, worker kickoff, autonomy, reply rules, unattended runs, precedence) still binds, and its playbooks and principles are a catalog they read when a task matches. On lite the size line gives how far the compaction point can be raised as a fact, with no rule on when (the half-full checkpoint hint stays, since it only adds an option), the compaction rule states what the tool does and what kept context costs, and the finish check leaves an edit's reach to the model. `workflow: guided` or `workflow: lite` sets it for every model. A model empstack cannot place stays guided.
+- **Workflow by model tier** (`workflow: auto`, the default). Haiku and Sonnet keep the guided workflow: read the stage's playbook first and follow its steps. Opus and Fable get a lite session-start note: the entry skill's new Contract section (approval gates, worker kickoff, autonomy, reply rules, unattended runs, precedence) still binds, and its playbooks and principles are a catalog they read when a task matches. On lite the finish check leaves an edit's reach to the model. What empstack says about the context (size lines, the checkpoint hint, when to compact or raise the compaction point) is the same at every tier: it is about the harness, not how a task is solved. `workflow: guided` or `workflow: lite` sets it for every model. A model empstack cannot place stays guided.
 - **session-overhead** (`dev/tools/session-overhead.mjs`) splits main sessions by tier and counts forced turns: each Stop or SubagentStop hook that sent text back, with its first API call's tokens.
 
 ### Changed
 
+- **Adaptive autocompact**: the line past 75% names the tool that raises the compaction point.
 - **Bug fix**: a fix that rewrites how input is read is also run on inputs beyond the repro and compared with the old code.
 
 ## 0.15.51.2 (2026-12-06)
