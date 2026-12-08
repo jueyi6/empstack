@@ -189,13 +189,17 @@ export function unvisitedUses(lines) {
   const repos = new Map(); // repo root -> Map of language -> Set of names
   const all = new Set();
 
-  for (const edit of edits(lines, results)) {
+  const cycle = [...edits(lines, results)];
+  // What this cycle's edits replaced in each file, so a name renamed in its export list too still counts as exported.
+  const replaced = new Map();
+  for (const { file, pairs } of cycle) replaced.set(file, [...(replaced.get(file) ?? []), ...pairs.map((p) => p.before).filter((b) => typeof b === "string")]);
+  for (const edit of cycle) {
     if (all.size >= MAX_NAMES) break;
     const language = languageOf(edit.file);
     if (!language || !isAbsolute(edit.file)) continue;
     const exported = (name) => {
       if (!sources.has(edit.file)) sources.set(edit.file, readText(edit.file));
-      return exportsName(sources.get(edit.file), name);
+      return [sources.get(edit.file), ...replaced.get(edit.file)].some((text) => exportsName(text, name));
     };
     const names = edit.pairs.flatMap(({ before, after }) =>
       typeof before === "string" && typeof after === "string" ? changedNames(language.defs, before, after, exported) : [],
