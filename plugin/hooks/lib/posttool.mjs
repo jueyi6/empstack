@@ -290,7 +290,8 @@ async function serialReads(input, io) {
   const message = callMessage((await io.tail(transcript, RUN_TAIL_BYTES)) ?? "", input.tool_use_id);
   if (!message) return;
   const previous = runs.get(key) ?? NO_RUN;
-  const next = nextRun(previous, message);
+  // A subagent's prompt_id follows the lead's prompts, which never reach its context.
+  const next = nextRun(previous, message, input.agent_id ? undefined : input.prompt_id);
   if (next === previous) return;
   setRun(key, next);
   if (next.run !== 3) return;

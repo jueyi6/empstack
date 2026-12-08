@@ -20,6 +20,7 @@ export type PostToolInput = {
   error?: unknown
   is_interrupt?: boolean
   agent_id?: string
+  prompt_id?: string
 }
 // `context` is for the model and `notice` for the person; `toolOutput` replaces the call's result.
 export type PostToolResult = { context?: string; notice?: string; toolOutput?: unknown }

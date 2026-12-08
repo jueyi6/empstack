@@ -106,12 +106,13 @@ export function callMessage(tail, toolUseId) {
   return { id: own.id, calls: [...new Map(calls.map((c) => [c.id, c])).values()], tokens };
 }
 
-export const NO_RUN = { message: undefined, run: 0 };
+export const NO_RUN = { message: undefined, prompt: undefined, run: 0 };
 
 // `run` counts the agent's messages in a row that made only read-only calls; a message already counted is left as it is.
-export function nextRun(previous, message) {
+// A new prompt starts it over: reads on either side of it could not have been batched.
+export function nextRun(previous, message, prompt) {
   const reads = message.calls.filter((c) => !isPlanTool(c.name)).every((c) => isReadOnly(c.name, c.input));
-  if (!reads) return { message: message.id, run: 0 };
+  if (!reads) return { message: message.id, prompt, run: 0 };
   if (message.id === previous.message) return previous;
-  return { message: message.id, run: previous.run + 1 };
+  return { message: message.id, prompt, run: prompt === previous.prompt ? previous.run + 1 : 1 };
 }
