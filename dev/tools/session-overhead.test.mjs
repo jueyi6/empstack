@@ -145,11 +145,9 @@ test("a main session's tier is its last session note's, and none without one", (
   assert.equal(scan([hook("empstack context: 1%")]).tier, null);
 });
 
-test("under the auto note, the tier follows the last model that answered", () => {
-  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-opus-5-5")]).tier, "lite");
-  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-haiku-5-5")]).tier, "guided");
-  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-haiku-5-5"), reply("m2", 1, "claude-fable-5-2")]).tier, "lite", "/model mid-session");
-  assert.equal(scan([hook(NOTES.auto)]).tier, "guided", "no answer yet reads as a model it cannot place");
+test("under the auto note the tier is auto, whatever model answered", () => {
+  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-opus-5-5")]).tier, "auto");
+  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-haiku-5-5")]).tier, "auto");
 });
 
 test("a Stop hook's text forces a turn, charged with its first API call's last usage line", () => {
@@ -185,7 +183,7 @@ test("SubagentStop counts in a subagent transcript, and the summary adds turns p
   const guided = scan([hook(GUIDED_NOTE), user("a")]);
   const s = summarize([sub, lite, guided, scan([user("plain")])]);
   assert.deepEqual(s.forced.map((f) => [f.id, f.sessions, f.turns, f.input]), [["finish", 2, 2, 224]]);
-  assert.deepEqual(s.tiers.map((t) => [t.tier, t.sessions, t.forcedTurns, t.prompts]), [["lite", 1, 1, 2], ["guided", 1, 0, 1], ["none", 1, 0, 1]]);
+  assert.deepEqual(s.tiers.map((t) => [t.tier, t.sessions, t.forcedTurns, t.prompts]), [["auto", 0, 0, 0], ["lite", 1, 1, 2], ["guided", 1, 0, 1], ["none", 1, 0, 1]]);
   const out = report([sub, lite, guided], [{ mtime: 0 }], { days: 14 });
   assert.match(out, /Main sessions by tier[^\n]*\n.*\nlite\s+1\s+0\s+-\s+2\s+1\s+50\nguided\s+1\s+0\s+-\s+1\s+0\s+0\n/);
   assert.match(out, /Forced turns[^\n]*\n.*\nfinish\s+2\s+2\s+224\s+5\s+112$/);

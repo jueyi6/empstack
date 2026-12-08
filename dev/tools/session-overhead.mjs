@@ -14,9 +14,9 @@
 // are not counted.
 // A prompt is a person-typed user turn: not a tool result, not isMeta, not a
 // skill body. In a subagent transcript the lead's brief is that turn.
-// A main session's tier is the one its last session note gave (lite or guided),
-// none without a note. Under the auto note the model picks its branch, so the
-// tier follows the last model that answered. A Stop or SubagentStop hook that sends text back makes
+// A main session's tier is the one its last session note gave (auto, lite or
+// guided), none without a note. Under auto the model picks its own branch and no
+// transcript records which. A Stop or SubagentStop hook that sends text back makes
 // the model take one more turn: a forced turn. Its cost is its first API call,
 // which re-reads the whole context (real usage tokens, not est); the calls after
 // it may be work the person would have asked for anyway.
@@ -25,7 +25,6 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
-import { workflowFor } from "../../plugin/hooks/lib/switchboard.mjs";
 import { estimate, fmt, isMain, table } from "./measure.mjs";
 
 // Ordered: the first match wins. A string that mentions empstack near its
@@ -86,7 +85,6 @@ export function scanner(file, project = "") {
   const reads = new Map(); // tool_use id -> label of the instruction file it reads
   const usage = new Map(); // first call's message id -> [forcing source, usage]; a message's last line carries its final usage
   let pending = null; // the source of a forced turn whose first call has not come yet
-  let model; // the last model that answered
   const instruction = (label, chars) => {
     row.instructions.count++;
     row.instructions.chars += chars;
@@ -116,7 +114,6 @@ export function scanner(file, project = "") {
         (row.forced[pending] ??= { turns: 0, input: 0, output: 0 }).turns++;
       }
     } else if (o?.type === "assistant") {
-      if (typeof o.message?.model === "string" && o.message.model !== "<synthetic>") model = o.message.model;
       const id = o.message?.id;
       if (id && o.message.usage) {
         if (pending && !usage.has(id)) usage.set(id, [pending]), (pending = null);
@@ -154,7 +151,6 @@ export function scanner(file, project = "") {
       e.input += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
       e.output += u.output_tokens ?? 0;
     }
-    if (row.tier === "auto") row.tier = workflowFor(model, "auto");
     return row;
   }
   return { feed, row: done };
@@ -237,7 +233,7 @@ export function summarize(rows) {
       for (const k of ["turns", "input", "output"]) f[k] += e[k];
     }
   const ownTurns = (r) => sum(Object.entries(r.forced).map(([id, e]) => (OUTSIDE.includes(id) ? 0 : e.turns)));
-  const tiers = ["lite", "guided", "none"].map((tier) => {
+  const tiers = ["auto", "lite", "guided", "none"].map((tier) => {
     const rs = rows.filter((r) => r.kind === "main" && (r.tier ?? "none") === tier);
     const reading = rs.filter((r) => r.instructions.count);
     return { tier, sessions: rs.length, reading: reading.length, overheadChars: mean(reading.map((r) => own(r) + r.instructions.chars)), forcedTurns: sum(rs.map(ownTurns)), prompts: sum(rs.map((r) => r.prompts)) };

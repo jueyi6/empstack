@@ -3,8 +3,6 @@ import { agentKey } from "../lib/identity.mjs";
 import { unvisitedUses } from "../lib/reach.mjs";
 import { asksCompaction } from "../lib/compaction.mjs";
 import { isPrompt, textOf } from "../lib/lines.mjs";
-import { workflowFor } from "../lib/switchboard.mjs";
-import { readSwitches } from "../lib/switches.mjs";
 import { boundaryIndexes, planState, readJsonl } from "../lib/transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
@@ -29,12 +27,6 @@ function reach(lines) {
     ...wide.map((w) => `\`${w.name}\` is used in ${w.count} files.`),
     "Check each one, or say in your reply why it is unaffected.",
   ].join("\n");
-}
-
-// The lite workflow leaves an edit's reach to the model. The model is the last one that answered, so /model counts.
-function isLite(lines) {
-  const model = lines.findLast((l) => l?.type === "assistant" && typeof l.message?.model === "string" && l.message.model !== "<synthetic>")?.message.model;
-  return workflowFor(model, readSwitches().workflow) === "lite";
 }
 
 function cycleStart(lines, cycle) {
@@ -111,7 +103,7 @@ export function Stop(input) {
     const open = planState(sinceAdaptive(lines));
     if (open.length) checks.plan = openItems(open);
   }
-  if (reachLeft && !isLite(lines)) {
+  if (reachLeft) {
     const note = reach(lines.slice(cycleStart(lines, b.cycle)));
     if (note) checks.reach = note;
   }

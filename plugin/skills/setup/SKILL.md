@@ -76,7 +76,7 @@ Ask all four in one `AskUserQuestion` call, one question each, from these explan
 
 **`workflow`: how closely Claude follows empstack's playbooks.** Not asked; the default suits most people. Say it only when the user asks about it. The session-start note follows it from the next session.
 
-- `auto`: follows the model. Haiku and Sonnet run `guided`; Opus and Fable run `lite`.
+- `auto`: the model picks. One stronger than Sonnet runs `lite`; any other runs `guided`.
 - `guided`: every model reads the stage's playbook and follows its steps.
 - `lite`: every model treats playbooks and principles as a catalog and reads one when it fits the job.
 
@@ -111,7 +111,7 @@ mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: the first subagent waits for the person's yes
 nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
-workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto picks by model
+workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto: the model picks
 sidebar: on                   # off: the empstack sidebar opens only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json

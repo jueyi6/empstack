@@ -4,7 +4,11 @@
 
 ### Fixed
 
-- **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. Under `auto` the session-start note now carries both branches, and the model picks one: a model stronger than Sonnet takes lite, any other takes guided. The note grows from 931 to 1,209 characters with the compaction rule, and both session-start budgets move to 1,330. `workflow: guided` and `workflow: lite` still send one note. **session-overhead** reads an auto session's tier from the last model that answered.
+- **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. Under `auto` the session-start note now carries both branches, and the model picks one: a model stronger than Sonnet takes lite, any other takes guided. The note grows from 931 to 1,209 characters with the compaction rule, and both session-start budgets move to 1,330. `workflow: guided` and `workflow: lite` still send one note. **session-overhead** reports an auto session as tier `auto`, since no transcript records which branch the model took.
+
+### Changed
+
+- **The finish check's reach list runs on every workflow.** On `lite` it was left to the model, by the name of the model that answered last. The tier now has one criterion, the model's own judgment of whether it is stronger than Sonnet, and nothing reads a model name to pick one.
 
 ## 0.15.51.4 (2026-12-08)
 

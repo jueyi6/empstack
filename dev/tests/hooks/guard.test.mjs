@@ -21,7 +21,6 @@ const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).ho
 const LITE = /^empstack is this user's engineering workflow, and yours is lite: .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
 
 const GUIDED = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Follow it\. .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
-// No hook input names the model (Claude Code 2.1.332, measured), so under auto the model picks its branch.
 const AUTO = /^empstack is this user's engineering workflow\. [^\n]*`empstack:empstack`\.\n- If you are a stronger model than Sonnet: [^\n]*before your first edit\. Its Contract section binds\.[^\n]*\n- Otherwise: [^\n]*first tool call[^\n]*\nIn an unattended run [^\n]*`\.\.\/empstack\/SKILL\.md`\.$/;
 
 test("under auto, SessionStart sends one note whose branch the model picks by whether it is stronger than Sonnet", () => {

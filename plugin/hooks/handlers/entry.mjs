@@ -39,5 +39,5 @@ export const ADAPTIVE =
 export function SessionStart(input) {
   pruneState(input.session_id);
   const switches = readSwitches();
-  return { context: (NOTES[switches.workflow] ?? NOTES.auto) + settings(switches) + (switches.adaptiveAutocompact === "on" ? ADAPTIVE : "") };
+  return { context: NOTES[switches.workflow] + settings(switches) + (switches.adaptiveAutocompact === "on" ? ADAPTIVE : "") };
 }

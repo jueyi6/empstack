@@ -217,7 +217,7 @@ test("reach: once per cycle, again in the next cycle, and in the same continue a
   assert.match(stop(lines), /Your edits changed/);
 });
 
-test("reach: the lite workflow, by the model that answered last or by the switch, skips it and keeps the plan check", () => {
+test("reach: runs at every workflow tier, whatever model answered or the switch says", () => {
   const root = repo();
   const said = (model) => ({ type: "assistant", message: { model, content: [{ type: "text", text: "Done." }] } });
   const board = (text) => {
@@ -230,12 +230,8 @@ test("reach: the lite workflow, by the model that answered last or by the switch
     prompt("Do it.", "p1");
     return stop([typed("Rename greet."), todo, rename(root), said(model), said("<synthetic>")]);
   };
-  const lite = run({}, "claude-opus-5-5");
-  assert.match(lite, /Your plan still has open items/);
-  assert.doesNotMatch(lite, /Your edits changed/);
-  assert.match(run({}, "claude-sonnet-5-5"), /Your edits changed/);
-  assert.match(run(board("workflow: guided\n"), "claude-fable-5-2"), /Your edits changed/);
-  assert.doesNotMatch(run(board("workflow: lite\n"), "claude-haiku-5-5"), /Your edits changed/);
+  assert.match(run({}, "claude-opus-5-5"), /Your edits changed/);
+  assert.match(run(board("workflow: lite\n"), "claude-fable-5-2"), /Your edits changed/);
 });
 
 test("reach: a name is looked up only in files of its own language", () => {
