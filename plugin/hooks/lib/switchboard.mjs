@@ -38,6 +38,7 @@ const SETTINGS = {
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
   workflow: { key: "workflow", fallback: "auto", options: ["auto", "guided", "lite"] },
   "prose check": { key: "proseCheck", fallback: "on", options: ["on", "off"] },
+  "serial reads": { key: "serialReads", fallback: "on", options: ["on", "off"] },
 };
 
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));

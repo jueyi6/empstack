@@ -18,6 +18,7 @@ export type Switchboard = {
   adaptiveAutocompact: 'on' | 'off'
   workflow: 'auto' | 'guided' | 'lite'
   proseCheck: 'on' | 'off'
+  serialReads: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>

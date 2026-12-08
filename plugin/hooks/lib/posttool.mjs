@@ -13,6 +13,7 @@ import { agentFile, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from
 import { facts, inside, json, parent, restore } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
 import { merge } from "./result.mjs";
+import { NO_RUN, callMessage, isPlanTool, isReadOnly, nextRun } from "./serial-reads.mjs";
 import { parseSwitches } from "./switchboard.mjs";
 
 const sessionDir = async (input, io) => [await io.stateRoot(), ...sessionParts(input.session_id)].join("/");
@@ -269,9 +270,44 @@ async function prose(input, io) {
   };
 }
 
+// Read-only runs by transcript and agent, kept in memory: the hooks module stays loaded for the session. A non-read-only call
+// resets with no file touched; a read-only one reads the transcript's tail to tell a new message from a parallel sibling.
+const runs = new Map();
+const RUNS_KEPT = 256;
+// Covers the call's line and its siblings' results for 98.7% of read-only calls in 771 local transcripts.
+const RUN_TAIL_BYTES = 64 * 1024;
+
+const setRun = (key, run) => {
+  runs.delete(key);
+  if (runs.size >= RUNS_KEPT) runs.delete(runs.keys().next().value);
+  runs.set(key, run);
+};
+
+async function serialReads(input, io) {
+  if (isPlanTool(input.tool_name)) return;
+  const key = `${input.transcript_path}\0${agentKey(input)}`;
+  if (!isReadOnly(input.tool_name, input.tool_input)) return setRun(key, NO_RUN);
+  const transcript = input.agent_id ? agentFile(input.transcript_path, input.agent_id) : input.transcript_path;
+  const message = callMessage((await io.tail(transcript, RUN_TAIL_BYTES)) ?? "", input.tool_use_id);
+  if (!message) return;
+  const previous = runs.get(key) ?? NO_RUN;
+  const next = nextRun(previous, message);
+  if (next === previous) return;
+  setRun(key, next);
+  if (next.run !== 3) return;
+  if (parseSwitches((await io.read(await io.switchesFile())) ?? "").serialReads === "off") return;
+  const session = await sessionDir(input, io);
+  const at = json(await io.read(`${session}/${docName(compactedDoc(agentKey(input)))}`))?.at ?? 0;
+  if (!(await io.claim(`${session}/claims/${segment("serial-reads-note")}/${segment(`${agentKey(input)}-${at}`)}`))) return;
+  const size = message.tokens ? ` (now ~${Math.round(message.tokens / 1000)}k tokens)` : "";
+  return {
+    context: `[empstack] Your last 3 messages each made only read-only calls, one at a time. Each message re-reads your whole context${size}. Send the reads you can already name together in one message; chain only when the next read needs this result.`,
+  };
+}
+
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, tokenEconomizer },
-  PostToolUseFailure: { repeat, language, tokenEconomizer },
+  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, tokenEconomizer },
+  PostToolUseFailure: { repeat, language, serialReads, tokenEconomizer },
 };
 
 export async function postToolUse(input, io) {
