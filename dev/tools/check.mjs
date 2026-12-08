@@ -28,9 +28,9 @@ const MANUAL = new Set([
   "setup", "language", "te-config", "te-toolprune", "te-repos",
   // They show state the person asked to see.
   "te-status", "te-microskills",
-  // They rework something of the person's on request: this chat's lessons as
-  // skill edits, or the repo's agent-facing docs, rules and skills.
-  "reflect", "no-prose",
+  // They rework something of the person's on request: the repo's agent-facing
+  // docs, rules and skills.
+  "no-prose",
 ]);
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);
