@@ -73,7 +73,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 **Delegation**
 
-- **Guard the Context Window.** Large outputs, long files, repeated reads, fan-out. Route bulk to subagents, keep summaries here.
+- **Guard the Context Window.** Large outputs, long files, repeated reads, fan-out. Weigh reading here, a subagent, or compacting by cost.
 - **Never Block on the Human.** Tempted to ask "should I do X?" on reversible work. Proceed, present the result, let the human correct.
 
 **Meta**
