@@ -107,6 +107,7 @@ class PrefixStage(Stage):
                     else Distiller.load(repo, results_root, runner=runner,
                                         model=optimizer_model, external_facts=external,
                                         vocab=vocab, **caps))
+            dist.root = getattr(adapter, "repo_root", None)    # empstack
             if env is not None:
                 self.reason = "envfacts+manual-distill"
                 self.distiller = ComposedDistiller(env, dist)

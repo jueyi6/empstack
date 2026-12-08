@@ -16,9 +16,11 @@ ever retires a fact, revising it cannot manufacture credibility, and the earned 
 The proposer's effective-token cost accrues on `Distiller.opt_tokens`, which the caller charges
 to the ledger as overhead.
 """
+import glob
 import json
 import os
 import re
+import subprocess
 
 from ..names import repo_filename
 from ..pricing import runner_effective_or_approx
@@ -378,6 +380,44 @@ class Extractor:
         return self.spec
 
 
+# ---- empstack: the repository paths a fact names, checked against the checkout ----------
+_WORD_RE = re.compile(r"[^\s`'\"()\[\],;]+")
+
+
+def named_paths(text):
+    """The words of `text` that read as repository-relative paths: they hold a `/` and are not
+    absolute, under home, a URL, a flag or a whole `<placeholder>`. A `<name>` segment is `*`."""
+    out = []
+    for w in _WORD_RE.findall(text or ""):
+        w = w.rstrip(".:")
+        if ("/" not in w or w.startswith(("/", "\\", "~", "$", "-", ":", "<", ".."))
+                or "://" in w or "=" in w or re.match(r"[A-Za-z]:", w)):
+            continue
+        w = re.sub(r"<[^<>/]*>", "*", w)
+        if "<" in w or ">" in w:
+            continue
+        w = w[2:] if w.startswith("./") else w
+        if w and w not in out:
+            out.append(w)
+    return out
+
+
+def gone_path(root, text):
+    """The first path `text` names that the checkout at `root` lacks and its git history has:
+    moved or removed. A word that never was a path here (`origin/main`) is never gone."""
+    for p in named_paths(text):
+        if glob.glob(p, root_dir=root, recursive=True):
+            continue
+        try:
+            log = subprocess.run(["git", "log", "-1", "--format=%h", "HEAD", "--", p], cwd=root,
+                                 capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if log.returncode == 0 and log.stdout.strip():
+            return p
+    return None
+
+
 # ---- generic fact: authored payload + validated lifecycle ------------------
 class Fact:
     def __init__(self, spec):
@@ -591,6 +631,7 @@ class Distiller(Forgetting):
         # `reserved`, a zero-arg callable, says how many facts and characters of them a layer
         # rendered above this one took (see ComposedDistiller).
         self.max_facts, self.max_tokens, self.reserved = max_facts, max_tokens, None
+        self.root = None                # empstack: the checkout, see _retire_gone
         # The plugin's generic reading (`Vocabulary.generic`): the generic digest and prompt.
         self.generic = bool(getattr(vocab, "generic", False))
         # Zero-arg callable returning claims another layer already injects (see
@@ -845,12 +886,23 @@ class Distiller(Forgetting):
         files = set(dg["edited_files"])
         for f in self.facts.values():
             self._observe_fact(f, self.now, dg, files)
+        self._retire_gone(self.now)
         self.window.append(dg)
         if len(self.window) > WINDOW:
             self.window = self.window[-WINDOW:]
         self.now += 1
         if self.now - self.last_propose >= PROPOSE_EVERY:
             self._maybe_propose()
+
+    # empstack: detectors read commands, never the tree: `tools/check\.mjs` still confirms after a
+    # move to `dev/tools/check.mjs`, and an ACTIVE fact nothing contradicts never decays below the
+    # floor. So a fact naming a path the repository moved away from retires here.
+    def _retire_gone(self, now):
+        if not self.root:
+            return
+        for f in self.facts.values():
+            if f.state != "RETIRED" and gone_path(self.root, f.injection):
+                f.life.state, f.life.retired_at = "RETIRED", now
 
     # ---- persistence -------------------------------------------------------
     @staticmethod
