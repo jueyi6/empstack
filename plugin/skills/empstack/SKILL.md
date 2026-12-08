@@ -41,7 +41,7 @@ In your reply, name each principle that shaped a decision and the choice it chan
 - A measured number → **benchmark-checklist**. Outside facts into a cited file → **research**. Long or unattended work → **show-me-your-work**.
 - PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook. Judge each bot review comment on its merits.
 - Working from a ticket, or a wayfinder map covers this work → read `references/tickets.md` and follow it.
-- The same correction, or the same reminder in a brief, a second time → have a check or script carry it, not more text. The operator corrects a mistake agents keep repeating → offer **correct**.
+- The same correction, or the same reminder in a brief, a second time → have a check or script carry it, not more text. The operator corrects a mistake agents keep repeating → offer **correct**. A skill lacked a step or had one that misled → offer **reflect**.
 
 ### Principles
 

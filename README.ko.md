@@ -165,7 +165,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | --- | --- | --- |
 | [`correct`](plugin/skills/correct/SKILL.md) | 이 저장소에서 에이전트가 되풀이하는 실수를 찾아 타입, 린트, 테스트로 아예 못 하게 만듭니다. 하나하나 지난 실수로 증명합니다. | 단계 |
 | [`no-prose`](plugin/skills/no-prose/SKILL.md) | 에이전트가 읽는 문서, 규칙, 스킬을 점검합니다. 검사로 강제할 수 있는 규칙은 코드, 타입, 린트, 테스트로 바꾸고, 남은 글은 블라인드 제거 실험에서 도움이 된다고 나온 것만 남깁니다. | 사용자 |
-| [`reflect`](plugin/skills/reflect/SKILL.md) | 이 대화에서 배운 것을 기존 스킬의 수정안으로 바꾸고, 승인을 받은 뒤에 고칩니다. | 사용자 |
+| [`reflect`](plugin/skills/reflect/SKILL.md) | 이 대화에서 배운 것을 기존 스킬의 수정안으로 바꾸고, 승인을 받은 뒤에 고칩니다. 스킬에 필요한 단계가 없었거나 잘못 이끈 단계가 있었으면 진입 스킬이 권합니다. | 단계 |
 | [`automate-me`](plugin/skills/automate-me/SKILL.md) | 최근 대화와 몇 가지 질문으로 사용자의 작업 습관을 익혀, 에이전트가 따르는 개인 스킬(`my-mode`, 프로젝트에서는 `<handle>-mode`)을 만들거나 고칩니다. | 단계 |
 
 ### 설정과 관리

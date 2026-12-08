@@ -25,6 +25,7 @@
 - **Stop no longer waits on the virus scanner once per tool call.** The hooks module saved each call TokenEconomizer had nothing to say about to its queue as a file of its own, and on Windows the first read of each new file waits on the scanner, 5 to 20 ms. The calls now wait in the module until TokenEconomizer's next hook and reach the queue as one file, 64 calls at most. Stop with 50 calls queued went from 488 to 303 ms, with 250 from 1,387 to 358 ms (`dev/tools/hook-bench.mjs`, each tree queuing through its own module). A module reload, a crash or a failed write loses the calls still waiting, up to 64, from the loop guard's count.
 - **sharpen** starts when you ask in words for a prompt to be sharpened or deepened before you send it ("다듬어줘", "make this prompt deeper"); it started only when typed. It joins the model's skill listing, which grows from 655 to 802 characters.
 - **reframe** is offered first by the Interview and Wayfinder playbooks when you describe what to build in everyday words, in a field with its own established terms, such as a game system, a graphics technique or a domain new to you. It started only when typed.
+- **reflect** is offered when a skill lacked a step or had one that misled, as **correct** is for a mistake agents keep repeating. It started only when typed. The entry skill grows from 9,392 to 9,458 characters.
 
 ### Added
 
