@@ -14,7 +14,7 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 - empstack has no planning mode of its own. Asking for a plan runs the Interview playbook. Settled work that needs several PRs then goes to the Decomposition playbook, which publishes tickets without building them.
 - The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall` and `diagram` for questions asked outside a task, `sharpen` for a prompt the person wants deepened before sending it, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
 - These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands and `no-prose`.
-- Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` it shows the plan and waits for a yes.
+- Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` the first spawn of each request opens a dialog: run as planned, move every spawn to Sonnet or Haiku, or refuse.
 
 ## Setup
 
@@ -107,7 +107,7 @@ Close calls:
 | A skill name is "not found" by the agent | Expected for a skill outside the listing (How it runs). The agent reads `skills/<name>/SKILL.md` instead. |
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
 | A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
-| The agent waited for a yes before spawning agents | That is `subagent approval: on`. Answer once per task, or set `subagent approval: off`. |
+| A dialog asked before the agent spawned agents | That is `subagent approval: on`. It asks once per request; set `subagent approval: off` to stop it. |
 | A subagent said it may not start agents | That is `nested subagents`. By default only an autopilot PR owner may. |
 | A desktop app MCP server answers its first call slowly | That is `mcp idle`: the server had stopped after its idle time and starts again on the call. Add it to `mcp idle keep`, or raise the time. |
 | The empstack sidebar shows a value in red with "(unreadable)" | That switchboard line does not read; the value after the arrow is the one in effect. Fix the line. |

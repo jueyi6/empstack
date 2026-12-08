@@ -7,16 +7,17 @@ import { boundary, call, events, runPreToolUse, writeTranscript } from "./run.mj
 
 const entry = () => call("Skill", { skill: "empstack:empstack" });
 const reference = () => call("Read", { file_path: "C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md" });
-const prompt = (text) => ({ type: "user", message: { role: "user", content: text } });
+const prompt = (text, promptId) => ({ type: "user", promptId, message: { role: "user", content: text } });
 const notification = { ...prompt("<task-notification>done</task-notification>"), origin: { kind: "task-notification" } };
 const summary = { ...prompt("This session is being continued..."), isCompactSummary: true };
 
 const agents = (n) => Array.from({ length: n }, () => call("Agent", { prompt: "x" }));
 
-async function spawn(lines, { board, caller, extra = {} } = {}) {
+async function spawn(lines, { board, caller, extra = {}, ask, language } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "empstack-delegate-"));
   const env = {};
   if (board !== undefined) writeFileSync((env.EMPSTACK_SWITCHES_FILE = join(dir, "switches.md")), board);
+  if (language !== undefined) writeFileSync((env.EMPSTACK_LANGUAGE_FILE = join(dir, "language.json")), JSON.stringify({ language }));
   const transcript_path = writeTranscript(join(dir, "t.jsonl"), lines);
   if (caller) {
     const sub = join(dir, "t", "subagents");
@@ -24,7 +25,7 @@ async function spawn(lines, { board, caller, extra = {} } = {}) {
     writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ agentType: "general-purpose", spawnDepth: caller.depth }));
     writeTranscript(join(sub, "agent-a1.jsonl"), [prompt(caller.brief), { type: "attachment" }]);
   }
-  const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x", model: "sonnet" }, transcript_path, ...extra }, env);
+  const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x", model: "sonnet" }, transcript_path, ...extra }, env, ask);
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 }
 const reason = async (lines, opts) => (await spawn(lines, opts))?.permissionDecisionReason;
@@ -65,6 +66,68 @@ test("a shell command that reads the reference counts as reading it", async () =
   assert.equal(await spawn([prompt("fix it"), entry(), cat]), undefined);
   assert.equal(await spawn([prompt("fix it"), entry(), getContent]), undefined);
   assert.match(await reason([prompt("fix it"), entry(), other]), /before this session's first subagent/);
+});
+
+let dialogs = 0;
+// A dialog that answers `pick` and records each question; `pick` may throw to stand for no answer.
+function dialog(pick) {
+  const asked = [];
+  const ask = async (question, header, options) => (asked.push({ question, header, options }), pick(options));
+  return { asked, opts: (more = {}) => ({ ...ON, ask, ...more, extra: { session_id: `dialog-${++dialogs}`, ...more.extra } }) };
+}
+const p1 = [prompt("fix it", "p1"), entry(), reference()];
+
+test("approval on with a dialog: the first spawn of a prompt asks, and spawns sent together share the answer", async () => {
+  const { asked, opts } = dialog((options) => options[0]);
+  const o = opts();
+  assert.deepEqual(await Promise.all([spawn(p1, o), spawn(p1, o)]), [undefined, undefined]);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].question, /^Start subagents for this request\?\nFirst: general-purpose \(sonnet\)$/);
+  assert.deepEqual(asked[0].options, ["As planned", "All on Sonnet", "All on Haiku", "No subagents"]);
+  assert.equal(await spawn([...p1, prompt("next", "p2")], o), undefined);
+  assert.equal(asked.length, 2);
+});
+
+test("approval on with a dialog: a prompt line with no promptId still asks", async () => {
+  const { asked, opts } = dialog((options) => options[0]);
+  assert.equal(await spawn(session, opts()), undefined);
+  assert.equal(asked.length, 1);
+});
+
+test("approval on with a dialog: a picked model goes on every spawn of that prompt", async () => {
+  const { asked, opts } = dialog((options) => options[2]);
+  const o = opts();
+  for (let i = 0; i < 2; i++) assert.equal((await spawn(p1, o)).updatedInput.model, "haiku");
+  assert.equal(asked.length, 1);
+});
+
+test("approval on with a dialog: no subagents refuses; the person's own words refuse and the next spawn asks again", async () => {
+  const none = dialog((options) => options[3]);
+  assert.match(await reason(p1, none.opts()), /chose no subagents for this request\. Do the work yourself\./);
+  const own = dialog(() => "use opus");
+  const o = own.opts();
+  assert.match(await reason(p1, o), /in their own words: "use opus"/);
+  await spawn(p1, o);
+  assert.equal(own.asked.length, 2);
+});
+
+test("approval on with a dialog that gets no answer: the spawn waits for a typed yes, and the next prompt is that yes", async () => {
+  const { asked, opts } = dialog(() => {
+    throw new Error("no answer");
+  });
+  const o = opts();
+  assert.match(await reason(p1, o), /Spawn after the user's yes/);
+  assert.match(await reason(p1, o), /Spawn after the user's yes/);
+  assert.equal(asked.length, 1);
+  assert.equal(await spawn([...p1, prompt("yes", "p2")], o), undefined);
+  assert.equal(asked.length, 1);
+});
+
+test("approval on with a dialog: the words follow the language setting", async () => {
+  const { asked, opts } = dialog((options) => options[0]);
+  assert.equal(await spawn(p1, opts({ language: "Korean" })), undefined);
+  assert.equal(asked[0].header, "서브에이전트");
+  assert.match(asked[0].question, /^이번 요청에 서브에이전트를 쓸까요\?\n첫 스폰: /);
 });
 
 test("approval off, the default: after the reference the lead spawns any number without a yes", async () => {

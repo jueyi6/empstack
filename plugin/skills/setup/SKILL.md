@@ -108,7 +108,7 @@ Ask all four in one `AskUserQuestion` call, one question each, from these explan
 # An autocompact line (a size, or auto) syncs both ways with settings.json; a change applies from the next session.
 
 mode: balanced                # solo | focused | balanced | swarm
-subagent approval: off        # on: the first subagent waits for the person's yes
+subagent approval: off        # on: a dialog asks before each request's first subagent
 nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
 workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto: the model picks

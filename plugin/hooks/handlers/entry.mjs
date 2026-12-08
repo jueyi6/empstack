@@ -12,7 +12,7 @@ const DEFAULTS = parseSwitches("");
 function settings({ workflow, approval }) {
   const set = [
     workflow !== DEFAULTS.workflow && `workflow ${workflow}`,
-    approval === "on" && "subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent",
+    approval === "on" && "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog",
   ].filter(Boolean);
   return set.length ? ` empstack switches: ${set.join(", ")}.` : "";
 }

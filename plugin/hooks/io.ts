@@ -85,6 +85,7 @@ export function io($: EngineInterface): PostToolIo {
     claudeDir: () => configDir($),
     switchesFile: () => switchesFile($),
     languageFile: () => languageFile($),
+    ask: (question, header, options) => $.ui.ask(question, { header, options }),
     pluginRoot: root,
     te: {
       home: () => teHome($),

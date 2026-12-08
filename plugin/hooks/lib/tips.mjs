@@ -92,7 +92,7 @@ export const TIPS = {
 
     'switch/sidebar': 'on opens this sidebar by itself; off opens it only by /empstack-sidebar.',
     'switch/mode': 'What goes to subagents: solo nothing, focused searches and reviews, balanced coding pieces, swarm most.',
-    'switch/subagent approval': 'on: wait for your yes before the first subagent; off: state the plan and go.',
+    'switch/subagent approval': 'on: a dialog asks before the first subagent of each request; off: state the plan and go.',
     'switch/nested subagents': 'Who may start their own subagents: off nobody, autopilot PR owners, on any.',
     'switch/workflow': 'How closely to follow playbooks: guided follows each step, lite reads them as a catalog; auto lets the model pick.',
     'switch/prose check': 'on: the first comment or agent-facing prose an agent writes gets a one-line reminder of what to cut; off: none.',
@@ -219,7 +219,7 @@ export const TIPS = {
 
     'switch/sidebar': 'on이면 사이드바가 저절로 열림. off면 /empstack-sidebar로만 엶',
     'switch/mode': '서브에이전트에 맡길 범위: solo 없음, focused 검색·리뷰, balanced 코딩 조각, swarm 최대',
-    'switch/subagent approval': 'on은 첫 서브에이전트 전에 승인 대기. off는 계획만 말하고 진행',
+    'switch/subagent approval': 'on은 요청마다 첫 서브에이전트 전에 승인 창. off는 계획만 말하고 진행',
     'switch/nested subagents': '서브에이전트 중첩 허용: off 없음, autopilot PR 담당만, on 전부',
     'switch/workflow': '플레이북을 따르는 정도: guided는 단계를 그대로, lite는 필요할 때 참고, auto는 모델이 스스로 고름',
     'switch/prose check': 'on이면 에이전트가 주석이나 에이전트용 글을 처음 쓸 때 무엇을 지울지 한 줄로 알림. off면 없음',

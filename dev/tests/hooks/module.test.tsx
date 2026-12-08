@@ -68,6 +68,8 @@ type World = {
   run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | void
   cwd?: string
   unreadable?: RegExp
+  // The person's pick in a `$.ui.ask` dialog, given its options; undefined closes it unanswered.
+  answer?: (options: string[]) => string | undefined
 }
 
 const engine = (
@@ -88,6 +90,7 @@ const engine = (
     run = () => undefined,
     cwd = '/repo/src',
     unreadable,
+    answer = () => undefined,
   }: World = {},
 ) => {
   const disk = new Map(Object.entries(diskFiles ?? {}))
@@ -95,6 +98,7 @@ const engine = (
   const runs: (readonly string[])[] = []
   const toasts: string[] = []
   const calls: Record<string, unknown>[] = []
+  const dialogs: { question: string; header: string; options: string[] }[] = []
   // A `disk` path as the module named it: the engine hands paths over resolved,
   // with a drive letter on Windows.
   const slashed = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:\//, '/')
@@ -223,6 +227,13 @@ const engine = (
   on('classic.PostToolUseFailure', () => ({}))
   for (const event of ['classic.SessionStart', 'classic.UserPromptSubmit', 'classic.Stop', 'classic.SessionEnd'] as const) on(event, () => ({}))
   on('tool.call', (_, e) => {
+    if (e.tool === 'AskUserQuestion') {
+      const [q] = (e as unknown as { questions: { question: string; header: string; options: { label: string }[] }[] }).questions
+      const options = q.options.map(o => o.label)
+      dialogs.push({ question: q.question, header: q.header, options })
+      const picked = answer(options)
+      return picked === undefined ? { deny: 'closed' } : { result: { answers: { [q.question]: picked } } }
+    }
     calls.push(e)
     return { result: {} }
   })
@@ -240,6 +251,7 @@ const engine = (
     return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
   })
   return {
+    dialogs,
     registered,
     types,
     root: () => root,
@@ -1337,16 +1349,29 @@ for (const [label, bytes] of [['4 MiB', ENGINE_READ_MAX], ['4 MiB and a byte', E
     expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet' })).deny).toMatch(/subagents\.md before this session's first subagent/)
   })
 
-test('approval on: after the reference the first spawn waits for the person\'s yes, and a session the lead starts needs the worker kickoff', async ($, on) => {
+test('approval on: the first spawn of a request asks in a dialog, and a session the lead starts needs the worker kickoff', async ($, on) => {
   const read = used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })
-  const { disk } = engine(on, { switches: 'subagent approval: on\n', disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
+  const { dialogs, calls } = engine(on, { switches: 'subagent approval: on\n', answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'sonnet' })).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+SKILL\.md asks for and end your turn\. Spawn after the user's yes\.$/)
+  const spawn = () => $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'opus' })
+  expect((await spawn()).deny).toBeUndefined()
+  expect((await spawn()).deny).toBeUndefined()
+  expect(dialogs).toEqual([{ question: 'Start subagents for this request?\nFirst: general-purpose (opus): x', header: 'Subagents', options: ['As planned', 'All on Sonnet', 'All on Haiku', 'No subagents'] }])
+  expect(calls.filter(c => c.tool === 'Agent').map(c => c.model)).toEqual(['sonnet', 'sonnet'])
   const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt })
   expect((await session('Goal: check every path.')).deny).toMatch(/^\[empstack\] Nobody watches a session you start[\s\S]*worker\.md before anything else/)
   expect((await session('Read "C:/My Docs/skills/empstack/worker.md" before anything else.\n\nGoal: check.')).deny).toBeUndefined()
-  disk.set('/t.jsonl', `${disk.get('/t.jsonl')}${jsonl(said('Yes, go ahead.'))}`)
-  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'sonnet' })).deny).toBeUndefined()
+})
+
+test("approval on: a dialog closed unanswered waits for the person's typed yes", async ($, on) => {
+  const read = used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })
+  const { disk, dialogs } = engine(on, { switches: 'subagent approval: on\n', disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
+  await $.session.start(START)
+  const spawn = () => $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'sonnet' })
+  expect((await spawn()).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+SKILL\.md asks for and end your turn\. Spawn after the user's yes\.$/)
+  disk.set('/t.jsonl', `${disk.get('/t.jsonl')}${jsonl({ ...said('Yes, go ahead.'), promptId: 'p2' })}`)
+  expect((await spawn()).deny).toBeUndefined()
+  expect(dialogs).toHaveLength(1)
 })
 
 test("a pinned switch rewrites an Agent call's model and effort, and inherit drops both", async ($, on) => {

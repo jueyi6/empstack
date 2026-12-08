@@ -1,4 +1,6 @@
 // `io` reaches the files and TokenEconomizer, from the module's `$` or Node (node-io.mjs):
+//   ask(question, header, options)  the option the person picked, or their own words; throws with no answer. Only the module has it
+//   languageFile()        the language check's setting
 //   read(path)            the file's text; undefined when it cannot be read
 //   exists(path)
 //   list(path)            the names in a folder; [] when it cannot be read
@@ -11,6 +13,7 @@
 // `input` is what a PreToolUse command hook reads on stdin.
 import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
+import { languageOf } from "./language-names.mjs";
 import { docName, factParts, okDoc, sessionParts } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
 import { merge } from "./result.mjs";
@@ -90,7 +93,8 @@ async function repeat(input, io) {
   if (fails.filter((f) => f.at > lastOk).length >= LIMIT) return { deny: REPEATED };
 }
 
-// The lead's first spawn waits for the reference read since the last compaction, and with `subagent approval: on` for the person's yes.
+// The lead's first spawn waits for the reference read since the last compaction, and with `subagent approval: on` for the person's yes:
+// a dialog at the first spawn of each prompt, or a typed yes where no dialog opens or it got no answer.
 // A subagent may start agents as `nested subagents` allows; a nested one never may.
 const nestedDenial = (why) => `[empstack] ${why} Do the work yourself, or report what is left to your lead.`;
 
@@ -109,11 +113,12 @@ const relevant = (raw) =>
   raw.includes("compact_boundary") || raw.includes("empstack") || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
 async function scan(path, io) {
-  let entry = false, read = false, readOnce = false, approved = false;
+  let entry = false, read = false, readOnce = false, approved = false, prompt;
   for (const line of parseJsonl((await io.tail(path, TAIL_BYTES)) ?? "", relevant)) {
     if (isBoundary(line)) read = false;
     else if (isPrompt(line)) {
       approved ||= readOnce;
+      prompt = line.promptId;
       entry ||= isTypedEntry(line);
     } else
       for (const use of toolUses([line])) {
@@ -121,7 +126,7 @@ async function scan(path, io) {
         if (isReference(use)) read = readOnce = true;
       }
   }
-  return { entry, read, approved };
+  return { entry, read, approved, prompt };
 }
 
 // `spawnDepth` in the meta file, the brief as the first line of its transcript; undefined without a depth.
@@ -171,10 +176,56 @@ async function delegate(input, io) {
   if (!session.entry) return;
   if (!session.read)
     return { deny: `[empstack] Read ${inPlugin(io, "skills/empstack/references/subagents.md")} before this session's first subagent, then call Agent again.` };
-  if (board.approval === "on" && !session.approved)
-    return {
-      deny: `[empstack] No subagent yet: show the delegation plan that **Approval** in ${inPlugin(io, "skills/empstack/SKILL.md")} asks for and end your turn. Spawn after the user's yes.`,
-    };
+  if (board.approval !== "on") return;
+  const wait = {
+    deny: `[empstack] No subagent yet: show the delegation plan that **Approval** in ${inPlugin(io, "skills/empstack/SKILL.md")} asks for and end your turn. Spawn after the user's yes.`,
+  };
+  if (!io.ask) return session.approved ? undefined : wait;
+  const answer = await approval(input, session.prompt, io);
+  if (!answer) return wait;
+  if (answer.words !== undefined)
+    return { deny: `[empstack] The person answered the subagent dialog in their own words: "${answer.words}". Do what they asked; a spawn they allow shows the dialog again.` };
+  if (answer.choice === "none") return { deny: "[empstack] The person chose no subagents for this request. Do the work yourself." };
+  if (answer.choice !== "planned") return { updatedInput: { ...input.tool_input, model: answer.choice } };
+}
+
+const CHOICES = ["planned", "sonnet", "haiku", "none"];
+const WORDS = {
+  en: { header: "Subagents", question: "Start subagents for this request?", first: "First", own: "your model", options: ["As planned", "All on Sonnet", "All on Haiku", "No subagents"] },
+  ko: { header: "서브에이전트", question: "이번 요청에 서브에이전트를 쓸까요?", first: "첫 스폰", own: "현재 모델", options: ["계획대로", "전부 Sonnet", "전부 Haiku", "쓰지 않음"] },
+};
+
+async function ask(input, io) {
+  const words = WORDS[languageOf(await io.read(await io.languageFile()))?.name === "Korean" ? "ko" : "en"];
+  const { subagent_type, model, effort, description } = input.tool_input ?? {};
+  const first = `${subagent_type ?? "general-purpose"} (${[model ?? words.own, effort].filter(Boolean).join(" ")})${description ? `: ${description}` : ""}`;
+  const picked = await io.ask(`${words.question}\n${words.first}: ${first}`, words.header, words.options);
+  const at = words.options.indexOf(picked);
+  return at >= 0 ? { choice: CHOICES[at] } : { words: picked };
+}
+
+// The latest prompt's dialog per session, so spawns sent together share one answer. After a dialog
+// with no answer the spawn waits for a typed yes, and the next prompt is that yes.
+const asked = new Map();
+
+function approval(input, prompt, io) {
+  const last = asked.get(input.session_id);
+  if (last && last.prompt === prompt) return last.answer;
+  const entry = { prompt, unanswered: false };
+  entry.answer = last?.unanswered
+    ? Promise.resolve({ choice: "planned" })
+    : ask(input, io).then(
+        (answer) => {
+          // Their own words settle no spawn, so the next one asks again.
+          if (answer.words !== undefined) asked.delete(input.session_id);
+          return answer;
+        },
+        () => {
+          entry.unanswered = true;
+        },
+      );
+  asked.set(input.session_id, entry);
+  return entry.answer;
 }
 
 // Claude Code 2.1.332's built-in types that name no model or `inherit`. An omitted type is general-purpose.

@@ -15,7 +15,7 @@ function sessionStartWith(board, model) {
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
 const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* When unsure, invoke it\.$/;
-const APPROVAL = "subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent";
+const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
 test("SessionStart sends one note at every workflow, and the entry skill says how closely each model follows it", () => {
   const off = "adaptive autocompact: off\n";

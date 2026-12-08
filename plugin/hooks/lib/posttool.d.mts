@@ -4,7 +4,6 @@ export type PostToolIo = PreToolIo & {
   write(path: string, text: string): Promise<void>
   claim(path: string): Promise<boolean>
   readFrom(path: string, from: number, maxBytes: number): Promise<{ lines: string[]; end: number } | undefined>
-  languageFile(): Promise<string | undefined>
   te: { home(): Promise<string | undefined>; run(input: unknown): Promise<string> }
 }
 // What a PostToolUse or PostToolUseFailure command hook reads on stdin, as far as the checks use it.

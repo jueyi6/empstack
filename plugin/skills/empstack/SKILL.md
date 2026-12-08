@@ -84,7 +84,7 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 
 ### Subagents
 
-**Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `subagent approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `subagent approval: on`, which the session-start note names, show it, end your turn for the person's typed yes, and ask again before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
+**Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `subagent approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `subagent approval: on`, which the session-start note names, show it and spawn; each request's first spawn opens an approval dialog. End your turn to ask before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
 
 Before writing that plan, read `references/subagents.md` and follow it. It covers the delegation mode, which agent type to spawn, the `Switch:` line, writing briefs, and owning the result.
 

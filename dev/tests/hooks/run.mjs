@@ -41,8 +41,8 @@ export const testIo = (vars) => ({
   pluginRoot,
 });
 
-export async function runPreToolUse(stdin, env = {}) {
-  const io = testIo(isolated(env));
+export async function runPreToolUse(stdin, env = {}, ask) {
+  const io = { ...testIo(isolated(env)), ...(ask && { ask }) };
   return { code: 0, stdout: format("PreToolUse", await preToolUse(stdin, io)) };
 }
 
