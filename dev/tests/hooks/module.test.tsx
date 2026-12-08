@@ -2176,6 +2176,38 @@ test('a prompt cache time held in settings.json env stays clickable and moves wi
   await ui.unmount()
 })
 
+test('the days Claude Code keeps transcripts show as one number, and any whole number of days typed there goes to settings.json', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings: {} })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const kept = async () => (await switchRows(ui, 'Switches')).find(row => row.startsWith('days kept:'))
+  expect(await kept()).toBe('days kept: [30]')
+  // Past about 100 million days Claude Code's cutoff date is out of range, and it then deletes nothing.
+  for (const days of ['3650', '9999999999999', String(Number.MAX_SAFE_INTEGER)]) {
+    await typeIn(ui, 'edit:cleanupPeriodDays', days)
+    expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', cleanupPeriodDays: Number(days) })
+    expect(await kept()).toBe(`days kept: [${days}]`)
+  }
+  // Claude Code rejects 0, and a number past 2^53 - 1 cannot be held exactly.
+  for (const bad of ['0', '-5', '1.5', 'forever', '9007199254740992']) {
+    await typeIn(ui, 'edit:cleanupPeriodDays', bad)
+    expect(await refusal(ui)).toEqual(['not saved: a whole number of days from 1 to 9007199254740991'])
+  }
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').cleanupPeriodDays).toBe(Number.MAX_SAFE_INTEGER)
+  await ui.unmount()
+})
+
+test('days kept set in settings.json by hand show at the next prompt', async ($, on) => {
+  const settings: Record<string, unknown> = {}
+  engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', settings })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  Object.assign(settings, { cleanupPeriodDays: 90 })
+  await $.prompt.submit(typed('go'))
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('days kept:'))).toBe('days kept: [90]')
+  await ui.unmount()
+})
+
 test('a switchboard with many switch lines lists every one in the model block', async ($, on) => {
   const names = ['bug-fix', 'feature', 'refactoring', 'perf-issue', 'hillclimb', 'autopilot owner', 'watcher', 'artifact parser', 'transcript reader', 'swarm workers', 'verifier', 'visual-parity workers', 'arena runners', 'arena cross-judge', 'interrogate reviewers', 'comment-sicko', 'explorer', 'research', 'history reader', 'record investigator', 'feature reader', 'trail reviewer', 'figure-it-out workers', 'upstream reader', 'upstream port']
   const board = `${EDIT_BOARD}\ndefault: auto                 # a spawn whose brief names no switch below\n${names.map(name => `${name}: auto   # note`).join('\n')}\n`
