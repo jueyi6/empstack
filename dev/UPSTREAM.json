@@ -20,6 +20,7 @@
       "principle-migrate-callers-then-delete-legacy-apis": "principle-converge-on-the-target"
     },
     "skip": [
+      "skills/bro/",
       "skills/make-bot-ui/",
       "skills/statechart/scripts/test/",
       "skills/poteto-mode/scripts/bootstrap.ts",

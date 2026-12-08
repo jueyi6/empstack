@@ -8,8 +8,6 @@
 {"id":"r008","lang":"en","expected":"skill:benchmark-checklist","text":"My timing script says the new JSON encoder cut request time by 40%. Before that figure goes in the PR, make sure it's real and not caching, failed requests, or one lucky run."}
 {"id":"r009","lang":"ko","expected":"skill:blast-radius","text":"타임존 처리 바꾼 다섯 줄짜리 변경인데 좀 불안해. 이 변경 바깥의 다른 곳이 망가질 수 있는지 찾고, 안전하다는 핵심 근거를 실제 코드 돌려서 증명해줘."}
 {"id":"r010","lang":"en","expected":"skill:blast-radius","text":"This PR only changes how we evict entries from the session cache, three lines, and I'm nervous about it. Work out what elsewhere in the system could go wrong as a result, and settle the one thing its safety hinges on with a script that executes the actual implementation."}
-{"id":"r011","lang":"ko","expected":"skill:bro","text":"방금 답변 하나도 못 알아듣겠어. 친구한테 말하듯이 쉽고 짧게 다시 말해줘."}
-{"id":"r012","lang":"en","expected":"skill:bro","text":"I didn't follow a word of that last answer. Say it again the way you'd explain it to a friend, short and simple."}
 {"id":"r013","lang":"ko","expected":"skill:correct","text":"에이전트들이 이 저장소에서 날짜를 문자열로 넘기는 실수를 계속 반복해. 지난 커밋이랑 리뷰 보고 반복되는 실수 유형을 찾아서, 구조나 린트로 아예 못 하게 막아줘."}
 {"id":"r014","lang":"en","expected":"skill:correct","text":"I keep having to tell agents in this codebase not to import the database client straight from the routes folder. Change the repo so that mistake can't happen again, with a check that catches the old bad commits."}
 {"id":"r015","lang":"ko","expected":"skill:create-formal-verification-skill","text":"결제 상태 전이에서 동시에 두 요청이 들어오면 가끔 중복 청구가 나는데 테스트로는 재현이 안 돼. 가능한 실행 순서를 전부 따져보는 수학적 검증을 붙이고, 다음 에이전트도 쓸 수 있게 이 프로젝트 전용 스킬로 남겨줘."}

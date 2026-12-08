@@ -113,7 +113,6 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`ketchup`](plugin/skills/ketchup/SKILL.md) | Catches you up on this chat since your last message, in plain words and small visuals, and lists every item waiting on you. | Claude |
 | [`ketchup-video`](plugin/skills/ketchup-video/SKILL.md) | The same catch-up as a short subtitled slide video, with the waiting calls as text under it. | You |
 | [`diagram`](plugin/skills/diagram/SKILL.md) | Draws a flow, structure or plan as a color picture from Mermaid text, in the desktop app or a terminal. | Claude |
-| [`bro`](plugin/skills/bro/SKILL.md) | Says the last reply again in plain words, with no jargon. | Step |
 | [`in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) | Restates your goal and the problem in the agent's own words, so you can check it understood before it starts. | Step |
 | [`how`](plugin/skills/how/SKILL.md) | Explains how a subsystem works now, and where new code should go. | Step |
 | [`why`](plugin/skills/why/SKILL.md) | Explains why code is built the way it is, or where a number came from, cited from its history. | Step |
@@ -225,6 +224,14 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
+
+### Earlier skills
+
+Skills that are gone, and what does their job now. Their `/empstack:<name>` commands are gone.
+
+| Old skill | Now |
+| --- | --- |
+| `bro` | Ask in words for the last reply again in plain words. |
 
 ## What runs on its own
 

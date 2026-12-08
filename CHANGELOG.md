@@ -28,6 +28,10 @@
 
 - **The sidebar shows how many days Claude Code keeps this computer's transcripts** (`cleanupPeriodDays`, 30 when unset) under **transcripts**. Click the number and type any whole number of days from 1 to 9007199254740991; it goes to `settings.json`. Claude Code refuses 0. Past about 100 million days its cutoff date falls out of range, and it deletes nothing.
 
+### Removed
+
+- **bro** → ask in words for the last reply again in plain words. The skill only told the model to do that, and its `/empstack:bro` command is gone. The README lists where each removed skill went.
+
 ## 0.15.51.4 (2026-12-08)
 
 ### Changed

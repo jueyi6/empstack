@@ -50,4 +50,3 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 - `/empstack:empstack full autopilot on this queue. each item is independent.`
 - `/empstack:empstack autopilot these changes, but don't merge. i'll land them.`
 - `/empstack:reflect capture what we learned so the next run doesn't repeat it.` Approve only edits that change a future decision.
-- `/empstack:bro` restates the last reply in plain words.
