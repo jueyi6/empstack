@@ -645,8 +645,10 @@ export const register: Register = (on, options) => {
     const wasActive = newTurn(seen)
     const [boardChanged, cacheChanged] = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false)])
     if (boardChanged || cacheChanged || wasActive) $.ui.invalidate('ui.render')
-    newTurnCopies()
-    await registerCopies($).catch(() => undefined)
+    // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
+    const isMidTurn = e.turnId !== undefined
+    if (!isMidTurn) newTurnCopies()
+    await registerCopies($, isMidTurn).catch(() => undefined)
     const desktop = isMain(e) ? desktopNote : ''
     if (desktop) desktopNote = ''
     // Claude Code takes the context the prompt carries into next(), not what
