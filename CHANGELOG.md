@@ -45,6 +45,7 @@
 
 ### Added
 
+- **The sidebar switches auto-compact and idle compaction on and off, and says whether idle compaction can fire now.** Under **autocompact**, `auto-compact` and `idle compaction` write `autoCompactEnabled` and `idleCompaction` to `settings.json` at a press, with no warning; the desktop app's settings have no idle compaction toggle. `idle status` reads `ready · fires after 54m idle`, or `blocked ·` and the first gate Claude Code (2.1.335) would stop at that the sidebar can see: `DISABLE_COMPACT` or `DISABLE_AUTO_COMPACT`, either switch off, a main prompt cache other than 1h, or context under 200k (`CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, never under 100k). It recounts the context as each turn ends.
 - **The sidebar shows how many days Claude Code keeps this computer's transcripts** (`cleanupPeriodDays`, 30 when unset) under **transcripts**. Click the number and type any whole number of days from 1 to 9007199254740991; it goes to `settings.json`. Claude Code refuses 0. Past about 100 million days its cutoff date falls out of range, and it deletes nothing.
 
 ### Removed
