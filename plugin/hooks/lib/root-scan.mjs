@@ -9,13 +9,17 @@ const ROOT = /^(\/+|\/proc(\/.*)?|\/mnt\/?|(\/mnt)?\/[A-Za-z]\/?|[A-Za-z]:[\\/]?
 const RECURSIVE_FLAG = /^-(-recursive|-dereference-recursive|[A-Za-z]*[rR][A-Za-z]*)$/;
 const always = () => true;
 const positional = (args) => args.filter((a) => !a.startsWith("-"));
-// find's paths come before its expression.
+// find's paths come after its -H, -L, -P, -D <debug> and -O<level> options and before its expression.
 const findPaths = (args) => {
-  const expression = args.findIndex((a) => /^[-(!]/.test(a));
-  return expression < 0 ? args : args.slice(0, expression);
+  let i = 0;
+  while (/^-([HLP]|O\d*|D)$/.test(args[i] ?? "")) i += args[i] === "-D" ? 2 : 1;
+  const rest = args.slice(i);
+  const expression = rest.findIndex((a) => /^[-(!]/.test(a));
+  return expression < 0 ? rest : rest.slice(0, expression);
 };
-// The first positional is the pattern, unless -e or -f gave it.
-const afterPattern = (args) => (args.some((a) => /^-[A-Za-z]*[ef]$|^--(regexp|file)\b/.test(a)) ? positional(args) : positional(args).slice(1));
+// The first positional is the pattern, unless -e or -f gave it, or rg --files takes none.
+const afterPattern = (args) =>
+  args.some((a) => /^-[A-Za-z]*[ef]$|^--(regexp|file|files)\b/.test(a)) ? positional(args) : positional(args).slice(1);
 const grepRecurses = (flags) => flags.some((f) => RECURSIVE_FLAG.test(f));
 const WALKERS = {
   find: { recurses: always, paths: findPaths },
@@ -28,30 +32,50 @@ const WALKERS = {
   egrep: { recurses: grepRecurses, paths: afterPattern },
 };
 
-// Shell words, quotes removed; an operator (`;`, `&&`, `||`, `|`, `&`, newline) is its own word.
+// Shell words, quotes removed. An operator (`;`, `&&`, `||`, `|`, `&`, newline, a parenthesis, a backtick, `$(`)
+// is its own word, so a command substitution, even inside double quotes, and a subshell each start a command.
 function words(command) {
   const out = [];
-  let word, quote;
+  // The quotes and substitutions open at this point, innermost last.
+  const open = [];
+  let word;
+  const add = (text) => (word = (word ?? "") + text);
   const end = () => {
     if (word !== undefined) out.push(word);
     word = undefined;
   };
+  const op = (c) => {
+    end();
+    out.push({ op: c });
+  };
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
-    if (quote) {
-      if (c === quote) quote = undefined;
-      else if (c === "\\" && quote === '"' && i + 1 < command.length) word += command[++i];
-      else word += c;
-    } else if (c === "'" || c === '"') {
-      quote = c;
-      word ??= "";
-    } else if (c === "\\" && i + 1 < command.length && command[i + 1] !== "\n") {
-      word = (word ?? "") + command[++i];
+    const inner = open.at(-1);
+    const isSubstitution = c === "$" && command[i + 1] === "(";
+    if (inner === "'") {
+      if (c === "'") open.pop();
+      else add(c);
+    } else if (inner === '"' && c === '"') open.pop();
+    else if (inner === '"' && c === "\\" && i + 1 < command.length) add(command[++i]);
+    else if (inner === '"' && !isSubstitution && c !== "`") add(c);
+    else if (c === "'" || c === '"') {
+      open.push(c);
+      add("");
+    } else if (c === "\\" && i + 1 < command.length && command[i + 1] !== "\n") add(command[++i]);
+    else if (isSubstitution || c === "(") {
+      if (isSubstitution) i++;
+      open.push("(");
+      op("(");
+    } else if (c === ")") {
+      if (inner === "(") open.pop();
+      op(c);
+    } else if (c === "`") {
+      if (inner === "`") open.pop();
+      else open.push("`");
+      op(c);
     } else if (/\s/.test(c) && c !== "\n") end();
-    else if (c === "\n" || c === ";" || c === "|" || c === "&") {
-      end();
-      out.push({ op: c });
-    } else word = (word ?? "") + c;
+    else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
+    else add(c);
   }
   end();
   return out;
@@ -70,13 +94,18 @@ function* simpleCommands(command) {
 }
 
 const name = (word) => word.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
-const WRAPPERS = new Set(["sudo", "command", "exec", "nice", "time", "xargs", "timeout"]);
+// Words before the command that runs: wrappers and the shell keywords a command can follow.
+const WRAPPERS = new Set(["sudo", "command", "exec", "nice", "time", "xargs", "timeout", "env", "nohup", "if", "then", "elif", "else", "do", "while", "until", "!", "{"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 
 // The first root path a walking command was given, if any.
 export function rootScan(command) {
   if (typeof command !== "string") return;
   for (let argv of simpleCommands(command)) {
     while (argv.length && (WRAPPERS.has(name(argv[0])) || /^\w+=/.test(argv[0]) || /^-|^\d+[smhd]?$/.test(argv[0]))) argv = argv.slice(1);
+    const script = SHELLS.has(name(argv[0] ?? "")) ? argv.indexOf("-c") : -1;
+    const inScript = script > 0 ? rootScan(argv[script + 1]) : undefined;
+    if (inScript !== undefined) return inScript;
     const walker = argv.length ? WALKERS[name(argv[0])] : undefined;
     if (!walker) continue;
     const args = argv.slice(1);
