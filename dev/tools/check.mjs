@@ -180,6 +180,17 @@ for (const seed of seeds.slice(1))
   if (seedShape(seed) !== seedShape(seeds[0]))
     fail(join(skillsDir, "setup-tracker", seed), `headings or Wayfinding labels differ from ${seeds[0]}`);
 
+// The verify steps of these playbooks carry one shared line that ends in
+// → **blast-radius**, its only trigger, so each copy must stay the same.
+const verifyLines = ["feature", "bug-fix", "refactoring"].map((name) => {
+  const file = join(skillsDir, "empstack", "playbooks", `${name}.md`);
+  const line = readFileSync(file, "utf8").split(/\r?\n/).find((l) => l.includes("→ **blast-radius**"))?.trim();
+  if (!line) fail(file, "the verify step lacks the shared line that ends in → **blast-radius**");
+  return [file, line];
+});
+for (const [file, line] of verifyLines.slice(1))
+  if (line && verifyLines[0][1] && line !== verifyLines[0][1]) fail(file, "its → **blast-radius** line differs from playbooks/feature.md");
+
 const SWITCHES = {
   "bug-fix": ["plugin/skills/empstack/playbooks/bug-fix.md"],
   feature: ["plugin/skills/empstack/playbooks/feature.md"],
