@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { events, runGuard, runPreToolUse } from "./run.mjs";
@@ -150,4 +150,58 @@ test("a comment-only edit is not announced", async () => {
   assert.equal(notice(runGuard(events.UserPromptSubmit, env)), "");
   writeFileSync(file, BOARD.replace("# empstack switches.", "# empstack switches, edited.").replace("mode: focused", "mode: focused  # the default"));
   assert.equal(notice(runGuard(events.UserPromptSubmit, env)), "");
+});
+
+// A home and a project, each with agent files, so a lookup never reads the real ~/.claude.
+function agentsLab(board = BOARD) {
+  const { env } = lab(board);
+  const home = mkdtempSync(join(tmpdir(), "empstack-route-home-"));
+  const project = mkdtempSync(join(tmpdir(), "empstack-route-project-"));
+  const agents = (dir, files) => {
+    mkdirSync(join(dir, "agents"), { recursive: true });
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, "agents", file), text);
+  };
+  agents(home, {
+    "cheap.md": "---\nname: cheap\ndescription: Reads.\nmodel: haiku\n---\nRead.\n",
+    "heavy.md": "---\nname: heavy\ndescription: Thinks.\nmodel: inherit\n---\nThink.\n",
+    "plain.md": "---\nname: plain\ndescription: Works.\n---\nWork.\n",
+  });
+  agents(join(project, ".claude"), { "local-reader.md": "---\nname: local-reader\ndescription: Reads here.\nmodel: sonnet\n---\nRead.\n" });
+  return { env: { ...env, CLAUDE_CONFIG_DIR: home }, cwd: project };
+}
+
+const spawnIn = (cwd, toolInput) => ({ ...agentCall(toolInput), cwd });
+const denial = async (env, cwd, toolInput) => {
+  const r = await runPreToolUse(spawnIn(cwd, toolInput), env);
+  assert.equal(r.code, 0);
+  const out = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : {};
+  return out.permissionDecision === "deny" ? out.permissionDecisionReason : undefined;
+};
+
+test("under auto, a spawn that names no model and would run on the lead's model is denied with facts, not advice", async () => {
+  const { env, cwd } = agentsLab();
+  const auto = brief("Switch: perf-issue");
+  for (const subagent_type of ["general-purpose", "Explore", "Plan", "claude", "empstack:poteto-agent", "heavy", "plain", undefined]) {
+    const reason = await denial(env, cwd, { prompt: auto, subagent_type });
+    assert.match(reason ?? "", /would run on your own model and effort/, String(subagent_type));
+    assert.match(reason, /`model` and `effort`/);
+    assert.doesNotMatch(reason, /haiku|sonnet|opus|fable/i, "the hook never suggests a model");
+  }
+  assert.ok(await denial(env, cwd, { prompt: "Goal: look around.", subagent_type: "general-purpose" }), "no Switch line reads as auto");
+});
+
+test("under auto, a named model, fork, a type with its own model, an agent the hook cannot find, and no switchboard pass", async () => {
+  const { env, cwd } = agentsLab();
+  const auto = brief("Switch: perf-issue");
+  for (const toolInput of [
+    { subagent_type: "general-purpose", model: "sonnet" },
+    { subagent_type: "fork" },
+    { subagent_type: "cheap" },
+    { subagent_type: "local-reader" },
+    { subagent_type: "statusline-setup" },
+    { subagent_type: "other-plugin:reader" },
+  ])
+    assert.equal(await denial(env, cwd, { prompt: auto, ...toolInput }), undefined, JSON.stringify(toolInput));
+  const none = agentsLab(null);
+  assert.equal(await denial(none.env, none.cwd, { prompt: auto, subagent_type: "general-purpose" }), undefined);
 });
