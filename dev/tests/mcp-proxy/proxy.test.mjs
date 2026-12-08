@@ -349,6 +349,19 @@ it("a bare command finds name.cmd on PATH, not the extensionless file beside it"
   await c.close();
 }, { skip: process.platform !== "win32" });
 
+// A dot in the name is not an extension cmd.exe knows: `srv.v2` is still tried as srv.v2.cmd.
+it("a bare command with a dot in its name finds name.cmd on PATH", async () => {
+  const t = setup();
+  const dir = launcherDir("mcp-proxy-dot-");
+  writeFileSync(join(dir, "fake.v2.cmd"), LAUNCHERS.line("fake-server.mjs"));
+  const pathKey = Object.keys(t.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const env = { ...t.env, [pathKey]: `${dir}${delimiter}${t.env[pathKey] ?? ""}` };
+  const c = client(env, "0", ["fake.v2"]);
+  await c.open();
+  assert.match(text(await c.request("tools/call", { name: "echo" })), /^echo/);
+  await c.close();
+}, { skip: process.platform !== "win32" });
+
 const ODD_ARGS = ["%PATH%", "trail\\", "next", 'say "hi"', 'back\\"q', "a&b|c<d>e", "x^y", "!bang!", "(x)", "a,b;c=d", "*?", "a b", "", "한글"];
 for (const [kind, parts, body] of [
   ["a .cmd launcher", ["launch.cmd"], LAUNCHERS.line("fake-server.mjs")],
