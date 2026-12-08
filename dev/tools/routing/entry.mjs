@@ -7,7 +7,7 @@
 // tree's file should open the same first file for every task and stay as
 // close to the reference skills as that second run. FIRST maps a file the
 // one-track change replaced to the file that replaced it, so either side can
-// be the older one.
+// be the older one. RENAMED does the same for principle leaves.
 //   node dev/tools/routing/entry.mjs [--base <ref>] [--runs N]
 // --base is HEAD by default, --runs 3. That is 3 x runs judge calls, about
 // $0.04 each with sonnet. Needs a signed-in claude CLI.
@@ -51,6 +51,34 @@ const firstOf = (a) => {
   const first = String(a?.first ?? "none").toLowerCase();
   return FIRST[first] ?? first;
 };
+// A principle leaf the 2026-12 merge removed → the leaf that took it over, or
+// null when its text left the principles (a playbook, a reference, the Contract).
+const RENAMED = {
+  "subtract-before-you-add": "laziness-protocol",
+  "foundational-thinking": "model-the-domain",
+  "type-system-discipline": "model-the-domain",
+  "redesign-from-first-principles": "converge-on-the-target",
+  "outcome-oriented-execution": "converge-on-the-target",
+  "migrate-callers-then-delete-legacy-apis": "converge-on-the-target",
+  "exhaust-the-design-space": null,
+  "guard-the-context-window": null,
+  "never-block-on-the-human": null,
+  "encode-lessons-in-structure": null,
+};
+const skillsOf = (a) =>
+  new Set(
+    (a?.skills ?? []).flatMap((s) => {
+      const name = String(s).toLowerCase().replace(/^principle-/, "");
+      return name in RENAMED ? (RENAMED[name] ? [RENAMED[name]] : []) : [name];
+    }),
+  );
+// The skills more than half of the runs name for a task.
+const usual = (results, id) => {
+  const ok = results.filter((r) => r.ok);
+  const counts = new Map();
+  for (const r of ok) for (const s of skillsOf(r.answers[id])) counts.set(s, (counts.get(s) ?? 0) + 1);
+  return new Set([...counts].filter(([, n]) => n > ok.length / 2).map(([s]) => s));
+};
 const majority = (results) =>
   Object.fromEntries(
     tasks.map((t) => {
@@ -63,8 +91,8 @@ const refRoutes = majority(reference);
 const overlap = (results) => {
   const jaccard = (a, b) => (a.size + b.size === 0 ? 1 : [...a].filter((x) => b.has(x)).length / new Set([...a, ...b]).size);
   const per = tasks.map((t) => {
-    const union = new Set(reference.flatMap((r) => (r.ok ? (r.answers[t.id]?.skills ?? []) : [])));
-    const sets = results.filter((r) => r.ok).map((r) => new Set(r.answers[t.id]?.skills ?? []));
+    const union = new Set(reference.flatMap((r) => (r.ok ? [...skillsOf(r.answers[t.id])] : [])));
+    const sets = results.filter((r) => r.ok).map((r) => skillsOf(r.answers[t.id]));
     return sets.reduce((n, s) => n + jaccard(s, union), 0) / Math.max(1, sets.length);
   });
   return (per.reduce((a, b) => a + b, 0) / per.length).toFixed(2);
@@ -74,6 +102,13 @@ const report = (label, results) => {
   const differ = tasks.filter((t) => routes[t.id] !== refRoutes[t.id]);
   console.log(`${label}: same first file on ${tasks.length - differ.length} of ${tasks.length} tasks, skill overlap ${overlap(results)}`);
   for (const t of differ) console.log(`  ${t.id}: ${refRoutes[t.id]} -> ${routes[t.id]}`);
+  const moved = tasks.flatMap((t) => {
+    const [was, now] = [usual(reference, t.id), usual(results, t.id)];
+    const diff = [...[...now].filter((s) => !was.has(s)).map((s) => "+" + s), ...[...was].filter((s) => !now.has(s)).map((s) => "-" + s)];
+    return diff.length ? [`  ${t.id}: ${diff.join(" ")}`] : [];
+  });
+  console.log(`  usual skills differ on ${moved.length} of ${tasks.length} tasks`);
+  for (const line of moved) console.log(line);
 };
 
 console.log(`judge ${MODEL}, ${opts.runs} runs per file, reference ${FILE} at ${opts.base}`);
