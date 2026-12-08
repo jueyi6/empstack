@@ -128,6 +128,8 @@ export const TIPS = {
     'ui/desktop': 'Desktop app MCP server idle settings.',
     'switch/prompt cache': 'Unset, Claude Code gives the main chat 1h and subagents 5m. A press writes 5m or 1h to settings.json. A time a shell environment variable sets cannot be changed here.',
     'ui/prompt cache': 'How long Claude Code keeps the prompt cache, for the main chat and for subagents. Set promptCacheTtl and subagentPromptCacheTtl in settings.json to 5m or 1h.',
+    'switch/transcripts': 'How many days conversations are kept.',
+    'ui/transcripts': 'How long conversations are kept.',
   },
   Korean: {
     'stage/Wayfind': '한 세션에 너무 크고 길이 불분명할 때 미결정 사항을 트래커에 지도로 그림',
@@ -257,5 +259,7 @@ export const TIPS = {
     'ui/desktop': '데스크톱 앱 MCP 서버의 유휴 종료 설정',
     'switch/prompt cache': '정하지 않으면 Claude Code가 메인은 1h, 서브에이전트는 5m으로 씀. 누르면 5m이나 1h를 settings.json에 씀. 환경 변수로 정한 값은 여기서 바꿀 수 없음',
     'ui/prompt cache': 'Claude Code가 프롬프트 캐시를 유지하는 시간 (메인과 서브에이전트). settings.json의 promptCacheTtl, subagentPromptCacheTtl을 5m이나 1h로 정함',
+    'switch/transcripts': '대화를 보관하는 기간(일)',
+    'ui/transcripts': '대화를 보관하는 기간',
   },
 };

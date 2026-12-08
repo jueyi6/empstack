@@ -502,7 +502,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'main: 5m · [1h]', 'subagents: [5m] · 1h', 'subagent model · effort', '  auto · inherit · custom']
+const MODELS_HEAD = ['prompt cache', 'main: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'subagent model · effort', '  auto · inherit · custom']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -542,6 +542,8 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '프롬프트 캐시',
     '메인: 5m · [1h]',
     '서브에이전트: [5m] · 1h',
+    '대화 기록',
+    '보관 일수: [30]',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [sonnet]',
@@ -1792,6 +1794,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
       'edit:opus autocompact',
       'edit:fable autocompact',
       'edit:poteto-agent autocompact',
+      'edit:cleanupPeriodDays',
       'edit:default',
       'edit:feature',
     ])
@@ -1911,6 +1914,8 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     '프롬프트 캐시',
     '메인: 5m · [1h]',
     '서브에이전트: [5m] · 1h',
+    '대화 기록',
+    '보관 일수: [30]',
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [auto]',
@@ -2188,9 +2193,10 @@ test('the days Claude Code keeps transcripts show as one number, and any whole n
     expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', cleanupPeriodDays: Number(days) })
     expect(await kept()).toBe(`days kept: [${days}]`)
   }
-  // Claude Code rejects 0, and a number past 2^53 - 1 cannot be held exactly.
+  // Claude Code rejects 0, and a number past 2^53 - 1 cannot be held exactly. A refused value leaves the field open.
+  await ui.press({ key: 'edit:cleanupPeriodDays' })
   for (const bad of ['0', '-5', '1.5', 'forever', '9007199254740992']) {
-    await typeIn(ui, 'edit:cleanupPeriodDays', bad)
+    await ui.input({ key: 'edit:cleanupPeriodDays', text: bad })
     expect(await refusal(ui)).toEqual(['not saved: a whole number of days from 1 to 9007199254740991'])
   }
   expect(JSON.parse(world.files['settings.json'] ?? '{}').cleanupPeriodDays).toBe(Number.MAX_SAFE_INTEGER)

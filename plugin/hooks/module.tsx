@@ -192,6 +192,14 @@ const loadConfigs = async ($: EngineInterface) => {
 
 // Claude Code's prompt cache time, read at session start and at every prompt. Unset, the main chat gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
 let cacheTtl: CacheTtl = { main: '1h', sub: '5m' }
+// Days Claude Code keeps this computer's transcripts (cleanupPeriodDays); unset, 30.
+let keptDays = 30
+const readKeptDays = async ($: EngineInterface): Promise<boolean> => {
+  const value: unknown = await $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined)
+  const before = keptDays
+  keptDays = typeof value === 'number' ? value : 30
+  return keptDays !== before
+}
 const readCacheTtl = async ($: EngineInterface): Promise<boolean> => {
   const [force, one, main, sub, mainSet, subSet, block] = await Promise.all([
     $.env.get('FORCE_PROMPT_CACHING_5M'),
@@ -258,6 +266,7 @@ const start = async ($: EngineInterface) => {
     $.ui.panes().catch(logged('panes', [])),
     $.session.messages().catch(logged('messages', [])),
     $.agent.list().catch(logged('agents', [])),
+    readKeptDays($).catch(logged('days kept', false)),
     begin($).catch(logged('compaction', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
@@ -448,7 +457,7 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
@@ -464,24 +473,30 @@ async function editBoard($: EngineInterface, change: (text: string) => string) {
   await registerCopies($, true).catch(() => undefined)
 }
 
-// settings.json is Claude Code's own file, so only the one key changes.
-async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
+// settings.json is Claude Code's own file, so only the keys `change` sets change.
+async function editSettings($: EngineInterface, change: (settings: Record<string, unknown>) => void) {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
   const text = await settingsText($, settingsPath)
   if (text === null) throw new Error('settings.json cannot be read')
   const settings = text === undefined ? {} : (JSON.parse(text) as Record<string, unknown>)
-  settings[key] = value
-  // The env var outranks the setting, so one kept in settings.json's env block moves with it.
-  const envName = key === 'promptCacheTtl' ? 'CLAUDE_CODE_PROMPT_CACHE_TTL' : 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'
-  const envBlock = settings.env
-  if (typeof envBlock === 'object' && envBlock !== null && envName in envBlock) {
-    const kept = { ...(envBlock as Record<string, unknown>) }
-    kept[envName] = value
-    settings.env = kept
-  }
+  change(settings)
   await $.fs.write(settingsPath, `${JSON.stringify(settings, null, 2)}
 `)
+}
+
+async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
+  await editSettings($, settings => {
+    settings[key] = value
+    // The env var outranks the setting, so one kept in settings.json's env block moves with it.
+    const envName = key === 'promptCacheTtl' ? 'CLAUDE_CODE_PROMPT_CACHE_TTL' : 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'
+    const envBlock = settings.env
+    if (typeof envBlock === 'object' && envBlock !== null && envName in envBlock) {
+      const kept = { ...(envBlock as Record<string, unknown>) }
+      kept[envName] = value
+      settings.env = kept
+    }
+  })
   cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: value } : { ...cacheTtl, sub: value }
 }
 
@@ -490,6 +505,16 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
   if (edit.kind === 'cache') {
     if (typed !== '5m' && typed !== '1h') return labels.badCache
     await setCacheTtl($, edit.line, typed)
+    return undefined
+  }
+  if (edit.kind === 'retention') {
+    // Claude Code takes any whole number from 1; past 2^53 - 1 a number is not held exactly.
+    const days = Number(typed)
+    if (!/^\d+$/.test(typed) || !Number.isSafeInteger(days) || days < 1) return labels.badDays
+    await editSettings($, settings => {
+      settings.cleanupPeriodDays = days
+    })
+    keptDays = days
     return undefined
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
@@ -643,8 +668,8 @@ export const register: Register = (on, options) => {
       replayed($, rows, agents)
     }
     const wasActive = newTurn(seen)
-    const [boardChanged, cacheChanged] = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false)])
-    if (boardChanged || cacheChanged || wasActive) $.ui.invalidate('ui.render')
+    const [boardChanged, cacheChanged, keptChanged] = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false)])
+    if (boardChanged || cacheChanged || keptChanged || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
     const isMidTurn = e.turnId !== undefined
     if (!isMidTurn) newTurnCopies()
@@ -758,7 +783,7 @@ export const register: Register = (on, options) => {
             </Button>,
           )
         )
-      const width = edit.kind === 'seat' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
+      const width = edit.kind === 'seat' || edit.kind === 'retention' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
       return (
         <Box key={`field:${key}`} flexShrink={0} width={width + (isTerminal ? 0 : SUBMIT_WIDTH)}>
           <Input key={key} value={edit.text} autoFocus submitLabel={labels.set} onSubmit={(value: string) => edited($, edit, value)} />
@@ -786,7 +811,7 @@ export const register: Register = (on, options) => {
       if (edit && edit.kind !== 'option' && edit.kind !== 'cache') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied(), cacheTtl)
+    const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -903,6 +928,7 @@ export const register: Register = (on, options) => {
                 ],
               ],
               [labels.cacheName, 'ui/prompt cache', [{ rows: view.switches.cache }]],
+              [labels.transcriptsName, 'ui/transcripts', [{ rows: view.switches.transcripts }]],
               [labels.modelsName, 'ui/models', [{ note: view.switches.modelsNote, rows: view.switches.models }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
             ] as [string, string, { title?: string; tipKey?: string; note?: string; rows: SwitchRow[] }[]][]
