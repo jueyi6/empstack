@@ -1,4 +1,4 @@
-import { findLanguage } from './lib/language-names.mjs'
+import { languageOf } from './lib/language-names.mjs'
 import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
@@ -445,9 +445,5 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
 }
 
 export function labelsFor(settings: string | undefined): Labels {
-  try {
-    return findLanguage(JSON.parse(settings ?? '').language)?.name === 'Korean' ? LABELS.Korean : LABELS.English
-  } catch {
-    return LABELS.English
-  }
+  return languageOf(settings)?.name === 'Korean' ? LABELS.Korean : LABELS.English
 }

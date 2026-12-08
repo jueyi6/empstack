@@ -7,3 +7,6 @@ export const factParts = (kind, key) => ["facts", segment(kind), ...(key === und
 export const docName = (name) => `${segment(name)}.json`;
 
 export const compactedDoc = (key) => `compacted-${key}`;
+
+// When an agent's call last succeeded, which pretool.mjs counts repeated failures from.
+export const okDoc = (key) => `ok-${key}`;

@@ -21,3 +21,14 @@ export const LANGUAGES = [
 const key = (s) => String(s).normalize("NFC").trim().toLowerCase();
 
 export const findLanguage = (name) => LANGUAGES.find((l) => [l.name, ...l.names].some((n) => key(n) === key(name)));
+
+// language.json, which /empstack:language writes.
+export const settingsText = (language) => `${JSON.stringify({ language: language.name })}
+`;
+export function languageOf(text) {
+  try {
+    return findLanguage(JSON.parse(text).language ?? "");
+  } catch {
+    return undefined;
+  }
+}

@@ -1,6 +1,6 @@
-import { LANGUAGES, findLanguage } from "./language-names.mjs";
+import { LANGUAGES, findLanguage, settingsText } from "./language-names.mjs";
 
-export { LANGUAGES, findLanguage };
+export { LANGUAGES, findLanguage, settingsText };
 
 export const HEAD = "[empstack language]";
 export const REPLY_LETTERS = 30;
@@ -58,5 +58,3 @@ export function detect(text) {
   }
   return best;
 }
-
-export const settingsText = (language) => `${JSON.stringify({ language: language.name })}\n`;

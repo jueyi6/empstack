@@ -7,8 +7,9 @@
 //   te.run(input)                   its PostToolUse hook's stdout for `input`; rejects when it cannot run
 // `input` is what a PostToolUse or PostToolUseFailure command hook reads on stdin.
 import { agentKey, callSignature, failKey, sha1 } from "./identity.mjs";
-import { HEAD, MINIMUM, REPLY_LETTERS, findLanguage, share } from "./language.mjs";
-import { compactedDoc, docName, factParts, segment, sessionParts } from "./layout.mjs";
+import { HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
+import { languageOf } from "./language-names.mjs";
+import { compactedDoc, docName, factParts, okDoc, segment, sessionParts } from "./layout.mjs";
 import { agentFile, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
 import { facts, inside, json, parent, restore } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
@@ -28,7 +29,7 @@ async function repeat(input, io) {
     if (!input.is_interrupt) await saveFact(input, io, "fail", await failKey(input), input.tool_use_id, { at: Date.now() });
     return;
   }
-  if (await io.exists([await sessionDir(input, io), ...factParts("fail")].join("/"))) await saveDoc(input, io, `ok-${agentKey(input)}`, { at: Date.now() });
+  if (await io.exists([await sessionDir(input, io), ...factParts("fail")].join("/"))) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now() });
 }
 
 // .empstack/ gets a .gitignore of "*" from cwd up to the checkout root; outside a checkout, nothing.
@@ -109,7 +110,7 @@ const fresh = () => ({ own: 0, letters: 0, armed: true });
 // Notes between tool calls show as written, so an English one cannot be rewritten; each call judges only notes since the last verdict.
 async function language(input, io) {
   if (input.agent_id) return;
-  const lang = findLanguage(json(await io.read(await io.languageFile()))?.language ?? "");
+  const lang = languageOf(await io.read(await io.languageFile()));
   if (!lang) return;
   const session = await sessionDir(input, io);
   const saved = json(await io.read(`${session}/${docName("language-notes")}`));

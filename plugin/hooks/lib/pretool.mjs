@@ -11,7 +11,7 @@
 // `input` is what a PreToolUse command hook reads on stdin.
 import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
-import { docName, factParts, sessionParts } from "./layout.mjs";
+import { docName, factParts, okDoc, sessionParts } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
 import { merge } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
@@ -86,7 +86,7 @@ async function repeat(input, io) {
   if (!(await io.exists([session, ...factParts("fail")].join("/")))) return;
   const fails = await facts(io, [session, ...factParts("fail", await failKey(input))].join("/"));
   if (fails.length < LIMIT) return;
-  const lastOk = json(await io.read(`${session}/${docName(`ok-${agentKey(input)}`)}`))?.at ?? -Infinity;
+  const lastOk = json(await io.read(`${session}/${docName(okDoc(agentKey(input)))}`))?.at ?? -Infinity;
   if (fails.filter((f) => f.at > lastOk).length >= LIMIT) return { deny: REPEATED };
 }
 
