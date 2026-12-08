@@ -829,6 +829,29 @@ test('a window added mid-session gets its copy at the next prompt, once', async 
   expect(types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
 })
 
+test('a prompt delivered into the running turn holds a new copy back until a prompt starts a turn', async ($, on) => {
+  const { registered, types, edit } = engine(on, { language: '{"language":"English"}', switches: 'verifier: haiku\n' })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  edit('verifier: haiku 150k\n')
+  await $.prompt.submit({ ...typed('also this'), turnId: 'turn-1' })
+  await spawnOf($, 'Switch: verifier')
+  await $.prompt.submit(typed('next'))
+  await spawnOf($, 'Switch: verifier')
+  expect(registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
+  expect(types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
+})
+
+test('a copy the sidebar registers mid-turn stays held through a prompt delivered into that turn', async ($, on) => {
+  const { types } = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:poteto-agent autocompact', '150k')
+  await ui.unmount()
+  await $.prompt.submit({ ...typed('also check the docs'), turnId: 'turn-1' })
+  await spawnOf($, 'Goal: same turn.')
+  expect(types).toEqual(['empstack:poteto-agent'])
+})
+
 test('a copy the engine refuses leaves the spawn on poteto-agent', async ($, on) => {
   const { registered, types } = engine(on, { switches: 'verifier: haiku 150k\n', isRegisterRefused: true })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
