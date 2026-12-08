@@ -1,5 +1,5 @@
 export type PlanItem = { content: unknown; status: unknown }
-export type Plan = { items: PlanItem[]; tasks: Map<string, PlanItem> }
+export type Plan = { items: PlanItem[]; tasks: Map<string, PlanItem>; wrapped: boolean }
 export declare const UPDATE_PLAN: 'mcp__ccd_turn__update_plan'
 export declare const WRAP_UP: 'mcp__ccd_turn__wrap_up'
 export declare const PLAN_TOOLS: ['mcp__ccd_turn__update_plan', 'mcp__ccd_turn__wrap_up', 'TodoWrite', 'TaskCreate', 'TaskUpdate']

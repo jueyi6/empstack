@@ -2,7 +2,7 @@ export const UPDATE_PLAN = "mcp__ccd_turn__update_plan";
 export const WRAP_UP = "mcp__ccd_turn__wrap_up";
 export const PLAN_TOOLS = [UPDATE_PLAN, WRAP_UP, "TodoWrite", "TaskCreate", "TaskUpdate"];
 
-export const emptyPlan = () => ({ items: [], tasks: new Map() });
+export const emptyPlan = () => ({ items: [], tasks: new Map(), wrapped: false });
 
 const copy = (list) => list.map((t) => ({ content: t?.content, status: t?.status }));
 
@@ -17,11 +17,13 @@ export function planStep(plan, name, input, taskId) {
     if (task && input?.status) task.status = input.status;
     if (task && typeof input?.subject === "string") task.content = input.subject;
   } else if (name === "TodoWrite") {
+    plan.wrapped = false;
     if (Array.isArray(input?.todos)) plan.items = copy(input.todos);
   } else if (name === WRAP_UP) {
-    // The wrap-up checks off the whole list.
-    for (const item of plan.items) item.status = "completed";
+    // The wrap-up shows the whole list checked off, but the app keeps each step's status, so a later update goes on from them.
+    plan.wrapped = true;
   } else if (name === UPDATE_PLAN && input) {
+    plan.wrapped = false;
     if (Array.isArray(input.items)) plan.items = copy(input.items);
     // advance completes the step in progress and starts the next pending one.
     if (input.advance) {
@@ -36,4 +38,7 @@ export function planStep(plan, name, input, taskId) {
   return plan;
 }
 
-export const planItems = (plan) => [...plan.items, ...plan.tasks.values()];
+export const planItems = (plan) => [
+  ...(plan.wrapped ? plan.items.map((t) => ({ ...t, status: "completed" })) : plan.items),
+  ...plan.tasks.values(),
+];
