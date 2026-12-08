@@ -1,7 +1,6 @@
 ---
 name: sharpen
-description: Rewrite a prompt to make the task deeper, not bigger.
-disable-model-invocation: true
+description: Sharpen or deepen a prompt the user is about to send: rewrite it to ask for deeper work, not more, and return only the prompt.
 ---
 
 I want a deeper version of this task, not a bigger one. Before rewriting it, do four things:

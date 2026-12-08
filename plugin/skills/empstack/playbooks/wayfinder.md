@@ -82,7 +82,7 @@ Do not write tickets for what you cannot state yet. **Not yet specified** holds 
 
 Creating the map takes one session and resolves no ticket by hand.
 
-1. **Name the goal** with **grill**.
+1. **Name the goal** with **grill**. When the user describes it in everyday words, in a field with its own established terms (a game system, a graphics technique, a domain new to them), offer **reframe** first, so the map and its tickets use those terms.
 2. **Find the ready questions.** Grill again, breadth-first: cover the whole space, finding the open decisions and the steps takeable now. Look up every fact the repo can answer before you ask. If this finds no unstated question and the open decisions fit one session, you do not need a map. Say so and name the Build stage and its playbook, or take the Decomposition playbook.
 3. **Create the map**: Goal and Notes filled in, the unstated questions listed under Not yet specified.
 4. **Create the tickets you can state now** as children. A decision the user settled while you grilled gets its ticket too, recorded as step 4 of Work through the map says. Then wire blocking edges and cross-references in a second pass, once the issues have ids.
