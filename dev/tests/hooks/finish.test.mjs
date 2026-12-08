@@ -27,6 +27,25 @@ test("Stop: a closed plan, or no plan, ends the turn", () => {
   assert.equal(stop([call("mcp__ccd_turn__update_plan", { items: [{ content: "a", status: "in_progress" }] }), call("mcp__ccd_turn__wrap_up", {})]), undefined);
 });
 
+const plan = (...statuses) => call("mcp__ccd_turn__update_plan", { items: statuses.map((status, i) => ({ content: `step ${i + 1}`, status })) });
+
+test("Stop: the app checks off its list's last step at turn end, so only that step in progress ends the turn", () => {
+  const { prompt, stop } = lab();
+  prompt("Do the thing.", "p1");
+  assert.equal(stop([plan("completed", "completed", "in_progress")]), undefined);
+  assert.equal(stop([plan("completed", "in_progress", "pending"), call("mcp__ccd_turn__update_plan", { advance: true })]), undefined);
+});
+
+test("Stop: a pending step, an open middle step, or a TodoWrite list still gets the reminder", () => {
+  const { prompt, stop } = lab();
+  prompt("Do the thing.", "p1");
+  assert.match(stop([plan("completed", "in_progress", "pending")]), /- step 3 \(pending\)/);
+  assert.match(stop([plan("in_progress", "completed", "in_progress")]), /- step 1 \(in_progress\)\n- step 3 \(in_progress\)/);
+  prompt("Again.", "p2");
+  assert.match(stop([plan("completed", "pending", "in_progress")]), /- step 2 \(pending\)/);
+  assert.match(stop([todos("completed", "in_progress")]), /- step 2 \(in_progress\)/);
+});
+
 test("Stop: stop_hook_active ends the turn", () => {
   const { prompt, stop } = lab();
   prompt("Do the thing.", "p1");

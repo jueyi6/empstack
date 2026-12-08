@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 import { isBoundary, parseJsonl, TAIL_BYTES, toolUses } from "./lines.mjs";
-import { emptyPlan, planItems, planStep } from "./plan.mjs";
+import { emptyPlan, endTurn, planItems, planStep } from "./plan.mjs";
 
 export function readTail(path, tailBytes) {
   const fd = openSync(path, "r");
@@ -79,5 +79,5 @@ export function planState(lines) {
   const created = createdTaskIds(lines);
   const plan = emptyPlan();
   for (const { id, name, input } of toolUses(lines)) planStep(plan, name, input, created.get(id));
-  return planItems(plan).filter((t) => !CLOSED.has(t.status));
+  return planItems(endTurn(plan)).filter((t) => !CLOSED.has(t.status));
 }
