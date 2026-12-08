@@ -80,7 +80,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | See what TokenEconomizer learned and did in this repo | [`/empstack:te-status`](../te-status/SKILL.md) |
 | Turn a TokenEconomizer mechanism on or off, or tune it | [`/empstack:te-config`](../te-config/SKILL.md) |
 | See the tools left out of this repo, or give one back | [`/empstack:te-toolprune`](../te-toolprune/SKILL.md) |
-| See the repo facts injected at session start | [`/empstack:te-microskills`](../te-microskills/SKILL.md) |
+| See or forget the repo facts injected at session start | [`/empstack:te-microskills`](../te-microskills/SKILL.md) |
 | List or merge the repos TokenEconomizer keeps state for | [`/empstack:te-repos`](../te-repos/SKILL.md) |
 
 If a skill directory next to this one is missing from the table, read its frontmatter and route by its description.

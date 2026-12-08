@@ -180,7 +180,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`te-status`](plugin/skills/te-status/SKILL.md) | Shows what TokenEconomizer learned and did in this repo. | You |
 | [`te-config`](plugin/skills/te-config/SKILL.md) | Shows or changes its settings: `show`, `set KEY=VALUE`, `unset KEY`, with `--global` for every repo. | You |
 | [`te-toolprune`](plugin/skills/te-toolprune/SKILL.md) | Shows the tools left out of this repo, gives one back, or applies pruning: `show`, `apply`, `restore`, `refresh-catalog`, `measure`. | You |
-| [`te-microskills`](plugin/skills/te-microskills/SKILL.md) | Shows the repo facts added at session start. | You |
+| [`te-microskills`](plugin/skills/te-microskills/SKILL.md) | Shows the repo facts added at session start; `forget ID` retires a wrong one. | You |
 | [`te-repos`](plugin/skills/te-repos/SKILL.md) | Lists or merges the repos it keeps state for: `list`, `migrate`, `merge KEY [INTO]`. | You |
 
 ### Principles

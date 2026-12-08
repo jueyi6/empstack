@@ -180,7 +180,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`te-status`](plugin/skills/te-status/SKILL.md) | 이 저장소에서 TokenEconomizer가 배운 것과 한 일을 보여 줍니다. | 사용자 |
 | [`te-config`](plugin/skills/te-config/SKILL.md) | 설정을 보거나 바꿉니다. `show`, `set KEY=VALUE`, `unset KEY`, 모든 저장소에 적용하려면 `--global`. | 사용자 |
 | [`te-toolprune`](plugin/skills/te-toolprune/SKILL.md) | 이 저장소에서 뺀 도구를 보여 주고, 되살리거나 가지치기를 적용합니다. `show`, `apply`, `restore`, `refresh-catalog`, `measure`. | 사용자 |
-| [`te-microskills`](plugin/skills/te-microskills/SKILL.md) | 세션 시작 때 넣는 저장소 사실을 보여 줍니다. | 사용자 |
+| [`te-microskills`](plugin/skills/te-microskills/SKILL.md) | 세션 시작 때 넣는 저장소 사실을 보여 줍니다. `forget ID`로 틀린 사실을 뺍니다. | 사용자 |
 | [`te-repos`](plugin/skills/te-repos/SKILL.md) | 상태를 기록하는 저장소 목록을 보거나 합칩니다. `list`, `migrate`, `merge KEY [INTO]`. | 사용자 |
 
 ### 원칙
