@@ -1,6 +1,6 @@
 ---
 name: adaptive-autocompact
-description: Set or reset where this session alone auto-compacts, when the person asks in words. Args: a size such as 400k, or default.
+description: Set or reset where this session auto-compacts when the person asks in words. Args: a size (400k) or default; add once if only for now or this task.
 user-invocable: false
 ---
 

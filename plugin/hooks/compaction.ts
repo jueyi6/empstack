@@ -1,6 +1,6 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
-import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
+import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, onceNote, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
@@ -124,16 +124,23 @@ export async function restarted($: EngineInterface) {
   await compacted($)
 }
 
+// `once` sets the point with no cap and leaves the base, which the next compaction puts back.
+const ONCE = /\s+once$/i
+
 export async function autocompact($: EngineInterface, args: string): Promise<string> {
   const arg = args.trim()
-  const window = arg === '' ? undefined : windowOf(arg)
-  if (arg !== '' && window === undefined) return 'Usage: /empstack-adaptive-autocompact [400k | default]. A size is at least 100k.'
+  const isOnce = ONCE.test(arg)
+  const sized = arg.replace(ONCE, '')
+  const window = sized === '' ? undefined : windowOf(sized)
+  if (sized !== '' && window === undefined) return 'Usage: /empstack-adaptive-autocompact [400k [once] | default]. A size is at least 100k; once holds until the next compaction.'
   try {
-    const denied = window === undefined ? undefined : await choose($, window)
+    await record($)
+    const denied = window === undefined ? undefined : isOnce ? await setWindow($, window === 'default' ? original : String(window)) : await choose($, window)
     if (denied) return `Not changed: ${denied}`
     const now = await measure($)
     const line = sizeNote(now.tokens, now.window)
-    return window === undefined ? line : `${line} This session only; other sessions keep theirs.`
+    if (window === undefined) return line
+    return isOnce ? `${line} ${onceNote(now.base)}` : `${line} This session's point from now on; other sessions keep theirs.`
   } catch (error) {
     return `Not changed: ${error instanceof Error ? error.message : String(error)}`
   }

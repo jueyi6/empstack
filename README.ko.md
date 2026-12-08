@@ -19,7 +19,7 @@
 - **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 56개 중 6개만 보이고, 나머지 50개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
-- **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
+- **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
 - **모델별 자동 압축 크기는 스위치보드에서 정합니다.** `haiku autocompact: 200k`(`sonnet`, `opus`, `fable`도 같고, `auto` 또는 `default`는 모델 자체의 컨텍스트 크기)는 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점입니다. `settings.json`의 `modelSettings.<모델 id>.autoCompactWindow`와 양방향으로 맞춰지고, 처음 맞출 때는 `settings.json`의 값이 이깁니다. 바꾼 크기는 다음 세션부터 적용됩니다.
 - **실제로 쓰는 환경에서 검사합니다.** `dev/tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다.
 
@@ -103,7 +103,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | --- | --- | --- |
 | [`empstack`](plugin/skills/empstack/SKILL.md) | 워크플로 자체입니다. 사소하지 않은 작업의 단계와 플레이북을 정하고 돌립니다. 세션 시작 훅이 작업을 여기로 보내므로 직접 입력할 일은 드뭅니다. | Claude |
 | [`help`](plugin/skills/help/SKILL.md) | empstack 자체와, 어떤 일에 어떤 스킬이 맞는지에 답합니다. | Claude |
-| [`adaptive-autocompact`](plugin/skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 지점을 정하거나 되돌립니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`나 `default`를 입력합니다. | Claude |
+| [`adaptive-autocompact`](plugin/skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 지점을 정하거나 되돌립니다. "이번 작업만 50만으로 늘려줘"처럼 지금으로 한정하면 다음 압축까지만 유지합니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`, `400k once`, `default` 중 하나를 입력합니다. | Claude |
 
 ### 따라잡기와 이해
 

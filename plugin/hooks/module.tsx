@@ -269,7 +269,7 @@ const start = async ($: EngineInterface) => {
     begin($).catch(logged('compaction', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
-    $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
+    $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
     $.command.register({ name: LEGACY_AUTOCOMPACT, description: `Old name of /${AUTOCOMPACT}`, argumentHint: '[400k | default]', immediate: true }).catch(logged(LEGACY_AUTOCOMPACT, undefined)),
   ])
   boardText = await syncAutocompact($, boardText).catch(logged('autocompact sync', boardText))
