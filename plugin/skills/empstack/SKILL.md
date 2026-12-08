@@ -53,7 +53,6 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 - **Attack the Premise.** Two fixes sharing one premise failed the same gate. Write the premise down and test it.
 - **Minimize Reader Load.** Code that is hard to trace. Cut layers, hidden state, one-caller wrappers, mutable scope.
 - **Converge on the Target.** A change that fits only through a special case or compatibility layer, a rewrite, or a replacement internal API. Build the target design, move every caller, delete the old path in one wave.
-- **Experience First.** Product, UX, or scope tradeoffs. User delight over implementation convenience.
 - **Build the Lever.** Many similar edits, or a result someone must recheck. Build the tool that does or proves it, so a reviewer can rerun it.
 
 **Architecture**

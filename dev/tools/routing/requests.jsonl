@@ -80,8 +80,6 @@
 {"id":"r100","lang":"en","expected":"skill:principle-boundary-discipline","text":"Lead agent situation: I'm wiring the code that reads the config file and CLI flags and then calls into the scheduling logic. I'm deciding where input checks and failure handling belong, and I see null checks sprinkled through the inner functions too."}
 {"id":"r101","lang":"ko","expected":"skill:principle-build-the-lever","text":"리드 에이전트 상황: 수십 개 파일에 같은 종류의 수정을 손으로 하나씩 하려던 참이다. 리뷰어가 결과를 다시 돌려볼 방법은 아직 없다."}
 {"id":"r102","lang":"en","expected":"skill:principle-build-the-lever","text":"Lead agent situation: The task is renaming a config key across 60 files and updating the docs that mention it. I'm about to start editing them one by one myself."}
-{"id":"r107","lang":"ko","expected":"skill:principle-experience-first","text":"리드 에이전트 상황: 기능 열 개를 대충 넣을지 세 개만 매끄럽게 다듬어 낼지 범위를 정해야 한다. 구현이 편한 쪽과 쓰는 사람이 좋아할 쪽이 갈린다."}
-{"id":"r108","lang":"en","expected":"skill:principle-experience-first","text":"Lead agent situation: The cheap version of the export feature leaves users staring at a blank screen with no progress, while the nicer version costs another day. I'm choosing which one to ship."}
 {"id":"r109","lang":"ko","expected":"skill:principle-explain-the-number","text":"리드 에이전트 상황: 평가 결과 두 프롬프트의 점수 차이가 3점으로 나왔고 이걸 근거로 결정하려 한다. 몇 번 돌렸는지, 모든 실행이 실제로 과제를 수행했는지는 확인하지 않았다."}
 {"id":"r110","lang":"en","expected":"skill:principle-explain-the-number","text":"Lead agent situation: The eval came back with the new prompt scoring 12 points higher than the old one, from a single run, and I'm about to report it as a win."}
 {"id":"r111","lang":"ko","expected":"skill:principle-fix-root-causes","text":"리드 에이전트 상황: 디버깅 중인데, 값이 null이라 터지는 곳에 null 체크만 넣으면 증상은 사라진다. 그 null이 어디서 생겼는지는 아직 모른다."}

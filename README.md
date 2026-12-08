@@ -185,7 +185,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 ### Principles
 
-15 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
+14 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
 
 | Principle | When it applies, and the rule |
 | --- | --- |
@@ -193,7 +193,6 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`attack-the-premise`](plugin/skills/principle-attack-the-premise/SKILL.md) | Two fixes on one premise failed the same check: write the premise down and test it. |
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | Code that is hard to trace: cut layers, hidden state and one-caller wrappers. |
 | [`converge-on-the-target`](plugin/skills/principle-converge-on-the-target/SKILL.md) | A change that fits only through a special case, a rewrite, or a new internal API: build the target design, move every caller, delete the old path in one wave. |
-| [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | A product, UX or scope tradeoff: choose what delights the user over what is easy to build. |
 | [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | Many similar edits, or a result someone must recheck: build the tool that does or proves it, so a reviewer can rerun it. |
 | [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | New data or types, stateful or branching logic: name the data shape first, encode the rules in a structure. |
 | [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | Validation and error handling: guard at system boundaries, trust internal types. |
