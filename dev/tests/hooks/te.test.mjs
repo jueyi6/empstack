@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
+import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
 import * as posttool from "../../../plugin/hooks/lib/posttool.mjs";
 const { findShell, postToolUse } = posttool;
 
@@ -575,6 +576,66 @@ test("every Python TokenEconomizer starts under -E is given the hook's bytecode 
   });
   assert.ok(starts.length > 0);
   for (const [where, text] of starts) assert.match(text, /pycache_prefix/, where);
+});
+
+// Where JavaScript and TokenEconomizer's Python share a rule but cannot share code, the tests below run both.
+
+// The Python te launches: the first of these that is 3.10 or newer.
+const python = [[process.env.TE_PYTHON], ["python3"], ["python"], ["py", "-3"]]
+  .filter(([cmd]) => cmd)
+  .find(([cmd, ...args]) => spawnSync(cmd, [...args, "-c", "import sys; sys.exit(sys.version_info < (3, 10))"], { windowsHide: true }).status === 0);
+function inPython(code, input) {
+  const [cmd, ...args] = python;
+  const env = { ...process.env, PYTHONPATH: join(teDir, "lib"), PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" };
+  const r = spawnSync(cmd, [...args, "-c", code], { input: JSON.stringify(input), env, encoding: "utf8", windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test("with no TOKENECONOMIZER_HOME, a clean call is queued in the home folder where TokenEconomizer's Python counts it", needsTe, () => {
+  const { dir, repo } = lab();
+  const home = join(dir, "home");
+  mkdirSync(home);
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state"), HOME: home, USERPROFILE: home, TOKENECONOMIZER_HOME: undefined };
+  const state = join(home, ".tokeneconomizer");
+  const base = { session_id: "s-home", cwd: repo, transcript_path: "" };
+  const queue = join(state, "locks", "claude", "s-home.queue");
+  const send = (payload) => assert.equal(teHook(env, { ...payload, ...base }).status, 0);
+
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  const r = runGuard({ ...events.PostToolUse, ...base, prompt_id: "p1", tool_input: { command: "echo 1" }, tool_response: { stdout: "1", stderr: "", interrupted: false }, tool_use_id: "t1" }, { ...env, TE_DISABLE: "" });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(existsSync(queue) ? readdirSync(queue).length : 0, 1);
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  assert.deepEqual(JSON.parse(readFileSync(findFile(state, "s-home.json"), "utf8")).turns.map((t) => [t.turn_key, t.tool_calls]), [["p1", 1]]);
+});
+
+test("the hooks read TE_DISABLE and TE_SIDECALL as set for exactly the values TokenEconomizer's Python does", needsTe, () => {
+  const values = ["1", "true", "TRUE", "Yes", "on", " on ", "\ttrue\n", "\v1\f", "", "0", "no", "off", "false", "1 1", "truee", "y", "onn"];
+  const read = inPython("import json, sys\nfrom tokeneconomizer.plugin.hook import _truthy\nprint(json.dumps([_truthy(v) for v in json.load(sys.stdin)]))", values);
+  assert.deepEqual(values.map(isSet), read);
+});
+
+test("a call output TokenEconomizer's Python counts as an error runs its hook at once instead of waiting in the queue", needsTe, () => {
+  const outputs = [
+    'Traceback (most recent call last):\n  File "x.py", line 1', "TypeError: x is not a function", "error: boom", "FAILED tests/test_a.py::test_b",
+    "assert total == 3", "Exception in thread main", "ERROR: 2 errors during collection", "# fail 2", "not ok 3 - adds", "2 failing", "1 failure",
+    "Tests run: 4, Failures: 1", "--- FAIL: TestAdd (0.00s)", "FAIL\tpkg/add\t0.01s", "ok\nFAIL", "all good", "ok 1 - adds", "# fail 0",
+    "0 failures", "FAIL: test_add (tests.Add)", "--- fail: lower", "fail",
+  ];
+  const python = inPython("import json, sys\nfrom tokeneconomizer.loopguard.state import ERR_RE\nprint(json.dumps([bool(ERR_RE.search(t)) for t in json.load(sys.stdin)]))", outputs);
+  const hooks = outputs.map((stdout) => posttool.mayBeError({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: { stdout } }));
+  assert.deepEqual(outputs.filter((_, i) => python[i] && !hooks[i]), []);
+  assert.ok(python.some((counted) => !counted), "the outputs hold some Python does not count");
+});
+
+test("the defaults session start writes are the settings TokenEconomizer's Python reads", needsTe, () => {
+  const { env, repo } = lab();
+  start(env);
+  const shown = JSON.parse(spawnSync("sh", [te, "--cwd", repo, "config", "show"], { env: teEnv(env), encoding: "utf8" }).stdout);
+  assert.equal(shown.microskills.microskills, "envfacts");
+  assert.equal(shown.history.history_import, true);
+  assert.ok(shown.toolprune.toolprune_protect.includes("mcp__ccd_turn__*"));
 });
 
 // Last: after every te and te-hook run above.
