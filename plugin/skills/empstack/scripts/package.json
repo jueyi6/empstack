@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test watch-pr/*.test.ts",
-    "typecheck": "tsc --project watch-pr/tsconfig.json --noEmit --strict"
+    "typecheck": "tsc --project watch-pr/tsconfig.json --noEmit --strict && tsc --project ../../statechart/scripts/tsconfig.json --typeRoots node_modules/@types"
   },
   "devDependencies": {
     "@types/node": "~22.18.0",
