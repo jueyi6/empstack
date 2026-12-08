@@ -37,6 +37,27 @@ test("walks of a filesystem or drive root are refused", async () => {
     assert.equal((await decision(command))?.permissionDecision, "deny", command);
 });
 
+test("a walk inside a substitution, subshell, group, loop, condition or shell -c is refused, and find's leading options are not its paths", async () => {
+  for (const command of [
+    "cat $(find / -name x)",
+    'echo "found: $(find / -name x)"',
+    "F=$(find / -name x); echo $F",
+    "echo `find / -name x`",
+    "( find / -name x )",
+    "{ find / -name x; }",
+    "for n in a b; do find / -name $n; done",
+    "if find / -name x -print -quit | grep -q .; then echo y; fi",
+    "while true; do du -sh /; done",
+    "! find / -name x",
+    "env LC_ALL=C find / -name x",
+    "bash -c 'find / -name x'",
+    "find -L / -name libfoo.so",
+    "find -H -O3 / -name x",
+    "rg --files C:/ -g '*claude*'",
+  ])
+    assert.equal((await decision(command))?.permissionDecision, "deny", command);
+});
+
 test("searches of a named folder, and non-walking uses of /, run", async () => {
   for (const command of [
     "find . -name '*.ts'",
@@ -52,6 +73,11 @@ test("searches of a named folder, and non-walking uses of /, run", async () => {
     "cd / && pwd",
     "du -sh /c/Users/me",
     "echo 'find / -name x'",
+    "echo '$(find / -name x)'",
+    'echo "find / -name x"',
+    "rg --files src",
+    "bash -c 'ls /'",
+    "find -L src -name x",
   ])
     assert.equal(await decision(command), undefined, command);
 });
