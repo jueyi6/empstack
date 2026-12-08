@@ -796,6 +796,19 @@ test('this session\'s row uses the size it started with, and the size the comman
   await ui.unmount()
 })
 
+test('this session\'s row follows a `once` size and goes back to the base when the chat compacts', async ($, on) => {
+  engine(on, { language: '{"language":"English"}', switches: HUB_BOARD })
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
+  await $.command.run({ command: 'empstack-adaptive-autocompact', args: '600k once' })
+  expect((await switchRows(ui, 'Switches'))[14]).toBe('this session: [600k]')
+  await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect((await switchRows(ui, 'Switches'))[14]).toBe('this session: [400k]')
+  await ui.unmount()
+})
+
 const spawnOf = ($: Parameters<TestBody>[0], line: string, type = 'empstack:poteto-agent') =>
   $.agent.spawn({ ...SPAWN, subagentType: type, provider: { plugin: 'empstack', tier: 'user' }, prompt: `Read worker.md first.\n${line}\nTask: the rest.` })
 
@@ -1177,9 +1190,9 @@ test('/empstack-adaptive-autocompact shows this session\'s window, sets it, and 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const run = async (args: string) => (await $.command.run({ command: 'empstack-adaptive-autocompact', args })).text
   expect(await run('')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k).')
-  expect(await run('600k')).toBe('empstack context: 120k tokens in use; auto-compacts near 567k (autocompact 600k). This session only; other sessions keep theirs.')
-  expect(await run('50k')).toBe('Usage: /empstack-adaptive-autocompact [400k | default]. A size is at least 100k.')
-  expect(await run('default')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k). This session only; other sessions keep theirs.')
+  expect(await run('600k')).toBe('empstack context: 120k tokens in use; auto-compacts near 567k (autocompact 600k). This session\'s point from now on; other sessions keep theirs.')
+  expect(await run('50k')).toBe('Usage: /empstack-adaptive-autocompact [400k [once] | default]. A size is at least 100k; once holds until the next compaction.')
+  expect(await run('default')).toBe('empstack context: 120k tokens in use; auto-compacts near 467k (autocompact 500k). This session\'s point from now on; other sessions keep theirs.')
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000', 'EMPSTACK_AUTOCOMPACT_BASE=600000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=', 'EMPSTACK_AUTOCOMPACT_BASE=unset'])
 })
 
@@ -1187,8 +1200,8 @@ test('the person sets any window, 1M from 300k included, and it becomes the base
   const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const run = async (args: string) => (await $.command.run({ command: 'empstack-adaptive-autocompact', args })).text
-  expect(await run('1M')).toBe('empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M). This session only; other sessions keep theirs.')
-  expect(await run('400k')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k). This session only; other sessions keep theirs.')
+  expect(await run('1M')).toBe('empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M). This session\'s point from now on; other sessions keep theirs.')
+  expect(await run('400k')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k). This session\'s point from now on; other sessions keep theirs.')
   await ask($, { autocompact: '1M' })
   await $.turn.complete(answered('Long work ahead.'))
   await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
@@ -1198,6 +1211,18 @@ test('the person sets any window, 1M from 300k included, and it becomes the base
     'CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000',
     'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000',
   ])
+})
+
+test('a size with `once` holds until the next compaction, past the 25% cap, and leaves the base for the compaction to put back', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const run = async (args: string) => (await $.command.run({ command: 'empstack-adaptive-autocompact', args })).text
+  expect(await run('400k')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k). This session\'s point from now on; other sessions keep theirs.')
+  expect(await run('800k once')).toBe('empstack context: 120k tokens in use; auto-compacts near 767k (autocompact 800k). Until the next compaction, then back to 400k.')
+  expect(await run('once')).toBe('Usage: /empstack-adaptive-autocompact [400k [once] | default]. A size is at least 100k; once holds until the next compaction.')
+  await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(await run('')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k).')
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000', 'EMPSTACK_AUTOCOMPACT_BASE=400000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=800000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000'])
 })
 
 test('adaptive: a subagent cannot call the context tool, and its turn end runs nothing the main conversation queued', async ($, on) => {
