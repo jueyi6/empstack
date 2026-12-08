@@ -118,6 +118,12 @@ export async function compacted($: EngineInterface) {
   await setWindow($, base).catch(() => undefined)
 }
 
+// A /clear or a resume starts another conversation, which has not seen the size line yet.
+export async function restarted($: EngineInterface) {
+  shown = undefined
+  await compacted($)
+}
+
 export async function autocompact($: EngineInterface, args: string): Promise<string> {
   const arg = args.trim()
   const window = arg === '' ? undefined : windowOf(arg)

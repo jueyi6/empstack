@@ -2,7 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { act, autocompact, begin, compacted, request, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import { act, autocompact, begin, compacted, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import { configDir, report } from './config'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
@@ -229,6 +229,18 @@ const open = async ($: EngineInterface, placement?: 'widget') => {
   await $.ui.open({ id: PANE, title: version ? `empstack v${version}` : 'empstack', ...(placement && { placement }) })
 }
 
+function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['session']['messages']>>, agents: AgentInfo[]) {
+  try {
+    const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString() }]))
+    replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
+  } catch (error) {
+    report($, 'replay', error)
+  }
+}
+
+// A /clear or a resume in the running process ends the conversation with no session.start; the next prompt replays the one that took its place.
+let isReplayDue = false
+
 // Awaited so the catalog exists before the first skill opens. Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
 const start = async ($: EngineInterface) => {
   const logged =
@@ -254,12 +266,7 @@ const start = async ($: EngineInterface) => {
   ])
   boardText = await syncAutocompact($, boardText).catch(logged('autocompact sync', boardText))
   seeBoard(parseSwitches(boardText ?? ''))
-  try {
-    const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString() }]))
-    replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
-  } catch (error) {
-    report($, 'session start: replay', error)
-  }
+  replayed($, rows, agents)
   // A reload leaves the sidebar drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
   // A pane drawn while the state above was still loading holds the empty view until it is told to draw again.
@@ -619,7 +626,22 @@ export const register: Register = (on, options) => {
   pretool(on)
   posttool(on)
 
+  on('session.end', async ($, e, next) => {
+    if (e.reason === 'clear' || e.reason === 'resume') {
+      Object.assign(seen, unseen())
+      isReplayDue = true
+      await restarted($).catch(() => undefined)
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  })
+
   on('prompt.submit', async ($, e, next) => {
+    if (isReplayDue) {
+      isReplayDue = false
+      const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
+      replayed($, rows, agents)
+    }
     const wasActive = newTurn(seen)
     const [boardChanged, cacheChanged] = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false)])
     if (boardChanged || cacheChanged || wasActive) $.ui.invalidate('ui.render')
