@@ -270,7 +270,7 @@ for (const file of textFiles) {
 // Claude Code keeps its config in CLAUDE_CONFIG_DIR when that is set, so code
 // that builds the home folder's .claude path by hand reads the wrong folder.
 const HAND_BUILT_CLAUDE_DIR = [
-  /\bhome(?:dir\(\))?\s*,\s*["']\.claude["']/, // Node
+  /\b\w*home(?:dir\(\))?\s*,\s*["']\.claude["']/, // a home folder joined with .claude, in Node or Python
   /(?<!CLAUDE_CONFIG_DIR:-)\$\{?HOME\}?\/\.claude\b/, // shell
   /expanduser\(\s*["']~[\\/]\.claude/, // Python
 ];
@@ -290,7 +290,9 @@ for (const file of codeFiles) {
   if (path === PATHS || path === STANDALONE) continue;
   const isJs = /\.(mjs|js|ts|tsx)$/.test(path) && !path.startsWith("dev/tests/") && !path.includes(".test.");
   readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
-    if (HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
+    // Python that cannot import trace.claude_projects_dir() falls back to the home folder on the line that reads the variable.
+    const isFallback = path.endsWith(".py") && line.includes("CLAUDE_CONFIG_DIR");
+    if (!isFallback && HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
       fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from plugin/hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
     const own = isJs && line.match(OWN_FILE);
     if (own) fail(file, `line ${i + 1}: builds the path of ${own[1] ?? own[2]} by hand. Call its function in ${PATHS} (home.mjs, switches.mjs and language-file.mjs pass it Node's home folder)`);
