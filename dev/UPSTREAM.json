@@ -22,6 +22,8 @@
     "skip": [
       "skills/bro/",
       "skills/in-your-own-words/",
+      "skills/ketchup/",
+      "skills/ketchup-video/",
       "skills/make-bot-ui/",
       "skills/statechart/scripts/test/",
       "skills/poteto-mode/scripts/bootstrap.ts",

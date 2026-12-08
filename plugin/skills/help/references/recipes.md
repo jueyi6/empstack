@@ -45,7 +45,7 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 
 - `/empstack:empstack im going to bed. <goal> in a fresh worktree off <base>. done means <checks>. keep a decision log. don't ask me before committing. /loop until done. if you're truly stuck after a few hours, stop and write up why.`
 - `/empstack:show-me-your-work catch me up on what you did last night.` Read its Attention section first.
-- `/empstack:ketchup` catches you up on this chat since your last message and lists every call that waits on you.
+- `/recap`, built into Claude Code, sums up this session in one line.
 - `/empstack:empstack full autopilot on this queue. each item is independent.`
 - `/empstack:empstack autopilot these changes, but don't merge. i'll land them.`
 - `/empstack:reflect capture what we learned so the next run doesn't repeat it.` Approve only edits that change a future decision.

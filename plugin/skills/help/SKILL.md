@@ -12,8 +12,8 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 - A session-start hook tells the agent to open `empstack:empstack` for every non-trivial engineering task. `/empstack:empstack <task>` starts it by hand.
 - That skill names the task's stage and the playbook it takes: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Interview, Prototype, Investigation) when what to build is still open, **Decompose** (Decomposition) when settled work needs several PRs, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next one. The "Name the stage" section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title>.md`, and its Principles section lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
 - empstack has no planning mode of its own. Asking for a plan runs the Interview playbook. Settled work that needs several PRs then goes to the Decomposition playbook, which publishes tickets without building them.
-- The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall`, `ketchup` and `diagram` for questions asked outside a task, `sharpen` for a prompt the person wants deepened before sending it, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
-- These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `ketchup-video`, `reflect` and `no-prose`.
+- The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall` and `diagram` for questions asked outside a task, `sharpen` for a prompt the person wants deepened before sending it, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
+- These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `reflect` and `no-prose`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` it shows the plan and waits for a yes.
 
 ## Setup
@@ -48,8 +48,6 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Understand a change or subsystem, explained plainly | [`/empstack:teach`](../teach/SKILL.md) |
 | Draw a flow, structure or plan as a color picture | [`/empstack:diagram`](../diagram/SKILL.md) |
 | Catch up on their own recent work on a topic | [`/empstack:recall`](../recall/SKILL.md) |
-| Catch up on what changed in this chat since their last message, with every call waiting on them | [`/empstack:ketchup`](../ketchup/SKILL.md) |
-| Get that catch-up as a short subtitled slide video | [`/empstack:ketchup-video`](../ketchup-video/SKILL.md) |
 | Know what a change could break outside itself | [`/empstack:blast-radius`](../blast-radius/SKILL.md) |
 | Settle types and module shape before code that crosses a function boundary | [`/empstack:architect`](../architect/SKILL.md) |
 | Get several attempts at one brief, merged into the best one | [`/empstack:arena`](../arena/SKILL.md) |
@@ -94,7 +92,7 @@ Close calls:
 - `/empstack:how` explains what the code does. `/empstack:why` explains the reasons. `/empstack:teach` runs one or both and explains the result plainly.
 - `/empstack:arena` gives every worker the same brief and merges the best parts. `/empstack:swarm` splits work into slices or a race and returns one report.
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` looks for breakage outside the diff.
-- `/empstack:recall` rebuilds context across recent sessions. `/empstack:ketchup` covers only this chat since the user's last message. Resuming one chat or branch is the Session pickup playbook.
+- `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.
 - `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits existing docs, rules and skills top-down and deletes prose that fails blinded ablation.
 

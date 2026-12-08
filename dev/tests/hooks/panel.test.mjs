@@ -250,8 +250,8 @@ test("a replayed TaskCreate takes its id from the stored result", () => {
 test("a replay counts a skill the person ran by typing its command", () => {
   const seen = unseen();
   const typed = (command) => ({ role: "user", text: `<command-message>${command.slice(1)}</command-message>\n<command-name>${command}</command-name>`, toolUses: [] });
-  replay(seen, catalog, [typed("/empstack:ketchup"), typed("/other:recall"), { role: "assistant", text: "<command-name>/empstack:recall</command-name>", toolUses: [] }], { root, plugin: "empstack", listed: new Map() });
-  assert.deepEqual([...seen.session], ["skill/ketchup"]);
+  replay(seen, catalog, [typed("/empstack:diagram"), typed("/other:recall"), { role: "assistant", text: "<command-name>/empstack:recall</command-name>", toolUses: [] }], { root, plugin: "empstack", listed: new Map() });
+  assert.deepEqual([...seen.session], ["skill/diagram"]);
 });
 
 const text = ({ name, value, options, hint, unreadable }) =>

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Do real Claude Code sessions, with this checkout as the only plugin, start
 // the skill a plain question calls for? Runs each case and records the first
-// Skill call. Only the LISTED skills in dev/tools/check.mjs start this way, and
-// ketchup is left out because it needs an earlier session to catch up on.
+// Skill call. Only the LISTED skills in dev/tools/check.mjs start this way.
 //   node dev/tools/routing/invoke.mjs [--runs N]
 // --runs is 2 by default. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.

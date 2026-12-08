@@ -28,10 +28,6 @@
 {"id":"r030","lang":"en","expected":"skill:how","text":"Explain the path a webhook takes through our server, from arrival to the database write: which modules it passes through and in what order."}
 {"id":"r033","lang":"ko","expected":"skill:interrogate","text":"이 브랜치의 인증 변경을 여러 모델이 각자 공격해서 실패하게 만들어 보게 하고, 실제로 돌려서 재현된 문제만 남겨줘."}
 {"id":"r034","lang":"en","expected":"skill:interrogate","text":"Get several different models to go after my new rate limiter branch looking for ways it fails, and only report the problems they can demonstrate with an actual run."}
-{"id":"r035","lang":"ko","expected":"skill:ketchup","text":"나 잠깐 자리 비웠었어. 내가 마지막으로 말한 뒤로 이 대화에서 진행된 거랑 내가 결정해야 할 것들을 쉽게 정리해줘."}
-{"id":"r036","lang":"en","expected":"skill:ketchup","text":"I stepped away for an hour. Since I last wrote, what did you and the helpers get done, and which decisions are sitting with me?"}
-{"id":"r037","lang":"ko","expected":"skill:ketchup-video","text":"내가 마지막으로 말한 뒤의 진행 상황을 자막 달린 짧은 슬라이드 영상으로 보여주고, 내가 정할 것들은 영상 밑에 글로 적어줘."}
-{"id":"r038","lang":"en","expected":"skill:ketchup-video","text":"Give me the usual rundown of everything since I last wrote, but as a brief captioned slideshow clip, with the choices I need to make written underneath."}
 {"id":"r039","lang":"ko","expected":"skill:language","text":"답변을 한국어로 안 하면 자동으로 고치게 해둔 그 기능, 이제 필요 없으니 꺼줘."}
 {"id":"r040","lang":"en","expected":"skill:language","text":"Your answers keep switching to English even though I write in Japanese. Enable the automatic check that catches a non-Japanese answer and has it redone."}
 {"id":"r041","lang":"ko","expected":"skill:maintain-formal-verification-skill","text":"예전에 만든 형식 검증 모델이 있는데 그 뒤로 해당 코드가 여러 번 바뀌었어. 모델을 지금 코드에 맞게 고치고, 실패하면 모델이 낡은 건지 진짜 버그인지 구분해줘."}
