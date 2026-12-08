@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard } from "./run.mjs";
 
-// Budget: the 1209-character auto note (2026-12-08), which carries both workflow branches, plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
-const BUDGET = 1024;
+// Budget: the 546-character note (2026-12-08) plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
+const BUDGET = 600;
 
 const teHook = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
 const hasSh = spawnSync("sh", ["-c", "exit 0"]).status === 0;

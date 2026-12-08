@@ -4,7 +4,7 @@ import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'clau
 
 import { act, autocompact, begin, compacted, request, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import { configDir, report } from './config'
-import { windowOf } from './lib/compaction.mjs'
+import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
 import {
@@ -562,8 +562,7 @@ export const register: Register = (on, options) => {
       await $.tool
         .register({
           name: 'adaptive-autocompact',
-          description:
-            'Compacts this conversation as your turn ends, or moves where it auto-compacts; this session only. compact: what the summary must keep, unfinished work too. next: the request to answer once compacted; empstack sends it. autocompact: a size such as 400k, at most 25% above the one the person set, or default; a compaction puts theirs back. Call it last, then end your turn in one line.',
+          description: CONTEXT_TOOL_DESCRIPTION,
           inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } },
           isDeferred: false,
         })

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
-import { CHECKPOINT_NOTE } from '../../../plugin/hooks/lib/compaction.mjs'
+import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
 import { TIPS } from '../../../plugin/hooks/lib/tips.mjs'
@@ -110,7 +110,7 @@ const engine = (
   const submitted: PromptSubmitInput[] = []
   const vars: Record<string, string | undefined> = { HOME: '/home/me', ...env }
   const sets: string[] = []
-  const tools: { name: string; inputSchema?: unknown }[] = []
+  const tools: { name: string; description?: string; inputSchema?: unknown }[] = []
   const registered: { name: string; description: string; prompt: string; autoCompactWindow?: number }[] = []
   const types: string[] = []
   const configDir = vars.CLAUDE_CONFIG_DIR ?? `${platform === 'windows' ? vars.USERPROFILE : vars.HOME}/.claude`
@@ -202,7 +202,7 @@ const engine = (
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, isInteractive } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.register', (_, e) => {
-    tools.push({ name: e.name, inputSchema: e.inputSchema })
+    tools.push({ name: e.name, description: e.description, inputSchema: e.inputSchema })
     return { value: { tool: `mcp__empstack__${e.name}` } }
   })
   on('ui.open', () => {
@@ -857,11 +857,15 @@ test('adaptive autocompact is on by default: a switchboard with no such line lis
   expect(sent.tools.map(tool => tool.name)).toEqual(['adaptive-autocompact'])
 })
 
-test('adaptive: session start lists the context tool, with string inputs compact, next and autocompact', async ($, on) => {
+test('adaptive: session start lists the context tool, whose description says when to compact, with string inputs compact, next and autocompact', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(sent.tools).toEqual([
-    { name: 'adaptive-autocompact', inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } } },
+    {
+      name: 'adaptive-autocompact',
+      description: CONTEXT_TOOL_DESCRIPTION,
+      inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } },
+    },
   ])
 })
 

@@ -16,13 +16,7 @@ function settings({ workflow, approval }) {
   return set.length ? ` empstack switches: ${set.join(", ")}.` : "";
 }
 
-// `adaptive autocompact: on`: hooks/module.tsx registers the tool this rule names.
-// Every workflow gets it: when compacting pays is about the harness, not how a task is solved.
-export const ADAPTIVE =
-  " empstack compaction is yours, judged by relevance, not room: when a request doesn't build on your context (another subject or files), compact first, at any size. Say so in one line and call mcp__empstack__adaptive-autocompact with what to keep and the request; empstack compacts as your turn ends and answers it. Kept context is re-read every turn. Size lines are for room.";
-
 export function SessionStart(input) {
   pruneState(input.session_id);
-  const switches = readSwitches();
-  return { context: NOTE + settings(switches) + (switches.adaptiveAutocompact === "on" ? ADAPTIVE : "") };
+  return { context: NOTE + settings(readSwitches()) };
 }

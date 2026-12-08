@@ -6,17 +6,12 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
 import { digestPath } from "../../../plugin/hooks/handlers/compact.mjs";
-import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
 import { SUMMARY_SHAPE } from "../../../plugin/hooks/lib/summary.mjs";
 
 const root = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
-// The fixture is the entry output with adaptive autocompact off; these labs have no
-// switchboard, so adaptive autocompact is on and ADAPTIVE follows the entry note.
-const fixedOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
-const fixedContext = JSON.parse(fixedOutput).hookSpecificOutput.additionalContext;
-const entryContext = fixedContext + ADAPTIVE;
-const entryOutput = fixedOutput.replace(JSON.stringify(fixedContext), JSON.stringify(entryContext));
+const entryOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
+const entryContext = JSON.parse(entryOutput).hookSpecificOutput.additionalContext;
 
 const skill = (name) => call("Skill", { skill: name });
 const readSkill = (name) => call("Read", { file_path: join(root, "skills", name, "SKILL.md") });

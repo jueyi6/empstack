@@ -3,14 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
 import { call, events, lab, runGuard } from "./run.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
-// The fixture is the entry output with adaptive autocompact off. With no board, or a
-// board with no adaptive autocompact line, it is on and ADAPTIVE follows the note.
-const sessionStartDefault = sessionStartBefore.replace(JSON.stringify(noteBefore), JSON.stringify(noteBefore + ADAPTIVE));
 
 function sessionStartWith(board, model) {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-entry-")), "switches.md");
@@ -37,11 +33,11 @@ test("SessionStart names a workflow or subagent approval only when the person se
   assert.equal(noteWith(`workflow: lite\nmode: solo\napproval: on\n${fixed}`), `${noteBefore} empstack switches: workflow lite, ${APPROVAL}.`);
 });
 
-test("SessionStart adds the adaptive autocompact rule unless it is off, a board with no adaptive autocompact line included", () => {
-  assert.equal(sessionStartWith("adaptive autocompact: off\n"), sessionStartBefore);
-  assert.equal(sessionStartWith("mode: balanced\n"), sessionStartDefault);
-  assert.equal(noteWith("adaptive autocompact: on\n"), noteBefore + ADAPTIVE);
-  assert.equal(noteWith("workflow: lite\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: workflow lite.${ADAPTIVE}`);
+// The adaptive-autocompact tool's description carries when to compact, so the note holds none of it.
+test("SessionStart sends the same note with adaptive autocompact on or off", () => {
+  for (const board of ["adaptive autocompact: off\n", "adaptive autocompact: on\n", "mode: balanced\n"]) assert.equal(sessionStartWith(board), sessionStartBefore, board);
+  assert.equal(noteWith("workflow: lite\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: workflow lite.`);
+  assert.doesNotMatch(noteBefore, /compact/);
 });
 
 // The hooks module sets EMPSTACK_COMPACTING while an adaptive compaction waits for
@@ -61,11 +57,10 @@ test("Stop runs no handler while an adaptive compaction is queued; other events 
 const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
 
 for (const source of ["startup", "resume", "clear"]) {
-  test(`SessionStart(${source}) with no switchboard prints the entry output and the adaptive autocompact rule, byte for byte`, () => {
+  test(`SessionStart(${source}) with no switchboard prints the entry output, byte for byte`, () => {
     const r = runGuard({ ...events.SessionStart, source });
     assert.equal(r.code, 0);
-    assert.notEqual(sessionStartDefault, sessionStartBefore);
-    assert.equal(r.stdout, sessionStartDefault);
+    assert.equal(r.stdout, sessionStartBefore);
   });
 }
 

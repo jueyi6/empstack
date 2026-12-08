@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADAPTIVE } from "../../../plugin/hooks/handlers/entry.mjs";
-import { COMPACTING, CONTEXT_TOOL, NEAR_NOTE, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
+import { COMPACTING, CONTEXT_TOOL, CONTEXT_TOOL_DESCRIPTION, NEAR_NOTE, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
 
 const use = (name, input) => ({ type: "tool_use", id: "t1", name, input });
 const assistant = (...content) => ({ type: "assistant", message: { content } });
@@ -52,11 +51,12 @@ test("the size note names the tokens in use and where auto-compaction comes", ()
   assert.equal(sizeNote(undefined, 1_000_000), "empstack context: auto-compacts near 967k (autocompact 1M).");
 });
 
-test("the session-start rule names the context tool and shows no HTML comment, which the chat would render", () => {
+test("the context tool's description says when to compact: a request that doesn't build on the context, at any size", () => {
   assert.equal(CONTEXT_TOOL, "mcp__empstack__adaptive-autocompact");
   assert.equal(COMPACTING, "EMPSTACK_COMPACTING");
-  assert.ok(ADAPTIVE.includes(`call ${CONTEXT_TOOL} with what to keep and the request`));
-  assert.doesNotMatch(ADAPTIVE, /<!--|-->/);
+  assert.match(CONTEXT_TOOL_DESCRIPTION, /When a request doesn't build on your context \(another subject or files\), call it with compact and next before you work on that request, at any size\./);
+  assert.match(CONTEXT_TOOL_DESCRIPTION, /judge by relevance, not room/);
+  assert.doesNotMatch(CONTEXT_TOOL_DESCRIPTION, /<!--|-->/);
   assert.ok(NEAR_NOTE.startsWith(`Raise autocompact (the autocompact argument of ${CONTEXT_TOOL}) only if`), "the raise names the tool that does it");
 });
 

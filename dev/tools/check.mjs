@@ -7,7 +7,7 @@ import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { parseSwitches } from "../../plugin/hooks/lib/switches.mjs";
-import { ADAPTIVE } from "../../plugin/hooks/handlers/entry.mjs";
+import { CONTEXT_TOOL_DESCRIPTION } from "../../plugin/hooks/lib/compaction.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 import { claudeSync } from "./routing/lib.mjs";
@@ -17,7 +17,8 @@ const pluginRoot = join(root, "plugin");
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
-const SESSION_START_BUDGET = 935; // the session-start hook's note with no switchboard, adaptive autocompact's rule included
+const SESSION_START_BUDGET = 600; // the session-start hook's note with no switchboard
+const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded at session start under the default adaptive autocompact: on
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
@@ -135,10 +136,9 @@ readFileSync(requestsFile, "utf8").trim().split(/\r?\n/).forEach((line, i) => {
 for (const [id, n] of asked) if (n < 2) fail(requestsFile, `${id} has ${n} request(s); add one in Korean and one in English`);
 
 const sessionStartFile = join(root, "dev", "tests", "hooks", "fixtures", "session-start.expected");
-// The fixture is the note under `adaptive autocompact: off`; a switchboard with no
-// adaptive autocompact line, the default, adds its rule.
-const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE;
+const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
+if (CONTEXT_TOOL_DESCRIPTION.length > TOOL_BUDGET) fail(join(pluginRoot, "hooks", "lib", "compaction.mjs"), `adaptive-autocompact tool description ${CONTEXT_TOOL_DESCRIPTION.length} chars, budget ${TOOL_BUDGET}`);
 
 const routing = readRouting(pluginRoot);
 const entry = routing.texts.get(ENTRY);
@@ -372,6 +372,6 @@ function report() {
     console.log(`\n${problems.length} problem(s)`);
     process.exit(1);
   }
-  console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}`);
+  console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}, tool ${CONTEXT_TOOL_DESCRIPTION.length}`);
   process.exit(0);
 }
