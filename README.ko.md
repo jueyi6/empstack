@@ -251,7 +251,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 ## 작게 만든 이유
 
-모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `ketchup`, `diagram`, `adaptive-autocompact`입니다. 나머지 스킬과 명령 65개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 600자, `adaptive-autocompact` 도구 설명 660자입니다.
+모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `ketchup`, `diagram`, `adaptive-autocompact`입니다. 나머지 스킬과 명령 65개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 485자, `adaptive-autocompact` 도구 설명 660자입니다.
 
 ## 어떻게 만들었나
 

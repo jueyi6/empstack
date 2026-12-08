@@ -17,7 +17,7 @@ const pluginRoot = join(root, "plugin");
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
-const SESSION_START_BUDGET = 600; // the session-start hook's note with no switchboard
+const SESSION_START_BUDGET = 485; // the session-start hook's note with no switchboard
 const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded at session start under the default adaptive autocompact: on
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
@@ -144,7 +144,7 @@ const routing = readRouting(pluginRoot);
 const entry = routing.texts.get(ENTRY);
 const entryFile = routing.files.get(ENTRY);
 if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget ${ENTRY_BUDGET}`);
-if (!/^##+ Unattended runs\r?$/m.test(entry)) fail(entryFile, "the session-start note points to an Unattended runs section");
+if (!/^##+ Unattended runs\r?$/m.test(entry)) fail(entryFile, "a typed empstack skill's prompt points to an Unattended runs section (hooks/handlers/entry.mjs)");
 if (!/^\*\*How closely you follow this\.\*\*/m.test(entry)) fail(entryFile, "the session-start note leaves the workflow tier to a How closely you follow this paragraph");
 
 for (const p of routingProblems(routing)) fail(routing.files.get(p.node), p.message);

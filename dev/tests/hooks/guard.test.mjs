@@ -14,7 +14,7 @@ function sessionStartWith(board, model) {
   return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
-const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
+const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* When unsure, invoke it\.$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent";
 
 test("SessionStart sends one note at every workflow, and the entry skill says how closely each model follows it", () => {
@@ -31,6 +31,17 @@ test("SessionStart names a workflow or subagent approval only when the person se
   assert.equal(sessionStartWith(`mode: solo\nautonomous scope: nearby\napproval: off\nnested subagents: on\nbug-fix: opus high\n${fixed}`), sessionStartBefore);
   assert.equal(noteWith(`subagent approval: on\n${fixed}`), `${noteBefore} empstack switches: ${APPROVAL}.`);
   assert.equal(noteWith(`workflow: lite\nmode: solo\napproval: on\n${fixed}`), `${noteBefore} empstack switches: workflow lite, ${APPROVAL}.`);
+});
+
+// A skill the person types runs without the entry skill, whose Contract holds the unattended-run rule.
+test("a typed /empstack:<skill> other than the entry is told where the unattended-run rule is; no other prompt is", () => {
+  const { prompt } = lab();
+  const told = prompt("/empstack:swarm fix all five failing suites, don't stop", "p1");
+  const path = /read and follow Unattended runs in `([^`]+)`/.exec(told ?? "")?.[1];
+  assert.ok(path && existsSync(path) && /### Unattended runs/.test(readFileSync(path, "utf8")), told);
+  assert.match(prompt("  /empstack:help which skill draws diagrams?", "p2"), /Unattended runs/);
+  for (const [i, typed] of ["/empstack:empstack fix the bug", "/empstack-adaptive-autocompact 400k", "fix it, then run /empstack:swarm", "don't stop until it's done"].entries())
+    assert.doesNotMatch(prompt(typed, `q${i}`) ?? "", /Unattended/, typed);
 });
 
 // The adaptive-autocompact tool's description carries when to compact, so the note holds none of it.

@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard } from "./run.mjs";
 
-// Budget: the 546-character note (2026-12-08) plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
-const BUDGET = 600;
+// Budget: the 440-character note (2026-12-08) plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
+const BUDGET = 485;
 
 const teHook = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
 const hasSh = spawnSync("sh", ["-c", "exit 0"]).status === 0;

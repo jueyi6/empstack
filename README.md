@@ -251,7 +251,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ## Small by design
 
-The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `ketchup`, `diagram` and `adaptive-autocompact` for requests made outside a task. The other 65 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250), the session-start note (600) and the `adaptive-autocompact` tool's description (660).
+The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `ketchup`, `diagram` and `adaptive-autocompact` for requests made outside a task. The other 65 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250), the session-start note (485) and the `adaptive-autocompact` tool's description (660).
 
 ## How it is built
 

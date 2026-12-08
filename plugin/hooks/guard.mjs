@@ -8,7 +8,7 @@ import { stateRoot } from "./lib/store.mjs";
 // event -> handler modules under handlers/, in run order. PreToolUse, PostToolUse and PostToolUseFailure run in the hooks module (pretool.ts, posttool.ts).
 const HANDLERS = {
   SessionStart: ["entry", "compact", "te"],
-  UserPromptSubmit: ["finish", "route", "language"],
+  UserPromptSubmit: ["entry", "finish", "route", "language"],
   Stop: ["finish", "language"],
   SubagentStart: ["contract"],
   SubagentStop: ["finish"],
