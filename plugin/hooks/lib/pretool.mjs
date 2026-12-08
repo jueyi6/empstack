@@ -97,7 +97,11 @@ const slash = (path) => (typeof path === "string" ? path.replace(/\\/g, "/").toL
 const isEntry = (use) =>
   (use.name === "Skill" && use.input?.skill === "empstack:empstack") ||
   (use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/skill.md"));
-const isReference = (use) => use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/references/subagents.md");
+const REFERENCE = "skills/empstack/references/subagents.md";
+// Auto mode tells the model it may read files with cat in Bash.
+const isReference = (use) =>
+  (use.name === "Read" && slash(use.input?.file_path).endsWith(REFERENCE)) ||
+  ((use.name === "Bash" || use.name === "PowerShell") && slash(use.input?.command).includes(REFERENCE));
 const isTypedEntry = (line) => textOf(line.message?.content).includes("<command-name>/empstack:empstack</command-name>");
 
 const relevant = (raw) =>

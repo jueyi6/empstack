@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **A subagent no longer waits for a second read of `references/subagents.md`** when the lead read it with `cat` in Bash or `Get-Content` in PowerShell, as auto mode invites. The first-spawn check counted only the Read tool, so the spawn was refused and the file read again.
+
 - **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. The tier now has one criterion, the model's own judgment of whether it is stronger than Sonnet, and nothing reads a model name to pick one. The entry skill's new first section, **How closely you follow this**, says the Contract binds every model, a model stronger than Sonnet works lite and any other guided, unless the person set `workflow`. **session-overhead** reports a session as tier `auto` unless its note names the workflow.
 
 ### Changed
