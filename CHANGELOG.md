@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. Under `auto` the session-start note now carries both branches, and the model picks one: a model stronger than Sonnet takes lite, any other takes guided. The note grows from 931 to 1,209 characters with the compaction rule, and both session-start budgets move to 1,330. `workflow: guided` and `workflow: lite` still send one note. **session-overhead** reads an auto session's tier from the last model that answered.
+
 ## 0.15.51.4 (2026-12-08)
 
 ### Changed

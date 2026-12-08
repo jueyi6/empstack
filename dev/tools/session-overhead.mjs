@@ -15,7 +15,8 @@
 // A prompt is a person-typed user turn: not a tool result, not isMeta, not a
 // skill body. In a subagent transcript the lead's brief is that turn.
 // A main session's tier is the one its last session note gave (lite or guided),
-// none without a note. A Stop or SubagentStop hook that sends text back makes
+// none without a note. Under the auto note the model picks its branch, so the
+// tier follows the last model that answered. A Stop or SubagentStop hook that sends text back makes
 // the model take one more turn: a forced turn. Its cost is its first API call,
 // which re-reads the whole context (real usage tokens, not est); the calls after
 // it may be work the person would have asked for anyway.
@@ -24,6 +25,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { workflowFor } from "../../plugin/hooks/lib/switchboard.mjs";
 import { estimate, fmt, isMain, table } from "./measure.mjs";
 
 // Ordered: the first match wins. A string that mentions empstack near its
@@ -52,7 +54,10 @@ export function classify(text) {
 }
 
 export const kindOf = (file) => (/[\\/]subagents[\\/]/.test(file) ? "subagent" : "main");
-export const tierOf = (note) => (/^empstack is this user's engineering workflow, and yours is lite\b/.test(note.trimStart()) ? "lite" : "guided");
+export const tierOf = (note) => {
+  if (/^empstack is this user's engineering workflow, and yours is lite\b/.test(note.trimStart())) return "lite";
+  return /\n- If you are a stronger model than Sonnet:/.test(note) ? "auto" : "guided";
+};
 
 const STOP_EVENTS = new Set(["Stop", "SubagentStop"]);
 const STOP_KINDS = new Set(["hook_additional_context", "hook_blocking_error"]);
@@ -81,6 +86,7 @@ export function scanner(file, project = "") {
   const reads = new Map(); // tool_use id -> label of the instruction file it reads
   const usage = new Map(); // first call's message id -> [forcing source, usage]; a message's last line carries its final usage
   let pending = null; // the source of a forced turn whose first call has not come yet
+  let model; // the last model that answered
   const instruction = (label, chars) => {
     row.instructions.count++;
     row.instructions.chars += chars;
@@ -110,6 +116,7 @@ export function scanner(file, project = "") {
         (row.forced[pending] ??= { turns: 0, input: 0, output: 0 }).turns++;
       }
     } else if (o?.type === "assistant") {
+      if (typeof o.message?.model === "string" && o.message.model !== "<synthetic>") model = o.message.model;
       const id = o.message?.id;
       if (id && o.message.usage) {
         if (pending && !usage.has(id)) usage.set(id, [pending]), (pending = null);
@@ -147,6 +154,7 @@ export function scanner(file, project = "") {
       e.input += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
       e.output += u.output_tokens ?? 0;
     }
+    if (row.tier === "auto") row.tier = workflowFor(model, "auto");
     return row;
   }
   return { feed, row: done };

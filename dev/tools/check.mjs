@@ -17,7 +17,7 @@ const pluginRoot = join(root, "plugin");
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
-const SESSION_START_BUDGET = 935; // the session-start hook's note with no switchboard, adaptive autocompact's rule included, at either workflow
+const SESSION_START_BUDGET = 1210; // the session-start hook's note with no switchboard, adaptive autocompact's rule included, at every workflow (auto carries both branches)
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
@@ -139,8 +139,8 @@ const sessionStartFile = join(root, "dev", "tests", "hooks", "fixtures", "sessio
 // adaptive autocompact line, the default, adds its rule.
 const sessionStart = JSON.parse(readFileSync(sessionStartFile, "utf8")).hookSpecificOutput.additionalContext + ADAPTIVE;
 if (sessionStart.length > SESSION_START_BUDGET) fail(sessionStartFile, `${sessionStart.length} chars, budget ${SESSION_START_BUDGET}`);
-const liteStart = NOTES.lite + ADAPTIVE;
-if (liteStart.length > SESSION_START_BUDGET) fail(join(pluginRoot, "hooks", "handlers", "entry.mjs"), `the lite note is ${liteStart.length} chars, budget ${SESSION_START_BUDGET}`);
+for (const [workflow, note] of Object.entries(NOTES))
+  if ((note + ADAPTIVE).length > SESSION_START_BUDGET) fail(join(pluginRoot, "hooks", "handlers", "entry.mjs"), `the ${workflow} note is ${(note + ADAPTIVE).length} chars, budget ${SESSION_START_BUDGET}`);
 
 const routing = readRouting(pluginRoot);
 const entry = routing.texts.get(ENTRY);

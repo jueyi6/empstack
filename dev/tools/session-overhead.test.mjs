@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SOURCES, classify, findTranscripts, instructionLabel, kindOf, report, scanner, summarize } from "./session-overhead.mjs";
+import { NOTES } from "../../plugin/hooks/handlers/entry.mjs";
 
 const j = (o) => JSON.stringify(o);
 const hook = (...content) => j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent: "SessionStart", content } });
@@ -142,6 +143,13 @@ test("a main session's tier is its last session note's, and none without one", (
   assert.equal(scan([hook(GUIDED_NOTE)]).tier, "guided");
   assert.equal(scan([hook(GUIDED_NOTE), hook(LITE_NOTE)]).tier, "lite", "a compaction after /model gives a new note");
   assert.equal(scan([hook("empstack context: 1%")]).tier, null);
+});
+
+test("under the auto note, the tier follows the last model that answered", () => {
+  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-opus-5-5")]).tier, "lite");
+  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-haiku-5-5")]).tier, "guided");
+  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-haiku-5-5"), reply("m2", 1, "claude-fable-5-2")]).tier, "lite", "/model mid-session");
+  assert.equal(scan([hook(NOTES.auto)]).tier, "guided", "no answer yet reads as a model it cannot place");
 });
 
 test("a Stop hook's text forces a turn, charged with its first API call's last usage line", () => {
