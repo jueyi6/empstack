@@ -54,8 +54,6 @@
 {"id":"r062","lang":"en","expected":"skill:show-me-your-work","text":"This migration will run overnight. Keep a one-row-per-choice log of what you picked, why, and the proof, so I can read through it in the morning."}
 {"id":"r063","lang":"ko","expected":"skill:statechart","text":"음악 플레이어가 재생, 일시정지, 로딩 사이를 어떻게 오가는지 그림으로 그려주고, 정한 규칙을 어기는 상태가 있으면 몇 단계 만에 거기 닿는지 보여줘. 모델 검사기로 확인한 걸로."}
 {"id":"r064","lang":"en","expected":"skill:statechart","text":"Our PM wants to see every screen state of the checkout flow and how you get from one to the next, checked by a model checker against the rules we agreed on, plus the quickest sequence of steps that reaches any bad state."}
-{"id":"r067","lang":"ko","expected":"skill:tdd","text":"장바구니 수량이 0일 때 합계가 NaN으로 나오는 버그가 있어. 이 버그를 잡아내는 테스트부터 쓰고 깨지는 걸 확인한 다음에 고쳐줘."}
-{"id":"r068","lang":"en","expected":"skill:tdd","text":"The discount gets applied twice when a coupon code has trailing spaces. Write a test that shows the bug before you change the code, then fix it."}
 {"id":"r069","lang":"ko","expected":"skill:te-config","text":"토큰 절약 기능의 현재 설정 보여주고, 긴 명령 출력 줄이는 기능 하나만 꺼줘."}
 {"id":"r070","lang":"en","expected":"skill:te-config","text":"Turn off the token saver's trimming of long command output in this plugin; I want to see full logs."}
 {"id":"r071","lang":"ko","expected":"skill:te-microskills","text":"새 대화 열 때마다 토큰 절약 기능이 이 저장소에 대해 미리 넣어주는 정보가 뭔지 보여줘."}

@@ -52,7 +52,6 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Settle types and module shape before code that crosses a function boundary | [`/empstack:architect`](../architect/SKILL.md) |
 | Get several attempts at one brief, merged into the best one | [`/empstack:arena`](../arena/SKILL.md) |
 | Have several reviewers try to break a diff | [`/empstack:interrogate`](../interrogate/SKILL.md) |
-| Fix a bug test-first when a cheap local test exists | [`/empstack:tdd`](../tdd/SKILL.md) |
 | Apply TypeScript rules to `.ts` or `.tsx` work | [`/empstack:typescript-best-practices`](../typescript-best-practices/SKILL.md) |
 | Strip comments before review, using a reviewer that didn't write them | [`/empstack:no-comments`](../no-comments/SKILL.md) |
 | Clean AI tells out of prose | [`/empstack:unslop`](../unslop/SKILL.md) |

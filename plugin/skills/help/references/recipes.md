@@ -17,7 +17,7 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 
 - Bug: `/empstack:empstack <symptom>. repro first, then fix and verify.`
 - Bug in an app: `/empstack:empstack repro this with /verify-<app>. if it repros on main, fix it and show me a video as proof.`
-- Bug with a cheap test: `/empstack:empstack repro <bug> first. if there's a cheap test path, /empstack:tdd it. then fix and rerun.`
+- Bug with a cheap test: `/empstack:empstack repro <bug> first. if there's a cheap test path, commit a test that fails on it first. then fix and rerun.`
 - Feature: `/empstack:empstack add <behavior>. <current output> stays byte-identical. verify both.`
 - Refactor: `/empstack:empstack move <code> into one module, zero behavior change. record the current output first and prove it's unchanged after.`
 - Perf: `/empstack:empstack <operation> takes <time> on <fixture>. trace it, fix the measured cause, show me before and after.`

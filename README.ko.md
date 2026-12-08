@@ -16,7 +16,7 @@
 설치하고 나면 Claude Code가 이렇게 일합니다.
 
 - **모든 작업에 플레이북이 붙습니다.** 진입 스킬이 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 24개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
-- **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 57개 중 6개만 보이고, 나머지 51개는 단계에서 열 때까지 비용이 0입니다.
+- **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 56개 중 6개만 보이고, 나머지 50개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
 - **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
@@ -137,7 +137,6 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`blast-radius`](plugin/skills/blast-radius/SKILL.md) | 변경이 자기 diff 밖에서 무엇을 깰 수 있는지 코드를 돌려서 찾습니다. | 단계 |
 | [`no-comments`](plugin/skills/no-comments/SKILL.md) | 리뷰 전에, 주석을 쓰지 않은 `comment-sicko` 에이전트로 diff의 쓸데없는 주석을 지우고, 짚어 낸 임시방편 코드를 고치고, "지우지 말 것" 같은 주석은 검사로 바꿉니다. | 단계 |
 | [`typescript-best-practices`](plugin/skills/typescript-best-practices/SKILL.md) | `.ts`, `.tsx` 작업에 쓰는 TypeScript 규칙입니다. | 단계 |
-| [`tdd`](plugin/skills/tdd/SKILL.md) | TDD를 요청했거나 값싼 로컬 테스트가 있을 때 버그를 테스트부터 고칩니다. | 단계 |
 | [`benchmark-checklist`](plugin/skills/benchmark-checklist/SKILL.md) | 벤치마크나 속도 향상 수치를 보고하거나 그에 따라 움직이기 전에 확인하는 체크리스트입니다. | 단계 |
 | [`show-me-your-work`](plugin/skills/show-me-your-work/SKILL.md) | 길거나 무인으로 도는 작업에서 결정마다 한 줄씩 기록을 남겨, 나중에 검토할 수 있게 합니다. | 단계 |
 
@@ -232,6 +231,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `ketchup` | Claude Code의 `/recap`. 세션을 한 줄로 요약하고, 자리를 비웠다 돌아오면 저절로도 보여 줍니다. 무인 실행 뒤에는 최종 보고가 사용자를 기다리는 항목을 적습니다. |
 | `ketchup-video` | `ketchup`과 같이 `/recap`. 영상 요약은 없습니다. |
 | `swarm` | 병렬 작업자를 말로 요청합니다. 규칙은 [`subagents.md`](plugin/skills/empstack/references/subagents.md)의 Parallel workers에 있고, `swarm workers`에 고정한 값도 그대로 적용됩니다. |
+| `tdd` | [버그 수정](plugin/skills/empstack/playbooks/bug-fix.md) playbook의 5단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
 
 ## 알아서 돌아가는 것
 
@@ -259,7 +259,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 ## 작게 만든 이유
 
-모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `diagram`, `adaptive-autocompact`, `sharpen`입니다. 나머지 스킬과 명령 51개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 485자, `adaptive-autocompact` 도구 설명 660자입니다.
+모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `diagram`, `adaptive-autocompact`, `sharpen`입니다. 나머지 스킬과 명령 50개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 485자, `adaptive-autocompact` 도구 설명 660자입니다.
 
 ## 어떻게 만들었나
 

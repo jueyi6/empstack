@@ -27,6 +27,7 @@
       "skills/make-bot-ui/",
       "skills/statechart/scripts/test/",
       "skills/swarm/",
+      "skills/tdd/",
       "skills/poteto-mode/scripts/bootstrap.ts",
       "skills/poteto-mode/scripts/bun.lock",
       "docs/"
