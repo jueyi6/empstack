@@ -190,7 +190,7 @@ const SWITCHES = {
   watcher: ["plugin/skills/empstack/playbooks/autonomous-run.md"],
   "artifact parser": ["plugin/skills/empstack/playbooks/trace-forensics.md", "plugin/skills/empstack/playbooks/runtime-forensics.md"],
   "transcript reader": ["plugin/skills/empstack/playbooks/worktree-cleanup.md", "plugin/skills/empstack/playbooks/session-pickup.md"],
-  "swarm workers": ["plugin/skills/swarm/SKILL.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/empstack/playbooks/feature.md"],
+  "swarm workers": ["plugin/skills/empstack/references/subagents.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/empstack/playbooks/feature.md"],
   verifier: ["plugin/skills/empstack/playbooks/shipping.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/figure-it-out/SKILL.md"],
   "visual-parity workers": ["plugin/skills/empstack/playbooks/visual-parity.md"],
   "arena runners": ["plugin/skills/arena/SKILL.md"],
