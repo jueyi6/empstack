@@ -982,10 +982,11 @@ test('adaptive: the Lead raises the window 25% above the base at most, and a com
   ])
 })
 
-test('adaptive: a /clear or a resume puts back the base the Lead raised from, as a compaction does; the session ending does not', async ($, on) => {
+test('adaptive: a /clear or a resume puts back the base the Lead raised from, as a compaction does, and its first prompt carries the size; the session ending does not', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit(typed('first'))
   for (const reason of ['clear', 'resume', 'other'] as const) {
     await ask($, { autocompact: '1M' })
     await $.turn.complete(answered('Long work ahead.'))
@@ -995,6 +996,8 @@ test('adaptive: a /clear or a resume puts back the base the Lead raised from, as
   const RAISED = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000'
   const BASE = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', RAISED, BASE, RAISED, BASE, RAISED])
+  const AT_BASE = ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).']
+  expect(sent.contexts()).toEqual([AT_BASE, AT_BASE, AT_BASE, ['empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).']])
 })
 
 test('adaptive: the window the person sets is the base, which a compaction puts back unless vetoed', async ($, on) => {
