@@ -1,6 +1,6 @@
 # TypeScript patterns
 
-Code examples for the rules in `SKILL.md`. The underlying principles are language-agnostic. See the **type-system-discipline** and **boundary-discipline** principle skills.
+Code examples for the rules in `SKILL.md`. The underlying principles are language-agnostic. See the **model-the-domain** and **boundary-discipline** principle skills.
 
 ## Branded types
 

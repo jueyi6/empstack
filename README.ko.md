@@ -191,24 +191,19 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ### 원칙
 
-짧은 규칙 20개입니다. 진입 스킬이 각각 언제 쓰는지 정해 두고, 에이전트는 결정에 영향을 준 원칙을 답에 밝힙니다. 각각 `/empstack:principle-<이름>`이고, 모두 **단계**로 시작합니다.
+짧은 규칙 15개입니다. 진입 스킬이 각각 언제 쓰는지 정해 두고, 에이전트는 결정에 영향을 준 원칙을 답에 밝힙니다. 각각 `/empstack:principle-<이름>`이고, 모두 **단계**로 시작합니다.
 
 | 원칙 | 언제, 어떻게 |
 | --- | --- |
-| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | 층을 더하고 싶거나 diff 크기를 정할 때: 가장 작은 변경으로, 지우는 쪽으로 기웁니다. |
-| [`foundational-thinking`](plugin/skills/principle-foundational-thinking/SKILL.md) | 로직을 쓰기 전에: 핵심 타입과 자료 구조부터 바로잡습니다. |
-| [`redesign-from-first-principles`](plugin/skills/principle-redesign-from-first-principles/SKILL.md) | 새 요구가 기존 설계와 만날 때: 처음부터 있었던 것처럼 다시 설계합니다. |
+| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | 변경 크기를 정하거나 층을 더하고 싶을 때: 군더더기부터 걷어 내고 가장 작은 변경을 합니다. |
 | [`attack-the-premise`](plugin/skills/principle-attack-the-premise/SKILL.md) | 같은 전제를 둔 수정 두 개가 같은 검사에서 실패했을 때: 전제를 적고 그것을 시험합니다. |
-| [`subtract-before-you-add`](plugin/skills/principle-subtract-before-you-add/SKILL.md) | 더하거나 다시 쓰기 전에: 죽은 코드와 불필요한 복잡함부터 걷어 냅니다. |
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | 따라가기 어려운 코드: 층, 숨은 상태, 호출하는 곳이 하나뿐인 감싸기를 걷어 냅니다. |
-| [`outcome-oriented-execution`](plugin/skills/principle-outcome-oriented-execution/SKILL.md) | 다시 쓰기나 이전: 버릴 호환 상태 없이 곧장 목표로 갑니다. |
+| [`converge-on-the-target`](plugin/skills/principle-converge-on-the-target/SKILL.md) | 덧대야만 들어가는 변경, 다시 쓰기, 새 내부 API: 목표 설계를 만들고 호출하는 곳을 모두 옮긴 뒤 옛 경로를 한 번에 지웁니다. |
 | [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | 제품, UX, 범위를 두고 저울질할 때: 만들기 쉬운 쪽보다 사용자가 기뻐할 쪽을 고릅니다. |
 | [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | 사소하지 않은 모든 일: 그 일을 하거나 증명하는 도구를 만들어, 리뷰어가 다시 돌릴 수 있게 합니다. |
-| [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | 상태가 있거나 분기가 많은 로직: 상태 기계, 타입 모델, 표로 담습니다. |
+| [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | 새 데이터나 타입, 상태나 분기가 많은 로직: 데이터 모양부터 정하고 규칙을 구조에 담습니다. |
 | [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | 검증과 오류 처리: 시스템 경계에서만 막고, 안쪽 타입은 믿습니다. |
-| [`type-system-discipline`](plugin/skills/principle-type-system-discipline/SKILL.md) | 타입이나 시그니처를 설계할 때: 잘못된 상태는 표현조차 못 하게 합니다. |
 | [`make-operations-idempotent`](plugin/skills/principle-make-operations-idempotent/SKILL.md) | 충돌이나 재시도 뒤 다시 도는 단계: 몇 번을 돌아도 같은 끝 상태에 닿게 합니다. |
-| [`migrate-callers-then-delete-legacy-apis`](plugin/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md) | 내부 API를 바꿀 때: 호출하는 곳을 모두 옮기고 옛 API를 한 번에 지웁니다. |
 | [`separate-before-serializing-shared-state`](plugin/skills/principle-separate-before-serializing-shared-state/SKILL.md) | 병렬로 도는 쪽들이 같은 곳에 쓸 수 있을 때: 잠금을 더하기 전에 공유부터 없앱니다. |
 | [`prove-it-works`](plugin/skills/principle-prove-it-works/SKILL.md) | 끝났다고 말하기 전에: 대리 지표나 "컴파일된다"가 아니라 실제 결과물을 확인합니다. |
 | [`fix-root-causes`](plugin/skills/principle-fix-root-causes/SKILL.md) | 디버깅: 시스템이 처음 어긋난 곳을 고칩니다. |
@@ -216,7 +211,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`test-behavior-not-implementation`](plugin/skills/principle-test-behavior-not-implementation/SKILL.md) | 테스트를 쓰거나 남길 때: 코드를 쓰는 쪽이 볼 수 있는 동작을 확인합니다. |
 | [`explain-the-number`](plugin/skills/principle-explain-the-number/SKILL.md) | 측정한 숫자: 무엇이 그 숫자를 제한하는지 찾고, 엉뚱한 것을 잰 게 아닌지 배제합니다. |
 
-다른 곳으로 옮긴 예전 원칙입니다. `/empstack:principle-<이름>` 명령은 없어졌습니다.
+다른 원칙에 합쳤거나 다른 곳으로 옮긴 예전 원칙입니다. `/empstack:principle-<이름>` 명령은 없어졌습니다.
 
 | 예전 원칙 | 지금 |
 | --- | --- |
@@ -224,6 +219,12 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
 | `never-block-on-the-human` | 진입 스킬 Contract의 Autonomy. |
 | `encode-lessons-in-structure` | 진입 스킬의 Non-negotiable 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
+| `subtract-before-you-add` | `laziness-protocol` |
+| `foundational-thinking` | `model-the-domain`, 준비 작업 순서는 `sequence-verifiable-units` |
+| `type-system-discipline` | `model-the-domain` |
+| `redesign-from-first-principles` | `converge-on-the-target` |
+| `outcome-oriented-execution` | `converge-on-the-target` |
+| `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
 
 ## 알아서 돌아가는 것
 

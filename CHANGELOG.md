@@ -4,6 +4,10 @@
 
 ### Changed
 
+- **Principles**: six merged into three, so each taste has one home and the triggers stop overlapping. The README lists where each old name went.
+  - **laziness-protocol** takes in **subtract-before-you-add**: remove dead weight first, then the smallest change.
+  - **model-the-domain** takes in **foundational-thinking** and **type-system-discipline**: name the data shape first, put the rules in a structure, let the type checker reject what can't happen. The setup order moves to **sequence-verifiable-units**.
+  - New **converge-on-the-target** takes in **redesign-from-first-principles**, **outcome-oriented-execution** and **migrate-callers-then-delete-legacy-apis**. It applies when a change fits only through a special case or compatibility layer, and says how it meets the Laziness Protocol (the smallest change that reads as if the requirement had always been there) and Sequence (only checks declared up front may be red mid-wave).
 - **Principles**: four moved to where the rest of their kind lives, and their `/empstack:principle-<name>` commands are gone. The README lists where each went.
   - **exhaust-the-design-space** → the Prototype playbook. A choice with no precedent in the codebase, or one that turns on feel, gets competing variants side by side. The fixed "2 or 3" is gone.
   - **guard-the-context-window** → `references/subagents.md`, which says what reading here and a subagent each cost. It is harness knowledge, so every tier reads the same text.

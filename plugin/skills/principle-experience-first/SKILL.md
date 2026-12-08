@@ -15,4 +15,4 @@ When implementation convenience conflicts with user delight, choose delight.
 
 The user is whoever consumes the work: the end user of a UI, the colleague who imports a library or internal API, and the engineer who maintains the code next. Weigh each one's experience the same way, and explain impact from their side.
 
-**foundational-thinking** sets the order of the work. This principle sets the target, and the foundations serve it.
+**sequence-verifiable-units** sets the order of the work. This principle sets the target, and the order serves it.

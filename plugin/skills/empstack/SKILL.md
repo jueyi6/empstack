@@ -44,23 +44,18 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 **Core**
 
-- **Laziness Protocol.** Refactoring, sizing a diff, or tempted to add layers. Bias to deletion and the smallest change.
-- **Foundational Thinking.** Before writing logic: core types, data structures, setup-vs-feature order, shared state.
-- **Redesign from First Principles.** A new requirement meets an existing design. Redesign as if it had been there from day one.
+- **Laziness Protocol.** Sizing a change, refactoring, or tempted to add a layer. Remove dead weight first, then make the smallest change that reaches every place it breaks.
 - **Attack the Premise.** Two fixes sharing one premise failed the same gate. Write the premise down and test it.
-- **Subtract Before You Add.** Sequencing an addition, refactor, or rewrite. Remove dead weight first.
 - **Minimize Reader Load.** Code that is hard to trace. Cut layers, hidden state, one-caller wrappers, mutable scope.
-- **Outcome-Oriented Execution.** Rewrites and migrations. Converge on the target, no throwaway compatibility states.
+- **Converge on the Target.** A change that fits only through a special case or compatibility layer, a rewrite, or a replacement internal API. Build the target design, move every caller, delete the old path in one wave.
 - **Experience First.** Product, UX, or scope tradeoffs. User delight over implementation convenience.
 - **Build the Lever.** Any non-trivial work. Build the tool that does or proves it, so a reviewer can rerun it.
 
 **Architecture**
 
-- **Model the Domain.** Stateful logic, heavy branching, or a repeated shape assumption. Encode it in a structure (state machine, typed model, table) instead of scattered conditionals.
+- **Model the Domain.** New data or types, stateful logic, heavy branching. Name the data shape first, then put the rules in a structure (state machine, typed model, table) so illegal states can't be written.
 - **Boundary Discipline.** Validation, error handling, adapters. Guard at system boundaries, trust internal types, keep business logic pure.
-- **Type System Discipline.** Designing types or a signature. Make illegal states unrepresentable, parse external data at boundaries.
 - **Make Operations Idempotent.** Steps that run amid crashes and retries. Converge to the same end state.
-- **Migrate Callers Then Delete Legacy APIs.** A new internal API while old callers exist. Migrate and delete in one wave.
 - **Separate Before Serializing Shared State.** Concurrent actors might write the same thing. Eliminate the sharing first.
 
 **Verification**

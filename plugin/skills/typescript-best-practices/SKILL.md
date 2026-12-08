@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # TypeScript best practices
 
-Read `../principle-type-system-discipline/SKILL.md` first.
+Read `../principle-model-the-domain/SKILL.md` first.
 
 | Rule | Summary |
 |------|---------|

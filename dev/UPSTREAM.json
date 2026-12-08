@@ -11,7 +11,13 @@
       "principle-exhaust-the-design-space": "empstack",
       "principle-guard-the-context-window": "empstack",
       "principle-never-block-on-the-human": "empstack",
-      "principle-encode-lessons-in-structure": "correct"
+      "principle-encode-lessons-in-structure": "correct",
+      "principle-subtract-before-you-add": "principle-laziness-protocol",
+      "principle-foundational-thinking": "principle-model-the-domain",
+      "principle-type-system-discipline": "principle-model-the-domain",
+      "principle-redesign-from-first-principles": "principle-converge-on-the-target",
+      "principle-outcome-oriented-execution": "principle-converge-on-the-target",
+      "principle-migrate-callers-then-delete-legacy-apis": "principle-converge-on-the-target"
     },
     "skip": [
       "skills/make-bot-ui/",

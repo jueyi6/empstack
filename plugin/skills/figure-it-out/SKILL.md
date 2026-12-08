@@ -28,7 +28,7 @@ When the task matches no playbook, design one. The deliverable before any code i
 
 ## Phase B: Design the workflow
 
-1. Decompose the work into atomic, independently landable units. Sequence the riskiest unknown first, and setup and verification before features (**foundational-thinking**).
+1. Decompose the work into atomic, independently landable units. Sequence the riskiest unknown first, and setup and verification before features (**sequence-verifiable-units**).
 2. Build the verification script before the work, with its baseline captured from the pre-change state.
 3. Run **architect** for each one-way-door design decision. It runs **arena** for a large or contested design.
    - Mechanical work whose shape is already concrete → skip it. A second arena over a settled design is over-engineering (**laziness-protocol**).

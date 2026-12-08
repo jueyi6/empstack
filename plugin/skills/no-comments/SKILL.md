@@ -36,7 +36,7 @@ Comment Sicko did not write the code, so its fresh view stands except where this
 2. Implement the smallest root-cause fix in scope, following the sketch when there is one. Remove every named workaround and add no symptom guards.
    - The root cause is out of scope → land the smallest in-scope fix and report the rest open.
 
-The **fix-root-causes** and **redesign-from-first-principles** principle skills guide intent only. Neither widens the scope or reaches instances outside it.
+The **fix-root-causes** and **converge-on-the-target** principle skills guide intent only. Neither widens the scope or reaches instances outside it.
 
 ## Constraint comments
 

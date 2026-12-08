@@ -191,24 +191,19 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 ### Principles
 
-20 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
+15 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
 
 | Principle | When it applies, and the rule |
 | --- | --- |
-| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | Tempted to add layers or size a diff: make the smallest change, lean to deletion. |
-| [`foundational-thinking`](plugin/skills/principle-foundational-thinking/SKILL.md) | Before writing logic: get the core types and data structures right first. |
-| [`redesign-from-first-principles`](plugin/skills/principle-redesign-from-first-principles/SKILL.md) | A new requirement meets an old design: redesign as if it had been there from day one. |
+| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | Sizing a change or tempted to add layers: remove dead weight first, then make the smallest change. |
 | [`attack-the-premise`](plugin/skills/principle-attack-the-premise/SKILL.md) | Two fixes on one premise failed the same check: write the premise down and test it. |
-| [`subtract-before-you-add`](plugin/skills/principle-subtract-before-you-add/SKILL.md) | Before adding or rewriting: cut dead code and needless complexity first. |
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | Code that is hard to trace: cut layers, hidden state and one-caller wrappers. |
-| [`outcome-oriented-execution`](plugin/skills/principle-outcome-oriented-execution/SKILL.md) | A rewrite or migration: go straight to the target, with no throwaway compatibility states. |
+| [`converge-on-the-target`](plugin/skills/principle-converge-on-the-target/SKILL.md) | A change that fits only through a special case, a rewrite, or a new internal API: build the target design, move every caller, delete the old path in one wave. |
 | [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | A product, UX or scope tradeoff: choose what delights the user over what is easy to build. |
 | [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | Any non-trivial work: build the tool that does or proves it, so a reviewer can rerun it. |
-| [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | Stateful or heavily branching logic: encode it as a state machine, typed model or table. |
+| [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | New data or types, stateful or branching logic: name the data shape first, encode the rules in a structure. |
 | [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | Validation and error handling: guard at system boundaries, trust internal types. |
-| [`type-system-discipline`](plugin/skills/principle-type-system-discipline/SKILL.md) | Designing types or signatures: make illegal states unrepresentable. |
 | [`make-operations-idempotent`](plugin/skills/principle-make-operations-idempotent/SKILL.md) | Steps that rerun after crashes or retries: every run reaches the same end state. |
-| [`migrate-callers-then-delete-legacy-apis`](plugin/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md) | Replacing an internal API: migrate every caller and delete the old one in one wave. |
 | [`separate-before-serializing-shared-state`](plugin/skills/principle-separate-before-serializing-shared-state/SKILL.md) | Parallel actors might write the same thing: remove the sharing before adding locks. |
 | [`prove-it-works`](plugin/skills/principle-prove-it-works/SKILL.md) | Before saying done: check the real deliverable, not a proxy or "it compiles". |
 | [`fix-root-causes`](plugin/skills/principle-fix-root-causes/SKILL.md) | Debugging: fix where the system first went wrong. |
@@ -216,7 +211,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`test-behavior-not-implementation`](plugin/skills/principle-test-behavior-not-implementation/SKILL.md) | Writing or keeping a test: assert what users of the code can observe. |
 | [`explain-the-number`](plugin/skills/principle-explain-the-number/SKILL.md) | A measured number: find what limits it, and rule out that it measured something else. |
 
-Earlier principles that now live elsewhere. Their `/empstack:principle-<name>` commands are gone.
+Earlier principles that are now part of another one or live elsewhere. Their `/empstack:principle-<name>` commands are gone.
 
 | Old principle | Now |
 | --- | --- |
@@ -224,6 +219,12 @@ Earlier principles that now live elsewhere. Their `/empstack:principle-<name>` c
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
 | `never-block-on-the-human` | Autonomy in the entry skill's Contract. |
 | `encode-lessons-in-structure` | A Non-negotiable in the entry skill, and **correct** for a mistake agents keep repeating. |
+| `subtract-before-you-add` | `laziness-protocol` |
+| `foundational-thinking` | `model-the-domain`, and setup order in `sequence-verifiable-units` |
+| `type-system-discipline` | `model-the-domain` |
+| `redesign-from-first-principles` | `converge-on-the-target` |
+| `outcome-oriented-execution` | `converge-on-the-target` |
+| `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
 
 ## What runs on its own
 
