@@ -185,11 +185,10 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ### 원칙
 
-짧은 규칙 14개입니다. 진입 스킬이 각각 언제 쓰는지 정해 두고, 에이전트는 결정에 영향을 준 원칙을 답에 밝힙니다. 각각 `/empstack:principle-<이름>`이고, 모두 **단계**로 시작합니다.
+짧은 규칙 13개입니다. 진입 스킬이 각각 언제 쓰는지 정해 두고, 에이전트는 결정에 영향을 준 원칙을 답에 밝힙니다. 각각 `/empstack:principle-<이름>`이고, 모두 **단계**로 시작합니다.
 
 | 원칙 | 언제, 어떻게 |
 | --- | --- |
-| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | 변경 크기를 정하거나 층을 더하고 싶을 때: 군더더기부터 걷어 내고 가장 작은 변경을 합니다. |
 | [`attack-the-premise`](plugin/skills/principle-attack-the-premise/SKILL.md) | 같은 전제를 둔 수정 두 개가 같은 검사에서 실패했을 때: 전제를 적고 그것을 시험합니다. |
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | 따라가기 어려운 코드: 층, 숨은 상태, 호출하는 곳이 하나뿐인 감싸기를 걷어 냅니다. |
 | [`converge-on-the-target`](plugin/skills/principle-converge-on-the-target/SKILL.md) | 덧대야만 들어가는 변경, 다시 쓰기, 새 내부 API: 목표 설계를 만들고 호출하는 곳을 모두 옮긴 뒤 옛 경로를 한 번에 지웁니다. |
@@ -212,13 +211,14 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
 | `never-block-on-the-human` | 진입 스킬 Contract의 Autonomy. |
 | `encode-lessons-in-structure` | 진입 스킬의 Non-negotiable 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
-| `subtract-before-you-add` | `laziness-protocol` |
+| `subtract-before-you-add` | Refactoring 플레이북 4단계. |
 | `foundational-thinking` | `model-the-domain`, 준비 작업 순서는 `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
-| `experience-first` | 기능을 덜어 내거나 덜 내보내기: `laziness-protocol`의 "Skip it" 단계. 느낌으로 갈리는 선택: Prototype 플레이북. |
+| `experience-first` | 기능을 덜어 내거나 덜 내보내기: 모델이 시키지 않아도 합니다. 느낌으로 갈리는 선택: Prototype 플레이북. |
+| `laziness-protocol` | 변경이 닿는 호출부와 읽는 곳을 수정 전에 모두 찾기: Feature, Bug fix, Refactoring 플레이북의 검증 단계. 군더더기부터 걷어 내기: Refactoring 플레이북 4단계. 가장 작은 변경: 모델이 시키지 않아도 합니다. |
 
 ### 예전 스킬
 

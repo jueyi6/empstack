@@ -39,7 +39,7 @@ test("the sidebar lists every playbook under its stage by its title, and every s
   assert.equal(groupOf(view, "playbook/bug-fix"), "Build");
   assert.equal(groupOf(view, "playbook/opening-a-pr"), "Ship");
   assert.equal(catalog.get("playbook/opening-a-pr")?.name, "Opening a PR");
-  assert.equal(groupOf(view, "skill/principle-laziness-protocol"), "Principles");
+  assert.equal(groupOf(view, "skill/principle-attack-the-premise"), "Principles");
   assert.equal(groupOf(view, "skill/te-status"), "TokenEconomizer");
   assert.equal(groupOf(view, "skill/grill"), "Skills");
 });

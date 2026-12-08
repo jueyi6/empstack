@@ -31,7 +31,7 @@ When the task matches no playbook, design one. The deliverable before any code i
 1. Decompose the work into atomic, independently landable units. Sequence the riskiest unknown first, and setup and verification before features (**sequence-verifiable-units**).
 2. Build the verification script before the work, with its baseline captured from the pre-change state.
 3. Run **architect** for each one-way-door design decision. It runs **arena** for a large or contested design.
-   - Mechanical work whose shape is already concrete → skip it. A second arena over a settled design is over-engineering (**laziness-protocol**).
+   - Mechanical work whose shape is already concrete → skip it. A second arena over a settled design is over-engineering.
 4. Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (**separate-before-serializing-shared-state**). Each worker's brief carries `Switch: figure-it-out workers`.
 5. Write the designed phase list down. That list is what the human reviews.
 6. Add the designed steps to the task list as concrete items, between the Phase C and Phase D entries.

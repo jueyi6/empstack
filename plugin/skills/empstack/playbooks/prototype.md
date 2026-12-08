@@ -2,7 +2,7 @@
 
 **You own the design decision, not the code. The prototype is throwaway. The real build follows Feature.**
 
-Speed over polish; the Laziness Protocol's "smallest change" and the verification bar invert here. Propose variations the user didn't ask for, throw an approach away and try another.
+Speed over polish: the change need not be the smallest, and the verification bar is lower. Propose variations the user didn't ask for, throw an approach away and try another.
 
 1. Scope the decision the prototype exists to make: which layout, which interaction, which density, or for an empirical question which behavior, timing, or approach. No decision means no prototype. Route to Feature.
 2. Gather references when the design space is open. Search for prior art, summarize a moodboard of themes, palettes, and layouts, let the user pick directions before building. Skip when the direction is set.

@@ -33,7 +33,7 @@ disable-model-invocation: true
 
 1. Read every candidate end to end. Score each against the criteria, one criterion at a time.
 2. Open the judge's scores once it reports, and compare. If it is still running, wait for its notification, never poll. On disagreement, read both rationales before deciding.
-3. Pick the base to build on: the candidate a future maintainer can extend most easily without breaking invariants. When two feel tied, take the cleaner boundary or smaller API (**laziness-protocol**). The base only sets where you start.
+3. Pick the base to build on: the candidate a future maintainer can extend most easily without breaking invariants. When two feel tied, take the cleaner boundary or smaller API. The base only sets where you start.
 4. Go through every candidate, the base included, and mark what is worth keeping and what in the base should be replaced. A shape several runners reached on their own is the strongest keep.
 5. Graft the kept pieces into the base by hand (**converge-on-the-target**) so one mental model holds.
    - The pieces will not fit one model → graft the set that does, and list the rest in the Report as options.

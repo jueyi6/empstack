@@ -51,10 +51,11 @@ const firstOf = (a) => {
   const first = String(a?.first ?? "none").toLowerCase();
   return FIRST[first] ?? first;
 };
-// A principle leaf the 2026-12 merge removed → the leaf that took it over, or
+// A removed principle leaf → the leaf that took it over, or
 // null when its text left the principles (a playbook, a reference, the Contract).
 const RENAMED = {
-  "subtract-before-you-add": "laziness-protocol",
+  "laziness-protocol": null,
+  "subtract-before-you-add": null,
   "foundational-thinking": "model-the-domain",
   "type-system-discipline": "model-the-domain",
   "redesign-from-first-principles": "converge-on-the-target",

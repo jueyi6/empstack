@@ -86,8 +86,6 @@
 {"id":"r112","lang":"en","expected":"skill:principle-fix-root-causes","text":"Lead agent situation: I'm debugging a crash where a list is unexpectedly empty. The quickest patch is an early return when it's empty, but I don't know how it got empty to begin with."}
 {"id":"r113","lang":"ko","expected":"skill:principle-model-the-domain","text":"리드 에이전트 상황: 로직을 쓰기 전인데 핵심 자료구조를 아직 안 정했다. 어떤 접근 패턴이 주로 쓰일지 따져 구조를 골라야 하고, 공통 타입과 테스트 같은 준비 작업과 기능 작업 중 무엇을 먼저 할지도 정해야 한다."}
 {"id":"r114","lang":"en","expected":"skill:principle-model-the-domain","text":"Lead agent situation: I'm about to start writing the logic for a new scheduling feature. The main types and the shape of the data aren't chosen yet, and I'm unsure whether CI and shared types should come before the feature work."}
-{"id":"r117","lang":"ko","expected":"skill:principle-laziness-protocol","text":"리드 에이전트 상황: 작은 버그를 고치다가 새 추상화 계층을 하나 만들고 플래그를 함수 다섯 개에 걸쳐 넘기고 싶어졌다. diff가 계속 커지고 있다."}
-{"id":"r118","lang":"en","expected":"skill:principle-laziness-protocol","text":"Lead agent situation: While fixing a small bug I feel the urge to introduce a new wrapper layer and pass a flag through five functions. The diff keeps growing."}
 {"id":"r119","lang":"ko","expected":"skill:principle-make-operations-idempotent","text":"리드 에이전트 상황: 설치 명령을 설계하는데, 도중에 프로세스가 죽거나 재시도로 여러 번 실행될 수 있다. 잠금 파일이나 반쯤 쓴 기록이 남을 수 있다."}
 {"id":"r120","lang":"en","expected":"skill:principle-make-operations-idempotent","text":"Lead agent situation: I'm writing a migration script that might be killed halfway and rerun by a cron job. It creates temp files and claims rows as it goes."}
 {"id":"r121","lang":"ko","expected":"skill:principle-converge-on-the-target","text":"리드 에이전트 상황: 새 내부 저장소 인터페이스를 만들었는데 예전 함수를 쓰는 곳이 아직 많다. 외부 사용자는 없다. 예전 함수를 호환용으로 남겨둘지 고민 중이다."}
@@ -106,8 +104,6 @@
 {"id":"r136","lang":"en","expected":"skill:principle-separate-before-serializing-shared-state","text":"Lead agent situation: Four parallel workers will each write their results into the same state.json, and I'm planning to add a lock around it."}
 {"id":"r137","lang":"ko","expected":"skill:principle-sequence-verifiable-units","text":"리드 에이전트 상황: 여러 단계짜리 작업을 커밋과 PR로 어떻게 쪼개고 쌓을지 정하는 중이다. 실패하는 테스트와 수정 중 무엇을 먼저 넣을지도 정해야 한다."}
 {"id":"r138","lang":"en","expected":"skill:principle-sequence-verifiable-units","text":"Lead agent situation: I have 25 edits of the same kind to make across packages and plan to do them all, then run the tests once at the end."}
-{"id":"r139","lang":"ko","expected":"skill:principle-laziness-protocol","text":"리드 에이전트 상황: 새 기능을 얹기 전에 작업 순서를 정하는 중이다. 기존 코드에는 죽은 코드와 쓸모없는 검증 함수, 비어 있는 참조가 남아 있다."}
-{"id":"r140","lang":"en","expected":"skill:principle-laziness-protocol","text":"Lead agent situation: I'm about to build a new plugin loader on top of the existing one, which still carries unreachable code paths, unused input checkers and placeholder references to removed modules."}
 {"id":"r141","lang":"ko","expected":"skill:principle-test-behavior-not-implementation","text":"리드 에이전트 상황: 기존 테스트 하나가 내부 함수 이름만 바꿔도 깨지는데, 실제 결과가 틀려도 통과한다. 이 테스트를 고칠지 지울지 정해야 한다."}
 {"id":"r142","lang":"en","expected":"skill:principle-test-behavior-not-implementation","text":"Lead agent situation: I'm writing tests for the pricing module, and my draft asserts that a private helper was called twice in a particular order."}
 {"id":"r143","lang":"ko","expected":"skill:principle-model-the-domain","text":"리드 에이전트 상황: Go 서비스에서 새 타입을 설계하는데, 같은 원시 타입이지만 의미가 다른 인자들이 섞이고, 불가능한 상태 조합도 표현할 수 있게 되어 있다."}

@@ -49,7 +49,6 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 **Core**
 
-- **Laziness Protocol.** Sizing a change, refactoring, or tempted to add a layer. Remove dead weight first, then make the smallest change that reaches every place it breaks.
 - **Attack the Premise.** Two fixes sharing one premise failed the same gate. Write the premise down and test it.
 - **Minimize Reader Load.** Code that is hard to trace. Cut layers, hidden state, one-caller wrappers, mutable scope.
 - **Converge on the Target.** A change that fits only through a special case or compatibility layer, a rewrite, or a replacement internal API. Build the target design, move every caller, delete the old path in one wave.

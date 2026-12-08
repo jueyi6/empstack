@@ -185,11 +185,10 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 ### Principles
 
-14 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
+13 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
 
 | Principle | When it applies, and the rule |
 | --- | --- |
-| [`laziness-protocol`](plugin/skills/principle-laziness-protocol/SKILL.md) | Sizing a change or tempted to add layers: remove dead weight first, then make the smallest change. |
 | [`attack-the-premise`](plugin/skills/principle-attack-the-premise/SKILL.md) | Two fixes on one premise failed the same check: write the premise down and test it. |
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | Code that is hard to trace: cut layers, hidden state and one-caller wrappers. |
 | [`converge-on-the-target`](plugin/skills/principle-converge-on-the-target/SKILL.md) | A change that fits only through a special case, a rewrite, or a new internal API: build the target design, move every caller, delete the old path in one wave. |
@@ -212,13 +211,14 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
 | `never-block-on-the-human` | Autonomy in the entry skill's Contract. |
 | `encode-lessons-in-structure` | A Non-negotiable in the entry skill, and **correct** for a mistake agents keep repeating. |
-| `subtract-before-you-add` | `laziness-protocol` |
+| `subtract-before-you-add` | Step 4 of the Refactoring playbook. |
 | `foundational-thinking` | `model-the-domain`, and setup order in `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
-| `experience-first` | Cutting a feature or shipping less: the "Skip it" rung of `laziness-protocol`. Settling a choice that turns on feel: the Prototype playbook. |
+| `experience-first` | Cutting a feature or shipping less: the model does it unasked. Settling a choice that turns on feel: the Prototype playbook. |
+| `laziness-protocol` | Finding every caller and reader a change reaches before the edit: the verify step of the Feature, Bug fix and Refactoring playbooks. Removing dead weight first: step 4 of the Refactoring playbook. The smallest change: the model makes it unasked. |
 
 ### Earlier skills
 
