@@ -1135,6 +1135,13 @@ test('the switchboard is read from .claude in the home folder, USERPROFILE on Wi
   expect(opens()).toBe(0)
 })
 
+test('EMPSTACK_SWITCHES_FILE moves the switchboard for the module, as it does for the command hooks', async ($, on) => {
+  const { root, opens } = engine(on, { env: { EMPSTACK_SWITCHES_FILE: '/scratch/switches.md' }, disk: { '/scratch/switches.md': 'sidebar: off\n' } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(opens()).toBe(0)
+})
+
 test('CLAUDE_CONFIG_DIR wins over the home folder', async ($, on) => {
   const { submitted } = engine(on, { switches: 'adaptive autocompact: on\n', env: { CLAUDE_CONFIG_DIR: '/elsewhere' }, usage: () => ({ tokens: 50_000, window: 200_000 }) })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
