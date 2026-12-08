@@ -25,10 +25,11 @@ read as session records, and a session's repository can change under it (`repos`
 
 empstack: Claude Code's `PostToolUse` and `PostToolUseFailure` reach this plugin through
 empstack's hooks module (hooks/lib/posttool.mjs), not a hook command. The module answers a call
-whose answer is known to be `{}` itself and saves its payload to the session's queue, the same
-file `enqueue` writes, but written in place, with no rename. It runs this hook only for a call of
-a turn `mark` calls hot, or one whose output could count as an error. The next hook applies the
-queue.
+whose answer is known to be `{}` itself and keeps its payload until this plugin's next hook, then
+saves the calls it kept to the session's queue as one batch file, written in place, with no
+rename (`_events`). One file rather than one per call, because on Windows the first read of each
+file waits on the virus scanner. It runs this hook only for a call of a turn `mark` calls hot, or
+one whose output could count as an error. The next hook applies the queue.
 """
 import itertools
 import json
@@ -185,6 +186,28 @@ def _queued_at(name):
         return None
 
 
+def _events(name, payload):
+    """empstack: a queued file's `(queued_at, payload)` events. `enqueue` saves one payload; the
+    hooks module saves a batch, a list of `{"at": seconds, "payload": ...}`."""
+    if isinstance(payload, dict):
+        return [(_queued_at(name), payload)]
+    if isinstance(payload, list):
+        return [(item.get("at"), item["payload"]) for item in payload
+                if isinstance(item, dict) and isinstance(item.get("payload"), dict)]
+    return []
+
+
+def _within(batches, room):
+    """empstack: how many leading files' events fit in `room`; at least one, so a drain always
+    moves on, at most one batch past its cap."""
+    total = 0
+    for n, events in enumerate(batches):
+        total += len(events)
+        if total > room:
+            return max(n, 1)
+    return len(batches)
+
+
 def drain(ctrl, queue, deadline=None, limit=DRAIN_MAX_EVENTS):
     """Apply a session's queued events, oldest first, with the caller holding the session's lock:
     at most `limit` (None: all) before `deadline`. Each is removed before it is applied, so a
@@ -212,17 +235,19 @@ def drain(ctrl, queue, deadline=None, limit=DRAIN_MAX_EVENTS):
                     # A file the hooks module is still writing waits for the next drain, and the
                     # events after it with it, so they apply in order.
                     waits = next((i for i, (path, payload) in enumerate(zip(paths, payloads))
-                                  if payload is _BROKEN and _being_written(path)), None)
-                    gone = _each(_remove, paths[:waits])
-                    for name, payload, removed in zip(chunk, payloads, gone):
+                                  if payload is _BROKEN and _being_written(path)), len(chunk))
+                    batches = [_events(n, p) for n, p in zip(chunk, payloads)]
+                    end = waits if limit is None else min(waits, _within(batches, limit - done))
+                    gone = _each(_remove, paths[:end])
+                    for events, removed in zip(batches, gone):
                         if not removed:
                             continue
-                        if isinstance(payload, dict):
+                        for queued_at, payload in events:
                             if payload.get("hook_event_name") not in TOOL_EVENTS:
                                 ctrl.store.flush()
-                            _replay(ctrl, payload, _queued_at(name))
+                            _replay(ctrl, payload, queued_at)
                             done += 1
-                    if waits is not None:
+                    if end < len(chunk):
                         return
     except OSError:
         ctrl._record_error()

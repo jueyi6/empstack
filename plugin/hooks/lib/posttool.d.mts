@@ -33,3 +33,4 @@ export declare function findShell(how: {
   exists(path: string): Promise<boolean>
 }): Promise<string | undefined>
 export declare function postToolUse(input: PostToolInput, io: PostToolIo): Promise<PostToolResult>
+export declare function flushQueue(io: PostToolIo): Promise<void>

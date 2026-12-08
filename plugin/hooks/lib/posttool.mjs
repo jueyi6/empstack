@@ -194,6 +194,27 @@ function answer(stdout) {
   return { ...(typeof context === "string" && context && { context }), ...(typeof out.systemMessage === "string" && out.systemMessage && { notice: out.systemMessage }) };
 }
 
+// Queued calls wait here and reach the queue as one file (hookqueue.py `_events`), as on Windows the first read of each
+// file waits on the virus scanner. A module reload, a crash or a failed write loses those waiting, up to a batch.
+const BATCH = 64;
+const waiting = new Map();
+let flushed = Promise.resolve();
+
+// Writes every waiting call to its queue; the promise covers earlier flushes too, so a hook that awaits it finds every file.
+export function flushQueue(io) {
+  const writes = [...waiting].map(([queue, calls]) => io.write(`${queue}/${queueName()}`, JSON.stringify(calls)).catch((error) => io.report("PostToolUse te queue", error)));
+  waiting.clear();
+  flushed = Promise.all([flushed, ...writes]).then(() => {});
+  return flushed;
+}
+
+async function enqueue(queue, input, io) {
+  const calls = waiting.get(queue) ?? [];
+  calls.push({ at: Date.now() / 1000, payload: input });
+  waiting.set(queue, calls);
+  if (calls.length >= BATCH) await flushQueue(io);
+}
+
 async function tokenEconomizer(input, io) {
   if (input.agent_id) return;
   const home = await io.te.home();
@@ -203,14 +224,14 @@ async function tokenEconomizer(input, io) {
   // TokenEconomizer's Python records each session at its first hook (repos.py `pin`). A session it never
   // recorded has no hook that would apply the queue, as with no Python 3.10+, so its calls are left out.
   if (base && !(await io.exists(`${home}/sessions/claude/${sid}.json`))) return;
-  const enqueue = () => io.write(`${base}.queue/${queueName()}`, JSON.stringify(input)).then(() => true, (error) => (io.report("PostToolUse te queue", error), false));
-  if (base && !mayBeError(input) && !(await io.exists(`${base}.hot`)) && (await enqueue())) return;
+  if (base && !mayBeError(input) && !(await io.exists(`${base}.hot`))) return enqueue(`${base}.queue`, input, io);
   try {
+    await flushQueue(io);
     return answer(await io.te.run(input));
   } catch (error) {
     // A hook that cannot run leaves the call to the queue, which the next hook command applies.
     io.report("PostToolUse te", error);
-    if (base) await enqueue();
+    if (base) await enqueue(`${base}.queue`, input, io);
   }
 }
 

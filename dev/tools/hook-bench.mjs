@@ -13,7 +13,7 @@
 // --save/--compare keep this tree's numbers under os.tmpdir()/empstack-bench
 // and hold them to the same rule. Exits 1 too when the run left a new
 // untracked or ignored file (a __pycache__, say) in this checkout.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -67,11 +67,11 @@ const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/g, "_"
 async function runner(tree, c, scratch) {
   const env = hookEnv(join(tree, "plugin"), scratch);
   const repo = join(scratch, "repo");
+  const load = async (rel) => (existsSync(join(tree, rel)) ? import(pathToFileURL(join(tree, rel)).href) : {});
+  const { testIo } = await load("dev/tests/hooks/run.mjs");
+  const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
+  const { postToolUse, flushQueue } = await load("plugin/hooks/lib/posttool.mjs");
   if (c.kind === "module") {
-    const load = async (rel) => (existsSync(join(tree, rel)) ? import(pathToFileURL(join(tree, rel)).href) : {});
-    const { testIo } = await load("dev/tests/hooks/run.mjs");
-    const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
-    const { postToolUse } = await load("plugin/hooks/lib/posttool.mjs");
     const fn = c.event === "PreToolUse" ? preToolUse : postToolUse;
     if (!testIo || !fn) return;
     const io = testIo(env);
@@ -84,19 +84,17 @@ async function runner(tree, c, scratch) {
     const input = fixture(c.event, repo);
     return async () => check(runHook(cmd.command, input, env));
   }
+  // The calls reach the queue as the tree's own hooks module queues them, untimed; Stop's te-hook is timed.
+  if (!testIo || !postToolUse) return;
+  const io = testIo(env);
   const ups = hookCommands(join(tree, "plugin")).find((h) => h.event === "UserPromptSubmit" && h.label === c.label);
   let turn = 0;
   return async () => {
     const prompt_id = `bench-${turn++}`;
-    const sid = events().Stop.session_id;
     if (ups) check(runHook(ups.command, { ...fixture("UserPromptSubmit", repo), prompt_id, prompt: "go" }, env));
-    const queue = join(env.TOKENECONOMIZER_HOME, "locks", "claude", `${safe(sid)}.queue`);
-    mkdirSync(queue, { recursive: true });
-    const at = Date.now();
-    for (let i = 0; i < c.n; i++) {
-      const input = { ...fixture("PostToolUse", repo), prompt_id, tool_input: { command: `echo ${i}` }, tool_response: { stdout: `${i}`, stderr: "", interrupted: false }, tool_use_id: `${prompt_id}-${i}` };
-      writeFileSync(join(queue, `${`${at}000000`.padStart(20, "0")}-00000001-${String(i).padStart(6, "0")}.json`), JSON.stringify(input));
-    }
+    for (let i = 0; i < c.n; i++)
+      await postToolUse({ ...fixture("PostToolUse", repo), prompt_id, tool_input: { command: `echo ${i}` }, tool_response: { stdout: `${i}`, stderr: "", interrupted: false }, tool_use_id: `${prompt_id}-${i}` }, io);
+    await flushQueue?.(io);
     return check(runHook(cmd.command, { ...fixture("Stop", repo), prompt_id }, env));
   };
 }

@@ -22,6 +22,7 @@
 - **lite leaves the rest to the model.** It no longer says to skip naming a stage, the task list and naming principles: the model uses a stage, playbook, principle or the task list where it judges one helps.
 - **The session-start note names only `workflow` and `subagent approval: on`** among the switches. `mode` and `autonomous scope` are read from the switchboard where they apply (before the delegation plan, and in an Autonomous run).
 - **The finish check's reach list runs on every workflow.** On `lite` it was left to the model, by the name of the model that answered last.
+- **Stop no longer waits on the virus scanner once per tool call.** The hooks module saved each call TokenEconomizer had nothing to say about to its queue as a file of its own, and on Windows the first read of each new file waits on the scanner, 5 to 20 ms. The calls now wait in the module until TokenEconomizer's next hook and reach the queue as one file, 64 calls at most. Stop with 50 calls queued went from 488 to 303 ms, with 250 from 1,387 to 358 ms (`dev/tools/hook-bench.mjs`, each tree queuing through its own module). A module reload, a crash or a failed write loses the calls still waiting, up to 64, from the loop guard's count.
 
 ## 0.15.51.4 (2026-12-08)
 

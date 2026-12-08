@@ -1,7 +1,7 @@
 import type { ClassicResultOf, EngineInterface, Register } from 'claude-code'
 
 import { io } from './io'
-import { postToolUse } from './lib/posttool.mjs'
+import { flushQueue, postToolUse } from './lib/posttool.mjs'
 import type { PostToolInput, PostToolResult } from './lib/posttool.mjs'
 
 
@@ -21,4 +21,9 @@ export const register = (on: Parameters<Register>[0]) => {
     const { updatedToolOutput: _, ...rest } = await answer($, e, next(e))
     return rest
   })
+  // The calls waiting for TokenEconomizer's queue reach it before its hook commands, which run beneath.
+  on('classic.SessionStart', async ($, e, next) => { await flushQueue(io($)); return next(e) })
+  on('classic.UserPromptSubmit', async ($, e, next) => { await flushQueue(io($)); return next(e) })
+  on('classic.Stop', async ($, e, next) => { await flushQueue(io($)); return next(e) })
+  on('classic.SessionEnd', async ($, e, next) => { await flushQueue(io($)); return next(e) })
 }
