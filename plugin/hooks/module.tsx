@@ -479,7 +479,7 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts', idleMin: 'switch/idle min' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction' | 'idleMin'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction'
     ? `switch/${edit.line}`
@@ -734,8 +734,6 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (isMain(e)) {
       await act($, e.reason === 'answer')
-      // Idle compaction's status counts the context the turn left.
-      $.ui.invalidate('ui.render')
     }
     return result
   })
@@ -841,7 +839,15 @@ export const register: Register = (on, options) => {
         </Box>
       )
     }
-    const controls = (row: SwitchRow) => {
+    const extra = ({ extra }: SwitchRow) =>
+      extra === undefined
+        ? []
+        : [
+            <Text key="extra-gap" dimColor> </Text>,
+            extra.edit ? field(extra.edit, false) : <Text key="extra" bold color={VALUE}>{extra.value}</Text>,
+          ]
+    const controls = (row: SwitchRow) => [...choices(row), ...extra(row)]
+    const choices = (row: SwitchRow) => {
       const edit = row.edit
       if ((edit?.kind === 'option' || edit?.kind === 'cache' || edit?.kind === 'compaction') && row.options)
         return row.options.flatMap((option, j) => [
@@ -862,9 +868,8 @@ export const register: Register = (on, options) => {
       if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const [session, usage] = await Promise.all([sessionAutocompact($).catch(() => undefined), $.session.usage().catch(() => undefined)])
-    const tokens = usage?.context.tokens
-    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, typeof tokens === 'number' ? tokens : undefined)
+    const session = await sessionAutocompact($).catch(() => undefined)
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -1024,7 +1029,7 @@ export const register: Register = (on, options) => {
                   : []),
                 ...rows.flatMap((row: SwitchRow) => {
                   const hint = row.hint ? <Text dimColor>{` ${row.hint}`}</Text> : null
-                  const why = refused !== undefined && refused.line === row.edit?.line ? refused.reason : undefined
+                  const why = refused !== undefined && (refused.line === row.edit?.line || refused.line === row.extra?.edit?.line) ? refused.reason : undefined
                   const id = `${title}:${sub ?? note ?? ''}:${row.name}`
                   const inset = sub ? 4 : 2
                   return [

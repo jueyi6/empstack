@@ -28,15 +28,12 @@ export function compactionOf(autoCompactEnabled: unknown, idleCompaction: unknow
   }
 }
 
-const k = (tokens: number) => `${Math.round(tokens / 1_000)}k`
-
-// Why idle compaction that is on cannot fire: the first of Claude Code's gates the sidebar can see, in its order. A cold cache, an unattended session, a timer that fired over a minute late and a resumed chat grown under 100k since it loaded stay unseen.
-export function idleBlock(compaction: Compaction, mainTtl: string, tokens: number | undefined, labels: Labels): string | undefined {
+// Why idle compaction that is on cannot fire: the first of Claude Code's settings gates, in its order. A context under the floor is left out: it changes every turn and is not a setting to fix.
+export function idleBlock(compaction: Compaction, mainTtl: string, labels: Labels): string | undefined {
   if (!compaction.isIdleOn) return undefined
   if (compaction.disabledBy) return compaction.disabledBy
   if (!compaction.isAutoOn) return labels.autoCompactOff
   if (mainTtl !== '1h') return labels.mainCacheNot1h
-  if (tokens !== undefined && tokens < compaction.minTokens) return `${labels.context} ${k(tokens)} < ${k(compaction.minTokens)}`
   return undefined
 }
 
@@ -80,6 +77,7 @@ export type SwitchRow = {
   unreadable?: string
   problem?: string
   edit?: SwitchEdit
+  extra?: { value: string; edit?: { kind: 'idleMin'; line: string; text: string } }
 }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
@@ -306,7 +304,6 @@ export function switchesOf(
   ttl?: CacheTtl,
   keptDays?: number,
   compaction?: Compaction,
-  tokens?: number,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -373,17 +370,16 @@ export function switchesOf(
     options: ['on', 'off'],
     edit: { kind: 'compaction', line },
   })
-  const why = compaction && idleBlock(compaction, ttl?.main ?? '1h', tokens, labels)
+  const why = compaction && idleBlock(compaction, ttl?.main ?? '1h', labels)
   const minText = compaction && sizeName(compaction.minTokens)
   const compactionRows: SwitchRow[] =
     compaction && minText
       ? [
           onOff('auto-compact', 'autoCompactEnabled', compaction.isAutoOn),
-          { ...onOff(labels.idleName, 'idleCompaction', compaction.isIdleOn), ...(why ? { hint: `(${labels.inactive}: ${why})` } : {}) },
           {
-            name: labels.idleMin,
-            value: minText,
-            ...(compaction.isMinFromShell ? {} : { edit: { kind: 'idleMin', line: 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', text: minText } as const }),
+            ...onOff(labels.idleName, 'idleCompaction', compaction.isIdleOn),
+            extra: { value: minText, ...(compaction.isMinFromShell ? {} : { edit: { kind: 'idleMin', line: 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', text: minText } as const }) },
+            ...(why ? { hint: `(${labels.inactive}: ${why})` } : {}),
           },
         ]
       : []
@@ -431,7 +427,6 @@ export function viewOf(
   ttl?: CacheTtl,
   keptDays?: number,
   compaction?: Compaction,
-  tokens?: number,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -455,7 +450,7 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, tokens),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction),
   }
 }
 
@@ -465,7 +460,7 @@ export type Labels = Record<
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'workflowName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
-  | 'idleName' | 'idleMin' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'context' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
   string
 >
 
@@ -479,7 +474,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
     cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
-    idleName: 'idle compaction', idleMin: 'idle min context', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'main cache not 1h', context: 'context',
+    idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'main cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
@@ -495,7 +490,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
     cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
-    idleName: '유휴 압축', idleMin: '유휴 압축 기준', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '메인 캐시 1h 아님', context: '컨텍스트',
+    idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '메인 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
