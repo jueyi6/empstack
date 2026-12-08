@@ -100,9 +100,9 @@ test("a pinned default covers a spawn that names no switch", async () => {
   assert.deepEqual([got.model, got.effort], ["opus", "medium"]);
 });
 
-test("a missing switchboard leaves calls and prompts alone", async () => {
+test("a missing switchboard rewrites no call that names its model, and leaves prompts alone", async () => {
   const { env } = lab(null);
-  await untouched(env, { prompt: brief("Switch: bug-fix") });
+  await untouched(env, { prompt: brief("Switch: bug-fix"), model: "sonnet" });
   assert.equal(runGuard(events.UserPromptSubmit, env).stdout, "");
   assert.equal(runGuard(events.UserPromptSubmit, env).stdout, "");
 });
@@ -190,7 +190,7 @@ test("under auto, a spawn that names no model and would run on the lead's model 
   assert.ok(await denial(env, cwd, { prompt: "Goal: look around.", subagent_type: "general-purpose" }), "no Switch line reads as auto");
 });
 
-test("under auto, a named model, fork, a type with its own model, an agent the hook cannot find, and no switchboard pass", async () => {
+test("under auto, a named model, fork, a type with its own model, and an agent the hook cannot find pass", async () => {
   const { env, cwd } = agentsLab();
   const auto = brief("Switch: perf-issue");
   for (const toolInput of [
@@ -202,6 +202,10 @@ test("under auto, a named model, fork, a type with its own model, an agent the h
     { subagent_type: "other-plugin:reader" },
   ])
     assert.equal(await denial(env, cwd, { prompt: auto, ...toolInput }), undefined, JSON.stringify(toolInput));
+});
+
+test("with no switchboard every switch reads as auto, so an unnamed-model spawn is denied there too", async () => {
   const none = agentsLab(null);
-  assert.equal(await denial(none.env, none.cwd, { prompt: auto, subagent_type: "general-purpose" }), undefined);
+  assert.match((await denial(none.env, none.cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "general-purpose" })) ?? "", /would run on your own model and effort/);
+  assert.equal(await denial(none.env, none.cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "cheap" }), undefined);
 });
