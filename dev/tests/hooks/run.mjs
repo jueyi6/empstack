@@ -35,6 +35,7 @@ const pluginRoot = fileURLToPath(new URL("../../../plugin/", import.meta.url)).r
 export const testIo = (vars) => ({
   ...nodeIo(vars),
   report: () => {},
+  wait: async () => {},
   stateRoot: async () => stateRoot(vars),
   switchesFile: async () => switchesFile(vars),
   claudeDir: async () => claudeDir(vars),

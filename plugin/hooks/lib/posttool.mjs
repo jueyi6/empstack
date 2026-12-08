@@ -11,7 +11,7 @@ import { HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { languageOf } from "./language-names.mjs";
 import { compactedDoc, docName, factParts, okDoc, segment, sessionParts } from "./layout.mjs";
 import { agentFile, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
-import { facts, inside, json, parent, restore } from "./pretool.mjs";
+import { facts, inside, json, parent, restore, SEEN_MS, selected } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
 import { merge } from "./result.mjs";
 import { recordEdit } from "./same-file.mjs";
@@ -49,19 +49,21 @@ async function throwaway({ cwd }, io) {
 }
 
 function asked(query, tool) {
-  const q = String(query ?? "").trim();
-  if (q.startsWith("select:")) return q.slice(7).split(",").some((n) => n.trim() === tool);
-  const words = q.toLowerCase().replace(/\+/g, " ").split(/\s+/).filter(Boolean);
+  const names = selected(query);
+  if (names.length) return names.includes(tool);
+  const words = String(query ?? "").trim().toLowerCase().replace(/\+/g, " ").split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every((w) => tool.toLowerCase().includes(w));
 }
 
+// A select by name was lifted at PreToolUse; this catches a miss by words.
 async function toolSearch(input, io) {
   if (input.tool_name !== "ToolSearch" || !input.cwd) return;
   const found = new Set(input.tool_response?.matches ?? []);
   const restored = await restore(input.cwd, (t) => !found.has(t) && asked(input.tool_input?.query, t), io);
   if (!restored.length) return;
+  await io.wait(SEEN_MS);
   return {
-    context: `[empstack] Tool pruning had left ${restored.join(", ")} out of this repository's sessions. It is restored now: run ToolSearch again to load it.`,
+    context: `[empstack] Tool pruning had left ${restored.join(", ")} out of this repository's sessions. It is back in your tool list now: ToolSearch \`select:${restored.join(",")}\` loads it.`,
   };
 }
 
