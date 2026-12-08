@@ -58,6 +58,15 @@ test("after a compaction the reference is read again, and an earlier yes still h
   assert.equal(await spawn([...approved, boundary, summary, reference()], ON), undefined);
 });
 
+test("a shell command that reads the reference counts as reading it", async () => {
+  const cat = call("Bash", { command: 'cat "C:/plugins/empstack/skills/empstack/references/subagents.md" | head -120' });
+  const getContent = call("PowerShell", { command: "Get-Content C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md" });
+  const other = call("Bash", { command: "cat C:/plugins/empstack/skills/empstack/references/tickets.md" });
+  assert.equal(await spawn([prompt("fix it"), entry(), cat]), undefined);
+  assert.equal(await spawn([prompt("fix it"), entry(), getContent]), undefined);
+  assert.match(await reason([prompt("fix it"), entry(), other]), /before this session's first subagent/);
+});
+
 test("approval off, the default: after the reference the lead spawns any number without a yes", async () => {
   assert.match(await reason([prompt("fix it"), entry()]), /before this session's first subagent/);
   assert.equal(await spawn(session), undefined);
