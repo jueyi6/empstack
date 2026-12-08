@@ -10,6 +10,37 @@ import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } fro
 // A time an env var or FORCE_PROMPT_CACHING_5M sets outranks settings.json, so its row has nothing to edit.
 export type CacheTtl = { main: string; sub: string; isMainSet?: boolean; isSubSet?: boolean }
 export const CACHE_TTLS = ['5m', '1h'] as const
+// Claude Code's compaction switches (2.1.335). `disabledBy` is DISABLE_COMPACT or DISABLE_AUTO_COMPACT, which outrank both settings; `minTokens` is the context idle compaction needs.
+export type Compaction = { isAutoOn: boolean; isIdleOn: boolean; disabledBy?: string; minTokens: number }
+const IDLE_MIN_TOKENS = 200_000
+const IDLE_FLOOR = 100_000
+const isTrue = (value: unknown) => (typeof value === 'boolean' ? value : ['1', 'true', 'yes', 'on'].includes(String(value ?? '').trim().toLowerCase()))
+
+export function compactionOf(autoCompactEnabled: unknown, idleCompaction: unknown, env: Record<string, unknown>): Compaction {
+  const disabledBy = ['DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT'].find(name => isTrue(env[name]))
+  const min = String(env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS ?? '').trim()
+  return {
+    isAutoOn: autoCompactEnabled !== false,
+    isIdleOn: idleCompaction !== false,
+    ...(disabledBy && { disabledBy }),
+    minTokens: Math.max(IDLE_FLOOR, /^\d+$/.test(min) && Number(min) >= 1 ? Number(min) : IDLE_MIN_TOKENS),
+  }
+}
+
+const k = (tokens: number) => `${Math.round(tokens / 1_000)}k`
+
+// The gates of Claude Code's idle compaction the sidebar can see, in its order. A cold cache, an unattended session, a timer that fired over a minute late and a resumed chat grown under 100k since it loaded stay unseen.
+export function idleStatus(compaction: Compaction, mainTtl: string, tokens: number | undefined, labels: Labels): { text: string; isReady: boolean } {
+  const blocked = (why: string) => ({ text: `${labels.idleBlocked} · ${why}`, isReady: false })
+  if (compaction.disabledBy) return blocked(compaction.disabledBy)
+  if (!compaction.isAutoOn) return blocked(labels.autoCompactOff)
+  if (!compaction.isIdleOn) return blocked(labels.idleOff)
+  if (mainTtl !== '1h') return blocked(`${labels.mainCache} ${mainTtl}, ${labels.needsHour}`)
+  if (tokens !== undefined && tokens < compaction.minTokens) return blocked(`${labels.context} ${k(tokens)} < ${k(compaction.minTokens)}`)
+  // It fires at 90% of the cache's life after the last activity: 54m of a 1h cache.
+  return { text: labels.idleReady, isReady: true }
+}
+
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
@@ -50,17 +81,21 @@ export type SwitchRow = {
   unreadable?: string
   problem?: string
   edit?: SwitchEdit
+  // A status, not a setting: green when `isGood`, else dim, with the hover line `tip` names.
+  status?: { isGood: boolean; tip: string }
 }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
   | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'retention'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
+  | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
 export type Uncopied = { unreadable: readonly string[] } | { refused: string }
 export type SwitchesView = {
   sidebar: SwitchRow[]
   delegation: SwitchRow[]
   autonomous: SwitchRow[]
   workflow: SwitchRow[]
+  compaction: SwitchRow[]
   adaptive: SwitchRow
   thisSession: SwitchRow | undefined
   autocompact: SwitchRow[]
@@ -273,6 +308,8 @@ export function switchesOf(
   uncopied: ReadonlyMap<string, Uncopied> = new Map(),
   ttl?: CacheTtl,
   keptDays?: number,
+  compaction?: Compaction,
+  tokens?: number,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -333,13 +370,28 @@ export function switchesOf(
     seat(labels.noSwitch, 'default', fallback ? seatsText(fallback) : 'auto'),
     ...[...board.models].flatMap(([name, value]) => (name === 'default' ? [] : [seat(name, name, seatsText(value))])),
   ]
+  const onOff = (name: string, line: 'autoCompactEnabled' | 'idleCompaction', isOn: boolean): SwitchRow => ({
+    name,
+    value: isOn ? 'on' : 'off',
+    options: ['on', 'off'],
+    edit: { kind: 'compaction', line },
+  })
+  const idle = compaction && idleStatus(compaction, ttl?.main ?? '1h', tokens, labels)
+  const compactionRows: SwitchRow[] =
+    compaction && idle
+      ? [
+          onOff('auto-compact', 'autoCompactEnabled', compaction.isAutoOn),
+          onOff(labels.idleName, 'idleCompaction', compaction.isIdleOn),
+          { name: labels.idleStatus, value: idle.text, status: { isGood: idle.isReady, tip: 'switch/idle status' } },
+        ]
+      : []
   // No line reads as untouched: empstack leaves the desktop app's config alone.
-  const idle = board.mcpIdle ?? labels.untouched
+  const mcpIdle = board.mcpIdle ?? labels.untouched
   const desktop: SwitchRow[] = [
     {
       name: 'mcp idle',
-      value: idle,
-      options: [labels.untouched, ...MCP_IDLE_OPTIONS, ...(MCP_IDLE_OPTIONS.includes(idle) || idle === labels.untouched ? [] : [idle])],
+      value: mcpIdle,
+      options: [labels.untouched, ...MCP_IDLE_OPTIONS, ...(MCP_IDLE_OPTIONS.includes(mcpIdle) || mcpIdle === labels.untouched ? [] : [mcpIdle])],
       edit: { kind: 'option', line: 'mcp idle' },
       ...(isDesktopChanged ? { hint: labels.restartDesktop } : {}),
       ...unreadable('mcp idle'),
@@ -351,6 +403,7 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     workflow: [setting('workflow', 'workflow'), setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions')],
+    compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
     autocompact,
@@ -375,6 +428,8 @@ export function viewOf(
   uncopied: ReadonlyMap<string, Uncopied> = new Map(),
   ttl?: CacheTtl,
   keptDays?: number,
+  compaction?: Compaction,
+  tokens?: number,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -398,7 +453,7 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, tokens),
   }
 }
 
@@ -407,7 +462,8 @@ export type Labels = Record<
   | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'workflowName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
-  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
+  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
+  | 'idleName' | 'idleStatus' | 'idleReady' | 'idleBlocked' | 'autoCompactOff' | 'idleOff' | 'mainCache' | 'needsHour' | 'context' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
   string
 >
 
@@ -421,6 +477,8 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
     cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
+    idleName: 'idle compaction', idleStatus: 'idle status', idleReady: 'ready · fires after 54m idle', idleBlocked: 'blocked',
+    autoCompactOff: 'auto-compact off', idleOff: 'idle compaction off', mainCache: 'main cache', needsHour: 'needs 1h', context: 'context',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
@@ -436,6 +494,8 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
     cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
+    idleName: '유휴 압축', idleStatus: '유휴 압축 상태', idleReady: '가능 · 54분 쉬면 실행', idleBlocked: '막힘',
+    autoCompactOff: 'auto-compact 꺼짐', idleOff: '유휴 압축 꺼짐', mainCache: '메인 캐시', needsHour: '1h 필요', context: '컨텍스트',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',

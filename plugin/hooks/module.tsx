@@ -34,6 +34,7 @@ import {
   POTETO,
   agentLine,
   catalogOf,
+  compactionOf,
   labelsFor,
   listedEffort,
   newTurn,
@@ -48,7 +49,7 @@ import {
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, CacheTtl, Catalog, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
+import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
 import { register as posttool } from './posttool'
 import { register as pretool } from './pretool'
 import { register as tools } from './tools'
@@ -225,6 +226,24 @@ const readCacheTtl = async ($: EngineInterface): Promise<boolean> => {
   return JSON.stringify(cacheTtl) !== before
 }
 
+// Claude Code's auto-compact and idle compaction settings, and the env switches over them; an env var settings.json's env block holds is read there, as for the cache time.
+let compaction: Compaction = compactionOf(undefined, undefined, {})
+const readCompaction = async ($: EngineInterface): Promise<boolean> => {
+  const [auto, idle, block, disable, disableAuto, minTokens] = await Promise.all([
+    $.settings.read({ key: 'autoCompactEnabled' }).catch(() => undefined),
+    $.settings.read({ key: 'idleCompaction' }).catch(() => undefined),
+    $.settings.read({ key: 'env' }).catch(() => undefined) as Promise<Record<string, unknown> | undefined>,
+    $.env.get('DISABLE_COMPACT'),
+    $.env.get('DISABLE_AUTO_COMPACT'),
+    $.env.get('CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'),
+  ])
+  const shell: Record<string, unknown> = { DISABLE_COMPACT: disable, DISABLE_AUTO_COMPACT: disableAuto, CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: minTokens }
+  const env = Object.fromEntries(Object.entries(shell).map(([name, value]) => [name, block?.[name] ?? value]))
+  const before = JSON.stringify(compaction)
+  compaction = compactionOf(auto, idle, env)
+  return JSON.stringify(compaction) !== before
+}
+
 // The pane title carries the plugin version, read once at session start from the plugin manifest.
 let version = ''
 const readVersion = async ($: EngineInterface) => {
@@ -267,6 +286,7 @@ const start = async ($: EngineInterface) => {
     $.session.messages().catch(logged('messages', [])),
     $.agent.list().catch(logged('agents', [])),
     readKeptDays($).catch(logged('days kept', false)),
+    readCompaction($).catch(logged('compaction settings', false)),
     begin($).catch(logged('compaction', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
@@ -457,9 +477,13 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
-const switchTip = ({ edit, name }: SwitchRow) =>
-  edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const switchTip = ({ edit, name, status }: SwitchRow) =>
+  status
+    ? status.tip
+    : edit?.kind === 'compaction'
+      ? `switch/${edit.line}`
+      : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
 
 async function editBoard($: EngineInterface, change: (text: string) => string) {
@@ -505,6 +529,15 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
   if (edit.kind === 'cache') {
     if (typed !== '5m' && typed !== '1h') return labels.badCache
     await setCacheTtl($, edit.line, typed)
+    return undefined
+  }
+  if (edit.kind === 'compaction') {
+    const isOn = typed === 'on'
+    // Written even when on: Claude Code also reads an older autoCompactEnabled from ~/.claude.json.
+    await editSettings($, settings => {
+      settings[edit.line] = isOn
+    })
+    compaction = edit.line === 'autoCompactEnabled' ? { ...compaction, isAutoOn: isOn } : { ...compaction, isIdleOn: isOn }
     return undefined
   }
   if (edit.kind === 'retention') {
@@ -668,8 +701,8 @@ export const register: Register = (on, options) => {
       replayed($, rows, agents)
     }
     const wasActive = newTurn(seen)
-    const [boardChanged, cacheChanged, keptChanged] = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false)])
-    if (boardChanged || cacheChanged || keptChanged || wasActive) $.ui.invalidate('ui.render')
+    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false)])
+    if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
     const isMidTurn = e.turnId !== undefined
     if (!isMidTurn) newTurnCopies()
@@ -685,7 +718,11 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (isMain(e)) await act($, e.reason === 'answer')
+    if (isMain(e)) {
+      await act($, e.reason === 'answer')
+      // Idle compaction's status counts the context the turn left.
+      $.ui.invalidate('ui.render')
+    }
     return result
   })
 
@@ -792,7 +829,7 @@ export const register: Register = (on, options) => {
     }
     const controls = (row: SwitchRow) => {
       const edit = row.edit
-      if ((edit?.kind === 'option' || edit?.kind === 'cache') && row.options)
+      if ((edit?.kind === 'option' || edit?.kind === 'cache' || edit?.kind === 'compaction') && row.options)
         return row.options.flatMap((option, j) => [
           // The desktop pads each Button, so its dot needs no spaces of its own.
           ...(j > 0 ? [<Text key={`sep-${option}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
@@ -808,10 +845,13 @@ export const register: Register = (on, options) => {
             </Button>,
           ),
         ])
-      if (edit && edit.kind !== 'option' && edit.kind !== 'cache') return [field(edit, row.unreadable !== undefined)]
+      if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
+      if (row.status) return [<Text key="value" color={row.status.isGood ? VALUE : undefined} dimColor={!row.status.isGood} wrap="wrap">{row.value}</Text>]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const view = viewOf(catalog, seen, board, started, await sessionAutocompact($).catch(() => undefined), labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays)
+    const [session, usage] = await Promise.all([sessionAutocompact($).catch(() => undefined), $.session.usage().catch(() => undefined)])
+    const tokens = usage?.context.tokens
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, typeof tokens === 'number' ? tokens : undefined)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -922,7 +962,7 @@ export const register: Register = (on, options) => {
                 labels.autocompactName,
                 'ui/autocompact',
                 [
-                  { rows: [view.switches.adaptive, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
+                  { rows: [...view.switches.compaction, view.switches.adaptive, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
                   { title: labels.builtinSizes, tipKey: 'ui/builtin sizes', rows: view.switches.autocompact },
                   { title: labels.agentSizes, tipKey: 'ui/agent sizes', rows: view.switches.subagent },
                 ],
