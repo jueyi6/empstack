@@ -205,10 +205,9 @@ async function inheritsModel(type, cwd, io) {
 async function route(input, io) {
   if (input.tool_name !== "Agent") return;
   const toolInput = input.tool_input ?? {};
-  const board = await io.read(await io.switchesFile());
-  const value = valueFor(parseSwitches(board ?? "").models, toolInput.prompt);
+  const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
   if (value.model === "auto") {
-    if (board === undefined || toolInput.model || !(await inheritsModel(toolInput.subagent_type, input.cwd, io))) return;
+    if (toolInput.model || !(await inheritsModel(toolInput.subagent_type, input.cwd, io))) return;
     return {
       deny: `[empstack] This Agent call names no \`model\`, so the ${toolInput.subagent_type ?? "general-purpose"} subagent would run on your own model and effort. Name \`model\` and \`effort\` on each spawn.`,
     };
