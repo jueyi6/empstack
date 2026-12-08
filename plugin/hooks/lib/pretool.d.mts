@@ -8,6 +8,7 @@ export type PreToolIo = {
   report(where: string, error: unknown): void
   stateRoot(): Promise<string>
   switchesFile(): Promise<string>
+  claudeDir(): Promise<string | undefined>
   pluginRoot: string
 }
 // What a PreToolUse command hook reads on stdin, as far as the checks use it.

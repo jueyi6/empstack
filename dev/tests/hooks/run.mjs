@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { claudeDir } from "../../../plugin/hooks/lib/home.mjs";
 import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 import { format } from "../../../plugin/hooks/lib/result.mjs";
@@ -36,6 +37,7 @@ export const testIo = (vars) => ({
   report: () => {},
   stateRoot: async () => stateRoot(vars),
   switchesFile: async () => switchesFile(vars),
+  claudeDir: async () => claudeDir(vars),
   pluginRoot,
 });
 

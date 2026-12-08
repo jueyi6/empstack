@@ -81,6 +81,7 @@ export function io($: EngineInterface): PostToolIo {
     },
     report: (where, error) => report($, where, error),
     stateRoot: () => stateRoot($),
+    claudeDir: () => configDir($),
     switchesFile: async () => (await $.env.get('EMPSTACK_SWITCHES_FILE')) || under((await configDir($)) ?? '', 'empstack', 'switches.md'),
     languageFile: async () => (await $.env.get('EMPSTACK_LANGUAGE_FILE')) || under((await configDir($)) ?? '', 'empstack', 'language.json'),
     pluginRoot: root,

@@ -1304,7 +1304,7 @@ test("in an empstack session the first Agent call waits for the subagents refere
   const entry = used('Skill', { skill: 'empstack:empstack' })
   const { root, disk, calls } = engine(on, { disk: { '/t.jsonl': jsonl(said('fix it'), entry) } })
   await $.session.start(START)
-  const spawn = (extra: Record<string, unknown> = {}) => $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', ...extra })
+  const spawn = (extra: Record<string, unknown> = {}) => $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet', ...extra })
   expect((await spawn()).deny).toMatch(/^\[empstack\] Read .+[\\/]skills[\\/]empstack[\\/]references[\\/]subagents\.md before this session's first subagent, then call Agent again\.$/)
   disk.set('/t.jsonl', jsonl(said('fix it'), entry, used('Read', { file_path: `${root()}/skills/empstack/references/subagents.md` })))
   expect((await spawn()).deny).toBeUndefined()
@@ -1330,19 +1330,19 @@ for (const [label, bytes] of [['4 MiB', ENGINE_READ_MAX], ['4 MiB and a byte', E
     expect(transcript.length).toBe(bytes)
     engine(on, { disk: { '/t.jsonl': transcript } })
     await $.session.start(START)
-    expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it' })).deny).toMatch(/subagents\.md before this session's first subagent/)
+    expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet' })).deny).toMatch(/subagents\.md before this session's first subagent/)
   })
 
 test('approval on: after the reference the first spawn waits for the person\'s yes, and a session the lead starts needs the worker kickoff', async ($, on) => {
   const read = used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })
   const { disk } = engine(on, { switches: 'subagent approval: on\n', disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x' })).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+SKILL\.md asks for and end your turn\. Spawn after the user's yes\.$/)
+  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'sonnet' })).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+SKILL\.md asks for and end your turn\. Spawn after the user's yes\.$/)
   const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt })
   expect((await session('Goal: check every path.')).deny).toMatch(/^\[empstack\] Nobody watches a session you start[\s\S]*worker\.md before anything else/)
   expect((await session('Read "C:/My Docs/skills/empstack/worker.md" before anything else.\n\nGoal: check.')).deny).toBeUndefined()
   disk.set('/t.jsonl', `${disk.get('/t.jsonl')}${jsonl(said('Yes, go ahead.'))}`)
-  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'sonnet' })).deny).toBeUndefined()
 })
 
 test("a pinned switch rewrites an Agent call's model and effort, and inherit drops both", async ($, on) => {
@@ -1355,6 +1355,8 @@ test("a pinned switch rewrites an Agent call's model and effort, and inherit dro
   expect(['model' in (calls.at(-1) ?? {}), 'effort' in (calls.at(-1) ?? {}), calls.at(-1)?.description]).toEqual([false, false, 'Fix it'])
   await spawn('Switch: perf-issue')
   expect(calls.at(-1)).toMatchObject({ model: 'opus', effort: 'xhigh' })
+  const unnamed = await $.tool.call({ tool: 'Agent', prompt: 'Switch: perf-issue', description: 'Fix it', subagent_type: 'general-purpose' })
+  expect(unnamed.deny).toMatch(/would run on your own model and effort/)
 })
 
 const DESKTOP_CONFIG = '/home/me/.config/Claude/claude_desktop_config.json'

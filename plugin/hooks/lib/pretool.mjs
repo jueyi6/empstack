@@ -9,6 +9,7 @@
 //   stateRoot(), switchesFile()  where those are, found only when a check needs them
 //   pluginRoot            the plugin's folder
 // `input` is what a PreToolUse command hook reads on stdin.
+import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
 import { docName, factParts, sessionParts } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
@@ -176,12 +177,42 @@ async function delegate(input, io) {
     };
 }
 
-// `inherit` drops model and effort; `auto` leaves the call as written. A seat's autocompact size is the hooks module's.
+// Claude Code 2.1.332's built-in types that name no model or `inherit`. An omitted type is general-purpose.
+const INHERITING = new Set(["general-purpose", "claude", "Explore", "Plan", undefined]);
+
+// Whether a spawn of `type` with no `model` runs on the caller's model: true, false, or undefined when its definition cannot be read.
+async function inheritsModel(type, cwd, io) {
+  if (type === "fork") return false;
+  const ownModel = (text) => {
+    if (text === undefined) return undefined;
+    const { fields, unreadable } = readAgentFile(text);
+    return unreadable.includes("model") ? undefined : !fields.model || fields.model === "inherit";
+  };
+  if (typeof type === "string" && type.startsWith("empstack:")) return ownModel(await io.read(inPlugin(io, `agents/${type.slice(9)}.md`)));
+  if (typeof type === "string" && type.includes(":")) return undefined;
+  const home = await io.claudeDir();
+  for (const dir of [cwd && `${cwd}/.claude/agents`, home && `${home}/agents`].filter(Boolean)) {
+    for (const name of (await io.list(dir)).filter((n) => n.endsWith(".md"))) {
+      const text = await io.read(`${dir}/${name}`);
+      if (text !== undefined && readAgentFile(text).fields.name?.toLowerCase() === type?.toLowerCase()) return ownModel(text);
+    }
+  }
+  return INHERITING.has(type) || undefined;
+}
+
+// `inherit` drops model and effort; `auto` leaves the call as written, except that a switchboard's
+// `auto` refuses a spawn that names no model and would run on the caller's. A seat's autocompact size is the hooks module's.
 async function route(input, io) {
   if (input.tool_name !== "Agent") return;
   const toolInput = input.tool_input ?? {};
-  const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
-  if (value.model === "auto") return;
+  const board = await io.read(await io.switchesFile());
+  const value = valueFor(parseSwitches(board ?? "").models, toolInput.prompt);
+  if (value.model === "auto") {
+    if (board === undefined || toolInput.model || !(await inheritsModel(toolInput.subagent_type, input.cwd, io))) return;
+    return {
+      deny: `[empstack] This Agent call names no \`model\`, so the ${toolInput.subagent_type ?? "general-purpose"} subagent would run on your own model and effort. Name \`model\` and \`effort\` on each spawn.`,
+    };
+  }
   const { model, effort, ...rest } = toolInput;
   const next = value.model === "inherit" ? rest : { ...toolInput, model: value.model, ...(value.effort && { effort: value.effort }) };
   if (next.model === model && next.effort === effort) return;

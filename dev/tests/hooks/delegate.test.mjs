@@ -24,7 +24,7 @@ async function spawn(lines, { board, caller, extra = {} } = {}) {
     writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ agentType: "general-purpose", spawnDepth: caller.depth }));
     writeTranscript(join(sub, "agent-a1.jsonl"), [prompt(caller.brief), { type: "attachment" }]);
   }
-  const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x" }, transcript_path, ...extra }, env);
+  const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x", model: "sonnet" }, transcript_path, ...extra }, env);
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 }
 const reason = async (lines, opts) => (await spawn(lines, opts))?.permissionDecisionReason;
