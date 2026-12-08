@@ -39,7 +39,9 @@ function lab(switches) {
     write: (path, text) => (touched.writes++, plain.write(path, text)),
   };
   let n = 0;
-  const base = (agent_id) => ({ session_id: "s-1", cwd: dir, transcript_path, ...(agent_id && { agent_id }) });
+  let promptId = "p0";
+  const prompt = (id) => (promptId = id);
+  const base = (agent_id) => ({ session_id: "s-1", cwd: dir, transcript_path, prompt_id: promptId, ...(agent_id && { agent_id }) });
   const hook = (use, agent_id) =>
     postToolUse({ ...base(agent_id), hook_event_name: "PostToolUse", tool_name: use.name, tool_input: use.input, tool_use_id: use.id, tool_response: {} }, io);
   // One assistant message as Claude Code writes it: a line per tool_use, all under the message's id, before any call runs; each result after its call's hooks.
@@ -64,7 +66,7 @@ function lab(switches) {
     return out;
   };
   const compact = (agent_id) => assert.equal(runGuard({ ...base(agent_id), hook_event_name: "PreCompact", trigger: "auto" }, vars).code, 0);
-  return { message, fires, run, compact, hook, touched };
+  return { message, fires, run, compact, hook, prompt, touched };
 }
 
 test("the third message in a row that only reads gets the note, with the context it re-reads", async () => {
@@ -93,6 +95,18 @@ test("a call that changes something ends the run, alone or beside reads in its m
 test("plan tools neither count as reads nor end the run", async () => {
   const { run } = lab();
   assert.deepEqual(await run([[read], [todo], [read, todo], [todo], [read]]), [false, false, false, false, true]);
+});
+
+test("a new prompt starts the lead's run over; a subagent's run goes on across the lead's prompts", async () => {
+  const { run, prompt } = lab();
+  prompt("p1");
+  assert.deepEqual(await run([[read], [read]]), [false, false]);
+  prompt("p2");
+  assert.deepEqual(await run([[read]]), [false], "the user's message came between the reads");
+  assert.deepEqual(await run([[read], [read]]), [false, true]);
+  assert.deepEqual(await run([[read], [read]], "agent-1"), [false, false]);
+  prompt("p3");
+  assert.deepEqual(await run([[read]], "agent-1"), [true], "a subagent's prompt_id follows the lead's prompts, which never reach the subagent");
 });
 
 test("once per context: a compaction rearms it, and the lead and each subagent keep their own run and note", async () => {
