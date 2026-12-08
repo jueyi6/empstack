@@ -156,7 +156,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | Rules for writing or reviewing docs, READMEs, RFCs, PR descriptions and commit messages. Before each commit, it sorts the prose agents read that the diff adds or changes: cut what restates code, turn what a check can enforce into one, keep judgment. | Step |
+| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | Rules for writing or reviewing docs, READMEs, RFCs, PR descriptions and commit messages. Also how to sort the prose agents read: cut what restates code, turn what a check can enforce into one, keep judgment. | Step |
 | [`unslop`](plugin/skills/unslop/SKILL.md) | Cuts AI tells from any prose. | Step |
 
 ### Lessons and agent rules

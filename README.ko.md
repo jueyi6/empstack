@@ -156,7 +156,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | 문서, README, RFC, PR 설명, 커밋 메시지를 쓰거나 검토할 때의 규칙입니다. 커밋할 때마다 diff가 더하거나 바꾼, 에이전트가 읽는 글을 가립니다. 코드를 되풀이하는 문장은 지우고, 검사로 강제할 수 있는 규칙은 검사로 바꾸고, 판단은 남깁니다. | 단계 |
+| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | 문서, README, RFC, PR 설명, 커밋 메시지를 쓰거나 검토할 때의 규칙입니다. 에이전트가 읽는 글을 가리는 규칙도 있습니다. 코드를 되풀이하는 문장은 지우고, 검사로 강제할 수 있는 규칙은 검사로 바꾸고, 판단은 남깁니다. | 단계 |
 | [`unslop`](plugin/skills/unslop/SKILL.md) | 어떤 글에서든 AI 티를 걷어 냅니다. | 단계 |
 
 ### 교훈과 에이전트 규칙

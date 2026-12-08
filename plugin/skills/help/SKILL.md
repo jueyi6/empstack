@@ -94,7 +94,7 @@ Close calls:
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` looks for breakage outside the diff.
 - `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.
-- `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits a whole repo's docs, rules and skills top-down, and on request deletes prose that fails blinded ablation. **technical-writing** applies the same sorting to the prose each commit adds or changes.
+- `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits a whole repo's docs, rules and skills top-down, and on request deletes prose that fails blinded ablation. **technical-writing** holds the same sorting for the prose a task writes.
 
 ## More
 
