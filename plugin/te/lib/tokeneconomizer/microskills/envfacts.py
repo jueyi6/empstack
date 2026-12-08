@@ -279,10 +279,19 @@ class EnvFactsDistiller(Forgetting):
     def render(self, task=None):
         chosen = self._select()
         self.last_injected = {f.id for f in chosen}
+        return self._block(chosen)
+
+    # empstack: sized apart from `render`, for the paid manual stacked on top to share the cap.
+    def _block(self, chosen):
         if not chosen:
             return ""
         lines = [self.header] + [f"- {t}" for t in self._merged_lines(chosen)]
         return "\n".join(lines) + "\n"
+
+    def block_size(self):
+        """(facts, characters) of the block `render` would return now."""
+        chosen = self._select()
+        return len(chosen), len(self._block(chosen))
 
     def injected_ids(self):
         """The ids of the facts the last `render` chose: what the next session is given."""
@@ -617,9 +626,10 @@ class EnvFactsDistiller(Forgetting):
     # ---- telemetry ---------------------------------------------------------------
     def debug_row(self):
         row = {}
+        chosen = {f.id for f in self._select()}   # empstack: injected, not merely injectable
         for k, f in self.facts.items():
             row[k] = {"state": f.state, "fire": f"{f.life.fire_num}/{f.life.fire_den}",
-                      "rate": round(f.firing_rate(), 2), "inject": f.injectable(),
+                      "rate": round(f.firing_rate(), 2), "inject": k in chosen,
                       "claim": f.claim()[:120], "family": f.family}
         row["_profile"] = "envfacts"
         row["_vocab"] = self.vocab.name

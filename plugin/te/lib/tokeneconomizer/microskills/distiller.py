@@ -584,8 +584,13 @@ class Distiller(Forgetting):
     """
     FACT_CLS = Fact
 
-    def __init__(self, repo, runner=None, model="agent", external_facts=None, vocab=None):
+    def __init__(self, repo, runner=None, model="agent", external_facts=None, vocab=None,
+                 max_facts=None, max_tokens=None):
         self.repo = repo
+        # empstack: the injected block's caps, None for uncapped as the experiments ran it.
+        # `reserved`, a zero-arg callable, says how many facts and characters of them a layer
+        # rendered above this one took (see ComposedDistiller).
+        self.max_facts, self.max_tokens, self.reserved = max_facts, max_tokens, None
         # The plugin's generic reading (`Vocabulary.generic`): the generic digest and prompt.
         self.generic = bool(getattr(vocab, "generic", False))
         # Zero-arg callable returning claims another layer already injects (see
@@ -794,13 +799,32 @@ class Distiller(Forgetting):
     # ---- the two operations the Stage calls --------------------------------
     def render(self, task=None):
         """Firing-gated manual for the NEXT task. '' if nothing qualifies yet."""
-        lines = [f.injection for f in self.facts.values() if f.injectable()]
-        if not lines:
+        return self._block(self._chosen())
+
+    def _block(self, facts):
+        if not facts:
             return ""
         head = (f"# repo operating manual ({self.repo.split('/')[-1]}) "
                 + ("— learned from earlier sessions in this repository" if self.generic
                    else "— learned from prior tasks in this repo"))
-        return head + "\n" + "\n".join(f"- {l}" for l in lines) + "\n"
+        return head + "\n" + "\n".join(f"- {f.injection}" for f in facts) + "\n"
+
+    # empstack: under a cap, the best-supported facts (recency score) while they fit, rendered
+    # in the order they were learned.
+    def _chosen(self):
+        facts = [f for f in self.facts.values() if f.injectable()]
+        if self.max_facts is None and self.max_tokens is None:
+            return facts
+        used_facts, used_chars = self.reserved() if self.reserved else (0, 0)
+        room = self.max_facts - used_facts if self.max_facts is not None else len(facts)
+        chars = self.max_tokens * 4 - used_chars if self.max_tokens is not None else None
+        chosen = []
+        for f in sorted(facts, key=lambda f: -f.life.score(self.now)):
+            if len(chosen) >= room:
+                break
+            if chars is None or len(self._block(chosen + [f])) <= chars:
+                chosen.append(f)
+        return [f for f in facts if f in chosen]
 
     def update(self, transcript_path, iid="", resolved=None, edited=None):
         """Fold in the finished task, then advance the clock (may trigger a paid tick)."""
@@ -853,9 +877,11 @@ class Distiller(Forgetting):
             "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]})
 
     @classmethod
-    def load(cls, repo, root, runner=None, model="agent", external_facts=None, vocab=None):
+    def load(cls, repo, root, runner=None, model="agent", external_facts=None, vocab=None,
+             max_facts=None, max_tokens=None):
         p = cls._path(root, repo)
-        self = cls(repo, runner, model, external_facts=external_facts, vocab=vocab)
+        self = cls(repo, runner, model, external_facts=external_facts, vocab=vocab,
+                   max_facts=max_facts, max_tokens=max_tokens)
         if not os.path.exists(p):
             return self
         d = json.load(open(p, encoding="utf-8"))
@@ -871,8 +897,9 @@ class Distiller(Forgetting):
         return self
 
     def debug_row(self):
+        chosen = {f.id for f in self._chosen()}   # empstack: injected, not merely injectable
         row = {k: {"state": f.state, "fire": f"{f.life.fire_num}/{f.life.fire_den}",
-                   "rate": round(f.firing_rate(), 2), "inject": f.injectable(),
+                   "rate": round(f.firing_rate(), 2), "inject": k in chosen,
                    "claim": f.claim[:60]}
                for k, f in self.facts.items()}
         row["_extractors"] = sorted(self.extractors)

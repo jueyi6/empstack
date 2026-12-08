@@ -22,6 +22,13 @@ class ComposedDistiller:
     the proposer's alone -- the environment layer is LLM-free by construction."""
     def __init__(self, env, dist):
         self.env, self.dist = env, dist
+        dist.reserved = self._env_share    # empstack: one cap for the whole block
+
+    def _env_share(self):
+        """The facts and characters of the cap the environment block takes, with the line
+        `render` puts between the two blocks."""
+        n, chars = self.env.block_size()
+        return n, (chars + 1 if chars else 0)
 
     @property
     def opt_tokens(self):
@@ -79,10 +86,10 @@ class PrefixStage(Stage):
         # supplies it when it has one (SWE-bench: Python/git; Web-Bench: Node/npm).
         vocab = adapter.env_vocabulary() if hasattr(adapter, "env_vocabulary") else None
         env = None
+        caps = {"max_facts": getattr(cfg, "max_facts", 0) or None,
+                "max_tokens": getattr(cfg, "max_tokens", 0) or None}
         if "envfacts" in profile:
             from .envfacts import EnvFactsDistiller
-            caps = {"max_facts": getattr(cfg, "max_facts", 0) or None,
-                    "max_tokens": getattr(cfg, "max_tokens", 0) or None}
             env = (EnvFactsDistiller(repo, vocab=vocab, **caps) if fresh
                    else EnvFactsDistiller.load(repo, results_root, vocab=vocab, **caps))
         if profile == "envfacts":
@@ -93,12 +100,13 @@ class PrefixStage(Stage):
         else:
             # The paid proposer; with `envfacts+distiller` it is told which claims the free
             # layer already injects, so it authors only facts beyond them.
+            # empstack: the caps bind this layer too (they used to bind `envfacts` alone).
             external = env.injectable_claims if env is not None else None
             dist = (Distiller(repo, runner=runner, model=optimizer_model,
-                              external_facts=external, vocab=vocab) if fresh
+                              external_facts=external, vocab=vocab, **caps) if fresh
                     else Distiller.load(repo, results_root, runner=runner,
                                         model=optimizer_model, external_facts=external,
-                                        vocab=vocab))
+                                        vocab=vocab, **caps))
             if env is not None:
                 self.reason = "envfacts+manual-distill"
                 self.distiller = ComposedDistiller(env, dist)
