@@ -218,6 +218,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
+| `experience-first` | 기능을 덜어 내거나 덜 내보내기: `laziness-protocol`의 "Skip it" 단계. 느낌으로 갈리는 선택: Prototype 플레이북. |
 
 ### 예전 스킬
 

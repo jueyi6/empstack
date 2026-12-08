@@ -218,6 +218,7 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
+| `experience-first` | Cutting a feature or shipping less: the "Skip it" rung of `laziness-protocol`. Settling a choice that turns on feel: the Prototype playbook. |
 
 ### Earlier skills
 
