@@ -1316,6 +1316,18 @@ test("a subagent's own three failures refuse its fourth call, not the main conve
   expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing' })).deny).toBeUndefined()
 })
 
+test('an edit of a file another running subagent edited comes back with a warning, and the edit still runs', async ($, on) => {
+  const { calls } = engine(on)
+  on('agent.list', () => ({ value: [{ id: 'a1', status: 'running', type: 'general-purpose', description: 'Write the parser' }] as unknown as AgentInfo[] }))
+  await $.session.start(START)
+  const edit = (agentId: string) => $.tool.call({ tool: 'Edit', file_path: '/repo/src/shared.ts', old_string: 'a', new_string: 'b', agentId })
+  expect((await edit('a1')).context).toBeUndefined()
+  const second = await edit('a2')
+  expect(second.deny).toBeUndefined()
+  expect(second.context?.join('\n')).toMatch(/general-purpose subagent "Write the parser" .*Leave this file from now on/s)
+  expect(calls.filter(call => call.tool === 'Edit').length).toBe(2)
+})
+
 test("in an empstack session the first Agent call waits for the subagents reference, and a nested subagent's waits for nothing", async ($, on) => {
   const entry = used('Skill', { skill: 'empstack:empstack' })
   const { root, disk, calls } = engine(on, { disk: { '/t.jsonl': jsonl(said('fix it'), entry) } })
