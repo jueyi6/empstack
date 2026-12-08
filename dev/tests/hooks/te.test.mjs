@@ -67,12 +67,12 @@ test("session start adds the protect list once and keeps the person's settings",
 
 const start = (env) => assert.equal(runGuard({ ...events.SessionStart, source: "startup" }, env).code, 0);
 
-test("a fresh machine gets envfacts, history import and the protect list", () => {
+test("a fresh machine gets envfacts and the protect list, and no history_import, which TokenEconomizer turns on itself", () => {
   const { env } = lab();
   start(env);
   const c = config(env);
   assert.equal(c.microskills, "envfacts");
-  assert.equal(c.history_import, "on");
+  assert.equal(c.history_import, undefined);
   assert.ok(c.toolprune_protect.includes("Agent"));
 });
 
@@ -95,7 +95,7 @@ test("a machine that already took the protect list gets only the newer defaults"
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["WebFetch"] }));
   start(env);
-  assert.deepEqual(config(env), { toolprune_protect: ["WebFetch"], microskills: "envfacts", history_import: "on" });
+  assert.deepEqual(config(env), { toolprune_protect: ["WebFetch"], microskills: "envfacts" });
 });
 
 test("a config.json that does not parse stays as it is, and gets the defaults once it parses", () => {
@@ -109,7 +109,7 @@ test("a config.json that does not parse stays as it is, and gets the defaults on
   writeFileSync(file, JSON.stringify({ toolprune: "on", my_setting: 42 }));
   start(env);
   const c = config(env);
-  assert.deepEqual([c.toolprune, c.my_setting, c.history_import], ["on", 42, "on"]);
+  assert.deepEqual([c.toolprune, c.my_setting, c.microskills], ["on", 42, "envfacts"]);
 });
 
 test("a repository's protect list adds to the global one instead of replacing it", needsTe, () => {
@@ -552,6 +552,18 @@ test("under auto, a list that rests on sessions from before the plugin is writte
   session(box, "s-first", { listed });
   assert.equal(JSON.parse(readFileSync(stateFile(box, "history.json"), "utf8")).imported, 2);
   assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+});
+
+// Claude Code runs guard.mjs, which writes the TE defaults, and te-hook side by side: te-hook must not need them.
+test("the first session start on a fresh machine imports the repository's earlier sessions, with no config written first", needsTe, () => {
+  const box = lab();
+  box.env.TE_FOLD_SYNC = "1";
+  box.env.CLAUDE_CONFIG_DIR = join(box.dir, "claude");
+  earlier(box, "h1", ["mcp__srv__idle"], 2);
+  assert.equal(teHook(box.env, { ...events.SessionStart, source: "startup", session_id: "s-first", cwd: box.repo, transcript_path: "" }).status, 0);
+  assert.equal(existsSync(join(box.env.TOKENECONOMIZER_HOME, "config.json")), false);
+  const history = JSON.parse(readFileSync(stateFile(box, "history.json"), "utf8"));
+  assert.deepEqual([history.state, history.imported], ["done", 1]);
 });
 
 function findDir(dir, name) {
