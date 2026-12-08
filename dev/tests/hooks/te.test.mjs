@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -396,6 +396,57 @@ test("a built-in tool a session lists is never pruned, in sessions that do not l
   prune(box.repo, box.env, "ListPlugins");
   foldSession(box, "s-cli", []);
   assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
+});
+
+function findDir(dir, name) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const path = join(dir, entry.name);
+    if (entry.name === name) return path;
+    const found = findDir(path, name);
+    if (found) return found;
+  }
+}
+
+// A git repository whose paid manual holds `facts` ([id, injection]), each ACTIVE and past its
+// firing gate, folded once more; returns what `te microskills` then shows.
+function foldManual(facts, history = () => {}) {
+  const box = lab();
+  const { env, repo } = box;
+  rmSync(join(repo, ".git"), { recursive: true });
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  git("init", "-q");
+  history(git, repo);
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ microskills: "envfacts+distiller", microskills_propose_every: 1000 }));
+  foldSession(box, "s-first", []);
+  const dir = findDir(env.TOKENECONOMIZER_HOME, "manual_state");
+  const file = join(dir, readdirSync(dir)[0]);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  state.last_propose = state.now;
+  state.facts = Object.fromEntries(facts.map(([id, injection]) => [id, {
+    spec: { id, claim: injection, injection, high_stakes: false, detector: { scope: "never-run", confirm: "never-run" }, cite: [], rev: 1 },
+    life: { key: id, high: false, drift: true, state: "ACTIVE", confirms: [[0, []]], contradicts: [], fire_num: 4, fire_den: 4, promoted_at: 0, retired_at: null },
+  }]));
+  writeFileSync(file, JSON.stringify(state));
+  foldSession(box, "s-second", []);
+  const r = spawnSync("sh", [te, "--cwd", repo, "microskills"], { env: teEnv(env), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const [block, tracked = ""] = r.stdout.replace(/\r\n/g, "\n").split("\nfacts tracked:\n");
+  const rows = Object.fromEntries(tracked.trim().split("\n").map((row) => row.trim().split(/\s+/)).map((w) => [w.at(-1), { state: w[0], injected: w.includes("INJECTED") }]));
+  return { block, lines: block.split("\n").filter((l) => l.startsWith("- ")), rows };
+}
+
+test("the model-proposed facts share the injected block's cap of 4 facts and 150 tokens", needsTe, () => {
+  const short = [1, 2, 3, 4].map((n) => [`short-${n}`, `Short fact number ${n} holds in this repository, said in a line.`]);
+  const long = [1, 2].map((n) => [`long-${n}`, `Long fact ${n} ${"runs on and on about this repository ".repeat(8)}`]);
+  const { block, lines, rows } = foldManual([...long, ...short]);
+  assert.ok(lines.length >= 1 && lines.length <= 4, block);
+  assert.ok(block.trimEnd().length + 1 <= 150 * 4, `${block.length} characters:\n${block}`);
+  assert.equal(Object.values(rows).filter((r) => r.injected).length, lines.length);
 });
 
 test("the hooks module finds Git's sh on Windows, where Claude Code's PATH has none, and plain sh elsewhere", async () => {
