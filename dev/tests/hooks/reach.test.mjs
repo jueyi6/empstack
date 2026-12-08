@@ -88,6 +88,27 @@ test("reach: a JavaScript name its file does not export is private, so same-name
   assert.equal(stop([typed("Change shout."), cjs]), listed("- use.cjs: shout"));
 });
 
+test("reach: a name renamed in its export list in the same cycle still counts as exported", () => {
+  const root = repo({
+    "names.mjs": "function salute(n) {\n  return n;\n}\nexport { salute };\n",
+    "call.mjs": 'import { salute } from "./names.mjs";\nsalute(1);\n',
+    "cjs.cjs": "function shout(s) {\n  return s;\n}\nmodule.exports = { shout };\n",
+    "use.cjs": 'const { shout } = require("./cjs.cjs");\nshout("a");\n',
+  });
+  // The file on disk is what both Edits left.
+  const renamed = (file, after, ...pairs) => {
+    writeFileSync(join(root, file), after);
+    return pairs.map(([old_string, new_string]) => ran("Edit", { file_path: join(root, file), old_string, new_string }));
+  };
+  const { prompt, stop } = lab();
+  prompt("Do it.", "p1");
+  const esm = renamed("names.mjs", "function hail(n) {\n  return n;\n}\nexport { hail };\n", ["function salute(n) {", "function hail(n) {"], ["export { salute };", "export { hail };"]);
+  assert.equal(stop([typed("Rename salute."), ...esm]), listed("- call.mjs: salute"));
+  prompt("Do it.", "p2");
+  const cjs = renamed("cjs.cjs", "function yell(s) {\n  return s;\n}\nmodule.exports = { yell };\n", ["function shout(s) {", "function yell(s) {"], ["module.exports = { shout };", "module.exports = { yell };"]);
+  assert.equal(stop([typed("Rename shout."), ...cjs]), listed("- use.cjs: shout"));
+});
+
 test("reach: a caller already read, or shown in a Grep or Bash result, is not listed", () => {
   const root = repo();
   const caller = join(root, "src", "app.mjs");
