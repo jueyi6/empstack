@@ -16,10 +16,13 @@ Mine this conversation for durable lessons and route each to an edit on an exist
 ## Filter
 
 1. Keep a finding only if it will still hold in six months, would change what a future agent does, and routes to a skill the session used.
-2. Read that skill, and drop what it already says clearly. Drop one-offs and details that drift, such as SHAs, versions and counts.
+2. Read that skill. Drop one-offs and details that drift, such as SHAs, versions and counts.
 3. Route each kept finding.
-   - A skill should have fired → tune its description.
    - A lint, script or check could enforce it → the backlog, not prose.
+   - The skill already states it clearly and the agent skipped it → the backlog too. A second copy of the rule won't stop the next skip.
+   - Nothing can check a skipped rule → move the rule into the step where the agent needed it.
+   - The skill lacks the rule or states it wrong → edit the skill.
+   - A skill should have fired → tune its description.
 
 ## Propose
 
@@ -27,7 +30,8 @@ Mine this conversation for durable lessons and route each to an edit on an exist
    - The skill's source is in reach, such as the user's own skill folder or a checkout of the empstack repo → edit it there, on a new branch in a git repo.
    - A plugin skill with no source in reach → one short line in `~/.claude/rules/empstack-learnings.md` that names the skill and the step.
    - The lesson holds only for this project → the project's `CLAUDE.md`.
-2. Wait for approval before editing any skill.
+2. `empstack-learnings.md` and `CLAUDE.md` load in every session. Before you add a line to either, read the file. Merge the lesson into a line on the same skill step, and propose removing any line that a skill now states.
+3. Wait for approval before any edit.
 
 ## Edit
 
