@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { named, summary, tracked, untaken } from "./upstream.mjs";
+import { named, summary, tracked, untaken, upToDate } from "./upstream.mjs";
 
 const PINS = {
   pstack: { repo: "o/p", path: "h/claude-code", version: "1.0", commit: "a".repeat(40), rename: { "poteto-mode": "empstack" }, skip: ["skills/make-bot-ui/", "docs/"] },
@@ -42,9 +42,9 @@ test("the summary lists status, upstream path and commits, and names no empstack
   assert.equal(
     text,
     [
-      `pstack: 1 tracked file(s) changed since 1.0 @ aaaaaaaa. Upstream head eeeeeeee (4 commits).`,
+      `pstack: 1 tracked file(s) changed since 1.0 @ aaaaaaaa. Upstream head eeeeeeee (1+ commits touching h/claude-code).`,
       `  modified h/claude-code/skills/poteto-mode/SKILL.md`,
-      `  commits touching h/claude-code, newest first:`,
+      `  newest first:`,
       `    dddddddd feat: plan before edits`,
       `    ... more; see https://github.com/o/p/compare/aaaaaaaaaaaa...eeeeeeeeeeee`,
     ].join("\n"),
@@ -52,4 +52,11 @@ test("the summary lists status, upstream path and commits, and names no empstack
   assert.doesNotMatch(text, /skills\/empstack|->/);
   assert.equal(summary("pstack", { pin: PINS.pstack, total: 1, head: "e".repeat(40), files: [files[1]] }), null);
   assert.match(summary("matt", { pin: PINS.matt, total: 1, head: "e".repeat(40), files: [{ filename: "skills/x/new/SKILL.md", status: "added" }] }), /new upstream skill, not taken: skills\/x\/new\/SKILL\.md/);
+});
+
+test("an upstream with no tracked change counts the commits that touch its folder, not the whole repo's", () => {
+  const none = { commits: [], more: false };
+  assert.equal(upToDate("pstack", { pin: PINS.pstack, total: 48 }, none), "pstack: up to date for tracked files (pin 1.0 @ aaaaaaaa, 0 commit(s) touching h/claude-code since)");
+  const two = { commits: [{ sha: "d".repeat(40), subject: "x" }, { sha: "f".repeat(40), subject: "y" }], more: false };
+  assert.equal(upToDate("tokeneconomizer", { pin: PINS.tokeneconomizer, total: 2 }, two), "tokeneconomizer: up to date for tracked files (pin 0.1 @ cccccccc, 2 commit(s) since)");
 });
