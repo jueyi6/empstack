@@ -449,6 +449,27 @@ test("the model-proposed facts share the injected block's cap of 4 facts and 150
   assert.equal(Object.values(rows).filter((r) => r.injected).length, lines.length);
 });
 
+test("a fact naming a path the repository moved away from is retired at the next fold", needsTe, () => {
+  const { block, rows } = foldManual([
+    ["old-check", "Repo checks: run `node tools/check.mjs` from the repository root."],
+    ["new-check", "Repo checks: run `node dev/tools/check.mjs` from the repository root."],
+    ["branch", "Compare local work against `origin/main`."],
+    ["one-test", "Run one test file with `node --test <path/to/file.test.mjs>`."],
+  ], (git, repo) => {
+    mkdirSync(join(repo, "tools"));
+    writeFileSync(join(repo, "tools", "check.mjs"), "");
+    git("add", ".");
+    git("commit", "-qm", "check");
+    mkdirSync(join(repo, "dev"));
+    git("mv", "tools", "dev/tools");
+    git("commit", "-qm", "move");
+  });
+  assert.deepEqual(Object.fromEntries(Object.entries(rows).map(([id, r]) => [id, r.state])),
+    { "old-check": "RETIRED", "new-check": "ACTIVE", branch: "ACTIVE", "one-test": "ACTIVE" });
+  assert.ok(!block.includes("`node tools/check.mjs`"), block);
+  assert.ok(block.includes("`node dev/tools/check.mjs`"), block);
+});
+
 test("the hooks module finds Git's sh on Windows, where Claude Code's PATH has none, and plain sh elsewhere", async () => {
   const B = "\\";
   const shell = (files, how) => findShell({ windows: true, exists: async (path) => files.includes(path), ...how });
