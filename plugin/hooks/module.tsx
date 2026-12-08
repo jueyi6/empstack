@@ -3,6 +3,7 @@
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
 import { act, autocompact, begin, compacted, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
@@ -595,7 +596,7 @@ export const register: Register = (on, options) => {
         .register({
           name: 'adaptive-autocompact',
           description: CONTEXT_TOOL_DESCRIPTION,
-          inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } },
+          inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' }, once: { type: 'boolean' }, raise: { type: 'string' } } },
           isDeferred: false,
         })
         .catch(() => undefined)
@@ -604,7 +605,7 @@ export const register: Register = (on, options) => {
 
   on('tool.run', { tool: 'mcp__empstack__adaptive-autocompact' }, async ($, e) =>
     isAdaptive && isMain(e)
-      ? redrawn($, await request($, e as { compact?: unknown; next?: unknown; autocompact?: unknown; window?: unknown }))
+      ? redrawn($, await request($, e as Request))
       : { deny: 'Only the main conversation compacts or moves where it auto-compacts.' },
   )
 

@@ -124,15 +124,9 @@ export async function restarted($: EngineInterface) {
   await compacted($)
 }
 
-// `once` sets the point with no cap and leaves the base, which the next compaction puts back.
-const ONCE = /\s+once$/i
-
-export async function autocompact($: EngineInterface, args: string): Promise<string> {
-  const arg = args.trim()
-  const isOnce = ONCE.test(arg)
-  const sized = arg.replace(ONCE, '')
-  const window = sized === '' ? undefined : windowOf(sized)
-  if (sized !== '' && window === undefined) return 'Usage: /empstack-adaptive-autocompact [400k [once] | default]. A size is at least 100k; once holds until the next compaction.'
+// The person's size, from the tool, the skill or the slash command. `once` sets the point with no cap
+// and leaves the base, which the next compaction puts back.
+async function setPoint($: EngineInterface, window: number | 'default' | undefined, isOnce: boolean): Promise<string> {
   try {
     await record($)
     const denied = window === undefined ? undefined : isOnce ? await setWindow($, window === 'default' ? original : String(window)) : await choose($, window)
@@ -144,6 +138,16 @@ export async function autocompact($: EngineInterface, args: string): Promise<str
   } catch (error) {
     return `Not changed: ${error instanceof Error ? error.message : String(error)}`
   }
+}
+
+const ONCE = /\s+once$/i
+
+export async function autocompact($: EngineInterface, args: string): Promise<string> {
+  const arg = args.trim()
+  const sized = arg.replace(ONCE, '')
+  const window = sized === '' ? undefined : windowOf(sized)
+  if (sized !== '' && window === undefined) return 'Usage: /empstack-adaptive-autocompact [400k [once] | default]. A size is at least 100k; once holds until the next compaction.'
+  return setPoint($, window, ONCE.test(arg))
 }
 
 export async function setSessionAutocompact($: EngineInterface, arg: string): Promise<string | undefined> {
@@ -175,15 +179,23 @@ export function summaryOf(): string | undefined {
 
 const given = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
 
-export async function request($: EngineInterface, e: { compact?: unknown; next?: unknown; autocompact?: unknown; window?: unknown }) {
+export type Request = { compact?: unknown; next?: unknown; autocompact?: unknown; once?: unknown; raise?: unknown }
+
+export async function request($: EngineInterface, e: Request) {
   const compact = given(e.compact)
-  const asked = given(e.autocompact) ?? given(e.window)
+  const asked = given(e.autocompact)
+  const raised = given(e.raise)
   const window = asked === undefined ? undefined : windowOf(asked)
+  const raiseTo = raised === undefined ? undefined : windowOf(raised)
+  const isOnce = e.once === true || e.once === 'true'
   if (asked !== undefined && window === undefined) return { deny: 'autocompact takes a size such as 400k, at least 100k, or default.' }
-  if (!compact && window === undefined) return { deny: 'Give compact, autocompact, or both.' }
+  if (raised !== undefined && raiseTo === undefined) return { deny: 'raise takes a size such as 400k, at least 100k, or default.' }
+  if (isOnce && window === undefined) return { deny: 'once goes with autocompact.' }
+  if (!compact && window === undefined && raiseTo === undefined) return { deny: 'Give compact, autocompact or raise.' }
   const said: string[] = []
-  if (window !== undefined) {
-    await raise($, window)
+  if (window !== undefined) said.push(await setPoint($, window, isOnce))
+  if (raiseTo !== undefined) {
+    await raise($, raiseTo)
     const now = await measure($)
     said.push(sizeNote(now.tokens, now.window))
   }
