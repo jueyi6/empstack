@@ -31,7 +31,7 @@ In your reply, name each principle that shaped a decision and the choice it chan
 - A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking. One with no precedent in the codebase gets competing variants side by side.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
-- Before commit → the built-in `simplify` skill over the diff. Before review → **no-comments**. A small diff you don't trust yet → **blast-radius**.
+- Before committing code → the built-in `simplify` skill over the diff. Before review → **no-comments**. A small diff you don't trust yet → **blast-radius**.
 - Shipping UI or a CLI → drive the real thing: the project's `verify-*` skill, else the built-in `run` skill, the browser, or `Bash`. Without one, offer **create-verification-skill**. If it no longer matches the app, offer **maintain-verification-skill**.
 - A measured number → **benchmark-checklist**. Outside facts into a cited file → **research**. Long or unattended work → **show-me-your-work**.
 - PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook. Judge each bot review comment on its merits.
@@ -85,7 +85,7 @@ Before writing that plan, read `references/subagents.md` and follow it. It cover
 
 ### Writing the reply
 
-Short declarative sentences, no long dash, no colon as a connector. Lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Never hand the human a check you could run.
+Short declarative sentences, no long dash, no colon as a connector. Lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Name each step you skipped from a playbook you follow, and each Non-negotiable you skipped where it applied. Say which rule allowed the skip, or that it was your own call and why. Never hand the human a check you could run.
 
 ### Unattended runs
 

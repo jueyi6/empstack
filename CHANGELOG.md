@@ -4,6 +4,10 @@
 
 ### Changed
 
+- **Skipping a step is reported.** The reply names each skipped step from a playbook the session follows, and each Non-negotiable skipped where it applied, with the rule that allowed it or "my own call" and the reason. The skip conditions that were left to judgment now say when they apply:
+  - **Authoring a skill or agent** uses `skill-creator` when you create a skill or change its sections, files or frontmatter. An edit to lines inside a section skips it.
+  - The same playbook wants test cases when the change alters what an agent does, in place of "if structural, skip if subjective".
+  - The built-in `simplify` runs before committing code. A prose-only diff gets **unslop** instead.
 - **reflect** no longer drops a lesson because its skill already states it. When the agent skipped a rule the skill states, the lesson goes to the backlog for a check, or the rule moves into the step where the agent needed it. Before reflect adds a line to `empstack-learnings.md` or `CLAUDE.md`, it merges the lesson into a line on the same step and proposes removing lines a skill now states. Both come from Microsoft's SkillOpt: a skipped rule and a missing rule need different fixes, and in its ablations merging accumulated notes won back 9.7 and 15.0 points for a small model.
 - **build-the-lever** applies when a tool costs less than the work by hand, or the result needs a proof someone can rerun. "Any non-trivial work", "the bar is triviality, not repetition" and "no script in the diff means you didn't apply it" are gone: they asked for a tool on every task and graded the artifact instead of the result.
 - **prove-it-works**: sizing a live run of Claude moves to the Authoring a skill or agent playbook, which adds that a behavior depending on which model runs, such as the workflow tier, needs that model.

@@ -2,9 +2,9 @@
 
 **You own its voice.**
 
-1. Use the `skill-creator` skill if the session has one. It is the authoring guide for SKILL.md files.
+1. If you create a skill, or change its sections, files or frontmatter → the `skill-creator` skill, if the session has one. It is the authoring guide for SKILL.md files. An edit to lines inside a section skips it.
 2. Validate the skill: frontmatter has `name` and `description`, referenced files exist, cross-skill links resolve.
-3. Test cases if structural. Skip if subjective.
+3. If the change alters what an agent does → test cases. A rewording that leaves behavior as it was needs none.
    - Size a live run of Claude to what it proves. A probe that only shows whether something happens (a hook fires, a setting takes, a session compacts) proves the same on Haiku at low effort, its subagents included, for a fraction of the cost. A behavior that depends on which model runs, such as empstack's workflow tier, needs that model. Pay for a bigger model or effort only when the test is about how a model judges.
 4. Run **Opening a PR**.
 
