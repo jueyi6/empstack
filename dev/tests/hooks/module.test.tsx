@@ -352,6 +352,42 @@ test('a subagent with no task list shows by its switch while it runs, and with a
   await ui.unmount()
 })
 
+const ended = ($: Parameters<TestBody>[0], reason: 'clear' | 'resume' | 'other') => $.session.end({ reason, sessionId: 'S1', resume: { id: 'S1' } } as never)
+
+test('a /clear starts the sidebar over, and a resume shows the conversation that took its place', async ($, on) => {
+  let rows: SessionMessage[] = []
+  const { root } = engine(on, { language: '{"language":"English"}', history: () => rows })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  const sidebar = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
+    const seen = { stage: await text(/^(Build · |No playbook)/), steps: await text(/Reproduce it$|Resumed step$/), agents: await text(/bug-fix ·/) }
+    await ui.unmount()
+    return seen
+  }
+  const work = async () => {
+    await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+    await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content: 'Reproduce it', status: 'in_progress' }] })
+    await spawnOf($, 'Switch: bug-fix')
+  }
+  await work()
+  const busy = await sidebar()
+  await ended($, 'clear')
+  await $.prompt.submit(typed('a new task'))
+  expect({ busy, cleared: await sidebar() }).toEqual({
+    busy: { stage: 'Build · Bug fix', steps: ' ● Reproduce it', agents: busy.agents },
+    cleared: { stage: 'No playbook yet', steps: undefined, agents: undefined },
+  })
+  expect(busy.agents).toBeDefined()
+
+  await work()
+  rows = [{ role: 'assistant', text: '', toolUses: [{ tool_use_id: 'r1', tool: 'mcp__ccd_turn__update_plan', input: { items: [{ content: 'Resumed step', status: 'in_progress' }] } }] }]
+  await ended($, 'resume')
+  await $.prompt.submit(typed('go on'))
+  expect(await sidebar()).toEqual({ stage: 'No playbook yet', steps: ' ● Resumed step', agents: undefined })
+})
+
 test('a module that starts fresh shows the conversation so far', async ($, on) => {
   const conversation = (root: string): SessionMessage[] => [
     { role: 'user', text: 'fix the parser', toolUses: [] },
@@ -944,6 +980,21 @@ test('adaptive: the Lead raises the window 25% above the base at most, and a com
     ['empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).'],
     ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
   ])
+})
+
+test('adaptive: a /clear or a resume puts back the base the Lead raised from, as a compaction does; the session ending does not', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const reason of ['clear', 'resume', 'other'] as const) {
+    await ask($, { autocompact: '1M' })
+    await $.turn.complete(answered('Long work ahead.'))
+    await ended($, reason)
+    await $.prompt.submit(typed('next'))
+  }
+  const RAISED = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000'
+  const BASE = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', RAISED, BASE, RAISED, BASE, RAISED])
 })
 
 test('adaptive: the window the person sets is the base, which a compaction puts back unless vetoed', async ($, on) => {
