@@ -924,7 +924,7 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
 const answered = (answer: string, agentId?: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId && { agentId }) }) as const
 const CONTEXT = 'mcp__empstack__adaptive-autocompact'
-type Asked = { compact?: string; next?: string; autocompact?: string; window?: string }
+type Asked = { compact?: string; next?: string; autocompact?: string; once?: boolean; raise?: string }
 const ask = ($: Parameters<TestBody>[0], input: Asked, agentId?: string) =>
   $.tool.run({ tool: CONTEXT, tool_use_id: 'c1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: unknown; deny?: string }>
 const KEEP = { compact: 'keep the API design', next: 'build the importer' }
@@ -950,27 +950,28 @@ test('adaptive autocompact is on by default: a switchboard with no such line lis
   expect(sent.tools.map(tool => tool.name)).toEqual(['adaptive-autocompact'])
 })
 
-test('adaptive: session start lists the context tool, whose description says when to compact, with string inputs compact, next and autocompact', async ($, on) => {
+test('adaptive: session start lists the context tool, whose description says when to compact, with inputs compact, next, autocompact, once and raise', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(sent.tools).toEqual([
     {
       name: 'adaptive-autocompact',
       description: CONTEXT_TOOL_DESCRIPTION,
-      inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' } } },
+      inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' }, once: { type: 'boolean' }, raise: { type: 'string' } } },
     },
   ])
 })
 
-test('adaptive: a size the tool cannot read, or a call with neither compact nor autocompact, is denied and changes nothing', async ($, on) => {
+test('adaptive: a size the tool cannot read, once with no autocompact, or a call with none of compact, autocompact and raise, is denied and changes nothing', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const bad = 'autocompact takes a size such as 400k, at least 100k, or default.'
   expect(await ask($, { autocompact: 'huge' })).toEqual({ deny: bad })
-  expect(await ask($, { window: 'huge' })).toEqual({ deny: bad })
+  expect(await ask($, { raise: 'huge' })).toEqual({ deny: 'raise takes a size such as 400k, at least 100k, or default.' })
   expect(await ask($, { autocompact: '50k', compact: 'keep X' })).toEqual({ deny: bad })
-  expect(await ask($, { next: 'build it' })).toEqual({ deny: 'Give compact, autocompact, or both.' })
-  expect(await ask($, { compact: '   ' })).toEqual({ deny: 'Give compact, autocompact, or both.' })
+  expect(await ask($, { once: true })).toEqual({ deny: 'once goes with autocompact.' })
+  expect(await ask($, { next: 'build it' })).toEqual({ deny: 'Give compact, autocompact or raise.' })
+  expect(await ask($, { compact: '   ' })).toEqual({ deny: 'Give compact, autocompact or raise.' })
   await $.turn.complete(answered('Done.'))
   expect(sent.env).toEqual([])
   expect(sent.compactions).toEqual([])
@@ -1000,7 +1001,7 @@ test('adaptive: a prompt carries the context size once, then with every prompt p
     sent.tokens = t
     await $.prompt.submit(typed('hi'))
   }
-  const near = (tokens: string) => [`empstack context: ${tokens} tokens in use; auto-compacts near 267k (autocompact 300k). Raise autocompact (the autocompact argument of mcp__empstack__adaptive-autocompact) only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact. At most 375k, back to 300k once compacted.`]
+  const near = (tokens: string) => [`empstack context: ${tokens} tokens in use; auto-compacts near 267k (autocompact 300k). Raise it (the raise argument of mcp__empstack__adaptive-autocompact) only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact. At most 375k, back to 300k once compacted.`]
   expect(sent.contexts()).toEqual([
     ['empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).'],
     [`empstack context: 150k tokens in use; auto-compacts near 267k (autocompact 300k). ${CHECKPOINT_NOTE}`],
@@ -1022,10 +1023,10 @@ test('adaptive: the Lead raises the window 25% above the base at most, and a com
   const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   // The window moves as the tool answers, not at the turn's end.
-  expect(await ask($, { autocompact: '1M' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).' })
+  expect(await ask($, { raise: '1M' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 342k (autocompact 375k).' })
   await $.turn.complete(answered('Long work ahead.'))
   await $.prompt.submit(typed('go'))
-  await ask($, { autocompact: '600k' })
+  await ask($, { raise: '600k' })
   await $.turn.complete(answered('Still more.'))
   // A precompute installs nothing, and a subagent's compaction is its own.
   await $.session.compact({ trigger: 'precompute', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
@@ -1045,7 +1046,7 @@ test('adaptive: a /clear or a resume puts back the base the Lead raised from, as
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.prompt.submit(typed('first'))
   for (const reason of ['clear', 'resume', 'other'] as const) {
-    await ask($, { autocompact: '1M' })
+    await ask($, { raise: '1M' })
     await $.turn.complete(answered('Long work ahead.'))
     await ended($, reason)
     await $.prompt.submit(typed('next'))
@@ -1061,7 +1062,7 @@ test('adaptive: the window the person sets is the base, which a compaction puts 
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
-  await ask($, { autocompact: '800k' })
+  await ask($, { raise: '800k' })
   await $.turn.complete(answered('Long work ahead.'))
   sent.veto = 'a PreCompact hook said no'
   await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
@@ -1088,23 +1089,24 @@ test('adaptive: in a workflow the size comes as a playbook is read or a step is 
   expect(sent.contexts()).toEqual([undefined])
 })
 
-test('adaptive: a size the tool sets moves where it compacts, and the size line says so; the legacy input name window still works', async ($, on) => {
-  const sent = adaptive(on)
+test('adaptive: autocompact on the tool is the person\'s size: this session\'s point with no cap, which a compaction keeps', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.prompt.submit(typed('hi'))
-  await ask($, { window: '600k' })
-  await $.turn.complete(answered('Long work ahead.'))
+  expect(await ask($, { autocompact: '800k' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 767k (autocompact 800k). This session\'s point from now on; other sessions keep theirs.' })
+  await $.turn.complete(answered('Set.'))
+  await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
   await $.prompt.submit(typed('go'))
-  expect(await ask($, { autocompact: 'default' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).' })
-  await $.turn.complete(answered('All done.'))
-  await $.prompt.submit(typed('thanks'))
-  // The first change keeps the window the session started with, for a reloaded module.
-  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='])
-  expect(sent.contexts()).toEqual([
-    ['empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).'],
-    ['empstack context: 120k tokens in use; auto-compacts near 567k (autocompact 600k).'],
-    ['empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M).'],
-  ])
+  expect(await ask($, { autocompact: 'default' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k). This session\'s point from now on; other sessions keep theirs.' })
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=800000', 'EMPSTACK_AUTOCOMPACT_BASE=800000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=', 'EMPSTACK_AUTOCOMPACT_BASE=unset'])
+})
+
+test('adaptive: autocompact with once on the tool holds until the next compaction, past the cap, and the base comes back', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(await ask($, { autocompact: '800k', once: true })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 767k (autocompact 800k). Until the next compaction, then back to 300k.' })
+  await $.turn.complete(answered('Set.'))
+  await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=800000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='])
 })
 
 test('adaptive: the size line counts from the autoCompactWindow settings, the model\'s own first, and a window the tool sets outranks both', async ($, on) => {
@@ -1114,10 +1116,10 @@ test('adaptive: the size line counts from the autoCompactWindow settings, the mo
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.prompt.submit(typed('hi'))
-  await ask($, { autocompact: '600k' })
+  await ask($, { raise: '600k' })
   await $.turn.complete(answered('Long work ahead.'))
   await $.prompt.submit(typed('go'))
-  await ask($, { autocompact: 'default' })
+  await ask($, { raise: 'default' })
   await $.turn.complete(answered('All done.'))
   await $.prompt.submit(typed('thanks'))
   expect(sent.contexts()).toEqual([
@@ -1202,7 +1204,7 @@ test('the person sets any window, 1M from 300k included, and it becomes the base
   const run = async (args: string) => (await $.command.run({ command: 'empstack-adaptive-autocompact', args })).text
   expect(await run('1M')).toBe('empstack context: 120k tokens in use; auto-compacts near 967k (autocompact 1M). This session\'s point from now on; other sessions keep theirs.')
   expect(await run('400k')).toBe('empstack context: 120k tokens in use; auto-compacts near 367k (autocompact 400k). This session\'s point from now on; other sessions keep theirs.')
-  await ask($, { autocompact: '1M' })
+  await ask($, { raise: '1M' })
   await $.turn.complete(answered('Long work ahead.'))
   await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
   expect(sent.env.filter(v => v.startsWith('CLAUDE_CODE_AUTO_COMPACT_WINDOW='))).toEqual([

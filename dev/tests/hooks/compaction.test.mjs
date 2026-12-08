@@ -57,7 +57,7 @@ test("the context tool's description says when to compact: a request that doesn'
   assert.match(CONTEXT_TOOL_DESCRIPTION, /When a request doesn't build on your context \(another subject or files\), call it with compact and next before you work on that request, at any size\./);
   assert.match(CONTEXT_TOOL_DESCRIPTION, /judge by relevance, not room/);
   assert.doesNotMatch(CONTEXT_TOOL_DESCRIPTION, /<!--|-->/);
-  assert.ok(NEAR_NOTE.startsWith(`Raise autocompact (the autocompact argument of ${CONTEXT_TOOL}) only if`), "the raise names the tool that does it");
+  assert.ok(NEAR_NOTE.startsWith(`Raise it (the raise argument of ${CONTEXT_TOOL}) only if`), "the note names the tool and the argument for the model's own move");
 });
 
 // Claude Code 2.1.332 keys modelSettings by canonical model: an alias, [1m], dated, Bedrock and Vertex spellings and case all match,
