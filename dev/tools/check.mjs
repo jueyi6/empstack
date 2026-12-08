@@ -22,16 +22,16 @@ const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded 
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
-const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram", "adaptive-autocompact"]);
+const LISTED = new Set([ENTRY, "help", "recall", "ketchup", "diagram", "adaptive-autocompact", "sharpen"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
   "setup", "language", "te-config", "te-toolprune", "te-repos",
   // They show state the person asked to see.
   "te-status", "te-microskills",
-  // They rework something of the person's on request: a prompt, a description,
-  // a catch-up as video, this chat's lessons as skill edits, or the repo's
-  // agent-facing docs, rules and skills.
-  "sharpen", "reframe", "ketchup-video", "reflect", "no-prose",
+  // They rework something of the person's on request: a catch-up as video,
+  // this chat's lessons as skill edits, or the repo's agent-facing docs, rules
+  // and skills.
+  "ketchup-video", "reflect", "no-prose",
 ]);
 const problems = [];
 const fail = (file, message) => problems.push(`${relative(root, file).split(sep).join("/")}: ${message}`);

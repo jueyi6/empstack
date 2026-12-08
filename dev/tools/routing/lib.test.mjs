@@ -77,5 +77,5 @@ test("invoke.mjs counts a failed session as failed, not as a session that starte
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.doesNotMatch(run.stdout, /^ok\s+control-en/m);
   assert.match(run.stdout, /claude exit 2 with no result: not signed in/);
-  assert.match(run.stdout, /0 of 8 as expected, 8 failed/);
+  assert.match(run.stdout, /\b0 of (\d+) as expected, \1 failed/);
 });

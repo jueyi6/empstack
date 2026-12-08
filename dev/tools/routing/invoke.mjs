@@ -17,6 +17,8 @@ const CASES = [
   ["recall-en", "empstack:recall", "Where did I leave off on the watch-pr work over the last few sessions?"],
   ["diagram-ko", "empstack:diagram", "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘."],
   ["diagram-en", "empstack:diagram", "Draw me a picture of how a request moves from the browser through the API to the database."],
+  ["sharpen-ko", "empstack:sharpen", "이 프롬프트 보내기 전에 더 깊게 다듬어줘: '우리 앱 로그인 화면 개선해줘'"],
+  ["sharpen-en", "empstack:sharpen", "Make this prompt deeper before I send it to an agent: 'add caching to our API'"],
   ["entry-en", "empstack:empstack", "Add a --json flag to dev/tools/check.mjs that prints the problems as a JSON array."],
   ["control-en", "none", "What is the capital of France?"],
 ];
