@@ -6,7 +6,7 @@ repository's work ever calls them. Two paths, chosen by agent:
 
   * Evidence pruning (Claude Code, Copilot) -- `ToolingConfig.evidence`: a tool is proposed once
     it has been LOADED BUT UNUSED for `evidence` consecutive sessions; a protected work-surface
-    tool, or one ever seen in use, never is. With `judge=True` a per-task LLM judge may also
+    tool never is, nor one ever seen in use unless `reprune_used`. With `judge=True` a per-task LLM judge may also
     drop tools the task text makes irrelevant, its cost charged to the ledger.
   * Capability pruning (Codex) -- `ToolingConfig.codex_untool`: whole capability PACKAGES leave
     Codex's request through the evidence-gated controller in `codex.CodexUntoolProfile`. The
@@ -92,9 +92,11 @@ class ToolingStage(Stage):
                 exclude_tools = []
             else:
                 protected = self.adapter.protected_tools() if self.adapter else frozenset()
+                # empstack: with `reprune_used` the streak, which a use resets, is the only test.
                 trace_excluded = [
                     t for t in self.catalog_tools
-                    if t not in protected and t not in self.used_tools
+                    if t not in protected
+                    and (cfg.reprune_used or t not in self.used_tools)
                     and self.tool_unused_streaks.get(t, 0) >= cfg.evidence]
                 if cfg.judge and self.catalog_tools and self.problem_by_iid.get(iid):
                     cand = {t: self.catalog_desc.get(t, "") for t in self.catalog_tools

@@ -431,7 +431,7 @@ def _toolprune_show(ctx, unt):
     if streaks and host == "claude":
         cfg = ctx.config
         prompts = unt.get("prompt_streaks") or {}
-        print(f"how long each tool has gone unused (a tool never used is left out after "
+        print(f"how long each tool has gone unused (a tool is left out after "
               f"{cfg.toolprune_evidence} prompts over {cfg.toolprune_min_sessions}+ sessions, "
               f"or after {cfg.toolprune_sessions} sessions):")
         for t, n in sorted(streaks.items(), key=lambda kv: (-kv[1], -prompts.get(kv[0], 0)))[:30]:
@@ -487,6 +487,11 @@ def _proposal(ctx, unt):
     return fold.unprotected(ctx, [t for t in unt.get("proposal", []) if t not in mine])
 
 
+def _takes_effect(host):
+    # empstack: Claude Code 2.1.335 reads a changed deny list at a running session's next request.
+    return "at once, in running sessions too" if host == "claude" else "from the next session"
+
+
 def cmd_toolprune(args):
     ctx = _ctx(args)
     host = ctx.host.name
@@ -518,8 +523,8 @@ def cmd_toolprune(args):
         # Named by the person: no longer one they gave back, whatever `restore` said before.
         denylist.set_kept(ctx.store, ctx.repo.root, host, remove=tools)
         print(f"added: {', '.join(added) or '(already present)'}\n"
-              f"in {denylist.settings_path(ctx.repo.root, host)} -- takes effect from the next "
-              f"session.")
+              f"in {denylist.settings_path(ctx.repo.root, host)} -- takes effect "
+              f"{_takes_effect(host)}.")
         if host == "copilot" and added:
             if denylist.copilot_folder_trusted(ctx.repo.root) is False:
                 print("warning: Copilot reads a repository's .github/copilot settings only in a "
@@ -548,10 +553,15 @@ def cmd_toolprune(args):
         except RuntimeError as e:
             print(f"not restored: {e}")
             return 1
+        if args.hook:
+            # empstack: given back for a session that asked for it, by empstack's hooks: the
+            # evidence decides again, so a tool that stays unused is proposed again.
+            print(f"removed: {', '.join(removed) or '-'} ({_takes_effect(host)})")
+            return 0
         # Given back by the person: `toolprune: auto` must not take them away again at the next
         # fold, and a proposal does not ask for them again.
         denylist.set_kept(ctx.store, ctx.repo.root, host, add=removed)
-        print(f"removed: {', '.join(removed) or '-'} (from the next session)"
+        print(f"removed: {', '.join(removed) or '-'} ({_takes_effect(host)})"
               + (f"; kept from now on (`toolprune apply {removed[0]}` removes one again)"
                  if removed else ""))
         return 0
@@ -1027,6 +1037,8 @@ def build_parser():
                    choices=("show", "apply", "restore", "refresh-catalog", "measure",
                             "apply-pending"))
     p.add_argument("tools", nargs="*")
+    # empstack: a restore for a session that asked for the tool, not the person's choice to keep it
+    p.add_argument("--hook", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_toolprune)
     p = add("config")
     p.add_argument("action", nargs="?", default="show", choices=("show", "set", "unset"))

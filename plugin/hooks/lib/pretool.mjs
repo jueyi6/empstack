@@ -6,7 +6,7 @@
 //   list(path)            the names in a folder; [] when it cannot be read
 //   head(path, bytes)     the text of the file's first `bytes`; undefined when it cannot be read
 //   tail(path, bytes)     the whole lines among its last `bytes`; undefined when it cannot be read
-//   restore(root, tools)  runs TokenEconomizer's `toolprune restore` in `root`, 4 s at most
+//   restore(root, tools)  runs TokenEconomizer's `toolprune restore --hook` in `root`, 4 s at most: lifted, not kept
 //   report(where, error)  a swallowed failure, logged with EMPSTACK_DEBUG=1
 //   stateRoot(), switchesFile()  where those are, found only when a check needs them
 //   agents()              the session's subagents as the engine lists them ({ id, status, type, description }); [] where none can be read

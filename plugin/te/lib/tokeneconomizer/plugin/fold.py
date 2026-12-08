@@ -17,12 +17,16 @@ Two adaptations, both forced by the setting:
 
 Each session is folded once, at its first end, keyed by session id; a resumed session is not
 re-folded, because counting the same trajectory twice would hand the fact lifecycle confirmations
-it did not earn.
+it did not earn. What a resumed session does after its fold reaches tool pruning only through
+`calls_in_use`, when a deny list is written.
 """
+import json
 import os
+import re
 import shutil
 import tempfile
 import time
+from datetime import datetime
 
 from .. import trace
 from . import accounting, denylist, sidecall
@@ -40,13 +44,13 @@ STALE_S = 600          # an unfolded session whose transcript is quiet this long
 # session, or, if it died, the session stays pending and the next SessionStart folds it.
 FOLD_LOCK_WAIT_S = sidecall.TIMEOUT_S + 60
 
-# A deny list changes the tools a session sends, and the tools open the cached prompt prefix.
-# A running session keeps the tools it started with, but a conversation resumed after the change
-# sends the new ones, so its whole history is written to the prompt cache again instead of read
-# from it (both verified on Claude Code 2.1.307, Codex 0.163.0 and Copilot 1.0.102). The fold
-# runs just after a session ends, when that session's cache is warmest and resuming it is
-# likeliest, so `auto` holds a new list as pending and writes it only once every session of the
-# repository has been idle longer than a prompt cache lives (`toolprune_quiet_minutes`): then a
+# A deny list changes the tools a session sends, and the tools open the cached prompt prefix, so
+# a session that sends the new tools writes its whole history to the prompt cache again instead of
+# reading it. empstack: on Claude Code 2.1.335 a running session picks up a changed deny list at
+# once, at its next request; Codex 0.163.0 and Copilot 1.0.102 keep the tools a session started
+# with until it is resumed (all three as verified then). Either way the cost lands on a warm cache,
+# so `auto` holds a new list as pending and writes it only once every session of the repository
+# has been idle longer than a prompt cache lives (`toolprune_quiet_minutes`): then a running,
 # resumed or new session finds the cache cold anyway. A list that has waited a day is written
 # regardless, so a repository whose sessions never pause still gets it.
 PENDING_MAX_S = 24 * 3600
@@ -141,7 +145,7 @@ def forget_microskills(ctx, ids, undo=False):
 
 
 def enough_evidence(sessions, prompts, cfg, high_risk=False):
-    """Has a never-used tool gone unused long enough to be left out? Over `toolprune_evidence`
+    """Has a tool gone unused long enough to be left out? Over `toolprune_evidence`
     prompts spread across at least `toolprune_min_sessions` sessions, or over
     `toolprune_sessions` sessions however short; a high-risk tool needs HIGH_RISK_FACTOR times
     the prompts and the sessions. Prompts let long sessions count for more; the floor keeps one
@@ -155,9 +159,9 @@ def enough_evidence(sessions, prompts, cfg, high_risk=False):
 def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=None,
                     prompts=None, imported=False):
     """Tool pruning's evidence: the sessions a tool went unused (`ToolingStage`'s streaks) and
-    the prompts those sessions ran (`prompt_streaks`), weighed by `enough_evidence`. A list
-    applies from a later session, since a running session keeps the tools it started with.
-    `prompts` is None where the log does not say, and the session counts as one prompt.
+    the prompts those sessions ran (`prompt_streaks`), weighed by `enough_evidence`; a use
+    starts both again. `prompts` is None where the log does not say, and the session counts as
+    one prompt.
 
     A session read from the agent's history (`imported`) adds its evidence and changes nothing
     else: no deny rule is held, written or given back. Once a repository has such sessions, the
@@ -179,9 +183,10 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
         listed |= {t for t in trace.claude_deferred_tools(transcript) if not t.startswith("mcp__")}
         adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
                               catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))
-    # The stage proposes never-used tools unused for the session floor; `enough_evidence`
-    # decides among them.
-    stage = ToolingStage(ToolingConfig(evidence=max(1, ctx.config.toolprune_min_sessions)),
+    # The stage proposes tools unused for the session floor; `enough_evidence` decides among
+    # them. empstack: a tool used once is no longer kept for good (`reprune_used`).
+    stage = ToolingStage(ToolingConfig(evidence=max(1, ctx.config.toolprune_min_sessions),
+                                       reprune_used=True),
                          host, "agent",
                          adapter=adapter, repo=ctx.repo.label, results_root=ctx.mech_dir,
                          fresh=True)
@@ -432,6 +437,73 @@ def last_activity(ctx):
     return latest
 
 
+# empstack: a call's own entry in a Claude Code log, `"name":"X"` inside a tool_use block.
+def _calls_pattern(names):
+    return re.compile(r'"name":\s*"(' + "|".join(re.escape(n) for n in names) + r')"')
+
+
+def _timestamp(line):
+    """The epoch seconds of a log entry's `timestamp`, or None when it has none."""
+    try:
+        ts = json.loads(line).get("timestamp")
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _calls_since(path, pattern, since):
+    """The names `pattern` finds in tool calls of the log at `path` made after `since` (epoch
+    seconds; 0: all). A plain search: only an entry that names a call is parsed, for its time."""
+    found = set()
+    try:
+        if since and os.path.getmtime(path) <= since:
+            return found
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"tool_use"' not in line:
+                    continue
+                hits = set(pattern.findall(line)) - found
+                if not hits:
+                    continue
+                at = _timestamp(line) if since else None
+                if at is None or at > since:
+                    found |= hits
+    except OSError:
+        pass
+    return found
+
+
+def calls_in_use(ctx, names):
+    """empstack: which of `names` a session of this repository called where the streaks have not
+    counted the call: in a session not folded yet, or in a folded one after its fold, since a
+    resumed session is never folded again. Only logs written since then are read, subagents'
+    included. Claude Code's logs only; elsewhere, nothing."""
+    if ctx.host.name != "claude" or not names:
+        return set()
+    pattern = _calls_pattern(names)
+    folded = ctx.store.read("folded.json") or {}
+    logs = {}                           # log -> calls after this time count
+    for entry in folded.values():
+        if isinstance(entry, dict) and entry.get("transcript"):
+            logs[entry["transcript"]] = float(entry.get("at") or 0)
+    try:
+        recorded = [n[:-5] for n in os.listdir(ctx.store.path("sessions")) if n.endswith(".json")]
+    except OSError:
+        recorded = []
+    for sid in recorded:
+        if sid not in folded:
+            tp = (ctx.store.read(os.path.join("sessions", f"{sid}.json")) or {}).get("transcript")
+            if tp:
+                logs[tp] = 0.0
+    found = set()
+    for log, since in logs.items():
+        for path in [log] + trace.claude_subagent_files(log):
+            found |= _calls_since(path, pattern, since)
+            if len(found) == len(names):
+                return found
+    return found
+
+
 def apply_pending(ctx, now=None):
     """Write the pending `auto` deny list once the repository has been quiet long enough (see
     PENDING_MAX_S). Returns the seconds to wait before looking again, or None when there is
@@ -453,9 +525,16 @@ def apply_pending(ctx, now=None):
             waited = now - float(pend.get("since") or now)
             if idle < quiet_s and waited < PENDING_MAX_S:
                 return min(quiet_s - idle, PENDING_MAX_S - waited)
+            # empstack: a tool a session called where the streaks cannot see it yet stays loaded;
+            # the next fold proposes it again or not.
+            busy = calls_in_use(ctx, items)
+            items = [t for t in items if t not in busy]
+            unt["proposal"] = [t for t in unt.get("proposal") or [] if t not in busy]
             try:
-                unt["auto_applied"] = denylist.apply(root, items, ctx.store, host=ctx.host.name)
-                unt["proposal"] = [t for t in unt.get("proposal") or [] if t not in items]
+                if items:
+                    unt["auto_applied"] = denylist.apply(root, items, ctx.store,
+                                                         host=ctx.host.name)
+                    unt["proposal"] = [t for t in unt["proposal"] if t not in items]
                 unt.pop("auto_apply_refused", None)
             except RuntimeError as e:      # an unreadable, committed or redirected file
                 unt["auto_apply_refused"] = str(e)

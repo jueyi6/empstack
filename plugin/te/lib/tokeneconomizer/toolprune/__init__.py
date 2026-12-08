@@ -2,7 +2,7 @@
 
   * `stage` -- `ToolingStage`: tracks which loaded tools go unused, session after session, and
                proposes dropping a tool once it has gone unused for `evidence` sessions (never a
-               protected tool, never one ever used);
+               protected tool, nor one ever used unless `reprune_used`, an empstack change);
   * `codex` -- `CodexUntoolProfile`: the same idea for Codex, whose unit is a capability
                package switched off in its config rather than a single tool;
   * `tools` -- the protected work surface, the inapplicable-by-construction set, and the

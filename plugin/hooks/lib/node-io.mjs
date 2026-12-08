@@ -51,7 +51,7 @@ export const nodeIo = (env = process.env) => ({
   languageFile: async () => languageFile(env),
   agents: async () => [],
   restore: async (root, tools) => {
-    spawnSync("sh", [TE, "--cwd", root, "toolprune", "restore", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
+    spawnSync("sh", [TE, "--cwd", root, "toolprune", "restore", "--hook", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
   },
   te: {
     home: async () => activeTeHome(env),

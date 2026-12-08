@@ -7,7 +7,9 @@ How tool pruning (see the [main README](../../README.md)) decides what to drop, 
   streak reaches `evidence` sessions. The plugin asks for more (`plugin/fold.py`): unused over
   `toolprune_evidence` prompts across at least `toolprune_min_sessions` sessions, or over
   `toolprune_sessions` sessions, and three times as long for `NotebookEdit`. A protected
-  work-surface tool (`tools.PROTECTED_TOOLS`) or one ever seen in use is never proposed. In the
+  work-surface tool (`tools.PROTECTED_TOOLS`) is never proposed. In the experiments a tool ever
+  seen in use is not either; in the plugin (`reprune_used`, an empstack change) a use only starts
+  its streak again, and no tool a session called after the last fold is written. In the
   experiments only, a per-task judge (`tools.judge_tools_for_task`) can also drop tools the
   task text makes irrelevant, its cost charged to the ledger; the plugin has no task text and
   never calls a model to prune.
@@ -20,7 +22,8 @@ How tool pruning (see the [main README](../../README.md)) decides what to drop, 
 This package decides *what* to drop. Writing the decision into an agent's own settings file is
 the plugin's job (`tokeneconomizer/plugin/denylist.py`): by itself under `toolprune=auto` (the
 default), once the repository's sessions have been idle `toolprune_quiet_minutes`, or on
-`toolprune apply` under `propose`; either way it takes effect from the next session.
+`toolprune apply` under `propose`. On Claude Code it reaches running sessions at once; on Codex
+and Copilot, from the next session.
 
 | Module | |
 |---|---|

@@ -1294,7 +1294,7 @@ test('a call of a tool TokenEconomizer pruned is refused once, with its rule lif
     "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
   )
   expect(runs.length).toBe(1)
-  expect([runs[0]?.[0], runs[0]?.slice(2)]).toEqual(['sh', ['--cwd', '/repo', 'toolprune', 'restore', 'ListPlugins']])
+  expect([runs[0]?.[0], runs[0]?.slice(2)]).toEqual(['sh', ['--cwd', '/repo', 'toolprune', 'restore', '--hook', 'ListPlugins']])
   expect(runs[0]?.[1]).toMatch(/[\\/]te[\\/]scripts[\\/]te$/)
   expect((await $.tool.call({ tool: 'ListPlugins' })).deny).toBeUndefined()
   expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toBeUndefined()

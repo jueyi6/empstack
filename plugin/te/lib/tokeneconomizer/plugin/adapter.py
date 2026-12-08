@@ -56,6 +56,9 @@ COPILOT_PROTECTED = frozenset({
     "read_agent", "list_agents", "write_agent", "ask_user", "web_fetch", "web_search",
     "report_intent", "update_todo", "sql",
 })
+# empstack: tools a session is told to call whether or not it ever has: empstack's own (its hook
+# notes name them) and the desktop app's turn tools (its system prompt requires them).
+EMPSTACK_PROTECTED = ("mcp__empstack__*", "mcp__ccd_turn__*")
 # Rarely used, but expensive to lose when a task needs them: proposed only after
 # HIGH_RISK_FACTOR times the usual evidence.
 HIGH_RISK = frozenset({"NotebookEdit"})
@@ -144,7 +147,8 @@ class LiveAdapter:
     # ---- tool pruning ----
     def protected_tools(self):
         extra = COPILOT_PROTECTED if self.host.name == "copilot" else frozenset()
-        return _Protected(PROTECTED_TOOLS | INTERACTIVE_PROTECTED | extra, self.protect)
+        return _Protected(PROTECTED_TOOLS | INTERACTIVE_PROTECTED | extra,
+                          (*EMPSTACK_PROTECTED, *self.protect))
 
     def inapplicable_tools(self):
         return ()                       # nothing is inapplicable by construction here

@@ -10,7 +10,7 @@ The defaults:
                                 "envfacts" alone makes no model call;
   * toolprune   = "auto"     -- a deny list is applied once the evidence forms it and the
                                 repository's sessions have been idle (toolprune_quiet_minutes),
-                                from the next session, and announced once at that session's start;
+                                and announced once at the next session's start;
                                 `toolprune restore` gives it back. "propose" only proposes it,
                                 and writes nothing to the agent's settings until the person
                                 runs `toolprune apply`;
@@ -32,8 +32,9 @@ person can tune by hand:
 
   * microskills_max_facts, microskills_max_tokens -- caps on the injected block;
   * microskills_propose_every   -- sessions between proposer runs;
-  * toolprune_evidence          -- prompts a never-used tool must have stayed unused through,
-                                   over at least toolprune_min_sessions sessions, before it is
+  * toolprune_evidence          -- prompts a tool must have stayed unused through (since its last
+                                   use, if any: empstack), over at least toolprune_min_sessions
+                                   sessions, before it is
                                    proposed -- or over toolprune_sessions sessions, however short;
   * toolprune_protect           -- tools never proposed, by name or pattern (`mcp__headroom__*`),
                                    comma-separated; a deny rule the plugin added for one is

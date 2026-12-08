@@ -77,7 +77,7 @@ export function io($: EngineInterface): PostToolIo {
     restore: async (cwd, tools) => {
       const shell = await sh($)
       if (!shell) return
-      const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, 'toolprune', 'restore', ...tools]
+      const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, 'toolprune', 'restore', '--hook', ...tools]
       await $.process.run(argv, { timeoutMs: 4000, env: await env() }).catch(() => undefined)
     },
     report: (where, error) => report($, where, error),

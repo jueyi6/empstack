@@ -163,6 +163,7 @@ class LiveController:
             line = self._pruned_line()
             if line:
                 outputs.append(self.host.context("SessionStart", line))
+            s["pruned_seen"] = denylist.applied_for(self.store, self.ctx.repo.root, "claude")
 
         pause = sidecall.paused(self.host.name, self.ctx.root)
         calls_a_model = "distiller" in self.cfg.microskills or self.cfg.loopguard != "off"
@@ -230,13 +231,15 @@ class LiveController:
         except Exception:
             pass
 
-    def _pruned_line(self):
-        """empstack: what the plugin's deny rules took out of this checkout's tool list, so the
-        model knows to ask ToolSearch, which empstack's hook answers by giving the tool back.
-        A server stands for its tools: 250 MCP tool names cost 6,293 prompt tokens a request
-        (Claude Code 2.1.332)."""
+    def _pruned_line(self, tools=None, lead=None):
+        """empstack: what the plugin's deny rules took out of this checkout's tool list (or just
+        `tools`), so the model knows to ask ToolSearch, which empstack's hook answers by giving
+        the tool back. A server stands for its tools: 250 MCP tool names cost 6,293 prompt tokens
+        a request (Claude Code 2.1.332)."""
+        if tools is None:
+            tools = denylist.applied_for(self.store, self.ctx.repo.root, self.host.name)
         servers, named = {}, []
-        for t in sorted(denylist.applied_for(self.store, self.ctx.repo.root, self.host.name)):
+        for t in sorted(tools):
             bits = t.split("__")
             if bits[0] == "mcp" and len(bits) > 2:
                 servers[bits[1]] = servers.get(bits[1], 0) + 1
@@ -248,8 +251,10 @@ class LiveController:
                          + ", ".join(f"{s} ({n})" for s, n in servers.items()))
         if not parts:
             return None
-        return ("[empstack] Tool pruning left out tools this repository's sessions never used: "
-                f"{'; '.join(parts)}. A ToolSearch with the server's name, plus words from a "
+        # empstack: a tool used once is pruned too, after it has gone unused as long.
+        lead = lead or ("Tool pruning left out tools this repository's sessions have not used "
+                        "lately")
+        return (f"[empstack] {lead}: {'; '.join(parts)}. A ToolSearch with the server's name, plus words from a "
                 "tool's name if you know them, gives the tools back; then search again.")
 
     def _toolprune_notices(self, seen):
@@ -269,9 +274,10 @@ class LiveController:
                 trusted = (denylist.codex_project_trusted(root) if self.host.name == "codex" else
                            denylist.copilot_folder_trusted(root) if self.host.name == "copilot"
                            else None)
+                # empstack: "lately", as a tool used once is pruned too
                 out.append(self.host.notice(
                     f"TokenEconomizer removed {len(mine)} {unit}(s) this repository's sessions "
-                    f"never used ({few(mine)}), from this session on. Review with `{cmd}`; "
+                    f"have not used lately ({few(mine)}). Review with `{cmd}`; "
                     f"`{cmd} restore` gives them back."
                     + (" (The agent reads that setting only in a trusted folder: trust this "
                        "one.)" if trusted is False else "")))
@@ -352,13 +358,33 @@ class LiveController:
         s["closed_turn"] = None
         return data
 
+    def _newly_pruned(self):
+        """empstack: the line for tools a deny list took from this RUNNING session since it last
+        heard (Claude Code 2.1.335 applies a written list at once). A call of such a tool fails
+        before any hook runs, with "do not call it again", so the way back is said here."""
+        if self.host.name != "claude" or self.cfg.toolprune == "off":
+            return None
+        s = self._session()
+        now = denylist.applied_for(self.store, self.ctx.repo.root, "claude")
+        seen = s.get("pruned_seen")
+        if seen == now:
+            return None
+        s["pruned_seen"] = now
+        self._save(s)
+        new = sorted(set(now) - set(seen or []))
+        if seen is None or not new:
+            return None
+        return self._pruned_line(new, "Since this session's last prompt, tool pruning took "
+                                      "these tools out of its list")
+
     def user_prompt(self):
         hookqueue.mark(self, False)         # empstack: a new turn's guard has seen no call
+        pruned = self._newly_pruned()
         if self.cfg.loopguard == "off" and not (self.cfg.repomap == "on"
                                              and self.host.prompt_context):
-            return {}
+            return self.host.context("UserPromptSubmit", pruned) if pruned else {}
         s = self._session()
-        outputs = []
+        outputs = [self.host.context("UserPromptSubmit", pruned)] if pruned else []
         if self.cfg.repomap == "on" and self.host.prompt_context and not s.get("repomap_done"):
             # Once per session, on its first prompt: a map ranked toward what the prompt names.
             s["repomap_done"] = True

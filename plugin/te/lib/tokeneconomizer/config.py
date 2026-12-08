@@ -57,6 +57,8 @@ class ToolingConfig:
       * evidence          -- drop a tool loaded-but-unused for >= this many tasks (>0 on).
       * evidence_reaudit  -- periodically reload the full catalog every this many tasks.
       * judge             -- add a per-task instruction-aware LLM tool judge.
+      * reprune_used      -- a tool seen in use is dropped again once it has gone unused for
+                             `evidence` tasks since; off, one use keeps it for good.
 
     Codex capability pruning:
       * codex_untool      -- enable the evidence-gated, resolve-safe capability controller.
@@ -65,6 +67,9 @@ class ToolingConfig:
     evidence_reaudit: int = 0
     judge: bool = False
     codex_untool: bool = False
+    # empstack: the live plugin gives a pruned tool back on demand (a ToolSearch miss or a call
+    # lifts its rule), so one use no longer has to keep a tool loaded forever.
+    reprune_used: bool = False
 
     @property
     def enabled(self):
