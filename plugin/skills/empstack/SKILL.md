@@ -34,7 +34,7 @@ Large or cross-cutting work no playbook fits → **figure-it-out**. A small task
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
 - A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking. One with no precedent in the codebase gets competing variants side by side.
-- Code → name the data shape first. Across a function boundary → **architect**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
+- Code → name the data shape first. Across a function boundary → **architect**. Several designs could work and no single run settles which → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before committing code → the built-in `simplify` skill over the diff. Before review → **no-comments**. A small diff you don't trust yet → **blast-radius**.
 - Shipping UI or a CLI → drive the real thing: the project's `verify-*` skill, else the built-in `run` skill, the browser, or `Bash`. Without one, offer **create-verification-skill**. If it no longer matches the app, offer **maintain-verification-skill**.
