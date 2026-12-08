@@ -528,6 +528,32 @@ test("empstack's own MCP tools and the desktop app's turn tools are never pruned
   assert.deepEqual(denied(box.repo), ["mcp__srv__y"]);
 });
 
+// Claude Code's own log of a session from before the plugin, ended `hours` ago, that listed `listed`.
+function earlier(box, id, listed, hours, prompts = 5) {
+  const at = new Date(Date.now() - hours * 3600e3);
+  const head = { timestamp: at.toISOString(), cwd: box.repo, sessionId: id, entrypoint: "cli" };
+  const lines = [{ type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, ...head }];
+  for (let i = 0; i < prompts; i++) {
+    lines.push({ type: "user", promptId: `p${i}`, uuid: `${id}-u${i}`, ...head, message: { role: "user", content: `task ${i}` } });
+    lines.push({ type: "assistant", uuid: `${id}-a${i}`, ...head, message: { id: `${id}-m${i}`, role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }], usage: { input_tokens: 10, output_tokens: 2 } } });
+  }
+  const folder = join(box.env.CLAUDE_CONFIG_DIR, "projects", box.repo.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(folder, { recursive: true });
+  const file = writeTranscript(join(folder, `${id}.jsonl`), lines);
+  utimesSync(file, at, at);
+}
+
+test("under auto, a list that rests on sessions from before the plugin is written with no toolprune apply", needsTe, () => {
+  const box = pruneLab({ history_import: true });
+  box.env.CLAUDE_CONFIG_DIR = join(box.dir, "claude");
+  const listed = ["mcp__srv__idle"];
+  earlier(box, "h1", listed, 3);
+  earlier(box, "h2", listed, 2);
+  session(box, "s-first", { listed });
+  assert.equal(JSON.parse(readFileSync(stateFile(box, "history.json"), "utf8")).imported, 2);
+  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+});
+
 function findDir(dir, name) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
