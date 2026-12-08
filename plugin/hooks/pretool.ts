@@ -24,8 +24,8 @@ export const register = (on: Parameters<Register>[0]) => {
   on('tool.call', async ($, e, next) => {
     const result = await check($, e).catch(() => ({}) as Awaited<ReturnType<typeof preToolUse>>)
     if (result.deny !== undefined) return { deny: result.deny }
-    if (result.updatedInput === undefined) return next(e)
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))
-    return next({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)
+    const out = await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput))
+    return result.context ? { ...out, context: [...(out.context ?? []), result.context] } : out
   })
 }

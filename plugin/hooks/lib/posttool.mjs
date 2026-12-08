@@ -14,6 +14,7 @@ import { agentFile, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from
 import { facts, inside, json, parent, restore } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
 import { merge } from "./result.mjs";
+import { recordEdit } from "./same-file.mjs";
 import { NO_RUN, callMessage, isPlanTool, isReadOnly, nextRun } from "./serial-reads.mjs";
 import { parseSwitches } from "./switchboard.mjs";
 
@@ -305,8 +306,10 @@ async function serialReads(input, io) {
   };
 }
 
+const sameFile = async (input) => recordEdit(input);
+
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, tokenEconomizer },
+  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile, tokenEconomizer },
   PostToolUseFailure: { repeat, language, serialReads, tokenEconomizer },
 };
 

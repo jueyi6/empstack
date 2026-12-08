@@ -9,6 +9,7 @@
 //   restore(root, tools)  runs TokenEconomizer's `toolprune restore` in `root`, 4 s at most
 //   report(where, error)  a swallowed failure, logged with EMPSTACK_DEBUG=1
 //   stateRoot(), switchesFile()  where those are, found only when a check needs them
+//   agents()              the session's subagents as the engine lists them ({ id, status, type, description }); [] where none can be read
 //   pluginRoot            the plugin's folder
 // `input` is what a PreToolUse command hook reads on stdin.
 import { agentFile as readAgentFile } from "./agent-file.mjs";
@@ -18,6 +19,7 @@ import { docName, factParts, okDoc, sessionParts } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
 import { merge } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
+import { collisionNote, collisions } from "./same-file.mjs";
 import { switchLine } from "./switch-line.mjs";
 import { parseSwitches, valueFor } from "./switchboard.mjs";
 
@@ -275,8 +277,15 @@ async function walk(input) {
   if (root !== undefined) return { deny: rootScanDenial(root) };
 }
 
+// Warns, never denies: the edit runs and the warning comes back with its result.
+async function sameFile(input, io) {
+  const others = await collisions(input, io.agents);
+  if (!others.length || (await readSwitches(io)).fileCollisions === "off") return;
+  return { context: collisionNote(input, others) };
+}
+
 // A check that fails is skipped; the first deny wins, in this order.
-const CHECKS = { walk, te, repeat, delegate, route };
+const CHECKS = { walk, te, repeat, delegate, route, sameFile };
 
 export async function preToolUse(input, io) {
   const results = await Promise.all(

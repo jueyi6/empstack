@@ -9,6 +9,7 @@ import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 
 const TO_SUBAGENT = /Leave this file from now on, and say in your report what you changed in it\./;
 const TO_LEAD = /Wait for it to finish before you edit this file again, or tell it with SendMessage that you are taking the file back\./;
+const TO_LEAD_MANY = /Wait for them to finish before you edit this file again, or tell them with SendMessage that you are taking the file back\./;
 
 const INPUTS = {
   Edit: (file) => ({ file_path: file, old_string: "a", new_string: "b" }),
@@ -114,8 +115,8 @@ test("one warning per file and pair of agents", async () => {
   await edit("a1", file("shared.ts"));
   assert.match(await edit("a2", file("shared.ts")), TO_SUBAGENT);
   assert.equal(await edit("a2", file("shared.ts")), undefined);
-  assert.match(await edit("a3", file("shared.ts")), /"Write the (parser|lexer)"/);
-  assert.match(await edit(undefined, file("shared.ts")), TO_LEAD);
+  assert.match(await edit("a3", file("shared.ts")), /"Write the parser", the general-purpose subagent "Write the lexer", still running/);
+  assert.match(await edit(undefined, file("shared.ts")), TO_LEAD_MANY);
   assert.equal(await edit(undefined, file("shared.ts")), undefined);
   assert.equal(await edit("a1", file("other.ts")), undefined);
   assert.match(await edit("a2", file("other.ts")), TO_SUBAGENT);

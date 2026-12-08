@@ -114,6 +114,7 @@ autonomous scope: goal        # nearby: an autonomous run also fixes what it fin
 workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto: the model picks
 prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
 serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls
+file collisions: on           # off: no warning when an agent edits a file another running subagent edited
 sidebar: on                   # off: the empstack sidebar opens only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json

@@ -86,6 +86,7 @@ export function io($: EngineInterface): PostToolIo {
     switchesFile: () => switchesFile($),
     languageFile: () => languageFile($),
     ask: (question, header, options) => $.ui.ask(question, { header, options }),
+    agents: () => $.agent.list().catch(() => []),
     pluginRoot: root,
     te: {
       home: () => teHome($),

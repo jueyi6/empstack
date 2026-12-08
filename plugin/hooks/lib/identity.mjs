@@ -4,7 +4,7 @@ export function agentKey(input) {
 
 const PATH_KEYS = new Set(["file_path", "notebook_path", "path"]);
 
-function resolvePath(cwd, path) {
+export function resolvePath(cwd, path) {
   const full = /^([A-Za-z]:)?[\\/]/.test(path) ? path : `${cwd}/${path}`;
   const [, drive = "", rest] = /^([A-Za-z]:)?(.*)$/s.exec(full.replace(/\\/g, "/"));
   const parts = [];
