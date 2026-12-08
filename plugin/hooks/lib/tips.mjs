@@ -35,7 +35,7 @@ export const TIPS = {
 
     'skill/architect': 'Before coding, sketch two designs for types and boundaries, and pick the one callers need to know least about.',
     'skill/arena': 'Run competing candidates on one task, then graft the best parts of each into one result.',
-    'skill/automate-me': 'Learn how you work from past chats and questions, then write or update a personal skill agents follow.',
+    'skill/automate-me': 'Learn how you work from past chats and questions, then write a short every-session rules file and a personal skill for the rest.',
     'skill/benchmark-checklist': 'Vet a perf benchmark or speedup before you report it.',
     'skill/blast-radius': 'Find what a change could break outside its diff, by running code.',
     'skill/correct': 'Make a repeated agent mistake impossible with a type, lint or test.',
@@ -162,7 +162,7 @@ export const TIPS = {
 
     'skill/architect': '코드 전에 타입과 경계 설계를 두 가지 그려 보고, 호출하는 쪽이 가장 적게 알아도 되는 쪽을 고름',
     'skill/arena': '한 작업에 후보 여럿을 돌린 뒤 각각의 좋은 부분을 하나로 합침',
-    'skill/automate-me': '지난 대화와 질문으로 내 작업 방식을 익혀, 에이전트가 따를 개인 스킬을 쓰거나 고침',
+    'skill/automate-me': '지난 대화와 질문으로 내 작업 방식을 익혀, 매 세션 실리는 짧은 규칙 파일과 나머지를 담은 개인 스킬을 쓰거나 고침',
     'skill/benchmark-checklist': '성능 벤치마크나 속도 향상을 보고하기 전에 점검함',
     'skill/blast-radius': '변경이 diff 밖에서 깨뜨릴 것을 코드 실행으로 찾음',
     'skill/correct': '반복되는 에이전트 실수를 타입, 린트, 테스트로 불가능하게 만듦',

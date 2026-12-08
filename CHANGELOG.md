@@ -26,6 +26,7 @@
 - **sharpen** starts when you ask in words for a prompt to be sharpened or deepened before you send it ("다듬어줘", "make this prompt deeper"); it started only when typed. It joins the model's skill listing, which grows from 655 to 802 characters.
 - **reframe** is offered first by the Interview and Wayfinder playbooks when you describe what to build in everyday words, in a field with its own established terms, such as a game system, a graphics technique or a domain new to you. It started only when typed.
 - **reflect** is offered when a skill lacked a step or had one that misled, as **correct** is for a mistake agents keep repeating. It started only when typed. The entry skill grows from 9,392 to 9,458 characters.
+- **automate-me** writes the few rules you pick for every session to a short rules file, `~/.claude/rules/<name>.md`, which loads in every session without your typing anything. The rest stay in the `my-mode` skill, which runs when you type `/my-mode`. You pick which lines go where when it asks its questions. Before, everything went to `my-mode`, so a user who never typed `/my-mode` never got their own rules.
 
 ### Added
 

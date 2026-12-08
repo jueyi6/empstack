@@ -15,7 +15,7 @@ Context lives in two records. Your chat history holds what you did and decided. 
 
 1. Check that recall fits the request.
    - One specific prior chat to resume → `../empstack/playbooks/session-pickup.md` instead.
-   - Turning habits into a durable skill → **automate-me** instead.
+   - Turning habits into durable rules and a skill → **automate-me** instead.
    - The user already gave a full state capsule (paths, branch, the change) → use it, and skip the history readers.
 
 ## Scope

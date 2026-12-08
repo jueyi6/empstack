@@ -66,7 +66,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Vet a performance number before reporting or acting on it | [`/empstack:benchmark-checklist`](../benchmark-checklist/SKILL.md) |
 | Run a large or cross-cutting change, or one to review after stepping away | [`/empstack:figure-it-out`](../figure-it-out/SKILL.md) |
 | Keep a decision log during a run, and review it afterward | [`/empstack:show-me-your-work`](../show-me-your-work/SKILL.md) |
-| Turn their own working habits into a personal mode skill | [`/empstack:automate-me`](../automate-me/SKILL.md) |
+| Turn their own working habits into a short every-session rules file and a personal mode skill | [`/empstack:automate-me`](../automate-me/SKILL.md) |
 | Turn what a finished task taught into skill edits | [`/empstack:reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/empstack:correct`](../correct/SKILL.md) |
 | Audit agent-facing docs, rules and skills: turn enforceable rules into checks and prune the rest | [`/empstack:no-prose`](../no-prose/SKILL.md) |

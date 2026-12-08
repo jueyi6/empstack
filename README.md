@@ -166,7 +166,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`correct`](plugin/skills/correct/SKILL.md) | Finds the mistakes agents keep repeating in this repo and makes them impossible with types, lints or tests, each proved on a past mistake. | Step |
 | [`no-prose`](plugin/skills/no-prose/SKILL.md) | Audits the docs, rules and skills agents read, turns each rule a check can enforce into code, types, lints or tests, and keeps the remaining prose only if a blinded ablation shows it helps. | You |
 | [`reflect`](plugin/skills/reflect/SKILL.md) | Turns what this chat taught into edits to existing skills, and waits for your approval before editing. The entry skill offers it when a skill lacked a step or had one that misled. | Step |
-| [`automate-me`](plugin/skills/automate-me/SKILL.md) | Learns your working habits from recent chats and a few questions, and writes or updates a personal skill (`my-mode`, or `<handle>-mode` in a project) that agents follow. | Step |
+| [`automate-me`](plugin/skills/automate-me/SKILL.md) | Learns your working habits from recent chats and a few questions. The few you pick for every session go to a short rules file under `~/.claude/rules/`, which loads in every session; the rest go to a personal skill (`my-mode`, or `<handle>-mode` in a project) that runs when you type it. | Step |
 
 ### Setup and maintenance
 
