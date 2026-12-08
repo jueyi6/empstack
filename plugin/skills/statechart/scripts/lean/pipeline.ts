@@ -66,7 +66,8 @@ export function compileLean(facts: Facts, options: LeanCompileOptions = {}): Com
   const hasErrors = facts.messages.some(
     (m) => m.severity === "error" && spanContainsPlace(facts.targetSpan, m.at),
   );
-  const targetHasDoubt = trust.paths.length > 0 || (trust.below.get(facts.target)?.length ?? 0) > 0;
+  const targetHasDoubt =
+    trust.paths.length > 0 || (trust.belowKinds.get(facts.target)?.size ?? 0) > 0;
 
   if (facts.script && facts.script.roots.length > 0 && facts.script.steps.length > 0) {
     tree = attribute(facts.script);

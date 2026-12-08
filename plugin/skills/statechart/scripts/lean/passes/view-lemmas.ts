@@ -26,8 +26,9 @@ function unhideableReason(input: {
   if (own.some((d) => d.kind === "axiom") || input.lemma.decl.kind === "axiom") {
     return "is or uses a custom axiom";
   }
-  const below = input.trust.below.get(input.name) ?? [];
-  if (below.length > 0) return "depends on an unproven gap or axiom";
+  if ((input.trust.belowKinds.get(input.name)?.size ?? 0) > 0) {
+    return "depends on an unproven gap or axiom";
+  }
   return undefined;
 }
 
@@ -64,7 +65,7 @@ export function applyLemmaView(input: {
       isTarget: name === graph.target,
       status: trustStatusOf({
         own: trust.own.get(name) ?? [],
-        below: trust.below.get(name) ?? [],
+        belowKinds: trust.belowKinds.get(name) ?? new Set(),
       }),
       axioms: [...lemma.axioms],
       library: [...lemma.library],

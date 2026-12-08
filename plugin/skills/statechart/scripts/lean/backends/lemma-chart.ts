@@ -116,7 +116,7 @@ export function buildLemmaChart(input: {
     if (!lemma) continue;
     const id = ids.get(name)!;
     const ownDoubts = trust.own.get(name) ?? [];
-    const belowDoubts = trust.below.get(name) ?? [];
+    const belowKinds = trust.belowKinds.get(name) ?? new Set<DoubtKind>();
     const customLabel = viewLabels?.get(name);
     const shortDisplay = shortLabels.get(name) ?? shortName(lemma.decl.userName);
     const lines: string[] = [];
@@ -141,9 +141,9 @@ export function buildLemmaChart(input: {
     else if (ownDoubts.some((d) => d.kind === "sorry")) classes.push("sorry");
     else if (ownDoubts.some((d) => d.kind === "native")) classes.push("native");
     else if (ownDoubts.some((d) => d.kind === "axiom")) classes.push("axiom");
-    else if (belowDoubts.length > 0 && name !== graph.target) {
+    else if (belowKinds.size > 0 && name !== graph.target) {
       classes.push("doubtPath");
-      for (const d of belowDoubts) doubtPathKinds.add(d.kind);
+      for (const kind of belowKinds) doubtPathKinds.add(kind);
     }
 
     for (const cls of classes) usedClasses.add(cls);

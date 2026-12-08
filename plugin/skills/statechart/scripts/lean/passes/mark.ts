@@ -71,6 +71,7 @@ function buildAllTaint(
   trust: Trust,
   targetDoubtKinds: ReadonlySet<DoubtKind>,
   targetDoubtKeys: ReadonlySet<string>,
+  stepNames: ReadonlySet<string>,
 ): Map<string, TaintEntry> {
   const declByName = new Map<string, Decl>();
   for (const d of facts.decls) declByName.set(d.name, d);
@@ -80,7 +81,9 @@ function buildAllTaint(
 
   const taint = new Map<string, TaintEntry>();
 
-  for (const [name, doubts] of trust.below) {
+  // The caller reads taint only at names a step uses, so only they need the lemma graph's doubts.
+  for (const name of stepNames) {
+    const doubts = trust.below(name);
     if (doubts.length === 0) continue;
     addTaintEntry(
       taint,
@@ -303,7 +306,7 @@ export function analyzeProofMarks(input: {
   const targetErrorMsgs = facts.messages.filter(
     (m) => m.severity === "error" && spanContainsPlace(facts.targetSpan, m.at),
   );
-  const targetDoubts = trust.below.get(facts.target) ?? [];
+  const targetDoubts = trust.below(facts.target);
   const targetOwn = trust.own.get(facts.target) ?? [];
   const targetDoubtKinds = new Set<DoubtKind>();
   const targetDoubtKeys = new Set<string>();
@@ -320,7 +323,8 @@ export function analyzeProofMarks(input: {
   }
   if (targetErrorMsgs.length > 0) targetDoubtKinds.add("error");
 
-  const allTaint = buildAllTaint(facts, trust, targetDoubtKinds, targetDoubtKeys);
+  const stepNames = new Set(script.steps.flatMap((s) => s.names));
+  const allTaint = buildAllTaint(facts, trust, targetDoubtKinds, targetDoubtKeys, stepNames);
   const allEvents: Event[] = [];
   collectEvents(script.events, allEvents);
 

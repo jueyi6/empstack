@@ -159,7 +159,11 @@ export type Doubt =
 
 export type Trust = {
   own: Map<string, Doubt[]>;
-  below: Map<string, Doubt[]>;
+  // The kinds of doubt each lemma rests on, its own included.
+  belowKinds: Map<string, Set<DoubtKind>>;
+  // Every doubt a lemma rests on, its own included, deduped and sorted by key. It
+  // walks every lemma below, so ask for a few lemmas, not for each one.
+  below: (name: string) => Doubt[];
   paths: { doubt: Doubt; path: string[] }[];
 };
 
@@ -500,13 +504,13 @@ export const hasSubtreeMark = <T extends { marks: ReadonlySet<Mark>; into: reado
 
 export const trustStatusOf = (input: {
   own: readonly Doubt[];
-  below: readonly Doubt[];
+  belowKinds: ReadonlySet<DoubtKind>;
 }): TrustStatus => {
   if (input.own.some((d) => d.kind === "error")) return "error";
   if (input.own.some((d) => d.kind === "sorry")) return "sorry";
   if (input.own.some((d) => d.kind === "native")) return "native";
   if (input.own.some((d) => d.kind === "axiom")) return "axiom";
-  if (input.below.length > 0) return "restsOn";
+  if (input.belowKinds.size > 0) return "restsOn";
   return "clean";
 };
 

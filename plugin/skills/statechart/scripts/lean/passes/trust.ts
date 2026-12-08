@@ -2,6 +2,7 @@ import {
   byText,
   type Doubt,
   doubtKey,
+  type DoubtKind,
   isNativeAxiom,
   isStandardAxiom,
   type Lemma,
@@ -46,14 +47,31 @@ export function analyzeTrust(graph: LemmaGraph): Trust {
   const own = new Map<string, Doubt[]>();
   for (const [name, lemma] of graph.lemmas) own.set(name, ownDoubtsOf(lemma));
 
-  const below = new Map<string, Doubt[]>();
+  const belowKinds = new Map<string, Set<DoubtKind>>();
   postorder(graph.lemmas, graph.lemmas.keys(), (name) => {
-    const acc: Doubt[] = [...(own.get(name) ?? [])];
+    const kinds = new Set<DoubtKind>();
+    for (const d of own.get(name) ?? []) kinds.add(d.kind);
     for (const edge of graph.lemmas.get(name)?.to ?? []) {
-      for (const d of must(below, edge.name)) acc.push(d);
+      for (const kind of must(belowKinds, edge.name)) kinds.add(kind);
     }
-    below.set(name, dedupeDoubts(acc));
+    belowKinds.set(name, kinds);
   });
+
+  const below = (name: string): Doubt[] => {
+    const doubts: Doubt[] = [];
+    const seen = new Set<string>([name]);
+    const stack = [name];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      for (const d of own.get(cur) ?? []) doubts.push(d);
+      for (const edge of graph.lemmas.get(cur)?.to ?? []) {
+        if (seen.has(edge.name)) continue;
+        seen.add(edge.name);
+        stack.push(edge.name);
+      }
+    }
+    return dedupeDoubts(doubts);
+  };
 
   const parent = new Map<string, string | undefined>([[graph.target, undefined]]);
   const order: string[] = [graph.target];
@@ -97,5 +115,5 @@ export function analyzeTrust(graph: LemmaGraph): Trust {
   paths.sort(
     (a, b) => a.path.length - b.path.length || byText(doubtKey(a.doubt), doubtKey(b.doubt)),
   );
-  return { own, below, paths };
+  return { own, belowKinds, below, paths };
 }
