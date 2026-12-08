@@ -8,7 +8,7 @@
    - Size a live run of Claude to what it proves. A probe that only shows whether something happens (a hook fires, a setting takes, a session compacts) proves the same on Haiku at low effort, its subagents included, for a fraction of the cost. A behavior that depends on which model runs, such as empstack's workflow tier, needs that model. Pay for a bigger model or effort only when the test is about how a model judges.
 4. Run **Opening a PR**.
 
-When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per **no-prose**. A workflow you keep hitting but isn't captured → propose a new skill.
+When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per "Prose agents read" in **technical-writing**. A workflow you keep hitting but isn't captured → propose a new skill.
 
 Write steps by these rules.
 

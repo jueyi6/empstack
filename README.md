@@ -156,7 +156,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | Rules for writing or reviewing docs, READMEs, RFCs, PR descriptions and commit messages. | Step |
+| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | Rules for writing or reviewing docs, READMEs, RFCs, PR descriptions and commit messages. Before each commit, it sorts the prose agents read that the diff adds or changes: cut what restates code, turn what a check can enforce into one, keep judgment. | Step |
 | [`unslop`](plugin/skills/unslop/SKILL.md) | Cuts AI tells from any prose. | Step |
 
 ### Lessons and agent rules
@@ -164,7 +164,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | Skill | What it does | Starts |
 | --- | --- | --- |
 | [`correct`](plugin/skills/correct/SKILL.md) | Finds the mistakes agents keep repeating in this repo and makes them impossible with types, lints or tests, each proved on a past mistake. | Step |
-| [`no-prose`](plugin/skills/no-prose/SKILL.md) | Audits the docs, rules and skills agents read, turns each rule a check can enforce into code, types, lints or tests, and keeps the remaining prose only if a blinded ablation shows it helps. | You |
+| [`no-prose`](plugin/skills/no-prose/SKILL.md) | Audits a whole repo's docs, rules and skills agents read with **technical-writing**'s rules for them. When you ask, a blinded ablation then tests whether the remaining prose helps, starting with 2 runs each of two arms and stating the runs and cost first. | You |
 | [`reflect`](plugin/skills/reflect/SKILL.md) | Turns what this chat taught into edits to existing skills, and waits for your approval before editing. The entry skill offers it when a skill lacked a step or had one that misled. | Step |
 | [`automate-me`](plugin/skills/automate-me/SKILL.md) | Learns your working habits from recent chats and a few questions. The few you pick for every session go to a short rules file under `~/.claude/rules/`, which loads in every session; the rest go to a personal skill (`my-mode`, or `<handle>-mode` in a project) that runs when you type it. | Step |
 

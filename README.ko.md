@@ -156,7 +156,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | 문서, README, RFC, PR 설명, 커밋 메시지를 쓰거나 검토할 때의 규칙입니다. | 단계 |
+| [`technical-writing`](plugin/skills/technical-writing/SKILL.md) | 문서, README, RFC, PR 설명, 커밋 메시지를 쓰거나 검토할 때의 규칙입니다. 커밋할 때마다 diff가 더하거나 바꾼, 에이전트가 읽는 글을 가립니다. 코드를 되풀이하는 문장은 지우고, 검사로 강제할 수 있는 규칙은 검사로 바꾸고, 판단은 남깁니다. | 단계 |
 | [`unslop`](plugin/skills/unslop/SKILL.md) | 어떤 글에서든 AI 티를 걷어 냅니다. | 단계 |
 
 ### 교훈과 에이전트 규칙
@@ -164,7 +164,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
 | [`correct`](plugin/skills/correct/SKILL.md) | 이 저장소에서 에이전트가 되풀이하는 실수를 찾아 타입, 린트, 테스트로 아예 못 하게 만듭니다. 하나하나 지난 실수로 증명합니다. | 단계 |
-| [`no-prose`](plugin/skills/no-prose/SKILL.md) | 에이전트가 읽는 문서, 규칙, 스킬을 점검합니다. 검사로 강제할 수 있는 규칙은 코드, 타입, 린트, 테스트로 바꾸고, 남은 글은 블라인드 제거 실험에서 도움이 된다고 나온 것만 남깁니다. | 사용자 |
+| [`no-prose`](plugin/skills/no-prose/SKILL.md) | 저장소 전체에서 에이전트가 읽는 문서, 규칙, 스킬을 **technical-writing**의 규칙으로 점검합니다. 요청하면 남은 글이 도움이 되는지 블라인드 제거 실험으로 확인하는데, 실행 횟수와 비용을 먼저 밝히고 두 조건 2회씩으로 작게 시작합니다. | 사용자 |
 | [`reflect`](plugin/skills/reflect/SKILL.md) | 이 대화에서 배운 것을 기존 스킬의 수정안으로 바꾸고, 승인을 받은 뒤에 고칩니다. 스킬에 필요한 단계가 없었거나 잘못 이끈 단계가 있었으면 진입 스킬이 권합니다. | 단계 |
 | [`automate-me`](plugin/skills/automate-me/SKILL.md) | 최근 대화와 몇 가지 질문으로 사용자의 작업 습관을 익힙니다. 매 세션 적용할 몇 줄은 직접 골라 `~/.claude/rules/` 아래 짧은 규칙 파일에 두어 세션마다 실리게 하고, 나머지는 입력하면 도는 개인 스킬(`my-mode`, 프로젝트에서는 `<handle>-mode`)에 둡니다. | 단계 |
 

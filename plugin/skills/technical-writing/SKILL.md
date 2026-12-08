@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Rules for writing or reviewing docs, readmes, PRs, and commit messages.
+description: Rules for writing or reviewing docs, readmes, PRs, commit messages, and the prose agents read.
 disable-model-invocation: true
 ---
 
@@ -58,3 +58,15 @@ One document, one mode. Split and link instead of mixing modes.
 - Product UI strings are not documentation. They follow the product's copy guidelines.
 - Indent code snippets the way the project's code does.
 - Make every count or tree claim true at the commit that lands it, and include the command that regenerates it.
+
+## Prose agents read
+
+This section covers every sentence a task writes or changes in agent-facing docs, rules, skills and code comments. Sort each one:
+
+1. It restates code, types, package scripts, or a rule a linter or compiler already enforces → cut it.
+2. A check could enforce it → write the type, typed API, lint whose error names the replacement, or test. See the check fail on a real violation, then cut the sentence, leaving no copy beside the check.
+3. It is a judgment call no check can make → keep it.
+
+Keep operational, runtime, security, risk and policy guardrails until code that enforces them exists and passes verification. A sketch of code you did not inspect or edit is no reason to cut one.
+
+Keep always-loaded files such as `CLAUDE.md` and `AGENTS.md` short. A judgment call that matters only to some tasks goes in an on-demand skill or a path-scoped rule.

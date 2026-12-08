@@ -57,7 +57,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Apply TypeScript rules to `.ts` or `.tsx` work | [`/empstack:typescript-best-practices`](../typescript-best-practices/SKILL.md) |
 | Strip comments before review, using a reviewer that didn't write them | [`/empstack:no-comments`](../no-comments/SKILL.md) |
 | Clean AI tells out of prose | [`/empstack:unslop`](../unslop/SKILL.md) |
-| Write docs, an RFC, a README, a PR description, or a commit message to a standard | [`/empstack:technical-writing`](../technical-writing/SKILL.md) |
+| Write docs, an RFC, a README, a PR description, a commit message, or prose agents read to a standard | [`/empstack:technical-writing`](../technical-writing/SKILL.md) |
 | Give agents a scripted way to drive the app and prove behavior | [`/empstack:create-verification-skill`](../create-verification-skill/SKILL.md) |
 | Bring a verification skill and its feature map back in line with the app | [`/empstack:maintain-verification-skill`](../maintain-verification-skill/SKILL.md) |
 | Formally verify a race, invariant, or other property that tests rarely reach | [`/empstack:create-formal-verification-skill`](../create-formal-verification-skill/SKILL.md) |
@@ -94,7 +94,7 @@ Close calls:
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` looks for breakage outside the diff.
 - `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.
-- `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits existing docs, rules and skills top-down and deletes prose that fails blinded ablation.
+- `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits a whole repo's docs, rules and skills top-down, and on request deletes prose that fails blinded ablation. **technical-writing** applies the same sorting to the prose each commit adds or changes.
 
 ## More
 

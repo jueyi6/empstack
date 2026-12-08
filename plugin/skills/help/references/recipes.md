@@ -34,7 +34,7 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 ## Review and ship
 
 - `/empstack:interrogate the whole branch, but skeptically. don't change anything yet. no nitpicks unless it's a real bug or regression.` Read the Dropped list too.
-- `/empstack:no-prose <dir or repo>` audits agent-facing markdown, encodes enforceable rules in code and lints, and prunes the rest by blinded ablation.
+- `/empstack:no-prose <dir or repo>` audits agent-facing markdown and encodes enforceable rules in code and lints. Add "then ablate" to prune the rest by blinded ablation.
 - `/empstack:create-formal-verification-skill prove <property> holds in <module>, even when <steps> interleave or retry.` After merges or refactors in that code: `/empstack:maintain-formal-verification-skill`.
 - `/empstack:swarm check every package under <dir> against its check script. one worker per package. one report.`
 - `/empstack:empstack open the pr. small ordered commits, evidence in the description.`
