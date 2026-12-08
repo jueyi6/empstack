@@ -33,7 +33,8 @@ const bytecodeBefore = bytecode();
 
 function lab() {
   const dir = mkdtempSync(join(tmpdir(), "empstack-te-"));
-  const env = { EMPSTACK_STATE_DIR: join(dir, "state"), TOKENECONOMIZER_HOME: join(dir, "te") };
+  // CLAUDE_CONFIG_DIR: the history import a session start begins reads no real session logs.
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state"), TOKENECONOMIZER_HOME: join(dir, "te"), CLAUDE_CONFIG_DIR: join(dir, "claude") };
   const repo = join(dir, "repo");
   mkdirSync(join(repo, ".git"), { recursive: true });
   return { dir, env, repo };
@@ -396,7 +397,8 @@ function foldSession({ dir, env, repo }, id, listed) {
     { type: "user", promptId: "p1", uuid: "u1", timestamp: at, message: { role: "user", content: "what plugins do I have?" } },
     { type: "assistant", uuid: "a1", timestamp: at, message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Checking." }], usage: { input_tokens: 10, output_tokens: 2 } } },
   ]);
-  teHook(env, { ...events.SessionStart, session_id: id, cwd: repo, transcript_path: transcript });
+  // In the hook's own process: a detached history import would make the fold below wait.
+  teHook({ ...env, TE_FOLD_SYNC: "1" }, { ...events.SessionStart, session_id: id, cwd: repo, transcript_path: transcript });
   const fold = spawnSync("sh", [te, "--cwd", repo, "fold", "--session", id], { env: teEnv(env), encoding: "utf8" });
   assert.equal(fold.status, 0, fold.stderr);
 }
@@ -545,7 +547,6 @@ function earlier(box, id, listed, hours, prompts = 5) {
 
 test("under auto, a list that rests on sessions from before the plugin is written with no toolprune apply", needsTe, () => {
   const box = pruneLab({ history_import: true });
-  box.env.CLAUDE_CONFIG_DIR = join(box.dir, "claude");
   const listed = ["mcp__srv__idle"];
   earlier(box, "h1", listed, 3);
   earlier(box, "h2", listed, 2);
@@ -558,7 +559,6 @@ test("under auto, a list that rests on sessions from before the plugin is writte
 test("the first session start on a fresh machine imports the repository's earlier sessions, with no config written first", needsTe, () => {
   const box = lab();
   box.env.TE_FOLD_SYNC = "1";
-  box.env.CLAUDE_CONFIG_DIR = join(box.dir, "claude");
   earlier(box, "h1", ["mcp__srv__idle"], 2);
   assert.equal(teHook(box.env, { ...events.SessionStart, source: "startup", session_id: "s-first", cwd: box.repo, transcript_path: "" }).status, 0);
   assert.equal(existsSync(join(box.env.TOKENECONOMIZER_HOME, "config.json")), false);

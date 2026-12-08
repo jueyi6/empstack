@@ -13,16 +13,13 @@ const PROTECT = [
 const unset = (config, key, old) => config[key] === undefined && (old === undefined || config[old] === undefined);
 
 // Each step runs once per machine, in order, and never changes a setting the person already has.
+// history_import is on in TokenEconomizer's own defaults: te-hook runs beside this hook and can read the config first.
 const DEFAULTS = [
   (config) => {
     const have = Array.isArray(config.toolprune_protect) ? config.toolprune_protect : [];
     return { ...config, toolprune_protect: [...have, ...PROTECT.filter((t) => !have.includes(t))] };
   },
-  (config) => ({
-    ...config,
-    ...(unset(config, "microskills", "inject") && { microskills: "envfacts" }),
-    ...(unset(config, "history_import") && { history_import: "on" }),
-  }),
+  (config) => ({ ...config, ...(unset(config, "microskills", "inject") && { microskills: "envfacts" }) }),
 ];
 
 export function SessionStart() {

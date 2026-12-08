@@ -77,9 +77,9 @@ person can tune by hand:
                                    is off by default: `microskills=envfacts` learns without it;
   * history_import              -- on Claude Code, fold a repository's sessions from before the
                                    plugin (Claude Code's own logs) once, at its first session
-                                   start, when nothing is folded there yet. Off by default:
-                                   the plugin learns only from sessions it sees end, and
-                                   `te history import` reads them by hand;
+                                   start, when nothing is folded there yet. empstack: on by
+                                   default; off, the plugin learns only from sessions it sees
+                                   end, and `te history import` reads them by hand;
   * history_max_sessions, history_days -- the newest sessions that import takes, and how far
                                    back it reads;
   * history_dirs                -- further Claude Code `projects` folders to read, beside
@@ -226,7 +226,9 @@ class LiveConfig:
     pi_cli: str = ""
     hermes_cli: str = ""
     droid_sidecall: bool = False
-    history_import: bool = False
+    # empstack: on here, not in a config file the plugin writes, which the first session start
+    # could read before it is written (its hooks run side by side).
+    history_import: bool = True
     history_max_sessions: int = 200
     history_days: int = 365
     history_dirs: list = field(default_factory=list)

@@ -81,7 +81,8 @@ const KNOWN = {
   "tests/test_hook_queue.py::test_the_prune_leaves_the_lock_of_a_session_older_than_idle": "idle .hot locks are pruned",
   "tests/test_store_windows_replace.py::test_windows_retries_a_read_blocked_by_another_process": "the store reads through its in-memory path",
   "tests/test_store_windows_replace.py::test_a_read_that_stays_blocked_raises_rather_than_reads_as_empty": "the store reads through its in-memory path",
-  "tests/test_history_import.py::test_the_next_live_fold_under_auto_holds_nothing_that_rests_on_history": "fold keeps Claude Code's built-in tools",
+  "tests/test_history_import.py::test_the_next_live_fold_under_auto_holds_nothing_that_rests_on_history": "auto holds a list resting on history too; fold keeps Claude Code's built-in tools",
+  "tests/test_history_import.py::test_by_default_a_session_start_reads_no_history_and_an_import_by_hand_does": "history_import is on by default",
 };
 
 async function test(src) {
