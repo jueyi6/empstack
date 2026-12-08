@@ -502,8 +502,11 @@ const OFF = 'adaptive autocompact: on · [off]'
 const sizeRows = (sizes: string[]) => ['haiku', 'sonnet', 'opus', 'fable'].map((model, i) => `${model}: ${sizes[i]}`)
 const AUTO = ['[default]', '[default]', '[default]', '[default]']
 const AUTO_KO = ['[기본값]', '[기본값]', '[기본값]', '[기본값]']
+// The default world uses 50k of context, under Claude Code's 200k floor for idle compaction.
+const COMPACTION = ['auto-compact: [on] · off', 'idle compaction: [on] · off', 'idle status: blocked · context 50k < 200k']
 const autocompactRows = (session: string, main: string[], agents = ['poteto-agent: [default]'], adaptive = ADAPTIVE) => [
   'autocompact',
+  ...COMPACTION,
   adaptive,
   `this session: [${session}]`,
   '  sessions · built-in subagents',
@@ -551,6 +554,9 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'serial reads: [on] · off',
     'file collisions: [on] · off',
     'autocompact',
+    'auto-compact: [on] · off',
+    '유휴 압축: [on] · off',
+    '유휴 압축 상태: 막힘 · 컨텍스트 50k < 200k',
     'adaptive autocompact: on · [off]',
     '이 세션: [1M]',
     '  세션 · 기본 서브에이전트',
@@ -633,12 +639,13 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   edit('sidebar: off\nadaptive autocompact: on\nmode: solo\nfeature: opus high 150k\n')
   await $.prompt.submit(typed('hi'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(1, 15)).toEqual([
+  expect((await switchRows(ui, 'Switches')).slice(1, 18)).toEqual([
     'sidebar: on · [off] (next session)',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
     ...SETTINGS.slice(2),
     'autocompact',
+    ...COMPACTION,
     'adaptive autocompact: [on] · off (next session)',
   ])
   await ui.unmount()
@@ -646,7 +653,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   edit('sidebar: on\nadaptive autocompact: off\n')
   await $.prompt.submit(typed('again'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(1, 14)).toEqual([...SETTINGS, 'autocompact', OFF])
+  expect((await switchRows(ui, 'Switches')).slice(1, 17)).toEqual([...SETTINGS, 'autocompact', ...COMPACTION, OFF])
   await ui.unmount()
 })
 
@@ -656,7 +663,7 @@ test('the next-session hint is in the sidebar\'s language', async ($, on) => {
   edit('adaptive autocompact: off\n')
   await $.prompt.submit(typed('hi'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, '스위치'))[13]).toBe('adaptive autocompact: on · [off] (다음 세션)')
+  expect((await switchRows(ui, '스위치'))[16]).toBe('adaptive autocompact: on · [off] (다음 세션)')
   await ui.unmount()
 })
 
@@ -2321,5 +2328,66 @@ test('a prompt cache time edited by hand in settings.json shows at the next prom
   Object.assign(settings, { promptCacheTtl: '5m', env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h' } })
   await $.prompt.submit(typed('go'))
   expect(await cache()).toEqual(['main: [5m] · 1h', 'subagents: 5m · [1h]'])
+  await ui.unmount()
+})
+
+test('a press on auto-compact or idle compaction writes that key to settings.json, and turning one off asks nothing', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings: {}, usage: () => ({ tokens: 250_000, window: 1_000_000 }) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = async () => (await switchRows(ui, 'Switches')).filter(row => /^(auto-compact|idle compaction|idle status):/.test(row))
+  const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
+  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle compaction: [on] · off', 'idle status: ready · fires after 54m idle'])
+  await ui.press({ key: 'set:idleCompaction:off' })
+  expect(file()).toEqual({ theme: 'dark', idleCompaction: false })
+  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle compaction: on · [off]', 'idle status: blocked · idle compaction off'])
+  await ui.press({ key: 'set:autoCompactEnabled:off' })
+  expect(file()).toEqual({ theme: 'dark', idleCompaction: false, autoCompactEnabled: false })
+  expect(await rows()).toEqual(['auto-compact: on · [off]', 'idle compaction: on · [off]', 'idle status: blocked · auto-compact off'])
+  await ui.press({ key: 'set:autoCompactEnabled:on' })
+  await ui.press({ key: 'set:idleCompaction:on' })
+  expect(file()).toEqual({ theme: 'dark', idleCompaction: true, autoCompactEnabled: true })
+  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle compaction: [on] · off', 'idle status: ready · fires after 54m idle'])
+  expect([world.dialogs, world.toasts, await refusal(ui)]).toEqual([[], [], []])
+  await ui.unmount()
+})
+
+test('idle status names the first gate that blocks idle compaction, in the order Claude Code checks them, and follows the context as turns end', async ($, on) => {
+  const settings: Record<string, unknown> = {}
+  const used = { tokens: 250_000 }
+  engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', settings, usage: () => ({ tokens: used.tokens, window: 1_000_000 }) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const status = async () => (await switchRows(ui, 'Switches')).find(row => row.startsWith('idle status:'))
+  const cases: [Record<string, unknown>, number, string][] = [
+    [{}, 250_000, 'ready · fires after 54m idle'],
+    [{}, 199_400, 'blocked · context 199k < 200k'],
+    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } }, 250_000, 'blocked · context 250k < 300k'],
+    // Claude Code never goes under 100k, whatever the variable says.
+    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '20000' } }, 99_000, 'blocked · context 99k < 100k'],
+    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: 'lots' } }, 150_000, 'blocked · context 150k < 200k'],
+    [{ promptCacheTtl: '5m' }, 50_000, 'blocked · main cache 5m, needs 1h'],
+    [{ promptCacheTtl: '5m', idleCompaction: false }, 50_000, 'blocked · idle compaction off'],
+    [{ idleCompaction: false, autoCompactEnabled: false }, 50_000, 'blocked · auto-compact off'],
+    [{ env: { DISABLE_AUTO_COMPACT: 'yes' } }, 250_000, 'blocked · DISABLE_AUTO_COMPACT'],
+    [{ env: { DISABLE_AUTO_COMPACT: '0', DISABLE_COMPACT: 'false' } }, 250_000, 'ready · fires after 54m idle'],
+  ]
+  for (const [set, tokens, want] of cases) {
+    for (const key of Object.keys(settings)) delete settings[key]
+    Object.assign(settings, set)
+    used.tokens = tokens
+    await $.prompt.submit(typed('go'))
+    await $.turn.complete(answered('Done.'))
+    expect([set, await status()]).toEqual([set, `idle status: ${want}`])
+  }
+  await ui.unmount()
+})
+
+test('DISABLE_COMPACT from the shell blocks idle compaction whatever the rows say, in the sidebar\'s language', async ($, on) => {
+  engine(on, { language: '{"language":"한국어"}', env: { DISABLE_COMPACT: '1' }, usage: () => ({ tokens: 250_000, window: 1_000_000 }) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = (await switchRows(ui, '스위치')).filter(row => /^(auto-compact|유휴 압축)/.test(row))
+  expect(rows).toEqual(['auto-compact: [on] · off', '유휴 압축: [on] · off', '유휴 압축 상태: 막힘 · DISABLE_COMPACT'])
   await ui.unmount()
 })
