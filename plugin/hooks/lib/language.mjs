@@ -28,6 +28,9 @@ const NOT_PROSE = [
   /<!--[\s\S]*?(-->|$)/g,
   /(```|~~~)[\s\S]*?(\1|$)/g,
   /`[^`\n]*`/g,
+  // Quoted text is kept as it is, as the rewrite note says.
+  /^[ \t]*>.*$/gm,
+  /"[^"\n]*"|“[^”\n]*”/g,
   /\b(?:https?|ftp|file):\/\/\S+|\bwww\.\S+/g,
   /\b[A-Za-z]:[\\/][^\s)\]>"'`]*/g,
   // The lookbehind starts a match only where a run of name characters starts:
