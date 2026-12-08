@@ -41,11 +41,25 @@ function budget(sessionId) {
   return done.length < CYCLE_CAP ? { store, cycle, done } : undefined;
 }
 
-// Other running background work will wake this agent again, so its plan is not
-// finished yet. A stopping subagent lists itself as running.
-function waitingOnOthers(input) {
-  const tasks = Array.isArray(input.background_tasks) ? input.background_tasks : [];
-  return tasks.some((t) => t?.status === "running" && t.id !== input.agent_id);
+const running = (input) =>
+  (Array.isArray(input.background_tasks) ? input.background_tasks : []).filter((t) => t?.status === "running").map((t) => String(t.id));
+
+const LAUNCHED = /running in background with ID: (\w+)|\bagentId: (\w+)|Monitor started \(task (\w+)/g;
+
+// A background subagent, which lists itself as running, is woken again when work it
+// launched ends, so it has not finished. A foreground one is not woken again, and the
+// session's list also holds other agents' work.
+function waitingOnOwn(input, lines) {
+  const ids = new Set(running(input));
+  if (!ids.delete(String(input.agent_id)) || !ids.size) return false;
+  for (const line of lines) {
+    const content = line?.type === "user" ? line.message?.content : undefined;
+    if (!Array.isArray(content)) continue;
+    for (const block of content)
+      if (block?.type === "tool_result")
+        for (const m of textOf(block.content).matchAll(LAUNCHED)) if (ids.has(m[1] ?? m[2] ?? m[3])) return true;
+  }
+  return false;
 }
 
 function kickoff(lines) {
@@ -53,10 +67,9 @@ function kickoff(lines) {
   return textOf(first?.message?.content);
 }
 
-// Claude Code can deliver the report as the message of a closing SubagentHandback call.
+// Claude Code can deliver the report as the message of a closing SubagentHandback call,
+// and last_assistant_message then holds only the text beside it.
 function report(input, lines) {
-  const text = typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";
-  if (text.trim()) return text;
   for (let i = lines.length - 1; i >= 0; i--) {
     const content = lines[i]?.type === "assistant" ? lines[i].message?.content : undefined;
     if (!Array.isArray(content)) continue;
@@ -64,7 +77,7 @@ function report(input, lines) {
     if (handback) return typeof handback.input?.message === "string" ? handback.input.message : "";
     if (textOf(content).trim()) break;
   }
-  return "";
+  return typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";
 }
 
 function emit({ store, cycle, done }, agent, checks) {
@@ -90,7 +103,7 @@ function sinceAdaptive(lines) {
 }
 
 export function Stop(input) {
-  if (input.stop_hook_active || waitingOnOthers(input)) return;
+  if (input.stop_hook_active || running(input).length) return;
   const b = budget(input.session_id);
   if (!b) return;
   const reasons = b.done.filter((c) => c.agent === "main").flatMap((c) => c.reasons);
@@ -118,13 +131,14 @@ export function SubagentStop(input) {
   const agent = agentKey(input);
   const used = new Set(b.done.filter((c) => c.agent === agent).flatMap((c) => c.reasons));
   const lines = readJsonl(input.agent_transcript_path);
+  if (waitingOnOwn(input, lines)) return;
   const text = report(input, lines);
 
   const checks = {};
   if (!text.trim()) {
     if (!used.has("empty")) checks.empty = EMPTY;
   } else if (!used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !STATUS_LINE.test(text)) checks.status = NO_STATUS;
-  if (!used.has("plan") && !waitingOnOthers(input)) {
+  if (!used.has("plan")) {
     const open = planState(lines);
     if (open.length) checks.plan = openItems(open);
   }
