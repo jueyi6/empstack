@@ -136,6 +136,15 @@ test("the app's task list shows as steps, moved by advance, done and start, and 
   assert.deepEqual(steps(seen), [["Trace", "completed"], ["Build", "completed"], ["Verify", "completed"], ["Ship", "completed"]]);
 });
 
+test("after a wrap-up mid-plan, advance goes on from the step that was in progress, as the app's list does", () => {
+  const seen = unseen();
+  const items = ["Trace", "Build", "Verify", "Ship"].map((content, i) => ({ content, status: i ? "pending" : "in_progress" }));
+  planned(seen, PLAN, { items, scope: "first_task" });
+  planned(seen, "mcp__ccd_turn__wrap_up", { recap: "Paused for an answer." });
+  planned(seen, PLAN, { advance: true });
+  assert.deepEqual(steps(seen), [["Trace", "completed"], ["Build", "in_progress"], ["Verify", "pending"], ["Ship", "pending"]]);
+});
+
 test("Claude Code's own task tools show as steps after the list", () => {
   const seen = unseen();
   planned(seen, "TaskCreate", { subject: "Alpha step", description: "Alpha step" }, { result: { task: { id: "1", subject: "Alpha step" } }, text: "Task #1 created successfully: Alpha step" });

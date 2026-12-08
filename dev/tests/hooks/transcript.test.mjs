@@ -86,6 +86,12 @@ test("planState: wrap_up closes every item", () => {
   assert.deepEqual(open([items, call("mcp__ccd_turn__wrap_up", { recap: "done" })]), []);
 });
 
+test("planState: an update after a wrap_up reopens the list as the app kept it", () => {
+  const items = plan({ items: ["a", "b", "c"].map((content, i) => ({ content, status: i ? "pending" : "in_progress" })) });
+  const wrap = call("mcp__ccd_turn__wrap_up", { recap: "paused" });
+  assert.deepEqual(open([items, wrap, plan({ advance: true })]), ["b:in_progress", "c:pending"]);
+});
+
 test("readJsonl reads only the tail window, drops the cut line, and filters raw lines", () => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-tail-"));
   const file = join(dir, "t.jsonl");
