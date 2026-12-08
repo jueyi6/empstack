@@ -113,7 +113,6 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`ketchup`](plugin/skills/ketchup/SKILL.md) | 마지막 메시지 이후 이 대화에서 일어난 일을 쉬운 말과 작은 그림으로 정리하고, 사용자를 기다리는 항목을 모두 적습니다. | Claude |
 | [`ketchup-video`](plugin/skills/ketchup-video/SKILL.md) | 같은 정리를 자막 달린 짧은 슬라이드 영상으로 만들고, 기다리는 결정은 그 아래 글로 붙입니다. | 사용자 |
 | [`diagram`](plugin/skills/diagram/SKILL.md) | 흐름, 구조, 계획을 Mermaid 글로 써서 컬러 그림으로 그립니다. 데스크톱 앱과 터미널 모두에서 됩니다. | Claude |
-| [`in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) | 사용자의 목표와 문제를 에이전트 자신의 말로 다시 말해서, 시작 전에 제대로 이해했는지 확인하게 합니다. | 단계 |
 | [`how`](plugin/skills/how/SKILL.md) | 서브시스템이 지금 어떻게 동작하는지, 새 코드는 어디에 둬야 하는지 설명합니다. | 단계 |
 | [`why`](plugin/skills/why/SKILL.md) | 코드가 왜 이렇게 생겼는지, 어떤 숫자가 어디서 왔는지 그 이력을 출처로 들어 설명합니다. | 단계 |
 | [`teach`](plugin/skills/teach/SKILL.md) | 변경이나 서브시스템에 `how`, `why` 또는 둘 다를 돌리고 결과를 쉽게 풀어 줍니다. | 단계 |
@@ -232,6 +231,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | 예전 스킬 | 지금 |
 | --- | --- |
 | `bro` | 방금 한 답을 쉬운 말로 다시 해 달라고 말로 요청합니다. |
+| `in-your-own-words` | 작업을 시작하기 전에 목표를 다시 말해 달라고 말로 요청합니다. |
 
 ## 알아서 돌아가는 것
 

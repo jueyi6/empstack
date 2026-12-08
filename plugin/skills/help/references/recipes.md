@@ -5,7 +5,6 @@ Swap in the real paths, skills, and done checks. Informal wording works.
 ## Understand
 
 - `/empstack:empstack read <thread>. restate the underlying issue in your own words, in plain words.`
-- `/empstack:in-your-own-words <long or messy ask>`
 - `/empstack:sharpen <the prompt you're about to send>`
 - `/empstack:reframe <what you're building, in your own words>`
 - `/empstack:empstack investigate why <symptom>. give me what we know, what data you used, and your best hypotheses. don't change any code yet.`

@@ -41,7 +41,6 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | The user wants to | Skill |
 |---|---|
 | Do any non-trivial task with rigor | [`/empstack:empstack`](../empstack/SKILL.md) |
-| Check that the agent understood their goal and the problem before it starts | [`/empstack:in-your-own-words`](../in-your-own-words/SKILL.md) |
 | Get a prompt rewritten deeper, not bigger, before sending it. It returns only the prompt | [`/empstack:sharpen`](../sharpen/SKILL.md) |
 | Learn the expert words for what they're building, borrowed ones included, and get their description rewritten with them | [`/empstack:reframe`](../reframe/SKILL.md) |
 | Know how code works now, or where new code should live | [`/empstack:how`](../how/SKILL.md) |
@@ -98,7 +97,6 @@ Close calls:
 - `/empstack:recall` rebuilds context across recent sessions. `/empstack:ketchup` covers only this chat since the user's last message. Resuming one chat or branch is the Session pickup playbook.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.
 - `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits existing docs, rules and skills top-down and deletes prose that fails blinded ablation.
-- `/empstack:grill` decides what to build. `/empstack:in-your-own-words` only checks the agent understood a settled request.
 
 ## More
 

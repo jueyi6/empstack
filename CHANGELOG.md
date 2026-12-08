@@ -30,7 +30,9 @@
 
 ### Removed
 
-- **bro** → ask in words for the last reply again in plain words. The skill only told the model to do that, and its `/empstack:bro` command is gone. The README lists where each removed skill went.
+- **Skills that only asked the model for what a plain request gets** are gone, with their `/empstack:<name>` commands. The README lists where each went.
+  - **bro** → ask in words for the last reply again in plain words.
+  - **in-your-own-words** → ask in words for your goal restated before work starts. **interrogate** still states the intent first, in its own words.
 
 ## 0.15.51.4 (2026-12-08)
 

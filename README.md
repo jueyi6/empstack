@@ -113,7 +113,6 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`ketchup`](plugin/skills/ketchup/SKILL.md) | Catches you up on this chat since your last message, in plain words and small visuals, and lists every item waiting on you. | Claude |
 | [`ketchup-video`](plugin/skills/ketchup-video/SKILL.md) | The same catch-up as a short subtitled slide video, with the waiting calls as text under it. | You |
 | [`diagram`](plugin/skills/diagram/SKILL.md) | Draws a flow, structure or plan as a color picture from Mermaid text, in the desktop app or a terminal. | Claude |
-| [`in-your-own-words`](plugin/skills/in-your-own-words/SKILL.md) | Restates your goal and the problem in the agent's own words, so you can check it understood before it starts. | Step |
 | [`how`](plugin/skills/how/SKILL.md) | Explains how a subsystem works now, and where new code should go. | Step |
 | [`why`](plugin/skills/why/SKILL.md) | Explains why code is built the way it is, or where a number came from, cited from its history. | Step |
 | [`teach`](plugin/skills/teach/SKILL.md) | Runs `how`, `why` or both on a change or subsystem and explains the result plainly. | Step |
@@ -232,6 +231,7 @@ Skills that are gone, and what does their job now. Their `/empstack:<name>` comm
 | Old skill | Now |
 | --- | --- |
 | `bro` | Ask in words for the last reply again in plain words. |
+| `in-your-own-words` | Ask in words for your goal restated before work starts. |
 
 ## What runs on its own
 

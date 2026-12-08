@@ -26,8 +26,6 @@
 {"id":"r028","lang":"en","expected":"skill:help","text":"Why didn't the plugin kick in on my last request? And how do I make it spend less on helper agents?"}
 {"id":"r029","lang":"ko","expected":"skill:how","text":"새 캐시 로직을 추가하려는데, 이게 어느 모듈에 들어가야 맞는지, 지금 요청이 서버 안에서 어떤 흐름으로 처리되는지 설명해줘."}
 {"id":"r030","lang":"en","expected":"skill:how","text":"Explain the path a webhook takes through our server, from arrival to the database write: which modules it passes through and in what order."}
-{"id":"r031","lang":"ko","expected":"skill:in-your-own-words","text":"작업 시작하기 전에, 내가 지금 뭘 원하고 어떤 문제를 풀려는 건지 네가 이해한 대로 먼저 말해봐."}
-{"id":"r032","lang":"en","expected":"skill:in-your-own-words","text":"Before you touch anything, play back to me what you believe I want out of this and the underlying issue I'm dealing with."}
 {"id":"r033","lang":"ko","expected":"skill:interrogate","text":"이 브랜치의 인증 변경을 여러 모델이 각자 공격해서 실패하게 만들어 보게 하고, 실제로 돌려서 재현된 문제만 남겨줘."}
 {"id":"r034","lang":"en","expected":"skill:interrogate","text":"Get several different models to go after my new rate limiter branch looking for ways it fails, and only report the problems they can demonstrate with an actual run."}
 {"id":"r035","lang":"ko","expected":"skill:ketchup","text":"나 잠깐 자리 비웠었어. 내가 마지막으로 말한 뒤로 이 대화에서 진행된 거랑 내가 결정해야 할 것들을 쉽게 정리해줘."}
