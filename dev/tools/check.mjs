@@ -270,19 +270,30 @@ for (const file of textFiles) {
 // Claude Code keeps its config in CLAUDE_CONFIG_DIR when that is set, so code
 // that builds the home folder's .claude path by hand reads the wrong folder.
 const HAND_BUILT_CLAUDE_DIR = [
-  /homedir\(\)\s*,\s*["']\.claude["']/, // Node
+  /\bhome(?:dir\(\))?\s*,\s*["']\.claude["']/, // Node
   /(?<!CLAUDE_CONFIG_DIR:-)\$\{?HOME\}?\/\.claude\b/, // shell
   /expanduser\(\s*["']~[\\/]\.claude/, // Python
 ];
+// Where empstack's own files are has one definition, which the command hooks and the
+// hooks module both call: two copies drifted apart once (b5582ec). TokenEconomizer's
+// Python and shell cannot import it, so dev/tests/hooks/te.test.mjs runs them against it.
+const OWN_FILE = /["'`/\\](switches\.md|language\.json|\.tokeneconomizer)["'`]|\$\{[^}]*\}[\\/](\.claude)`/;
+const PATHS = "plugin/hooks/lib/paths.mjs";
+// proxy.mjs runs from a copy outside the plugin, so it imports nothing.
+const STANDALONE = "plugin/mcp-proxy/proxy.mjs";
 // A hit in te/ is fixed in te/ itself, marked with a `# empstack:` comment.
-const codeFiles = ["plugin/hooks", "plugin/skills", "plugin/te", "dev/tools", "dev/tests"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
-  /\.(mjs|js|ts|sh|py)$/.test(f),
+const codeFiles = ["plugin/hooks", "plugin/skills", "plugin/mcp-proxy", "plugin/te", "dev/tools", "dev/tests"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
+  /\.(mjs|js|ts|tsx|sh|py)$/.test(f),
 );
 for (const file of codeFiles) {
-  if (relative(root, file).split(sep).join("/") === "plugin/hooks/lib/home.mjs") continue;
+  const path = relative(root, file).split(sep).join("/");
+  if (path === PATHS || path === STANDALONE) continue;
+  const isJs = /\.(mjs|js|ts|tsx)$/.test(path) && !path.startsWith("dev/tests/") && !path.includes(".test.");
   readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
     if (HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
       fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from plugin/hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
+    const own = isJs && line.match(OWN_FILE);
+    if (own) fail(file, `line ${i + 1}: builds the path of ${own[1] ?? own[2]} by hand. Call its function in ${PATHS} (home.mjs, switches.mjs and language-file.mjs pass it Node's home folder)`);
   });
 }
 
