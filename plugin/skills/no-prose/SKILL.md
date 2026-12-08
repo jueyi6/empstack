@@ -16,7 +16,7 @@ Scope: the directories and files the caller names, else the repository root.
 
 ## Enforce
 
-Encode before you ablate (**encode-lessons-in-structure**).
+Encode before you ablate.
 
 1. Delete claims that restate code, types, package scripts, or rules an existing linter or compiler check already enforces.
 2. Turn each remaining mechanically enforceable claim in scope into a type, a typed API, a lint whose error message names the replacement, or a test.

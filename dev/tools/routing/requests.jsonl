@@ -92,10 +92,6 @@
 {"id":"r100","lang":"en","expected":"skill:principle-boundary-discipline","text":"Lead agent situation: I'm wiring the code that reads the config file and CLI flags and then calls into the scheduling logic. I'm deciding where input checks and failure handling belong, and I see null checks sprinkled through the inner functions too."}
 {"id":"r101","lang":"ko","expected":"skill:principle-build-the-lever","text":"리드 에이전트 상황: 수십 개 파일에 같은 종류의 수정을 손으로 하나씩 하려던 참이다. 리뷰어가 결과를 다시 돌려볼 방법은 아직 없다."}
 {"id":"r102","lang":"en","expected":"skill:principle-build-the-lever","text":"Lead agent situation: The task is renaming a config key across 60 files and updating the docs that mention it. I'm about to start editing them one by one myself."}
-{"id":"r103","lang":"ko","expected":"skill:principle-encode-lessons-in-structure","text":"리드 에이전트 상황: 사용자가 같은 지적을 세 번째 하고 있다. 지금까지는 매번 지침 문서에 문장을 하나씩 더 추가해 왔다."}
-{"id":"r104","lang":"en","expected":"skill:principle-encode-lessons-in-structure","text":"Lead agent situation: Twice today I've typed the same reminder into a subagent brief: always run the formatter before committing."}
-{"id":"r105","lang":"ko","expected":"skill:principle-exhaust-the-design-space","text":"리드 에이전트 상황: 이 코드베이스에 전례가 없는 새 동기화 아키텍처를 골라야 하는데, 처음 떠오른 안 하나로 바로 구현하려는 참이다."}
-{"id":"r106","lang":"en","expected":"skill:principle-exhaust-the-design-space","text":"Lead agent situation: We need a brand-new drag-to-reorder interaction for nested lists. Nothing like it exists in this project, and I'm about to commit to the first idea that came to mind."}
 {"id":"r107","lang":"ko","expected":"skill:principle-experience-first","text":"리드 에이전트 상황: 기능 열 개를 대충 넣을지 세 개만 매끄럽게 다듬어 낼지 범위를 정해야 한다. 구현이 편한 쪽과 쓰는 사람이 좋아할 쪽이 갈린다."}
 {"id":"r108","lang":"en","expected":"skill:principle-experience-first","text":"Lead agent situation: The cheap version of the export feature leaves users staring at a blank screen with no progress, while the nicer version costs another day. I'm choosing which one to ship."}
 {"id":"r109","lang":"ko","expected":"skill:principle-explain-the-number","text":"리드 에이전트 상황: 평가 결과 두 프롬프트의 점수 차이가 3점으로 나왔고 이걸 근거로 결정하려 한다. 몇 번 돌렸는지, 모든 실행이 실제로 과제를 수행했는지는 확인하지 않았다."}
@@ -104,8 +100,6 @@
 {"id":"r112","lang":"en","expected":"skill:principle-fix-root-causes","text":"Lead agent situation: I'm debugging a crash where a list is unexpectedly empty. The quickest patch is an early return when it's empty, but I don't know how it got empty to begin with."}
 {"id":"r113","lang":"ko","expected":"skill:principle-foundational-thinking","text":"리드 에이전트 상황: 로직을 쓰기 전인데 핵심 자료구조를 아직 안 정했다. 어떤 접근 패턴이 주로 쓰일지 따져 구조를 골라야 하고, 공통 타입과 테스트 같은 준비 작업과 기능 작업 중 무엇을 먼저 할지도 정해야 한다."}
 {"id":"r114","lang":"en","expected":"skill:principle-foundational-thinking","text":"Lead agent situation: I'm about to start writing the logic for a new scheduling feature. The main types and the shape of the data aren't chosen yet, and I'm unsure whether CI and shared types should come before the feature work."}
-{"id":"r115","lang":"ko","expected":"skill:principle-guard-the-context-window","text":"리드 에이전트 상황: 대화 맥락이 거의 차 가는데 큰 트레이스 파일을 또 통째로 읽으려 한다. 조사를 여러 갈래로 나눌 계획도 세우는 중이다."}
-{"id":"r116","lang":"en","expected":"skill:principle-guard-the-context-window","text":"Lead agent situation: I need to go through a 40,000-line log and a dozen large source files, and this conversation is already very long."}
 {"id":"r117","lang":"ko","expected":"skill:principle-laziness-protocol","text":"리드 에이전트 상황: 작은 버그를 고치다가 새 추상화 계층을 하나 만들고 플래그를 함수 다섯 개에 걸쳐 넘기고 싶어졌다. diff가 계속 커지고 있다."}
 {"id":"r118","lang":"en","expected":"skill:principle-laziness-protocol","text":"Lead agent situation: While fixing a small bug I feel the urge to introduce a new wrapper layer and pass a flag through five functions. The diff keeps growing."}
 {"id":"r119","lang":"ko","expected":"skill:principle-make-operations-idempotent","text":"리드 에이전트 상황: 설치 명령을 설계하는데, 도중에 프로세스가 죽거나 재시도로 여러 번 실행될 수 있다. 잠금 파일이나 반쯤 쓴 기록이 남을 수 있다."}
@@ -116,8 +110,6 @@
 {"id":"r124","lang":"en","expected":"skill:principle-minimize-reader-load","text":"Lead agent situation: I'm reviewing a module where finding the origin of one value means jumping through four forwarding functions that each have a single caller, plus a mutable module-level variable."}
 {"id":"r125","lang":"ko","expected":"skill:principle-model-the-domain","text":"리드 에이전트 상황: 상태를 다루는 로직을 짜는 중인데, 같은 모양에 대한 가정이 여러 파일에서 반복되고 기능이 늘 때마다 if/else 분기가 하나씩 늘고 있다."}
 {"id":"r126","lang":"en","expected":"skill:principle-model-the-domain","text":"Lead agent situation: The order code has isPaid, isShipped and isCancelled booleans that must stay in sync, and each new feature adds another else-if branch across several files."}
-{"id":"r127","lang":"ko","expected":"skill:principle-never-block-on-the-human","text":"리드 에이전트 상황: 테스트 파일 이름 정리처럼 언제든 되돌릴 수 있는 일인데, 진행하기 전에 사용자 허락을 받으려고 작업을 멈추려 한다."}
-{"id":"r128","lang":"en","expected":"skill:principle-never-block-on-the-human","text":"Lead agent situation: I'm about to stop and wait for the user to confirm that I can rename a helper and split a file, both of which are easy to undo."}
 {"id":"r129","lang":"ko","expected":"skill:principle-outcome-oriented-execution","text":"리드 에이전트 상황: 단계가 나뉜 재작성 계획의 중간인데, 단계 사이마다 모든 게 멀쩡히 돌게 하려고 임시 호환 코드를 계속 쓰고 있다."}
 {"id":"r130","lang":"en","expected":"skill:principle-outcome-oriented-execution","text":"Lead agent situation: I'm in phase two of a planned rewrite of the storage layer, writing adapter code so the old and new paths keep running side by side between phases."}
 {"id":"r131","lang":"ko","expected":"skill:principle-prove-it-works","text":"리드 에이전트 상황: 작업을 끝냈다고 보고하기 직전이다. 확인한 건 컴파일 성공과 하위 에이전트의 자체 보고뿐이다."}

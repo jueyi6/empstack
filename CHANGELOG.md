@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Principles**: four moved to where the rest of their kind lives, and their `/empstack:principle-<name>` commands are gone. The README lists where each went.
+  - **exhaust-the-design-space** → the Prototype playbook. A choice with no precedent in the codebase, or one that turns on feel, gets competing variants side by side. The fixed "2 or 3" is gone.
+  - **guard-the-context-window** → `references/subagents.md`, which says what reading here and a subagent each cost. It is harness knowledge, so every tier reads the same text.
+  - **never-block-on-the-human** → Autonomy in the Contract, which gains its reason: a wrong call the person can undo costs less than a wait.
+  - **encode-lessons-in-structure** → a Non-negotiable. The same correction or brief reminder a second time goes into a check or script, and a mistake agents keep repeating gets **correct**. **correct** asks each rule that stays text for an example of the failure it prevents.
+
 ## 0.15.51.3 (2026-12-08)
 
 ### Added

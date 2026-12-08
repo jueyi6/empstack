@@ -4,7 +4,7 @@
 
 한 번 설치하면 Claude Code가 개발 작업 전체를 정해진 워크플로로 처리하고, 그러면서 토큰도 덜 쓰게 만드는 플러그인입니다. 설정은 건드리지 않아도 됩니다.
 
-- [pstack](https://github.com/cursor/plugins) (Lauren Tan): 실제 작업을 맡습니다. 플레이북, 원칙 24개, 검증, 리뷰 패널, PR 처리.
+- [pstack](https://github.com/cursor/plugins) (Lauren Tan): 실제 작업을 맡습니다. 플레이북, 원칙, 검증, 리뷰 패널, PR 처리.
 - [Matt Pocock의 skills](https://github.com/mattpocock/skills): 기획을 맡습니다. 인터뷰, 길찾기(wayfinder: 한 세션에 담기지 않는 큰 일을 결정 티켓 지도로 풀어 가기), 스펙, 티켓, 용어집과 ADR, 출처를 단 조사.
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) (Microsoft): 세션 비용을 줄입니다. 저장소에서 쓰지 않는 도구를 배워서 더는 싣지 않고, 같은 실패를 맴도는 턴의 방향을 돌립니다.
 - empstack 자체 훅: 작업을 정직하고 짧게 끝내게 합니다. 루프 가드, 마무리 점검, 압축 인계, 모델 배정, git이 무시하는 임시 파일 폴더 `.empstack/`.
@@ -191,7 +191,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ### 원칙
 
-짧은 규칙 24개입니다. 진입 스킬이 각각 언제 쓰는지 정해 두고, 에이전트는 결정에 영향을 준 원칙을 답에 밝힙니다. 각각 `/empstack:principle-<이름>`이고, 모두 **단계**로 시작합니다.
+짧은 규칙 20개입니다. 진입 스킬이 각각 언제 쓰는지 정해 두고, 에이전트는 결정에 영향을 준 원칙을 답에 밝힙니다. 각각 `/empstack:principle-<이름>`이고, 모두 **단계**로 시작합니다.
 
 | 원칙 | 언제, 어떻게 |
 | --- | --- |
@@ -203,7 +203,6 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | 따라가기 어려운 코드: 층, 숨은 상태, 호출하는 곳이 하나뿐인 감싸기를 걷어 냅니다. |
 | [`outcome-oriented-execution`](plugin/skills/principle-outcome-oriented-execution/SKILL.md) | 다시 쓰기나 이전: 버릴 호환 상태 없이 곧장 목표로 갑니다. |
 | [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | 제품, UX, 범위를 두고 저울질할 때: 만들기 쉬운 쪽보다 사용자가 기뻐할 쪽을 고릅니다. |
-| [`exhaust-the-design-space`](plugin/skills/principle-exhaust-the-design-space/SKILL.md) | 새로운 상호작용이나 구조: 경쟁하는 프로토타입 2~3개를 만들어 비교합니다. |
 | [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | 사소하지 않은 모든 일: 그 일을 하거나 증명하는 도구를 만들어, 리뷰어가 다시 돌릴 수 있게 합니다. |
 | [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | 상태가 있거나 분기가 많은 로직: 상태 기계, 타입 모델, 표로 담습니다. |
 | [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | 검증과 오류 처리: 시스템 경계에서만 막고, 안쪽 타입은 믿습니다. |
@@ -216,9 +215,15 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`sequence-verifiable-units`](plugin/skills/principle-sequence-verifiable-units/SKILL.md) | 여러 단계의 일이나 쌓인 PR: 작은 단위로 나누고, 하나씩 검증한 뒤 다음으로 갑니다. |
 | [`test-behavior-not-implementation`](plugin/skills/principle-test-behavior-not-implementation/SKILL.md) | 테스트를 쓰거나 남길 때: 코드를 쓰는 쪽이 볼 수 있는 동작을 확인합니다. |
 | [`explain-the-number`](plugin/skills/principle-explain-the-number/SKILL.md) | 측정한 숫자: 무엇이 그 숫자를 제한하는지 찾고, 엉뚱한 것을 잰 게 아닌지 배제합니다. |
-| [`guard-the-context-window`](plugin/skills/principle-guard-the-context-window/SKILL.md) | 큰 출력이나 잦은 읽기: 많은 양은 서브에이전트에 보내고 요약만 남깁니다. |
-| [`never-block-on-the-human`](plugin/skills/principle-never-block-on-the-human/SKILL.md) | 되돌릴 수 있는 일에 "X를 할까요?"라고 묻고 싶을 때: 하고, 결과를 보이고, 사용자가 고치게 합니다. |
-| [`encode-lessons-in-structure`](plugin/skills/principle-encode-lessons-in-structure/SKILL.md) | 같은 지적이 두 번째 나올 때: 글을 더하지 말고 린트, 검사, 스크립트로 박아 넣습니다. |
+
+다른 곳으로 옮긴 예전 원칙입니다. `/empstack:principle-<이름>` 명령은 없어졌습니다.
+
+| 예전 원칙 | 지금 |
+| --- | --- |
+| `exhaust-the-design-space` | Prototype 플레이북: 선례가 없거나 느낌으로 갈리는 선택은 경쟁 시안을 나란히 비교합니다. |
+| `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
+| `never-block-on-the-human` | 진입 스킬 Contract의 Autonomy. |
+| `encode-lessons-in-structure` | 진입 스킬의 Non-negotiable 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
 
 ## 알아서 돌아가는 것
 

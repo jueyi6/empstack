@@ -25,4 +25,4 @@ Before you write new code, go down this list and stop at the first rung that ful
 
 Keep these whatever they cost in lines: validation where untrusted input enters, error handling that prevents data loss, security checks, accessibility, and anything the user asked for.
 
-The list sizes the option you build. While the design is still open, **exhaust-the-design-space** decides how many options to try.
+The list sizes the option you build. While the design is still open, the Prototype playbook (`../empstack/playbooks/prototype.md`) says when to try several.

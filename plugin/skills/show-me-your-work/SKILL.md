@@ -39,7 +39,7 @@ ts	phase	decision	why	evidence	result
 
 1. Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker found, a gate fixed. A loop run logs one row per iteration. Skip the trivial and self-evident.
 2. Write each entry the way you'd tell a teammate what you did: plain words, concrete actions (the **unslop** skill applies to log text).
-3. Prefer evidence that committed scripts produce over hand-made one-offs (the **encode-lessons-in-structure** principle skill).
+3. Prefer evidence that committed scripts produce over hand-made one-offs (the **build-the-lever** principle skill).
 4. Append with `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>`. It stamps `ts`, writes the header on first use, strips stray tabs and newlines, and prefixes any cell starting with `=`, `+`, `-` or `@` with a single quote. A bare `printf` works too, if it cleans cells from generated or user-supplied text the same way.
 
 The log is append-only. A wrong call gets a new row that supersedes it, and history stays as written.

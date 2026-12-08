@@ -28,7 +28,7 @@ Large or cross-cutting work no playbook fits → **figure-it-out**. A small task
 
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
-- A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
+- A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking. One with no precedent in the codebase gets competing variants side by side.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before commit → the built-in `simplify` skill over the diff. Before review → **no-comments**. A small diff you don't trust yet → **blast-radius**.
@@ -36,6 +36,7 @@ In your reply, name each principle that shaped a decision and the choice it chan
 - A measured number → **benchmark-checklist**. Outside facts into a cited file → **research**. Long or unattended work → **show-me-your-work**.
 - PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook. Judge each bot review comment on its merits.
 - Working from a ticket, or a wayfinder map covers this work → read `references/tickets.md` and follow it.
+- The same correction, or the same reminder in a brief, a second time → have a check or script carry it, not more text. The operator corrects a mistake agents keep repeating → offer **correct**.
 
 ### Principles
 
@@ -51,7 +52,6 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 - **Minimize Reader Load.** Code that is hard to trace. Cut layers, hidden state, one-caller wrappers, mutable scope.
 - **Outcome-Oriented Execution.** Rewrites and migrations. Converge on the target, no throwaway compatibility states.
 - **Experience First.** Product, UX, or scope tradeoffs. User delight over implementation convenience.
-- **Exhaust the Design Space.** A novel interaction or architecture. Build 2-3 competing prototypes and compare.
 - **Build the Lever.** Any non-trivial work. Build the tool that does or proves it, so a reviewer can rerun it.
 
 **Architecture**
@@ -71,15 +71,6 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 - **Test Behavior, Not Implementation.** Writing, changing, or keeping a test. Assert what users of the code can observe.
 - **Explain the Number.** Measuring, or trusting a measured number. Find what limits it and rule out that it measured something else.
 
-**Delegation**
-
-- **Guard the Context Window.** Large outputs, long files, repeated reads, fan-out. Weigh reading here, a subagent, or compacting by cost.
-- **Never Block on the Human.** Tempted to ask "should I do X?" on reversible work. Proceed, present the result, let the human correct.
-
-**Meta**
-
-- **Encode Lessons in Structure.** Writing the same instruction twice. Encode it as a lint, flag, runtime check, or script. The operator corrects a mistake agents keep repeating → offer **correct**.
-
 ## Contract
 
 - Open each PR `## Why` and final report with the goal.
@@ -87,7 +78,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 
 ### Autonomy
 
-Reversible work proceeds without asking. So do external actions the task calls for (team chat, ticket updates, starting evals). Ask before any other. Always pause for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
+Reversible work proceeds without asking, since a wrong call the person can undo costs less than a wait. So do external actions the task calls for (team chat, ticket updates, starting evals). Ask before any other. Always pause for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
 
 No is an acceptable answer. Asked whether to do something, offered scope, or shown an approach, give your real judgment and push back when true.
 

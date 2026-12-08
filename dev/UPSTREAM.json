@@ -7,7 +7,11 @@
     "rename": {
       "poteto-mode": "empstack",
       "poteto-help": "help",
-      "setup-pstack": "setup"
+      "setup-pstack": "setup",
+      "principle-exhaust-the-design-space": "empstack",
+      "principle-guard-the-context-window": "empstack",
+      "principle-never-block-on-the-human": "empstack",
+      "principle-encode-lessons-in-structure": "correct"
     },
     "skip": [
       "skills/make-bot-ui/",

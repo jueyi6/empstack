@@ -23,7 +23,7 @@ When the task matches no playbook, design one. The deliverable before any code i
    - The definition of done as a falsifiable predicate (**prove-it-works**).
    - Scope, quantified: rough units and effort, plus the blockers grounding found.
    - The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less.
-3. Present the framing and tradeoffs before committing to a long run. Reversible work proceeds without waiting (**never-block-on-the-human**).
+3. Present the framing and tradeoffs before committing to a long run. Reversible work proceeds without waiting (Autonomy in **empstack**).
    - The person is there and the run will take hours → wait for their yes on the framing.
 
 ## Phase B: Design the workflow
@@ -52,7 +52,7 @@ Run each designed step as an experiment, and verify it before starting the next 
 ## Phase D: Verify and hand back
 
 1. Check the whole against the Phase A predicate on the real product, not just the verification script.
-2. Encode any recurring correction as a gate, a lint rule, a check, or a script (**encode-lessons-in-structure**).
+2. Encode any recurring correction as a gate, a lint rule, a check, or a script (**correct**).
 3. Finish the trail as **show-me-your-work** says.
 4. Follow `../empstack/playbooks/opening-a-pr.md`, which says when to open the PR.
 

@@ -7,7 +7,7 @@
 3. Test cases if structural. Skip if subjective.
 4. Run **Opening a PR**.
 
-When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per the **encode-lessons-in-structure** principle skill. A workflow you keep hitting but isn't captured → propose a new skill.
+When in doubt, delete. Keep only prose that changes a decision. Skip reasons unless the rule is confusing without one. Point at structural sources (types, READMEs, config) per **no-prose**. A workflow you keep hitting but isn't captured → propose a new skill.
 
 Write steps by these rules.
 

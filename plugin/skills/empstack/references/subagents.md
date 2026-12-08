@@ -11,6 +11,8 @@ Read before a task's first subagent. Terms are defined in `GLOSSARY.md` at the p
 
 A playbook step that says to delegate follows the mode. Autopilot's owners and verifiers are the run itself, so they run in every mode but `solo`. In every mode, delegate a piece only when its brief is shorter than the work, even where a skill names how many agents to start, as the built-in `simplify` does. A brief that would have to spell out the edits means you make them.
 
+**What each way costs.** Text you read here stays in context and is re-read every turn until compaction, so reading is cheapest for something small or needed again soon. A subagent pays its own start (about 1k tokens of empstack instructions, measured) and its brief, and its summary drops detail you may need later. It pays off for large outputs, long files and repeated reads whose answer is all you need. Count these costs before you plan phases or fan-out.
+
 **Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish; a subagent's own spawns run in the foreground.
 
 - Inside a playbook step: `subagent_type: "empstack:poteto-agent"`, while this chat runs the playbook. **interrogate**, **swarm** and **arena** name their own type.

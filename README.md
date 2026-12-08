@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 One plugin, installed once, that makes Claude Code work through a full engineering workflow and costs fewer tokens doing it. You change no settings.
 
-- [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: the playbooks, 24 principles, verification, review panels, PR handling.
+- [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: the playbooks, principles, verification, review panels, PR handling.
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) do the planning: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) by Microsoft cuts what each session costs: it learns which tools a repository never uses and stops loading them, and it redirects a turn stuck in a loop.
 - empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs, model routing, and a git-ignored `.empstack/` folder for throwaway files.
@@ -191,7 +191,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 ### Principles
 
-24 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
+20 short rules. The entry skill says when each applies, and the agent names in its reply each principle that shaped a decision. Each is `/empstack:principle-<name>`, and all start by **Step**.
 
 | Principle | When it applies, and the rule |
 | --- | --- |
@@ -203,7 +203,6 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | Code that is hard to trace: cut layers, hidden state and one-caller wrappers. |
 | [`outcome-oriented-execution`](plugin/skills/principle-outcome-oriented-execution/SKILL.md) | A rewrite or migration: go straight to the target, with no throwaway compatibility states. |
 | [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | A product, UX or scope tradeoff: choose what delights the user over what is easy to build. |
-| [`exhaust-the-design-space`](plugin/skills/principle-exhaust-the-design-space/SKILL.md) | A novel interaction or architecture: build 2 or 3 competing prototypes and compare. |
 | [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | Any non-trivial work: build the tool that does or proves it, so a reviewer can rerun it. |
 | [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | Stateful or heavily branching logic: encode it as a state machine, typed model or table. |
 | [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | Validation and error handling: guard at system boundaries, trust internal types. |
@@ -216,9 +215,15 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`sequence-verifiable-units`](plugin/skills/principle-sequence-verifiable-units/SKILL.md) | Multi-step work or stacked PRs: small units, each verified before the next. |
 | [`test-behavior-not-implementation`](plugin/skills/principle-test-behavior-not-implementation/SKILL.md) | Writing or keeping a test: assert what users of the code can observe. |
 | [`explain-the-number`](plugin/skills/principle-explain-the-number/SKILL.md) | A measured number: find what limits it, and rule out that it measured something else. |
-| [`guard-the-context-window`](plugin/skills/principle-guard-the-context-window/SKILL.md) | Large outputs or many reads: send bulk work to subagents and keep summaries. |
-| [`never-block-on-the-human`](plugin/skills/principle-never-block-on-the-human/SKILL.md) | Tempted to ask "should I do X?" on reversible work: do it, show the result, let the person correct it. |
-| [`encode-lessons-in-structure`](plugin/skills/principle-encode-lessons-in-structure/SKILL.md) | The same correction a second time: encode it as a lint, check or script, not more text. |
+
+Earlier principles that now live elsewhere. Their `/empstack:principle-<name>` commands are gone.
+
+| Old principle | Now |
+| --- | --- |
+| `exhaust-the-design-space` | The Prototype playbook: a choice with no precedent, or one that turns on feel, gets competing variants side by side. |
+| `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
+| `never-block-on-the-human` | Autonomy in the entry skill's Contract. |
+| `encode-lessons-in-structure` | A Non-negotiable in the entry skill, and **correct** for a mistake agents keep repeating. |
 
 ## What runs on its own
 
