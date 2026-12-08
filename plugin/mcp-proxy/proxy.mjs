@@ -115,10 +115,11 @@ const replyError = (id, message, code = -32603) => toClient({ jsonrpc: "2.0", id
 
 // As cmd.exe finds a command: a bare name without an extension is tried only with the
 // PATHEXT extensions, so `npx` is npx.cmd, not the extensionless sh script beside it.
+// A dot in the name may not be an extension, so `srv.v2` is tried as srv.v2.cmd too.
 function which(command) {
   const hasDir = /[\\/]/.test(command);
   const pathext = (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
-  const exts = extname(command) ? [""] : hasDir ? [...pathext, ""] : pathext;
+  const exts = extname(command) ? ["", ...pathext] : hasDir ? [...pathext, ""] : pathext;
   const dirs = hasDir ? [""] : (process.env.PATH || "").split(delimiter).filter(Boolean);
   for (const dir of dirs) {
     for (const ext of exts) {
