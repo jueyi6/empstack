@@ -23,7 +23,7 @@ Check Wayfind, then Decide, before any other stage.
 - **Decompose** (Decomposition): work already settled, to split into tickets or PRs. A request to plan the work is Decide.
 - **Build** (Bug fix, Feature, Refactoring, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Visual parity, Authoring a skill or agent, Eval): a change to make. Restate the user's goal and the smallest change that meets it.
 - **Ship** (Opening a PR, Babysit, Shipping, Autopilot-stack, Autopilot-full): a change to land.
-- **Any stage** (Autonomous run, Session pickup, Pause safely, Worktree cleanup): how the run itself goes.
+- **Any stage** (Autonomous run, Session pickup, Worktree cleanup): how the run itself goes.
 
 Large or cross-cutting work no playbook fits → **figure-it-out**. A small task no playbook fits → make the smallest change and prove it on the real deliverable.
 

@@ -15,7 +15,7 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 
 Once it is installed, Claude Code works this way.
 
-- **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 24 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
+- **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 23 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
 - **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 6 of 56 skills, and the other 50 cost nothing until a step opens one.
 - **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
@@ -52,7 +52,7 @@ Ask for engineering work as usual. A session-start hook sends every non-trivial 
 - **Build.** A change to make. It matches a playbook (bug fix, feature, refactoring, perf issue, and 6 more) and follows it through verification.
 - **Ship.** A change to land. It opens the PR, watches it to green, lands a verified stack, or runs the whole queue on autopilot.
 
-Each playbook ends by naming the one that comes next. Session pickup, Pause safely, Autonomous run and Worktree cleanup work at any stage.
+Each playbook ends by naming the one that comes next. Session pickup, Autonomous run and Worktree cleanup work at any stage.
 
 `/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the reply-language check below. [Playbooks](#playbooks) and [Skills](#skills) list them all.
 
@@ -83,8 +83,7 @@ The entry skill opens one of these for each task. They live in [`plugin/skills/e
 | Ship | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | Carries a queue of PRs from build to merge, one owner per PR, with a review swarm proving the code before it lands. |
 | Ship | [Autopilot-stack](plugin/skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full that stops when each PR is verified and green, and hands them to you unmerged. |
 | Any | [Autonomous run](plugin/skills/empstack/playbooks/autonomous-run.md) | States a checkable exit condition, then drives to it without stopping. |
-| Any | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | Resumes from the earlier trail (a resume note, a transcript, a branch) without redoing it. |
-| Any | [Pause safely](plugin/skills/empstack/playbooks/pause-safely.md) | Stops at a safe point and leaves a checkpoint a fresh agent can resume from. Only when you ask. |
+| Any | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | Resumes from what the earlier session left (a decision trail, a transcript, a branch) without redoing it. |
 | Any | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | Audits git worktrees and simulators by size, age, merge state and the chats that use them, and deletes only what is proved unused. |
 
 Large or cross-cutting work that no playbook fits goes to the `figure-it-out` skill.
@@ -222,7 +221,7 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 
 ### Earlier skills
 
-Skills that are gone, and what does their job now. Their `/empstack:<name>` commands are gone.
+Skills and playbooks that are gone, and what does their job now. The skills' `/empstack:<name>` commands are gone.
 
 | Old skill | Now |
 | --- | --- |
@@ -230,6 +229,7 @@ Skills that are gone, and what does their job now. Their `/empstack:<name>` comm
 | `in-your-own-words` | Ask in words for your goal restated before work starts. |
 | `ketchup` | Claude Code's `/recap`, a one-line recap of the session that it also shows when you come back after being away. After an unattended run, the final report lists what waits on you. |
 | `ketchup-video` | `/recap`, as for `ketchup`. There is no video catch-up. |
+| Pause safely (playbook) | Ask in words for a `wip:` commit and a note before you stop. Claude Code keeps the transcript, and `--resume` or the session list continues the same conversation. Keeping an unattended run going: Unattended runs in the entry skill's Contract. Stopping an autopilot run: step 7 of Autopilot-full. |
 | `swarm` | Ask in words for parallel workers. Their rules are under Parallel workers in [`subagents.md`](plugin/skills/empstack/references/subagents.md), and a pin on `swarm workers` still applies to them. |
 | `tdd` | Step 5 of the [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |
 

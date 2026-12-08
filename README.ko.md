@@ -15,7 +15,7 @@
 
 설치하고 나면 Claude Code가 이렇게 일합니다.
 
-- **모든 작업에 플레이북이 붙습니다.** 진입 스킬이 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 24개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
+- **모든 작업에 플레이북이 붙습니다.** 진입 스킬이 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 23개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
 - **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 56개 중 6개만 보이고, 나머지 50개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
@@ -52,7 +52,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 - **구현(Build).** 바꿀 것이 있는 경우입니다. 맞는 플레이북(버그 수정, 기능, 리팩터링, 성능 문제 외 6개)을 골라 검증까지 따라갑니다.
 - **출하(Ship).** 바꾼 것을 내보내는 경우입니다. PR을 열고, 초록불이 될 때까지 지켜보고, 검증된 스택을 올리거나, 큐 전체를 autopilot으로 돌립니다.
 
-플레이북은 끝에서 다음 플레이북을 알려 줍니다. 세션 이어받기(Session pickup), 안전하게 멈추기(Pause safely), 무인 실행(Autonomous run), worktree 정리(Worktree cleanup)는 어느 단계에서나 씁니다.
+플레이북은 끝에서 다음 플레이북을 알려 줍니다. 세션 이어받기(Session pickup), 무인 실행(Autonomous run), worktree 정리(Worktree cleanup)는 어느 단계에서나 씁니다.
 
 모든 스킬은 `/empstack:<이름>`으로 직접 부를 수 있습니다. empstack 자체에 대한 질문은 `/empstack:help`가 답합니다. `/empstack:language 한국어`를 실행하면 아래의 답변 언어 교정이 켜집니다. 전체 목록은 [플레이북](#플레이북)과 [스킬](#스킬)에 있습니다.
 
@@ -83,8 +83,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | 출하 | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | PR 큐를 구현부터 병합까지 끌고 갑니다. PR마다 담당이 하나씩 있고, 리뷰 스웜이 코드를 증명한 뒤에야 올립니다. |
 | 출하 | [Autopilot-stack](plugin/skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full과 같지만, PR마다 검증되고 초록불이면 멈추고 병합하지 않은 채 넘겨줍니다. |
 | 어느 단계든 | [Autonomous run](plugin/skills/empstack/playbooks/autonomous-run.md) | 확인할 수 있는 종료 조건을 먼저 정하고, 멈추지 않고 거기까지 갑니다. |
-| 어느 단계든 | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | 이전 흔적(재개 메모, 대화 기록, 브랜치)에서 이어 갑니다. 한 일을 다시 하지 않습니다. |
-| 어느 단계든 | [Pause safely](plugin/skills/empstack/playbooks/pause-safely.md) | 안전한 지점에서 멈추고, 새 에이전트가 이어받을 수 있는 체크포인트를 남깁니다. 요청할 때만 합니다. |
+| 어느 단계든 | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | 이전 세션이 남긴 결정 기록, 대화 기록, 브랜치에서 이어 갑니다. 한 일을 다시 하지 않습니다. |
 | 어느 단계든 | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | git worktree와 시뮬레이터를 크기, 나이, 병합 상태, 쓰는 대화별로 점검하고, 안 쓴다고 확인된 것만 지웁니다. |
 
 맞는 플레이북이 없는 크거나 여러 곳에 걸친 일은 `figure-it-out` 스킬로 갑니다.
@@ -222,7 +221,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ### 예전 스킬
 
-없어진 스킬과, 지금 그 일을 맡는 곳입니다. `/empstack:<이름>` 명령은 없어졌습니다.
+없어진 스킬과 플레이북, 지금 그 일을 맡는 곳입니다. 스킬의 `/empstack:<이름>` 명령은 없어졌습니다.
 
 | 예전 스킬 | 지금 |
 | --- | --- |
@@ -230,6 +229,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `in-your-own-words` | 작업을 시작하기 전에 목표를 다시 말해 달라고 말로 요청합니다. |
 | `ketchup` | Claude Code의 `/recap`. 세션을 한 줄로 요약하고, 자리를 비웠다 돌아오면 저절로도 보여 줍니다. 무인 실행 뒤에는 최종 보고가 사용자를 기다리는 항목을 적습니다. |
 | `ketchup-video` | `ketchup`과 같이 `/recap`. 영상 요약은 없습니다. |
+| Pause safely (플레이북) | 멈추기 전에 `wip:` 커밋과 메모를 남겨 달라고 말로 요청합니다. Claude Code가 대화 기록을 남기므로 `--resume`이나 세션 목록으로 같은 대화를 이어 갑니다. 무인 실행을 계속 이어 가기: 진입 스킬 Contract의 Unattended runs. autopilot 멈추기: Autopilot-full 7단계. |
 | `swarm` | 병렬 작업자를 말로 요청합니다. 규칙은 [`subagents.md`](plugin/skills/empstack/references/subagents.md)의 Parallel workers에 있고, `swarm workers`에 고정한 값도 그대로 적용됩니다. |
 | `tdd` | [버그 수정](plugin/skills/empstack/playbooks/bug-fix.md) playbook의 5단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
 
