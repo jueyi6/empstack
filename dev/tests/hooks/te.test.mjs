@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
-import { findShell, postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
+import * as posttool from "../../../plugin/hooks/lib/posttool.mjs";
+const { findShell, postToolUse } = posttool;
 
 const teDir = fileURLToPath(new URL("../../../plugin/te", import.meta.url));
 const te = join(teDir, "scripts", "te");
@@ -421,22 +422,51 @@ test("a call TokenEconomizer's hook cannot run for goes to the session's queue i
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "sessions", "claude", "s-norun.json"), "{}");
   const input = { ...events.PostToolUse, session_id: "s-norun", cwd: repo, transcript_path: "", tool_use_id: "t1", tool_input: { command: "npm test" }, tool_response: { stdout: "1 failing", stderr: "", interrupted: false } };
   assert.deepEqual(await postToolUse(input, io), {});
+  await posttool.flushQueue(io);
   const files = readdirSync(queue);
   assert.equal(files.length, 1);
-  assert.equal(JSON.parse(readFileSync(join(queue, files[0]), "utf8")).tool_use_id, "t1");
+  assert.deepEqual(JSON.parse(readFileSync(join(queue, files[0]), "utf8")).map((call) => call.payload.tool_use_id), ["t1"]);
   assert.ok(reports.includes("PostToolUse te"), reports.join());
 });
+
+const queuedCall = (sid, prompt_id, repo, n) => ({ ...events.PostToolUse, session_id: sid, cwd: repo, transcript_path: "", prompt_id, tool_input: { command: `echo ${n}` }, tool_response: { stdout: `${n}`, stderr: "", interrupted: false }, tool_use_id: `t${n}` });
+const queueName = (at, n) => `${`${at}000000`.padStart(20, "0")}-00000001-${String(n).padStart(6, "0")}.json`;
 
 function queueCalls(env, sid, prompt_id, repo, from, count, at = Date.now()) {
   const queue = join(env.TOKENECONOMIZER_HOME, "locks", "claude", `${sid}.queue`);
   mkdirSync(queue, { recursive: true });
-  for (let n = from; n < from + count; n++) {
-    const name = `${`${at}000000`.padStart(20, "0")}-00000001-${String(n).padStart(6, "0")}.json`;
-    const input = { ...events.PostToolUse, session_id: sid, cwd: repo, transcript_path: "", prompt_id, tool_input: { command: `echo ${n}` }, tool_response: { stdout: `${n}`, stderr: "", interrupted: false }, tool_use_id: `t${n}` };
-    writeFileSync(join(queue, name), JSON.stringify(input));
+  for (let n = from; n < from + count; n++) writeFileSync(join(queue, queueName(at, n)), JSON.stringify(queuedCall(sid, prompt_id, repo, n)));
+  return queue;
+}
+
+// The hooks module's batches: files of up to 64 calls, each with the time it was queued, in seconds.
+function queueBatches(env, sid, prompt_id, repo, from, count, at = Date.now()) {
+  const queue = join(env.TOKENECONOMIZER_HOME, "locks", "claude", `${sid}.queue`);
+  mkdirSync(queue, { recursive: true });
+  for (let n = from; n < from + count; n += 64) {
+    const calls = [];
+    for (let k = n; k < Math.min(n + 64, from + count); k++) calls.push({ at: at / 1000, payload: queuedCall(sid, prompt_id, repo, k) });
+    writeFileSync(join(queue, queueName(at, n)), JSON.stringify(calls));
   }
   return queue;
 }
+
+test("Stop counts every call of the hooks module's batches, and a batched call from before it opens no turn", needsTe, () => {
+  const { env, repo } = lab();
+  const base = { session_id: "s-batch", cwd: repo, transcript_path: "" };
+  const send = (payload) => assert.equal(teHook(env, { ...payload, ...base }).status, 0);
+  const turns = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-batch.json"), "utf8")).turns.map((t) => [t.turn_key, t.tool_calls]);
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  const queue = queueBatches(env, "s-batch", "p1", repo, 0, 130);
+  const started = Date.now();
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  assert.deepEqual([readdirSync(queue).length, turns()], [0, [["p1", 130]]]);
+  // The batch's own times count, not its file name's.
+  writeFileSync(join(queue, queueName(Date.now(), 0)), JSON.stringify([{ at: (started - 1000) / 1000, payload: queuedCall("s-batch", "p1", repo, 130) }]));
+  send({ ...events.UserPromptSubmit, prompt_id: "p2", prompt: "next" });
+  send({ ...events.Stop, prompt_id: "p2", stop_hook_active: false });
+  assert.deepEqual(turns(), [["p1", 130], ["p2", 0]]);
+});
 
 test("Stop counts every queued call of a long turn before it closes it, and a call left from before it opens no turn", needsTe, () => {
   const { env, repo } = lab();
@@ -480,6 +510,21 @@ test("an event other than Stop leaves the call past its two drains' cap queued, 
   assert.ok(queued(queue) >= 1, `${queued(queue)} left`);
   send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
   assert.deepEqual([queued(queue), turns()], [0, [["p1", 2 * DRAIN_MAX + 2]]]);
+});
+
+test("a drain other than Stop's applies at most one batch past its cap", needsTe, () => {
+  const { env, repo } = lab();
+  const base = { session_id: "s-bcap", cwd: repo, transcript_path: "" };
+  const send = (payload) => assert.equal(teHook(env, { ...payload, ...base }).status, 0);
+  const left = (queue) => readdirSync(queue).filter((f) => f.endsWith(".json")).flatMap((f) => JSON.parse(readFileSync(join(queue, f), "utf8"))).length;
+  const turns = () => JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-bcap.json"), "utf8")).turns.map((t) => [t.turn_key, t.tool_calls]);
+  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
+  const total = 4 * DRAIN_MAX;
+  const queue = queueBatches(env, "s-bcap", "p1", repo, 0, total);
+  send({ ...events.PostToolUse, prompt_id: "p1", tool_input: { command: "echo live" }, tool_response: { stdout: "live", stderr: "", interrupted: false }, tool_use_id: "t-live" });
+  assert.ok(left(queue) >= total - 2 * (DRAIN_MAX + 63), `${left(queue)} left`);
+  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
+  assert.deepEqual([left(queue), turns()], [0, [["p1", total + 1]]]);
 });
 
 // Claude Code's own PATH on Windows comes from the registry: Git's cmd and mingw64\bin, no sh.

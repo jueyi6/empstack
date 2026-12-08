@@ -221,6 +221,7 @@ const engine = (
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('classic.PostToolUse', () => ({}))
   on('classic.PostToolUseFailure', () => ({}))
+  for (const event of ['classic.SessionStart', 'classic.UserPromptSubmit', 'classic.Stop', 'classic.SessionEnd'] as const) on(event, () => ({}))
   on('tool.call', (_, e) => {
     calls.push(e)
     return { result: {} }
@@ -1978,24 +1979,66 @@ test('a session TokenEconomizer never recorded leaves it out: nothing is queued 
   expect([runs, queued(disk)]).toEqual([[], []])
 })
 
-test('a clean call is queued for TokenEconomizer, in order, with no process', async ($, on) => {
+type Batch = { at: number; payload: Record<string, unknown> }[]
+const batch = (disk: Map<string, string>, file: string | undefined): Batch => JSON.parse(disk.get(file ?? '') ?? '[]')
+// The fields of each TokenEconomizer command hook's event beyond the ones every event has.
+const TE_EVENTS = [
+  ['SessionStart', { source: 'compact' }],
+  ['UserPromptSubmit', { prompt: 'next' }],
+  ['Stop', { stop_hook_active: false }],
+  ['SessionEnd', { reason: 'other' }],
+] as const
+const teEvent = ($: Parameters<TestBody>[0], [event, fields]: (typeof TE_EVENTS)[number]) => ($.classic[event] as (e: object) => Promise<unknown>)({ ...AT, ...fields })
+
+test("clean calls wait for TokenEconomizer's next hook and reach its queue as one file, in order, with no process", async ($, on) => {
   const { disk, runs, toasts } = engine(on, { disk: { ...TE_PIN } })
   await $.session.start(START)
   expect((await $.classic.PostToolUse(echo(1))).additionalContext).toBeUndefined()
   await $.classic.PostToolUse(echo(2))
-  expect(runs).toEqual([])
-  expect(toasts).toEqual([])
+  expect([runs, toasts, queued(disk)]).toEqual([[], [], []])
+  await teEvent($, TE_EVENTS[2])
   const files = queued(disk)
-  expect(files).toHaveLength(2)
-  expect([...files].sort()).toEqual(files)
+  expect(files).toHaveLength(1)
   expect(files[0]).toMatch(/\/S1\.queue\/\d{20}-\d{8}-\d{6}\.json$/)
-  expect(JSON.parse(disk.get(files[0] ?? '') ?? '{}')).toMatchObject({ hook_event_name: 'PostToolUse', ...AT, tool_use_id: 'p1', tool_response: { stdout: '1' } })
+  const calls = batch(disk, files[0])
+  expect(calls.map(call => call.payload.tool_use_id)).toEqual(['p1', 'p2'])
+  expect(calls[0]?.payload).toMatchObject({ hook_event_name: 'PostToolUse', ...AT, tool_use_id: 'p1', tool_response: { stdout: '1' } })
+  expect(calls.every(call => typeof call.at === 'number' && Math.abs(call.at * 1000 - Date.now()) < 60_000)).toBe(true)
+})
+
+for (const event of TE_EVENTS)
+  test(`TokenEconomizer's ${event[0]} hook finds the calls made before it in its queue`, async ($, on) => {
+    const { disk } = engine(on, { disk: { ...TE_PIN } })
+    await $.session.start(START)
+    await $.classic.PostToolUse(echo(1))
+    await teEvent($, event)
+    expect(queued(disk).flatMap(file => batch(disk, file).map(call => call.payload.tool_use_id))).toEqual(['p1'])
+  })
+
+test('a call that runs TokenEconomizer finds the calls waiting before it in its queue', async ($, on) => {
+  const stdins: string[] = []
+  const te = teHook(stdins)
+  const before: string[][] = []
+  const { disk } = engine(on, { disk: { ...TE_PIN }, run: (argv, files, stdin) => (before.push(queued(files)), te(argv, files, stdin)) })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1))
+  await $.classic.PostToolUseFailure(missing(2, 'Exit code 1\nValueError: boom'))
+  expect(before).toHaveLength(1)
+  expect((before[0] ?? []).flatMap(file => batch(disk, file).map(call => call.payload.tool_use_id))).toEqual(['p1'])
+})
+
+test('a long run of clean calls reaches the queue 64 at a time with no hook in between', async ($, on) => {
+  const { disk } = engine(on, { disk: { ...TE_PIN } })
+  await $.session.start(START)
+  for (let n = 1; n <= 65; n++) await $.classic.PostToolUse(echo(n))
+  expect(queued(disk).map(file => batch(disk, file).length)).toEqual([64])
 })
 
 test('on Windows the queue is in the home folder USERPROFILE names', async ($, on) => {
   const { disk, runs } = engine(on, { disk: { '/Users/me/.tokeneconomizer/sessions/claude/S1.json': '{}' }, platform: 'windows', env: { USERPROFILE: 'C:\\Users\\me' } })
   await $.session.start(START)
   await $.classic.PostToolUse(echo(1))
+  await teEvent($, TE_EVENTS[2])
   expect(runs).toEqual([])
   expect(queued(disk, '/Users/me/.tokeneconomizer/locks/claude')).toHaveLength(1)
 })
@@ -2055,6 +2098,7 @@ test('a Read of a file that mentions errors is still queued', async ($, on) => {
   const { disk, runs } = engine(on, { disk: { ...TE_PIN } })
   await $.session.start(START)
   await $.classic.PostToolUse({ ...AT, tool_name: 'Read', tool_input: { file_path: '/repo/src/a.py' }, tool_response: { type: 'text', file: { content: 'raise ValueError("x")' } }, tool_use_id: 'r1' })
+  await teEvent($, TE_EVENTS[2])
   expect(runs).toEqual([])
   expect(queued(disk)).toHaveLength(1)
 })
