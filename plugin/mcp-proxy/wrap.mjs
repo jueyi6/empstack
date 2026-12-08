@@ -2,8 +2,9 @@
 // Apply the idle proxy to Claude desktop configs by hand, the same way the switch does.
 //   node wrap.mjs [--idle 60m | --idle off | --undo] [--keep a,b] [--dry-run] [--node <path>] [config.json ...]
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { claudeDir } from "../hooks/lib/home.mjs";
+import { proxyParts } from "../hooks/lib/mcp-idle.mjs";
 import { desktopConfigPaths, findNode, parseKeep, parseMcpIdle, planMcpIdle, syncMcpIdle, tempDirsOf, wrappedNodes } from "./lib.mjs";
 
 const USAGE = "usage: node wrap.mjs [--idle 60m|off] [--undo] [--keep a,b] [--dry-run] [--node <path>] [config.json ...]";
@@ -45,7 +46,7 @@ function main() {
   if (!paths.length) return console.log("No Claude desktop config found.");
 
   if (opts.dryRun) {
-    const proxyPath = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "empstack", "mcp-proxy", "proxy.mjs");
+    const proxyPath = join(...proxyParts(claudeDir()));
     const node = opts.node ?? findNode() ?? "node";
     for (const path of paths) {
       const text = readFileSync(path, "utf8");

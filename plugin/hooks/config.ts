@@ -1,29 +1,63 @@
 import type { EngineInterface } from 'claude-code'
 
-export const under = (base: string, ...parts: string[]) => (base.includes('\\') ? [base, ...parts].join('\\') : [base, ...parts].join('/'))
+import * as paths from './lib/paths.mjs'
 
-// Claude Code's config folder as hooks/lib/home.mjs finds it. session.info's configRoot is the project's settings folder, not this one.
-export async function configDir($: EngineInterface) {
-  const [set, profile, home, info] = await Promise.all([$.env.get('CLAUDE_CONFIG_DIR'), $.env.get('USERPROFILE'), $.env.get('HOME'), $.session.info()])
-  if (set) return set
-  const base = info.platform === 'windows' ? profile || home : home || profile
-  if (!base) report($, 'config folder', new Error('none of CLAUDE_CONFIG_DIR, USERPROFILE and HOME is set'))
-  return base ? `${base}/.claude` : undefined
+// The engine lets a module read only variables it names; dev/tests/hooks/paths.test.mjs fails on one paths.mjs reads and this misses.
+async function placesOf($: EngineInterface) {
+  const reads: [string, Promise<string | undefined>][] = [
+    ['CLAUDE_CONFIG_DIR', $.env.get('CLAUDE_CONFIG_DIR')],
+    ['EMPSTACK_SWITCHES_FILE', $.env.get('EMPSTACK_SWITCHES_FILE')],
+    ['EMPSTACK_LANGUAGE_FILE', $.env.get('EMPSTACK_LANGUAGE_FILE')],
+    ['EMPSTACK_STATE_DIR', $.env.get('EMPSTACK_STATE_DIR')],
+    ['TOKENECONOMIZER_HOME', $.env.get('TOKENECONOMIZER_HOME')],
+    ['TE_DISABLE', $.env.get('TE_DISABLE')],
+    ['TE_SIDECALL', $.env.get('TE_SIDECALL')],
+    ['USERPROFILE', $.env.get('USERPROFILE')],
+    ['HOME', $.env.get('HOME')],
+    ['TMPDIR', $.env.get('TMPDIR')],
+    ['TEMP', $.env.get('TEMP')],
+    ['TMP', $.env.get('TMP')],
+    ['SystemRoot', $.env.get('SystemRoot')],
+    ['windir', $.env.get('windir')],
+  ]
+  const env = Object.fromEntries(await Promise.all(reads.map(async ([name, value]) => [name, await value] as const)))
+  const isWindows = (await $.session.info()).platform === 'windows'
+  return { env, home: paths.homeOf(env, isWindows), temp: paths.tempOf(env, isWindows) }
 }
 
+// session.info's configRoot is the project's settings folder, not this one.
+export async function configDir($: EngineInterface) {
+  const { env, home } = await placesOf($)
+  const dir = paths.claudeDir(env, home)
+  if (!dir) report($, 'config folder', new Error('none of CLAUDE_CONFIG_DIR, USERPROFILE and HOME is set'))
+  return dir
+}
+
+export async function switchesFile($: EngineInterface) {
+  const { env, home } = await placesOf($)
+  return paths.switchesFile(env, home)
+}
+
+export async function languageFile($: EngineInterface) {
+  const { env, home } = await placesOf($)
+  return paths.languageFile(env, home)
+}
+
+export async function teHome($: EngineInterface) {
+  const { env, home } = await placesOf($)
+  return paths.activeTeHome(env, home)
+}
+
+// Only hooks get CLAUDE_PLUGIN_DATA.
 export async function stateRoot($: EngineInterface) {
-  const set = await $.env.get('EMPSTACK_STATE_DIR')
-  if (set) return set
-  const data = (await $.process.hookEnv().catch(() => undefined))?.CLAUDE_PLUGIN_DATA
-  if (data) return data
-  const temp = (await $.env.get('TMPDIR')) || (await $.env.get('TEMP')) || (await $.env.get('TMP')) || '/tmp'
-  return under(temp, 'empstack')
+  const [{ env, temp }, hookEnv] = await Promise.all([placesOf($), $.process.hookEnv().catch(() => undefined)])
+  return paths.stateRoot({ ...env, CLAUDE_PLUGIN_DATA: hookEnv?.CLAUDE_PLUGIN_DATA }, temp)
 }
 
 export function report($: EngineInterface, where: string, error: unknown) {
   void (async () => {
     if ((await $.env.get('EMPSTACK_DEBUG')) !== '1') return
-    const file = under(await stateRoot($), 'hook-errors.log')
+    const file = paths.under(await stateRoot($), 'hook-errors.log')
     const before = await $.fs.read(file).catch(() => '')
     await $.fs.write(file, `${before}${new Date().toISOString()} ${where}\n${(error as Error)?.stack ?? error}\n\n`)
   })().catch(() => undefined)

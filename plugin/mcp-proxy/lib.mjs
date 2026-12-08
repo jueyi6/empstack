@@ -17,6 +17,7 @@ import {
   tempDirsOf,
   wrappedNodes,
 } from "../hooks/lib/mcp-idle.mjs";
+import { claudeDir } from "../hooks/lib/paths.mjs";
 
 export { NODE_FLAGS, applyMcpIdle, isWrapped, parseKeep, parseMcpIdle, planMcpIdle, tempDirsOf, unwrap, wrap, wrappedNodes } from "../hooks/lib/mcp-idle.mjs";
 
@@ -76,7 +77,7 @@ export function syncMcpIdle({ value, keep = [], env = process.env, platform = pr
   const targets = paths ?? desktopConfigPaths({ env, platform, home });
   if (!targets.length) return result;
 
-  const proxyPath = join(...proxyParts(env.CLAUDE_CONFIG_DIR || join(home, ".claude")));
+  const proxyPath = join(...proxyParts(claudeDir(env, home)));
   const proxyDir = join(proxyPath, "..");
   const nodePath = setting.off ? "" : (node ?? findNode(env, platform));
   if (!setting.off) {

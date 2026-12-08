@@ -1,10 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { activeTeHome } from "./home.mjs";
 import { languageFile } from "./language-file.mjs";
-import { isSet } from "./posttool.mjs";
 import { writeText } from "./store.mjs";
 import { readFrom, readTail } from "./transcript.mjs";
 
@@ -54,7 +53,7 @@ export const nodeIo = (env = process.env) => ({
     spawnSync("sh", [TE, "--cwd", root, "toolprune", "restore", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
   },
   te: {
-    home: async () => (isSet(env.TE_DISABLE) || isSet(env.TE_SIDECALL) ? undefined : env.TOKENECONOMIZER_HOME || join(homedir(), ".tokeneconomizer")),
+    home: async () => activeTeHome(env),
     run: async (input) =>
       spawnSync("sh", [TE_HOOK, "--host", "claude"], { input: JSON.stringify(input), env, timeout: 60_000, encoding: "utf8", windowsHide: true }).stdout,
   },

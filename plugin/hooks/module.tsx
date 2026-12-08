@@ -3,7 +3,7 @@
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
 import { act, autocompact, begin, compacted, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
-import { configDir, report } from './config'
+import { configDir, languageFile, report, switchesFile } from './config'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
@@ -118,13 +118,12 @@ const readOr = ($: EngineInterface, path: string | undefined) =>
         return undefined
       })
 
-// The two variables move the files for every hook, as io.ts and the command hooks read them.
 async function configs($: EngineInterface) {
-  const [dir, switchesFile, languageFile] = await Promise.all([configDir($), $.env.get('EMPSTACK_SWITCHES_FILE'), $.env.get('EMPSTACK_LANGUAGE_FILE')])
-  boardPath = switchesFile || (dir && `${dir}/empstack/switches.md`)
+  const [dir, board, language] = await Promise.all([configDir($), switchesFile($), languageFile($)])
+  boardPath = board
   settingsPath = dir && `${dir}/settings.json`
   hubPath = dir && `${dir}/empstack/hub.json`
-  return Promise.all([readOr($, languageFile || (dir && `${dir}/empstack/language.json`)), readOr($, boardPath)])
+  return Promise.all([readOr($, language), readOr($, boardPath)])
 }
 
 // undefined when there is none, null when it is there and cannot be read.

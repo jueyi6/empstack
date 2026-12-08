@@ -7,7 +7,7 @@ export type PreToolIo = {
   restore(root: string, tools: string[]): Promise<void>
   report(where: string, error: unknown): void
   stateRoot(): Promise<string>
-  switchesFile(): Promise<string>
+  switchesFile(): Promise<string | undefined>
   claudeDir(): Promise<string | undefined>
   pluginRoot: string
 }

@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import * as paths from "./paths.mjs";
 
-// dev/tools/check.mjs fails on code that builds ~/.claude any other way.
-export const claudeDir = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+export const claudeDir = (env = process.env) => paths.claudeDir(env, homedir());
+export const teHome = (env = process.env) => paths.teHome(env, homedir());
+export const activeTeHome = (env = process.env) => paths.activeTeHome(env, homedir());

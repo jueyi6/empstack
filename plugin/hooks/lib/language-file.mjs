@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { claudeDir } from "./home.mjs";
+import { homedir } from "node:os";
+import * as paths from "./paths.mjs";
 import { findLanguage } from "./language-names.mjs";
 
 // Outside ~/.claude/rules so no session loads it.
-export const languageFile = (env = process.env) =>
-  env.EMPSTACK_LANGUAGE_FILE || join(claudeDir(env), "empstack", "language.json");
+export const languageFile = (env = process.env) => paths.languageFile(env, homedir());
 
 export function readSettings(env = process.env) {
   try {

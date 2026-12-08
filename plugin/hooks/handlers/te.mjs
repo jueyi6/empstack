@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { teHome } from "../lib/home.mjs";
 import { readJson, stateRoot, writeJson } from "../lib/store.mjs";
 
 // A pruned tool that is gone from the list cannot be called at all, so every tool the
@@ -9,8 +9,6 @@ const PROTECT = [
   "Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "ToolSearch", "Write",
   "SendUserFile", "SendMessage", "TaskStop", "TodoWrite", "TaskCreate", "TaskUpdate", "mcp__ccd_turn__*",
 ];
-
-const teHome = () => process.env.TOKENECONOMIZER_HOME || join(homedir(), ".tokeneconomizer");
 
 const unset = (config, key, old) => config[key] === undefined && (old === undefined || config[old] === undefined);
 

@@ -1,0 +1,29 @@
+// Where empstack's files are. The command hooks pass Node's home and temporary folders;
+// the hooks module, which has no Node, passes homeOf and tempOf of its environment.
+
+export const under = (base, ...parts) => [base, ...parts].join(base.includes("\\") ? "\\" : "/");
+
+// os.homedir() and os.tmpdir() of an environment.
+export const homeOf = (env, isWindows) => (isWindows ? env.USERPROFILE || env.HOME : env.HOME || env.USERPROFILE) || undefined;
+export function tempOf(env, isWindows) {
+  const path = isWindows ? env.TEMP || env.TMP || `${env.SystemRoot || env.windir}\\temp` : env.TMPDIR || env.TMP || env.TEMP || "/tmp";
+  const slash = isWindows ? "\\" : "/";
+  return path.length > 1 && path.endsWith(slash) && !path.endsWith(`:${slash}`) ? path.slice(0, -1) : path;
+}
+
+export const claudeDir = (env, home) => env.CLAUDE_CONFIG_DIR || (home && under(home, ".claude"));
+const inClaudeDir = (env, home, ...parts) => {
+  const dir = claudeDir(env, home);
+  return dir && under(dir, ...parts);
+};
+export const switchesFile = (env, home) => env.EMPSTACK_SWITCHES_FILE || inClaudeDir(env, home, "empstack", "switches.md");
+export const languageFile = (env, home) => env.EMPSTACK_LANGUAGE_FILE || inClaudeDir(env, home, "empstack", "language.json");
+
+// TokenEconomizer's state folder, as its paths.py finds it.
+export const teHome = (env, home) => env.TOKENECONOMIZER_HOME || (home && under(home, ".tokeneconomizer"));
+// TE_DISABLE and TE_SIDECALL as TokenEconomizer reads them (plugin/hook.py `_truthy`).
+export const isSet = (value) => ["1", "true", "yes", "on"].includes(String(value ?? "").trim().toLowerCase());
+// Its state folder, undefined while it is off.
+export const activeTeHome = (env, home) => (isSet(env.TE_DISABLE) || isSet(env.TE_SIDECALL) ? undefined : teHome(env, home));
+
+export const stateRoot = (env, temp) => env.EMPSTACK_STATE_DIR || env.CLAUDE_PLUGIN_DATA || under(temp, "empstack");

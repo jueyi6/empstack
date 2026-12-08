@@ -2,10 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { docName, factParts, segment, sessionParts } from "./layout.mjs";
+import * as paths from "./paths.mjs";
 
-export function stateRoot(env = process.env) {
-  return env.EMPSTACK_STATE_DIR || env.CLAUDE_PLUGIN_DATA || join(tmpdir(), "empstack");
-}
+export const stateRoot = (env = process.env) => paths.stateRoot(env, tmpdir());
 
 // On Windows a rename onto a file fails with EPERM while another process renames onto or reads it. Retried up to a second, until it lands or another writer's file does (the later one):
 // waiting for this one starved a writer under load.

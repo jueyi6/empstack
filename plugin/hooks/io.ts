@@ -1,7 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
-import { configDir, report, stateRoot, under } from './config'
-import { findShell, isSet } from './lib/posttool.mjs'
+import { configDir, languageFile, report, stateRoot, switchesFile, teHome } from './config'
+import { under } from './lib/paths.mjs'
+import { findShell } from './lib/posttool.mjs'
 import type { PostToolIo } from './lib/posttool.mjs'
 
 
@@ -82,25 +83,11 @@ export function io($: EngineInterface): PostToolIo {
     report: (where, error) => report($, where, error),
     stateRoot: () => stateRoot($),
     claudeDir: () => configDir($),
-    switchesFile: async () => (await $.env.get('EMPSTACK_SWITCHES_FILE')) || under((await configDir($)) ?? '', 'empstack', 'switches.md'),
-    languageFile: async () => (await $.env.get('EMPSTACK_LANGUAGE_FILE')) || under((await configDir($)) ?? '', 'empstack', 'language.json'),
+    switchesFile: () => switchesFile($),
+    languageFile: () => languageFile($),
     pluginRoot: root,
     te: {
-      // Where hosts.py and paths.py put it: TOKENECONOMIZER_HOME, else
-      // .tokeneconomizer in the home folder, which Python finds on Windows in USERPROFILE.
-      home: async () => {
-        const [disabled, sidecall, set, profile, home, info] = await Promise.all([
-          $.env.get('TE_DISABLE'),
-          $.env.get('TE_SIDECALL'),
-          $.env.get('TOKENECONOMIZER_HOME'),
-          $.env.get('USERPROFILE'),
-          $.env.get('HOME'),
-          $.session.info(),
-        ])
-        if (isSet(disabled) || isSet(sidecall)) return undefined
-        const base = info.platform === 'windows' ? profile || home : home || profile
-        return set || (base ? under(base, '.tokeneconomizer') : '')
-      },
+      home: () => teHome($),
       run: async input => {
         const shell = await sh($)
         if (!shell) throw new Error('no sh found to run te-hook')

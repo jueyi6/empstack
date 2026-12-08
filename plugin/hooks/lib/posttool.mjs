@@ -184,8 +184,6 @@ export function mayBeError(input) {
 const TAG = String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
 let sequence = 0;
 const queueName = () => `${`${Date.now()}000000`.padStart(20, "0")}-${TAG}-${String(sequence++ % 1e6).padStart(6, "0")}.json`;
-// TE_DISABLE and TE_SIDECALL as TokenEconomizer reads them (plugin/hook.py `_truthy`).
-export const isSet = (value) => ["1", "true", "yes", "on"].includes(String(value ?? "").trim().toLowerCase());
 // hookqueue.py `_safe`.
 const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/gu, "_").slice(0, 200) || "unknown";
 const isAbsolute = (path) => /^([A-Za-z]:)?[\\/]/.test(path);
