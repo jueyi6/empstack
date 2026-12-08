@@ -7,6 +7,11 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **swarm** or `/empstack:swarm` means that file; a principle's folder is `principle-<name>`. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
+**How closely you follow this.** The Contract section binds every model. The rest is the guided workflow. The session-start note names the workflow when the person set one. Otherwise a model stronger than Sonnet works lite, and any other works guided.
+
+- **guided**: follow all of it.
+- **lite**: how you solve the task is yours. Use a stage, playbook, principle or the task list where you judge it helps, and leave the rest.
+
 ## 1. Name the stage
 
 Before any tool call, tell the user in one sentence which stage this task is at, which playbook it takes, and why. In Korean the stages are 지도, 결정, 분해, 구현 and 출하. Your next tool call reads that playbook, `playbooks/<title>.md` with the title in kebab case, before you look at the user's code, however small the task. Copy its steps into the task list first.

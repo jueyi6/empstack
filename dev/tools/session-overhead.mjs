@@ -14,9 +14,9 @@
 // are not counted.
 // A prompt is a person-typed user turn: not a tool result, not isMeta, not a
 // skill body. In a subagent transcript the lead's brief is that turn.
-// A main session's tier is the one its last session note gave (auto, lite or
-// guided), none without a note. Under auto the model picks its own branch and no
-// transcript records which. A Stop or SubagentStop hook that sends text back makes
+// A main session's tier is the workflow its last session note names (lite or
+// guided, when the person set one), else auto, and none without a note. Under
+// auto the model picks its own branch and no transcript records which. A Stop or SubagentStop hook that sends text back makes
 // the model take one more turn: a forced turn. Its cost is its first API call,
 // which re-reads the whole context (real usage tokens, not est); the calls after
 // it may be work the person would have asked for anyway.
@@ -54,8 +54,11 @@ export function classify(text) {
 
 export const kindOf = (file) => (/[\\/]subagents[\\/]/.test(file) ? "subagent" : "main");
 export const tierOf = (note) => {
+  const set = note.match(/empstack switches: workflow (guided|lite)\b/)?.[1];
+  if (set) return set;
+  // Older notes: one per workflow, the guided one saying "Follow it." after the skill's name.
   if (/^empstack is this user's engineering workflow, and yours is lite\b/.test(note.trimStart())) return "lite";
-  return /\n- If you are a stronger model than Sonnet:/.test(note) ? "auto" : "guided";
+  return /`empstack:empstack`\. Follow it\./.test(note) ? "guided" : "auto";
 };
 
 const STOP_EVENTS = new Set(["Stop", "SubagentStop"]);

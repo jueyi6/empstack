@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SOURCES, classify, findTranscripts, instructionLabel, kindOf, report, scanner, summarize } from "./session-overhead.mjs";
-import { NOTES } from "../../plugin/hooks/handlers/entry.mjs";
+import { NOTE } from "../../plugin/hooks/handlers/entry.mjs";
 
 const j = (o) => JSON.stringify(o);
 const hook = (...content) => j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent: "SessionStart", content } });
@@ -134,7 +134,8 @@ test("a transcript under /subagents/ is a subagent", () => {
 });
 
 const LITE_NOTE = "empstack is this user's engineering workflow, and yours is lite: how you solve the task is yours.";
-const GUIDED_NOTE = "empstack is this user's engineering workflow. For any non-trivial engineering task, your first tool call is the Skill `empstack:empstack`.";
+const GUIDED_NOTE = "empstack is this user's engineering workflow. For any non-trivial engineering task, your first tool call is the Skill `empstack:empstack`. Follow it.";
+const AUTO_NOTE = "empstack is this user's engineering workflow. For a non-trivial engineering task, invoke the Skill `empstack:empstack`.\n- If you are a stronger model than Sonnet: invoke it before your first edit.";
 const stop = (content, hookEvent = "Stop") => j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent, content: [content] } });
 const reply = (id, output, model = "claude-opus-5-5") => j({ type: "assistant", message: { id, model, role: "assistant", content: [{ type: "text", text: "." }], usage: { input_tokens: 2, cache_read_input_tokens: 100, cache_creation_input_tokens: 10, output_tokens: output } } });
 
@@ -145,9 +146,11 @@ test("a main session's tier is its last session note's, and none without one", (
   assert.equal(scan([hook("empstack context: 1%")]).tier, null);
 });
 
-test("under the auto note the tier is auto, whatever model answered", () => {
-  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-opus-5-5")]).tier, "auto");
-  assert.equal(scan([hook(NOTES.auto), reply("m1", 1, "claude-haiku-5-5")]).tier, "auto");
+test("the one note is tier auto unless it names the workflow the person set", () => {
+  assert.equal(scan([hook(NOTE), reply("m1", 1, "claude-haiku-5-5")]).tier, "auto");
+  assert.equal(scan([hook(`${NOTE} empstack switches: workflow lite.`)]).tier, "lite");
+  assert.equal(scan([hook(`${NOTE} empstack switches: workflow guided, subagent approval on.`)]).tier, "guided");
+  assert.equal(scan([hook(AUTO_NOTE)]).tier, "auto", "the note that carried both branches");
 });
 
 test("a Stop hook's text forces a turn, charged with its first API call's last usage line", () => {

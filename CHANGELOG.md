@@ -4,11 +4,14 @@
 
 ### Fixed
 
-- **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. Under `auto` the session-start note now carries both branches, and the model picks one: a model stronger than Sonnet takes lite, any other takes guided. The note grows from 931 to 1,209 characters with the compaction rule, and both session-start budgets move to 1,330. `workflow: guided` and `workflow: lite` still send one note. **session-overhead** reports an auto session as tier `auto`, since no transcript records which branch the model took.
+- **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. The tier now has one criterion, the model's own judgment of whether it is stronger than Sonnet, and nothing reads a model name to pick one. The entry skill's new first section, **How closely you follow this**, says the Contract binds every model, a model stronger than Sonnet works lite and any other guided, unless the person set `workflow`. **session-overhead** reports a session as tier `auto` unless its note names the workflow.
 
 ### Changed
 
-- **The finish check's reach list runs on every workflow.** On `lite` it was left to the model, by the name of the model that answered last. The tier now has one criterion, the model's own judgment of whether it is stronger than Sonnet, and nothing reads a model name to pick one.
+- **The session-start note holds only what the model needs before it invokes the entry skill**, the same text at every workflow: 920 characters with the compaction rule, down from 931. Under `lite` every model now invokes the entry skill as its first tool call, not before its first edit, since the Contract also governs what comes before an edit (subagents, replies, outside actions).
+- **lite leaves the rest to the model.** It no longer says to skip naming a stage, the task list and naming principles: the model uses a stage, playbook, principle or the task list where it judges one helps.
+- **The session-start note names only `workflow` and `subagent approval: on`** among the switches. `mode` and `autonomous scope` are read from the switchboard where they apply (before the delegation plan, and in an Autonomous run).
+- **The finish check's reach list runs on every workflow.** On `lite` it was left to the model, by the name of the model that answered last.
 
 ## 0.15.51.4 (2026-12-08)
 

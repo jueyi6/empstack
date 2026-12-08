@@ -52,7 +52,7 @@ import { NODE_FLAGS } from "../../plugin/hooks/lib/mcp-idle.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
-export const NOTE_BUDGET = 1330;
+export const NOTE_BUDGET = 1024;
 export const NOTE_GROWTH = 0.1;
 const SESSION_TIMEOUT_MS = 300_000;
 const SESSION_BUDGET_USD = "0.30";

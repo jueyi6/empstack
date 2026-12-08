@@ -18,50 +18,30 @@ function sessionStartWith(board, model) {
   return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
-const LITE = /^empstack is this user's engineering workflow, and yours is lite: .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
+const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
+const APPROVAL = "subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent";
 
-const GUIDED = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Follow it\. .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
-const AUTO = /^empstack is this user's engineering workflow\. [^\n]*`empstack:empstack`\.\n- If you are a stronger model than Sonnet: [^\n]*before your first edit\. Its Contract section binds\.[^\n]*\n- Otherwise: [^\n]*first tool call[^\n]*\nIn an unattended run [^\n]*`\.\.\/empstack\/SKILL\.md`\.$/;
-
-test("under auto, SessionStart sends one note whose branch the model picks by whether it is stronger than Sonnet", () => {
+test("SessionStart sends one note at every workflow, and the entry skill says how closely each model follows it", () => {
   const off = "adaptive autocompact: off\n";
-  assert.match(noteWith(off), AUTO);
-  assert.equal(noteWith(off, "claude-haiku-5-5"), noteWith(off), "a model in the input changes nothing");
-  const solo = noteWith("mode: solo\n");
-  assert.match(solo, /SKILL\.md`\. empstack switches: mode solo\. empstack compaction is yours/);
-  assert.ok(solo.endsWith(ADAPTIVE), "the compaction rule is the same in every workflow");
+  assert.match(noteBefore, NOTE);
+  assert.doesNotMatch(noteBefore, /Sonnet|lite|guided/);
+  assert.equal(noteWith(off, "claude-opus-5-5"), noteBefore, "a model in the input changes nothing");
+  for (const workflow of ["auto", "turbo"]) assert.equal(noteWith(`workflow: ${workflow}\n${off}`), noteBefore, workflow);
+  for (const workflow of ["guided", "lite"]) assert.equal(noteWith(`workflow: ${workflow}\n${off}`), `${noteBefore} empstack switches: workflow ${workflow}.`);
 });
 
-test("`workflow: guided` or `lite` sets that note for every model, and a bad value reads as auto", () => {
-  const off = "adaptive autocompact: off\n";
-  assert.match(noteWith(`workflow: guided\n${off}`, "claude-opus-5-5"), GUIDED);
-  assert.match(noteWith(`workflow: lite\n${off}`, "claude-haiku-5-5"), LITE);
-  assert.match(noteWith(`workflow: lite\n${off}`), LITE, "with no model in the input");
-  assert.match(noteWith(`workflow: turbo\n${off}`), AUTO);
-  assert.match(noteWith(`workflow: auto\n${off}`), AUTO);
-});
-
-test("SessionStart names the delegation switches only when they are off their defaults", () => {
+test("SessionStart names a workflow or subagent approval only when the person set one; mode and autonomous scope are read where they apply", () => {
   const fixed = "adaptive autocompact: off\n";
-  assert.equal(sessionStartWith(`mode: balanced\napproval: off\nnested subagents: on\nside fixes: goal\nbug-fix: opus high\n${fixed}`), sessionStartBefore);
-  assert.equal(noteWith(`mode: focused\n${fixed}`), `${noteBefore} empstack switches: mode focused.`);
-  assert.equal(noteWith(`autonomous scope: nearby\n${fixed}`), `${noteBefore} empstack switches: autonomous scope nearby.`);
-  assert.equal(noteWith(`side fixes: nearby\n${fixed}`), `${noteBefore} empstack switches: autonomous scope nearby.`, "a legacy line reads under its new name");
-  assert.equal(
-    noteWith(`subagent approval: on\n${fixed}`),
-    `${noteBefore} empstack switches: subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
-  );
-  assert.equal(
-    noteWith(`mode: solo\nside fixes: nearby\napproval: on\n${fixed}`),
-    `${noteBefore} empstack switches: mode solo, autonomous scope nearby, subagent approval on, so show the delegation plan and wait for the person's yes before the first subagent.`,
-  );
+  assert.equal(sessionStartWith(`mode: solo\nautonomous scope: nearby\napproval: off\nnested subagents: on\nbug-fix: opus high\n${fixed}`), sessionStartBefore);
+  assert.equal(noteWith(`subagent approval: on\n${fixed}`), `${noteBefore} empstack switches: ${APPROVAL}.`);
+  assert.equal(noteWith(`workflow: lite\nmode: solo\napproval: on\n${fixed}`), `${noteBefore} empstack switches: workflow lite, ${APPROVAL}.`);
 });
 
 test("SessionStart adds the adaptive autocompact rule unless it is off, a board with no adaptive autocompact line included", () => {
   assert.equal(sessionStartWith("adaptive autocompact: off\n"), sessionStartBefore);
   assert.equal(sessionStartWith("mode: balanced\n"), sessionStartDefault);
   assert.equal(noteWith("adaptive autocompact: on\n"), noteBefore + ADAPTIVE);
-  assert.equal(noteWith("mode: solo\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: mode solo.${ADAPTIVE}`);
+  assert.equal(noteWith("workflow: lite\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: workflow lite.${ADAPTIVE}`);
 });
 
 // The hooks module sets EMPSTACK_COMPACTING while an adaptive compaction waits for
