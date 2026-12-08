@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **build-the-lever** applies when a tool costs less than the work by hand, or the result needs a proof someone can rerun. "Any non-trivial work", "the bar is triviality, not repetition" and "no script in the diff means you didn't apply it" are gone: they asked for a tool on every task and graded the artifact instead of the result.
+- **prove-it-works**: sizing a live run of Claude moves to the Authoring a skill or agent playbook, which adds that a behavior depending on which model runs, such as the workflow tier, needs that model.
 - **Principles**: six merged into three, so each taste has one home and the triggers stop overlapping. The README lists where each old name went.
   - **laziness-protocol** takes in **subtract-before-you-add**: remove dead weight first, then the smallest change.
   - **model-the-domain** takes in **foundational-thinking** and **type-system-discipline**: name the data shape first, put the rules in a structure, let the type checker reject what can't happen. The setup order moves to **sequence-verifiable-units**.

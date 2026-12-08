@@ -200,7 +200,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`minimize-reader-load`](plugin/skills/principle-minimize-reader-load/SKILL.md) | 따라가기 어려운 코드: 층, 숨은 상태, 호출하는 곳이 하나뿐인 감싸기를 걷어 냅니다. |
 | [`converge-on-the-target`](plugin/skills/principle-converge-on-the-target/SKILL.md) | 덧대야만 들어가는 변경, 다시 쓰기, 새 내부 API: 목표 설계를 만들고 호출하는 곳을 모두 옮긴 뒤 옛 경로를 한 번에 지웁니다. |
 | [`experience-first`](plugin/skills/principle-experience-first/SKILL.md) | 제품, UX, 범위를 두고 저울질할 때: 만들기 쉬운 쪽보다 사용자가 기뻐할 쪽을 고릅니다. |
-| [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | 사소하지 않은 모든 일: 그 일을 하거나 증명하는 도구를 만들어, 리뷰어가 다시 돌릴 수 있게 합니다. |
+| [`build-the-lever`](plugin/skills/principle-build-the-lever/SKILL.md) | 비슷한 수정이 많거나 누군가 결과를 다시 확인해야 할 때: 그 일을 하거나 증명하는 도구를 만들어, 리뷰어가 다시 돌릴 수 있게 합니다. |
 | [`model-the-domain`](plugin/skills/principle-model-the-domain/SKILL.md) | 새 데이터나 타입, 상태나 분기가 많은 로직: 데이터 모양부터 정하고 규칙을 구조에 담습니다. |
 | [`boundary-discipline`](plugin/skills/principle-boundary-discipline/SKILL.md) | 검증과 오류 처리: 시스템 경계에서만 막고, 안쪽 타입은 믿습니다. |
 | [`make-operations-idempotent`](plugin/skills/principle-make-operations-idempotent/SKILL.md) | 충돌이나 재시도 뒤 다시 도는 단계: 몇 번을 돌아도 같은 끝 상태에 닿게 합니다. |
