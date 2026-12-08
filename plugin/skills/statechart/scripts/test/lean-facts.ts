@@ -95,13 +95,13 @@ export const factsOf = (decls: Decl[], steps: string[][] = [], messages: Message
 };
 
 // target -> L1 -> L2 -> ... -> Ln, each lemma also using the one after next.
-// Every 50th lemma leaves a sorry.
-export const chain = (n: number): Facts => {
+// Every `every`th lemma leaves a sorry.
+export const chain = (n: number, every = 50): Facts => {
   const name = (i: number) => (i ? `L${i}` : "Target");
   const decls: Decl[] = [];
   for (let i = 0; i <= n; i++) {
     const uses = [i + 1, i + 2].filter((j) => j <= n).map(name);
-    const sorries: SorryUse[] = i && i % 50 === 0 ? [{ synthetic: false, at: undefined }] : [];
+    const sorries: SorryUse[] = i && i % every === 0 ? [{ synthetic: false, at: undefined }] : [];
     if (sorries.length) uses.push("sorryAx");
     decls.push(decl(name(i), uses, { sorries }));
   }
