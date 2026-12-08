@@ -59,7 +59,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 **Architecture**
 
 - **Model the Domain.** New data or types, stateful logic, heavy branching. Name the data shape first, then put the rules in a structure (state machine, typed model, table) so illegal states can't be written.
-- **Boundary Discipline.** Validation, error handling, adapters. Guard at system boundaries, trust internal types, keep business logic pure.
+- **Boundary Discipline.** Validation, error handling, adapters, a path or format two places share. Guard at system boundaries, trust internal types, keep business logic pure.
 - **Make Operations Idempotent.** Steps that run amid crashes and retries. Converge to the same end state.
 - **Separate Before Serializing Shared State.** Concurrent actors might write the same thing. Eliminate the sharing first.
 
