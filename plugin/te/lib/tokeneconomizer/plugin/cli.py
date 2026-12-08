@@ -391,11 +391,8 @@ def _toolprune_show(ctx, unt):
     if unt.get("imported_sessions"):
         print(f"of which {unt['imported_sessions']} from before the plugin "
               f"({unt.get('imported_prompts', 0)} prompts), read from the agent's history")
-    waiting = [t for t in unt.get("needs_apply") or [] if t in _proposal(ctx, unt)]
-    if waiting and ctx.config.toolprune == "auto":
-        print(f"waiting for `toolprune apply`: {', '.join(waiting)} (the evidence for them "
-              f"includes sessions from before the plugin, so `auto` does not write them)")
-    pending = [t for t in (unt.get("auto_pending") or {}).get("items") or []
+    # empstack: no "waiting for `toolprune apply`" line: `auto` holds what history supports too.
+    pending =[t for t in (unt.get("auto_pending") or {}).get("items") or []
                if t in _proposal(ctx, unt)]
     if pending and ctx.config.toolprune == "auto":
         print(f"pending: written once this repository's sessions have been idle "

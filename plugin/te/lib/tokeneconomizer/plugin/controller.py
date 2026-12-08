@@ -288,19 +288,14 @@ class LiveController:
         prop = [t for t in unt.get("proposal") or [] if t not in mine and t not in kept]
         refused = unt.get("auto_apply_refused") if self.cfg.toolprune == "auto" else None
         # Under `auto`, a list waiting for the repository to go quiet is no news yet: the
-        # session start after it is written says so (above). A refusal is, and so is what
-        # rests on sessions from before the plugin, which `auto` leaves to the person.
-        history_only = False
+        # session start after it is written says so (above). A refusal is. empstack: so is
+        # nothing else, as `auto` now writes what rests on sessions from before the plugin too.
         if self.cfg.toolprune == "auto" and not refused:
-            waiting = set(unt.get("needs_apply") or [])
-            prop = [t for t in prop if t in waiting]
-            history_only = bool(prop)
+            prop = []
         if prop and seen.get("untool") != ",".join(prop):
             out.append(self.host.notice(
                 f"TokenEconomizer: {len(prop)} {unit}(s) went unused in this repository's recent "
-                f"sessions ({few(prop)})"
-                + (", counting sessions from before the plugin" if history_only else "")
-                + f". Review with `{cmd}`; "
+                f"sessions ({few(prop)}). Review with `{cmd}`; "
                 + (f"they could not be applied ({refused}), and `{cmd} apply` tries again."
                    if refused else f"nothing changes until you run `{cmd} apply`.")))
             seen["untool"] = ",".join(prop)

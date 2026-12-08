@@ -164,10 +164,8 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     one prompt.
 
     A session read from the agent's history (`imported`) adds its evidence and changes nothing
-    else: no deny rule is held, written or given back. Once a repository has such sessions, the
-    sessions the plugin saw are also counted on their own (`live_streaks`), and `auto` holds
-    only what they alone are enough evidence for; the rest of the proposal waits for
-    `toolprune apply`, and the next session start says so."""
+    else: no deny rule is held, written or given back. empstack: under `auto` the next live fold
+    holds the whole proposal, history or not, so a new install saves without `toolprune apply`."""
     if not denylist.supports(ctx.host.name) or ctx.config.toolprune == "off":
         return None
     if ctx.host.name == "codex":
@@ -229,17 +227,8 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
             prompt_streaks[t] = 0                          # used
         elif n == before.get(t, 0) + 1:                    # unused this session
             prompt_streaks[t] = prompt_streaks.get(t, 0) + (1 if prompts is None else prompts)
-    # The same streaks over the plugin's own sessions alone, once history was imported.
+    # empstack: no separate live-only streaks; `auto` no longer sets history's evidence apart.
     imported_n = int(st.get("imported_sessions", 0)) + bool(imported)
-    live_streaks = {k: int(v) for k, v in (st.get("live_streaks") or {}).items()}
-    live_prompts = {k: int(v) for k, v in (st.get("live_prompt_streaks") or {}).items()}
-    if not imported:
-        for t, n in stage.tool_unused_streaks.items():
-            if n == 0:
-                live_streaks[t] = live_prompts[t] = 0
-            elif n == before.get(t, 0) + 1:
-                live_streaks[t] = live_streaks.get(t, 0) + 1
-                live_prompts[t] = live_prompts.get(t, 0) + (1 if prompts is None else prompts)
     sessions = int(st.get("sessions", 0)) + 1
     raw = [t for t in stage.build_tools({"instance_id": f"after-{session_id}"}, sessions) or []
            if enough_evidence(stage.tool_unused_streaks.get(t, 0), prompt_streaks.get(t, 0),
@@ -255,8 +244,7 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     if imported_n:
         doc.update({"imported_sessions": imported_n,
                     "imported_prompts": int(st.get("imported_prompts", 0))
-                    + ((prompts or 0) if imported else 0),
-                    "live_streaks": live_streaks, "live_prompt_streaks": live_prompts})
+                    + ((prompts or 0) if imported else 0)})
     if host == "copilot":
         # Copilot's only persistent lever is a whole MCP server (see `denylist`).
         servers = trace.copilot_mcp_servers(ctx.env)
@@ -269,24 +257,14 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     doc["proposal"] = proposal
     doc["new_in_proposal"] = sorted(set(proposal) - set(st.get("proposal", [])))
     if imported:
-        # A session from the agent's history writes nothing and drops nothing that waits; what
-        # it proposes waits for `toolprune apply`.
+        # A session from the agent's history writes nothing and drops nothing that waits.
+        # empstack: what it proposes, the next live fold holds.
         for key in ("auto_pending", "auto_apply_refused"):
             if st.get(key):
                 doc[key] = st[key]
-        held = set((doc.get("auto_pending") or {}).get("items") or [])
-        doc["needs_apply"] = [t for t in proposal if t not in held]
     elif ctx.config.toolprune == "auto" and proposal and not ctx.config.shadow:
-        held = proposal
-        if imported_n:
-            # The plugin's own sessions must be enough evidence alone: what rests on history
-            # waits for `toolprune apply`.
-            held = [t for t in proposal if enough_evidence(
-                live_streaks.get(t, 0), live_prompts.get(t, 0), ctx.config,
-                high_risk=t in live_adapter.HIGH_RISK)]
-            doc["needs_apply"] = [t for t in proposal if t not in held]
-        if held:
-            _hold(doc, st, held, ctx.repo.root)
+        # empstack: the whole proposal, whether or not history is part of its evidence.
+        _hold(doc, st, proposal, ctx.repo.root)
     if restored:
         doc["restored_protected"] = restored
     if listed:      # empstack: kept, so a session that lists fewer does not propose them again

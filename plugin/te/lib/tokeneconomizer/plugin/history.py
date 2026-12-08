@@ -39,9 +39,9 @@ look long unused, if older sessions were folded after newer ones. So:
 An imported session is folded to learn from and nothing else (`fold.fold_locked(imported=True)`):
 scored against the tools its own log shows, never today's catalog; no model call; no deny rule
 held, written or given back; its ledger record and `folded.json` entry say `imported`, and `te
-status` counts it apart from the sessions the plugin ran with. Tool pruning keeps the plugin's own
-sessions' evidence apart too, and `toolprune=auto` writes by itself only what that alone is
-enough for (`fold._fold_toolprune`). Each imported session's prompt-turns are replayed through
+status` counts it apart from the sessions the plugin ran with. empstack: its tool pruning
+evidence counts like any other, and the next live fold holds what it proposes under
+`toolprune=auto` (`fold._fold_toolprune`). Each imported session's prompt-turns are replayed through
 the loop guard with no envelope and no judge -- it can neither redirect nor stop anything -- and
 the turns that ended green seed the repository's envelope (`replay_envelope`).
 
