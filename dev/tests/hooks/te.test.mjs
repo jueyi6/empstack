@@ -369,10 +369,24 @@ test("a session starts knowing which tools pruning left out, by MCP server, and 
   assert.equal(prunedLine(repo, env), null);
 
   prune(repo, env, "mcp__comfy-mcp__run_workflow", "mcp__comfy-mcp__server_info", "mcp__claude-artifacts__publish", "CronCreate");
-  const line = "[empstack] Tool pruning left out tools this repository's sessions never used: CronCreate; the tools of these MCP servers: claude-artifacts (1), comfy-mcp (2). A ToolSearch with the server's name, plus words from a tool's name if you know them, gives the tools back; then search again.";
+  const line = "[empstack] Tool pruning left out tools this repository's sessions have not used lately: CronCreate; the tools of these MCP servers: claude-artifacts (1), comfy-mcp (2). A ToolSearch with the server's name, plus words from a tool's name if you know them, gives the tools back; then search again.";
   assert.equal(prunedLine(repo, env), line);
   assert.equal(prunedLine(repo, env, "compact"), line);
   assert.equal(prunedLine(repo, env, "resume"), null);
+});
+
+test("a running session's next prompt names the tools a deny list took from it since, and how to get them back", needsTe, () => {
+  const { env, repo } = lab();
+  const start = { ...events.SessionStart, source: "startup", session_id: "s-live", cwd: repo, transcript_path: "" };
+  assert.equal(teHook(env, start).status, 0);
+  const prompt = () => JSON.parse(teHook(env, { ...events.UserPromptSubmit, session_id: "s-live", cwd: repo, transcript_path: "" }).stdout || "{}").hookSpecificOutput?.additionalContext ?? null;
+  assert.equal(prompt(), null);
+  prune(repo, env, "mcp__comfy-mcp__run_workflow", "CronCreate");
+  assert.equal(
+    prompt(),
+    "[empstack] Since this session's last prompt, tool pruning took these tools out of its list: CronCreate; the tools of these MCP servers: comfy-mcp (1). A ToolSearch with the server's name, plus words from a tool's name if you know them, gives the tools back; then search again.",
+  );
+  assert.equal(prompt(), null);
 });
 
 function foldSession({ dir, env, repo }, id, listed) {
