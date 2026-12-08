@@ -190,6 +190,11 @@ const verifyLines = ["feature", "bug-fix", "refactoring"].map((name) => {
 });
 for (const [file, line] of verifyLines.slice(1))
   if (line && verifyLines[0][1] && line !== verifyLines[0][1]) fail(file, "its → **blast-radius** line differs from playbooks/feature.md");
+// The line also holds the one rule of the removed laziness-protocol leaf that
+// changed what a model did in an A/B run, so a trim must keep it.
+for (const [file, line] of verifyLines)
+  if (line && !(line.includes("Before you edit") && line.includes("A small diff that leaves a caller broken is unfinished")))
+    fail(file, "its → **blast-radius** line lacks the reach rule: Before you edit … A small diff that leaves a caller broken is unfinished");
 
 const SWITCHES = {
   "bug-fix": ["plugin/skills/empstack/playbooks/bug-fix.md"],
