@@ -1,0 +1,181 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { runGuard, testIo } from "./run.mjs";
+import { agentFile } from "../../../plugin/hooks/lib/lines.mjs";
+import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
+import { isReadOnly } from "../../../plugin/hooks/lib/serial-reads.mjs";
+
+const NOTE = /\[empstack\] Your last 3 messages each made only read-only calls, one at a time\./;
+
+const read = ["Read", { file_path: "/repo/a.ts" }];
+const grep = ["Grep", { pattern: "load", path: "/repo/src" }];
+const cat = ["Bash", { command: "cat /repo/b.ts | head -40", description: "Show b" }];
+const edit = ["Edit", { file_path: "/repo/a.ts", old_string: "a()", new_string: "b()" }];
+const npmTest = ["Bash", { command: "npm test", description: "Run tests" }];
+const todo = ["TodoWrite", { todos: [{ content: "read", status: "in_progress" }] }];
+
+const USAGE = { input_tokens: 3, cache_read_input_tokens: 41_000, cache_creation_input_tokens: 997, output_tokens: 80 };
+
+function lab(switches) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-serial-"));
+  const vars = {
+    EMPSTACK_STATE_DIR: join(dir, "state"),
+    EMPSTACK_SWITCHES_FILE: join(dir, "switches.md"),
+    EMPSTACK_LANGUAGE_FILE: join(dir, "language.json"),
+    TOKENECONOMIZER_HOME: join(dir, "te"),
+  };
+  if (switches !== undefined) writeFileSync(vars.EMPSTACK_SWITCHES_FILE, switches);
+  const transcript_path = join(dir, "t.jsonl");
+  writeFileSync(transcript_path, "");
+  const touched = { transcriptReads: 0, writes: 0 };
+  const plain = testIo(vars);
+  const io = {
+    ...plain,
+    tail: (path, bytes) => (touched.transcriptReads++, plain.tail(path, bytes)),
+    readFrom: (path, from, max) => (touched.transcriptReads++, plain.readFrom(path, from, max)),
+    write: (path, text) => (touched.writes++, plain.write(path, text)),
+  };
+  let n = 0;
+  const base = (agent_id) => ({ session_id: "s-1", cwd: dir, transcript_path, ...(agent_id && { agent_id }) });
+  const hook = (use, agent_id) =>
+    postToolUse({ ...base(agent_id), hook_event_name: "PostToolUse", tool_name: use.name, tool_input: use.input, tool_use_id: use.id, tool_response: {} }, io);
+  // One assistant message as Claude Code writes it: a line per tool_use, all under the message's id, before any call runs; each result after its call's hooks.
+  const message = async (calls, agent_id) => {
+    const id = `msg_${n++}`;
+    const uses = calls.map(([name, input]) => ({ type: "tool_use", id: `toolu_${n++}`, name, input }));
+    const file = agent_id ? agentFile(transcript_path, agent_id) : transcript_path;
+    mkdirSync(dirname(file), { recursive: true });
+    for (const use of uses) appendFileSync(file, `${JSON.stringify({ type: "assistant", message: { id, role: "assistant", content: [use], usage: USAGE } })}\n`);
+    let note;
+    for (const use of uses) {
+      const context = (await hook(use, agent_id)).context ?? "";
+      if (NOTE.test(context)) note = context;
+      appendFileSync(file, `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: use.id, content: "ok" }] } })}\n`);
+    }
+    return note;
+  };
+  const fires = async (calls, agent_id) => (await message(calls, agent_id)) !== undefined;
+  const run = async (list, agent_id) => {
+    const out = [];
+    for (const calls of list) out.push(await fires(calls, agent_id));
+    return out;
+  };
+  const compact = (agent_id) => assert.equal(runGuard({ ...base(agent_id), hook_event_name: "PreCompact", trigger: "auto" }, vars).code, 0);
+  return { message, fires, run, compact, hook, touched };
+}
+
+test("the third message in a row that only reads gets the note, with the context it re-reads", async () => {
+  const { message } = lab();
+  assert.equal(await message([read]), undefined);
+  assert.equal(await message([grep]), undefined);
+  const note = await message([cat]);
+  assert.match(note, NOTE);
+  assert.match(note, /now ~42k tokens/);
+  assert.match(note, /Send the reads you can already name together in one message; chain only when the next read needs this result\./);
+});
+
+test("a message holding three parallel reads counts as one message", async () => {
+  const { run } = lab();
+  assert.deepEqual(await run([[read, grep, cat], [read]]), [false, false]);
+  assert.deepEqual(await run([[read]]), [true]);
+});
+
+test("a call that changes something ends the run, alone or beside reads in its message", async () => {
+  const { run } = lab();
+  assert.deepEqual(await run([[read], [read], [npmTest], [read], [read], [edit]]), [false, false, false, false, false, false]);
+  assert.deepEqual(await run([[read], [read], [read, edit], [read], [read], [edit, read], [read], [read]]), Array(8).fill(false));
+  assert.deepEqual(await run([[read]]), [true]);
+});
+
+test("plan tools neither count as reads nor end the run", async () => {
+  const { run } = lab();
+  assert.deepEqual(await run([[read], [todo], [read, todo], [todo], [read]]), [false, false, false, false, true]);
+});
+
+test("once per context: a compaction rearms it, and the lead and each subagent keep their own run and note", async () => {
+  const { fires, run, compact } = lab();
+  assert.equal(await fires([read]), false);
+  assert.equal(await fires([read], "agent-1"), false);
+  assert.equal(await fires([read]), false);
+  assert.equal(await fires([read], "agent-1"), false);
+  assert.equal(await fires([read]), true, "the lead's third");
+  assert.equal(await fires([read], "agent-1"), true, "the subagent's third, its run untouched by the lead's");
+  assert.deepEqual(await run([[edit], [read], [read], [read]]), [false, false, false, false], "the lead got it this context");
+  compact();
+  assert.deepEqual(await run([[edit], [read], [read], [read]]), [false, false, false, true], "the lead's compaction rearms the lead");
+  assert.deepEqual(await run([[edit], [read], [read], [read]], "agent-1"), [false, false, false, false], "and leaves a subagent alone");
+  compact("agent-1");
+  assert.deepEqual(await run([[edit], [read], [read], [read]], "agent-1"), [false, false, false, true]);
+});
+
+test("serial reads: off in the switchboard turns it off; on, or no line, leaves it on", async () => {
+  const three = [[read], [grep], [cat]];
+  assert.deepEqual(await lab("serial reads: off\n").run(three), [false, false, false]);
+  assert.deepEqual(await lab("serial reads: on\n").run(three), [false, false, true]);
+  assert.deepEqual(await lab("mode: solo\n").run(three), [false, false, true]);
+});
+
+test("a call that changes something reads no transcript, no read writes a file, and a read missing from the transcript sends nothing", async () => {
+  const { run, hook, touched } = lab();
+  await run([[npmTest], [edit]]);
+  assert.equal(touched.transcriptReads, 0);
+  await run([[read], [grep]]);
+  assert.equal(touched.writes, 0);
+  for (let i = 0; i < 4; i++) assert.doesNotMatch((await hook({ id: `toolu_missing${i}`, name: "Read", input: { file_path: "/repo/x" } })).context ?? "", NOTE);
+});
+
+test("read-only: the read tools, and shell commands that only read", () => {
+  for (const tool of ["Read", "Grep", "Glob", "LS"]) assert.equal(isReadOnly(tool, {}), true, tool);
+  const bash = [
+    "ls -la",
+    "cat a.ts | grep load | wc -l",
+    "git status && git log --oneline -5",
+    "git -C /repo diff HEAD~1 -- src",
+    "git branch -a",
+    "git stash list",
+    "git ls-files | xargs grep -l load",
+    'cd "/c/Users/x/my repo" && sed -n 1,40p a.js',
+    "find . -name '*.ts' 2>/dev/null | head",
+    "rg -n load src > /dev/null 2>&1",
+    "grep 'a > b' notes.txt",
+    "for f in a b; do head -3 $f; done",
+    "d=~/x; ls ${d}/sub",
+    "wc -l $(git ls-files)",
+    "gh pr view 12 --json title",
+    "gh api repos/o/r/pulls",
+  ];
+  for (const command of bash) assert.equal(isReadOnly("Bash", { command }), true, command);
+  for (const command of ["Get-Content a.txt | Select-String load", "Get-ChildItem -Recurse -Filter *.ts", "$t = Get-Content a.txt; $t | Measure-Object -Line"])
+    assert.equal(isReadOnly("PowerShell", { command }), true, command);
+});
+
+test("not read-only: writes, runs, background shells and other tools", () => {
+  const bash = [
+    "npm test",
+    "node dev/tools/check.mjs",
+    "python x.py",
+    "sed -i 's/a/b/' f.txt",
+    "find . -name '*.tmp' -delete",
+    "find . -name x -exec rm {} ;",
+    "cat a > b",
+    "echo done >> log.txt",
+    "cat <<EOF\nx\nEOF",
+    "ls | tee out.txt",
+    "git commit -m 'msg > x'",
+    "git checkout main",
+    "git branch -D old",
+    "gh pr create --fill",
+    "gh api -X POST repos/o/r/issues",
+    "gh api repos/o/r/issues -f title=x",
+    "mkdir -p x && ls x",
+    "ls $(rm -rf y)",
+    "sort -o out.txt a.txt",
+  ];
+  for (const command of bash) assert.equal(isReadOnly("Bash", { command }), false, command);
+  assert.equal(isReadOnly("Bash", { command: "cat a", run_in_background: true }), false);
+  for (const command of ["Set-Content a.txt hi", "Get-Content a | Out-File b", "Remove-Item x"]) assert.equal(isReadOnly("PowerShell", { command }), false, command);
+  for (const tool of ["Edit", "Write", "Agent", "WebFetch", "mcp__x__search", "TodoWrite"]) assert.equal(isReadOnly(tool, {}), false, tool);
+});
