@@ -92,6 +92,16 @@ test("share: Windows backslash paths do not count as English", () => {
   assert.deepEqual(share(reply, findLanguage("Korean")), { own: 6, letters: 6, ratio: 1 });
 });
 
+test("share: a blockquote and double-quoted text do not count as English; a quoted word in an English reply does not make it pass", () => {
+  const ko = findLanguage("Korean");
+  const blockquote = "답변 원문 그대로:\n\n> I ran a few no-op Bash commands earlier, although your instruction was to run no tools.\n\n참고: 툴을 썼다고 스스로 밝힘.";
+  assert.equal(share(blockquote, ko).ratio, 1);
+  const quoted = '오류는 "Unable to resize image — image processing is unavailable"이고, “dimensions could not be read”라고 나옴.';
+  assert.equal(share(quoted, ko).ratio, 1);
+  const english = 'I updated the hook so that it reads the "설정" file and checks the reply before the turn ends.';
+  assert.ok(share(english, ko).ratio < 0.25);
+});
+
 test("detect: a 25 KB run of hex with no slash takes well under the hook timeout", () => {
   // CPU time, not the clock: dev/tools/check.mjs runs test files side by side, and
   // the wall time of the same work there reached 636 ms.
