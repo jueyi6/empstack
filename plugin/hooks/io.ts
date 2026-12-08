@@ -80,6 +80,7 @@ export function io($: EngineInterface): PostToolIo {
       const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, 'toolprune', 'restore', '--hook', ...tools]
       await $.process.run(argv, { timeoutMs: 4000, env: await env() }).catch(() => undefined)
     },
+    wait: ms => new Promise(done => setTimeout(done, ms)),
     report: (where, error) => report($, where, error),
     stateRoot: () => stateRoot($),
     claudeDir: () => configDir($),

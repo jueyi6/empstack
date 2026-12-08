@@ -5,6 +5,7 @@ export type PreToolIo = {
   head(path: string, bytes: number): Promise<string | undefined>
   tail(path: string, bytes: number): Promise<string | undefined>
   restore(root: string, tools: string[]): Promise<void>
+  wait(ms: number): Promise<void>
   report(where: string, error: unknown): void
   stateRoot(): Promise<string>
   switchesFile(): Promise<string | undefined>

@@ -7,6 +7,7 @@
 //   head(path, bytes)     the text of the file's first `bytes`; undefined when it cannot be read
 //   tail(path, bytes)     the whole lines among its last `bytes`; undefined when it cannot be read
 //   restore(root, tools)  runs TokenEconomizer's `toolprune restore --hook` in `root`, 4 s at most: lifted, not kept
+//   wait(ms)              resolves after `ms`
 //   report(where, error)  a swallowed failure, logged with EMPSTACK_DEBUG=1
 //   stateRoot(), switchesFile()  where those are, found only when a check needs them
 //   agents()              the session's subagents as the engine lists them ({ id, status, type, description }); [] where none can be read
@@ -65,11 +66,25 @@ export async function restore(cwd, pick, io) {
   return wanted.filter((t) => !still.has(t));
 }
 
+// Claude Code sees a changed deny list about a second later (2.1.335, desktop app:
+// a ToolSearch 1.1 s after the lift missed, one 1.5 s after found the tool).
+export const SEEN_MS = 2000;
+
+export const selected = (query) => {
+  const q = String(query ?? "").trim();
+  return q.startsWith("select:") ? q.slice(7).split(",").map((n) => n.trim()) : [];
+};
+
 // Claude Code runs PreToolUse before it applies a deny rule, and reads the
 // settings file again when it changes, so the next call goes through.
 async function te(input, io) {
   if (!input.cwd || !input.tool_name) return;
   const tool = input.tool_name;
+  if (tool === "ToolSearch") {
+    const names = selected(input.tool_input?.query);
+    if (names.length && (await restore(input.cwd, (t) => names.includes(t), io)).length) await io.wait(SEEN_MS);
+    return;
+  }
   if (!(await restore(input.cwd, (t) => t === tool, io)).length) return;
   return {
     deny: `[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ${tool} in this repository, because its earlier sessions did not use it. The rule is lifted now: call ${tool} again.`,

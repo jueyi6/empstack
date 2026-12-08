@@ -50,6 +50,7 @@ export const nodeIo = (env = process.env) => ({
   claim: async (path) => claim(path),
   languageFile: async () => languageFile(env),
   agents: async () => [],
+  wait: (ms) => new Promise((done) => setTimeout(done, ms)),
   restore: async (root, tools) => {
     spawnSync("sh", [TE, "--cwd", root, "toolprune", "restore", "--hook", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
   },

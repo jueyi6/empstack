@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
 import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
 import * as posttool from "../../../plugin/hooks/lib/posttool.mjs";
+import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 const { findShell, postToolUse } = posttool;
 
 const teDir = fileURLToPath(new URL("../../../plugin/te", import.meta.url));
@@ -312,20 +313,41 @@ const search =(repo, query, matches = []) => ({
   tool_response: { matches, query, total_deferred_tools: 69 },
 });
 
-test("a ToolSearch that misses a pruned tool restores it and says to search again", needsTe, () => {
+// Claude Code reads a changed deny list about a second later, and a ToolSearch searches the live list.
+const waiting = (env) => {
+  const waits = [];
+  return { io: { ...testIo({ ...process.env, ...env }), wait: async (ms) => waits.push(ms) }, waits };
+};
+
+test("a ToolSearch that selects a pruned tool by name lifts it and waits before the search runs", needsTe, async () => {
   const { env, repo } = lab();
   mkdirSync(join(repo, "src"));
   prune(repo, env, "CronList", "CronCreate");
-  assert.deepEqual(deny(repo).sort(), ["CronCreate", "CronList"]);
+  const { io, waits } = waiting(env);
 
-  const r = runGuard(search(repo, "select:CronList"), env);
-  assert.equal(r.code, 0);
-  assert.equal(
-    JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
-    "[empstack] Tool pruning had left CronList out of this repository's sessions. It is restored now: run ToolSearch again to load it.",
-  );
+  const before = { ...search(repo, "select:CronList,Bash"), hook_event_name: "PreToolUse", tool_response: undefined };
+  assert.equal((await preToolUse(before, io)).deny, undefined);
   assert.deepEqual(deny(repo), ["CronCreate"]);
-  assert.match(JSON.parse(runGuard(search(repo, "cron create"), env).stdout).hookSpecificOutput.additionalContext, /left CronCreate out/);
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] >= 1500, `waited ${waits[0]} ms`);
+
+  await preToolUse({ ...before, tool_input: { query: "cron create" } }, io);
+  assert.deepEqual([deny(repo), waits.length], [["CronCreate"], 1]);
+});
+
+test("a ToolSearch whose words miss a pruned tool restores it, waits, and names the select that loads it", needsTe, async () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, "src"));
+  prune(repo, env, "CronList", "CronCreate");
+  const { io, waits } = waiting(env);
+
+  const out = await posttool.postToolUse(search(repo, "cron create"), io);
+  assert.equal(
+    out.context,
+    "[empstack] Tool pruning had left CronCreate out of this repository's sessions. It is back in your tool list now: ToolSearch `select:CronCreate` loads it.",
+  );
+  assert.deepEqual(deny(repo), ["CronList"]);
+  assert.equal(waits.length, 1);
 });
 
 const use = (repo, tool_name) => ({ ...events.PreToolUse, cwd: join(repo, "src"), tool_name, tool_input: {} });
