@@ -20,22 +20,26 @@ function sessionStartWith(board, model) {
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
 const LITE = /^empstack is this user's engineering workflow, and yours is lite: .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
 
-test("SessionStart gives Opus and Fable the lite note and keeps the guided one for Haiku, Sonnet and any model it cannot place", () => {
+const GUIDED = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Follow it\. .* Unattended runs in `\.\.\/empstack\/SKILL\.md`\.$/;
+// No hook input names the model (Claude Code 2.1.332, measured), so under auto the model picks its branch.
+const AUTO = /^empstack is this user's engineering workflow\. [^\n]*`empstack:empstack`\.\n- If you are a stronger model than Sonnet: [^\n]*before your first edit\. Its Contract section binds\.[^\n]*\n- Otherwise: [^\n]*first tool call[^\n]*\nIn an unattended run [^\n]*`\.\.\/empstack\/SKILL\.md`\.$/;
+
+test("under auto, SessionStart sends one note whose branch the model picks by whether it is stronger than Sonnet", () => {
   const off = "adaptive autocompact: off\n";
-  for (const model of ["claude-opus-5-5", "claude-opus-5-5[1m]", "opus", "claude-fable-5-2", "us.anthropic.claude-opus-4-1-v1:0"]) assert.match(noteWith(off, model), LITE, model);
-  for (const model of ["claude-haiku-5-5", "sonnet", "claude-sonnet-5-5[1m]", "opusplan", "some-other-model"]) assert.equal(sessionStartWith(off, model), sessionStartBefore, model);
-  const lite = noteWith("mode: solo\n", "fable");
-  assert.match(lite, /yours is lite: .*empstack switches: mode solo\. empstack compaction is yours/);
-  assert.ok(lite.endsWith(ADAPTIVE), "the compaction rule is the same in every workflow");
+  assert.match(noteWith(off), AUTO);
+  assert.equal(noteWith(off, "claude-haiku-5-5"), noteWith(off), "a model in the input changes nothing");
+  const solo = noteWith("mode: solo\n");
+  assert.match(solo, /SKILL\.md`\. empstack switches: mode solo\. empstack compaction is yours/);
+  assert.ok(solo.endsWith(ADAPTIVE), "the compaction rule is the same in every workflow");
 });
 
-test("`workflow: guided` or `lite` sets the note for every model, and a bad value reads as auto", () => {
+test("`workflow: guided` or `lite` sets that note for every model, and a bad value reads as auto", () => {
   const off = "adaptive autocompact: off\n";
-  assert.equal(sessionStartWith(`workflow: guided\n${off}`, "claude-opus-5-5"), sessionStartBefore);
+  assert.match(noteWith(`workflow: guided\n${off}`, "claude-opus-5-5"), GUIDED);
   assert.match(noteWith(`workflow: lite\n${off}`, "claude-haiku-5-5"), LITE);
   assert.match(noteWith(`workflow: lite\n${off}`), LITE, "with no model in the input");
-  assert.match(noteWith(`workflow: turbo\n${off}`, "claude-fable-5-2"), LITE);
-  assert.equal(sessionStartWith(`workflow: auto\n${off}`, "claude-haiku-5-5"), sessionStartBefore);
+  assert.match(noteWith(`workflow: turbo\n${off}`), AUTO);
+  assert.match(noteWith(`workflow: auto\n${off}`), AUTO);
 });
 
 test("SessionStart names the delegation switches only when they are off their defaults", () => {
