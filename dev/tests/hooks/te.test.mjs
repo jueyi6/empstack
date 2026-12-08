@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -396,6 +396,122 @@ test("a built-in tool a session lists is never pruned, in sessions that do not l
   prune(box.repo, box.env, "ListPlugins");
   foldSession(box, "s-cli", []);
   assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
+});
+
+// `auto` writes as soon as a fold forms a list (quiet window 0), in the fold's own process.
+function pruneLab(settings = {}) {
+  const box = lab();
+  box.env.TE_FOLD_SYNC = "1";
+  mkdirSync(box.env.TOKENECONOMIZER_HOME, { recursive: true });
+  writeFileSync(join(box.env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_quiet_minutes: 0, ...settings }));
+  return box;
+}
+
+const hourAgo = () => new Date(Date.now() - 3600e3).toISOString();
+const useLines = (names, at) => [
+  { type: "assistant", uuid: `a-${names[0]}`, timestamp: at, message: { id: `m-${names[0]}`, role: "assistant", model: "claude-test", content: names.map((name, i) => ({ type: "tool_use", id: `t-${name}-${i}`, name, input: {} })), usage: { input_tokens: 10, output_tokens: 2 } } },
+  { type: "user", uuid: `r-${names[0]}`, timestamp: at, message: { role: "user", content: names.map((name, i) => ({ type: "tool_result", tool_use_id: `t-${name}-${i}`, content: "ok" })) } },
+];
+
+// A recorded session of `prompts` prompts that lists `listed` and calls `used`; folded unless `fold` is false.
+function session(box, id, { listed = [], used = [], prompts = 5, fold = true } = {}) {
+  const at = hourAgo();
+  const lines = [{ type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, timestamp: at }];
+  for (let i = 0; i < prompts; i++) {
+    lines.push({ type: "user", promptId: `p${i}`, uuid: `u${i}`, timestamp: at, message: { role: "user", content: `task ${i}` } });
+    lines.push({ type: "assistant", uuid: `a${i}`, timestamp: at, message: { id: `m${i}`, role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }], usage: { input_tokens: 10, output_tokens: 2 } } });
+    if (i === 0 && used.length) lines.push(...useLines(used, at));
+  }
+  const transcript = writeTranscript(join(box.dir, `${id}.jsonl`), lines);
+  assert.equal(teHook(box.env, { ...events.SessionStart, session_id: id, cwd: box.repo, transcript_path: transcript }).status, 0);
+  if (fold) {
+    const r = spawnSync("sh", [te, "--cwd", box.repo, "fold", "--session", id], { env: teEnv(box.env), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  return transcript;
+}
+
+const denied = (repo) => (existsSync(join(repo, ".claude", "settings.local.json")) ? (JSON.parse(readFileSync(join(repo, ".claude", "settings.local.json"), "utf8")).permissions?.deny ?? []).sort() : []);
+const stateFile = (box, name) => {
+  const repos = join(box.env.TOKENECONOMIZER_HOME, "repos");
+  const [label] = readdirSync(repos);
+  return join(repos, label, "claude", name);
+};
+const kept = (box) => Object.values(JSON.parse(readFileSync(stateFile(box, "untool_applied.json"), "utf8")).kept ?? {}).flat();
+
+test("a tool used once is pruned again after the same idle window as a never-used one", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__srv__once", "mcp__srv__never"];
+  session(box, "s1", { listed, used: ["mcp__srv__once"] });
+  session(box, "s2", { listed });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__never"]);
+  session(box, "s3", { listed });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__never", "mcp__srv__once"]);
+});
+
+test("a tool a hook gave back is not kept: unused, it is pruned again", needsTe, () => {
+  const box = pruneLab();
+  mkdirSync(join(box.repo, "src"));
+  prune(box.repo, box.env, "mcp__srv__x");
+  const r = runGuard(search(box.repo, "select:mcp__srv__x"), box.env);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /left mcp__srv__x out/);
+  assert.deepEqual(denied(box.repo), []);
+  assert.deepEqual(kept(box), []);
+  session(box, "s1", { listed: ["mcp__srv__x"] });
+  session(box, "s2", { listed: ["mcp__srv__x"] });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__x"]);
+});
+
+test("a tool the person gave back stays kept", needsTe, () => {
+  const box = pruneLab();
+  prune(box.repo, box.env, "mcp__srv__x");
+  assert.equal(spawnSync("sh", [te, "--cwd", box.repo, "toolprune", "restore", "mcp__srv__x"], { env: teEnv(box.env) }).status, 0);
+  assert.deepEqual(kept(box), ["mcp__srv__x"]);
+  const listed = ["mcp__srv__x", "mcp__srv__y"];
+  session(box, "s1", { listed });
+  session(box, "s2", { listed });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__y"]);
+});
+
+test("a tool an unfolded session called stays out of the deny list it would join", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__srv__live", "mcp__srv__idle"];
+  session(box, "s1", { listed });
+  session(box, "s-running", { listed, used: ["mcp__srv__live"], fold: false });
+  session(box, "s2", { listed });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+});
+
+test("a tool a resumed session called after its fold stays out of the deny list", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__srv__live", "mcp__srv__idle"];
+  const resumed = session(box, "s1", { listed });
+  appendFileSync(resumed, useLines(["mcp__srv__live"], new Date().toISOString()).map((l) => JSON.stringify(l) + "\n").join(""));
+  session(box, "s2", { listed });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+});
+
+test("a list written after a day of waiting holds back a tool an unfolded session called", needsTe, () => {
+  const box = pruneLab({ toolprune_quiet_minutes: 60 });
+  const listed = ["mcp__srv__live", "mcp__srv__idle"];
+  session(box, "s1", { listed });
+  session(box, "s-running", { listed, used: ["mcp__srv__live"], fold: false });
+  session(box, "s2", { listed });
+  assert.deepEqual(denied(box.repo), []);
+  const file = stateFile(box, "untool.json");
+  const unt = JSON.parse(readFileSync(file, "utf8"));
+  unt.auto_pending.since = Date.now() / 1000 - 25 * 3600;
+  writeFileSync(file, JSON.stringify(unt));
+  assert.equal(spawnSync("sh", [te, "--cwd", box.repo, "toolprune", "apply-pending"], { env: teEnv(box.env), encoding: "utf8" }).status, 0);
+  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+});
+
+test("empstack's own MCP tools and the desktop app's turn tools are never pruned", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__empstack__adaptive-autocompact", "mcp__ccd_turn__update_plan", "mcp__srv__y"];
+  session(box, "s1", { listed });
+  session(box, "s2", { listed });
+  assert.deepEqual(denied(box.repo), ["mcp__srv__y"]);
 });
 
 function findDir(dir, name) {
