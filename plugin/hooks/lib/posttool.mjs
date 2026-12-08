@@ -8,10 +8,12 @@
 // `input` is what a PostToolUse or PostToolUseFailure command hook reads on stdin.
 import { agentKey, callSignature, failKey, sha1 } from "./identity.mjs";
 import { HEAD, MINIMUM, REPLY_LETTERS, findLanguage, share } from "./language.mjs";
-import { docName, factParts, segment, sessionParts } from "./layout.mjs";
+import { compactedDoc, docName, factParts, segment, sessionParts } from "./layout.mjs";
 import { agentFile, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
 import { facts, inside, json, parent, restore } from "./pretool.mjs";
+import { addedText, hasComment, isAgentProse } from "./prose.mjs";
 import { merge } from "./result.mjs";
+import { parseSwitches } from "./switchboard.mjs";
 
 const sessionDir = async (input, io) => [await io.stateRoot(), ...sessionParts(input.session_id)].join("/");
 const isFailure = (input) => input.hook_event_name === "PostToolUseFailure";
@@ -249,8 +251,26 @@ export async function findShell({ windows, gitBash, path, exists }) {
   }
 }
 
+const PROSE_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
+
+// Once per context and compaction: the claim key holds the context's last compaction time.
+async function prose(input, io) {
+  if (!PROSE_TOOLS.has(input.tool_name)) return;
+  const path = input.tool_input?.file_path;
+  const text = addedText(input.tool_name, input.tool_input);
+  if (!/\S/.test(text) || !(isAgentProse(path) || hasComment(text, path))) return;
+  if (parseSwitches((await io.read(await io.switchesFile())) ?? "").proseCheck === "off") return;
+  const session = await sessionDir(input, io);
+  const key = agentKey(input);
+  const at = json(await io.read(`${session}/${docName(compactedDoc(key))}`))?.at ?? 0;
+  if (!(await io.claim(`${session}/claims/${segment("prose-note")}/${segment(`${key}-${at}`)}`))) return;
+  return {
+    context: `[empstack] You just wrote comments or agent-facing prose. Cut each sentence that restates the code. A rule a check can enforce becomes that check: see it fail on a real violation, then cut the sentence. Keep only judgment. More: "Prose agents read" in ${io.pluginRoot}/skills/technical-writing/SKILL.md.`,
+  };
+}
+
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, tokenEconomizer },
+  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, tokenEconomizer },
   PostToolUseFailure: { repeat, language, tokenEconomizer },
 };
 

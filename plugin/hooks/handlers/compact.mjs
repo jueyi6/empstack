@@ -1,7 +1,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { segment } from "../lib/layout.mjs";
+import { agentKey } from "../lib/identity.mjs";
+import { compactedDoc, segment } from "../lib/layout.mjs";
 import { openStore, stateRoot } from "../lib/store.mjs";
 import { boundaryIndexes, readJsonl, skillLine, skillsUsed } from "../lib/transcript.mjs";
 
@@ -37,7 +38,9 @@ const label = (file) => {
 
 // Prints nothing: Claude Code shows a PreCompact hook's output in the /compact row; SUMMARY_SHAPE goes through the hooks module.
 export function PreCompact(input) {
-  openStore(input.session_id).save("compact", { files: recentFiles(readJsonl(input.transcript_path, { match: skillLine })) });
+  const store = openStore(input.session_id);
+  store.save(compactedDoc(agentKey(input)), { at: Date.now() });
+  store.save("compact", { files: recentFiles(readJsonl(input.transcript_path, { match: skillLine })) });
 }
 
 export function SessionStart(input) {

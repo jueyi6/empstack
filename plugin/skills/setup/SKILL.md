@@ -112,6 +112,7 @@ subagent approval: off        # on: the first subagent waits for the person's ye
 nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
 workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto: the model picks
+prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
 sidebar: on                   # off: the empstack sidebar opens only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json

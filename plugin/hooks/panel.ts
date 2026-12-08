@@ -350,7 +350,7 @@ export function switchesOf(
     sidebar: sidebar.hint || sidebar.unreadable !== undefined ? [sidebar] : [],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    workflow: [setting('workflow', 'workflow')],
+    workflow: [setting('workflow', 'workflow'), setting('proseCheck', 'prose check')],
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
     autocompact,
