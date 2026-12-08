@@ -17,7 +17,7 @@ Look at:
 - `GLOSSARY.md`, `GLOSSARY-MAP.md`, `docs/adr/`, any `src/*/docs/adr/`.
 - `docs/agents/`: this skill's earlier output.
 - `.scratch/`: a local markdown tracker already in use.
-- Monorepo signals: `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or populated `packages/*`.
+- Bounded contexts, in the DDD sense. Almost every repo has just one.
 
 ## Ask
 
@@ -31,7 +31,7 @@ Lead each question with the recommended answer, so the user can accept it in a w
 2. For GitHub or GitLab, check that `gh repo view` or `glab repo view` prints the project from this directory.
    - It does not → stop and say what is missing.
 3. Take single-context domain docs (one `GLOSSARY.md` and `docs/adr/` at the root) without asking.
-   - Exploration found monorepo signals → offer multi-context instead: a root `GLOSSARY-MAP.md` pointing to per-context glossaries.
+   - Exploration found several bounded contexts → offer multi-context instead: a root `GLOSSARY-MAP.md` pointing to per-context glossaries.
 
 ## Confirm
 

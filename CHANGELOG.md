@@ -45,6 +45,7 @@
 - **arena** is offered when several designs could work and no single run settles which. The entry skill named it only as "Bakeoff". The entry skill goes from 9,458 to 9,488 characters, with the swarm pointer gone.
 - **blast-radius** is offered from the verify step of the Feature, Bug fix and Refactoring playbooks, in place of the entry skill's "a small diff you don't trust yet". That step now says what the change does differently that a caller or reader could notice, has you check what no name links beyond the turn-end list of files that use a changed name, and sends a difference that reaches a reader no test covers (persisted data, another process or language, a library's behavior, timing) to blast-radius. The entry skill goes from 9,488 to 9,435 characters.
 - **Boundary Discipline covers what two parts of your own system both read or write**, such as a file path, a stored format, a field mapping or an environment variable. It gets one definition both import, or, where the two cannot share code (two languages, or a runtime that cannot import the other's modules), a test that runs the real writer and the real reader together. The entry skill names it in the principle's trigger and goes from 9,435 to 9,470 characters.
+- **setup-tracker offers multi-context domain docs when the repo has several bounded contexts**, not when it has monorepo files such as `pnpm-workspace.yaml`. **domain-modeling** names its single context a bounded context. From mattpocock/skills @ 9169c92c; its grilling and wayfinder changes were already in empstack.
 
 ### Added
 

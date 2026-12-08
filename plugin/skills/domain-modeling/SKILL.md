@@ -12,7 +12,7 @@ Build and sharpen the project's domain model as you design: challenge terms, inv
 
 If `docs/agents/domain.md` exists, the layout it gives wins over the one below.
 
-Most repos have a single context:
+Most repos have a single bounded context, in the DDD sense:
 
 ```
 /
