@@ -41,6 +41,7 @@
   - **bro** → ask in words for the last reply again in plain words.
   - **in-your-own-words** → ask in words for your goal restated before work starts. **interrogate** still states the intent first, in its own words.
 - **ketchup** and **ketchup-video** are gone, with their `/empstack:` commands. Claude Code's `/recap` gives a one-line recap of the session, and shows one when you come back after being away. After an unattended run, the final report lists what waits on you, as the entry skill's Unattended runs says. The skill listing shrinks from 802 to 700 characters.
+- **swarm** is gone, with `/empstack:swarm`. Leads ran parallel workers in 28 of 65 measured sessions but read swarm in only 3, to edit it, while they read `references/subagents.md` in 21. Its rules a model misses on its own moved there, under **Parallel workers**: a race declares its selection rule before spawning, a worker that verifies or measures commits gets the exact SHAs and the method and records both, and a worker with no result is a gap, never a pass. A parallel worker's brief still carries `Switch: swarm workers`, so a pin on that switch keeps working. The entry skill drops its pointer to swarm.
 
 ## 0.15.51.4 (2026-12-08)
 

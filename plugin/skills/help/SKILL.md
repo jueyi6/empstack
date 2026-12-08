@@ -51,7 +51,6 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Know what a change could break outside itself | [`/empstack:blast-radius`](../blast-radius/SKILL.md) |
 | Settle types and module shape before code that crosses a function boundary | [`/empstack:architect`](../architect/SKILL.md) |
 | Get several attempts at one brief, merged into the best one | [`/empstack:arena`](../arena/SKILL.md) |
-| Run parallel checks over slices, or race workers | [`/empstack:swarm`](../swarm/SKILL.md) |
 | Have several reviewers try to break a diff | [`/empstack:interrogate`](../interrogate/SKILL.md) |
 | Fix a bug test-first when a cheap local test exists | [`/empstack:tdd`](../tdd/SKILL.md) |
 | Apply TypeScript rules to `.ts` or `.tsx` work | [`/empstack:typescript-best-practices`](../typescript-best-practices/SKILL.md) |
@@ -90,7 +89,7 @@ If a skill directory next to this one is missing from the table, read its frontm
 Close calls:
 
 - `/empstack:how` explains what the code does. `/empstack:why` explains the reasons. `/empstack:teach` runs one or both and explains the result plainly.
-- `/empstack:arena` gives every worker the same brief and merges the best parts. `/empstack:swarm` splits work into slices or a race and returns one report.
+- `/empstack:arena` gives every worker the same brief and merges the best parts. For parallel workers over slices of a job, ask in words: their rules are under Parallel workers in [`subagents.md`](../empstack/references/subagents.md).
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` looks for breakage outside the diff.
 - `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.

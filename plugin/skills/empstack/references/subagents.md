@@ -15,10 +15,16 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 
 **Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish; a subagent's own spawns run in the foreground.
 
-- Inside a playbook step: `subagent_type: "empstack:poteto-agent"`, while this chat runs the playbook. **interrogate**, **swarm** and **arena** name their own type.
+- Inside a playbook step: `subagent_type: "empstack:poteto-agent"`, while this chat runs the playbook. **interrogate** and **arena** name their own type.
 - Read-only: a search goes to `subagent_type: "Explore"`, which reads excerpts. A review, judgment or audit that must read files whole goes to `subagent_type: "general-purpose"`. Either way, "do not edit files" goes in the brief and `git status` runs afterward.
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so when the work depends on uncommitted changes, write them, untracked files included, to a patch, and have the brief say to `git apply` it first and confirm with `git status`. Claude Code removes only a worktree left unchanged. Once you have what you need from one (a graft, a verified finding, a merged branch), remove it with `git worktree remove` and delete its branch. Keep one that holds unmerged work you still need.
+
+**Parallel workers.** Workers on slices of one job, or racing on one brief, each get `Switch: swarm workers` in the brief.
+
+- A race declares its selection rule before spawning: `first pass`, `rank all` or `best-of`. A model race names each arm's model and leaves the `Switch:` line out. With `default` pinned, every arm runs on that pin, so say the race cannot compare models.
+- A worker that verifies or measures commits gets the exact SHAs. A measurement brief also names the method (sample count, what one sample is, order), and the worker records both. A result missing them counts as no result.
+- A worker with no result is a gap, never a pass. Respawn it once, and a second miss stays a gap in the report.
 
 **Switch line.** A brief that belongs to a spawn point a skill names carries a line of its own that reads `Switch: <name>`, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A brief with no such line reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work. A panel seat follows `panels.md`.
 

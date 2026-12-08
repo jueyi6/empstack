@@ -16,7 +16,7 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 Once it is installed, Claude Code works this way.
 
 - **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 24 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
-- **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 6 of 58 skills, and the other 52 cost nothing until a step opens one.
+- **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 6 of 57 skills, and the other 51 cost nothing until a step opens one.
 - **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
 - **Adaptive autocompact.** With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-adaptive-autocompact 400k` sets where this session alone auto-compacts, and `default` puts it back. Asking in words does the same.
@@ -128,7 +128,6 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`research`](plugin/skills/research/SKILL.md) | Researches a question in primary sources and saves a cited report file. A background agent does the reading. | Step |
 | [`figure-it-out`](plugin/skills/figure-it-out/SKILL.md) | For large or cross-cutting work no playbook fits: designs a custom playbook first, then runs it with a decision log you can audit afterward. | Step |
 | [`arena`](plugin/skills/arena/SKILL.md) | Runs two or more candidates on the same task, has a separate judge score them, and grafts the best parts of each into one result, with up to two more rounds while the scores improve. | Step |
-| [`swarm`](plugin/skills/swarm/SKILL.md) | Splits work into parallel slices or a race between workers, and merges the results into one report. | Step |
 
 ### Review and quality
 
@@ -232,6 +231,7 @@ Skills that are gone, and what does their job now. Their `/empstack:<name>` comm
 | `in-your-own-words` | Ask in words for your goal restated before work starts. |
 | `ketchup` | Claude Code's `/recap`, a one-line recap of the session that it also shows when you come back after being away. After an unattended run, the final report lists what waits on you. |
 | `ketchup-video` | `/recap`, as for `ketchup`. There is no video catch-up. |
+| `swarm` | Ask in words for parallel workers. Their rules are under Parallel workers in [`subagents.md`](plugin/skills/empstack/references/subagents.md), and a pin on `swarm workers` still applies to them. |
 
 ## What runs on its own
 
@@ -259,7 +259,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ## Small by design
 
-The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `diagram`, `adaptive-autocompact` and `sharpen` for requests made outside a task. The other 52 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250), the session-start note (485) and the `adaptive-autocompact` tool's description (660).
+The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `diagram`, `adaptive-autocompact` and `sharpen` for requests made outside a task. The other 51 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250), the session-start note (485) and the `adaptive-autocompact` tool's description (660).
 
 ## How it is built
 

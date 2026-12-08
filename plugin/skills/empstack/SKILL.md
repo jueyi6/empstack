@@ -5,7 +5,7 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 # empstack
 
-Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **swarm** or `/empstack:swarm` means that file; a principle's folder is `principle-<name>`. Put this file's absolute path in every `empstack:poteto-agent` prompt.
+Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **arena** or `/empstack:arena` means that file; a principle's folder is `principle-<name>`. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
 **How closely you follow this.** The Contract section binds every model. The rest is the guided workflow. The session-start note names the workflow when the person set one. Otherwise a model stronger than Sonnet works lite, and any other works guided.
 
@@ -34,7 +34,7 @@ Large or cross-cutting work no playbook fits → **figure-it-out**. A small task
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
 - A design choice you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking. One with no precedent in the codebase gets competing variants side by side.
-- Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
+- Code → name the data shape first. Across a function boundary → **architect**. Bakeoff → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Prose → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before committing code → the built-in `simplify` skill over the diff. Before review → **no-comments**. A small diff you don't trust yet → **blast-radius**.
 - Shipping UI or a CLI → drive the real thing: the project's `verify-*` skill, else the built-in `run` skill, the browser, or `Bash`. Without one, offer **create-verification-skill**. If it no longer matches the app, offer **maintain-verification-skill**.

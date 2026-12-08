@@ -20,7 +20,7 @@ Three fields follow the status line, in this order:
 - `Evidence` names each changed file with its function or symbol, and each check you ran with how it came out. A failed check gets the one error line that shows why.
 - `Open` holds what is still unresolved, such as the blocker, a known gap, or a risk.
 
-Drop a field that would be empty. A role skill can ask for more, such as a swarm verdict or review findings. That content goes inside these fields, and the status line stays first.
+Drop a field that would be empty. A role skill can ask for more, such as a verdict or review findings. That content goes inside these fields, and the status line stays first.
 
 ```
 Status: done

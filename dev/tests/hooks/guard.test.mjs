@@ -36,11 +36,11 @@ test("SessionStart names a workflow or subagent approval only when the person se
 // A skill the person types runs without the entry skill, whose Contract holds the unattended-run rule.
 test("a typed /empstack:<skill> other than the entry is told where the unattended-run rule is; no other prompt is", () => {
   const { prompt } = lab();
-  const told = prompt("/empstack:swarm fix all five failing suites, don't stop", "p1");
+  const told = prompt("/empstack:figure-it-out fix all five failing suites, don't stop", "p1");
   const path = /read and follow Unattended runs in `([^`]+)`/.exec(told ?? "")?.[1];
   assert.ok(path && existsSync(path) && /### Unattended runs/.test(readFileSync(path, "utf8")), told);
   assert.match(prompt("  /empstack:help which skill draws diagrams?", "p2"), /Unattended runs/);
-  for (const [i, typed] of ["/empstack:empstack fix the bug", "/empstack-adaptive-autocompact 400k", "fix it, then run /empstack:swarm", "don't stop until it's done"].entries())
+  for (const [i, typed] of ["/empstack:empstack fix the bug", "/empstack-adaptive-autocompact 400k", "fix it, then run /empstack:figure-it-out", "don't stop until it's done"].entries())
     assert.doesNotMatch(prompt(typed, `q${i}`) ?? "", /Unattended/, typed);
 });
 
