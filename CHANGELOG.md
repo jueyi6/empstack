@@ -31,6 +31,7 @@
 - **reflect** is offered when a skill lacked a step or had one that misled, as **correct** is for a mistake agents keep repeating. It started only when typed. The entry skill grows from 9,392 to 9,458 characters.
 - **automate-me** writes the few rules you pick for every session to a short rules file, `~/.claude/rules/<name>.md`, which loads in every session without your typing anything. The rest stay in the `my-mode` skill, which runs when you type `/my-mode`. You pick which lines go where when it asks its questions. Before, everything went to `my-mode`, so a user who never typed `/my-mode` never got their own rules.
 - **arena** is offered when several designs could work and no single run settles which. The entry skill named it only as "Bakeoff". The entry skill goes from 9,458 to 9,488 characters, with the swarm pointer gone.
+- **blast-radius** is offered from the verify step of the Feature, Bug fix and Refactoring playbooks, in place of the entry skill's "a small diff you don't trust yet". That step now says what the change does differently that a caller or reader could notice, has you check what no name links beyond the turn-end list of files that use a changed name, and sends a difference that reaches a reader no test covers (persisted data, another process or language, a library's behavior, timing) to blast-radius. The entry skill goes from 9,488 to 9,435 characters.
 
 ### Added
 

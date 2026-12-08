@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: Find what a change could break outside its own diff, proved by running code.
+description: Prove a change safe for readers no test covers, such as stored data, another process or language, a library's behavior or timing.
 disable-model-invocation: true
 ---
 

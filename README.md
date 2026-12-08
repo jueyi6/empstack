@@ -134,7 +134,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | Skill | What it does | Starts |
 | --- | --- | --- |
 | [`interrogate`](plugin/skills/interrogate/SKILL.md) | Adversarial review: several reviewers try to break a change or design, and only findings a run proves are kept. It reports and does not fix. | Step |
-| [`blast-radius`](plugin/skills/blast-radius/SKILL.md) | Finds what a change could break outside its own diff, proved by running code. | Step |
+| [`blast-radius`](plugin/skills/blast-radius/SKILL.md) | Proves a change safe, by running code, for readers no test covers: stored data, another process or language, a library's behavior, timing. | Step |
 | [`no-comments`](plugin/skills/no-comments/SKILL.md) | Before review, cuts needless comments from a diff with the `comment-sicko` agent, which did not write them, fixes the workaround code it flags, and turns "do not remove" comments into checks. | Step |
 | [`typescript-best-practices`](plugin/skills/typescript-best-practices/SKILL.md) | TypeScript rules for any `.ts` or `.tsx` work. | Step |
 | [`benchmark-checklist`](plugin/skills/benchmark-checklist/SKILL.md) | A checklist that vets a benchmark or speedup number before anyone reports or acts on it. | Step |

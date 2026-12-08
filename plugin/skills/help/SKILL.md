@@ -48,7 +48,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Understand a change or subsystem, explained plainly | [`/empstack:teach`](../teach/SKILL.md) |
 | Draw a flow, structure or plan as a color picture | [`/empstack:diagram`](../diagram/SKILL.md) |
 | Catch up on their own recent work on a topic | [`/empstack:recall`](../recall/SKILL.md) |
-| Know what a change could break outside itself | [`/empstack:blast-radius`](../blast-radius/SKILL.md) |
+| Prove a change safe for readers no test covers: stored data, another process or language, a library's behavior, timing | [`/empstack:blast-radius`](../blast-radius/SKILL.md) |
 | Settle types and module shape before code that crosses a function boundary | [`/empstack:architect`](../architect/SKILL.md) |
 | Get several attempts at one brief, merged into the best one | [`/empstack:arena`](../arena/SKILL.md) |
 | Have several reviewers try to break a diff | [`/empstack:interrogate`](../interrogate/SKILL.md) |
@@ -89,7 +89,7 @@ Close calls:
 
 - `/empstack:how` explains what the code does. `/empstack:why` explains the reasons. `/empstack:teach` runs one or both and explains the result plainly.
 - `/empstack:arena` gives every worker the same brief and merges the best parts. For parallel workers over slices of a job, ask in words: their rules are under Parallel workers in [`subagents.md`](../empstack/references/subagents.md).
-- `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` looks for breakage outside the diff.
+- `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` proves the change safe for readers outside the diff that no test covers.
 - `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.
 - `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits a whole repo's docs, rules and skills top-down, and on request deletes prose that fails blinded ablation. **technical-writing** holds the same sorting for the prose a task writes.

@@ -134,7 +134,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
 | [`interrogate`](plugin/skills/interrogate/SKILL.md) | 적대적 리뷰입니다. 여러 리뷰어가 변경이나 설계를 깨 보고, 실행으로 증명된 지적만 남깁니다. 보고만 하고 고치지는 않습니다. | 단계 |
-| [`blast-radius`](plugin/skills/blast-radius/SKILL.md) | 변경이 자기 diff 밖에서 무엇을 깰 수 있는지 코드를 돌려서 찾습니다. | 단계 |
+| [`blast-radius`](plugin/skills/blast-radius/SKILL.md) | 테스트가 닿지 않는 곳(저장된 데이터, 다른 프로세스나 언어, 라이브러리 동작, 타이밍)에서 변경이 안전한지 코드를 돌려서 증명합니다. | 단계 |
 | [`no-comments`](plugin/skills/no-comments/SKILL.md) | 리뷰 전에, 주석을 쓰지 않은 `comment-sicko` 에이전트로 diff의 쓸데없는 주석을 지우고, 짚어 낸 임시방편 코드를 고치고, "지우지 말 것" 같은 주석은 검사로 바꿉니다. | 단계 |
 | [`typescript-best-practices`](plugin/skills/typescript-best-practices/SKILL.md) | `.ts`, `.tsx` 작업에 쓰는 TypeScript 규칙입니다. | 단계 |
 | [`benchmark-checklist`](plugin/skills/benchmark-checklist/SKILL.md) | 벤치마크나 속도 향상 수치를 보고하거나 그에 따라 움직이기 전에 확인하는 체크리스트입니다. | 단계 |
