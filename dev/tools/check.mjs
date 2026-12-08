@@ -281,7 +281,12 @@ const OWN_FILE = /["'`/\\](switches\.md|language\.json|\.tokeneconomizer)["'`]|\
 const PATHS = "plugin/hooks/lib/paths.mjs";
 // proxy.mjs runs from a copy outside the plugin, so it imports nothing.
 const STANDALONE = "plugin/mcp-proxy/proxy.mjs";
-// A hit in te/ is fixed in te/ itself, marked with a `# empstack:` comment.
+// A hit in te/ is fixed in te/ itself, marked with a `# empstack:` comment, unless it is left as upstream has it here, with why.
+const AS_UPSTREAM = {
+  // Reached only when plugin/te/lib is missing. Upstream's test_copilot_and_vscode_plugin_copies_find_the_core
+  // moves HOME but keeps its conftest's CLAUDE_CONFIG_DIR, so reading that variable here fails it.
+  "plugin/te/scripts/te_bootstrap.py": "out.extend(_known_marketplace_sources(os.path.join(user_home,",
+};
 const codeFiles = ["plugin/hooks", "plugin/skills", "plugin/mcp-proxy", "plugin/te", "dev/tools", "dev/tests"].flatMap((dir) => walk(join(root, dir))).filter((f) =>
   /\.(mjs|js|ts|tsx|sh|py)$/.test(f),
 );
@@ -291,7 +296,7 @@ for (const file of codeFiles) {
   const isJs = /\.(mjs|js|ts|tsx)$/.test(path) && !path.startsWith("dev/tests/") && !path.includes(".test.");
   readFileSync(file, "utf8").split(/\r?\n/).forEach((line, i) => {
     // Python that cannot import trace.claude_projects_dir() falls back to the home folder on the line that reads the variable.
-    const isFallback = path.endsWith(".py") && line.includes("CLAUDE_CONFIG_DIR");
+    const isFallback = (path.endsWith(".py") && line.includes("CLAUDE_CONFIG_DIR")) || (path in AS_UPSTREAM && line.trim().startsWith(AS_UPSTREAM[path]));
     if (!isFallback && HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
       fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from plugin/hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
     const own = isJs && line.match(OWN_FILE);

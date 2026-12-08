@@ -304,10 +304,7 @@ def _extra_sources(plugin_root):
 
     if not market and len(parts) >= 6 and parts[-4] == "cache" and parts[-5] == "plugins":
         market = parts[-3]
-    # empstack: Claude Code keeps its config in CLAUDE_CONFIG_DIR when that is set. This runs
-    # before the package's trace.claude_projects_dir() can be imported, so it reads the variable.
-    claude_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(user_home, ".claude")
-    out.extend(_known_marketplace_sources(os.path.join(claude_dir, "plugins"), market))
+    out.extend(_known_marketplace_sources(os.path.join(user_home, ".claude", "plugins"), market))
     out.append(os.path.join(_state_home(), "src"))
     return out
 
