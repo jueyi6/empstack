@@ -103,17 +103,22 @@ export async function commitLog(key, { from, head, since }, max = COMMIT_CAP) {
   return { commits: out.slice(0, max), more: true };
 }
 
+// Not the compare API's total: pstack's repository, cursor/plugins, is mostly other plugins.
+const counted = ({ commits, more }, pin) => `${commits.length}${more ? "+" : ""} commit(s)${pin.path ? ` touching ${pin.path}` : ""}`;
+
+export const upToDate = (key, { pin }, log) => `${key}: up to date for tracked files (pin ${pin.version} @ ${pin.commit.slice(0, 8)}, ${counted(log, pin)} since)`;
+
 // The summary lines for one upstream: its tracked files with their status,
 // new Matt skills not taken, and the commit subjects. Null when nothing tracked moved.
-export function summary(key, { pin, total, head, files }, log = { commits: [], more: false }) {
+export function summary(key, { pin, head, files }, log = { commits: [], more: false }) {
   const changed = files.filter((f) => tracked(key, f.filename, pin));
   const fresh = files.filter((f) => untaken(key, f, pin));
   if (!changed.length && !fresh.length) return null;
-  const lines = [`${key}: ${changed.length} tracked file(s) changed since ${pin.version} @ ${pin.commit.slice(0, 8)}. Upstream head ${head.slice(0, 8)} (${total} commits).`];
+  const lines = [`${key}: ${changed.length} tracked file(s) changed since ${pin.version} @ ${pin.commit.slice(0, 8)}. Upstream head ${head.slice(0, 8)} (${counted(log, pin)}).`];
   for (const f of changed) lines.push(`  ${f.status.padEnd(8)} ${f.filename}`);
   for (const f of fresh) lines.push(`  new upstream skill, not taken: ${f.filename}`);
   if (log.commits.length) {
-    lines.push(`  commits${pin.path ? ` touching ${pin.path}` : ""}, newest first:`);
+    lines.push(`  newest first:`);
     for (const c of log.commits) lines.push(`    ${c.sha.slice(0, 8)} ${c.subject}`);
     if (log.more) lines.push(`    ... more; see https://github.com/${pin.repo}/compare/${pin.commit.slice(0, 12)}...${head.slice(0, 12)}`);
   }
@@ -141,10 +146,11 @@ async function main() {
       console.log(`--- at the head ${head.slice(0, 8)}\n${after || "(not there)"}`);
       continue;
     }
-    const moved = files.some((f) => tracked(key, f.filename) || untaken(key, f));
-    const text = moved && summary(key, r, await commitLog(key, r));
+    // At the head already, commitLog has no `since` and would list the whole history.
+    const log = total ? await commitLog(key, r) : { commits: [], more: false };
+    const text = summary(key, r, log);
     if (!text) {
-      console.log(`${key}: up to date for tracked files (pin ${pin.version} @ ${pin.commit.slice(0, 8)}, ${total} upstream commit(s) since)`);
+      console.log(upToDate(key, r, log));
       continue;
     }
     changed = true;

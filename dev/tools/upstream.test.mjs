@@ -42,7 +42,7 @@ test("the summary lists status, upstream path and commits, and names no empstack
   assert.equal(
     text,
     [
-      `pstack: 1 tracked file(s) changed since 1.0 @ aaaaaaaa. Upstream head eeeeeeee (1+ commits touching h/claude-code).`,
+      `pstack: 1 tracked file(s) changed since 1.0 @ aaaaaaaa. Upstream head eeeeeeee (1+ commit(s) touching h/claude-code).`,
       `  modified h/claude-code/skills/poteto-mode/SKILL.md`,
       `  newest first:`,
       `    dddddddd feat: plan before edits`,

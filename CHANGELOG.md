@@ -22,6 +22,7 @@
 - **statechart's Lean trust pass no longer copies every doubt into each lemma above it.** On a 20,000-lemma chain with a sorry in each lemma it kept 200 million entries and took 117 s; it now keeps each lemma's doubt kinds and gathers the doubts only for the target and the lemmas the proof script names, in 4.5 s, most of it the doubt paths `report.md` lists. Every output stays the same.
 
 - **Workflow by model tier** (`workflow: auto`) now reaches Opus and Fable. No hook input names the model (Claude Code 2.1.332: SessionStart, UserPromptSubmit and Stop), so every session got the guided note. The tier now has one criterion, the model's own judgment of whether it is stronger than Sonnet, and nothing reads a model name to pick one. The entry skill's new first section, **How closely you follow this**, says the Contract binds every model, a model stronger than Sonnet works lite and any other guided, unless the person set `workflow`. **session-overhead** reports a session as tier `auto` unless its note names the workflow.
+- For maintainers: `dev/tools/upstream.mjs` counts the upstream commits that touch each pin's folder. It counted the whole repository's, so pstack, whose `cursor/plugins` is mostly other plugins, showed 48 new commits when none touched it.
 
 ### Changed
 
