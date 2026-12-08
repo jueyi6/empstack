@@ -502,8 +502,7 @@ const OFF = 'adaptive autocompact: on · [off]'
 const sizeRows = (sizes: string[]) => ['haiku', 'sonnet', 'opus', 'fable'].map((model, i) => `${model}: ${sizes[i]}`)
 const AUTO = ['[default]', '[default]', '[default]', '[default]']
 const AUTO_KO = ['[기본값]', '[기본값]', '[기본값]', '[기본값]']
-// The default world uses 50k of context, under Claude Code's 200k floor for idle compaction.
-const COMPACTION = ['auto-compact: [on] · off', 'idle compaction: [on] · off (inactive: context 50k < 200k)', 'idle min context: [200k]']
+const COMPACTION = ['auto-compact: [on] · off', 'idle compaction: [on] · off [200k]']
 const autocompactRows = (session: string, main: string[], agents = ['poteto-agent: [default]'], adaptive = ADAPTIVE) => [
   'autocompact',
   ...COMPACTION,
@@ -555,8 +554,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'file collisions: [on] · off',
     'autocompact',
     'auto-compact: [on] · off',
-    '유휴 압축: [on] · off (비활성: 컨텍스트 50k < 200k)',
-    '유휴 압축 기준: [200k]',
+    '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
     '이 세션: [1M]',
     '  세션 · 기본 서브에이전트',
@@ -1992,8 +1990,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'file collisions: [on] · off',
     'autocompact',
     'auto-compact: [on] · off',
-    '유휴 압축: [on] · off (비활성: 컨텍스트 50k < 200k)',
-    '유휴 압축 기준: [200k]',
+    '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: [on] · off',
     '이 세션: [310k]',
     '  세션 · 기본 서브에이전트',
@@ -2358,21 +2355,21 @@ test('a press on auto-compact or idle compaction writes that key to settings.jso
   await ui.unmount()
 })
 
-test('idle compaction that is on but cannot fire names the first gate Claude Code stops at, and follows the context as turns end', async ($, on) => {
+test('idle compaction that is on but cannot fire names the first gate Claude Code stops at, and never the context', async ($, on) => {
   const settings: Record<string, unknown> = {}
   const used = { tokens: 250_000 }
   engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', settings, usage: () => ({ tokens: used.tokens, window: 1_000_000 }) })
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle (compaction|min context):/.test(row))
+  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle compaction:/.test(row))
   const cases: [Record<string, unknown>, number, string, string][] = [
     [{}, 250_000, '', '200k'],
-    [{}, 199_400, ' (inactive: context 199k < 200k)', '200k'],
-    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } }, 250_000, ' (inactive: context 250k < 300k)', '300k'],
+    [{}, 199_400, '', '200k'],
+    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } }, 250_000, '', '300k'],
     // Claude Code never goes under 100k, whatever the variable says.
-    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '20000' } }, 99_000, ' (inactive: context 99k < 100k)', '100k'],
-    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: 'lots' } }, 150_000, ' (inactive: context 150k < 200k)', '200k'],
+    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '20000' } }, 99_000, '', '100k'],
+    [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: 'lots' } }, 150_000, '', '200k'],
     [{ promptCacheTtl: '5m' }, 50_000, ' (inactive: main cache not 1h)', '200k'],
     [{ promptCacheTtl: '5m', autoCompactEnabled: false }, 50_000, ' (inactive: auto-compact off)', '200k'],
     [{ autoCompactEnabled: false, env: { DISABLE_AUTO_COMPACT: 'yes' } }, 250_000, ' (inactive: DISABLE_AUTO_COMPACT)', '200k'],
@@ -2384,7 +2381,7 @@ test('idle compaction that is on but cannot fire names the first gate Claude Cod
     used.tokens = tokens
     await $.prompt.submit(typed('go'))
     await $.turn.complete(answered('Done.'))
-    expect([set, await idle()]).toEqual([set, [`idle compaction: [on] · off${why}`, `idle min context: [${min}]`]])
+    expect([set, await idle()]).toEqual([set, [`idle compaction: [on] · off [${min}]${why}`]])
   }
   await ui.unmount()
 })
@@ -2394,7 +2391,7 @@ test('DISABLE_COMPACT from the shell keeps idle compaction from firing whatever 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = (await switchRows(ui, '스위치')).filter(row => /^(auto-compact|유휴 압축)/.test(row))
-  expect(rows).toEqual(['auto-compact: [on] · off', '유휴 압축: [on] · off (비활성: DISABLE_COMPACT)', '유휴 압축 기준: [200k]'])
+  expect(rows).toEqual(['auto-compact: [on] · off', '유휴 압축: [on] · off [200k] (비활성: DISABLE_COMPACT)'])
   await ui.unmount()
 })
 
@@ -2403,13 +2400,13 @@ test('the context idle compaction needs is typed as a size of 100k or more into 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const KEY = 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'
-  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle (compaction|min context):/.test(row))
+  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle compaction:/.test(row))
   const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
-  expect(await idle()).toEqual(['idle compaction: [on] · off', 'idle min context: [200k]'])
+  expect(await idle()).toEqual(['idle compaction: [on] · off [200k]'])
   // Claude Code reads only digits there, so 300k goes in as 300000.
   await typeIn(ui, KEY, '300k')
   expect(file()).toEqual({ theme: 'dark', env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } })
-  expect(await idle()).toEqual(['idle compaction: [on] · off (inactive: context 250k < 300k)', 'idle min context: [300k]'])
+  expect(await idle()).toEqual(['idle compaction: [on] · off [300k]'])
   await ui.press({ key: KEY })
   for (const bad of ['50k', 'soon']) {
     await ui.input({ key: KEY, text: bad })
@@ -2417,7 +2414,7 @@ test('the context idle compaction needs is typed as a size of 100k or more into 
   }
   await ui.input({ key: KEY, text: 'default' })
   expect(file()).toEqual({ theme: 'dark' })
-  expect(await idle()).toEqual(['idle compaction: [on] · off', 'idle min context: [200k]'])
+  expect(await idle()).toEqual(['idle compaction: [on] · off [200k]'])
   await ui.unmount()
 })
 
@@ -2425,7 +2422,7 @@ test('a context floor set in the shell shows but cannot be edited here', async (
   engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '150000' } })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('idle min context:'))).toBe('idle min context: [150k]')
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('idle compaction:'))).toBe('idle compaction: [on] · off [150k]')
   expect(await ui.find({ key: 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS' })).toBeUndefined()
   await ui.unmount()
 })
