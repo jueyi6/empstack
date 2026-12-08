@@ -346,6 +346,12 @@ for (const entry of index.split("\0")) {
     fail(file, shebang ? "starts with #! but is stored without the execute bit (git update-index --chmod=+x)" : "is stored executable but has no #! line (git update-index --chmod=-x)");
 }
 
+// plugin/ and dev/ hold only text. A NUL byte makes git show a file as binary, so its diff cannot be reviewed and grep skips it.
+for (const path of execFileSync("git", ["ls-files", "-z", "--", "plugin", "dev"], { cwd: root, encoding: "utf8" }).split("\0")) {
+  const file = path && join(root, path);
+  if (file && existsSync(file) && readFileSync(file).includes(0)) fail(file, 'has a NUL byte, so git shows it as binary. Write it as an escape such as "\\0"');
+}
+
 if (process.argv.includes("--lint-only")) report();
 
 const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!plugin/te"], { cwd: root, encoding: "utf8" })
