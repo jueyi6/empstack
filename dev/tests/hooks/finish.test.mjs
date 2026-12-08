@@ -116,14 +116,45 @@ test("SubagentStop: open items in the agent's own transcript get one continue", 
   assert.equal(subStop(lines), undefined);
 });
 
-test("SubagentStop: the stopping agent's own running entry does not count as other work", () => {
+test("SubagentStop: neither its own running entry nor a sibling's running work holds the agent's checks", () => {
   const { prompt, subStop } = lab();
   prompt("Do the thing.", "p1");
   const lines = [kickoff("Go."), todos("pending")];
   const self = { id: events.SubagentStop.agent_id, type: "subagent", status: "running" };
   assert.ok(subStop(lines, { background_tasks: [self] }));
-  const other = { id: "a-other", type: "subagent", status: "running" };
-  assert.equal(subStop(lines, { agent_id: "a2", background_tasks: [{ ...self, id: "a2" }, other] }), undefined);
+  const sibling = { id: "a-sibling", type: "subagent", status: "running" };
+  assert.ok(subStop(lines, { agent_id: "a2", background_tasks: [{ ...self, id: "a2" }, sibling] }));
+});
+
+test("SubagentStop: a background agent's own running work holds its checks; a foreground agent is not woken again, so it gets them", () => {
+  const { prompt, subStop } = lab();
+  prompt("Do the thing.", "p1");
+  const launched = (text) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tbg", content: text }] } });
+  const self = { id: events.SubagentStop.agent_id, type: "subagent", status: "running" };
+  for (const [id, text] of [
+    ["bsh1", "Command running in background with ID: bsh1. Output is being written to: C:\\t\\bsh1.output."],
+    ["a7c1", "Async agent launched successfully.\nagentId: a7c1 (internal ID - do not mention to user.)"],
+    ["bmon1", "Monitor started (task bmon1, expires in 25m unless the source ends first)."],
+  ]) {
+    const lines = [kickoff(WORKER_KICKOFF), todos("pending"), launched(text)];
+    for (const last of ["", "Waiting for the suite."])
+      assert.equal(subStop(lines, { last_assistant_message: last, background_tasks: [self, { id, type: "shell", status: "running" }] }), undefined, `${id} ${JSON.stringify(last)}`);
+  }
+  const lines = [kickoff(WORKER_KICKOFF), todos("pending"), launched("Command running in background with ID: bsh1.")];
+  assert.ok(subStop(lines, { last_assistant_message: "", background_tasks: [self] }));
+  const foreground = subStop(lines, { agent_id: "fg", last_assistant_message: "Waiting for the suite.", background_tasks: [{ id: "bsh1", type: "shell", status: "running" }] });
+  assert.match(foreground, /Status: done\|partial\|blocked/);
+  assert.match(foreground, /- step 1 \(pending\)/);
+});
+
+test("SubagentStop: a closing SubagentHandback is the report, even beside text in the same message", () => {
+  const { prompt, subStop } = lab();
+  prompt("Do the thing.", "p1");
+  const closing = {
+    type: "assistant",
+    message: { content: [{ type: "text", text: "Good enough to show." }, { type: "tool_use", id: "thb", name: "SubagentHandback", input: { message: GOOD_REPORT } }] },
+  };
+  assert.equal(subStop([kickoff(WORKER_KICKOFF), closing], { last_assistant_message: "Good enough to show." }), undefined);
 });
 
 test("SubagentStop: several failing checks share one continue", () => {
