@@ -124,8 +124,8 @@ export const TIPS = {
     'ui/prompt cache': 'How long Claude Code keeps the prompt cache, for the main chat and for subagents.',
     'switch/transcripts': 'How many days conversations are kept.',
     'switch/autoCompactEnabled': 'on: compacts as the chat nears its autocompact point; off: only when asked.',
-    'switch/idleCompaction': 'on: a chat of 200k+ left idle ~54m is compacted before its 1h cache expires.',
-    'switch/idle status': 'Whether idle compaction can fire now, or what blocks it. A cold cache still skips it.',
+    'switch/idleCompaction': 'on: a chat past the context below, left idle ~54m, is compacted before its 1h cache expires.',
+    'switch/idle min': 'Context a chat needs before idle compaction runs; Claude Code never goes under 100k.',
     'ui/transcripts': 'How long conversations are kept.',
   },
   Korean: {
@@ -252,8 +252,8 @@ export const TIPS = {
     'ui/prompt cache': 'Claude Code가 프롬프트 캐시를 유지하는 시간 (메인과 서브에이전트)',
     'switch/transcripts': '대화를 보관하는 기간(일)',
     'switch/autoCompactEnabled': 'on: autocompact 지점 근처에서 자동 압축. off: 요청할 때만 압축',
-    'switch/idleCompaction': 'on: 200k 이상 대화를 54분쯤 쉬면 1h 캐시가 끝나기 전에 압축',
-    'switch/idle status': '지금 유휴 압축이 가능한지, 막혔다면 그 이유. 캐시가 식었으면 가능이어도 건너뜀',
+    'switch/idleCompaction': 'on: 아래 기준 이상인 대화를 54분쯤 쉬면 1h 캐시가 끝나기 전에 압축',
+    'switch/idle min': '유휴 압축이 도는 최소 컨텍스트. 100k 밑으로는 안 내려감',
     'ui/transcripts': '대화를 보관하는 기간',
   },
 };

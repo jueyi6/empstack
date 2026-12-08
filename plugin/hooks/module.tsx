@@ -33,6 +33,7 @@ import {
   PLAYBOOKS,
   POTETO,
   agentLine,
+  IDLE_MIN_TOKENS,
   catalogOf,
   compactionOf,
   labelsFor,
@@ -240,7 +241,8 @@ const readCompaction = async ($: EngineInterface): Promise<boolean> => {
   const shell: Record<string, unknown> = { DISABLE_COMPACT: disable, DISABLE_AUTO_COMPACT: disableAuto, CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: minTokens }
   const env = Object.fromEntries(Object.entries(shell).map(([name, value]) => [name, block?.[name] ?? value]))
   const before = JSON.stringify(compaction)
-  compaction = compactionOf(auto, idle, env)
+  const inFile = block !== undefined && block !== null && 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS' in block
+  compaction = compactionOf(auto, idle, env, minTokens !== undefined && !inFile)
   return JSON.stringify(compaction) !== before
 }
 
@@ -477,13 +479,11 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
-const switchTip = ({ edit, name, status }: SwitchRow) =>
-  status
-    ? status.tip
-    : edit?.kind === 'compaction'
-      ? `switch/${edit.line}`
-      : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts', idleMin: 'switch/idle min' }
+const switchTip = ({ edit, name }: SwitchRow) =>
+  edit?.kind === 'compaction'
+    ? `switch/${edit.line}`
+    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
 
 async function editBoard($: EngineInterface, change: (text: string) => string) {
@@ -551,6 +551,20 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
     return undefined
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
+  if (edit.kind === 'idleMin') {
+    const size = windowOf(raw)
+    if (size === undefined) return labels.badSize
+    await editSettings($, settings => {
+      const block = typeof settings.env === 'object' && settings.env !== null ? { ...(settings.env as Record<string, unknown>) } : {}
+      // Claude Code reads only digits there: 300k goes in as 300000.
+      if (size === 'default') delete block[edit.line]
+      else block[edit.line] = String(size)
+      if (Object.keys(block).length > 0) settings.env = block
+      else delete settings.env
+    })
+    compaction = { ...compaction, minTokens: size === 'default' ? IDLE_MIN_TOKENS : size }
+    return undefined
+  }
   if (edit.kind === 'session') {
     if (windowOf(raw) === undefined) return labels.badSize
     return setSessionAutocompact($, raw)
@@ -846,7 +860,6 @@ export const register: Register = (on, options) => {
           ),
         ])
       if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
-      if (row.status) return [<Text key="value" color={row.status.isGood ? VALUE : undefined} dimColor={!row.status.isGood} wrap="wrap">{row.value}</Text>]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
     const [session, usage] = await Promise.all([sessionAutocompact($).catch(() => undefined), $.session.usage().catch(() => undefined)])
