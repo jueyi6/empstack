@@ -55,7 +55,7 @@ import { safe } from "../../plugin/hooks/lib/te/repo.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
-export const NOTE_BUDGET = 485;
+export const NOTE_BUDGET = 689;
 export const NOTE_GROWTH = 0.1;
 const SESSION_TIMEOUT_MS = 300_000;
 const SESSION_BUDGET_USD = "0.30";

@@ -10,6 +10,13 @@ const valueOf = (args, flag) => {
   if (at >= 0) return args[at] === flag ? args[at + 1] : args[at].slice(flag.length + 1);
 };
 
+// Also in skills/empstack/references/subagents.md, word for word.
+export const PICK_MODEL =
+  "Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.";
+
+// True for a model named outright that is not a Haiku. In place of a variable or substitution the parser gives `$name`, nothing or the next flag.
+export const isAboveHaiku = (model) => !/^$|^-|\$|haiku/i.test(model);
+
 // The model calls a Bash or PowerShell call starts with the `claude` CLI, each with the model and effort it names.
 export function modelCalls(tool, command) {
   if ((tool !== "Bash" && tool !== "PowerShell") || typeof command !== "string" || !/claude/i.test(command)) return [];

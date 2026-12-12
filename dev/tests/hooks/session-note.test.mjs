@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { events, runGuard } from "./run.mjs";
 
-// Budget: the 440-character note (2026-12-08) plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
-const BUDGET = 485;
+// Budget: the 626-character note (2026-12-12) plus 10%. A change that needs more raises it here, on purpose, so every session's cost is a choice.
+const BUDGET = 689;
 
 test(`the session-start note, TokenEconomizer's part with it, stays within ${BUDGET} characters`, () => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-note-"));

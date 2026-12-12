@@ -17,7 +17,7 @@ const pluginRoot = join(root, "plugin");
 const ENTRY_BUDGET = 9500; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
-const SESSION_START_BUDGET = 485; // the session-start hook's note with no switchboard
+const SESSION_START_BUDGET = 689; // the session-start hook's note with no switchboard
 const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded at session start under the default adaptive autocompact: on
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the

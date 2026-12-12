@@ -4,13 +4,13 @@ import { agentKey, failKey } from "./identity.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { okDoc } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
-import { modelCalls } from "./model-calls.mjs";
+import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
 import { modelKey } from "./model-key.mjs";
 import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
-import { facts, hasFacts, readDoc } from "./session.mjs";
+import { claim, facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
 import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, readSwitches, valueFor } from "./switchboard.mjs";
 
@@ -257,9 +257,12 @@ async function claudeCall(input, io) {
   if (pin.model === "inherit") return;
   if (pin.model === "auto") {
     const missing = ["model", "effort"].filter((flag) => calls.some((call) => call[flag] === undefined));
-    if (!missing.length) return;
+    if (!missing.length) {
+      if (!calls.some((call) => isAboveHaiku(call.model)) || !(await claim(input, io, "pick-model-note", "session"))) return;
+      return { context: `[empstack] This \`claude\` command ran as written, on a bigger model than Haiku. ${PICK_MODEL}` };
+    }
     return {
-      deny: `[empstack] This \`claude\` command names ${missing.map((flag) => `no \`--${flag}\``).join(" and ")}, so a default decides it, however small the job. Judge what this one call needs and put \`--model\` and \`--effort\` on the command itself. A call that only shows that something runs, or whose answer a script checks, needs the smallest model at low effort.`,
+      deny: `[empstack] This \`claude\` command names ${missing.map((flag) => `no \`--${flag}\``).join(" and ")}, so a default decides it, however small the job. Put \`--model\` and \`--effort\` on the command itself. ${PICK_MODEL}`,
     };
   }
   const isPinned = ({ model, effort }) => modelKey(model ?? "") === MODEL_IDS[pin.model] && (pin.effort ? effort === pin.effort : effort !== undefined);
