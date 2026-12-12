@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **A subagent starts without waiting for a process.** The worker-contract line a `poteto-agent`, `general-purpose` or `Explore` subagent starts with came from `guard.mjs`, the only command hook on SubagentStart, so every spawn waited for Node to start. The hooks module adds the same line now, and SubagentStart runs no command: 120 ms (median, 15 runs of `dev/tools/hook-bench.mjs` on Windows) to none.
+- **A subagent starts without waiting for a process.** The worker-contract line a `poteto-agent`, `general-purpose` or `Explore` subagent starts with came from `guard.mjs`, the only command hook on SubagentStart, so every spawn waited for Node to start. The hooks module adds the same line now, and SubagentStart runs no command: 86 to 120 ms (medians of two 15-run `dev/tools/hook-bench.mjs` runs on Windows) to none. In a headless session, an `Explore` subagent got the line byte for byte as before, after a settings hook's line as before.
 
 ## 0.15.51.5 (2026-12-08)
 
