@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The loop guard no longer shows Claude a refusal in place of its redirect.** The model call that writes the redirect for a turn that looks stuck was not told who asks or why. One took the prompt for a stranger's attempt to steer someone's agent off its task, and its "I'm not going to write that redirect ..." went into the conversation as a tool result's context. The prompt now says the text is TokenEconomizer's feedback in the user's own session, and asks for it between `<redirect>` tags. Any other reply is dropped, and the guard shows its built-in redirect with the turn's counts.
+
 ## 0.15.51.6 (2026-12-13)
 
 ### Added

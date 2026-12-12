@@ -64,8 +64,14 @@ def llm_stuck_judge(digest, runner, model="agent"):
 
 
 NUDGE_WRITER_SYSTEM = (
-    "An AI coding agent is stuck in a REPETITIVE, UNPRODUCTIVE loop partway through one "
-    "task in a software repo. You are given a leakage-safe digest of its RECENT ACTIONS "
+    # empstack: who asks, and what the text does to the agent. With neither said, a writer took
+    # the prompt for a stranger's attempt to steer someone's agent off its task, and refused.
+    "You write for the loop guard of TokenEconomizer, a plugin that a coding agent's own user "
+    "runs in their session. The guard found that agent in a REPETITIVE, UNPRODUCTIVE loop "
+    "partway through one task in a software repo, and shows it your text as the plugin's "
+    "automated feedback. The agent keeps its task and its user's instructions; the text only "
+    "suggests another way to go at the same task.\n"
+    "You are given a leakage-safe digest of its RECENT ACTIONS "
     "only (tool names, shell commands, searched patterns, edited file BASENAMES, and "
     "error SIGNATURES — never file contents or the task description). Write a SHORT "
     "redirect (2-4 sentences) addressed to the agent that: (1) names the specific "
@@ -75,20 +81,28 @@ NUDGE_WRITER_SYSTEM = (
     "expectation, verifying a new hypothesis before editing again).\n"
     "HARD CONSTRAINTS: Do NOT tell it to stop, give up, or reduce effort — only redirect. "
     "Do NOT infer the task's solution, name specific line numbers to change, or reference "
-    "any code/identifier you cannot see in the digest. Output ONLY the redirect as plain "
-    "text — no preamble, no JSON, no headings."
+    "any code/identifier you cannot see in the digest. "
+    # empstack: the tags tell a redirect from any other reply (`_REDIRECT_RE`).
+    "Output ONLY the redirect, as plain text between <redirect> and </redirect> — no preamble, "
+    "no JSON, no headings. If you do not write one, answer without the tags: the guard then "
+    "shows its own standard text."
 )
+
+# empstack: the whole reply is one tagged redirect. A refusal, a question, or a reply that only
+# mentions the tags is not.
+_REDIRECT_RE = re.compile(r"<redirect>((?:(?!</?redirect>).)+)</redirect>", re.S)
 
 
 def llm_nudge_writer(digest, runner, model="agent"):
     """The sampled redirect writer. `digest` is the same leakage-safe recent-process
     string the judge reads. Returns {"text": str, "_tokens": number}: a targeted redirect and
     the effective token cost of the call, on the judge's basis. On any failure returns
-    {"text": "", "_tokens": 0} so the caller falls back to `rules.nudge_text`."""
+    {"text": "", "_tokens": 0} so the caller falls back to `rules.nudge_text`.
+    empstack: so does a reply that is not a tagged redirect, with the tokens it cost."""
     if runner is None or not digest:
         return {"text": "", "_tokens": 0}
     prompt = (NUDGE_WRITER_SYSTEM + "\n\nRecent process digest:\n" + digest
-              + "\n\nWrite the redirect:")
+              + "\n\nWrite the redirect, between <redirect> and </redirect>:")   # empstack: tags
     try:
         raw, _real = runner(prompt, model)
     except Exception:
@@ -99,4 +113,5 @@ def llm_nudge_writer(digest, runner, model="agent"):
     # EFFECTIVE (cache-aware) cost when the runner recovered usage; else approximate on the
     # SAME model-priced basis as llm_stuck_judge.
     _tokens = _runner_effective_or_approx(runner, prompt, raw, _real)
-    return {"text": raw[:1200], "_tokens": _tokens}
+    m = _REDIRECT_RE.fullmatch(raw)          # empstack: any other reply is dropped
+    return {"text": m.group(1).strip()[:1200] if m else "", "_tokens": _tokens}

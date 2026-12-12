@@ -77,6 +77,7 @@ function diff(a, b, cwd) {
 // that changes one of these behaviors updates this list.
 const KNOWN = {
   "tests/test_history_import.py::test_the_next_live_fold_under_auto_holds_nothing_that_rests_on_history": "auto holds a list resting on history too; fold keeps Claude Code's built-in tools",
+  "tests/test_local_model.py::test_a_local_stuck_verdict_at_the_floor_redirects_with_a_local_nudge": "the writer's redirect comes in <redirect> tags",
   "tests/test_history_import.py::test_by_default_a_session_start_reads_no_history_and_an_import_by_hand_does": "history_import is on by default",
   "tests/test_plugin_package.py::test_pi_completes_te_as_its_parser_declares_it": "`te upkeep` and `te repomap for-prompt` are empstack's, and it carries no pi extension",
 };
