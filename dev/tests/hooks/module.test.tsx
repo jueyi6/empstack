@@ -1537,6 +1537,32 @@ test('a worker subagent starts with the worker contract after what the hooks ben
   expect(await $.classic.SubagentStart({ agent_id: 'a2', agent_type: 'Plan' })).toEqual({ additionalContext: ['beneath Plan'] })
 })
 
+test('a subagent that stops, and a compaction, are checked in the module with no process started, beside the hooks beneath', async ($, on) => {
+  const said = (message: object, type = 'assistant') => JSON.stringify({ type, message })
+  const spoke = (text: string) => said({ content: [{ type: 'text', text }] })
+  const { disk, runs } = engine(on, {
+    disk: {
+      '/a1.jsonl': `${spoke('Working.')}\n`,
+      '/t.jsonl': `${said({ content: [{ type: 'tool_use', id: 's1', name: 'Skill', input: { skill: 'empstack:grill' } }] })}\n`,
+    },
+  })
+  on('classic.SubagentStop', () => ({ additionalContext: ['beneath'] }))
+  on('classic.PreCompact', () => ({}))
+  on('classic.PostCompact', () => ({}))
+  await $.session.start(START)
+  const stop = { ...AT, agent_id: 'a1', agent_type: 'Explore', agent_transcript_path: '/a1.jsonl', stop_hook_active: false }
+  expect(await $.classic.SubagentStop({ ...stop, last_assistant_message: '' } as never)).toEqual({
+    additionalContext: ['beneath', '[empstack finish check]\n\nYour final message is empty. Write your report now as your final message.'],
+  })
+  expect(await $.classic.SubagentStop({ ...stop, last_assistant_message: 'Found it.' } as never)).toEqual({ additionalContext: ['beneath'] })
+  await $.classic.PreCompact({ ...AT, trigger: 'manual', custom_instructions: '' } as never)
+  expect(JSON.parse(disk.get('/data/sessions/S1/compact.json') ?? '{}')).toEqual({ files: ['grill/SKILL.md'] })
+  expect(disk.has('/data/sessions/S1/compacted-main.json')).toBe(true)
+  for (const n of [1, 2]) await $.classic.PostCompact({ ...AT, trigger: 'auto', compact_summary: `<summary>Summary ${n}.</summary>` } as never)
+  expect(disk.get('/data/digests/_/S1.md')).toBe('## auto compaction\n\nSummary 1.\n\n## auto compaction\n\nSummary 2.\n\n')
+  expect(runs).toEqual([])
+})
+
 const REPEATED =
   '[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.'
 

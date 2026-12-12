@@ -1,28 +1,21 @@
-// `io` is pretool.mjs's, plus:
-//   write(path, text)               writes the whole file, its folders made as needed
-//   claim(path)                     true for the first caller with this path only
-//   readFrom(path, from, maxBytes)  transcript.mjs's readFrom; undefined when it cannot be read
-//   languageFile()                  the language check's setting
-//   te.home()                       TokenEconomizer's state folder; undefined while it is off
-//   te.run(input)                   its PostToolUse hook's stdout for `input`; rejects when it cannot run
-// `input` is what a PostToolUse or PostToolUseFailure command hook reads on stdin.
+// The PostToolUse and PostToolUseFailure checks. `input` is what their command hooks read on stdin.
 import { agentKey, callSignature, failKey, sha1 } from "./identity.mjs";
 import { HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { languageOf } from "./language-names.mjs";
-import { compactedDoc, docName, factParts, okDoc, segment, sessionParts } from "./layout.mjs";
-import { agentFile, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
-import { facts, inside, json, parent, restore, SEEN_MS, selected } from "./pretool.mjs";
+import { compactedDoc, okDoc } from "./layout.mjs";
+import { agentFile, json, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
+import { inside, isAbsolute, parent } from "./paths.mjs";
+import { restore, SEEN_MS, selected } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
 import { merge } from "./result.mjs";
 import { recordEdit } from "./same-file.mjs";
 import { NO_RUN, callMessage, isPlanTool, isReadOnly, nextRun } from "./serial-reads.mjs";
+import { claim, facts, hasFacts, readDoc, saveDoc, saveFact } from "./session.mjs";
 import { parseSwitches } from "./switchboard.mjs";
 
-const sessionDir = async (input, io) => [await io.stateRoot(), ...sessionParts(input.session_id)].join("/");
 const isFailure = (input) => input.hook_event_name === "PostToolUseFailure";
-const saveDoc = async (input, io, name, value) => io.write(`${await sessionDir(input, io)}/${docName(name)}`, JSON.stringify(value));
-const saveFact = async (input, io, kind, key, id, value) =>
-  io.write([await sessionDir(input, io), ...factParts(kind, key), docName(id)].join("/"), JSON.stringify(value));
+// When the agent's context was last compacted.
+const compactedAt = async (input, io) => (await readDoc(input, io, compactedDoc(agentKey(input))))?.at ?? 0;
 
 // Parallel calls' hooks save the `ok` doc at once, each the current time; any winner is right.
 async function repeat(input, io) {
@@ -30,7 +23,7 @@ async function repeat(input, io) {
     if (!input.is_interrupt) await saveFact(input, io, "fail", await failKey(input), input.tool_use_id, { at: Date.now() });
     return;
   }
-  if (await io.exists([await sessionDir(input, io), ...factParts("fail")].join("/"))) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now() });
+  if (await hasFacts(input, io, "fail")) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now() });
 }
 
 // .empstack/ gets a .gitignore of "*" from cwd up to the checkout root; outside a checkout, nothing.
@@ -95,7 +88,7 @@ async function reread(input, io) {
   if (input.tool_name !== "Read" || input.tool_response?.type !== "text" || typeof file?.content !== "string") return;
   if (file.content.length < MIN_CHARS) return;
   const key = await sha1(`${agentKey(input)}\0${await callSignature(input.tool_name, input.tool_input, input.cwd)}\0${file.content}`);
-  const earlier = new Set((await facts(io, [await sessionDir(input, io), ...factParts("read", key)].join("/"))).map((f) => f.id));
+  const earlier = new Set((await facts(input, io, "read", key)).map((f) => f.id));
   if (earlier.size && (await stillInContext(input, earlier, file.content.length, io)))
     return { toolOutput: { ...input.tool_response, file: { ...file, content: NOTE, numLines: 1 } } };
   if (complete(Number(input.tool_input?.limit), file)) await saveFact(input, io, "read", key, input.tool_use_id, { id: input.tool_use_id });
@@ -115,8 +108,7 @@ async function language(input, io) {
   if (input.agent_id) return;
   const lang = languageOf(await io.read(await io.languageFile()));
   if (!lang) return;
-  const session = await sessionDir(input, io);
-  const saved = json(await io.read(`${session}/${docName("language-notes")}`));
+  const saved = await readDoc(input, io, "language-notes");
   const same = saved?.transcript === input.transcript_path;
   const read = await io.readFrom(input.transcript_path, same ? saved.offset : 0, NOTE_BYTES);
   if (!read || (same && read.end === saved.offset)) return;
@@ -147,7 +139,7 @@ async function language(input, io) {
     }
   }
   await saveDoc(input, io, "language-notes", { transcript: input.transcript_path, offset: read.end, ...state });
-  if (!english || !(await io.claim(`${session}/claims/${segment("language-note")}/${segment(english.id)}`))) return;
+  if (!english || !(await claim(input, io, "language-note", english.id))) return;
   return {
     context: `${HEAD} Your last notes to the user were ${Math.floor(english.ratio * 100)}% ${lang.name}. Write the rest of this turn in ${lang.name}, short notes between tool calls included. Do not repeat or apologize for what you already wrote. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
   };
@@ -190,7 +182,6 @@ let sequence = 0;
 const queueName = () => `${`${Date.now()}000000`.padStart(20, "0")}-${TAG}-${String(sequence++ % 1e6).padStart(6, "0")}.json`;
 // hookqueue.py `_safe`.
 const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/gu, "_").slice(0, 200) || "unknown";
-const isAbsolute = (path) => /^([A-Za-z]:)?[\\/]/.test(path);
 
 function answer(stdout) {
   const out = json(String(stdout ?? "").trim().split("\n").at(-1) ?? "");
@@ -240,20 +231,6 @@ async function tokenEconomizer(input, io) {
   }
 }
 
-// The `sh` for TokenEconomizer's scripts. $.process.run uses no shell and Claude Code's PATH, which on Windows has no sh:
-// use CLAUDE_CODE_GIT_BASH_PATH, else the sh.exe of the Git whose git.exe a PATH folder holds. Undefined when none.
-export async function findShell({ windows, gitBash, path, exists }) {
-  if (!windows) return "sh";
-  if (gitBash && (await exists(gitBash))) return gitBash;
-  for (const entry of String(path ?? "").split(";")) {
-    const parts = entry.trim().replace(/^"|"$/g, "").split(/[\\/]+/).filter(Boolean);
-    if (!parts.length || !(await exists([...parts, "git.exe"].join("\\")))) continue;
-    const up = parts.at(-1).toLowerCase() === "bin" && parts.at(-2)?.toLowerCase() === "mingw64" ? 2 : 1;
-    const root = parts.slice(0, -up);
-    for (const sh of [[...root, "bin", "sh.exe"], [...root, "usr", "bin", "sh.exe"]].map((p) => p.join("\\"))) if (await exists(sh)) return sh;
-  }
-}
-
 const PROSE_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 
 // Once per context and compaction: the claim key holds the context's last compaction time.
@@ -263,10 +240,7 @@ async function prose(input, io) {
   const text = addedText(input.tool_name, input.tool_input);
   if (!/\S/.test(text) || !(isAgentProse(path) || hasComment(text, path))) return;
   if (parseSwitches((await io.read(await io.switchesFile())) ?? "").proseCheck === "off") return;
-  const session = await sessionDir(input, io);
-  const key = agentKey(input);
-  const at = json(await io.read(`${session}/${docName(compactedDoc(key))}`))?.at ?? 0;
-  if (!(await io.claim(`${session}/claims/${segment("prose-note")}/${segment(`${key}-${at}`)}`))) return;
+  if (!(await claim(input, io, "prose-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
   return {
     context: `[empstack] You just wrote comments or agent-facing prose. Cut each sentence that restates the code. A rule a check can enforce becomes that check: see it fail on a real violation, then cut the sentence. Keep only judgment. More: "Prose agents read" in ${io.pluginRoot}/skills/technical-writing/SKILL.md.`,
   };
@@ -299,9 +273,7 @@ async function serialReads(input, io) {
   setRun(key, next);
   if (next.run !== 3) return;
   if (parseSwitches((await io.read(await io.switchesFile())) ?? "").serialReads === "off") return;
-  const session = await sessionDir(input, io);
-  const at = json(await io.read(`${session}/${docName(compactedDoc(agentKey(input)))}`))?.at ?? 0;
-  if (!(await io.claim(`${session}/claims/${segment("serial-reads-note")}/${segment(`${agentKey(input)}-${at}`)}`))) return;
+  if (!(await claim(input, io, "serial-reads-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
   const size = message.tokens ? ` (now ~${Math.round(message.tokens / 1000)}k tokens)` : "";
   return {
     context: `[empstack] Your last 3 messages each made only read-only calls, one at a time. Each message re-reads your whole context${size}. Send the reads you can already name together in one message; chain only when the next read needs this result.`,

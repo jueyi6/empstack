@@ -1,10 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 
 import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
+import type { Io } from './lib/io.mjs'
 import { under } from './lib/paths.mjs'
-import { findShell } from './lib/posttool.mjs'
-import type { PromptIo } from './lib/prompt.mjs'
-
+import { findGit, findShell } from './lib/programs.mjs'
 
 const READ_MAX = 4 * 1024 * 1024
 
@@ -66,18 +65,26 @@ async function replace($: EngineInterface, path: string, text: string) {
     }
 }
 
-let shell: Promise<string | undefined> | undefined
-async function findSh($: EngineInterface) {
-  return findShell({
+async function placesOfPrograms($: EngineInterface) {
+  return {
     windows: (await $.session.info()).platform === 'windows',
     gitBash: await $.env.get('CLAUDE_CODE_GIT_BASH_PATH'),
     path: (await $.env.get('PATH')) ?? (await $.env.get('Path')),
-    exists: path => $.fs.exists(path).catch(() => false),
-  })
+    exists: (path: string) => $.fs.exists(path).catch(() => false),
+  }
 }
+let shell: Promise<string | undefined> | undefined
 function sh($: EngineInterface) {
-  shell ??= findSh($).catch(() => undefined)
+  shell ??= placesOfPrograms($).then(findShell).catch(() => undefined)
   return shell
+}
+let gitPath: Promise<string | undefined> | undefined
+async function git($: EngineInterface, args: string[], timeoutMs: number) {
+  gitPath ??= placesOfPrograms($).then(findGit).catch(() => undefined)
+  const program = await gitPath
+  if (!program) return
+  const { exitCode, stdout } = await $.process.run([program, ...args], { timeoutMs })
+  return { status: exitCode, stdout }
 }
 
 // What a hook left to write after its answer; a Python run and the next event's hook commands read it, so both wait for it.
@@ -85,7 +92,7 @@ let saving: Promise<unknown> = Promise.resolve()
 export const saved = () => saving
 
 // One event's io: its environment is read once.
-export function io($: EngineInterface): PromptIo {
+export function io($: EngineInterface): Io {
   const root = $.plugin.root
   let read: ReturnType<typeof placesOf> | undefined
   const places = () => (read ??= placesOf($))
@@ -105,6 +112,8 @@ export function io($: EngineInterface): PromptIo {
     remove: path => $.fs.remove(path).catch(() => undefined),
     replace: (path, text) => replace($, path, text),
     realPath: path => $.fs.stat(path, { resolve: true }).then(stat => stat.realPath, () => undefined),
+    git: (args, ms) => git($, args, ms).catch(() => undefined),
+    isWindows: async () => (await $.session.info()).platform === 'windows',
     claim: async path => !claimed.has(path) && Boolean(claimed.add(path)),
     restore: async (cwd, tools) => {
       const shell = await sh($)

@@ -9,8 +9,9 @@ import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.
 import { inPython, pythonAt } from "./python.mjs";
 import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
 import * as posttool from "../../../plugin/hooks/lib/posttool.mjs";
+import { findGit, findShell } from "../../../plugin/hooks/lib/programs.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
-const { findShell, postToolUse } = posttool;
+const { postToolUse } = posttool;
 
 const teDir = fileURLToPath(new URL("../../../plugin/te", import.meta.url));
 const te = join(teDir, "scripts", "te");
@@ -661,12 +662,15 @@ test("a fact naming a path the repository moved away from is retired at the next
   assert.ok(block.includes("`node dev/tools/check.mjs`"), block);
 });
 
-test("the hooks module finds Git's sh on Windows, where Claude Code's PATH has none, and plain sh elsewhere", async () => {
+test("the hooks module finds git and its sh on Windows, where Claude Code's PATH has no sh, and their plain names elsewhere", async () => {
   const B = "\\";
   const shell = (files, how) => findShell({ windows: true, exists: async (path) => files.includes(path), ...how });
   const git = ["C:", "Program Files", "Git"].join(B);
   const path = [["C:", "WINDOWS", "system32"].join(B), `${git}${B}cmd`, ["C:", "Program Files", "nodejs"].join(B)].join(";");
   assert.equal(await findShell({ windows: false, exists: async () => false }), "sh");
+  assert.equal(await findGit({ windows: false, exists: async () => false }), "git");
+  assert.equal(await findGit({ windows: true, path, exists: async (file) => file === `${git}${B}cmd${B}git.exe` }), `${git}${B}cmd${B}git.exe`);
+  assert.equal(await findGit({ windows: true, path, exists: async () => false }), undefined);
   assert.equal(await shell([`${git}${B}cmd${B}git.exe`, `${git}${B}bin${B}sh.exe`], { path }), `${git}${B}bin${B}sh.exe`);
   assert.equal(await shell([`${git}${B}cmd${B}git.exe`, `${git}${B}usr${B}bin${B}sh.exe`], { path }), `${git}${B}usr${B}bin${B}sh.exe`);
   assert.equal(await shell([`${git}${B}mingw64${B}bin${B}git.exe`, `${git}${B}bin${B}sh.exe`], { path: `"${git}${B}mingw64${B}bin${B}";C:/x` }), `${git}${B}bin${B}sh.exe`);

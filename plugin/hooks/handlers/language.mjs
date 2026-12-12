@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openStore } from "../lib/store.mjs";
 import { opensTurn } from "../lib/lines.mjs";
-import { readJsonl } from "../lib/transcript.mjs";
+import { readJsonl } from "../lib/node-io.mjs";
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "../lib/language.mjs";
 import { languageFile, readSettings } from "../lib/language-file.mjs";
 

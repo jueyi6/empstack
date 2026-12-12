@@ -3,6 +3,14 @@
 // one took 16.9 s to read whole).
 export const TAIL_BYTES = 16 * 1024 * 1024;
 
+export const json = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
 export function parseJsonl(text, match) {
   const lines = [];
   for (const line of text.split("\n")) {

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
 import { call, lab } from "./run.mjs";
 import { heldPaths, holdsPath, unvisitedUses } from "../../../plugin/hooks/lib/reach.mjs";
 
@@ -297,7 +298,7 @@ test("reach: edits outside any git repo list nothing", () => {
   assert.equal(stop([typed("Rename greet."), rename(dir)]), undefined);
 });
 
-test("reach: definition forms across languages, and lines that are not definitions", () => {
+test("reach: definition forms across languages, and lines that are not definitions", async () => {
   const root = repo({
     "a.py": "class Widget:\n    def render(self):\n        pass\n",
     "b.go": "package b\n\ntype Server struct{}\n\nfunc (s *Server) Serve() {}\n",
@@ -317,7 +318,7 @@ test("reach: definition forms across languages, and lines that are not definitio
     edit("d.ts", "  async resize(w: number): Promise<void> {\n  }", "  async scale(w: number): Promise<void> {\n  }"),
     edit("d.ts", "  while (x) {\n  }", "  for (;;) {\n  }"),
   ].flat();
-  assert.deepEqual(unvisitedUses(lines), {
+  assert.deepEqual(await unvisitedUses(lines, nodeIo()), {
     files: [
       { file: "uses.go", names: ["Server", "Serve"] },
       { file: "uses.py", names: ["Widget", "render"] },
@@ -328,9 +329,9 @@ test("reach: definition forms across languages, and lines that are not definitio
   });
 });
 
-test("reach: the user's git grep settings do not change what is listed", () => {
+test("reach: the user's git grep settings do not change what is listed", async () => {
   const root = repo();
   for (const [k, v] of [["grep.lineNumber", "true"], ["grep.column", "true"], ["color.grep", "always"], ["grep.fullName", "true"]])
     execFileSync("git", ["-C", root, "config", k, v]);
-  assert.deepEqual(unvisitedUses(rename(root)), { files: [{ file: "src/app.mjs", names: ["greet"] }], wide: [] });
+  assert.deepEqual(await unvisitedUses(rename(root), nodeIo()), { files: [{ file: "src/app.mjs", names: ["greet"] }], wide: [] });
 });

@@ -53,7 +53,7 @@ function state({ dir }) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const path = join(folder, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (!/\.(lock|log|pyc|migrating)$/.test(entry.name))
+      else if (!/\.(lock|log|pyc|migrating)$|^te-spawn-/.test(entry.name))
         out[plain(relative(dir, path).replaceAll("\\", "/"))] = plain(readFileSync(path, "utf8")).replace(CLOCK, "<time>").replace(/\r\n/g, "\n").replace(/(: \d+)\.0\b/g, "$1").replace(/,\s*"layout": 2/, "").replace(/ *"held": null,\n/g, "").split("\n");
     }
   };

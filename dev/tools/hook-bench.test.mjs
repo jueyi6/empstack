@@ -26,7 +26,8 @@ test("cases join both trees' hooks, Stop's te-hook at each queue size, then the 
   const base = [{ event: "PreToolUse", label: "guard" }, { event: "Stop", label: "guard" }];
   assert.deepEqual(caseList(now, base).map((c) => c.id), [
     "Stop guard", "Stop te-hook +0 queued", "Stop te-hook +50 queued", "Stop te-hook +250 queued",
-    "PreToolUse guard", "PreToolUse module", "PostToolUse module", "PostToolUseFailure module", "UserPromptSubmit module",
+    "PreToolUse guard", "PreToolUse module", "PostToolUse module", "PostToolUseFailure module", "UserPromptSubmit module", "SubagentStop module",
+    "PreCompact module", "PostCompact module",
   ]);
 });
 

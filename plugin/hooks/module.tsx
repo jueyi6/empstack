@@ -5,6 +5,7 @@ import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'clau
 import { act, autocompact, begin, compacted, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
+import { register as events } from './events'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { workerContract } from './lib/contract.mjs'
@@ -53,7 +54,6 @@ import {
   viewOf,
 } from './panel'
 import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
-import { register as posttool } from './posttool'
 import { register as pretool } from './pretool'
 import { register as tools } from './tools'
 
@@ -701,7 +701,7 @@ export const register: Register = (on, options) => {
   })
 
   pretool(on)
-  posttool(on)
+  events(on)
 
   on('session.end', async ($, e, next) => {
     if (e.reason === 'clear' || e.reason === 'resume') {

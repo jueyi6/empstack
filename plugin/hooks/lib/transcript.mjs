@@ -1,49 +1,6 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { basename } from "node:path";
-import { isBoundary, parseJsonl, TAIL_BYTES, toolUses } from "./lines.mjs";
+// What a session's transcript lines say: the plan, the skills used, where it was compacted.
+import { isBoundary, toolUses } from "./lines.mjs";
 import { emptyPlan, endTurn, planItems, planStep } from "./plan.mjs";
-
-export function readTail(path, tailBytes) {
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const start = Math.max(0, size - tailBytes);
-    const buf = Buffer.allocUnsafe(size - start);
-    readSync(fd, buf, 0, buf.length, start);
-    const text = buf.toString("utf8");
-    return start === 0 ? text : text.slice(text.indexOf("\n") + 1);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-// The whole lines past byte `from`, from at most the last `maxBytes`, and the byte after them. A `from` past the end (file replaced) reads from the tail.
-export function readFrom(path, from, maxBytes) {
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const at = from <= size ? from : 0;
-    const start = Math.max(at, size - maxBytes);
-    const buf = Buffer.allocUnsafe(size - start);
-    const read = buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
-    const whole = read.lastIndexOf(10) + 1;
-    const text = read.subarray(0, whole).toString("utf8");
-    const lines = (start === at ? text : text.slice(text.indexOf("\n") + 1)).split("\n");
-    return { lines: lines.filter((l) => l.trim()), end: start + whole };
-  } finally {
-    closeSync(fd);
-  }
-}
-
-export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
-  let text;
-  try {
-    text = readTail(path, tailBytes);
-  } catch {
-    return [];
-  }
-  return parseJsonl(text, match);
-}
 
 function createdTaskIds(lines) {
   const ids = new Map();
@@ -68,7 +25,7 @@ export function skillsUsed(lines, sinceBoundary = -1) {
   for (const use of toolUses(lines, sinceBoundary + 1)) {
     if (use.name === "Skill" && use.input?.skill) used.add(use.input.skill);
     const path = use.name === "Read" && typeof use.input?.file_path === "string" && use.input.file_path.replace(/\\/g, "/");
-    if (path && (basename(path) === "SKILL.md" || /\/playbooks\/[^/]+\.md$/.test(path))) used.add(path);
+    if (path && (/(?:^|\/)SKILL\.md$/.test(path) || /\/playbooks\/[^/]+\.md$/.test(path))) used.add(path);
   }
   return [...used];
 }

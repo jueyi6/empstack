@@ -4,19 +4,15 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claudeDir } from "../../../plugin/hooks/lib/home.mjs";
 import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 import { format } from "../../../plugin/hooks/lib/result.mjs";
-import { stateRoot } from "../../../plugin/hooks/lib/store.mjs";
-import { switchesFile } from "../../../plugin/hooks/lib/switches.mjs";
 
 const guard = fileURLToPath(new URL("../../../plugin/hooks/guard.mjs", import.meta.url));
-const posttool = fileURLToPath(new URL("posttool-run.mjs", import.meta.url));
-const script = (stdin) => {
-  const event = typeof stdin === "string" ? /"hook_event_name"\s*:\s*"(\w+)"/.exec(stdin)?.[1] : stdin.hook_event_name;
-  return event === "PostToolUse" || event === "PostToolUseFailure" ? posttool : guard;
-};
+const moduleRun = fileURLToPath(new URL("module-run.mjs", import.meta.url));
+export const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
+// guard.mjs for an event hooks.json gives it, and for input that names none; else the module's checks.
+const script = (stdin) => (!stdin.hook_event_name || hooksJson.hooks[stdin.hook_event_name] ? guard : moduleRun);
 export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", import.meta.url), "utf8"));
 
 const isolated = (env) => ({
@@ -30,17 +26,7 @@ const isolated = (env) => ({
 
 const asText = (stdin) => (typeof stdin === "string" ? stdin : JSON.stringify(stdin));
 
-const pluginRoot = fileURLToPath(new URL("../../../plugin/", import.meta.url)).replace(/[\\/]$/, "");
-
-export const testIo = (vars) => ({
-  ...nodeIo(vars),
-  report: () => {},
-  wait: async () => {},
-  stateRoot: async () => stateRoot(vars),
-  switchesFile: async () => switchesFile(vars),
-  claudeDir: async () => claudeDir(vars),
-  pluginRoot,
-});
+export const testIo = (vars) => ({ ...nodeIo(vars), wait: async () => {} });
 
 export async function runPreToolUse(stdin, env = {}, ask) {
   const io = { ...testIo(isolated(env)), ...(ask && { ask }) };

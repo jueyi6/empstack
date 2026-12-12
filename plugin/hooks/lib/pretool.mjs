@@ -1,50 +1,20 @@
-// `io` reaches the files and TokenEconomizer, from the module's `$` or Node (node-io.mjs):
-//   ask(question, header, options)  the option the person picked, or their own words; throws with no answer. Only the module has it
-//   languageFile()        the language check's setting
-//   read(path)            the file's text; undefined when it cannot be read
-//   exists(path)
-//   list(path)            the names in a folder; [] when it cannot be read
-//   head(path, bytes)     the text of the file's first `bytes`; undefined when it cannot be read
-//   tail(path, bytes)     the whole lines among its last `bytes`; undefined when it cannot be read
-//   restore(root, tools)  runs TokenEconomizer's `toolprune restore --hook` in `root`, 4 s at most: lifted, not kept
-//   wait(ms)              resolves after `ms`
-//   report(where, error)  a swallowed failure, logged with EMPSTACK_DEBUG=1
-//   stateRoot(), switchesFile()  where those are, found only when a check needs them
-//   agents()              the session's subagents as the engine lists them ({ id, status, type, description }); [] where none can be read
-//   pluginRoot            the plugin's folder
-// `input` is what a PreToolUse command hook reads on stdin.
+// The PreToolUse checks. `input` is what a PreToolUse command hook reads on stdin.
 import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
 import { languageOf } from "./language-names.mjs";
-import { docName, factParts, okDoc, sessionParts } from "./layout.mjs";
-import { agentFile, isBoundary, isPrompt, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
+import { okDoc } from "./layout.mjs";
+import { agentFile, isBoundary, isPrompt, json, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
+import { inside, parent } from "./paths.mjs";
 import { merge } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
+import { facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
 import { parseSwitches, valueFor } from "./switchboard.mjs";
-
-export const json = (text) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
 
 const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");
 
 const inPlugin = (io, path) => (io.pluginRoot.includes("\\") ? `${io.pluginRoot}\\${path.replace(/\//g, "\\")}` : `${io.pluginRoot}/${path}`);
-
-export const inside = (dir, name) => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}/${name}`);
-
-export function parent(dir) {
-  const path = /^([A-Za-z]:)?[\\/]+$/.test(dir) ? dir : dir.replace(/[\\/]+$/, "");
-  const at = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  if (at < 0) return dir;
-  const head = path.slice(0, at);
-  return head === "" || /^[A-Za-z]:$/.test(head) ? path.slice(0, at + 1) : head;
-}
 
 async function prunedTools(cwd, io) {
   for (let dir = cwd; dir; ) {
@@ -95,18 +65,11 @@ const LIMIT = 3;
 const REPEATED =
   "[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.";
 
-export async function facts(io, dir) {
-  const names = (await io.list(dir)).filter((n) => n.endsWith(".json") && !n.startsWith(".")).sort();
-  const values = await Promise.all(names.map(async (n) => json(await io.read(`${dir}/${n}`))));
-  return values.filter((v) => v !== undefined);
-}
-
 async function repeat(input, io) {
-  const session = [await io.stateRoot(), ...sessionParts(input.session_id)].join("/");
-  if (!(await io.exists([session, ...factParts("fail")].join("/")))) return;
-  const fails = await facts(io, [session, ...factParts("fail", await failKey(input))].join("/"));
+  if (!(await hasFacts(input, io, "fail"))) return;
+  const fails = await facts(input, io, "fail", await failKey(input));
   if (fails.length < LIMIT) return;
-  const lastOk = json(await io.read(`${session}/${docName(okDoc(agentKey(input)))}`))?.at ?? -Infinity;
+  const lastOk = (await readDoc(input, io, okDoc(agentKey(input))))?.at ?? -Infinity;
   if (fails.filter((f) => f.at > lastOk).length >= LIMIT) return { deny: REPEATED };
 }
 

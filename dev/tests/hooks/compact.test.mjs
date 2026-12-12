@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
-import { digestPath } from "../../../plugin/hooks/handlers/compact.mjs";
+import { digestPath } from "../../../plugin/hooks/lib/compact.mjs";
 import { SUMMARY_SHAPE } from "../../../plugin/hooks/lib/summary.mjs";
 
 const root = fileURLToPath(new URL("../../../plugin/", import.meta.url));
@@ -27,7 +27,7 @@ function lab(lines = []) {
     assert.equal(r.code, 0);
     return JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   };
-  const digest = () => digestPath(base, env);
+  const digest = () => digestPath(base, env.EMPSTACK_STATE_DIR);
   return { dir, env, transcript, run, afterCompact, digest };
 }
 
@@ -133,7 +133,7 @@ test("if the compact handler throws on SessionStart, the entry text still prints
 test("PostCompact appends each summary to the session digest and prints nothing", () => {
   const { dir, env, run, digest } = lab();
   const file = digest();
-  assert.equal(file, join(env.EMPSTACK_STATE_DIR, "digests", basename(dir), "s-1.md"));
+  assert.equal(resolve(file), join(env.EMPSTACK_STATE_DIR, "digests", basename(dir), "s-1.md"));
   assert.equal(run("PostCompact", { trigger: "manual", compact_summary: "First summary.\n" }).stdout, "");
   assert.equal(run("PostCompact", { trigger: "auto", compact_summary: "Second summary." }).stdout, "");
   assert.equal(readFileSync(file, "utf8"), "## manual compaction\n\nFirst summary.\n\n## auto compaction\n\nSecond summary.\n\n");
@@ -145,6 +145,13 @@ test("PostCompact keeps the <summary> block and drops the <analysis> draft", () 
   assert.equal(readFileSync(digest(), "utf8"), "## auto compaction\n\n1. Goal: ship.\n\n");
 });
 
+test("PostCompact leaves a digest it cannot read as it is", () => {
+  const { run, digest } = lab();
+  mkdirSync(digest(), { recursive: true });
+  assert.equal(run("PostCompact", { trigger: "auto", compact_summary: "Summary." }).code, 0);
+  assert.deepEqual(readdirSync(digest()), []);
+});
+
 test("PostCompact with an empty summary writes no digest", () => {
   const { run, digest } = lab();
   run("PostCompact", { compact_summary: "" });
@@ -153,13 +160,12 @@ test("PostCompact with an empty summary writes no digest", () => {
 
 test("digest path: named after the transcript's project folder, not the cwd", () => {
   const worktree = { transcript_path: "/h/.claude/projects/-repo/s.jsonl", cwd: "/repo/.claude/worktrees/x", session_id: "s" };
-  assert.equal(digestPath(worktree, { EMPSTACK_STATE_DIR: "/a" }), join("/a", "digests", "-repo", "s.md"));
+  assert.equal(digestPath(worktree, "/a"), "/a/digests/-repo/s.md");
+  assert.equal(digestPath({ ...worktree, transcript_path: "C:\\h\\.claude\\projects\\C--repo\\s.jsonl" }, "/a"), "/a/digests/C--repo/s.md");
 });
 
-test("digest path: state root as the store has it, project and session id each one path segment", () => {
-  const at = (session_id) => ({ transcript_path: "/h/.claude/projects/-home-u-lab/s.jsonl", session_id });
-  assert.equal(digestPath(at("s"), { EMPSTACK_STATE_DIR: "/a", CLAUDE_PLUGIN_DATA: "/b" }), join("/a", "digests", "-home-u-lab", "s.md"));
-  assert.equal(digestPath(at("s"), { CLAUDE_PLUGIN_DATA: "/b" }), join("/b", "digests", "-home-u-lab", "s.md"));
-  assert.equal(digestPath(at("s"), {}), join(tmpdir(), "empstack", "digests", "-home-u-lab", "s.md"));
-  assert.equal(digestPath(at("../../etc"), { EMPSTACK_STATE_DIR: "/a" }), join("/a", "digests", "-home-u-lab", "______etc.md"));
+test("digest path: project and session id are each one path segment, and neither is needed", () => {
+  const transcript_path = "/h/.claude/projects/-home-u-lab/s.jsonl";
+  assert.equal(digestPath({ transcript_path, session_id: "../../etc" }, "/a"), "/a/digests/-home-u-lab/______etc.md");
+  assert.equal(digestPath({}, "/a"), "/a/digests/_/_.md");
 });

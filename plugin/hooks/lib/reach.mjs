@@ -1,9 +1,7 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, isAbsolute, join } from "node:path";
 import { textOf, toolUses } from "./lines.mjs";
+import { inside, isAbsolute, parent } from "./paths.mjs";
 
-// The hook itself runs under a 5 s timeout, so all git calls share this budget.
+// The person waits on these, so all git calls share this budget.
 const GIT_MS = 3000;
 const MIN_NAME = 3;
 const MAX_NAMES = 10;
@@ -50,7 +48,7 @@ const KEYWORDS = new Set([
   "with", "typeof", "await", "yield", "new", "delete", "super", "this", "throw", "case", "void",
 ]);
 
-const languageOf = (file) => LANGUAGES.find((l) => l.exts.includes(extname(file).toLowerCase()));
+const languageOf = (file) => LANGUAGES.find((l) => l.exts.some((ext) => file.toLowerCase().endsWith(ext)));
 
 function changedNames(defs, before, after, exported) {
   const kept = new Set(after.split(/\r?\n/).map((l) => l.trim()));
@@ -65,14 +63,6 @@ function changedNames(defs, before, after, exported) {
     }
   }
   return names;
-}
-
-function readText(file) {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return "";
-  }
 }
 
 function exportsName(text, name) {
@@ -116,10 +106,10 @@ function* edits(lines, results) {
   }
 }
 
-function repoRoot(dir, cache) {
+async function repoRoot(dir, cache, io) {
   if (!cache.has(dir)) {
-    const parent = dirname(dir);
-    cache.set(dir, existsSync(join(dir, ".git")) ? dir : parent === dir ? null : repoRoot(parent, cache));
+    const up = parent(dir);
+    cache.set(dir, (await io.exists(inside(dir, ".git"))) ? dir : up === dir ? null : await repoRoot(up, cache, io));
   }
   return cache.get(dir);
 }
@@ -169,23 +159,12 @@ export function heldPaths(text, paths) {
   return held;
 }
 
-function gitRunner() {
-  const deadline = Date.now() + GIT_MS;
-  return (args) => {
-    const timeout = deadline - Date.now();
-    if (timeout <= 0) return { ok: false };
-    const r = spawnSync("git", args, { encoding: "utf8", timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    return { ok: !r.error && r.status === 0, status: r.status, error: r.error, out: r.stdout ?? "" };
-  };
-}
-
 // `lines` are the transcript lines of one cycle. Returns { files: [{ file, names }],
 // wide: [{ name, count }] }, file paths relative to their repo, or undefined
 // when git fails.
-export function unvisitedUses(lines) {
+export async function unvisitedUses(lines, io) {
   const { results, texts } = scan(lines);
   const roots = new Map(); // directory -> repo root, or null
-  const sources = new Map(); // edited file -> its text
   const repos = new Map(); // repo root -> Map of language -> Set of names
   const all = new Set();
 
@@ -193,19 +172,18 @@ export function unvisitedUses(lines) {
   // What this cycle's edits replaced in each file, so a name renamed in its export list too still counts as exported.
   const replaced = new Map();
   for (const { file, pairs } of cycle) replaced.set(file, [...(replaced.get(file) ?? []), ...pairs.map((p) => p.before).filter((b) => typeof b === "string")]);
+  const edited = [...replaced.keys()].filter((file) => languageOf(file) && isAbsolute(file));
+  const sources = new Map(await Promise.all(edited.map(async (file) => [file, (await io.read(file)) ?? ""])));
   for (const edit of cycle) {
     if (all.size >= MAX_NAMES) break;
     const language = languageOf(edit.file);
     if (!language || !isAbsolute(edit.file)) continue;
-    const exported = (name) => {
-      if (!sources.has(edit.file)) sources.set(edit.file, readText(edit.file));
-      return [sources.get(edit.file), ...replaced.get(edit.file)].some((text) => exportsName(text, name));
-    };
+    const exported = (name) => [sources.get(edit.file), ...replaced.get(edit.file)].some((text) => exportsName(text, name));
     const names = edit.pairs.flatMap(({ before, after }) =>
       typeof before === "string" && typeof after === "string" ? changedNames(language.defs, before, after, exported) : [],
     );
     if (!names.length) continue;
-    const root = repoRoot(dirname(edit.file), roots);
+    const root = await repoRoot(parent(edit.file), roots, io);
     if (!root) continue;
     if (!repos.has(root)) repos.set(root, new Map());
     const families = repos.get(root);
@@ -218,15 +196,15 @@ export function unvisitedUses(lines) {
   }
   if (!repos.size) return { files: [], wide: [] };
 
-  const git = gitRunner();
+  const deadline = Date.now() + GIT_MS;
   const uses = []; // [root, file, name]
   for (const [root, families] of repos)
     for (const [{ exts }, names] of families) {
       // The --no- flags undo grep.lineNumber, grep.column and color.grep, which would break the rows.
-      const r = git(["-C", root, "grep", "--no-line-number", "--no-column", "--no-color", "-I", "-o", "-w", "-F", "-z", ...[...names].flatMap((n) => ["-e", n]), "--", ...exts.map((e) => `*${e}`)]);
+      const r = await io.git(["-C", root, "grep", "--no-line-number", "--no-column", "--no-color", "-I", "-o", "-w", "-F", "-z", ...[...names].flatMap((n) => ["-e", n]), "--", ...exts.map((e) => `*${e}`)], Math.max(1, deadline - Date.now()));
       // Exit status 1 is "no match".
-      if (r.error || (r.status !== 0 && r.status !== 1)) return undefined;
-      for (const row of r.out.split("\n")) {
+      if (r?.status !== 0 && r?.status !== 1) return undefined;
+      for (const row of r.stdout.split("\n")) {
         const cut = row.indexOf("\0");
         const name = row.slice(cut + 1);
         if (cut >= 0 && names.has(name)) uses.push([root, row.slice(0, cut), name]);
@@ -234,14 +212,14 @@ export function unvisitedUses(lines) {
     }
 
   // An edited file counts as seen: its path is in the edit's input. Windows paths ignore case; a file is named relative, absolute, or Git Bash style (C:/x, /c/x).
-  const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
+  const fold = (await io.isWindows()) ? (s) => s.toLowerCase() : (s) => s;
   const slashed = (s) => fold(s.replace(/\\/g, "/"));
   const seenText = slashed(texts.join("\n"));
   const forms = new Map(); // root and file -> [relative, absolute, Git Bash]
   for (const [root, file] of uses) {
     const key = `${root}\0${file}`;
     if (forms.has(key)) continue;
-    const absolute = slashed(join(root, file));
+    const absolute = slashed(inside(root, file));
     forms.set(key, [fold(file), absolute, absolute.replace(/^([a-z]):\//, "/$1/")]);
   }
   const held = heldPaths(seenText, [...forms.values()].flat());

@@ -1,5 +1,5 @@
 // plugin/controller.py: what TokenEconomizer does at each hook event, on the Python's own state files.
-import { json } from "../pretool.mjs";
+import { json } from "../lines.mjs";
 import { config } from "./config.mjs";
 import { pinned, safe } from "./repo.mjs";
 import { appliedIn, prunedLine } from "./toolprune.mjs";

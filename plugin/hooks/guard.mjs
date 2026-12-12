@@ -5,14 +5,11 @@ import { json } from "node:stream/consumers";
 import { merge, format } from "./lib/result.mjs";
 import { stateRoot } from "./lib/store.mjs";
 
-// event -> handler modules under handlers/, in run order. PreToolUse, PostToolUse, PostToolUseFailure and SubagentStart run in the hooks module (pretool.ts, posttool.ts, module.tsx).
+// event -> handler modules under handlers/, in run order. The other events run in the hooks module (events.ts, pretool.ts, module.tsx).
 const HANDLERS = {
   SessionStart: ["entry", "compact", "te"],
   UserPromptSubmit: ["entry", "finish", "route", "language"],
   Stop: ["finish", "language"],
-  SubagentStop: ["finish"],
-  PreCompact: ["compact"],
-  PostCompact: ["compact"],
 };
 
 // A Stop check that sent an adaptive-compaction turn back would make the Lead go on with the old work first; the hooks module marks that turn in the session's environment.

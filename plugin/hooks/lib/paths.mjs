@@ -1,6 +1,18 @@
 // Where empstack's files are. The command hooks pass Node's home and temporary folders;
 // the hooks module, which has no Node, passes homeOf and tempOf of its environment.
 
+// Paths of either kind, whatever machine this runs on.
+export const isAbsolute = (path) => /^([A-Za-z]:)?[\\/]/.test(path);
+export const inside = (dir, name) => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}/${name}`);
+
+export function parent(dir) {
+  const path = /^([A-Za-z]:)?[\\/]+$/.test(dir) ? dir : dir.replace(/[\\/]+$/, "");
+  const at = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  if (at < 0) return dir;
+  const head = path.slice(0, at);
+  return head === "" || /^[A-Za-z]:$/.test(head) ? path.slice(0, at + 1) : head;
+}
+
 export const under = (base, ...parts) => [base, ...parts].join(base.includes("\\") ? "\\" : "/");
 
 // os.homedir() and os.tmpdir() of an environment.

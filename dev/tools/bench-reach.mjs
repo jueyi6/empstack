@@ -114,12 +114,14 @@ const median = (list) => {
 };
 
 async function time(hooks, lines, transcript) {
-  const { unvisitedUses } = await import(pathToFileURL(join(hooks, "lib", "reach.mjs")).href);
+  const load = (name) => import(pathToFileURL(join(hooks, "lib", name)).href);
+  const { unvisitedUses } = await load("reach.mjs");
+  const io = (await load("node-io.mjs").catch(() => undefined))?.nodeIo();
   const inProcess = [];
   let found;
   for (let i = 0; i < RUNS; i++) {
     const start = process.hrtime.bigint();
-    found = unvisitedUses(lines);
+    found = await unvisitedUses(lines, io);
     inProcess.push(ms(start));
   }
   const hook = [];

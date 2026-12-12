@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, events, lab, runGuard } from "./run.mjs";
+import { call, events, hooksJson, lab, runGuard } from "./run.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
@@ -64,8 +64,6 @@ test("Stop runs no handler while an adaptive compaction is queued; other events 
   free.prompt("Now something else entirely.", "p1");
   assert.match(free.stop([...plan, ask]), /Your plan still has open items/);
 });
-
-const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
 
 for (const source of ["startup", "resume", "clear"]) {
   test(`SessionStart(${source}) with no switchboard prints the entry output, byte for byte`, () => {
@@ -129,18 +127,11 @@ test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
 
 const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
 const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
-const TE_EVENTS = ["SessionEnd", "SessionStart", "Stop"];
-const commandsOf = (event) => (hooksJson.hooks[event] ?? []).flatMap((g) => g.hooks);
+const COMMANDS = { SessionStart: [GUARD, TE], Stop: [GUARD, TE], SessionEnd: [TE] };
 
-test("hooks.json sends every fixture event but the tool call ones, SubagentStart and UserPromptSubmit, which the hooks module checks, to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
-  const events_ = Object.keys(hooksJson.hooks);
-  const toGuard = Object.keys(events).filter((e) => !["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "UserPromptSubmit"].includes(e));
-  assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === GUARD)).sort(), toGuard.sort());
-  assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === TE)).sort(), TE_EVENTS);
-  for (const event of events_)
-    for (const h of commandsOf(event)) {
-      assert.ok([GUARD, TE].includes(h.command), event);
-      if (h.command === GUARD) assert.ok(h.timeout > 0 && h.timeout <= 10, event);
-    }
+// Each command is a process the person waits for, so an event the hooks module answers must not get one back.
+test("hooks.json runs commands only for the events the hooks module does not answer yet", () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(hooksJson.hooks).map(([event, groups]) => [event, groups.flatMap((g) => g.hooks.map((h) => h.command))])), COMMANDS);
+  for (const { command, timeout } of Object.values(hooksJson.hooks).flat().flatMap((g) => g.hooks)) if (command === GUARD) assert.ok(timeout > 0 && timeout <= 10);
   assert.equal(hooksJson.hooks.SessionStart[0].matcher, "startup|resume|clear|compact|fork");
 });

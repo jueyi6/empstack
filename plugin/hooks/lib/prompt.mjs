@@ -1,15 +1,11 @@
-// The UserPromptSubmit checks, on posttool.mjs's async `io`. Same behavior as handlers/{entry,finish,route,language}.mjs.
+// The UserPromptSubmit checks.
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
-import { docName, sessionParts } from "./layout.mjs";
 import { opensTurn, parseJsonl, TAIL_BYTES } from "./lines.mjs";
 import { under } from "./paths.mjs";
-import { json } from "./pretool.mjs";
 import { merge } from "./result.mjs";
+import { readDoc, saveDoc } from "./session.mjs";
 import { settingLines } from "./switchboard.mjs";
 
-const docPath = async (input, io, name) => [await io.stateRoot(), ...sessionParts(input.session_id), docName(name)].join("/");
-const doc = async (input, io, name) => json(await io.read(await docPath(input, io, name)));
-const save = async (input, io, name, value) => io.write(await docPath(input, io, name), JSON.stringify(value));
 const isNotification = (prompt) => prompt.trimStart().startsWith("<task-notification>");
 
 async function entry(input, io) {
@@ -21,15 +17,15 @@ async function entry(input, io) {
 
 async function finish(input, io) {
   if (input.agent_id || isNotification(String(input.prompt ?? ""))) return;
-  await save(input, io, "cycle", { id: input.prompt_id || "none" });
+  await saveDoc(input, io, "cycle", { id: input.prompt_id || "none" });
 }
 
 async function route(input, io) {
   if (!input.session_id) return;
   const file = await io.switchesFile();
-  const [text = "", seen] = await Promise.all([io.read(file), doc(input, io, "switches")]);
+  const [text = "", seen] = await Promise.all([io.read(file), readDoc(input, io, "switches")]);
   if (seen?.text === text) return;
-  await save(input, io, "switches", { text });
+  await saveDoc(input, io, "switches", { text });
   if (!seen) return;
   const before = settingLines(seen.text);
   const after = settingLines(text);
@@ -64,10 +60,10 @@ async function language(input, io) {
   if (isNotification(prompt) || (await io.exists(await io.languageFile()))) return;
   const written = detect(prompt);
   if (written.letters < PROMPT_LETTERS || written.ratio < PROMPT_SHARE) return;
-  if (await doc(input, io, "language-offer")) return;
+  if (await readDoc(input, io, "language-offer")) return;
   const before = share(await lastReply(input.transcript_path, io), written.language);
   if (before.letters < REPLY_LETTERS || before.ratio >= MINIMUM) return;
-  await save(input, io, "language-offer", { language: written.language.name });
+  await saveDoc(input, io, "language-offer", { language: written.language.name });
   const { name, script } = written.language;
   const group = LANGUAGES.filter((l) => l.script === script);
   const one = group.length === 1;

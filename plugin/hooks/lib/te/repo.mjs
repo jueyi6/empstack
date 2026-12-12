@@ -1,5 +1,5 @@
 // plugin/repos.py and paths.py: which repository's state a session belongs to.
-import { json } from "../pretool.mjs";
+import { json } from "../lines.mjs";
 
 export const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/gu, "_").slice(0, 200) || "unknown";
 

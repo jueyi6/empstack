@@ -42,7 +42,7 @@ export function caseList(...commandLists) {
       for (const n of QUEUED) out.set(`Stop te-hook +${n} queued`, { id: `Stop te-hook +${n} queued`, kind: "queued", event: c.event, label: c.label, n });
     else out.set(`${c.event} ${c.label}`, { id: `${c.event} ${c.label}`, kind: "command", event: c.event, label: c.label });
   }
-  for (const event of ["PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
+  for (const event of ["PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
   return [...out.values()];
 }
 
@@ -71,11 +71,9 @@ async function runner(tree, c, scratch) {
   const { testIo } = await load("dev/tests/hooks/run.mjs");
   const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
   const { postToolUse, flushQueue } = await load("plugin/hooks/lib/posttool.mjs");
-  const { userPromptSubmit } = await load("plugin/hooks/lib/prompt.mjs");
-  const { userPrompt } = await load("plugin/hooks/lib/te/events.mjs");
-  const prompted = userPromptSubmit && (async (input, io) => { await Promise.all([userPromptSubmit(input, io), flushQueue(io).then(() => userPrompt(input, io))]); });
+  const { handle } = await load("plugin/hooks/lib/events.mjs");
   if (c.kind === "module") {
-    const fn = { PreToolUse: preToolUse, UserPromptSubmit: prompted }[c.event] ?? (c.event === "UserPromptSubmit" ? undefined : postToolUse);
+    const fn = { PreToolUse: preToolUse, PostToolUse: postToolUse, PostToolUseFailure: postToolUse }[c.event] ?? handle;
     if (!testIo || !fn) return;
     const io = testIo(env);
     let n = 0;
@@ -96,7 +94,7 @@ async function runner(tree, c, scratch) {
     const prompt_id = `bench-${turn++}`;
     const opened = { ...fixture("UserPromptSubmit", repo), prompt_id, prompt: "go" };
     if (ups) check(runHook(ups.command, opened, env));
-    else await prompted(opened, io);
+    else await handle(opened, io);
     for (let i = 0; i < c.n; i++)
       await postToolUse({ ...fixture("PostToolUse", repo), prompt_id, tool_input: { command: `echo ${i}` }, tool_response: { stdout: `${i}`, stderr: "", interrupted: false }, tool_use_id: `${prompt_id}-${i}` }, io);
     await flushQueue?.(io);

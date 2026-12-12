@@ -1,0 +1,49 @@
+// What the checks reach outside themselves: the module's `$` (../io.ts), or Node (node-io.mjs) for tests.
+export type Io = {
+  /** The file's text, or undefined when it cannot be read. */
+  read(path: string): Promise<string | undefined>
+  exists(path: string): Promise<boolean>
+  /** The names in a folder, none when it cannot be read. */
+  list(path: string): Promise<string[]>
+  /** The text of the file's first `bytes`. */
+  head(path: string, bytes: number): Promise<string | undefined>
+  /** The whole lines among the file's last `bytes`. */
+  tail(path: string, bytes: number): Promise<string | undefined>
+  /** The whole lines past byte `from`, from at most the last `maxBytes`, and the byte after them. A `from` past the end (file replaced) reads from the tail. */
+  readFrom(path: string, from: number, maxBytes: number): Promise<{ lines: string[]; end: number } | undefined>
+  /** Writes the whole file, its folders made as needed. */
+  write(path: string, text: string): Promise<void>
+  /** `write` for a file another process reads: it sees the old text or the new, never a part. */
+  replace(path: string, text: string): Promise<void>
+  /** Runs a save that the answer does not wait for. */
+  later(save: () => Promise<unknown>): Promise<void>
+  remove(path: string): Promise<void>
+  realPath(path: string): Promise<string | undefined>
+  /** True for the first caller with this path only. */
+  claim(path: string): Promise<boolean>
+  /** Runs git, for `ms` at most; undefined when it cannot run or takes longer. */
+  git(args: string[], ms: number): Promise<{ status: number; stdout: string } | undefined>
+  wait(ms: number): Promise<void>
+  /** Logs a swallowed failure with EMPSTACK_DEBUG=1. */
+  report(where: string, error: unknown): void
+  isWindows(): Promise<boolean>
+  stateRoot(): Promise<string>
+  claudeDir(): Promise<string | undefined>
+  switchesFile(): Promise<string | undefined>
+  languageFile(): Promise<string | undefined>
+  /** Lifts tool pruning's deny rules for `tools` in the checkout at `cwd`, 4 s at most. They are not kept from being pruned again. */
+  restore(cwd: string, tools: string[]): Promise<void>
+  /** The option the person picked, or their own words; rejects with no answer. Only the module has it. */
+  ask?(question: string, header: string, options: string[]): Promise<string>
+  /** The session's subagents, none where the engine lists none. */
+  agents(): Promise<readonly { id: string; status: string; type?: string; description?: string }[]>
+  pluginRoot: string
+  te: {
+    /** TokenEconomizer's state folder, undefined while it is off. */
+    home(): Promise<string | undefined>
+    /** Its settings among the environment variables. */
+    env(): Promise<Record<string, string | undefined>>
+    /** Its hook command's stdout for `input`; rejects when it cannot run. */
+    run(input: unknown): Promise<string>
+  }
+}
