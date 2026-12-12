@@ -11,7 +11,7 @@ export const hasFacts = async (input, io, kind) => io.exists(await at(input, io,
 export const saveFact = async (input, io, kind, key, id, value) => io.write(await at(input, io, ...factParts(kind, key), docName(id)), JSON.stringify(value));
 export async function facts(input, io, kind, key) {
   const dir = await at(input, io, ...factParts(kind, key));
-  const names = (await io.list(dir)).filter((n) => n.endsWith(".json") && !n.startsWith(".")).sort();
+  const names = (await io.list(dir)).map(({ name }) => name).filter((n) => n.endsWith(".json") && !n.startsWith(".")).sort();
   const values = await Promise.all(names.map(async (n) => json(await io.read(`${dir}/${n}`))));
   return values.filter((v) => v !== undefined);
 }

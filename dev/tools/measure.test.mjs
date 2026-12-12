@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { estimate, hookCommands, hookContext, modelReads, parseSet, pluginRoot, root, signed, table } from "./measure.mjs";
 
@@ -18,9 +19,11 @@ test("parseSet finds the entry skill and the manual skills in dev/tools/check.mj
 });
 
 test("hookCommands names each command hook by the script it runs", () => {
-  const labels = new Set(hookCommands(pluginRoot).map((c) => c.label));
-  assert.deepEqual([...labels].sort(), ["guard", "te-hook"]);
-  assert.ok(hookCommands(pluginRoot).some((c) => c.event === "SessionEnd" && c.label === "te-hook"));
+  const plugin = mkdtempSync(join(tmpdir(), "empstack-measure-"));
+  const command = (text) => ({ hooks: [{ type: "command", command: text }] });
+  mkdirSync(join(plugin, "hooks"));
+  writeFileSync(join(plugin, "hooks", "hooks.json"), JSON.stringify({ hooks: { Stop: [command('node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"')], SessionEnd: [command('"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude')] } }));
+  assert.deepEqual(hookCommands(plugin).map(({ event, label }) => [event, label]), [["Stop", "guard"], ["SessionEnd", "te-hook"]]);
 });
 
 test("hookContext takes additionalContext from a hook's last line, else empty", () => {

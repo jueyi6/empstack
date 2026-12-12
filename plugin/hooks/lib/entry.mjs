@@ -1,0 +1,58 @@
+// The note every session starts with, and the daily clean-up of empstack's state.
+import { segment } from "./layout.mjs";
+import { under } from "./paths.mjs";
+import { parseSwitches } from "./switchboard.mjs";
+
+// Every session pays for this note, so it holds only what the model needs before it invokes the skill.
+// How closely each model follows the skill is in the skill.
+export const NOTE =
+  "empstack is this user's engineering workflow. For any non-trivial engineering task (bug, feature, refactor, perf, investigation, prototype, planning, multi-step or long autonomous work), your first tool call is the Skill `empstack:empstack`. Skip it only for questions, conversation, and a single edit whose exact text the user gave. A bug fix or a change you must investigate or test is never a skip, however small. When unsure, invoke it.";
+
+const DEFAULTS = parseSwitches("");
+
+// The entry skill reads the workflow from here. Subagent approval gates any spawn, empstack or not; other switches are read where they apply.
+function settings({ workflow, approval }) {
+  const set = [
+    workflow !== DEFAULTS.workflow && `workflow ${workflow}`,
+    approval === "on" && "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog",
+  ].filter(Boolean);
+  return set.length ? ` empstack switches: ${set.join(", ")}.` : "";
+}
+
+export async function entry(input, io) {
+  // Not through io.later, whose other work would wait for the walk.
+  void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
+  return { context: NOTE + settings(parseSwitches((await io.read(await io.switchesFile())) ?? "")) };
+}
+
+// Claude Code deletes a transcript after 30 days (cleanupPeriodDays), so state no hook wrote to for that long goes: session folders and compaction digests.
+// Runs at session start at most daily, by a marker's mtime.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEEP_MS = 30 * DAY_MS;
+
+export async function prune(keepId, io, now = Date.now()) {
+  const root = await io.stateRoot();
+  const marker = under(root, "pruned");
+  if (now - ((await io.mtime(marker)) ?? 0) < DAY_MS) return;
+  await io.write(marker, "");
+  await pruneOld(under(root, "sessions"), now, io, segment(keepId));
+  for (const { name } of await io.list(under(root, "digests"))) {
+    const dir = under(root, "digests", name);
+    await pruneOld(dir, now, io);
+    await io.remove(dir);
+  }
+}
+
+async function pruneOld(dir, now, io, keep) {
+  const isOld = ({ mtime }) => now - mtime > KEEP_MS;
+  for (const found of (await io.list(dir)).filter((found) => found.name !== keep && isOld(found))) {
+    const path = under(dir, found.name);
+    // A file written over leaves its folder's time as it was.
+    if ((await io.list(path)).every(isOld)) await removeAll(path, io);
+  }
+}
+
+async function removeAll(path, io) {
+  for (const { name } of await io.list(path)) await removeAll(under(path, name), io);
+  await io.remove(path);
+}

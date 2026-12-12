@@ -50,7 +50,7 @@ export async function teHome($: EngineInterface, places = placesOf($)) {
   return paths.activeTeHome(env, home)
 }
 
-// TokenEconomizer's settings. dev/tests/hooks/paths.test.mjs fails on one lib/te/config.mjs reads and this misses.
+// TokenEconomizer's settings. dev/tests/hooks/paths.test.mjs fails on one lib/te/config.mjs names and this misses.
 export async function teEnv($: EngineInterface) {
   return valuesOf([
     ['TE_MODE', $.env.get('TE_MODE')],
@@ -71,6 +71,10 @@ export async function teEnv($: EngineInterface) {
     ['TE_REPOMAP', $.env.get('TE_REPOMAP')],
     ['TE_SPIRAL_THRESHOLDS', $.env.get('TE_SPIRAL_THRESHOLDS')],
     ['TE_LOOPGUARD_THRESHOLDS', $.env.get('TE_LOOPGUARD_THRESHOLDS')],
+    ['TOKENECONOMIZER_REPO', $.env.get('TOKENECONOMIZER_REPO')],
+    ['GIT_CEILING_DIRECTORIES', $.env.get('GIT_CEILING_DIRECTORIES')],
+    ['HOME', $.env.get('HOME')],
+    ['USERPROFILE', $.env.get('USERPROFILE')],
     // Claude Code gives it to its hooks alone.
     ['CLAUDE_CODE_SESSION_ATTENDED', $.process.hookEnv().then(env => env.CLAUDE_CODE_SESSION_ATTENDED, () => undefined)],
     ['CLAUDE_CODE_ENTRYPOINT', $.env.get('CLAUDE_CODE_ENTRYPOINT')],

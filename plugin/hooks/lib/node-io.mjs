@@ -1,7 +1,7 @@
 // The checks' io on Node, where the tests run them.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { activeTeHome, claudeDir } from "./home.mjs";
 import { languageFile } from "./language-file.mjs";
@@ -11,7 +11,6 @@ import { switchesFile } from "./switches.mjs";
 
 const PLUGIN_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
 const TE = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
-const TE_HOOK = fileURLToPath(new URL("../../te/scripts/te-hook", import.meta.url));
 
 const attempt = (read) => {
   try {
@@ -87,13 +86,13 @@ function create(path) {
 export const nodeIo = (env = process.env) => ({
   read: async (path) => attempt(() => readFileSync(path, "utf8")),
   exists: async (path) => existsSync(path),
-  list: async (path) => attempt(() => readdirSync(path)) ?? [],
+  list: async (path) => (attempt(() => readdirSync(path)) ?? []).map((name) => ({ name, mtime: attempt(() => statSync(join(path, name)).mtimeMs) ?? 0 })),
   head: async (path, bytes) => attempt(() => head(path, bytes)),
   tail: async (path, bytes) => attempt(() => readTail(path, bytes)),
   readFrom: async (path, from, maxBytes) => attempt(() => readFrom(path, from, maxBytes)),
   write: async (path, text) => writeText(path, text),
   later: async (work) => void (await work()),
-  remove: async (path) => rmSync(path, { force: true }),
+  remove: async (path) => void (attempt(() => (unlinkSync(path), true)) ?? attempt(() => rmdirSync(path))),
   replace: async (path, text) => writeText(path, text),
   realPath: async (path) => attempt(() => realpathSync.native(path)),
   claim: async (path) => create(path),
@@ -120,8 +119,7 @@ export const nodeIo = (env = process.env) => ({
   te: {
     home: async () => activeTeHome(env),
     env: async () => env,
-    run: async (input) =>
-      spawnSync("sh", [TE_HOOK, "--host", "claude"], { input: JSON.stringify(input), env, timeout: 60_000, encoding: "utf8", windowsHide: true }).stdout,
+    run: async (args, cwd, input = "") => spawnSync("sh", [TE, ...args, "--host", "claude", "--cwd", cwd], { input, env, timeout: 20_000, encoding: "utf8", windowsHide: true }).stdout,
     start: async (args, cwd) => void spawnSync("sh", [TE, ...args, "--host", "claude", "--cwd", cwd], { env, timeout: 60_000, stdio: "ignore", windowsHide: true }),
   },
 });

@@ -2,7 +2,7 @@
 // What a change costs in tokens: each changed file the model reads, base vs
 // now, and the text every session or task pays for: the listed skills'
 // descriptions (LISTED in dev/tools/check.mjs), the agents' descriptions, the
-// SessionStart hooks' notes (run for real in scratch state) and the entry skill.
+// session-start note (made for real in scratch state) and the entry skill.
 //   node dev/tools/token-report.mjs [--base HEAD] [--all] [--top 30] [--pins]
 //                               [--ledger <file>] [--save <name>] [--compare <name>]
 // --all counts every changed text file, not only plugin/skills/ and plugin/agents/. --pins
@@ -13,7 +13,7 @@
 // --save/--compare keep a baseline under os.tmpdir()/empstack-bench.
 // Tokens come from the count_tokens API when ANTHROPIC_API_KEY is set
 // (EMPSTACK_TOKEN_MODEL, default claude-haiku-5-5), else chars/4, marked est.
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -30,13 +30,15 @@ export function alwaysOnTexts(dir) {
   try {
     const env = hookEnv(join(dir, "plugin"), scratch);
     const input = { ...events().SessionStart, cwd: join(scratch, "repo") };
-    const notes = hookCommands(join(dir, "plugin"))
-      .filter((c) => c.event === "SessionStart")
-      .map((c) => [`session start: ${c.label}`, hookContext(runHook(c.command, input, env).stdout)]);
+    const commands = hookCommands(join(dir, "plugin")).filter((c) => c.event === "SessionStart");
+    // Runs one event through the hooks module's checks; an older `dir` has only commands.
+    const module = join(dir, "dev", "tests", "hooks", "module-run.mjs").replace(/\\/g, "/");
+    if (existsSync(module)) commands.push({ command: `node "${module}"` });
+    const notes = commands.map((c) => hookContext(runHook(c.command, input, env).stdout)).filter(Boolean);
     return [
       [`skill listing (${listed.length} LISTED)`, listed.map((n) => `- empstack:${n}: ${description(join(dir, "plugin", "skills", n, "SKILL.md"))}`).join("\n")],
       [`agent descriptions (${agents.length})`, agents.map((f) => `- empstack:${f.slice(0, -3)}: ${description(join(dir, "plugin", "agents", f))}`).join("\n")],
-      ...notes,
+      ["session-start note", notes.join("\n")],
       ["entry skill SKILL.md", readOr(join(dir, "plugin", "skills", "empstack", "SKILL.md"), "")],
     ];
   } finally {

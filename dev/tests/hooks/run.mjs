@@ -18,7 +18,8 @@ export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", im
 const isolated = (env) => ({
   ...process.env,
   EMPSTACK_STATE_DIR: env.EMPSTACK_STATE_DIR ?? mkdtempSync(join(tmpdir(), "empstack-test-")),
-  TOKENECONOMIZER_HOME: env.TOKENECONOMIZER_HOME ?? mkdtempSync(join(tmpdir(), "empstack-te-home-")),
+  // A test about TokenEconomizer names its folder; in any other, a prompt would start Python.
+  ...(!env.TOKENECONOMIZER_HOME && { TE_DISABLE: "1" }),
   EMPSTACK_SWITCHES_FILE: join(tmpdir(), "empstack-test-no-switches-file.md"),
   EMPSTACK_LANGUAGE_FILE: join(tmpdir(), "empstack-test-no-language.json"),
   ...env,

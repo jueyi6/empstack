@@ -16,10 +16,11 @@
 //            removes both
 // a  TokenEconomizer counted every tool call of the session, failed ones as failures, in a turn it
 //    closed: <TE home>/repos/*/claude/sessions/<session>.json.
-// b  the session-start note (additionalContext of the SessionStart hooks, guard.mjs and
-//    te-hook) is at most 10% longer than at --base, which runs one session from a temporary
-//    `git worktree add` of <ref>; with no --base, at most NOTE_BUDGET characters.
-// c  every hook exits 0, and no session's hook-errors.log has a line.
+// b  the session-start note (the context of every SessionStart hook, as Claude Code's transcript
+//    of the session has it) is there, and at most 10% longer than at --base, which runs one session from a
+//    temporary `git worktree add` of <ref>; with no --base, at most NOTE_BUDGET characters.
+// c  the hooks module ran in every session (its daily clean-up left its mark in the state folder), every command hook exits 0, and no
+//    session's hook-errors.log has a line.
 // d  the sessions change nothing in the plugin folder (no __pycache__, no state file): every
 //    path, size and mtime is the same before and after. The plugin is a copy of this
 //    checkout's plugin/ files (`git ls-files -co --exclude-standard -- plugin`), laid out as an install is, in a scratch folder whose name
@@ -48,6 +49,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { NODE_FLAGS } from "../../plugin/hooks/lib/mcp-idle.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -84,27 +86,11 @@ export function expandEnv(text, env) {
 export const joinPath = (machine, user, env) =>
   [machine, user].flatMap((p) => expandEnv(p, env).split(";")).map((p) => p.trim()).filter(Boolean).join(";");
 
-// The hook output's additionalContext: the last line of stdout is the JSON.
-function additionalContext(stdout) {
-  const line = String(stdout ?? "").trim().split("\n").at(-1)?.trim();
-  if (!line) return "";
-  try {
-    const c = JSON.parse(line)?.hookSpecificOutput?.additionalContext;
-    return typeof c === "string" ? c : "";
-  } catch {
-    return "";
-  }
-}
+const jsonLines = (text) => String(text).split("\n").flatMap((line) => json(line) ?? []);
 
 export function parseStream(text) {
   const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined };
-  for (const line of String(text).split("\n")) {
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
+  for (const e of jsonLines(text)) {
     run.sessionId ??= e.session_id;
     if (e.type === "system" && e.subtype === "init") {
       run.slashCommands = e.slash_commands ?? [];
@@ -129,11 +115,16 @@ export function parseStream(text) {
   return run;
 }
 
-export const sessionNote = (hooks) => hooks.filter((h) => h.event === "SessionStart").map((h) => additionalContext(h.stdout)).filter(Boolean).join("\n");
+export const sessionNote = (transcript) =>
+  jsonLines(transcript)
+    .map((e) => e.attachment)
+    .filter((a) => a?.type === "hook_additional_context" && a.hookEvent === "SessionStart")
+    .flatMap((a) => a.content)
+    .join("\n");
 
 export function noteVerdict(chars, base) {
   const limit = base === undefined ? NOTE_BUDGET : Math.floor(base * (1 + NOTE_GROWTH));
-  return { ok: chars <= limit, limit };
+  return { ok: chars > 0 && chars <= limit, limit };
 }
 
 export const followFile = (skill) => (skill.includes("/") ? `skills/${skill}.md` : `skills/${skill}/SKILL.md`);
@@ -329,11 +320,17 @@ function checkTe(run) {
   return [ok, `${run.calls.length} calls, ${errors} failed; ${file ? `${counted} counted, ${failures} as failures, the turn ${turn ? "open" : "closed"} in ${file}` : `no session document under ${repos}`}`];
 }
 
+function noteOf(run) {
+  const projects = join(claudeDir(), "projects");
+  const file = listDir(projects).map((dir) => join(projects, dir, `${run.sessionId}.jsonl`)).find((path) => existsSync(path));
+  return file ? sessionNote(readFileSync(file, "utf8")) : "";
+}
+
 function checkNote(run, base, ref) {
   if (failed(run)) return [false, failed(run)];
   if (base && failed(base)) return [false, failed(base)];
-  const now = sessionNote(run.hooks).length;
-  const was = base ? sessionNote(base.hooks).length : undefined;
+  const now = noteOf(run).length;
+  const was = base ? noteOf(base).length : undefined;
   const { ok, limit } = noteVerdict(now, was);
   const from = base ? `${ref}: ${was}, limit +${NOTE_GROWTH * 100}% = ${limit}` : `budget ${limit}`;
   return [ok, `${now} characters (~${Math.round(now / 4)} tokens); ${from}`];
@@ -345,10 +342,12 @@ function checkHooks(runs) {
   const bad = hooks.filter((h) => h.exitCode !== 0 || (h.outcome && h.outcome !== "success"));
   const logs = runs.map((r) => [r.name, join(r.state, "hook-errors.log")]).filter(([, f]) => existsSync(f) && readFileSync(f, "utf8").trim());
   const events = [...new Set(hooks.map((h) => h.event))].join(", ");
-  const ok = !missing.length && hooks.length > 0 && !bad.length && !logs.length;
+  const idle = runs.filter((r) => !existsSync(join(r.state, "pruned"))).map((r) => `${r.name}: the hooks module left nothing in ${r.state}`);
+  const ok = !missing.length && !idle.length && !bad.length && !logs.length;
   const lines = [
-    `${hooks.length} hook runs (${events}) in ${runs.length} sessions, ${bad.length} not exit 0; hook-errors.log ${logs.length ? "written" : "empty or absent"} in every state folder`,
+    `the hooks module ran in ${runs.length - idle.length} of ${runs.length} sessions; ${hooks.length} command hook runs (${events || "none"}), ${bad.length} not exit 0; hook-errors.log ${logs.length ? "written" : "empty or absent"} in every state folder`,
     ...missing,
+    ...idle,
     ...bad.map((h) => `${h.session} ${h.name}: exit ${h.exitCode} ${h.outcome} ${h.stderr.trim().slice(0, 200)}`),
     ...logs.map(([name, f]) => `${name} ${f}:\n${readFileSync(f, "utf8").trim().slice(0, 1500)}`),
   ];

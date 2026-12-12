@@ -143,7 +143,6 @@ test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", nee
 });
 
 const hookPath = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
-const teHook = (env, payload) => spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(payload), env: teEnv(env), encoding: "utf8" });
 
 // A stand-in for Python that says it ran, and fails as CPython does on a missing script.
 function fakePython(dir) {
@@ -296,8 +295,8 @@ test("a deny rule the person wrote, a found tool, or an unrelated search gets no
 });
 
 function prunedLine(repo, env, source = "startup") {
-  const r = teHook(env, { ...events.SessionStart, source, session_id: `s-${source}-${Math.random()}`, cwd: repo, transcript_path: "" });
-  assert.equal(r.status, 0, r.stderr);
+  const r = runGuard({ ...events.SessionStart, source, session_id: `s-${source}-${Math.random()}`, cwd: repo, transcript_path: "" }, teEnv(env));
+  assert.equal(r.code, 0, r.stderr);
   const context = JSON.parse(r.stdout || "{}").hookSpecificOutput?.additionalContext ?? "";
   return context.split("\n\n").find((p) => p.startsWith("[empstack] Tool pruning")) ?? null;
 }
@@ -318,8 +317,8 @@ test("a session starts knowing which tools pruning left out, by MCP server, and 
 test("a running session's next prompt names the tools a deny list took from it since, and how to get them back", needsTe, () => {
   const { env, repo } = lab();
   const start = { ...events.SessionStart, source: "startup", session_id: "s-live", cwd: repo, transcript_path: "" };
-  assert.equal(teHook(env, start).status, 0);
-  const prompt = () => JSON.parse(teHook(env, { ...events.UserPromptSubmit, session_id: "s-live", cwd: repo, transcript_path: "" }).stdout || "{}").hookSpecificOutput?.additionalContext ?? null;
+  assert.equal(runGuard(start, teEnv(env)).code, 0);
+  const prompt = () => JSON.parse(runGuard({ ...events.UserPromptSubmit, session_id: "s-live", cwd: repo, transcript_path: "" }, teEnv(env)).stdout || "{}").hookSpecificOutput?.additionalContext ?? null;
   assert.equal(prompt(), null);
   prune(repo, env, "mcp__comfy-mcp__run_workflow", "CronCreate");
   assert.equal(
@@ -336,8 +335,8 @@ function foldSession({ dir, env, repo }, id, listed) {
     { type: "user", promptId: "p1", uuid: "u1", timestamp: at, message: { role: "user", content: "what plugins do I have?" } },
     { type: "assistant", uuid: "a1", timestamp: at, message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Checking." }], usage: { input_tokens: 10, output_tokens: 2 } } },
   ]);
-  // In the hook's own process: a detached history import would make the fold below wait.
-  teHook({ ...env, TE_FOLD_SYNC: "1" }, { ...events.SessionStart, session_id: id, cwd: repo, transcript_path: transcript });
+  // TE_FOLD_SYNC: a detached history import would make the fold below wait.
+  runGuard({ ...events.SessionStart, session_id: id, cwd: repo, transcript_path: transcript }, teEnv({ ...env, TE_FOLD_SYNC: "1" }));
   const fold = spawnSync("sh", [te, "--cwd", repo, "fold", "--session", id], { env: teEnv(env), encoding: "utf8" });
   assert.equal(fold.status, 0, fold.stderr);
 }
@@ -378,7 +377,7 @@ function session(box, id, { listed = [], used = [], prompts = 5, fold = true } =
     if (i === 0 && used.length) lines.push(...useLines(used, at));
   }
   const transcript = writeTranscript(join(box.dir, `${id}.jsonl`), lines);
-  assert.equal(teHook(box.env, { ...events.SessionStart, session_id: id, cwd: box.repo, transcript_path: transcript }).status, 0);
+  assert.equal(runGuard({ ...events.SessionStart, session_id: id, cwd: box.repo, transcript_path: transcript }, teEnv(box.env)).code, 0);
   if (fold) {
     const r = spawnSync("sh", [te, "--cwd", box.repo, "fold", "--session", id], { env: teEnv(box.env), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
@@ -494,13 +493,11 @@ test("under auto, a list that rests on sessions from before the plugin is writte
   assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
 });
 
-// Claude Code runs guard.mjs, which writes the TE defaults, and te-hook side by side: te-hook must not need them.
-test("the first session start on a fresh machine imports the repository's earlier sessions, with no config written first", needsTe, () => {
+test("the first session start on a fresh machine imports the repository's earlier sessions", needsTe, () => {
   const box = lab();
   box.env.TE_FOLD_SYNC = "1";
   earlier(box, "h1", ["mcp__srv__idle"], 2);
-  assert.equal(teHook(box.env, { ...events.SessionStart, source: "startup", session_id: "s-first", cwd: box.repo, transcript_path: "" }).status, 0);
-  assert.equal(existsSync(join(box.env.TOKENECONOMIZER_HOME, "config.json")), false);
+  assert.equal(runGuard({ ...events.SessionStart, source: "startup", session_id: "s-first", cwd: box.repo, transcript_path: "" }, teEnv(box.env)).code, 0);
   const history = JSON.parse(readFileSync(stateFile(box, "history.json"), "utf8"));
   assert.deepEqual([history.state, history.imported], ["done", 1]);
 });

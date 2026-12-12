@@ -46,22 +46,25 @@ test("doc and save round-trip, and a missing doc is undefined", () => {
   assert.deepEqual(s.doc("cycle"), { n: 2 });
 });
 
-test("session start removes session folders untouched for 30 days, but not its own", () => {
+test("session start removes session folders untouched for 30 days, but not its own, nor one whose file was written over since", () => {
   const env = { EMPSTACK_STATE_DIR: fresh() };
   const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
   const recent = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
-  const session = (id, mtime) => {
+  const session = (id, mtime, written = mtime) => {
     const s = openStore(id, env);
     s.save("cycle", { id });
     s.fact("read", "k", "t1", { id });
+    utimesSync(join(s.dir, "cycle.json"), written, written);
+    for (const name of readdirSync(s.dir)) if (name !== "cycle.json") utimesSync(join(s.dir, name), mtime, mtime);
     utimesSync(s.dir, mtime, mtime);
     return s.dir;
   };
   const gone = session("gone", old);
   const kept = session("kept", recent);
+  const writtenOver = session("written-over", old, recent);
   const own = session(events.SessionStart.session_id, old);
   assert.equal(runGuard(events.SessionStart, env).code, 0);
-  assert.deepEqual([existsSync(gone), existsSync(kept), existsSync(own)], [false, true, true]);
+  assert.deepEqual([gone, kept, writtenOver, own].map((dir) => existsSync(dir)), [false, true, true, true]);
 });
 
 // The hooks of parallel tool calls save the same doc at once. On Windows a

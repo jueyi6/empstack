@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SOURCES, classify, findTranscripts, instructionLabel, kindOf, report, scanner, summarize } from "./session-overhead.mjs";
-import { NOTE } from "../../plugin/hooks/handlers/entry.mjs";
+import { NOTE } from "../../plugin/hooks/lib/entry.mjs";
 
 const j = (o) => JSON.stringify(o);
 const hook = (...content) => j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent: "SessionStart", content } });

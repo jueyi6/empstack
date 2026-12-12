@@ -104,7 +104,7 @@ export function io($: EngineInterface): Io {
   return {
     read: path => after(path).then(() => $.fs.read(path)).catch(() => undefined),
     exists: path => $.fs.exists(path).catch(() => false),
-    list: path => $.fs.list(path).then(entries => entries.map(entry => entry.name), () => []),
+    list: path => $.fs.list(path).then(entries => entries.map(({ name, mtimeMs }) => ({ name, mtime: mtimeMs })), () => []),
     head: (path, bytes) => $.fs.read(path, { offset: 0, length: bytes }).catch(() => undefined),
     tail: (path, bytes) => tail($, path, bytes).catch(() => undefined),
     readFrom: (path, from, maxBytes) => readFrom($, path, from, maxBytes).catch(() => undefined),
@@ -140,12 +140,12 @@ export function io($: EngineInterface): Io {
     te: {
       home: () => teHome($, places()),
       env: () => teEnv($),
-      run: async input => {
+      run: async (args, cwd, stdin = '') => {
         await saving
         const shell = await sh($)
-        if (!shell) throw new Error('no sh found to run te-hook')
-        const argv = [shell, under(root, 'te', 'scripts', 'te-hook'), '--host', 'claude']
-        return (await $.process.run(argv, { stdin: JSON.stringify(input), timeoutMs: 60_000, env: await env() })).stdout
+        if (!shell) throw new Error('no sh found to run te')
+        const argv = [shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
+        return (await $.process.run(argv, { stdin, timeoutMs: 20_000, env: await env() })).stdout
       },
       start: async (args, cwd, log) => {
         const shell = await sh($)

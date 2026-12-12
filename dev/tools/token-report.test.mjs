@@ -5,7 +5,7 @@ import { landed, rowKey } from "./token-report.mjs";
 test("a row is saved and compared under its name without the count", () => {
   assert.equal(rowKey("skill listing (6 LISTED)"), "skill listing");
   assert.equal(rowKey("agent descriptions (2)"), "agent descriptions");
-  assert.equal(rowKey("session start: guard"), "session start: guard");
+  assert.equal(rowKey("session-start note"), "session-start note");
 });
 
 test("an upstream file's row names where its ledger block landed and sums those files' change", () => {

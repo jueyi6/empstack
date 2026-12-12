@@ -51,8 +51,10 @@ import glob
 import json
 import os
 import shlex
+import shutil
 import sys
 import time
+import traceback
 
 from .. import loopguard
 from . import (accounting, denylist, fold, history, hosts, paths, repomap, repos, sidecall,
@@ -591,6 +593,10 @@ def cmd_toolprune(args):
 # ---- repomap ------------------------------------------------------------------------------
 def cmd_repomap(args):
     ctx = _ctx(args)
+    if args.action == "for-prompt":         # empstack: the hooks module asks at a first prompt
+        block, how = repomap.for_prompt(ctx, sys.stdin.read())
+        print(json.dumps({"block": block, "how": how}))
+        return 0
     if args.action == "refresh":
         st = repomap.refresh(ctx)
     else:
@@ -724,6 +730,43 @@ def cmd_fold(args):
         if rec is not None and args.verbose:
             print(json.dumps(rec, default=str))
     return 0
+
+
+def _drop_old_queues(root, max_age_s=86400):
+    """empstack: up to 0.9 the hooks kept queues and locks under `locks/`."""
+    base = os.path.join(root, "locks", "claude")
+    for name in os.listdir(base) if os.path.isdir(base) else []:
+        path = os.path.join(base, name)
+        if time.time() - os.path.getmtime(path) > max_age_s:
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+
+
+def cmd_upkeep(args):
+    """empstack: what a session start leaves for later. The hooks module runs it in the
+    background, or first when the checkout's state is still filed under an earlier key."""
+    ctx = _session_ctx(args, args.session)      # building it carries that state over
+    if not ctx.config.enabled:
+        return 0
+    steps = [lambda: paths.ensure_launcher(ctx.env),
+             lambda: repos.note_repo(ctx.root, ctx.repo),
+             lambda: repos.prune_pins(ctx.root, ctx.host.name),
+             lambda: _drop_old_queues(ctx.root),
+             lambda: "migration" in args.shown and repos.migration_notice(ctx.root),
+             lambda: "history" in args.shown and history.notice(ctx),
+             lambda: repos.start_migration(ctx),
+             lambda: history.maybe_start(ctx),
+             lambda: (ctx.config.repomap != "off" and repomap.stale(ctx)
+                      and repomap.spawn_refresh(ctx)),
+             # Not while an import of earlier sessions runs: it folds these once it is done.
+             lambda: fold.spawn_fold(ctx, fold.pending_sessions(ctx, exclude=(args.session,)))]
+    failed = 0
+    for step in steps:
+        try:
+            step()
+        except Exception:               # one step must not cost the others
+            traceback.print_exc()
+            failed = 1
+    return failed
 
 
 def _print_history(ctx, doc):
@@ -1046,6 +1089,11 @@ def build_parser():
     p.add_argument("--session", action="append")
     p.add_argument("--verbose", action="store_true")
     p.set_defaults(fn=cmd_fold)
+    p = add("upkeep")
+    p.add_argument("--session", required=True)
+    p.add_argument("--shown", action="append", default=[], choices=("migration", "history"),
+                   help="a notice the person has seen")
+    p.set_defaults(fn=cmd_upkeep)
     p = add("judge")
     p.add_argument("--session", required=True)
     p.add_argument("--job", required=True)
@@ -1065,7 +1113,8 @@ def build_parser():
     p.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_history)
     p = add("repomap")
-    p.add_argument("action", nargs="?", default="show", choices=("show", "refresh"))
+    p.add_argument("action", nargs="?", default="show", choices=("show", "refresh", "for-prompt"),
+                   metavar="{show,refresh}")
     p.set_defaults(fn=cmd_repomap)
     p = add("probe")
     p.add_argument("--sessions", type=int, default=6)

@@ -2,14 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { release } from "../../../plugin/hooks/lib/te/events.mjs";
-import { events, hooksJson, testIo, writeTranscript } from "./run.mjs";
+import { events, testIo, writeTranscript } from "./run.mjs";
 
 const script = (path) => fileURLToPath(new URL(`../../../plugin/${path}`, import.meta.url));
 const [te, teHook, guard] = ["te/scripts/te", "te/scripts/te-hook", "hooks/guard.mjs"].map(script);
@@ -43,14 +43,16 @@ const asTe = ["sh", teHook, "--host", "claude"];
 const SIDES = {
   commands: async (input, io, env) => {
     const isCall = input.hook_event_name.startsWith("PostToolUse");
-    const answers = [isCall ? await postToolUse(input, io) : hooksJson.hooks[input.hook_event_name] || input.hook_event_name === "UserPromptSubmit" ? command(asGuard, input, env) : {}];
+    const answers = [isCall ? await postToolUse(input, io) : ["SessionStart", "UserPromptSubmit"].includes(input.hook_event_name) ? command(asGuard, input, env) : {}];
     return [...answers, command(asTe, input, env)];
   },
   module: handle,
 };
 const saying = (answers) => answers.flatMap(({ context, notice }) => [context && { context }, notice && { notice }].filter(Boolean));
+// However many answers say it.
+const together = (answers) => Object.fromEntries([["context", "\n\n"], ["notice", "\n"]].map(([part, gap]) => [part, answers.map((answer) => answer[part]).filter(Boolean).join(gap)]));
 
-// Every state file parsed, the lab's folder, repository key and clock values blanked, without what only one side keeps: the Python's event log, bytecode, locks,
+// Every state file parsed, the lab's folder, repository key and clock values blanked, without what only one side keeps: the Python's event log, bytecode, locks, the Python te-hook found, a clean-up's marker where there is no state yet,
 // `held`, `boundary` and an envelope with no turn in it, the module's `log`, and what the session start's detached migration writes when it gets to it.
 // The sides name a failure by different hashes of the same text.
 const isClock = (v) => typeof v === "number" && ((v > 1.7e9 && v < 2e9) || (v > 1.7e12 && v < 2e12));
@@ -60,14 +62,14 @@ function state({ dir }) {
   const out = {};
   const repos = join(dir, "te", "repos");
   const key = (existsSync(repos) ? readdirSync(repos) : []).find((name) => name.startsWith("repo"));
-  const plain = (text) => [JSON.stringify(dir).slice(1, -1), dir, dir.replaceAll("\\", "/")].reduce((t, d) => t.replaceAll(d, "<lab>"), text).replaceAll(key ?? "\0", "<key>");
+  const plain = (text) => [JSON.stringify(dir).slice(1, -1), dir, dir.replaceAll("\\", "/")].reduce((t, d) => t.replaceAll(d, "<lab>"), text).replaceAll(key ?? "\0", "<key>").replace(/\b20\d{6}-\d{6}\b/g, "<when>");
   const walk = (folder) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const path = join(folder, entry.name);
       const name = plain(relative(dir, path).replaceAll("\\", "/"));
       if (name === "te/locks" || name === "te/pycache") continue;
       if (entry.isDirectory()) walk(path);
-      else if (!/\.(lock|log|migrating)$|^te-spawn-|^events\.jsonl$/.test(entry.name)) {
+      else if (!/\.(lock|log|migrating)$|^te-spawn-|^events\.jsonl$|^te-hook-python$|^pruned$/.test(entry.name)) {
         const text = plain(readFileSync(path, "utf8"));
         const value = name.endsWith(".json") ? JSON.parse(text, plainValue) : text;
         if (entry.name !== "envelope.json" || value.resolved_turns.length) out[name] = value;
@@ -86,16 +88,32 @@ async function play(side, steps, config, vars) {
   const base = { session_id: `s-${side}-${at.dir.slice(-6)}`, cwd: at.repo, transcript_path: join(at.dir, "t.jsonl") };
   let python = 0;
   const io = { ...testIo(at.env), report: (where, error) => assert.fail(`${where}: ${error}`) };
-  io.te = { ...io.te, run: ((te) => (input) => (python++, te(input)))(io.te.run) };
+  io.te = { ...io.te, run: ((run) => (...args) => (python++, run(...args)))(io.te.run) };
   writeTranscript(base.transcript_path, []);
   const seen = [];
   let call = 0;
-  const send = async (event, extra) => seen.push(saying(await SIDES[side]({ ...events[event], ...base, ...extra }, io, at.env)));
+  const send = async (event, extra) => seen.push(together(await SIDES[side]({ ...events[event], ...base, ...extra }, io, at.env)));
   const run = {
-    start: () => {
-      const input = { ...events.SessionStart, source: "startup", ...base };
-      command(asGuard, input, at.env);
-      command(asTe, input, at.env);
+    start: (extra) => send("SessionStart", extra),
+    // What TokenEconomizer's earlier sessions left, each file by its path under the state folder.
+    files: (files) => {
+      const [key] = existsSync(join(at.dir, "te", "repos")) ? readdirSync(join(at.dir, "te", "repos")) : [];
+      for (const [name, value] of Object.entries(files)) {
+        const file = join(at.dir, "te", name.replace("<key>", key));
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, JSON.stringify({ ...(existsSync(file) && JSON.parse(readFileSync(file, "utf8"))), ...value }));
+      }
+    },
+    clone: () => {
+      writeFileSync(join(at.repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+      writeFileSync(join(at.repo, ".git", "config"), '[remote "origin"]\n\turl = https://github.com/acme/repo.git\n');
+    },
+    // The repository's state as another clone, in a folder of another name, left it to an earlier version.
+    rekey: () => {
+      const repos = join(at.dir, "te", "repos");
+      const [key] = readdirSync(repos);
+      renameSync(join(repos, key), join(repos, key.replace("repo-", "an-older-name-")));
+      rmSync(join(at.dir, "te", "index.json"));
     },
     prompt: (extra) => send("UserPromptSubmit", extra),
     calls: async ({ n, fail, ...extra }) => {
@@ -129,13 +147,34 @@ const ENGLISH = [
 ];
 const p = (n, extra) => ["prompt", { prompt_id: `p${n}`, prompt: "Say hello in one word.", ...extra }];
 const loop = [["start"], ["usual", { turns: [2, 2, 2, 2, 2, 2] }], p(1), ["calls", { prompt_id: "p1", n: 18, fail: true }], ["stop", { prompt_id: "p1" }]];
-const said = (seen) => seen.flat().map(({ context, notice }) => context ?? notice).join("\n");
+const said = (seen) => seen.flatMap(({ context, notice }) => [context, notice]).filter(Boolean).join("\n");
+const FACTS = "Facts about this repository, learned from earlier sessions:\n- The tests run with `pytest -q`. 한글 𝄞\n- The build needs Node 20.\n";
+const facts = ["files", { "repos/<key>/claude/injection.json": { rendered: FACTS, rendered_ids: ["f1", "f2"] } }];
+const SIGNED_OUT = ["files", { "hosts/claude/sidecall.json": { at: 1, reason: "signed out" } }];
+const TOOLS = ["CronCreate", "CronList", "mcp__srv__a", "mcp__srv__b", "mcp__srv__c"];
+const map = ["files", { "repos/<key>/repomap.json": { map: "src/a.py:\n  def b(): ...\n" } }];
+const again = (source, extra) => ["start", { source, ...extra }];
+const inline = { TE_FOLD_SYNC: "1" };
 const SCENARIOS = {
+  "learned facts, told to the person once": { steps: [["start"], facts, again("clear"), again("resume"), again("compact")], config: { microskills: "envfacts" }, check: ({ seen, session }) => assert.deepEqual([seen.map(({ context, notice }) => [context.includes(FACTS), notice.includes("added 2 learned fact(s)")]), session.injected_ids], [[[false, false], [true, true], [false, false], [true, false]], ["f1", "f2"]]) },
+  "learned facts in shadow mode": { steps: [["start"], facts, again("clear")], config: { microskills: "envfacts", shadow: true } },
+  "tools pruned between sessions": { steps: [["start"], ["prune", { tools: TOOLS }], again("clear"), again("resume"), again("compact")], check: ({ seen }) => assert.match(said(seen), /left out tools [^]*removed 5 tool\(s\) [^]*\(CronCreate, CronList, mcp__srv__a, mcp__srv__b\.\.\.\)/) },
+  "a list of tools to prune that waits for a yes": { steps: [["start"], ["files", { "repos/<key>/claude/untool.json": { proposal: TOOLS } }], again("clear"), again("clear")], config: { toolprune: "propose" }, check: ({ seen }) => assert.equal(said(seen).match(/5 tool\(s\) went unused [^]*nothing changes until/g).length, 1) },
+  "a list of tools to prune that could not be written": { steps: [["start"], ["files", { "repos/<key>/claude/untool.json": { proposal: TOOLS, auto_apply_refused: "the file is a link" } }], again("clear"), again("resume")], check: ({ seen }) => assert.match(said(seen), /could not be applied \(the file is a link\)/) },
+  "side calls paused": { steps: [SIGNED_OUT, ["start"], again("clear")], check: ({ seen }) => assert.equal(said(seen).match(/so they are paused/g).length, 1) },
+  "earlier state moved and earlier sessions read": {
+    steps: [["files", { "index.json": { migration: { sessions: 2, merged: 1 } } }], ["start"], ["files", { "repos/<key>/claude/history.json": { state: "done", imported: 3 } }], again("clear"), again("clear")],
+    vars: inline,
+    check: ({ seen }) => assert.deepEqual(seen.map(({ notice }) => /2 session\(s\) moved|read 3 earlier/.exec(notice)?.[0]), ["2 session(s) moved", "read 3 earlier", undefined]),
+  },
+  "state still filed under an older key": { steps: [["clone"], ["start"], p(1), ["stop", { prompt_id: "p1" }], ["rekey"], again("startup", { session_id: "s-next" })], vars: inline, python: 1, check: ({ seen }) => assert.match(seen.at(-1).notice, /1 session\(s\) moved/) },
+  "a map of the repository at the start": { steps: [["start"], map, again("clear"), again("resume")], config: { repomap: "start" }, vars: inline, check: ({ seen }) => assert.match(said(seen), /# Repository map\n[^]*def b\(\)[^]*added a map of repo's key files/) },
+  "a map of the repository at the first prompt": { steps: [["start"], map, p(1), p(2)], config: { repomap: "on" }, vars: inline, python: 1, check: ({ seen }) => assert.equal(said(seen).match(/# Repository map/g).length, 1) },
   "a first prompt": { steps: [["start"], p(1)] },
   "two finished turns": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 3 }], ["stop", { prompt_id: "p1" }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },
   "a turn interrupted before any call": { steps: [["start"], p(1), p(2)] },
   "a turn interrupted with calls queued": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 3 }], p(2)] },
-  "a session never started": { steps: [p(1), p(2)], python: 1 },
+  "a session never started": { steps: [p(1), p(2)], more: ["te/repos/<key>/repo.json", "te/sessions/claude/.pruned", "te/spawn-sweep"] },
   "tools pruned mid-session": { steps: [["start"], p(1), ["stop", { prompt_id: "p1" }], ["prune", { tools: ["mcp__comfy-mcp__run_workflow", "CronCreate"] }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },
   "a skill, a changed switch and an English reply to a Korean prompt": {
     steps: [["switches", { text: "a: on\n" }], ["start"], p(1, { prompt: "/empstack:arena pick one" }), ["switches", { text: "subagent approval: on\n" }], ["transcript", { lines: ENGLISH }], p(2, { prompt: "이제 테스트도 돌려서 결과를 알려 줘" }), p(3, { prompt: "그리고 문서도 고쳐 줘 부탁해요" })],
@@ -151,29 +190,46 @@ const SCENARIOS = {
   "a call whose prompt never came, then a subagent's": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 1 }], ["calls", { prompt_id: "p2", n: 1 }], ["calls", { prompt_id: "p2", n: 1, agent_id: "a1" }], ["stop", { prompt_id: "p2" }]] },
   "a loop that a redirect does not end": { steps: loop, check: ({ seen }) => assert.match(said(seen), /nudged this turn \(cum-backstop\)[\s\S]*still looks stuck after a redirect \(cum-backstop, \d+ tool calls\)\. Press Esc/) },
   "a loop with nobody at the screen": { steps: loop, vars: { CLAUDE_CODE_SESSION_ATTENDED: "0" }, check: ({ seen }) => assert.match(said(seen), /Press Ctrl\+C to end the run\./) },
-  "a loop in shadow mode": { steps: loop, config: { shadow: true }, check: ({ seen, session }) => assert.deepEqual([said(seen), session.nudges, session.aborts], ["", 1, 1]) },
+  "a loop in shadow mode": { steps: loop, config: { shadow: true }, check: ({ seen, session }) => assert.deepEqual([said(seen.slice(1)), session.nudges, session.aborts], ["", 1, 1]) },
   "calls with the loop guard off": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 2, fail: true }], ["stop", { prompt_id: "p1" }]], config: { loopguard: "off" } },
   "a task notification": { steps: [["start"], p(1), p(2, { prompt: "<task-notification>done</task-notification>" })] },
   "loopguard off by its old name": { steps: [["start"], p(1), p(2)], config: { spiral: "off" } },
   "loopguard off by the environment": { steps: [["start"], p(1), p(2)], vars: { TE_LOOPGUARD: "off" } },
   "TokenEconomizer off in its config": { steps: [["start"], p(1)], config: { enabled: false } },
-  "TokenEconomizer off by the environment": { steps: [["start"], p(1)], vars: { TE_DISABLE: "1" } },
+  "TokenEconomizer off by the environment": { steps: [p(1)], vars: { TE_DISABLE: "1" } },
 };
 
-for (const [name, { steps, config = {}, vars = {}, python = 0, check }] of Object.entries(SCENARIOS))
+// `python`: the runs of it the module waits for. `more`: files the module alone writes.
+for (const [name, { steps, config = {}, vars = {}, python = 0, more = [], check }] of Object.entries(SCENARIOS))
   test(`the module matches the commands: ${name}`, needsTe, async () => {
     const settled = { history_import: "off", ...config };
     const attended = { CLAUDE_CODE_SESSION_ATTENDED: "1", ...vars };
     const old = await play("commands", steps, settled, attended);
     const now = await play("module", steps, settled, attended);
     assert.deepEqual(now.seen, old.seen);
-    assert.deepEqual(now.state, old.state);
-    assert.equal(now.python, python);
     const files = Object.entries(now.state);
+    assert.deepEqual(Object.fromEntries(files.filter(([name]) => !more.includes(name))), old.state);
+    assert.deepEqual([now.python, more.filter((name) => !(name in now.state))], [python, []]);
     check?.({ seen: now.seen, session: files.find(([name]) => /claude\/sessions\/<session>\.json$/.test(name) && name.includes("repos"))?.[1], envelope: files.find(([name]) => name.endsWith("envelope.json"))?.[1] });
-    if (name.startsWith("tools pruned")) assert.match(said(now.seen), /took these tools out of its list: CronCreate/);
+    if (name === "tools pruned mid-session") assert.match(said(now.seen), /took these tools out of its list: CronCreate/);
     if (name.startsWith("a skill")) for (const part of [/Unattended runs/, /subagent approval/, /Answer in Korean now/]) assert.match(said(now.seen), part);
   });
+
+test("with TE_DISABLE=1 a session starts with empstack's own note alone, and nothing of TokenEconomizer's is written", async () => {
+  const { seen, state } = await play("module", [["start"]], {}, { TE_DISABLE: "1" });
+  assert.match(seen[0].context, /^empstack is this user's engineering workflow\.[^\n]*$/);
+  assert.deepEqual(state, { "te/config.json": {} });
+});
+
+test("a checkout under one Python calls no other is started for upkeep, after what it reads is written", needsTe, async () => {
+  const at = lab({}, {});
+  const started = [];
+  const io = { ...testIo(at.env), report: (where, error) => assert.fail(`${where}: ${error}`) };
+  io.te = { ...io.te, start: async (args, cwd, log) => started.push({ args, cwd, log, isSaved: existsSync(join(dirname(log), "sessions", "s-up.json")) }) };
+  await handle({ ...events.SessionStart, session_id: "s-up", cwd: join(at.repo), transcript_path: "" }, io);
+  await handle({ ...events.UserPromptSubmit, session_id: "s-up", cwd: at.repo, transcript_path: "" }, io);
+  assert.deepEqual(started.map(({ args, cwd, log, isSaved }) => [args, cwd, log.split("/").at(-1), isSaved]), [[["upkeep", "--session", "s-up"], at.repo, "upkeep.log", true]]);
+});
 
 // A lab whose session is pinned by hand, so no Python runs.
 function pinned(usual) {

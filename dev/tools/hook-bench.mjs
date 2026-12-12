@@ -35,7 +35,7 @@ const status = (cwd) => git(["status", "--porcelain", "--ignored", "--untracked-
 export function caseList(...commandLists) {
   const out = new Map();
   for (const { event, label } of commandLists.flat()) out.set(`${event} ${label}`, { id: `${event} ${label}`, kind: "command", event, label });
-  for (const event of ["PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
+  for (const event of ["SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
   return [...out.values()];
 }
 
@@ -66,8 +66,10 @@ async function runner(tree, c, scratch) {
   const { handle } = await load("plugin/hooks/lib/events.mjs");
   if (c.kind === "module") {
     const fn = c.event === "PreToolUse" ? preToolUse : (handle ?? (c.event.startsWith("PostToolUse") ? postToolUse : undefined));
-    if (!testIo || !fn) return;
+    if (!testIo || !fn || (c.event === "SessionStart" && !existsSync(join(tree, "plugin/hooks/lib/entry.mjs")))) return;
     const io = testIo(env);
+    // The module starts it in the background.
+    io.te = { ...io.te, start: async () => {} };
     let n = 0;
     const send = (event) => fn({ ...fixture(event, repo), tool_use_id: `bench${n++}` }, io);
     // TokenEconomizer leaves out a session until its first prompt, and a Stop with no call before it ends no turn.

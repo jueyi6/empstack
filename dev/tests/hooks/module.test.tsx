@@ -141,6 +141,7 @@ const engine = (
   const touched: string[] = []
   const runs: (readonly string[])[] = []
   const toasts: string[] = []
+  const transcriptLines: string[] = []
   const calls: Record<string, unknown>[] = []
   const dialogs: { question: string; header: string; options: string[] }[] = []
   // A `disk` path as the module named it: the engine hands paths over resolved,
@@ -318,6 +319,10 @@ const engine = (
     toasts.push(e.text)
     return { value: undefined }
   })
+  on('ui.log', (_, e) => {
+    transcriptLines.push(e.text)
+    return { value: undefined }
+  })
   on('ui.invalidate', (_, e, next) => {
     invalidations++
     return next(e)
@@ -373,6 +378,7 @@ const engine = (
     runs,
     calls,
     toasts,
+    transcriptLines,
     touched,
   }
 }
@@ -2474,15 +2480,46 @@ for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.
     expect([runs, toasts, [...disk.keys()].filter(path => /\.(claim|tmp)$/.test(path))]).toEqual([[], [], []])
   })
 
-for (const [event, fields] of [['SessionStart', { source: 'compact' }], ['SessionEnd', { reason: 'other' }]] as const)
-  test(`TokenEconomizer's ${event} command finds the open turn's calls on disk`, async ($, on) => {
-    const found: unknown[] = []
-    engine(on, { disk: tePin(), beneath: (at, disk) => (at === `classic.${event}` && found.push(teDoc(disk).turn?.cum_turns), {}) })
-    await $.session.start(START)
-    await $.classic.PostToolUse(echo(1))
-    await ($.classic[event] as (e: object) => Promise<unknown>)({ ...AT, ...fields })
-    expect(found).toEqual([1])
+test("TokenEconomizer's SessionEnd command finds the open turn's calls on disk", async ($, on) => {
+  const found: unknown[] = []
+  engine(on, { disk: tePin(), beneath: (at, disk) => (at === 'classic.SessionEnd' && found.push(teDoc(disk).turn?.cum_turns), {}) })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1))
+  await $.classic.SessionEnd(END)
+  expect(found).toEqual([1])
+})
+
+const starting = (source: string) => ({ ...AT, source }) as never
+const FACTS = '# Learned facts\n- tests run with `node --test`'
+
+test('a session starts with the note and the learned facts after what the hooks beneath add, its notices as lines in the transcript, and its upkeep behind the saved document', async ($, on) => {
+  const found: unknown[] = []
+  const { disk, runs, toasts, transcriptLines } = engine(on, {
+    disk: { ...tePin(), [`${TE}/repos/repo-1/claude/injection.json`]: JSON.stringify({ rendered: FACTS }), '/usr/bin/sh': '' },
+    beneath: event => (event === 'classic.SessionStart' ? { additionalContext: ['beneath'] } : {}),
+    run: (argv, disk) => void (argv.includes('upkeep') && found.push(teDoc(disk).injected_text)),
   })
+  await $.session.start(START)
+  const { additionalContext: [beneath, note, facts, ...rest] = [] } = await $.classic.SessionStart(starting('startup'))
+  expect([beneath, facts, rest]).toEqual(['beneath', FACTS, []])
+  expect(note).toMatch(/^empstack is this user's engineering workflow\./)
+  await $.classic.SessionEnd(END)
+  expect([toasts, transcriptLines]).toEqual([[], [expect.stringMatching(/^TokenEconomizer: added 1 learned fact\(s\) about /)]])
+  expect(found).toEqual([FACTS])
+  expect(runs.map(argv => [argv[2]?.endsWith('&'), argv[4], argv.slice(7)])).toEqual([[true, `${TE}/repos/repo-1/claude/upkeep.log`, ['upkeep', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']]])
+  expect(teDoc(disk).source).toBe('startup')
+})
+
+test('a compaction in the middle of a turn keeps the calls counted before it', async ($, on) => {
+  const { disk } = engine(on, { disk: tePin() })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
+  await $.classic.SessionStart(starting('compact'))
+  await $.classic.PostToolUse(echo(2, { prompt_id: 'p1' }))
+  await $.classic.Stop(STOP)
+  await $.classic.SessionEnd(END)
+  expect(teDoc(disk).turns.map((turn: { turn_key: string; tool_calls: number }) => [turn.turn_key, turn.tool_calls])).toEqual([['p1', 2]])
+})
 
 test('past the prompt, a call waits for no TokenEconomizer file', async ($, on) => {
   const { touched } = engine(on, { disk: { ...tePin(), ...usual(40) } })

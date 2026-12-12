@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { boundary, call, events, runGuard, writeTranscript } from "./run.mjs";
+import { fileURLToPath } from "node:url";
+import { boundary, call, events, runGuard, testIo, writeTranscript } from "./run.mjs";
 import { digestPath } from "../../../plugin/hooks/lib/compact.mjs";
+import { handle } from "../../../plugin/hooks/lib/events.mjs";
 import { SUMMARY_SHAPE } from "../../../plugin/hooks/lib/summary.mjs";
 
 const root = fileURLToPath(new URL("../../../plugin/", import.meta.url));
@@ -122,12 +123,15 @@ test("SessionStart for startup, resume and clear carries no compaction notes", (
   for (const source of ["startup", "resume", "clear"]) assert.equal(run("SessionStart", { source }).stdout, entryOutput);
 });
 
-test("if the compact handler throws on SessionStart, the entry text still prints", () => {
-  const { env } = lab();
-  const preload = pathToFileURL(fileURLToPath(new URL("fixtures/compact-throws.mjs", import.meta.url))).href;
-  const r = runGuard({ ...events.SessionStart, source: "compact" }, { ...env, NODE_OPTIONS: `--import=${preload}` });
-  assert.equal(r.code, 0);
-  assert.equal(r.stdout, entryOutput);
+test("if the notes after a compaction cannot be made, the session still starts with the entry note", async () => {
+  const reports = [];
+  const { read, ...io } = testIo({ ...process.env, ...lab().env, TE_DISABLE: "1" });
+  const answers = await handle({ ...events.SessionStart, source: "compact" }, {
+    ...io,
+    read: async (path) => (path.endsWith("/compact.json") ? Promise.reject(new Error("no")) : read(path)),
+    report: (where, error) => reports.push(`${where}: ${error}`),
+  });
+  assert.deepEqual([answers, reports], [[{ context: entryContext }], ["SessionStart compact: Error: no"]]);
 });
 
 test("PostCompact appends each summary to the session digest and prints nothing", () => {

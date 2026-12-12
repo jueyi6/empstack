@@ -65,7 +65,7 @@ test("Stop runs no handler while an adaptive compaction is queued; other events 
   assert.match(free.stop([...plan, ask]), /Your plan still has open items/);
 });
 
-for (const source of ["startup", "resume", "clear"]) {
+for (const source of ["startup", "resume", "clear", "fork"]) {
   test(`SessionStart(${source}) with no switchboard prints the entry output, byte for byte`, () => {
     const r = runGuard({ ...events.SessionStart, source });
     assert.equal(r.code, 0);
@@ -97,8 +97,7 @@ for (const [label, stdin] of [
   });
 }
 
-// A file where TokenEconomizer's folder should be makes the te handler's
-// config write throw at SessionStart.
+// A file where TokenEconomizer's folder should be makes its writes throw at SessionStart.
 const debugLab = (debug) => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-debug-"));
   writeFileSync(join(dir, "not-a-folder"), "");
@@ -116,6 +115,7 @@ test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log, writes
   assert.equal(runGuard(failures[0], env).stdout, "");
   const text = readFileSync(log, "utf8");
   assert.match(text, / guard\nSyntaxError/);
+  assert.match(text, / TokenEconomizer's defaults\nError/);
   assert.match(text, / SessionStart te\nError/);
 });
 
@@ -125,13 +125,10 @@ test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
   assert.equal(existsSync(log), false);
 });
 
-const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
 const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
-const COMMANDS = { SessionStart: [GUARD, TE], SessionEnd: [TE] };
+const COMMANDS = { SessionEnd: [TE] };
 
 // Each command is a process the person waits for, so an event the hooks module answers must not get one back.
 test("hooks.json runs commands only for the events the hooks module does not answer yet", () => {
   assert.deepEqual(Object.fromEntries(Object.entries(hooksJson.hooks).map(([event, groups]) => [event, groups.flatMap((g) => g.hooks.map((h) => h.command))])), COMMANDS);
-  for (const { command, timeout } of Object.values(hooksJson.hooks).flat().flatMap((g) => g.hooks)) if (command === GUARD) assert.ok(timeout > 0 && timeout <= 10);
-  assert.equal(hooksJson.hooks.SessionStart[0].matcher, "startup|resume|clear|compact|fork");
 });

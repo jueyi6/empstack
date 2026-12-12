@@ -223,7 +223,7 @@ async function inheritsModel(type, cwd, io) {
   if (typeof type === "string" && type.includes(":")) return undefined;
   const home = await io.claudeDir();
   for (const dir of [cwd && `${cwd}/.claude/agents`, home && `${home}/agents`].filter(Boolean)) {
-    for (const name of (await io.list(dir)).filter((n) => n.endsWith(".md"))) {
+    for (const name of (await io.list(dir)).map((entry) => entry.name).filter((n) => n.endsWith(".md"))) {
       const text = await io.read(`${dir}/${name}`);
       if (text !== undefined && readAgentFile(text).fields.name?.toLowerCase() === type?.toLowerCase()) return ownModel(text);
     }

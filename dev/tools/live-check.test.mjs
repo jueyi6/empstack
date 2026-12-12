@@ -19,22 +19,17 @@ test("the session PATH is Machine then User, variables expanded without case, em
   assert.equal(joinPath("C:\\A;;C:\\Git\\cmd;", "%userprofile%\\.local\\bin", env), "C:\\A;C:\\Git\\cmd;C:\\Users\\me\\.local\\bin");
 });
 
-const hook = (event, stdout, extra = {}) =>
-  JSON.stringify({ type: "system", subtype: "hook_response", hook_event: event, hook_name: event, stdout, exit_code: 0, outcome: "success", session_id: "s1", ...extra });
-const ctx = (text) => `${JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } })}\r\n`;
-
-test("the session-start note joins the additionalContext of every SessionStart hook and nothing else", () => {
-  const run = parseStream(
-    [
-      hook("SessionStart", ctx("guard note")),
-      hook("SessionStart", "{}\r\n"),
-      hook("SessionStart", `log line\n${ctx("te note")}`),
-      hook("UserPromptSubmit", ctx("not a start note")),
-      "not json",
-    ].join("\n"),
-  );
-  assert.equal(sessionNote(run.hooks), "guard note\nte note");
-  assert.equal(run.hooks.length, 4);
+test("the session-start note joins what every SessionStart hook gave the model and nothing else", () => {
+  const attachment = (hookEvent, content, type = "hook_additional_context") => JSON.stringify({ type: "attachment", attachment: { type, hookEvent, content } });
+  const transcript = [
+    attachment("SessionStart", "", "hook_success"),
+    attachment("SessionStart", ["guard note", "te note"]),
+    attachment("SessionStart", ["after a compaction"]),
+    attachment("UserPromptSubmit", ["not a start note"]),
+    JSON.stringify({ type: "user", message: { content: "hi" } }),
+    "not json",
+  ];
+  assert.equal(sessionNote(transcript.join("\n")), "guard note\nte note\nafter a compaction");
 });
 
 test("the note may grow 10% over the base's, and with no base stays within the budget", () => {
@@ -42,6 +37,7 @@ test("the note may grow 10% over the base's, and with no base stays within the b
   assert.deepEqual(noteVerdict(1101, 1000), { ok: false, limit: 1100 });
   assert.equal(noteVerdict(NOTE_BUDGET).ok, true);
   assert.equal(noteVerdict(NOTE_BUDGET + 1).ok, false);
+  assert.equal(noteVerdict(0).ok, false, "no note at all");
 });
 
 test("the stream gives the calls, their results, the reply and the cost", () => {

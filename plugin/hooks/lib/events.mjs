@@ -1,5 +1,6 @@
 // What the hooks module runs at each hook event.
-import { postCompact, preCompact } from "./compact.mjs";
+import { afterCompaction, postCompact, preCompact } from "./compact.mjs";
+import { entry } from "./entry.mjs";
 import { replyLanguage, stop, subagentStop } from "./finish.mjs";
 import { postToolUse } from "./posttool.mjs";
 import { userPromptSubmit } from "./prompt.mjs";
@@ -9,6 +10,7 @@ import * as te from "./te/events.mjs";
 const unlessCompacting = (check) => async (input, io) => ((await io.isCompacting()) ? undefined : check(input, io));
 
 const CHECKS = {
+  SessionStart: { entry, compact: afterCompaction, te: te.sessionStart },
   UserPromptSubmit: { guard: userPromptSubmit, te: te.userPrompt },
   PostToolUse: { guard: postToolUse, te: te.postTool },
   PostToolUseFailure: { guard: postToolUse, te: te.postTool },

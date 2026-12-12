@@ -3,8 +3,8 @@ export type Io = {
   /** The file's text, or undefined when it cannot be read. */
   read(path: string): Promise<string | undefined>
   exists(path: string): Promise<boolean>
-  /** The names in a folder, none when it cannot be read. */
-  list(path: string): Promise<string[]>
+  /** What a folder holds, and when each last changed in ms since the epoch; nothing when it cannot be read. */
+  list(path: string): Promise<{ name: string; mtime: number }[]>
   /** The text of the file's first `bytes`. */
   head(path: string, bytes: number): Promise<string | undefined>
   /** The whole lines among the file's last `bytes`. */
@@ -17,6 +17,7 @@ export type Io = {
   replace(path: string, text: string): Promise<void>
   /** Runs work that the answer does not wait for, each after the one before. */
   later(save: () => Promise<unknown>): Promise<void>
+  /** A file or an empty folder; anything else stays. */
   remove(path: string): Promise<void>
   realPath(path: string): Promise<string | undefined>
   /** True for the first caller with this path only. */
@@ -50,9 +51,9 @@ export type Io = {
     home(): Promise<string | undefined>
     /** Its settings among the environment variables. */
     env(): Promise<Record<string, string | undefined>>
-    /** Its hook command's stdout for `input`; rejects when it cannot run. */
-    run(input: unknown): Promise<string>
-    /** Starts its command line in the background for the checkout at `cwd`; what it prints is added to the file `log`. */
+    /** The stdout of its command line for the checkout at `cwd`; rejects when it cannot run or takes over 20 s. */
+    run(args: string[], cwd: string, stdin?: string): Promise<string>
+    /** Starts its command line in the background, and adds what it prints to the file `log`. */
     start(args: string[], cwd: string, log: string): Promise<void>
   }
 }
