@@ -35,7 +35,7 @@ const status = (cwd) => git(["status", "--porcelain", "--ignored", "--untracked-
 export function caseList(...commandLists) {
   const out = new Map();
   for (const { event, label } of commandLists.flat()) out.set(`${event} ${label}`, { id: `${event} ${label}`, kind: "command", event, label });
-  for (const event of ["SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
+  for (const event of ["SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
   return [...out.values()];
 }
 
@@ -66,7 +66,7 @@ async function runner(tree, c, scratch) {
   const { handle } = await load("plugin/hooks/lib/events.mjs");
   if (c.kind === "module") {
     const fn = c.event === "PreToolUse" ? preToolUse : (handle ?? (c.event.startsWith("PostToolUse") ? postToolUse : undefined));
-    if (!testIo || !fn || (c.event === "SessionStart" && !existsSync(join(tree, "plugin/hooks/lib/entry.mjs")))) return;
+    if (!testIo || !fn || hookCommands(join(tree, "plugin")).some((h) => h.event === c.event)) return;
     const io = testIo(env);
     // The module starts it in the background.
     io.te = { ...io.te, start: async () => {} };
@@ -76,6 +76,7 @@ async function runner(tree, c, scratch) {
     if (fn === handle) await send("UserPromptSubmit");
     return async () => {
       if (c.event === "Stop") await send("PostToolUse");
+      if (c.event === "SessionEnd") await send("UserPromptSubmit");
       return time(() => send(c.event));
     };
   }

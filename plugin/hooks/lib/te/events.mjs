@@ -108,7 +108,7 @@ function save(input, io, entry) {
   });
 }
 
-// For the Python that reads and writes the session's document next.
+// Leaves the session's document to whoever reads and writes it next.
 export async function release(input, io) {
   const sid = safe(input.session_id);
   const entry = held.get(sid);
@@ -350,4 +350,19 @@ export async function stop(input, io) {
     await io.later(() => learn(`${at.store}/envelope.json`, at.cfg.loopguard_aggr, g, io));
   }
   await save(input, io, entry);
+}
+
+export async function sessionEnd(input, io) {
+  const hasTranscript = Boolean(input.transcript_path) && (await io.exists(input.transcript_path));
+  const at = await (hasTranscript ? arrive : lookAgain)(input, io);
+  if (!at?.repo) return;
+  const entry = hold(input, io, at, true);
+  // With neither a document nor a transcript there is nothing to learn from.
+  if (!hasTranscript && !entry.unsaved && !entry.saves && !(await io.exists(entry.file))) return;
+  const session = await entry.session;
+  closeTurn(session, false);
+  Object.assign(session, { ended: seconds(), end_reason: input.reason });
+  entry.unsaved++;
+  await release(input, io);
+  await io.later(() => io.te.start(["fold", "--session", input.session_id], at.repo.root, `${at.store}/fold.log`));
 }

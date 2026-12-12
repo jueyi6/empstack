@@ -10,6 +10,7 @@ import * as te from "./te/events.mjs";
 const unlessCompacting = (check) => async (input, io) => ((await io.isCompacting()) ? undefined : check(input, io));
 
 const CHECKS = {
+  SessionEnd: { te: te.sessionEnd },
   SessionStart: { entry, compact: afterCompaction, te: te.sessionStart },
   UserPromptSubmit: { guard: userPromptSubmit, te: te.userPrompt },
   PostToolUse: { guard: postToolUse, te: te.postTool },

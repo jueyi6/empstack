@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, events, hooksJson, lab, runGuard } from "./run.mjs";
+import { call, events, lab, runGuard } from "./run.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
@@ -81,21 +81,9 @@ for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreComp
   });
 }
 
-for (const [label, stdin] of [
-  ["empty stdin", ""],
-  ["truncated JSON", '{"hook_event_name":"SessionStart"'],
-  ["JSON null", "null"],
-  ["JSON array", "[]"],
-  ["unknown event", { hook_event_name: "NoSuchEvent" }],
-  ["no event name", { session_id: "x" }],
-]) {
-  test(`${label} exits 0 with no output`, () => {
-    const r = runGuard(stdin);
-    assert.equal(r.code, 0);
-    assert.equal(r.stdout, "");
-    assert.equal(r.stderr, "");
-  });
-}
+test("an event the module has no check for is answered with nothing", () => {
+  assert.deepEqual(runGuard({ hook_event_name: "NoSuchEvent" }), { code: 0, stdout: "", stderr: "" });
+});
 
 // A file where TokenEconomizer's folder should be makes its writes throw at SessionStart.
 const debugLab = (debug) => {
@@ -104,31 +92,23 @@ const debugLab = (debug) => {
   const env = { EMPSTACK_STATE_DIR: dir, EMPSTACK_DEBUG: debug, TOKENECONOMIZER_HOME: join(dir, "not-a-folder") };
   return { log: join(dir, "hook-errors.log"), env };
 };
-const failures = ['{"hook_event_name":"SessionStart"', events.SessionStart];
 
-test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log, writes nothing to stderr, and a failed run prints nothing", () => {
+test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log, and the checks that did not fail still answer", () => {
   const { log, env } = debugLab("1");
-  for (const stdin of failures) {
-    const r = runGuard(stdin, env);
-    assert.deepEqual([r.code, r.stderr], [0, ""]);
-  }
-  assert.equal(runGuard(failures[0], env).stdout, "");
+  assert.deepEqual(runGuard(events.SessionStart, env), { code: 0, stdout: sessionStartBefore, stderr: "" });
   const text = readFileSync(log, "utf8");
-  assert.match(text, / guard\nSyntaxError/);
   assert.match(text, / TokenEconomizer's defaults\nError/);
   assert.match(text, / SessionStart te\nError/);
 });
 
 test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
   const { log, env } = debugLab("");
-  for (const stdin of failures) runGuard(stdin, env);
+  runGuard(events.SessionStart, env);
   assert.equal(existsSync(log), false);
 });
 
-const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
-const COMMANDS = { SessionEnd: [TE] };
-
-// Each command is a process the person waits for, so an event the hooks module answers must not get one back.
-test("hooks.json runs commands only for the events the hooks module does not answer yet", () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(hooksJson.hooks).map(([event, groups]) => [event, groups.flatMap((g) => g.hooks.map((h) => h.command))])), COMMANDS);
+// Each command is a process the person waits for.
+test("hooks.json registers the hooks module and no command", () => {
+  const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
+  assert.deepEqual(hooksJson, { modules: ["./module.tsx"] });
 });

@@ -71,12 +71,12 @@ function state({ dir }) {
       if (entry.isDirectory()) walk(path);
       else if (!/\.(lock|log|migrating)$|^te-spawn-|^events\.jsonl$|^te-hook-python$|^pruned$/.test(entry.name)) {
         const text = plain(readFileSync(path, "utf8"));
-        const value = name.endsWith(".json") ? JSON.parse(text, plainValue) : text;
+        const value = name.endsWith(".json") ? JSON.parse(text, plainValue) : name.endsWith(".jsonl") ? text.split("\n").filter(Boolean).map((line) => JSON.parse(line, plainValue)) : text;
         if (entry.name !== "envelope.json" || value.resolved_turns.length) out[name] = value;
       }
     }
   };
-  for (const part of ["te", "state"]) walk(join(dir, part));
+  for (const part of ["te", "state"]) if (existsSync(join(dir, part))) walk(join(dir, part));
   return out;
 }
 
@@ -120,6 +120,7 @@ async function play(side, steps, config, vars) {
       for (let i = 0; i < n; i++) await send("PostToolUse", { ...(fail ? failing(call++) : bash(call++)), ...extra });
     },
     stop: (extra) => send("Stop", { stop_hook_active: false, ...extra }),
+    end: (extra) => send("SessionEnd", extra),
     prune: ({ tools }) => assert.equal(spawnSync("sh", [te, "--cwd", at.repo, "toolprune", "apply", ...tools], { env: at.env }).status, 0),
     switches: ({ text }) => writeFileSync(at.env.EMPSTACK_SWITCHES_FILE, text),
     transcript: ({ lines }) => writeTranscript(base.transcript_path, lines),
@@ -187,6 +188,14 @@ const SCENARIOS = {
     steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 1 }], ["calls", { prompt_id: "p1", n: 2, fail: true }], ["stop", { prompt_id: "p1" }]],
     check: ({ session, envelope }) => assert.deepEqual([session.turns[0].resolved_proxy, envelope], [false, undefined]),
   },
+  "a session that ends in the middle of a turn": {
+    steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 3 }], ["stop", { prompt_id: "p1" }], p(2), ["calls", { prompt_id: "p2", n: 2 }], ["end"]],
+    vars: inline,
+    check: ({ session }) => assert.deepEqual([session.turns.map((t) => [t.tool_calls, t.resolved_proxy]), session.end_reason, session.folded], [[[3, true], [2, false]], "other", true]),
+  },
+  "a session that goes on after it ended": { steps: [["start"], p(1), ["stop", { prompt_id: "p1" }], ["end", { reason: "prompt_input_exit" }], again("resume"), p(2), ["calls", { prompt_id: "p2", n: 1 }], ["stop", { prompt_id: "p2" }], ["end"]], vars: inline },
+  "a session that ends with the loop guard off": { steps: [["start"], p(1), ["end"]], config: { loopguard: "off" }, vars: inline },
+  "an end alone, of a session with a transcript": { steps: [["end"]], vars: inline, more: ["te/repos/<key>/repo.json"] },
   "a call whose prompt never came, then a subagent's": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 1 }], ["calls", { prompt_id: "p2", n: 1 }], ["calls", { prompt_id: "p2", n: 1, agent_id: "a1" }], ["stop", { prompt_id: "p2" }]] },
   "a loop that a redirect does not end": { steps: loop, check: ({ seen }) => assert.match(said(seen), /nudged this turn \(cum-backstop\)[\s\S]*still looks stuck after a redirect \(cum-backstop, \d+ tool calls\)\. Press Esc/) },
   "a loop with nobody at the screen": { steps: loop, vars: { CLAUDE_CODE_SESSION_ATTENDED: "0" }, check: ({ seen }) => assert.match(said(seen), /Press Ctrl\+C to end the run\./) },
@@ -219,6 +228,11 @@ test("with TE_DISABLE=1 a session starts with empstack's own note alone, and not
   const { seen, state } = await play("module", [["start"]], {}, { TE_DISABLE: "1" });
   assert.match(seen[0].context, /^empstack is this user's engineering workflow\.[^\n]*$/);
   assert.deepEqual(state, { "te/config.json": {} });
+});
+
+test("an end alone, of a session with no transcript, leaves nothing", async () => {
+  const { seen, state } = await play("module", [["end", { transcript_path: "/nowhere/t.jsonl" }]], {}, {});
+  assert.deepEqual([seen, state], [[{ context: "", notice: "" }], { "te/config.json": {} }]);
 });
 
 test("a checkout under one Python calls no other is started for upkeep, after what it reads is written", needsTe, async () => {

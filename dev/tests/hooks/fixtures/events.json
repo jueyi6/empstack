@@ -145,5 +145,12 @@
     "hook_event_name": "PostCompact",
     "trigger": "manual",
     "compact_summary": "The user asked for a greeting."
+  },
+  "SessionEnd": {
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/home/u/.claude/projects/-home-u-lab/00000000-0000-4000-8000-000000000001.jsonl",
+    "cwd": "/home/u/lab",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
   }
 }

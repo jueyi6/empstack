@@ -83,7 +83,7 @@ export function tokenCounter({ key = process.env.ANTHROPIC_API_KEY, model = proc
 }
 
 export function hookCommands(pluginRoot) {
-  const { hooks } = JSON.parse(readFileSync(join(pluginRoot, "hooks", "hooks.json"), "utf8"));
+  const { hooks = {} } = JSON.parse(readFileSync(join(pluginRoot, "hooks", "hooks.json"), "utf8"));
   return Object.entries(hooks).flatMap(([event, groups]) =>
     groups.flatMap((g) => g.hooks.filter((h) => h.type === "command").map((h) => ({ event, command: h.command, label: /\/([\w.-]+?)(?:\.m?js)?"/.exec(h.command)?.[1] ?? h.command }))),
   );

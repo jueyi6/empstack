@@ -2456,6 +2456,8 @@ const usual = (calls: number) => ({ [`${TE}/repos/repo-1/claude/envelope.json`]:
 const failingEdit = (n: number) => ({ ...missing(n, 'Exit code 1\nFAILED tests/test_a.py::test_b'), tool_input: { command: 'sed -i s/a/b/ src/a.py && pytest -q' }, prompt_id: 'p1' })
 const STOP = { ...AT, prompt_id: 'p1', stop_hook_active: false } as never
 const END = { ...AT, reason: 'other' } as never
+const detached = (runs: (readonly string[])[]) => runs.map(argv => [argv[2]?.endsWith('&'), argv[4]?.replace(/\\/g, '/').replace(/^[A-Z]:/, ''), argv.slice(7)])
+const FOLD = (home = TE) => [true, `${home}/repos/repo-1/claude/fold.log`, ['fold', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']]
 
 test('a session TokenEconomizer never recorded leaves it out', async ($, on) => {
   const { disk, runs } = engine(on, { disk: {} })
@@ -2467,9 +2469,9 @@ test('a session TokenEconomizer never recorded leaves it out', async ($, on) => 
   expect([runs, [...disk.keys()].filter(path => path.startsWith(TE))]).toEqual([[], []])
 })
 
-for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.tokeneconomizer', { USERPROFILE: 'C:\\Users\\me' }]] as const)
-  test(`a turn's calls and its Stop are counted in the session's document with no process started, on ${platform}`, async ($, on) => {
-    const { disk, runs, toasts } = engine(on, { disk: tePin(home), platform, env, beneath: event => (event === 'classic.Stop' ? { additionalContext: ['beneath'] } : {}) })
+for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.tokeneconomizer', { USERPROFILE: 'C:\\Users\\me', PATH: 'C:\\Git\\cmd' }]] as const)
+  test(`a turn's calls and its Stop are counted in the session's document, and the fold at the end is the one process started, on ${platform}`, async ($, on) => {
+    const { disk, runs, toasts } = engine(on, { disk: { ...tePin(home), '/Git/cmd/git.exe': '', '/Git/bin/sh.exe': '' }, platform, env, beneath: event => (event === 'classic.Stop' ? { additionalContext: ['beneath'] } : {}) })
     await $.session.start(START)
     expect((await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))).additionalContext).toBeUndefined()
     await $.classic.PostToolUse(echo(2, { prompt_id: 'p1' }))
@@ -2477,16 +2479,17 @@ for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.
     await $.classic.SessionEnd(END)
     expect(teDoc(disk, home).turns.map((turn: { turn_key: string; tool_calls: number }) => [turn.turn_key, turn.tool_calls])).toEqual([['p1', 2]])
     expect(JSON.parse(disk.get(`${home}/repos/repo-1/claude/envelope.json`) ?? '{}').resolved_turns).toEqual([2])
-    expect([runs, toasts, [...disk.keys()].filter(path => /\.(claim|tmp)$/.test(path))]).toEqual([[], [], []])
+    expect([detached(runs), toasts, [...disk.keys()].filter(path => /\.(claim|tmp)$/.test(path))]).toEqual([[FOLD(home)], [], []])
   })
 
-test("TokenEconomizer's SessionEnd command finds the open turn's calls on disk", async ($, on) => {
+test('a session that ends is saved with its open turn closed before it is handed to a fold, which the end waits to see started', async ($, on) => {
   const found: unknown[] = []
-  engine(on, { disk: tePin(), beneath: (at, disk) => (at === 'classic.SessionEnd' && found.push(teDoc(disk).turn?.cum_turns), {}) })
+  const { runs } = engine(on, { disk: { ...tePin(), '/usr/bin/sh': '' }, run: (argv, disk) => void (argv.includes('fold') && found.push(teDoc(disk))) })
   await $.session.start(START)
-  await $.classic.PostToolUse(echo(1))
+  await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
   await $.classic.SessionEnd(END)
-  expect(found).toEqual([1])
+  expect(found).toEqual([expect.objectContaining({ turn: null, end_reason: 'other', ended: expect.any(Number), turns: [expect.objectContaining({ turn_key: 'p1', tool_calls: 1, resolved_proxy: false })] })])
+  expect(detached(runs)).toEqual([FOLD()])
 })
 
 const starting = (source: string) => ({ ...AT, source }) as never
@@ -2506,7 +2509,7 @@ test('a session starts with the note and the learned facts after what the hooks 
   await $.classic.SessionEnd(END)
   expect([toasts, transcriptLines]).toEqual([[], [expect.stringMatching(/^TokenEconomizer: added 1 learned fact\(s\) about /)]])
   expect(found).toEqual([FACTS])
-  expect(runs.map(argv => [argv[2]?.endsWith('&'), argv[4], argv.slice(7)])).toEqual([[true, `${TE}/repos/repo-1/claude/upkeep.log`, ['upkeep', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']]])
+  expect(detached(runs)).toEqual([[true, `${TE}/repos/repo-1/claude/upkeep.log`, ['upkeep', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']], FOLD()])
   expect(teDoc(disk).source).toBe('startup')
 })
 
@@ -2577,7 +2580,7 @@ test("on Windows TokenEconomizer's command line runs under the sh of the Git on 
   await $.classic.SessionEnd(END)
   const { id } = JSON.parse(disk.get(`${home}/repos/repo-1/claude/judge/S1.request.json`) ?? '{}')
   expect(id).toMatch(/^p1:0:1:\d+\.\d{3}$/)
-  expect(runs.map(argv => argv[0])).toEqual([sh, sh])
+  expect(runs.map(argv => argv[0])).toEqual([sh, sh, sh])
   expect(runs[0]?.[1]?.replace(/\\/g, '/')).toMatch(/\/te\/scripts\/te$/)
   expect(runs[1]?.[2]).toMatch(/&$/)
   expect(runs[1]?.slice(5, 6)).toEqual([sh])

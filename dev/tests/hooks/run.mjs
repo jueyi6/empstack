@@ -8,11 +8,7 @@ import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 import { format } from "../../../plugin/hooks/lib/result.mjs";
 
-const guard = fileURLToPath(new URL("../../../plugin/hooks/guard.mjs", import.meta.url));
 const moduleRun = fileURLToPath(new URL("module-run.mjs", import.meta.url));
-export const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
-// guard.mjs for an event hooks.json gives it, and for input that names none; else the module's checks.
-const script = (stdin) => (!stdin.hook_event_name || hooksJson.hooks[stdin.hook_event_name] ? guard : moduleRun);
 export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", import.meta.url), "utf8"));
 
 const isolated = (env) => ({
@@ -35,13 +31,13 @@ export async function runPreToolUse(stdin, env = {}, ask) {
 }
 
 export function runGuard(stdin, env = {}) {
-  const r = spawnSync(process.execPath, [script(stdin)], { input: asText(stdin), env: isolated(env), encoding: "utf8" });
+  const r = spawnSync(process.execPath, [moduleRun], { input: asText(stdin), env: isolated(env), encoding: "utf8" });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
 export function runGuardAsync(stdin, env = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [script(stdin)], { env: isolated(env) });
+    const child = spawn(process.execPath, [moduleRun], { env: isolated(env) });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));

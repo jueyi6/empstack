@@ -119,7 +119,7 @@ async function time(hooks, lines, transcript) {
   const nodeIo = (await load("node-io.mjs").catch(() => undefined))?.nodeIo;
   const io = nodeIo?.();
   const handle = (await load("events.mjs").catch(() => undefined))?.handle;
-  const inModule = !JSON.parse(readFileSync(join(hooks, "hooks.json"), "utf8")).hooks.Stop;
+  const inModule = !JSON.parse(readFileSync(join(hooks, "hooks.json"), "utf8")).hooks?.Stop;
   const inProcess = [];
   let found;
   for (let i = 0; i < RUNS; i++) {
