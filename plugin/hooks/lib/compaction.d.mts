@@ -1,5 +1,4 @@
 export declare const CONTEXT_TOOL: string
-export declare const COMPACTING: string
 export declare function asksCompaction(line: unknown): boolean
 export declare function windowOf(raw: string): number | 'default' | undefined
 export declare function sizeNote(tokens: number | undefined, window: number): string

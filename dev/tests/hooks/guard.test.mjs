@@ -51,16 +51,15 @@ test("SessionStart sends the same note with adaptive autocompact on or off", () 
   assert.doesNotMatch(noteBefore, /compact/);
 });
 
-// The hooks module sets EMPSTACK_COMPACTING while an adaptive compaction waits for
-// the turn to end; the summary keeps what is unfinished, so Stop sends nothing back.
+// The summary keeps what is unfinished, so Stop sends nothing back.
 test("Stop runs no handler while an adaptive compaction is queued; other events still run", () => {
   const plan = [call("TodoWrite", { todos: [{ content: "step 1", status: "in_progress", activeForm: "x" }] })];
   const ask = call("mcp__empstack__adaptive-autocompact", { compact: "keep the parser work", next: "design the budget CLI" });
-  const compacting = lab(undefined, { EMPSTACK_COMPACTING: "1" });
+  const compacting = lab(undefined, { TEST_COMPACTING: "1" });
   compacting.prompt("Now something else entirely.", "p1");
   assert.equal(compacting.stop([...plan, ask]), undefined);
   assert.ok(compacting.subStop([{ type: "user", message: { role: "user", content: "Go." } }], { agent_id: "w1", last_assistant_message: "" }));
-  const free = lab(undefined, { EMPSTACK_COMPACTING: "" });
+  const free = lab();
   free.prompt("Now something else entirely.", "p1");
   assert.match(free.stop([...plan, ask]), /Your plan still has open items/);
 });

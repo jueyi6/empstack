@@ -34,7 +34,7 @@ export type Io = {
   isWindows(): Promise<boolean>
   isMac(): Promise<boolean>
   /** Whether this turn ends in a compaction the Lead asked for. */
-  isCompacting(): Promise<boolean>
+  isCompacting(): boolean
   stateRoot(): Promise<string>
   claudeDir(): Promise<string | undefined>
   switchesFile(): Promise<string | undefined>

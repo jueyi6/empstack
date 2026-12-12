@@ -54,7 +54,7 @@ const LINES = [
   "=== 3 failed, 2 passed in 1.20s ===", "=== 5 passed in 0.31s ===", "FAILED (failures=2)", "OK", "OK (skipped=1)", "# fail 2", "# fail 0", "not ok 3 - thing", "Tests:       1 failed, 3 passed, 4 total", "Tests:       4 passed, 4 total", " Tests  2 failed | 5 passed (7)", " Tests  7 passed (7)", "FAIL", "FAIL\tpkg/a\t0.01s", "--- FAIL: TestX (0.00s)",
   "ok  \tpkg/b\t0.02s", "ok  \tpkg/c\t(cached)", "test result: FAILED. 1 passed; 1 failed", "test result: ok. 4 passed", "Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3", "Passed!  - Failed:     0, Passed:     0, Skipped:     0, Total:     0", "Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5", "No test matches the given testcase filter `x`",
   "5 examples, 1 failure", "5 examples, 0 failures", "FAILURES!", "67% tests passed, 1 tests failed out of 3", "100% tests passed, 0 tests failed out of 3", "8 runs, 9 assertions, 1 failures, 0 errors, 0 skips", "8 tests, 9 assertions, 0 failures, 0 errors, 0 skips", "Tests run: 3, Failures: 1, Errors: 0", "BUILD FAILURE", "BUILD SUCCESS", "BUILD FAILED in 3s",
-  "Exit code 2", "Process exited with code 1", "errors during collection", "0 failures", "12 errors in 3.2s", "1 error in 0.10s", "compiling…", "hello world", "", "\tindented", "warning: unused\r", "١٢ failures", "line separator Exception", "Uncaught Exception", "assertion", "1 FAILED", "3 failed",
+  "Exit code 2", "Process exited with code 1", "errors during collection", "0 failures", "12 errors in 3.2s", "1 error in 0.10s", "compiling…", "hello world", "", "\n\n", "  \n\t\r\n\n ", "\tindented", "warning: unused\r", "١٢ failures", "line separator Exception", "Uncaught Exception", "assertion", "1 FAILED", "3 failed",
   "Test run summary: Passed!\n  total: 5\n  failed: 0\n  succeeded: 5\n  skipped: 0", "Test run summary: Failed! - bin/a.dll\n  total: 5\n  failed: 1\n  succeeded: 4\n  skipped: 0", "Test run summary: Zero tests ran",
 ];
 const output = (r) => Array.from({ length: r(6) }, () => pick(r, LINES)).join(r(8) ? "\n" : "\r\n");
@@ -112,6 +112,13 @@ print(json.dumps({"commands": [[words(c, shlex.split), words(c, shell_edits._tok
     assert.deepEqual([attempt(() => [...shellWords(c)]), attempt(() => shellTokens(c)), shellEditTargets(c), shellRevertTargets(c), statusOfTests(c) ?? null, exitStatusCovers(c)], found.commands[i], JSON.stringify(c)),
   );
   outputs.forEach((t, i) => assert.equal(runnerVerdict(t) ?? null, found.outputs[i], JSON.stringify(t)));
+});
+
+test("a long run of blank lines costs no more than its length", () => {
+  const start = performance.now();
+  assert.equal(runnerVerdict(`${" \n".repeat(100_000)}3 failing`), true);
+  const ms = performance.now() - start;
+  assert.ok(ms < 2000, `${ms} ms`);
 });
 
 // A session of one repository: turns of calls that mostly fail the same way, so nudges, judges and the envelope come into play.

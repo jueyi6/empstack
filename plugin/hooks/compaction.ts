@@ -22,6 +22,7 @@ let general: unknown
 // own compaction started cannot loop. A task notification is no request.
 let isArmed = true
 let queued: { compact: string; next?: string } | undefined
+export const isCompacting = () => queued !== undefined
 let keep: string | undefined
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
@@ -219,7 +220,6 @@ export async function request($: EngineInterface, e: Request) {
   else if (compact) {
     isArmed = false
     queued = { compact, next: given(e.next) }
-    await $.env.set('EMPSTACK_COMPACTING', '1')
     said.push('empstack compacts as this turn ends. End it now in one line.')
   }
   return { result: said.join(' ') }
@@ -238,7 +238,6 @@ export async function act($: EngineInterface, isAnswered: boolean) {
   if (!job) return
   queued = undefined
   try {
-    await $.env.set('EMPSTACK_COMPACTING', undefined)
     if (!isAnswered) return
     shown = undefined
     isCheckpointed = false

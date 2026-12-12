@@ -8,9 +8,6 @@ export const CONTEXT_TOOL = "mcp__empstack__adaptive-autocompact";
 export const CONTEXT_TOOL_DESCRIPTION =
   "Compacts this conversation as your turn ends, or moves where it auto-compacts; this session only. When a request doesn't build on your context (another subject or files), call it with compact and next before you work on that request, at any size. Kept context is re-read every turn, so judge by relevance, not room. compact: what the summary must keep, unfinished work too. next: the request to answer once compacted; empstack sends it. autocompact: a size the person asked for (400k) or default, lasting, or with once: true until the next compaction. raise: your own move, up to 25% above theirs, until compacted. Call it last, then end your turn in one line.";
 
-// Set in the session's process while an adaptive compaction waits for the turn to end; command hooks inherit it.
-export const COMPACTING = "EMPSTACK_COMPACTING";
-
 export const asksCompaction = (line) =>
   line?.type === "assistant" &&
   Array.isArray(line.message?.content) &&

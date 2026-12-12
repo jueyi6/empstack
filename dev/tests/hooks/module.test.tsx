@@ -1055,8 +1055,8 @@ test('a copy the engine refuses leaves the spawn on poteto-agent', async ($, on)
   expect([registered, types]).toEqual([[], ['empstack:poteto-agent']])
 })
 
-const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = []) => {
-  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { switches, settings, isInteractive: !isHeadless, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
+const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
+  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, isInteractive: !isHeadless, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
   const sent = {
     root,
     tools,
@@ -1143,20 +1143,20 @@ test('adaptive: a size the tool cannot read, once with no autocompact, or a call
   expect(sent.compactions).toEqual([])
 })
 
-test('adaptive: EMPSTACK_COMPACTING is set while a compaction is queued and cleared as the turn ends', async ($, on) => {
-  const sent = adaptive(on)
+test('adaptive: Stop sends nothing back while a compaction is queued, and checks the plan again once it ran', async ($, on) => {
+  const plan = { todos: [{ content: 'write the parser', status: 'pending', activeForm: 'x' }] }
+  const sent = adaptive(on, undefined, undefined, false, [], { '/t.jsonl': jsonl(said('go'), used('TodoWrite', plan)) })
   await $.session.start(START)
+  const isSentBack = async () => JSON.stringify(await $.classic.Stop({ ...AT, prompt_id: 'p1', stop_hook_active: false } as never)).includes('Your plan still has open items')
   expect(await ask($, KEEP)).toEqual({ result: QUEUED })
-  expect(sent.env).toEqual(['EMPSTACK_COMPACTING=1'])
+  expect(await isSentBack()).toBe(false)
   expect(sent.compactions).toEqual([])
   await $.turn.complete(answered('Compacting first.'))
-  expect(sent.env).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
   expect(sent.compactions).toEqual([KEPT])
-  // A window alone queues nothing, so it sets no flag.
+  // A window alone queues nothing.
   await $.prompt.submit(typed('next task'))
   await ask($, { autocompact: '600k' })
-  await $.turn.complete(answered('Done.'))
-  expect(sent.env.filter(v => v.startsWith('EMPSTACK_COMPACTING'))).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
+  expect(await isSentBack()).toBe(true)
 })
 
 // The engine here runs claude-opus-5-5, on the lite workflow: the size line is the same in every workflow.
@@ -1492,7 +1492,6 @@ test('adaptive: an interrupted turn drops the compaction it queued', async ($, o
   await $.session.start(START)
   await ask($, KEEP)
   await $.turn.complete({ ...answered('Done.'), isAborted: true, reason: 'aborted' })
-  expect(sent.env).toEqual(['EMPSTACK_COMPACTING=1', 'EMPSTACK_COMPACTING='])
   await $.turn.complete(answered('Done.'))
   expect(sent.compactions).toEqual([])
   expect(sent.prompts()).toEqual([])

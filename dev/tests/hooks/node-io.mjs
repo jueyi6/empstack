@@ -143,7 +143,7 @@ export const nodeIo = (env = process.env) => ({
   },
   isWindows: async () => process.platform === "win32",
   isMac: async () => process.platform === "darwin",
-  isCompacting: async () => env.EMPSTACK_COMPACTING === "1",
+  isCompacting: () => env.TEST_COMPACTING === "1",
   stateRoot: async () => stateRoot(env),
   claudeDir: async () => claudeDir(env),
   switchesFile: async () => switchesFile(env),

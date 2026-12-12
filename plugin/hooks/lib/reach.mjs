@@ -196,20 +196,25 @@ export async function unvisitedUses(lines, io) {
   }
   if (!repos.size) return { files: [], wide: [] };
 
-  const deadline = Date.now() + GIT_MS;
+  const searches = await Promise.all(
+    [...repos].flatMap(([root, families]) =>
+      [...families].map(async ([{ exts }, names]) => {
+        // The --no- flags undo grep.lineNumber, grep.column and color.grep, which would break the rows.
+        const r = await io.git(["-C", root, "grep", "--no-line-number", "--no-column", "--no-color", "-I", "-o", "-w", "-F", "-z", ...[...names].flatMap((n) => ["-e", n]), "--", ...exts.map((e) => `*${e}`)], GIT_MS);
+        return { root, names, r };
+      }),
+    ),
+  );
   const uses = []; // [root, file, name]
-  for (const [root, families] of repos)
-    for (const [{ exts }, names] of families) {
-      // The --no- flags undo grep.lineNumber, grep.column and color.grep, which would break the rows.
-      const r = await io.git(["-C", root, "grep", "--no-line-number", "--no-column", "--no-color", "-I", "-o", "-w", "-F", "-z", ...[...names].flatMap((n) => ["-e", n]), "--", ...exts.map((e) => `*${e}`)], Math.max(1, deadline - Date.now()));
-      // Exit status 1 is "no match".
-      if (r?.status !== 0 && r?.status !== 1) return undefined;
-      for (const row of r.stdout.split("\n")) {
-        const cut = row.indexOf("\0");
-        const name = row.slice(cut + 1);
-        if (cut >= 0 && names.has(name)) uses.push([root, row.slice(0, cut), name]);
-      }
+  for (const { root, names, r } of searches) {
+    // Exit status 1 is "no match".
+    if (r?.status !== 0 && r?.status !== 1) return undefined;
+    for (const row of r.stdout.split("\n")) {
+      const cut = row.indexOf("\0");
+      const name = row.slice(cut + 1);
+      if (cut >= 0 && names.has(name)) uses.push([root, row.slice(0, cut), name]);
     }
+  }
 
   // An edited file counts as seen: its path is in the edit's input. Windows paths ignore case; a file is named relative, absolute, or Git Bash style (C:/x, /c/x).
   const fold = (await io.isWindows()) ? (s) => s.toLowerCase() : (s) => s;

@@ -1,7 +1,7 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
 import { shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
-import { DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, VERIFY } from "./patterns.mjs";
+import { DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SPACE, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
@@ -78,9 +78,12 @@ export function statusOfTests(command) {
   return RANK[worst];
 }
 
+// The patterns' `^\s*` rereads a run of blank lines from each of them. One blank line matches the same.
+const BLANK_LINES = new RegExp(`\\n[${SPACE}]*\\n[${SPACE}]*\\n`, "gu");
 // true when a test runner's summary in the text says its run failed, false when one says it passed, undefined without one.
-export function runnerVerdict(text) {
-  if (!text) return;
+export function runnerVerdict(output) {
+  if (!output) return;
+  const text = output.replace(BLANK_LINES, "\n\n");
   if (RUN_FAILED.test(text)) return true;
   return RUN_PASSED.test(text) ? false : undefined;
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMPACTING, CONTEXT_TOOL, CONTEXT_TOOL_DESCRIPTION, NEAR_NOTE, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
+import { CONTEXT_TOOL, CONTEXT_TOOL_DESCRIPTION, NEAR_NOTE, asksCompaction, sizeNote, windowFrom, windowOf } from "../../../plugin/hooks/lib/compaction.mjs";
 
 const use = (name, input) => ({ type: "tool_use", id: "t1", name, input });
 const assistant = (...content) => ({ type: "assistant", message: { content } });
@@ -53,7 +53,6 @@ test("the size note names the tokens in use and where auto-compaction comes", ()
 
 test("the context tool's description says when to compact: a request that doesn't build on the context, at any size", () => {
   assert.equal(CONTEXT_TOOL, "mcp__empstack__adaptive-autocompact");
-  assert.equal(COMPACTING, "EMPSTACK_COMPACTING");
   assert.match(CONTEXT_TOOL_DESCRIPTION, /When a request doesn't build on your context \(another subject or files\), call it with compact and next before you work on that request, at any size\./);
   assert.match(CONTEXT_TOOL_DESCRIPTION, /judge by relevance, not room/);
   assert.doesNotMatch(CONTEXT_TOOL_DESCRIPTION, /<!--|-->/);

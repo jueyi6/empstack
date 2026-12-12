@@ -7,7 +7,7 @@ import { userPromptSubmit } from "./prompt.mjs";
 import * as te from "./te/events.mjs";
 
 // A check that sent an adaptive-compaction turn back would make the Lead go on with the old work first.
-const unlessCompacting = (check) => async (input, io) => ((await io.isCompacting()) ? undefined : check(input, io));
+const unlessCompacting = (check) => async (input, io) => (io.isCompacting() ? undefined : check(input, io));
 
 const CHECKS = {
   SessionEnd: { te: te.sessionEnd },

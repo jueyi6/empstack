@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
+import { isCompacting } from './compaction'
 import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
 import type { Io } from './lib/io.mjs'
 import { under } from './lib/paths.mjs'
@@ -118,7 +119,7 @@ export function io($: EngineInterface): Io {
     git: (args, ms) => git($, args, ms).catch(() => undefined),
     isWindows: async () => (await $.session.info()).platform === 'windows',
     isMac: async () => (await $.session.info()).platform === 'macos',
-    isCompacting: async () => (await $.env.get('EMPSTACK_COMPACTING')) === '1',
+    isCompacting,
     claim: async path => !claimed.has(path) && Boolean(claimed.add(path)),
     create: async path => (await $.fs.write(path, '', { ifVersion: 0 })).isSet,
     mtime: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => undefined),
