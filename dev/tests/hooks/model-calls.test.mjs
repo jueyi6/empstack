@@ -1,0 +1,132 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { events, runPreToolUse } from "./run.mjs";
+
+function lab(board) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-model-calls-"));
+  const file = join(dir, "switches.md");
+  if (board !== undefined) writeFileSync(file, board);
+  return { file, env: { EMPSTACK_SWITCHES_FILE: file, EMPSTACK_STATE_DIR: join(dir, "state") } };
+}
+
+async function denial(command, { env } = lab(), tool_name = "Bash") {
+  const { stdout } = await runPreToolUse({ ...events.PreToolUse, tool_name, tool_input: { command } }, env);
+  const out = stdout ? JSON.parse(stdout).hookSpecificOutput : {};
+  assert.equal(out.updatedInput, undefined, command);
+  return out.permissionDecision === "deny" ? out.permissionDecisionReason : undefined;
+}
+
+test("a claude call that names no model or no effort is refused, and the reason says which", async () => {
+  assert.match(await denial('claude -p "Reply OK"'), /names no `--model` and no `--effort`/);
+  assert.match(await denial('claude -p "Reply OK" --effort low'), /names no `--model`, /);
+  assert.match(await denial('claude -p "Reply OK" --model sonnet'), /names no `--effort`, /);
+  assert.equal(await denial('claude -p "Reply OK" --model haiku --effort low'), undefined);
+  assert.equal(await denial("claude -p x --model=claude-haiku-5-5 --effort=low"), undefined);
+});
+
+test("every way a shell starts a model call is seen", async () => {
+  for (const command of [
+    "claude --print x",
+    "claude --verbose -p x",
+    "claude -cp x",
+    'claude "Say hi" | head -5',
+    'claude "$PROMPT"',
+    'claude "$(cat prompt.txt)"',
+    'claude --bg "Fix the build"',
+    "echo hi | claude -p",
+    "cd /tmp/x && claude -p x > out.txt 2>&1",
+    "OUT=$(claude -p x)",
+    'echo "said: $(claude -p x)"',
+    "echo `claude -p x`",
+    "for i in 1 2 3; do claude -p x; done",
+    'ask() { claude -p "$1"; }; ask hi',
+    "timeout 60 claude -p x",
+    "timeout -k 5 60 claude -p x",
+    "env -u CLAUDECODE claude -p x",
+    "sudo -u me claude -p x",
+    "xargs -I {} claude -p {}",
+    "CLAUDE_CONFIG_DIR=/tmp/c claude -p x",
+    "bash -c 'claude -p x'",
+    "bash <<'EOF'\nclaude -p x\nEOF",
+    "/usr/local/bin/claude -p x",
+    '"C:/Users/me/.local/bin/claude.exe" -p x',
+    "claude.cmd -p x",
+    '"$CLAUDE_CODE_EXECPATH" -p x',
+    "npx -y @anthropic-ai/claude-code -p x",
+    "npx @anthropic-ai/claude-code@latest -p x",
+    "claude -p x --model haiku --effort low; claude -p y",
+    "# it's one check\nclaude -p x",
+  ])
+    assert.ok(await denial(command), command);
+});
+
+test("flags on a later line or after a substitution belong to the call", async () => {
+  for (const command of [
+    'claude -p "x" \\\n  --model haiku \\\n  --effort low',
+    'claude -p "$(cat prompt.txt)" --model haiku --effort low',
+    "claude -p \"$(cat <<'EOF'\nIt's one check; say (OK).\nEOF\n)\" --model haiku --effort low",
+    "claude -p `cat prompt.txt` --model haiku --effort low",
+    "claude -p x --mcp-config <(echo '{}') --model haiku --effort low",
+    "for m in haiku sonnet; do claude -p x --model $m --effort low; done",
+    'claude -p x --model "$(pick)" --effort low',
+    "bash -c 'claude -p x --model haiku --effort low'",
+  ])
+    assert.equal(await denial(command), undefined, command);
+});
+
+test("a claude command that starts no model, and text that only names one, run", async () => {
+  for (const command of [
+    "claude --version",
+    "claude --help",
+    "claude plugin validate plugin",
+    "claude mcp list",
+    "claude mcp add box -- docker run -p 80:80 img",
+    "claude mcp add box docker run -p 80:80 img",
+    "which claude && ls -p ~/.claude",
+    "grep -rn 'claude -p' docs",
+    'echo "run claude -p x"',
+    "git commit -m \"$(cat <<'EOF'\nfix: guard\n\nclaude -p x ran unguarded\nEOF\n)\"",
+    "cat > notes.md <<'EOF'\nclaude -p x\nEOF",
+    "# claude -p x\nls",
+    "node run-claude.mjs -p x",
+  ])
+    assert.equal(await denial(command), undefined, command);
+});
+
+test("a PowerShell call is read by PowerShell's own quoting", async () => {
+  const powershell = (command) => denial(command, lab(), "PowerShell");
+  for (const command of ["claude -p x", "& 'C:\\Users\\me\\.local\\bin\\claude.exe' -p x", "$out = claude -p x", "if ($true) { claude -p x }", "& $env:CLAUDE_CODE_EXECPATH -p x"])
+    assert.ok(await powershell(command), command);
+  for (const command of [
+    "claude -p x `\n  --model haiku `\r\n  --effort low",
+    "claude -p @'\nIt's one check.\n'@ --model haiku --effort low",
+    'claude -p "say `"hi`"" --model haiku --effort low',
+    "claude --version",
+  ])
+    assert.equal(await powershell(command), undefined, command);
+});
+
+test("a pinned `claude -p` switch decides the model and effort", async () => {
+  const board = lab("claude -p: haiku low   # checks\n");
+  for (const command of ["claude -p x", "claude -p x --model sonnet --effort low", "claude -p x --model haiku --effort high", "claude -p x --model $m --effort low"]) {
+    const reason = await denial(command, board);
+    assert.match(reason ?? "", /`--model haiku --effort low`/, command);
+    assert.ok(reason.includes(board.file), "names the file the person set it in");
+  }
+  for (const model of ["haiku", "claude-haiku-5-5", "Haiku"]) assert.equal(await denial(`claude -p x --model ${model} --effort low`, board), undefined, model);
+});
+
+test("a pin with no effort leaves the effort to the call, and inherit lets every call run", async () => {
+  const board = lab("claude -p: haiku\n");
+  assert.match(await denial("claude -p x --model haiku", board), /`--model haiku --effort <effort>`/);
+  assert.equal(await denial("claude -p x --model haiku --effort medium", board), undefined);
+  assert.equal(await denial("claude -p x", lab("claude -p: inherit\n")), undefined);
+});
+
+test("a pinned default is for subagents and decides no claude call", async () => {
+  assert.equal(await denial("claude -p x --model haiku --effort low", lab("default: opus high\n")), undefined);
+  assert.ok(await denial("claude -p x", lab("default: inherit\n")));
+});
