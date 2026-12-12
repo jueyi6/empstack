@@ -1,5 +1,6 @@
-// The hooks module against the commands it replaces: the same steps in two labs must say the same and leave the same state.
-import { test } from "node:test";
+// The hooks module against the commands it replaced (guard.mjs and TokenEconomizer's te-hook): the same steps must say the same and leave the same state.
+// fixtures/commands.json holds what the commands said and left, recorded at 738a0d7, the last commit that had them. After a change on purpose, EMPSTACK_RECORD=1 rewrites it from the module.
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -7,12 +8,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
-import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { release } from "../../../plugin/hooks/lib/te/events.mjs";
 import { events, testIo, writeTranscript } from "./run.mjs";
 
 const script = (path) => fileURLToPath(new URL(`../../../plugin/${path}`, import.meta.url));
-const [te, teHook, guard] = ["te/scripts/te", "te/scripts/te-hook", "hooks/guard.mjs"].map(script);
+const te = script("te/scripts/te");
+const PLUGIN = script("").slice(0, -1);
+const RECORD = new URL("fixtures/commands.json", import.meta.url);
+const recorded = JSON.parse(readFileSync(RECORD, "utf8"));
 const hasTe = spawnSync("sh", [te, "--help"]).status === 0;
 const needsTe = { skip: !hasTe && "needs python 3.10+" };
 
@@ -30,34 +33,15 @@ function lab(config, vars) {
   return { dir, repo, env };
 }
 
-// { context, notice } of a command's answer.
-function command(argv, input, env) {
-  const r = spawnSync(argv[0], argv.slice(1), { input: JSON.stringify(input), env, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  const answer = r.stdout.trim() ? JSON.parse(r.stdout) : {};
-  return { context: answer.hookSpecificOutput?.additionalContext, notice: answer.systemMessage };
-}
-const asGuard = [process.execPath, guard];
-const asTe = ["sh", teHook, "--host", "claude"];
-
-const SIDES = {
-  commands: async (input, io, env) => {
-    const isCall = input.hook_event_name.startsWith("PostToolUse");
-    const answers = [isCall ? await postToolUse(input, io) : ["SessionStart", "UserPromptSubmit"].includes(input.hook_event_name) ? command(asGuard, input, env) : {}];
-    return [...answers, command(asTe, input, env)];
-  },
-  module: handle,
-};
 const saying = (answers) => answers.flatMap(({ context, notice }) => [context && { context }, notice && { notice }].filter(Boolean));
 // However many answers say it.
 const together = (answers) => Object.fromEntries([["context", "\n\n"], ["notice", "\n"]].map(([part, gap]) => [part, answers.map((answer) => answer[part]).filter(Boolean).join(gap)]));
 
-// Every state file parsed, the lab's folder, repository key and clock values blanked, without what only one side keeps: the Python's event log, bytecode, locks, the Python te-hook found, a clean-up's marker where there is no state yet,
-// `held`, `boundary` and an envelope with no turn in it, the module's `log`, and what the session start's detached migration writes when it gets to it.
-// The sides name a failure by different hashes of the same text.
+// Every state file parsed, the lab's folder, repository key and clock values blanked, without locks, logs, bytecode, the launcher's text, and what only the module keeps: a document's `log`, and an index's `layout`,
+// which the session start's detached migration writes when it gets to it. The commands named a failure by another hash of the same text.
 const isClock = (v) => typeof v === "number" && ((v > 1.7e9 && v < 2e9) || (v > 1.7e12 && v < 2e12));
-const ONE_SIDE = new Set(["held", "boundary", "log", "layout"]);
-const plainValue = (key, value) => (ONE_SIDE.has(key) ? undefined : isClock(value) ? "<time>" : value);
+const MODULE_ONLY = new Set(["log", "layout"]);
+const plainValue = (key, value) => (MODULE_ONLY.has(key) ? undefined : isClock(value) ? "<time>" : value);
 function state({ dir }) {
   const out = {};
   const repos = join(dir, "te", "repos");
@@ -69,10 +53,11 @@ function state({ dir }) {
       const name = plain(relative(dir, path).replaceAll("\\", "/"));
       if (name === "te/locks" || name === "te/pycache") continue;
       if (entry.isDirectory()) walk(path);
-      else if (!/\.(lock|log|migrating)$|^te-spawn-|^events\.jsonl$|^te-hook-python$|^pruned$/.test(entry.name)) {
+      else if (name.startsWith("te/bin/")) out[name] = "<launcher>";
+      else if (!/\.(lock|log|migrating)$|^te-spawn-|^pruned$/.test(entry.name)) {
         const text = plain(readFileSync(path, "utf8"));
         const value = name.endsWith(".json") ? JSON.parse(text, plainValue) : name.endsWith(".jsonl") ? text.split("\n").filter(Boolean).map((line) => JSON.parse(line, plainValue)) : text;
-        if (entry.name !== "envelope.json" || value.resolved_turns.length) out[name] = value;
+        out[name] = value;
       }
     }
   };
@@ -83,16 +68,16 @@ function state({ dir }) {
 const bash = (n, { command = `echo ${n}`, stdout = `${n}` } = {}) => ({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout, stderr: "", interrupted: false }, tool_use_id: `t${n}` });
 const failing = (n, command = "sed -i s/a/b/ src/a.py && pytest -q") => ({ hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command }, tool_response: undefined, error: "Exit code 1\nFAILED tests/test_a.py::test_b\nAssertionError: 1 != 2", tool_use_id: `t${n}` });
 
-async function play(side, steps, config, vars) {
+async function play(steps, config, vars) {
   const at = lab(config, vars);
-  const base = { session_id: `s-${side}-${at.dir.slice(-6)}`, cwd: at.repo, transcript_path: join(at.dir, "t.jsonl") };
+  const base = { session_id: `s-${at.dir.slice(-6)}`, cwd: at.repo, transcript_path: join(at.dir, "t.jsonl") };
   let python = 0;
   const io = { ...testIo(at.env), report: (where, error) => assert.fail(`${where}: ${error}`) };
   io.te = { ...io.te, run: ((run) => (...args) => (python++, run(...args)))(io.te.run) };
   writeTranscript(base.transcript_path, []);
   const seen = [];
   let call = 0;
-  const send = async (event, extra) => seen.push(together(await SIDES[side]({ ...events[event], ...base, ...extra }, io, at.env)));
+  const send = async (event, extra) => seen.push(together(await handle({ ...events[event], ...base, ...extra }, io)));
   const run = {
     start: (extra) => send("SessionStart", extra),
     // What TokenEconomizer's earlier sessions left, each file by its path under the state folder.
@@ -138,7 +123,7 @@ async function play(side, steps, config, vars) {
   const failures = [];
   const numbered = (name) => `failure ${failures.includes(name) ? failures.indexOf(name) : failures.push(name) - 1}`;
   const blank = (value) =>
-    JSON.parse(JSON.stringify(value).replaceAll(JSON.stringify(at.dir).slice(1, -1), "<lab>").replaceAll(base.session_id, "<session>").replace(/(?<=err#|")[0-9a-f]{10}(?=\]|":)/g, numbered));
+    JSON.parse(JSON.stringify(value).replaceAll(JSON.stringify(at.dir).slice(1, -1), "<lab>").replaceAll(base.session_id, "<session>").replaceAll(JSON.stringify(PLUGIN).slice(1, -1), "<plugin>").replaceAll(PLUGIN.replaceAll("\\", "/"), "<plugin>").replace(/<lab>[^"]*/g, (path) => path.replaceAll("\\\\", "/")).replace(/(?<=err#|")[0-9a-f]{10}(?=\]|":)/g, numbered));
   return { seen: blank(seen), state: blank(state(at)), python };
 }
 
@@ -169,15 +154,16 @@ const SCENARIOS = {
     check: ({ seen }) => assert.deepEqual(seen.map(({ notice }) => /2 session\(s\) moved|read 3 earlier/.exec(notice)?.[0]), ["2 session(s) moved", "read 3 earlier", undefined]),
   },
   "state still filed under an older key": { steps: [["clone"], ["start"], p(1), ["stop", { prompt_id: "p1" }], ["rekey"], again("startup", { session_id: "s-next" })], vars: inline, python: 1, check: ({ seen }) => assert.match(seen.at(-1).notice, /1 session\(s\) moved/) },
-  "a map of the repository at the start": { steps: [["start"], map, again("clear"), again("resume")], config: { repomap: "start" }, vars: inline, check: ({ seen }) => assert.match(said(seen), /# Repository map\n[^]*def b\(\)[^]*added a map of repo's key files/) },
-  "a map of the repository at the first prompt": { steps: [["start"], map, p(1), p(2)], config: { repomap: "on" }, vars: inline, python: 1, check: ({ seen }) => assert.equal(said(seen).match(/# Repository map/g).length, 1) },
+  "a map of the repository at the start": { steps: [["start"], map, again("clear"), again("resume")], config: { repomap: "start", repomap_python: "no-aider" }, vars: inline, check: ({ seen }) => assert.match(said(seen), /# Repository map\n[^]*def b\(\)[^]*added a map of repo's key files/) },
+  "a map of the repository at the first prompt": { steps: [["start"], map, p(1), p(2)], config: { repomap: "on", repomap_python: "no-aider" }, vars: inline, python: 1, check: ({ seen }) => assert.equal(said(seen).match(/# Repository map/g).length, 1) },
   "a first prompt": { steps: [["start"], p(1)] },
   "two finished turns": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 3 }], ["stop", { prompt_id: "p1" }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },
   "a turn interrupted before any call": { steps: [["start"], p(1), p(2)] },
   "a turn interrupted with calls queued": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 3 }], p(2)] },
   "a session never started": { steps: [p(1), p(2)], more: ["te/repos/<key>/repo.json", "te/sessions/claude/.pruned", "te/spawn-sweep"] },
-  "tools pruned mid-session": { steps: [["start"], p(1), ["stop", { prompt_id: "p1" }], ["prune", { tools: ["mcp__comfy-mcp__run_workflow", "CronCreate"] }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },
+  "tools pruned mid-session": { check: ({ seen }) => assert.match(said(seen), /took these tools out of its list: CronCreate/), steps: [["start"], p(1), ["stop", { prompt_id: "p1" }], ["prune", { tools: ["mcp__comfy-mcp__run_workflow", "CronCreate"] }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },
   "a skill, a changed switch and an English reply to a Korean prompt": {
+    check: ({ seen }) => [/Unattended runs/, /subagent approval/, /Answer in Korean now/].forEach((part) => assert.match(said(seen), part)),
     steps: [["switches", { text: "a: on\n" }], ["start"], p(1, { prompt: "/empstack:arena pick one" }), ["switches", { text: "subagent approval: on\n" }], ["transcript", { lines: ENGLISH }], p(2, { prompt: "이제 테스트도 돌려서 결과를 알려 줘" }), p(3, { prompt: "그리고 문서도 고쳐 줘 부탁해요" })],
   },
   "a turn a Stop hook sent back": {
@@ -211,27 +197,30 @@ const SCENARIOS = {
 // `python`: the runs of it the module waits for. `more`: files the module alone writes.
 for (const [name, { steps, config = {}, vars = {}, python = 0, more = [], check }] of Object.entries(SCENARIOS))
   test(`the module matches the commands: ${name}`, needsTe, async () => {
-    const settled = { history_import: "off", ...config };
-    const attended = { CLAUDE_CODE_SESSION_ATTENDED: "1", ...vars };
-    const old = await play("commands", steps, settled, attended);
-    const now = await play("module", steps, settled, attended);
-    assert.deepEqual(now.seen, old.seen);
-    const files = Object.entries(now.state);
-    assert.deepEqual(Object.fromEntries(files.filter(([name]) => !more.includes(name))), old.state);
-    assert.deepEqual([now.python, more.filter((name) => !(name in now.state))], [python, []]);
-    check?.({ seen: now.seen, session: files.find(([name]) => /claude\/sessions\/<session>\.json$/.test(name) && name.includes("repos"))?.[1], envelope: files.find(([name]) => name.endsWith("envelope.json"))?.[1] });
-    if (name === "tools pruned mid-session") assert.match(said(now.seen), /took these tools out of its list: CronCreate/);
-    if (name.startsWith("a skill")) for (const part of [/Unattended runs/, /subagent approval/, /Answer in Korean now/]) assert.match(said(now.seen), part);
+    const now = await play(steps, { history_import: "off", ...config }, { CLAUDE_CODE_SESSION_ATTENDED: "1", ...vars });
+    const state = Object.fromEntries(Object.entries(now.state).filter(([file]) => !more.includes(file)));
+    if (process.env.EMPSTACK_RECORD) recorded[name] = { seen: now.seen, state };
+    assert.deepEqual({ seen: now.seen, state }, recorded[name]);
+    assert.deepEqual([now.python, more.filter((file) => !(file in now.state))], [python, []]);
+    const held = (pattern) => Object.entries(state).find(([file]) => pattern.test(file))?.[1];
+    check?.({ seen: now.seen, session: held(/repos\/.*claude\/sessions\/<session>\.json$/), envelope: held(/envelope\.json$/) });
   });
 
+after(() => {
+  if (!process.env.EMPSTACK_RECORD) return;
+  const lines = (value) => Object.entries(value).map(([key, part]) => `    ${JSON.stringify(key)}: ${JSON.stringify(part)}`).join(",\n");
+  const all = Object.keys(SCENARIOS).map((name) => `${JSON.stringify(name)}: {\n  "seen": [\n${recorded[name].seen.map((said) => `    ${JSON.stringify(said)}`).join(",\n")}\n  ],\n  "state": {\n${lines(recorded[name].state)}\n  }\n}`);
+  writeFileSync(RECORD, `{\n${all.join(",\n")}\n}\n`);
+});
+
 test("with TE_DISABLE=1 a session starts with empstack's own note alone, and nothing of TokenEconomizer's is written", async () => {
-  const { seen, state } = await play("module", [["start"]], {}, { TE_DISABLE: "1" });
+  const { seen, state } = await play([["start"]], {}, { TE_DISABLE: "1" });
   assert.match(seen[0].context, /^empstack is this user's engineering workflow\.[^\n]*$/);
   assert.deepEqual(state, { "te/config.json": {} });
 });
 
 test("an end alone, of a session with no transcript, leaves nothing", async () => {
-  const { seen, state } = await play("module", [["end", { transcript_path: "/nowhere/t.jsonl" }]], {}, {});
+  const { seen, state } = await play([["end", { transcript_path: "/nowhere/t.jsonl" }]], {}, {});
   assert.deepEqual([seen, state], [[{ context: "", notice: "" }], { "te/config.json": {} }]);
 });
 
