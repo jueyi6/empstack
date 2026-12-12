@@ -8,23 +8,23 @@ One plugin, installed once, that makes Claude Code work through a full engineeri
 
 *The empstack pane, rendered from its code with a made-up task. The text on the right is narration.*
 
-| First request in an empty folder | Prompt tokens |
-| --- | ---: |
-| Claude Code alone | 40,470 |
-| Claude Code with empstack | 19,450 (52% less) |
+| Prompt tokens of the first request in an empty folder | From a terminal | From the desktop app's shell |
+| --- | ---: | ---: |
+| Claude Code alone | 27,360 | 44,580 |
+| Claude Code with empstack | 19,100 (30% less) | 21,590 (52% less) |
 
 This is what a request carries before your work starts, not the total cost of a task. Playbooks and subagents add tokens as they run.
 
 <details>
 <summary>How it was measured, and how to repeat it</summary>
 
-Claude Code CLI 2.1.332, Sonnet 5.5, 2026-12-12, no user settings or MCP servers. Three runs of each stayed within 8 tokens. The desktop app was not measured.
+Claude Code CLI 2.1.346, Haiku 5.5 at low effort, 2026-12-12, no user settings or MCP servers. Three runs of each stayed within 70 tokens. Both columns are the CLI. A shell the desktop app opens sets `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, and Claude Code then loads more tools, such as `Artifact`. A session in the app itself was not measured.
 
 Clone this repository, then run both lines from an empty folder and add up `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens` under `usage`.
 
 ```sh
-echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
-echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
 ```
 
 </details>
@@ -274,7 +274,7 @@ Skills and playbooks that are gone, and what does their job now. The skills' `/e
 - **Adaptive autocompact.** On by default; `adaptive autocompact: off` turns it off. The lead sees one line (about 25 tokens) with the context size and where the chat auto-compacts, after a playbook it reads and after a step it finishes. Outside a workflow the line comes beside the first prompt and when the size changes, and beside every prompt past 75% of the compaction point, where it adds when to raise the point: only for short remaining work that needs details living only in the chat. The size is the one Claude Code compacts at, from `autoCompactWindow` in settings (the model's own under `modelSettings` first). The lead gets a tool, `mcp__empstack__adaptive-autocompact`, listed only while adaptive autocompact is on, with `compact` (what the summary must keep), `next` (the request to start once compacted), `autocompact` (a size you asked for, `400k` or `default`; with `once`, only until the next compaction) and `raise` (the lead's own move). Its description tells the lead to compact before a request that does not build on the chat, at any size. When the turn ends, the session compacts the way `/compact` does, keeps its ID, and sends `next`. `autocompact` sets this session's point as `/empstack-adaptive-autocompact` does. `raise` changes this session alone, at most 25% above the size you set or the session started with, and the next compaction puts it back. The `next` request shows as nothing in the chat (dim in the full transcript, ctrl+o), so nothing appears as yours. Adaptive autocompact compacts at most once per request, so the lead cannot loop.
 - **Delegation approval.** By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, the first subagent waits for your yes after the plan.
 - **Model routing.** Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for. At `auto`, the AI that starts the subagent picks the model and effort itself, and a call that names no `model` is refused when its agent type would run on the caller's model (`general-purpose`, `Explore`, `Plan`, or an agent file with no `model` or `model: inherit`); `fork` and a type with a model of its own pass. A size at the end of a value, as in `verifier: haiku 150k` or `feature: auto 150k`, sets where that switch's subagents auto-compact: empstack registers a copy of `poteto-agent` with that `autoCompactWindow` and runs the spawn on it. It only lowers the size your settings give a subagent, at least `100k`, and other agent types such as `general-purpose` keep the settings' size.
-- **Model calls in the shell.** A `claude -p` an agent runs in Bash or PowerShell must name `--model` and `--effort`, or it is refused, because it would run on your account's default model however small the job. Pin the `claude -p` switch, as in `claude -p: haiku low`, and every such command must name that. `inherit` turns the check off. A `claude` command inside a script file is not seen.
+- **Model calls in the shell.** A `claude -p` an agent runs in Bash or PowerShell must name `--model` and `--effort`, or it is refused, because it would run on your account's default model however small the job. Each session starts with the rule for picking one: begin at Haiku and low effort, and go up only when the answer takes judgment. A bigger model named outright runs, with that rule added to its result once per session. Pin the `claude -p` switch, as in `claude -p: haiku low`, and every such command must name that. `inherit` turns the check off. A `claude` command inside a script file is not seen.
 - **Spawn guard.** By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that.
 - **Linked sessions.** In the desktop app, a session the lead starts must get the worker rules on its brief's first line, or a hook refuses it. So it decides what can be undone, and does not stop on a question nobody sees.
 - **Autonomous scope.** An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `autonomous scope: nearby` it also fixes what it finds in the code, tests and tools it works in, each in its own PR. Anything outside those stays a follow-up either way.

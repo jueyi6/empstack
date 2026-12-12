@@ -4,7 +4,7 @@
 
 ### Added
 
-- **A `claude` command an agent runs in the shell names its model and effort, as a subagent does.** An Agent call with no `model` was refused, but `claude -p` in Bash went through and ran on the account's default model, so a one-line check could run on Sonnet. Bash and PowerShell calls that start a model now need `--model` and `--effort`. The new `claude -p` switch pins them (`claude -p: haiku low`), and `inherit` turns the check off. A pinned `default` does not cover it. The sidebar's Switches block shows it without a line in the switchboard.
+- **A `claude` command an agent runs in the shell names its model and effort, as a subagent does.** An Agent call with no `model` was refused, but `claude -p` in Bash went through and ran on the account's default model, so a one-line check could run on Sonnet. Bash and PowerShell calls that start a model now need `--model` and `--effort`. The refusal, the session-start note and the subagent reference give one rule for picking them: start at Haiku and low effort, and go up only when the answer takes judgment. A bigger model named outright runs, with the rule added to its result once per session. The rule makes the session-start note 626 characters instead of 440, and its budget 689. In 10 sessions with it, on Opus and Sonnet, the first `claude` command named both flags every time: Haiku low for the 7 easy jobs, Sonnet for 2 code reviews and for 1 job about Sonnet. In the same 10 without it, every first command was refused. The new `claude -p` switch pins them (`claude -p: haiku low`), and `inherit` turns the check off. A pinned `default` does not cover it. The sidebar's Switches block shows it without a line in the switchboard.
 
 ### Changed
 
@@ -47,7 +47,7 @@
 
 ### Changed
 
-- **The README opens with the pane, a token comparison you can repeat, and what has been tested.** The old figure, about 39,800 to 18,000, compared empstack with and without deferred tools. The table compares Claude Code alone (40,470) with empstack (19,450).
+- **The README opens with the pane, a token comparison you can repeat, and what has been tested.** The old figure, about 39,800 to 18,000, compared empstack with and without deferred tools. The table compares Claude Code alone with empstack on Haiku, from a terminal (27,360 against 19,100) and from a shell of the desktop app (44,580 against 21,590), where Claude Code loads more tools.
 - **A subagent starts without waiting for a process.** The worker-contract line a `poteto-agent`, `general-purpose` or `Explore` subagent starts with came from `guard.mjs`, the only command hook on SubagentStart, so every spawn waited for Node to start. The hooks module adds the same line now, and SubagentStart runs no command: 86 to 120 ms (medians of two 15-run `dev/tools/hook-bench.mjs` runs on Windows) to none. In a headless session, an `Explore` subagent got the line byte for byte as before, after a settings hook's line as before.
 
 ## 0.15.51.5 (2026-12-08)

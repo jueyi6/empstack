@@ -8,23 +8,23 @@
 
 *empstack 창. 창을 그리는 코드로 가상의 작업을 렌더링한 그림이고, 오른쪽 글은 해설입니다.*
 
-| 빈 폴더에서 보낸 첫 요청 | 프롬프트 토큰 |
-| --- | ---: |
-| Claude Code만 | 40,470 |
-| Claude Code + empstack | 19,450 (52% 적음) |
+| 빈 폴더에서 보낸 첫 요청의 프롬프트 토큰 | 터미널 | 데스크톱 앱의 셸 |
+| --- | ---: | ---: |
+| Claude Code만 | 27,360 | 44,580 |
+| Claude Code + empstack | 19,100 (30% 적음) | 21,590 (52% 적음) |
 
 작업을 시작하기 전에 요청 하나에 실리는 양이고, 작업 전체 비용이 아닙니다. 플레이북과 서브에이전트는 도는 만큼 토큰을 씁니다.
 
 <details>
 <summary>측정 방법과 재현</summary>
 
-Claude Code CLI 2.1.332, Sonnet 5.5, 2026-12-12, 사용자 설정과 MCP 서버 없음. 각 3회의 편차는 8토큰 이내입니다. 데스크톱 앱은 재지 않았습니다.
+Claude Code CLI 2.1.346, Haiku 5.5 low, 2026-12-12, 사용자 설정과 MCP 서버 없음. 각 3회의 편차는 70토큰 이내입니다. 두 열 모두 CLI로 쟀습니다. 데스크톱 앱이 여는 셸에는 `CLAUDE_CODE_ENTRYPOINT=claude-desktop`이 있어서 `Artifact` 같은 도구가 더 실립니다. 앱 안의 세션은 재지 않았습니다.
 
 이 저장소를 clone한 뒤 빈 폴더에서 아래 두 줄을 실행하고, `usage`의 `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`를 더합니다.
 
 ```sh
-echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
-echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
 ```
 
 </details>
@@ -274,7 +274,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 - **adaptive autocompact.** 기본은 켜짐이고 `adaptive autocompact: off`로 끕니다. 리드는 playbook을 읽은 뒤와 작업 목록의 단계를 마친 뒤에 컨텍스트 크기와 자동 압축 지점을 담은 한 줄(약 25토큰)을 봅니다. 워크플로 밖에서는 첫 프롬프트와 크기가 바뀐 프롬프트에 붙고, 압축 지점의 75%를 넘으면 프롬프트마다 붙으면서 크기를 올릴 조건을 덧붙입니다. 남은 일이 짧고, 파일에서 다시 읽을 수 없이 대화에만 있는 세부가 필요할 때만 올립니다. 이 크기는 Claude Code가 실제로 압축하는 값이며, settings의 `modelSettings`에 있는 모델별 `autoCompactWindow`를 먼저 읽습니다. 리드는 adaptive autocompact가 켜져 있을 때만 목록에 오르는 도구 `mcp__empstack__adaptive-autocompact`를 받습니다. 입력은 `compact`(요약에 남길 것), `next`(압축 뒤 바로 시작할 요청), `autocompact`(사용자가 요청한 크기, `400k` 또는 `default`. `once`를 함께 주면 다음 압축까지만), `raise`(lead가 스스로 하는 이동)입니다. 도구 설명은 요청이 앞선 대화를 이어받지 않으면 크기와 상관없이 먼저 압축하라고 알려 줍니다. 턴이 끝나면 `/compact`와 같은 압축을 돌려 세션 ID가 그대로이고, 이어서 `next` 요청을 보냅니다. `autocompact`는 `/empstack-adaptive-autocompact`처럼 이 세션의 지점을 정합니다. `raise`는 이 세션만 바꾸며, 사용자가 정한 크기나 세션 시작 때 크기보다 25%까지만 올릴 수 있고, 다음 압축이 일어나면 되돌아갑니다. `next` 요청은 대화에 그려지지 않아(전체 기록 ctrl+o에는 흐리게 남음) 사용자 메시지처럼 보이지 않습니다. adaptive autocompact는 요청 하나에 한 번만 압축해서 리드가 루프에 빠지지 않습니다.
 - **위임 승인.** 기본값에서는 리드가 위임 계획을 한 문장으로 말하고 바로 서브에이전트를 띄웁니다. 스위치 모음집에서 `subagent approval: on`으로 두면 첫 서브에이전트는 계획을 보여 주고 사용자가 승인한 뒤에야 뜹니다.
 - **모델 배정.** 서브에이전트 지시문마다 `Switch:` 줄에 스위치 이름이 있습니다. 고정해 둔 스위치는 호출이 무엇을 요청했든 그 모델로 바꾸고, 추론 강도까지 적었으면 그것도 바꿉니다. `auto`면 서브에이전트를 띄우는 AI가 작업을 보고 직접 고르고, 사다리 표는 출발점으로만 씁니다. 이때 `model`을 적지 않은 호출은 그 에이전트 종류가 호출한 쪽의 모델로 돌게 되는 경우(`general-purpose`, `Explore`, `Plan`, 또는 `model`이 없거나 `model: inherit`인 에이전트 파일) 거부합니다. `fork`와 자기 모델이 정해진 종류는 그대로 통과합니다. 값 끝에 크기를 붙이면(`verifier: haiku 150k`, `feature: auto 150k`) 그 스위치의 서브에이전트가 그 지점에서 자동 압축됩니다. empstack이 그 `autoCompactWindow`를 단 `poteto-agent` 사본을 등록하고 그 사본으로 띄웁니다. 설정이 서브에이전트에 주는 크기를 낮추기만 하고(최소 `100k`), `general-purpose` 같은 다른 에이전트 유형은 설정의 크기를 그대로 씁니다.
-- **셸에서 부르는 모델.** 에이전트가 Bash나 PowerShell에서 `claude -p`를 실행할 때 `--model`과 `--effort`를 적지 않으면 거부합니다. 적지 않으면 아무리 작은 일이라도 계정의 기본 모델로 돌기 때문입니다. `claude -p: haiku low`처럼 `claude -p` 스위치를 고정하면 모든 호출이 그 값을 적어야 합니다. `inherit`이면 검사하지 않습니다. 스크립트 파일 안의 `claude` 명령은 보지 못합니다.
+- **셸에서 부르는 모델.** 에이전트가 Bash나 PowerShell에서 `claude -p`를 실행할 때 `--model`과 `--effort`를 적지 않으면 거부합니다. 적지 않으면 아무리 작은 일이라도 계정의 기본 모델로 돌기 때문입니다. 세션은 모델을 고르는 규칙을 받고 시작합니다. Haiku low에서 시작하고, 답에 판단력이 필요할 때만 올리는 규칙입니다. 더 큰 모델을 직접 적은 호출은 그대로 돌고, 이 규칙이 세션당 한 번 결과에 붙습니다. `claude -p: haiku low`처럼 `claude -p` 스위치를 고정하면 모든 호출이 그 값을 적어야 합니다. `inherit`이면 검사하지 않습니다. 스크립트 파일 안의 `claude` 명령은 보지 못합니다.
 - **중첩 서브에이전트 제한.** 기본값에서는 autopilot의 PR 담당만 에이전트를 더 띄울 수 있습니다. `nested subagents` 설정으로 바꿀 수 있습니다.
 - **연결된 세션.** 데스크톱 앱에서 리드가 띄우는 세션은 지시문 첫 줄에 작업자 규칙을 받아야 하고, 없으면 훅이 막습니다. 그래서 되돌릴 수 있는 일은 스스로 정하고, 아무도 보지 않는 질문을 남긴 채 멈추지 않습니다.
 - **무인 실행 범위.** 무인 실행은 목표를 막는 문제만 고치고 나머지는 후속 작업으로 적어 둡니다. `autonomous scope: nearby`로 두면 작업하는 코드, 테스트, 도구 안에서 찾은 문제도 고치고, 하나마다 PR을 따로 엽니다. 그 밖의 문제는 어느 쪽이든 후속 작업으로 남습니다.
