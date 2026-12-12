@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **empstack needs Claude Code 2.1.334 or newer, and checks a prompt in the hooks module.** A prompt started `node guard.mjs` and the Python `te-hook`; in live `claude -p` sessions on 2.1.345 the median wait went from 299 to 39 ms. The floor comes from `$.fs.rename`; an older Claude Code still runs the Python for TokenEconomizer's part.
+
 ### Fixed
 
 - **The worktree audit no longer marks a worktree `safe` when its commits exist nowhere else.** Any PR row made a clean worktree `safe`, a closed PR's included, and so did a merged PR whose branch got more commits after the merge. Now `safe` needs HEAD in the base, or a merged PR whose head commit is HEAD, as a squash merge leaves it (or, from a CLI that names no head commit, HEAD pushed). Everything else clean goes to `review`.

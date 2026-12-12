@@ -52,7 +52,7 @@ echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 -
 
 ## 설치
 
-Claude Code 2.1.287 이상, Node.js 22.18 이상, Python 3.10 이상이 필요합니다. Python은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다.
+Claude Code 2.1.334 이상, Node.js 22.18 이상, Python 3.10 이상이 필요합니다. Python은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다.
 
 ```
 /plugin marketplace add jueyi6/empstack

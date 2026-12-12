@@ -52,7 +52,7 @@ The details are under [What runs on its own](#what-runs-on-its-own).
 
 ## Install
 
-Requires Claude Code 2.1.287 or newer, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
+Requires Claude Code 2.1.334 or newer, Node.js 22.18 or newer, and Python 3.10 or newer (for TokenEconomizer; without Python everything else still works).
 
 ```
 /plugin marketplace add jueyi6/empstack
