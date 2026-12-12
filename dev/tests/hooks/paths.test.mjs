@@ -74,7 +74,8 @@ const cases = {
 
 test("the hooks module names every TokenEconomizer variable its settings read", async () => {
   const asked = new Set();
-  await config.teEnv({ env: { get: async (name) => void asked.add(name) } });
+  const hookEnv = async () => new Proxy({}, { get: (_, name) => void (name !== "then" && asked.add(name)) });
+  await config.teEnv({ env: { get: async (name) => void asked.add(name) }, process: { hookEnv } });
   assert.deepEqual([...asked].sort(), [...TE_ENV].sort());
 });
 

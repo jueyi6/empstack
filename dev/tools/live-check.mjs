@@ -14,8 +14,8 @@
 //   --keep   keep the scratch folders (they are kept anyway when a check fails), with each
 //            session's stream.jsonl, and Claude Code's transcripts of them; a clean run
 //            removes both
-// a  an error-like Bash call makes TokenEconomizer write <TE home>/locks/claude/<session>.hot,
-//    and the session's hook queue (<session>.queue) is empty after Stop.
+// a  TokenEconomizer counted every tool call of the session, failed ones as failures, in a turn it
+//    closed: <TE home>/repos/*/claude/sessions/<session>.json.
 // b  the session-start note (additionalContext of the SessionStart hooks, guard.mjs and
 //    te-hook) is at most 10% longer than at --base, which runs one session from a temporary
 //    `git worktree add` of <ref>; with no --base, at most NOTE_BUDGET characters.
@@ -319,14 +319,14 @@ function copyCheckout(to) {
 
 function checkTe(run) {
   if (failed(run)) return [false, failed(run)];
-  const base = join(run.te, "locks", "claude", safe(run.sessionId));
-  const hot = existsSync(`${base}.hot`);
-  const queued = listDir(`${base}.queue`).filter((n) => n.endsWith(".json"));
-  const bash = run.calls.filter((c) => c.name === "Bash");
-  const errors = run.results.filter((r) => bash.some((c) => c.id === r.id) && r.isError).length;
-  const ok = hot && queued.length === 0 && errors > 0;
-  const used = existsSync(`${base}.queue`) ? "used" : "never used";
-  return [ok, `${bash.length} Bash calls, ${errors} failed; ${hot ? "" : "no "}${base}.hot; queue ${used}, ${queued.length ? `holds ${queued.join(", ")}` : "empty"} after Stop`];
+  const repos = join(run.te, "repos");
+  const file = listDir(repos).map((repo) => join(repos, repo, "claude", "sessions", `${safe(run.sessionId)}.json`)).find((path) => existsSync(path));
+  const { turns = [], turn, closed_turn } = file ? JSON.parse(readFileSync(file, "utf8")) : {};
+  const counted = turns.reduce((n, t) => n + t.tool_calls, 0);
+  const failures = closed_turn?.whole.error_outputs ?? 0;
+  const errors = run.results.filter((r) => r.isError).length;
+  const ok = errors > 0 && counted === run.calls.length && failures >= errors && !turn;
+  return [ok, `${run.calls.length} calls, ${errors} failed; ${file ? `${counted} counted, ${failures} as failures, the turn ${turn ? "open" : "closed"} in ${file}` : `no session document under ${repos}`}`];
 }
 
 function checkNote(run, base, ref) {
@@ -479,7 +479,7 @@ async function main() {
   }
 
   const results = [
-    ["a", "TokenEconomizer .hot and queue", checkTe(te)],
+    ["a", "TokenEconomizer counts the calls", checkTe(te)],
     ["b", "session-start note", checkNote(te, base, opts.base)],
     ["c", "hooks", checkHooks([te, mcpRun, ...followRuns])],
     ["d", "plugin folder unchanged", checkFolder(before, after)],

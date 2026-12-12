@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Times the hooks per event: each command plugin/hooks/hooks.json registers, run
 // through sh as Claude Code runs it, with fixture input from
-// dev/tests/hooks/fixtures/events.json in scratch state; Stop's te-hook with 0, 50
-// and 250 calls waiting in TokenEconomizer's queue; and, in process, the
-// hooks module's tool-call and prompt checks. Prints median and p90 ms per case, and per
+// dev/tests/hooks/fixtures/events.json in scratch state; and, in process, the
+// hooks module's checks. Prints median and p90 ms per case, and per
 // event the sum of its cases' medians, so a hook that moved from a command to
 // the module, or was added, is compared too.
 //   node dev/tools/hook-bench.mjs [--base <ref>] [--runs 15] [--save <name>] [--compare <name>]
@@ -33,25 +32,18 @@ export const regressed = (base, now, { ratio = 0.1, floor = 5 } = {}) => base !=
 export const added = (before, after) => after.filter((l) => !before.includes(l));
 const status = (cwd) => git(["status", "--porcelain", "--ignored", "--untracked-files=all"], cwd).split("\n").filter(Boolean);
 
-const QUEUED = [0, 50, 250];
-
 export function caseList(...commandLists) {
   const out = new Map();
-  for (const c of commandLists.flat()) {
-    if (c.event === "Stop" && c.label === "te-hook")
-      for (const n of QUEUED) out.set(`Stop te-hook +${n} queued`, { id: `Stop te-hook +${n} queued`, kind: "queued", event: c.event, label: c.label, n });
-    else out.set(`${c.event} ${c.label}`, { id: `${c.event} ${c.label}`, kind: "command", event: c.event, label: c.label });
-  }
-  for (const event of ["PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
+  for (const { event, label } of commandLists.flat()) out.set(`${event} ${label}`, { id: `${event} ${label}`, kind: "command", event, label });
+  for (const event of ["PreToolUse", "PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostCompact"]) out.set(`${event} module`, { id: `${event} module`, kind: "module", event });
   return [...out.values()];
 }
 
-// Each event's cost in one tree: the sum of its cases' medians, the bare
-// Stop (+0 queued) standing for Stop's te-hook. `byId` maps id -> { median }.
+// Each event's cost in one tree: the sum of its cases' medians. `byId` maps id -> { median }.
 export function eventTotals(byId) {
   const totals = {};
   for (const [id, s] of Object.entries(byId)) {
-    if (s?.median == null || /\+[1-9]\d* queued$/.test(id)) continue;
+    if (s?.median == null) continue;
     const event = id.split(" ")[0];
     totals[event] = (totals[event] ?? 0) + s.median;
   }
@@ -70,36 +62,25 @@ async function runner(tree, c, scratch) {
   const load = async (rel) => (existsSync(join(tree, rel)) ? import(pathToFileURL(join(tree, rel)).href) : {});
   const { testIo } = await load("dev/tests/hooks/run.mjs");
   const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
-  const { postToolUse, flushQueue } = await load("plugin/hooks/lib/posttool.mjs");
+  const { postToolUse } = await load("plugin/hooks/lib/posttool.mjs");
   const { handle } = await load("plugin/hooks/lib/events.mjs");
   if (c.kind === "module") {
-    const fn = { PreToolUse: preToolUse, PostToolUse: postToolUse, PostToolUseFailure: postToolUse }[c.event] ?? handle;
+    const fn = c.event === "PreToolUse" ? preToolUse : (handle ?? (c.event.startsWith("PostToolUse") ? postToolUse : undefined));
     if (!testIo || !fn) return;
     const io = testIo(env);
     let n = 0;
-    return async () => time(() => fn({ ...fixture(c.event, repo), tool_use_id: `bench${n++}` }, io));
+    const send = (event) => fn({ ...fixture(event, repo), tool_use_id: `bench${n++}` }, io);
+    // TokenEconomizer leaves out a session until its first prompt, and a Stop with no call before it ends no turn.
+    if (fn === handle) await send("UserPromptSubmit");
+    return async () => {
+      if (c.event === "Stop") await send("PostToolUse");
+      return time(() => send(c.event));
+    };
   }
   const cmd = hookCommands(join(tree, "plugin")).find((h) => h.event === c.event && h.label === c.label);
   if (!cmd) return;
-  if (c.kind === "command") {
-    const input = fixture(c.event, repo);
-    return async () => check(runHook(cmd.command, input, env));
-  }
-  // The calls reach the queue as the tree's own hooks module queues them, untimed; Stop's te-hook is timed.
-  if (!testIo || !postToolUse) return;
-  const io = testIo(env);
-  const ups = hookCommands(join(tree, "plugin")).find((h) => h.event === "UserPromptSubmit" && h.label === c.label);
-  let turn = 0;
-  return async () => {
-    const prompt_id = `bench-${turn++}`;
-    const opened = { ...fixture("UserPromptSubmit", repo), prompt_id, prompt: "go" };
-    if (ups) check(runHook(ups.command, opened, env));
-    else await handle(opened, io);
-    for (let i = 0; i < c.n; i++)
-      await postToolUse({ ...fixture("PostToolUse", repo), prompt_id, tool_input: { command: `echo ${i}` }, tool_response: { stdout: `${i}`, stderr: "", interrupted: false }, tool_use_id: `${prompt_id}-${i}` }, io);
-    await flushQueue?.(io);
-    return check(runHook(cmd.command, { ...fixture("Stop", repo), prompt_id }, env));
-  };
+  const input = fixture(c.event, repo);
+  return async () => check(runHook(cmd.command, input, env));
 }
 
 async function time(fn) {

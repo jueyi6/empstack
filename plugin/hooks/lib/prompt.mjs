@@ -1,10 +1,11 @@
 // The UserPromptSubmit checks.
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
-import { opensTurn, parseJsonl, TAIL_BYTES } from "./lines.mjs";
+import { parseJsonl, TAIL_BYTES } from "./lines.mjs";
 import { under } from "./paths.mjs";
 import { merge } from "./result.mjs";
 import { readDoc, saveDoc } from "./session.mjs";
 import { settingLines } from "./switchboard.mjs";
+import { replies } from "./transcript.mjs";
 
 const isNotification = (prompt) => prompt.trimStart().startsWith("<task-notification>");
 
@@ -44,16 +45,6 @@ const PROMPT_LETTERS = 10;
 const PROMPT_SHARE = 0.5;
 const relevant = (raw) => raw.includes('"type":"text"') || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
-async function lastReply(path, io) {
-  const out = [""];
-  for (const line of parseJsonl((await io.tail(path, TAIL_BYTES)) ?? "", relevant)) {
-    if (opensTurn(line)) out.push("");
-    else if (line?.type === "assistant" && Array.isArray(line.message?.content))
-      for (const b of line.message.content) if (b?.type === "text" && typeof b.text === "string") out[out.length - 1] += `${b.text}\n`;
-  }
-  return out.findLast((t) => t.trim()) ?? "";
-}
-
 async function language(input, io) {
   if (input.agent_id) return;
   const prompt = String(input.prompt ?? "");
@@ -61,7 +52,8 @@ async function language(input, io) {
   const written = detect(prompt);
   if (written.letters < PROMPT_LETTERS || written.ratio < PROMPT_SHARE) return;
   if (await readDoc(input, io, "language-offer")) return;
-  const before = share(await lastReply(input.transcript_path, io), written.language);
+  const said = replies(parseJsonl((await io.tail(input.transcript_path, TAIL_BYTES)) ?? "", relevant));
+  const before = share(said.findLast((text) => text.trim()) ?? "", written.language);
   if (before.letters < REPLY_LETTERS || before.ratio >= MINIMUM) return;
   await saveDoc(input, io, "language-offer", { language: written.language.name });
   const { name, script } = written.language;

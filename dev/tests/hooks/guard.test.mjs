@@ -127,7 +127,7 @@ test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
 
 const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
 const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
-const COMMANDS = { SessionStart: [GUARD, TE], Stop: [GUARD, TE], SessionEnd: [TE] };
+const COMMANDS = { SessionStart: [GUARD, TE], SessionEnd: [TE] };
 
 // Each command is a process the person waits for, so an event the hooks module answers must not get one back.
 test("hooks.json runs commands only for the events the hooks module does not answer yet", () => {

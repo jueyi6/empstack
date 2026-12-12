@@ -87,7 +87,10 @@ async function git($: EngineInterface, args: string[], timeoutMs: number) {
   return { status: exitCode, stdout }
 }
 
-// What a hook left to write after its answer; a Python run and the next event's hook commands read it, so both wait for it.
+// The shell ends at once and leaves its command running. One that kept the shell's output open would hold `$.process.run` until it ends.
+const DETACHED = 'trap "" HUP; log=$1; shift; "$@" >>"$log" 2>&1 </dev/null &'
+
+// What a hook left to do after its answer; a Python run and the next event's hook commands read it, so both wait for it.
 let saving: Promise<unknown> = Promise.resolve()
 export const saved = () => saving
 
@@ -106,15 +109,19 @@ export function io($: EngineInterface): Io {
     tail: (path, bytes) => tail($, path, bytes).catch(() => undefined),
     readFrom: (path, from, maxBytes) => readFrom($, path, from, maxBytes).catch(() => undefined),
     write: (path, text) => write($, path, text),
-    later: async save => {
-      saving = Promise.all([saving, save().catch(error => report($, 'saved after the answer', error))])
+    later: async work => {
+      saving = saving.then(work).catch(error => report($, 'after the answer', error))
     },
     remove: path => $.fs.remove(path).catch(() => undefined),
     replace: (path, text) => replace($, path, text),
     realPath: path => $.fs.stat(path, { resolve: true }).then(stat => stat.realPath, () => undefined),
     git: (args, ms) => git($, args, ms).catch(() => undefined),
     isWindows: async () => (await $.session.info()).platform === 'windows',
+    isMac: async () => (await $.session.info()).platform === 'macos',
+    isCompacting: async () => (await $.env.get('EMPSTACK_COMPACTING')) === '1',
     claim: async path => !claimed.has(path) && Boolean(claimed.add(path)),
+    create: async path => (await $.fs.write(path, '', { ifVersion: 0 })).isSet,
+    mtime: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => undefined),
     restore: async (cwd, tools) => {
       const shell = await sh($)
       if (!shell) return
@@ -139,6 +146,12 @@ export function io($: EngineInterface): Io {
         if (!shell) throw new Error('no sh found to run te-hook')
         const argv = [shell, under(root, 'te', 'scripts', 'te-hook'), '--host', 'claude']
         return (await $.process.run(argv, { stdin: JSON.stringify(input), timeoutMs: 60_000, env: await env() })).stdout
+      },
+      start: async (args, cwd, log) => {
+        const shell = await sh($)
+        if (!shell) throw new Error('no sh found to run te')
+        const argv = [shell, '-c', DETACHED, 'sh', log, shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
+        await $.process.run(argv, { timeoutMs: 10_000, env: await env() })
       },
     },
   }

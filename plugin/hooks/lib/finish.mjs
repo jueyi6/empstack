@@ -1,10 +1,12 @@
 // The finish checks: what a turn or a subagent's run may not end without.
 import { asksCompaction } from "./compaction.mjs";
 import { agentKey } from "./identity.mjs";
+import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
+import { languageOf } from "./language-names.mjs";
 import { isPrompt, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
 import { unvisitedUses } from "./reach.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
-import { boundaryIndexes, planState } from "./transcript.mjs";
+import { boundaryIndexes, planState, recentLines, replies } from "./transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
 const REACH_FILES = 8;
@@ -105,7 +107,7 @@ export async function stop(input, io) {
   const planLeft = reasons.filter((r) => r === "plan").length < MAIN_PLAN_CAP;
   const reachLeft = !reasons.includes("reach");
   if (!planLeft && !reachLeft) return;
-  const lines = parseJsonl((await io.tail(input.transcript_path, TAIL_BYTES)) ?? "");
+  const lines = await recentLines(input, io);
   const checks = {};
   if (planLeft) {
     const open = planState(sinceAdaptive(lines));
@@ -117,6 +119,26 @@ export async function stop(input, io) {
   }
   if (!Object.keys(checks).length) return;
   return sendBack(input, io, b, "main", checks);
+}
+
+// The transcript can lag behind the message that ended the turn.
+async function currentReply(input, io) {
+  const text = replies(await recentLines(input, io)).at(-1);
+  const last = typeof input.last_assistant_message === "string" ? input.last_assistant_message.trim() : "";
+  return last && !text.trimEnd().endsWith(last) ? `${text}\n${last}` : text;
+}
+
+export async function replyLanguage(input, io) {
+  const language = languageOf(await io.read(await io.languageFile()));
+  if (!language) return;
+  const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
+  if ((await facts(input, io, "language", cycle)).length) return;
+  const { letters, ratio } = share(await currentReply(input, io), language);
+  if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
+  await saveFact(input, io, "language", cycle, "rewrite", { ratio });
+  return {
+    context: `${LANGUAGE_HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
+  };
 }
 
 export async function subagentStop(input, io) {

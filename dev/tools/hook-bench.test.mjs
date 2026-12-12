@@ -21,21 +21,20 @@ test("added lists only the status lines the run brought", () => {
   assert.deepEqual(added(["!! docs/"], ["!! docs/", "?? te/scripts/__pycache__/x.pyc"]), ["?? te/scripts/__pycache__/x.pyc"]);
 });
 
-test("cases join both trees' hooks, Stop's te-hook at each queue size, then the module checks", () => {
+test("cases join both trees' hooks, then the module checks", () => {
   const now = [{ event: "Stop", label: "guard" }, { event: "Stop", label: "te-hook" }];
   const base = [{ event: "PreToolUse", label: "guard" }, { event: "Stop", label: "guard" }];
   assert.deepEqual(caseList(now, base).map((c) => c.id), [
-    "Stop guard", "Stop te-hook +0 queued", "Stop te-hook +50 queued", "Stop te-hook +250 queued",
-    "PreToolUse guard", "PreToolUse module", "PostToolUse module", "PostToolUseFailure module", "UserPromptSubmit module", "SubagentStop module",
+    "Stop guard", "Stop te-hook",
+    "PreToolUse guard", "PreToolUse module", "PostToolUse module", "PostToolUseFailure module", "UserPromptSubmit module", "Stop module", "SubagentStop module",
     "PreCompact module", "PostCompact module",
   ]);
 });
 
-test("an event's total sums its cases, the bare Stop standing for the queued ones", () => {
+test("an event's total sums its cases", () => {
   const byId = {
     "Stop guard": { median: 100 },
-    "Stop te-hook +0 queued": { median: 300 },
-    "Stop te-hook +250 queued": { median: 2000 },
+    "Stop te-hook": { median: 300 },
     "PreToolUse guard": { median: 120 },
     "PreToolUse module": undefined,
   };

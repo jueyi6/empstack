@@ -1,27 +1,25 @@
 // What the hooks module runs at each hook event.
 import { postCompact, preCompact } from "./compact.mjs";
-import { subagentStop } from "./finish.mjs";
-import { flushQueue, postToolUse } from "./posttool.mjs";
+import { replyLanguage, stop, subagentStop } from "./finish.mjs";
+import { postToolUse } from "./posttool.mjs";
 import { userPromptSubmit } from "./prompt.mjs";
-import { userPrompt } from "./te/events.mjs";
+import * as te from "./te/events.mjs";
 
-// The queue goes to disk first: userPrompt hands the prompt to the Python when calls are left in it.
-async function tokenEconomizer(input, io) {
-  await flushQueue(io);
-  return userPrompt(input, io);
-}
+// A check that sent an adaptive-compaction turn back would make the Lead go on with the old work first.
+const unlessCompacting = (check) => async (input, io) => ((await io.isCompacting()) ? undefined : check(input, io));
 
 const CHECKS = {
-  UserPromptSubmit: [userPromptSubmit, tokenEconomizer],
-  PostToolUse: [postToolUse],
-  PostToolUseFailure: [postToolUse],
-  SubagentStop: [subagentStop],
-  PreCompact: [preCompact],
-  PostCompact: [postCompact],
+  UserPromptSubmit: { guard: userPromptSubmit, te: te.userPrompt },
+  PostToolUse: { guard: postToolUse, te: te.postTool },
+  PostToolUseFailure: { guard: postToolUse, te: te.postTool },
+  Stop: { finish: unlessCompacting(stop), language: unlessCompacting(replyLanguage), te: te.stop },
+  SubagentStop: { finish: subagentStop },
+  PreCompact: { compact: preCompact },
+  PostCompact: { compact: postCompact },
 };
 
 export async function handle(input, io) {
   const event = input.hook_event_name;
-  const answers = await Promise.all((CHECKS[event] ?? []).map((check) => check(input, io).catch((error) => void io.report(`${event} ${check.name}`, error))));
+  const answers = await Promise.all(Object.entries(CHECKS[event] ?? {}).map(([name, check]) => check(input, io).catch((error) => void io.report(`${event} ${name}`, error))));
   return answers.filter(Boolean);
 }

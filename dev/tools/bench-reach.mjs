@@ -6,7 +6,7 @@
 // The repo it builds lives in a temp folder whose path has spaces and Korean
 // letters, and some of its file names do too.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -116,7 +116,10 @@ const median = (list) => {
 async function time(hooks, lines, transcript) {
   const load = (name) => import(pathToFileURL(join(hooks, "lib", name)).href);
   const { unvisitedUses } = await load("reach.mjs");
-  const io = (await load("node-io.mjs").catch(() => undefined))?.nodeIo();
+  const nodeIo = (await load("node-io.mjs").catch(() => undefined))?.nodeIo;
+  const io = nodeIo?.();
+  const handle = (await load("events.mjs").catch(() => undefined))?.handle;
+  const inModule = !JSON.parse(readFileSync(join(hooks, "hooks.json"), "utf8")).hooks.Stop;
   const inProcess = [];
   let found;
   for (let i = 0; i < RUNS; i++) {
@@ -125,7 +128,7 @@ async function time(hooks, lines, transcript) {
     inProcess.push(ms(start));
   }
   const hook = [];
-  let stdout;
+  let context;
   for (let i = 0; i < RUNS; i++) {
     const env = {
       ...process.env,
@@ -133,13 +136,14 @@ async function time(hooks, lines, transcript) {
       EMPSTACK_SWITCHES_FILE: join(work, "no-switches.md"),
       EMPSTACK_LANGUAGE_FILE: join(work, "no-language.json"),
     };
-    const input = JSON.stringify({ session_id: "bench", transcript_path: transcript, cwd: root, hook_event_name: "Stop", stop_hook_active: false });
+    const input = { session_id: "bench", transcript_path: transcript, cwd: root, hook_event_name: "Stop", stop_hook_active: false };
+    const moduleIo = inModule && nodeIo(env);
     const start = process.hrtime.bigint();
-    const r = spawnSync(process.execPath, [join(hooks, "guard.mjs")], { input, env, encoding: "utf8" });
+    if (inModule) context = (await handle(input, moduleIo)).map((answer) => answer.context).join("\n\n");
+    else context = JSON.parse(spawnSync(process.execPath, [join(hooks, "guard.mjs")], { input: JSON.stringify(input), env, encoding: "utf8" }).stdout).hookSpecificOutput?.additionalContext;
     hook.push(ms(start));
-    stdout = r.stdout;
   }
-  return { inProcess, hook, found, stdout };
+  return { inProcess, hook, found, context };
 }
 
 try {
@@ -163,7 +167,7 @@ try {
   console.log(`unvisitedUses   ${opt.base}: median ${median(base.inProcess).toFixed(0)} ms   this tree: median ${median(head.inProcess).toFixed(0)} ms`);
   console.log(`Stop hook       ${opt.base}: median ${median(base.hook).toFixed(0)} ms   this tree: median ${median(head.hook).toFixed(0)} ms`);
   console.log(`Unopened callers: ${head.found?.files.length ?? "none"} listed, ${head.found?.wide.map((w) => `${w.name} in ${w.count}`).join(", ") || "no wide name"}.`);
-  const same = isDeepStrictEqual(base.found, head.found) && base.stdout === head.stdout;
+  const same = isDeepStrictEqual(base.found, head.found) && base.context === head.context;
   console.log(same ? "Same answer from both." : "The answers differ.");
   process.exitCode = same ? 0 : 1;
 } finally {

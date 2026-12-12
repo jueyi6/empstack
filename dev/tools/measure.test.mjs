@@ -20,7 +20,7 @@ test("parseSet finds the entry skill and the manual skills in dev/tools/check.mj
 test("hookCommands names each command hook by the script it runs", () => {
   const labels = new Set(hookCommands(pluginRoot).map((c) => c.label));
   assert.deepEqual([...labels].sort(), ["guard", "te-hook"]);
-  assert.ok(hookCommands(pluginRoot).some((c) => c.event === "Stop" && c.label === "te-hook"));
+  assert.ok(hookCommands(pluginRoot).some((c) => c.event === "SessionEnd" && c.label === "te-hook"));
 });
 
 test("hookContext takes additionalContext from a hook's last line, else empty", () => {

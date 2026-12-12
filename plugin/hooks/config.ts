@@ -71,6 +71,9 @@ export async function teEnv($: EngineInterface) {
     ['TE_REPOMAP', $.env.get('TE_REPOMAP')],
     ['TE_SPIRAL_THRESHOLDS', $.env.get('TE_SPIRAL_THRESHOLDS')],
     ['TE_LOOPGUARD_THRESHOLDS', $.env.get('TE_LOOPGUARD_THRESHOLDS')],
+    // Claude Code gives it to its hooks alone.
+    ['CLAUDE_CODE_SESSION_ATTENDED', $.process.hookEnv().then(env => env.CLAUDE_CODE_SESSION_ATTENDED, () => undefined)],
+    ['CLAUDE_CODE_ENTRYPOINT', $.env.get('CLAUDE_CODE_ENTRYPOINT')],
   ])
 }
 

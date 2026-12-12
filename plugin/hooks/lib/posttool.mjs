@@ -4,7 +4,7 @@ import { HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { languageOf } from "./language-names.mjs";
 import { compactedDoc, okDoc } from "./layout.mjs";
 import { agentFile, json, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
-import { inside, isAbsolute, parent } from "./paths.mjs";
+import { inside, parent } from "./paths.mjs";
 import { restore, SEEN_MS, selected } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
 import { merge } from "./result.mjs";
@@ -145,92 +145,6 @@ async function language(input, io) {
   };
 }
 
-// TokenEconomizer answers other than `{}` only on a hot turn (hookqueue.py `mark`); calls on other turns go to the session queue, which the next hook applies in order.
-
-const RESPONSE_KEYS = ["stdout", "stderr", "output", "aggregated_output", "formatted_output", "content", "result", "error", "message", "text_result_for_llm"];
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const texts = (list) => list.filter(isObject).map((x) => String(x.text ?? "")).join("\n");
-
-function responseText(input) {
-  if (input.tool_response == null && input.tool_result == null && input.error != null)
-    return typeof input.error === "string" ? input.error : JSON.stringify(input.error);
-  const resp = input.tool_response;
-  if (resp == null) return "";
-  if (typeof resp === "string") return resp;
-  if (Array.isArray(resp)) return resp.map((x) => (isObject(x) ? String(x.text ?? "") : String(x))).join("\n");
-  if (!isObject(resp)) return String(resp);
-  if ("structuredPatch" in resp) return "";
-  return RESPONSE_KEYS.flatMap((k) => (typeof resp[k] === "string" && resp[k] ? [resp[k]] : Array.isArray(resp[k]) ? [texts(resp[k])] : [])).join("\n");
-}
-
-// loopguard/state.py's ERR_RE, matching at least what it matches: JavaScript
-// has no (?-i:...), so its case-sensitive part is a pattern of its own.
-const ERR =
-  /(Traceback \(most recent call last\)|\b\w*Error\b|\bFAILED\b|\bassert\b|Exception|errors during collection|^# fail [1-9]|^not ok \p{Nd}|\b[1-9]\p{Nd}* (?:failing|failures?)\b|Failures: [1-9])/imu;
-const GO_FAIL = /^(?:--- FAIL: |FAIL\t|FAIL$)/mu;
-const CONTENT_TOOLS = new Set(["read", "view", "grep", "glob"]);
-
-export function mayBeError(input) {
-  if (!isFailure(input) && input.error == null && CONTENT_TOOLS.has(String(input.tool_name ?? "").toLowerCase())) return false;
-  const text = responseText(input);
-  return ERR.test(text) || GO_FAIL.test(text);
-}
-
-// Queue file names sort by time as hookqueue.py `enqueue` names them: nanoseconds, this module's tag, a count.
-const TAG = String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
-let sequence = 0;
-const queueName = () => `${`${Date.now()}000000`.padStart(20, "0")}-${TAG}-${String(sequence++ % 1e6).padStart(6, "0")}.json`;
-// hookqueue.py `_safe`.
-const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/gu, "_").slice(0, 200) || "unknown";
-
-function answer(stdout) {
-  const out = json(String(stdout ?? "").trim().split("\n").at(-1) ?? "");
-  if (!isObject(out)) return;
-  const context = out.hookSpecificOutput?.additionalContext;
-  return { ...(typeof context === "string" && context && { context }), ...(typeof out.systemMessage === "string" && out.systemMessage && { notice: out.systemMessage }) };
-}
-
-// Queued calls wait here and reach the queue as one file (hookqueue.py `_events`), as on Windows the first read of each
-// file waits on the virus scanner. A module reload, a crash or a failed write loses those waiting, up to a batch.
-const BATCH = 64;
-const waiting = new Map();
-let flushed = Promise.resolve();
-
-// Writes every waiting call to its queue; the promise covers earlier flushes too, so a hook that awaits it finds every file.
-export function flushQueue(io) {
-  const writes = [...waiting].map(([queue, calls]) => io.write(`${queue}/${queueName()}`, JSON.stringify(calls)).catch((error) => io.report("PostToolUse te queue", error)));
-  waiting.clear();
-  flushed = Promise.all([flushed, ...writes]).then(() => {});
-  return flushed;
-}
-
-async function enqueue(queue, input, io) {
-  const calls = waiting.get(queue) ?? [];
-  calls.push({ at: Date.now() / 1000, payload: input });
-  waiting.set(queue, calls);
-  if (calls.length >= BATCH) await flushQueue(io);
-}
-
-async function tokenEconomizer(input, io) {
-  if (input.agent_id) return;
-  const home = await io.te.home();
-  if (home === undefined) return;
-  const sid = safe(input.session_id);
-  const base = isAbsolute(home) ? `${home}/locks/claude/${sid}` : undefined;
-  // TokenEconomizer's Python records each session at its first hook (repos.py `pin`). A session it never
-  // recorded has no hook that would apply the queue, as with no Python 3.10+, so its calls are left out.
-  if (base && !(await io.exists(`${home}/sessions/claude/${sid}.json`))) return;
-  if (base && !mayBeError(input) && !(await io.exists(`${base}.hot`))) return enqueue(`${base}.queue`, input, io);
-  try {
-    await flushQueue(io);
-    return answer(await io.te.run(input));
-  } catch (error) {
-    // A hook that cannot run leaves the call to the queue, which the next hook command applies.
-    io.report("PostToolUse te", error);
-    if (base) await enqueue(`${base}.queue`, input, io);
-  }
-}
-
 const PROSE_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 
 // Once per context and compaction: the claim key holds the context's last compaction time.
@@ -283,8 +197,8 @@ async function serialReads(input, io) {
 const sameFile = async (input) => recordEdit(input);
 
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile, tokenEconomizer },
-  PostToolUseFailure: { repeat, language, serialReads, tokenEconomizer },
+  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile },
+  PostToolUseFailure: { repeat, language, serialReads },
 };
 
 export async function postToolUse(input, io) {

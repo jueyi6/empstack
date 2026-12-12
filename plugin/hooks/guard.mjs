@@ -9,11 +9,7 @@ import { stateRoot } from "./lib/store.mjs";
 const HANDLERS = {
   SessionStart: ["entry", "compact", "te"],
   UserPromptSubmit: ["entry", "finish", "route", "language"],
-  Stop: ["finish", "language"],
 };
-
-// A Stop check that sent an adaptive-compaction turn back would make the Lead go on with the old work first; the hooks module marks that turn in the session's environment.
-const isCompacting = () => process.env.EMPSTACK_COMPACTING === "1";
 
 function report(where, error) {
   if (process.env.EMPSTACK_DEBUG !== "1") return;
@@ -28,8 +24,7 @@ try {
   const input = await json(process.stdin);
   const event = input.hook_event_name;
   const results = [];
-  const names = event === "Stop" && isCompacting() ? [] : (HANDLERS[event] ?? []);
-  for (const name of names) {
+  for (const name of HANDLERS[event] ?? []) {
     try {
       const handler = await import(`./handlers/${name}.mjs`);
       results.push(await handler[event](input));

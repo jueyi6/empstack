@@ -50,17 +50,18 @@ const THRESHOLDS = {
 const OLD = { inject: "microskills", untool: "toolprune", spiral: "loopguard", spiral_aggr: "loopguard_aggr", spiral_nudges: "loopguard_nudges", spiral_thresholds: "loopguard_thresholds" };
 const isOld = (key) => Object.hasOwn(OLD, key) || key.startsWith("spiral.");
 
-export const ENV = [
+const SETTING_ENV = [
   "TE_MODE", "TE_SHADOW", "TE_LOCAL_MODEL", "TE_LOCAL_ROLES", "TE_INJECT", "TE_UNTOOL", "TE_SPIRAL", "TE_SPIRAL_AGGR", "TE_SPIRAL_NUDGES", "TE_MICROSKILLS", "TE_TOOLPRUNE", "TE_TOOL_ROLES",
   "TE_LOOPGUARD", "TE_LOOPGUARD_AGGR", "TE_LOOPGUARD_NUDGES", "TE_REPOMAP", "TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS",
 ];
+export const ENV = [...SETTING_ENV, "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT"];
 function parsed(text) {
   try {
     return JSON.parse(text);
   } catch {}
 }
 const fromEnv = (env) =>
-  Object.fromEntries(ENV.filter((name) => env[name]).map((name) => [name.slice(3).toLowerCase(), name.endsWith("_THRESHOLDS") ? parsed(env[name]) : env[name]]));
+  Object.fromEntries(SETTING_ENV.filter((name) => env[name]).map((name) => [name.slice(3).toLowerCase(), name.endsWith("_THRESHOLDS") ? parsed(env[name]) : env[name]]));
 
 export function config(globalFile, repoFile, env = {}) {
   const out = { ...Object.fromEntries(Object.entries(SETTINGS).map(([key, [fallback]]) => [key, fallback])), loopguard_thresholds: {} };
@@ -79,4 +80,11 @@ export function config(globalFile, repoFile, env = {}) {
     }
   }
   return out;
+}
+
+// Whether nobody is at Claude Code's own UI: the `mode` setting, else what Claude Code says of the session.
+export function isHeadless({ mode }, env) {
+  if (mode !== "auto") return mode === "headless";
+  const attended = strip(env.CLAUDE_CODE_SESSION_ATTENDED ?? "");
+  return attended === "0" || (attended !== "1" && (env.CLAUDE_CODE_ENTRYPOINT ?? "").startsWith("sdk"));
 }

@@ -93,6 +93,10 @@ type World = {
   unwritable?: { test(path: string): boolean }
   // The person's pick in a `$.ui.ask` dialog, given its options; undefined closes it unanswered.
   answer?: (options: string[]) => string | undefined
+  // What Claude Code adds to the environment of a hook's command.
+  hookEnv?: Record<string, string>
+  // What the hooks beneath the module's answer.
+  beneath?: (event: string, disk: Map<string, string>) => { additionalContext?: string[] }
   // The hook-errors.log entries the test causes on purpose. Any other entry fails the test.
   logs?: RegExp[]
 }
@@ -128,6 +132,8 @@ const engine = (
     unreadable,
     unwritable,
     answer = () => undefined,
+    hookEnv = {},
+    beneath = () => ({}),
     logs = [],
   }: World = {},
 ) => {
@@ -140,6 +146,7 @@ const engine = (
   // A `disk` path as the module named it: the engine hands paths over resolved,
   // with a drive letter on Windows.
   const slashed = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:\//, '/')
+  const changed = new Map<string, number>()
   const inside = (dir: string) => [...disk.keys()].filter(path => path.startsWith(`${slashed(dir)}/`))
   let root = ''
   const opened: { id: string; title: string; placement?: string }[] = []
@@ -235,11 +242,11 @@ const engine = (
     touched.push(slashed(e.path))
     const stored = held(e.path)
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: 0, isLink: false } }
+    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false } }
   })
   on('session.id', () => ({ value: 'S1' }))
   on('session.cwd', () => ({ value: cwd }))
-  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: '/data' } }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: '/data', ...hookEnv } }))
   on('process.run', (_, e) => {
     // On Windows the engine starts only a command named by its absolute path.
     if (platform === 'windows' && !/^([A-Za-z]:[\\/]|\\\\)/.test(e.argv[0] ?? '')) throw new Error(`cannot start ${e.argv[0]}: not an absolute path`)
@@ -258,11 +265,30 @@ const engine = (
       if (!logs.some(pattern => pattern.test(entry))) expect(`hook-errors.log: ${entry}`).toBe('no hook-errors.log entry')
       return { value: undefined }
     }
+    if (e.ifVersion === 0 && disk.has(slashed(e.path))) return { value: { isSet: false, version: 1 } }
+    changed.set(slashed(e.path), Date.now())
     if (diskFiles) disk.set(slashed(e.path), e.text)
     const name = inConfig(e.path)
     writes.push(name)
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }
+  })
+  on('fs.rename', (_, e) => {
+    const [from, to] = [slashed(e.from), slashed(e.to)]
+    const text = held(e.from)
+    if (text === undefined) throw new Error(`ENOENT: ${e.from}`)
+    disk.delete(from)
+    delete files[inConfig(e.from)]
+    if (diskFiles) disk.set(to, text)
+    else files[inConfig(e.to)] = text
+    changed.set(to, Date.now())
+    return { value: undefined }
+  })
+  on('fs.remove', (_, e) => {
+    if (held(e.path) === undefined) throw new Error(`ENOENT: ${e.path}`)
+    disk.delete(slashed(e.path))
+    delete files[inConfig(e.path)]
     return { value: undefined }
   })
   on('session.usage', () => ({ value: { startedAt: 0, context: { ...usage(), percent: 5 }, rateLimits: [] } }))
@@ -299,7 +325,7 @@ const engine = (
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('classic.PostToolUse', () => ({}))
   on('classic.PostToolUseFailure', () => ({}))
-  for (const event of ['classic.SessionStart', 'classic.UserPromptSubmit', 'classic.Stop', 'classic.SessionEnd'] as const) on(event, () => ({}))
+  for (const event of ['classic.SessionStart', 'classic.UserPromptSubmit', 'classic.Stop', 'classic.SessionEnd'] as const) on(event, () => beneath(event, disk))
   on('tool.call', (_, e) => {
     if (e.tool === 'AskUserQuestion') {
       const [q] = (e as unknown as { questions: { question: string; header: string; options: { label: string }[] }[] }).questions
@@ -2398,9 +2424,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
   await ui.unmount()
 })
 
-const TE_LOCKS = '/home/me/.tokeneconomizer/locks/claude'
 const AT = { session_id: 'S1', cwd: '/repo/src', transcript_path: '/t.jsonl' } as const
-const queued = (disk: Map<string, string>, locks = TE_LOCKS) => [...disk.keys()].filter(path => path.startsWith(`${locks}/S1.queue/`))
 const echo = (n: number, extra: Record<string, unknown> = {}) => ({
   ...AT,
   tool_name: 'Bash',
@@ -2416,104 +2440,90 @@ const missing = (n: number, error = "Exit code 2\nls: cannot access '/missing': 
   tool_use_id: `f${n}`,
   error,
 })
-const TE_ANSWER = JSON.stringify({
-  hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'TokenEconomizer: try another way.' },
-  systemMessage: 'TokenEconomizer nudged this turn.',
-})
-const teHook = (stdins: string[]) => (argv: readonly string[], _: Map<string, string>, stdin?: string) => {
-  if (!argv[1]?.endsWith('te-hook')) return
-  stdins.push(stdin ?? '')
-  return TE_ANSWER
-}
 
-// TokenEconomizer's Python writes this record at the session's first hook; without it no hook
-// of the session will ever apply a queue, as with no Python 3.10+ to run them.
-const TE_PIN = { '/home/me/.tokeneconomizer/sessions/claude/S1.json': '{}' }
+// What TokenEconomizer's first hook of a session leaves: the session's repository, and that repository's state.
+const TE = '/home/me/.tokeneconomizer'
+const tePin = (home = TE) => ({ [`${home}/sessions/claude/S1.json`]: JSON.stringify({ root: '/repo', key: 'repo-1', at: 1 }), [`${home}/repos/repo-1/repo.json`]: '{}' })
+const teDoc = (disk: Map<string, string>, home = TE) => JSON.parse(disk.get(`${home}/repos/repo-1/claude/sessions/S1.json`) ?? '{}')
+// Turns the repository ended well before.
+const usual = (calls: number) => ({ [`${TE}/repos/repo-1/claude/envelope.json`]: JSON.stringify({ resolved_turns: Array(6).fill(calls), resolved_snaps: [] }) })
+const failingEdit = (n: number) => ({ ...missing(n, 'Exit code 1\nFAILED tests/test_a.py::test_b'), tool_input: { command: 'sed -i s/a/b/ src/a.py && pytest -q' }, prompt_id: 'p1' })
+const STOP = { ...AT, prompt_id: 'p1', stop_hook_active: false } as never
+const END = { ...AT, reason: 'other' } as never
 
-test('a session TokenEconomizer never recorded leaves it out: nothing is queued or run', async ($, on) => {
+test('a session TokenEconomizer never recorded leaves it out', async ($, on) => {
   const { disk, runs } = engine(on, { disk: {} })
   await $.session.start(START)
   await $.classic.PostToolUse(echo(1))
   await $.classic.PostToolUseFailure(missing(2, 'Exit code 1\nValueError: boom'))
-  expect([runs, queued(disk)]).toEqual([[], []])
+  await $.classic.Stop(STOP)
+  await $.classic.SessionEnd(END)
+  expect([runs, [...disk.keys()].filter(path => path.startsWith(TE))]).toEqual([[], []])
 })
 
-type Batch = { at: number; payload: Record<string, unknown> }[]
-const batch = (disk: Map<string, string>, file: string | undefined): Batch => JSON.parse(disk.get(file ?? '') ?? '[]')
-// The fields of each TokenEconomizer command hook's event beyond the ones every event has.
-const TE_EVENTS = [
-  ['SessionStart', { source: 'compact' }],
-  ['UserPromptSubmit', { prompt: 'next' }],
-  ['Stop', { stop_hook_active: false }],
-  ['SessionEnd', { reason: 'other' }],
-] as const
-const teEvent = ($: Parameters<TestBody>[0], [event, fields]: (typeof TE_EVENTS)[number]) => ($.classic[event] as (e: object) => Promise<unknown>)({ ...AT, ...fields })
-
-test("clean calls wait for TokenEconomizer's next hook and reach its queue as one file, in order, with no process", async ($, on) => {
-  const { disk, runs, toasts } = engine(on, { disk: { ...TE_PIN } })
-  await $.session.start(START)
-  const before = Date.now() / 1000
-  expect((await $.classic.PostToolUse(echo(1))).additionalContext).toBeUndefined()
-  await $.classic.PostToolUse(echo(2))
-  expect([runs, toasts, queued(disk)]).toEqual([[], [], []])
-  await teEvent($, TE_EVENTS[2])
-  const after = Date.now() / 1000
-  const files = queued(disk)
-  expect(files).toHaveLength(1)
-  expect(files[0]).toMatch(/\/S1\.queue\/\d{20}-\d{8}-\d{6}\.json$/)
-  const calls = batch(disk, files[0])
-  expect(calls.map(call => call.payload.tool_use_id)).toEqual(['p1', 'p2'])
-  expect(calls[0]?.payload).toMatchObject({ hook_event_name: 'PostToolUse', ...AT, tool_use_id: 'p1', tool_response: { stdout: '1' } })
-  // In seconds, from when each call ran; a whole second either side for rounding.
-  expect(calls.filter(call => !(typeof call.at === 'number' && call.at >= before - 1 && call.at <= after + 1))).toEqual([])
-})
-
-for (const event of TE_EVENTS)
-  test(`TokenEconomizer's ${event[0]} hook finds the calls made before it in its queue`, async ($, on) => {
-    const { disk } = engine(on, { disk: { ...TE_PIN } })
+for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.tokeneconomizer', { USERPROFILE: 'C:\\Users\\me' }]] as const)
+  test(`a turn's calls and its Stop are counted in the session's document with no process started, on ${platform}`, async ($, on) => {
+    const { disk, runs, toasts } = engine(on, { disk: tePin(home), platform, env, beneath: event => (event === 'classic.Stop' ? { additionalContext: ['beneath'] } : {}) })
     await $.session.start(START)
-    await $.classic.PostToolUse(echo(1))
-    await teEvent($, event)
-    expect(queued(disk).flatMap(file => batch(disk, file).map(call => call.payload.tool_use_id))).toEqual(['p1'])
+    expect((await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))).additionalContext).toBeUndefined()
+    await $.classic.PostToolUse(echo(2, { prompt_id: 'p1' }))
+    expect(await $.classic.Stop(STOP)).toEqual({ additionalContext: ['beneath'] })
+    await $.classic.SessionEnd(END)
+    expect(teDoc(disk, home).turns.map((turn: { turn_key: string; tool_calls: number }) => [turn.turn_key, turn.tool_calls])).toEqual([['p1', 2]])
+    expect(JSON.parse(disk.get(`${home}/repos/repo-1/claude/envelope.json`) ?? '{}').resolved_turns).toEqual([2])
+    expect([runs, toasts, [...disk.keys()].filter(path => /\.(claim|tmp)$/.test(path))]).toEqual([[], [], []])
   })
 
-test('a call that runs TokenEconomizer finds the calls waiting before it in its queue', async ($, on) => {
-  const stdins: string[] = []
-  const te = teHook(stdins)
-  const before: string[][] = []
-  const { disk } = engine(on, { disk: { ...TE_PIN }, run: (argv, files, stdin) => (before.push(queued(files)), te(argv, files, stdin)) })
+for (const [event, fields] of [['SessionStart', { source: 'compact' }], ['SessionEnd', { reason: 'other' }]] as const)
+  test(`TokenEconomizer's ${event} command finds the open turn's calls on disk`, async ($, on) => {
+    const found: unknown[] = []
+    engine(on, { disk: tePin(), beneath: (at, disk) => (at === `classic.${event}` && found.push(teDoc(disk).turn?.cum_turns), {}) })
+    await $.session.start(START)
+    await $.classic.PostToolUse(echo(1))
+    await ($.classic[event] as (e: object) => Promise<unknown>)({ ...AT, ...fields })
+    expect(found).toEqual([1])
+  })
+
+test('past the prompt, a call waits for no TokenEconomizer file', async ($, on) => {
+  const { touched } = engine(on, { disk: { ...tePin(), ...usual(40) } })
+  const waitedFor = () => touched.splice(0).filter(path => path.startsWith(TE))
   await $.session.start(START)
   await $.classic.PostToolUse(echo(1))
-  await $.classic.PostToolUseFailure(missing(2, 'Exit code 1\nValueError: boom'))
-  expect(before).toHaveLength(1)
-  expect((before[0] ?? []).flatMap(file => batch(disk, file).map(call => call.payload.tool_use_id))).toEqual(['p1'])
+  expect(waitedFor()).toContain(`${TE}/repos/repo-1/claude/envelope.json`)
+  await $.classic.PostToolUse(echo(2))
+  await $.classic.PostToolUseFailure(failingEdit(3))
+  expect(waitedFor()).toEqual([])
 })
 
-test('a long run of clean calls reaches the queue 64 at a time with no hook in between', async ($, on) => {
-  const { disk } = engine(on, { disk: { ...TE_PIN } })
-  await $.session.start(START)
-  for (let n = 1; n <= 65; n++) await $.classic.PostToolUse(echo(n))
-  expect(queued(disk).map(file => batch(disk, file).length)).toEqual([64])
-})
+const stuck = () => ({ ...tePin(), ...usual(2), [`${TE}/hosts/claude/sidecall.json`]: '{"at":1}' })
 
-test('on Windows the queue is in the home folder USERPROFILE names', async ($, on) => {
-  const { disk, runs } = engine(on, { disk: { '/Users/me/.tokeneconomizer/sessions/claude/S1.json': '{}' }, platform: 'windows', env: { USERPROFILE: 'C:\\Users\\me' } })
+for (const [attended, hint] of [['1', 'Press Esc to interrupt it.'], ['0', 'Press Ctrl+C to end the run.']] as const)
+  test(`a turn still stuck after a redirect says how to stop it, CLAUDE_CODE_SESSION_ATTENDED=${attended}`, async ($, on) => {
+    const { toasts } = engine(on, { disk: stuck(), hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: attended } })
+    await $.session.start(START)
+    for (let n = 1; n <= 18; n++) await $.classic.PostToolUseFailure(failingEdit(n))
+    expect(toasts).toHaveLength(2)
+    expect(toasts[1]).toContain(hint)
+  })
+
+test("a turn that keeps failing is redirected: the model gets the text and the person a toast", async ($, on) => {
+  const { toasts } = engine(on, { disk: stuck() })
   await $.session.start(START)
-  await $.classic.PostToolUse(echo(1))
-  await teEvent($, TE_EVENTS[2])
-  expect(runs).toEqual([])
-  expect(queued(disk, '/Users/me/.tokeneconomizer/locks/claude')).toHaveLength(1)
+  const answers = []
+  for (let n = 1; n <= 8; n++) answers.push(await $.classic.PostToolUseFailure(failingEdit(n)))
+  expect(answers.slice(0, 7)).toEqual(Array(7).fill({}))
+  expect(answers[7]?.additionalContext?.[0]).toMatch(/^Process check \(automated\): so far you've made 8 edits/)
+  expect(toasts).toEqual(['TokenEconomizer nudged this turn (cum-backstop): the same failure kept recurring.'])
 })
 
 // The engine starts a command on Windows only by its absolute path, and sh is
 // none of Windows' own: the module runs the sh of the Git on PATH.
-test("on Windows TokenEconomizer's scripts run under the sh of the Git on PATH, by its absolute path", async ($, on) => {
-  const stdins: string[] = []
-  const te = teHook(stdins)
-  const { runs } = engine(on, {
+test("on Windows TokenEconomizer's command line runs under the sh of the Git on PATH, by its absolute path, the judge in the background", async ($, on) => {
+  const home = '/Users/me/.tokeneconomizer'
+  const { disk, runs } = engine(on, {
     disk: {
-      '/Users/me/.tokeneconomizer/locks/claude/S1.hot': '',
-      '/Users/me/.tokeneconomizer/sessions/claude/S1.json': '{}',
+      ...tePin(home),
+      [`${home}/repos/repo-1/claude/envelope.json`]: usual(40)[`${TE}/repos/repo-1/claude/envelope.json`],
       '/Program Files/Git/cmd/git.exe': '',
       '/Program Files/Git/bin/sh.exe': '',
       [PRUNED]: denied('CronList'),
@@ -2521,65 +2531,39 @@ test("on Windows TokenEconomizer's scripts run under the sh of the Git on PATH, 
     },
     platform: 'windows',
     env: { USERPROFILE: 'C:\\Users\\me', PATH: 'C:\\Windows\\system32;"C:\\Program Files\\Git\\cmd"' },
-    run: (argv, disk, stdin) => (argv[1]?.endsWith('te-hook') ? te(argv, disk, stdin) : restore([])(argv, disk)),
+    run: (argv, disk) => (argv.includes('toolprune') ? restore([])(argv, disk) : ''),
   })
+  const sh = 'C:\\Program Files\\Git\\bin\\sh.exe'
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'CronList' })).deny).toMatch(/The rule is lifted now: call CronList again\.$/)
-  expect((await $.classic.PostToolUse(echo(1))).additionalContext).toEqual(['TokenEconomizer: try another way.'])
-  expect(runs.map(argv => argv[0])).toEqual(['C:\\Program Files\\Git\\bin\\sh.exe', 'C:\\Program Files\\Git\\bin\\sh.exe'])
-  expect(runs.map(argv => argv[1]?.replace(/\\/g, '/').split('/').at(-1))).toEqual(['te', 'te-hook'])
-})
-
-test('while the turn is hot, a clean call runs TokenEconomizer, whose context reaches the model and notice the person', async ($, on) => {
-  const stdins: string[] = []
-  const { disk, runs, toasts } = engine(on, { disk: { ...TE_PIN, [`${TE_LOCKS}/S1.hot`]: '' }, run: teHook(stdins) })
-  await $.session.start(START)
-  expect((await $.classic.PostToolUse(echo(1))).additionalContext).toEqual(['TokenEconomizer: try another way.'])
-  expect(runs).toHaveLength(1)
-  expect(runs[0]?.[0]).toBe('sh')
-  expect(runs[0]?.[1]).toMatch(/[\\/]te[\\/]scripts[\\/]te-hook$/)
-  expect(runs[0]?.slice(2)).toEqual(['--host', 'claude'])
-  expect(JSON.parse(stdins[0] ?? '{}')).toMatchObject({ hook_event_name: 'PostToolUse', ...AT, tool_use_id: 'p1' })
-  expect(toasts).toEqual(['TokenEconomizer nudged this turn.'])
-  expect(queued(disk)).toEqual([])
-})
-
-test('a call whose output could count as an error runs TokenEconomizer, and a failure takes no tool output', async ($, on) => {
-  const stdins: string[] = []
-  const { disk, runs } = engine(on, { disk: { ...TE_PIN }, run: teHook(stdins) })
-  await $.session.start(START)
-  const result = await $.classic.PostToolUseFailure(missing(1, 'Exit code 1\nTraceback (most recent call last):\nValueError: boom'))
-  expect(result).toEqual({ additionalContext: ['TokenEconomizer: try another way.'] })
-  await $.classic.PostToolUse(echo(2, { tool_response: { stdout: 'not ok 3 - parses', stderr: '', interrupted: false } }))
-  expect(runs).toHaveLength(2)
-  expect(stdins.map(stdin => JSON.parse(stdin).hook_event_name)).toEqual(['PostToolUseFailure', 'PostToolUse'])
-  expect(queued(disk)).toEqual([])
-})
-
-test('a Read of a file that mentions errors is still queued', async ($, on) => {
-  const { disk, runs } = engine(on, { disk: { ...TE_PIN } })
-  await $.session.start(START)
-  await $.classic.PostToolUse({ ...AT, tool_name: 'Read', tool_input: { file_path: '/repo/src/a.py' }, tool_response: { type: 'text', file: { content: 'raise ValueError("x")' } }, tool_use_id: 'r1' })
-  await teEvent($, TE_EVENTS[2])
-  expect(runs).toEqual([])
-  expect(queued(disk)).toHaveLength(1)
+  for (let n = 1; n <= 20; n++) await $.classic.PostToolUseFailure(failingEdit(n))
+  await $.classic.SessionEnd(END)
+  const { id } = JSON.parse(disk.get(`${home}/repos/repo-1/claude/judge/S1.request.json`) ?? '{}')
+  expect(id).toMatch(/^p1:0:1:\d+\.\d{3}$/)
+  expect(runs.map(argv => argv[0])).toEqual([sh, sh])
+  expect(runs[0]?.[1]?.replace(/\\/g, '/')).toMatch(/\/te\/scripts\/te$/)
+  expect(runs[1]?.[2]).toMatch(/&$/)
+  expect(runs[1]?.slice(5, 6)).toEqual([sh])
+  expect(runs[1]?.slice(7)).toEqual(['judge', '--session', 'S1', '--job', id, '--host', 'claude', '--cwd', '/repo'])
 })
 
 for (const env of [{ TE_DISABLE: '1' }, { TE_SIDECALL: 'yes' }])
   test(`${Object.keys(env)[0]} leaves TokenEconomizer out`, async ($, on) => {
-    const { disk, runs } = engine(on, { disk: {}, env })
+    const { disk, runs } = engine(on, { disk: tePin(), env })
     await $.session.start(START)
     await $.classic.PostToolUseFailure(missing(1, 'Exit code 1\nValueError: boom'))
     await $.classic.PostToolUse(echo(2))
-    expect([runs, queued(disk)]).toEqual([[], []])
+    await $.classic.SessionEnd(END)
+    expect([runs, teDoc(disk)]).toEqual([[], {}])
   })
 
 test("a subagent's call leaves TokenEconomizer out", async ($, on) => {
-  const { disk, runs } = engine(on, { disk: {} })
+  const { disk, runs } = engine(on, { disk: tePin() })
   await $.session.start(START)
   await $.classic.PostToolUseFailure({ ...missing(1, 'Exit code 1\nValueError: boom'), agent_id: 'a1' })
   await $.classic.PostToolUse({ ...echo(2), agent_id: 'a1' })
-  expect([runs, queued(disk)]).toEqual([[], []])
+  await $.classic.SessionEnd(END)
+  expect([runs, teDoc(disk)]).toEqual([[], {}])
 })
 
 test('three failures the module records refuse the fourth identical call, and a success lifts it', async ($, on) => {

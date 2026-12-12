@@ -15,18 +15,25 @@ export type Io = {
   write(path: string, text: string): Promise<void>
   /** `write` for a file another process reads: it sees the old text or the new, never a part. */
   replace(path: string, text: string): Promise<void>
-  /** Runs a save that the answer does not wait for. */
+  /** Runs work that the answer does not wait for, each after the one before. */
   later(save: () => Promise<unknown>): Promise<void>
   remove(path: string): Promise<void>
   realPath(path: string): Promise<string | undefined>
   /** True for the first caller with this path only. */
   claim(path: string): Promise<boolean>
+  /** Makes an empty file, or answers false when there is one. One caller alone makes it, whatever process it is in. */
+  create(path: string): Promise<boolean>
+  /** When the file last changed, in ms since the epoch. */
+  mtime(path: string): Promise<number | undefined>
   /** Runs git, for `ms` at most; undefined when it cannot run or takes longer. */
   git(args: string[], ms: number): Promise<{ status: number; stdout: string } | undefined>
   wait(ms: number): Promise<void>
   /** Logs a swallowed failure with EMPSTACK_DEBUG=1. */
   report(where: string, error: unknown): void
   isWindows(): Promise<boolean>
+  isMac(): Promise<boolean>
+  /** Whether this turn ends in a compaction the Lead asked for. */
+  isCompacting(): Promise<boolean>
   stateRoot(): Promise<string>
   claudeDir(): Promise<string | undefined>
   switchesFile(): Promise<string | undefined>
@@ -45,5 +52,7 @@ export type Io = {
     env(): Promise<Record<string, string | undefined>>
     /** Its hook command's stdout for `input`; rejects when it cannot run. */
     run(input: unknown): Promise<string>
+    /** Starts its command line in the background for the checkout at `cwd`; what it prints is added to the file `log`. */
+    start(args: string[], cwd: string, log: string): Promise<void>
   }
 }

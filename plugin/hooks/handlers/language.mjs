@@ -4,7 +4,7 @@ import { openStore } from "../lib/store.mjs";
 import { opensTurn } from "../lib/lines.mjs";
 import { readJsonl } from "../lib/node-io.mjs";
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "../lib/language.mjs";
-import { languageFile, readSettings } from "../lib/language-file.mjs";
+import { languageFile } from "../lib/language-file.mjs";
 
 const SKILL = fileURLToPath(new URL("../../skills/language/SKILL.md", import.meta.url));
 const PROMPT_LETTERS = 10;
@@ -20,27 +20,6 @@ function replies(transcriptPath) {
       for (const b of line.message.content) if (b?.type === "text" && typeof b.text === "string") out[out.length - 1] += `${b.text}\n`;
   }
   return out;
-}
-
-// The transcript can lag behind the message that ended the turn.
-function currentReply(input) {
-  const text = replies(input.transcript_path).at(-1);
-  const last = typeof input.last_assistant_message === "string" ? input.last_assistant_message.trim() : "";
-  return last && !text.trimEnd().endsWith(last) ? `${text}\n${last}` : text;
-}
-
-export function Stop(input) {
-  const language = readSettings();
-  if (!language) return;
-  const store = openStore(input.session_id);
-  const cycle = store.doc("cycle")?.id ?? "none";
-  if (store.facts("language", cycle).length) return;
-  const { letters, ratio } = share(currentReply(input), language);
-  if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
-  store.fact("language", cycle, "rewrite", { ratio });
-  return {
-    context: `${HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
-  };
 }
 
 function offer(language) {

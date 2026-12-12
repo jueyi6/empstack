@@ -1,6 +1,24 @@
 // What a session's transcript lines say: the plan, the skills used, where it was compacted.
-import { isBoundary, toolUses } from "./lines.mjs";
+import { isBoundary, opensTurn, parseJsonl, TAIL_BYTES, toolUses } from "./lines.mjs";
 import { emptyPlan, endTurn, planItems, planStep } from "./plan.mjs";
+
+// The session's latest lines. An event's checks run at once on one `input` and share the read.
+const reads = new WeakMap();
+export function recentLines(input, io) {
+  if (!reads.has(input)) reads.set(input, io.tail(input.transcript_path, TAIL_BYTES).then((text) => parseJsonl(text ?? "")));
+  return reads.get(input);
+}
+
+// What Claude wrote in each turn.
+export function replies(lines) {
+  const out = [""];
+  for (const line of lines) {
+    if (opensTurn(line)) out.push("");
+    else if (line?.type === "assistant" && Array.isArray(line.message?.content))
+      for (const b of line.message.content) if (b?.type === "text" && typeof b.text === "string") out[out.length - 1] += `${b.text}\n`;
+  }
+  return out;
+}
 
 function createdTaskIds(lines) {
   const ids = new Map();

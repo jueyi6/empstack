@@ -1,6 +1,6 @@
 // The checks' io on Node, where the tests run them.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { activeTeHome, claudeDir } from "./home.mjs";
@@ -73,7 +73,7 @@ export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
   return parseJsonl(text, match);
 }
 
-function claim(path) {
+function create(path) {
   mkdirSync(dirname(path), { recursive: true });
   try {
     writeFileSync(path, "", { flag: "wx" });
@@ -92,16 +92,20 @@ export const nodeIo = (env = process.env) => ({
   tail: async (path, bytes) => attempt(() => readTail(path, bytes)),
   readFrom: async (path, from, maxBytes) => attempt(() => readFrom(path, from, maxBytes)),
   write: async (path, text) => writeText(path, text),
-  later: async (save) => void (await save()),
+  later: async (work) => void (await work()),
   remove: async (path) => rmSync(path, { force: true }),
   replace: async (path, text) => writeText(path, text),
   realPath: async (path) => attempt(() => realpathSync.native(path)),
-  claim: async (path) => claim(path),
+  claim: async (path) => create(path),
+  create: async (path) => create(path),
+  mtime: async (path) => attempt(() => statSync(path).mtimeMs),
   git: async (args, ms) => {
     const { error, status, stdout } = spawnSync("git", args, { env, encoding: "utf8", timeout: ms, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
     return error ? undefined : { status, stdout };
   },
   isWindows: async () => process.platform === "win32",
+  isMac: async () => process.platform === "darwin",
+  isCompacting: async () => env.EMPSTACK_COMPACTING === "1",
   stateRoot: async () => stateRoot(env),
   claudeDir: async () => claudeDir(env),
   switchesFile: async () => switchesFile(env),
@@ -118,5 +122,6 @@ export const nodeIo = (env = process.env) => ({
     env: async () => env,
     run: async (input) =>
       spawnSync("sh", [TE_HOOK, "--host", "claude"], { input: JSON.stringify(input), env, timeout: 60_000, encoding: "utf8", windowsHide: true }).stdout,
+    start: async (args, cwd) => void spawnSync("sh", [TE, ...args, "--host", "claude", "--cwd", cwd], { env, timeout: 60_000, stdio: "ignore", windowsHide: true }),
   },
 });
