@@ -1,6 +1,7 @@
 // lib/te/config.mjs against TokenEconomizer's config.py on made-up config files and environments.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
 import { config } from "../../../plugin/hooks/lib/te/config.mjs";
 import { inPython, needsPython } from "./python.mjs";
 
@@ -38,4 +39,16 @@ print(json.dumps(out))`,
     cases,
   );
   cases.forEach((c, i) => assert.deepEqual(config(...c), found[i], JSON.stringify(c)));
+});
+
+test("TE_DISABLE turns TokenEconomizer off for exactly the values its Python reads as set", needsPython, () => {
+  const values = ["1", "true", "TRUE", "Yes", "on", " on ", "\ttrue\n", "\v1\f", "", "0", "no", "off", "false", "1 1", "truee", "y", "onn"];
+  const off = inPython(
+    `import json, sys, tempfile
+from tokeneconomizer.plugin.config import load_config
+with tempfile.TemporaryDirectory() as d:
+    print(json.dumps([not load_config(d, d, {"TE_DISABLE": v}).enabled for v in json.load(sys.stdin)]))`,
+    values,
+  );
+  assert.deepEqual(values.map(isSet), off);
 });

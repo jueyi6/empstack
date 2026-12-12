@@ -733,7 +733,7 @@ def cmd_fold(args):
 
 
 def _drop_old_queues(root, max_age_s=86400):
-    """empstack: up to 0.9 the hooks kept queues and locks under `locks/`."""
+    """empstack: the queues and locks the hooks kept while each was a process of its own."""
     base = os.path.join(root, "locks", "claude")
     for name in os.listdir(base) if os.path.isdir(base) else []:
         path = os.path.join(base, name)

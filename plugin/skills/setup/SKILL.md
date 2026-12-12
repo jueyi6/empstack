@@ -25,7 +25,7 @@ Open with these, in a few plain sentences, before the first question.
 ## Python and Node
 
 1. Explain TokenEconomizer, which empstack includes. It lowers what each chat costs: it learns which tools a repository never uses and stops loading them, and it stops a turn that is stuck in a loop. It needs Python 3.10 or newer on this computer. Without it, the rest of empstack works and TokenEconomizer does nothing.
-2. Run `"${CLAUDE_PLUGIN_ROOT}/te/scripts/te" doctor`, which picks a Python the way the hooks do. Its first line gives the version, `python <version> ok`, or says the Python is too old, or nothing answers.
+2. Run `"${CLAUDE_PLUGIN_ROOT}/te/scripts/te" doctor`, which picks the Python empstack runs TokenEconomizer with. Its first line gives the version, `python <version> ok`, or says the Python is too old, or nothing answers.
 3. Find the stable release in `https://endoflife.date/api/v1/products/python/`: under `result.releases`, the newest release whose `releaseDate` has passed. `isEol` marks the versions past end of life.
    - The lookup fails → take the newest `Python.Python.3.<minor>` that `winget search --id Python.Python.3` lists, or Homebrew's `python`.
 4. If the Python is missing, older than 3.10, or past end of life, ask whether to install the stable release, and recommend yes. Say which Python was found and why it falls short, for example that its security fixes have stopped. Say that the new one installs beside the old one, removes nothing, and applies to chats opened afterward.

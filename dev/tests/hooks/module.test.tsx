@@ -91,6 +91,8 @@ type World = {
   cwd?: string
   unreadable?: RegExp
   unwritable?: { test(path: string): boolean }
+  // How many renames are refused before one lands, as on Windows while another process has the file open.
+  busy?: number
   // The person's pick in a `$.ui.ask` dialog, given its options; undefined closes it unanswered.
   answer?: (options: string[]) => string | undefined
   // What Claude Code adds to the environment of a hook's command.
@@ -131,6 +133,7 @@ const engine = (
     cwd = '/repo/src',
     unreadable,
     unwritable,
+    busy = 0,
     answer = () => undefined,
     hookEnv = {},
     beneath = () => ({}),
@@ -275,7 +278,9 @@ const engine = (
     else files[name] = e.text
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }
   })
+  let refusals = busy
   on('fs.rename', (_, e) => {
+    if (refusals-- > 0) throw new Error(`EPERM: ${e.to}`)
     const [from, to] = [slashed(e.from), slashed(e.to)]
     const text = held(e.from)
     if (text === undefined) throw new Error(`ENOENT: ${e.from}`)
@@ -2480,6 +2485,16 @@ for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.
     expect(teDoc(disk, home).turns.map((turn: { turn_key: string; tool_calls: number }) => [turn.turn_key, turn.tool_calls])).toEqual([['p1', 2]])
     expect(JSON.parse(disk.get(`${home}/repos/repo-1/claude/envelope.json`) ?? '{}').resolved_turns).toEqual([2])
     expect([detached(runs), toasts, [...disk.keys()].filter(path => /\.(claim|tmp)$/.test(path))]).toEqual([[FOLD(home)], [], []])
+  })
+
+for (const [busy, saved, logs] of [[3, 'p1', []], [Infinity, undefined, [/^after the answer: /]]] as const)
+  test(`a session document another process holds open ${saved ? 'lands once it lets go' : 'for over a second is reported'}, and no copy of it is left`, async ($, on) => {
+    const { disk, logged } = engine(on, { disk: tePin(), busy, logs: [...logs] })
+    await $.session.start(START)
+    await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
+    await $.classic.Stop(STOP)
+    await $.classic.SessionEnd(END)
+    expect([teDoc(disk).turns?.[0].turn_key, logged.length > 0, [...disk.keys()].filter(path => path.endsWith('.tmp'))]).toEqual([saved, logs.length > 0, []])
   })
 
 test('a session that ends is saved with its open turn closed before it is handed to a fold, which the end waits to see started', async ($, on) => {

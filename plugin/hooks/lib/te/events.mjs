@@ -1,4 +1,4 @@
-// plugin/controller.py: what TokenEconomizer does at each hook event, on the Python's own state files.
+// What TokenEconomizer does at each hook event, from upstream's plugin/controller.py, on the state files its Python (te/lib) reads and writes.
 import { json } from "../lines.mjs";
 import { toolCall } from "./call.mjs";
 import { config, isHeadless } from "./config.mjs";

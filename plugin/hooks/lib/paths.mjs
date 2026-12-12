@@ -33,7 +33,7 @@ export const languageFile = (env, home) => env.EMPSTACK_LANGUAGE_FILE || inClaud
 
 // TokenEconomizer's state folder, as its paths.py finds it.
 export const teHome = (env, home) => env.TOKENECONOMIZER_HOME || (home && under(home, ".tokeneconomizer"));
-// TE_DISABLE and TE_SIDECALL as TokenEconomizer reads them (plugin/hook.py `_truthy`).
+// TE_DISABLE and TE_SIDECALL as TokenEconomizer reads them.
 export const isSet = (value) => ["1", "true", "yes", "on"].includes(String(value ?? "").trim().toLowerCase());
 // Its state folder, undefined while it is off.
 export const activeTeHome = (env, home) => (isSet(env.TE_DISABLE) || isSet(env.TE_SIDECALL) ? undefined : teHome(env, home));

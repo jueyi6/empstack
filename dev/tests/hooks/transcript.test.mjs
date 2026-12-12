@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nodeIo, readFrom, readJsonl } from "../../../plugin/hooks/lib/node-io.mjs";
+import { nodeIo, readFrom, readJsonl } from "./node-io.mjs";
 import { subagent } from "../../../plugin/hooks/lib/pretool.mjs";
 import { linesAbove } from "../../../plugin/hooks/lib/lines.mjs";
 import { boundaryIndexes, planState, skillLine, skillsUsed } from "../../../plugin/hooks/lib/transcript.mjs";

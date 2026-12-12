@@ -6,10 +6,8 @@ import { join } from "node:path";
 import * as config from "../../../plugin/hooks/config.ts";
 import { claudeDir } from "../../../plugin/hooks/lib/home.mjs";
 import { languageFile } from "../../../plugin/hooks/lib/language-file.mjs";
-import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
 import { ENV as TE_ENV } from "../../../plugin/hooks/lib/te/config.mjs";
-import { stateRoot } from "../../../plugin/hooks/lib/store.mjs";
-import { switchesFile } from "../../../plugin/hooks/lib/switches.mjs";
+import { nodeIo, stateRoot, switchesFile } from "./node-io.mjs";
 
 const isWindows = process.platform === "win32";
 
@@ -41,7 +39,7 @@ const hooksModule = async () => ({
   state: await config.stateRoot(engine),
   te: await config.teHome(engine),
 });
-const commandHooks = async () => ({
+const inNode = async () => ({
   claudeDir: claudeDir(),
   switches: switchesFile(),
   language: languageFile(),
@@ -80,5 +78,5 @@ test("the hooks module names every TokenEconomizer variable its settings read", 
 });
 
 for (const [name, changes] of Object.entries(cases))
-  test(`the hooks module finds empstack's files where the command hooks do, ${name}`, () =>
-    withEnv(changes, async () => assert.deepEqual(await hooksModule(), await commandHooks())));
+  test(`the hooks module finds empstack's files where its Node scripts do, ${name}`, () =>
+    withEnv(changes, async () => assert.deepEqual(await hooksModule(), await inNode())));

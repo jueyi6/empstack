@@ -207,7 +207,7 @@ const ASK = () => call("mcp__empstack__adaptive-autocompact", { compact: "keep t
 const OPEN = () => todos("completed", "in_progress", "pending");
 
 test("Stop: a turn that called the context tool still gets the plan check from the handler itself", () => {
-  // guard.mjs skips Stop while EMPSTACK_COMPACTING is set; without it, the plan check stands.
+  // Stop is skipped while EMPSTACK_COMPACTING is set; without it, the plan check stands.
   const { prompt, stop } = lab();
   prompt("Now something else entirely.", "p1");
   assert.match(stop([OPEN(), ASK(), said("Another subject, so I compact first.")]), /Your plan still has open items/);

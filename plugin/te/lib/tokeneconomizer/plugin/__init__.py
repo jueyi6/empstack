@@ -9,8 +9,9 @@ fails open.
                     survives hook processes, sessions and plugin updates;
   * agents       -- `hosts`: hook payloads in, hook outputs out, for Claude Code, Codex, Copilot
                     CLI and Pi; `adapter`: the `DomainAdapter` for a real repository;
-  * at each hook -- `controller`: inject the learned facts at session start, guard each
-                    prompt-turn call by call, and hand a finished session to `fold`;
+  * at each hook -- empstack: `plugin/hooks/lib/te/`, in JavaScript: inject the learned facts
+                    at session start, guard each prompt-turn call by call, and hand a finished
+                    session to `fold`;
   * after a session -- `fold`: run `PrefixStage` and `ToolingStage` over the finished session,
                     off the agent's critical path; `denylist` writes an approved proposal into
                     the agent's own settings file; `history`: a repository's sessions from
@@ -18,8 +19,7 @@ fails open.
   * model calls  -- `sidecall`, `judge`: LLM calls through the agent's own CLI (the proposer
                     with micro-skills on, the judge with the loop guard on), charged to the
                     session's ledger (`accounting`);
-  * commands     -- `hook.main` (what the hooks execute) and `cli.main` (`te`), with
-                    `toolcheck`, `repomap` and `probe` behind it.
+  * commands     -- `cli.main` (`te`), with `toolcheck`, `repomap` and `probe` behind it.
 
 What differs from a benchmark run is written down where it differs: there is no grader, so the
 loop guard's envelope learns from a "turn ended green" proxy; a "task" is a session for the

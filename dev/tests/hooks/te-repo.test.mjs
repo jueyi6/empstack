@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { nodeIo } from "./node-io.mjs";
 import { identity, normalRemote } from "../../../plugin/hooks/lib/te/repo.mjs";
 import { inPython, needsPython } from "./python.mjs";
 

@@ -56,7 +56,7 @@ def spawn(cmd, cwd, env, log_path):
     return _spawn_wmi(cmd, cwd, env, log_path)
 
 
-# empstack: a spec file stays on disk when its hook is killed before WMI starts the child, so it
+# empstack: a spec file stays on disk when its writer is killed before WMI starts the child, so it
 # holds no variable named for a credential or for who the person is. The job needs none of them:
 # the agent CLI it calls signs in from its own config folder.
 _SECRET = re.compile(r"PASSW|SECRET|CREDENTIAL|APIKEY"
@@ -65,7 +65,7 @@ _STALE_S = 600      # a spec file this old was never read: the child removes it 
 
 
 def _sweep(env):
-    """Remove the spec files killed hooks left in every repository's state, not only this one:
+    """Remove the spec files killed writers left in every repository's state, not only this one:
     most sit in repositories never opened again. A marker keeps it to once per _STALE_S, so a
     spawn mostly pays one stat for it."""
     from .paths import state_root

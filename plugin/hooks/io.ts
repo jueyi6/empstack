@@ -47,7 +47,7 @@ function write($: EngineInterface, path: string, text: string) {
 }
 const claimed = new Set<string>()
 
-// Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second, as lib/store.mjs does.
+// Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second.
 let copies = 0
 async function replace($: EngineInterface, path: string, text: string) {
   const temp = `${path}.${Date.now()}.${copies++}.tmp`

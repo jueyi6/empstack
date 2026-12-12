@@ -1,16 +1,55 @@
 // The checks' io on Node, where the tests run them.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { activeTeHome, claudeDir } from "./home.mjs";
-import { languageFile } from "./language-file.mjs";
-import { parseJsonl, TAIL_BYTES } from "./lines.mjs";
-import { stateRoot, writeText } from "./store.mjs";
-import { switchesFile } from "./switches.mjs";
+import { activeTeHome, claudeDir } from "../../../plugin/hooks/lib/home.mjs";
+import { languageFile } from "../../../plugin/hooks/lib/language-file.mjs";
+import { parseJsonl, TAIL_BYTES } from "../../../plugin/hooks/lib/lines.mjs";
+import * as paths from "../../../plugin/hooks/lib/paths.mjs";
 
-const PLUGIN_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/[\\/]$/, "");
-const TE = fileURLToPath(new URL("../../te/scripts/te", import.meta.url));
+const PLUGIN_ROOT = fileURLToPath(new URL("../../../plugin", import.meta.url));
+const TE = join(PLUGIN_ROOT, "te", "scripts", "te");
+
+export const stateRoot = (env = process.env) => paths.stateRoot(env, tmpdir());
+export const switchesFile = (env = process.env) => paths.switchesFile(env, homedir());
+
+// Tests run events of one session in processes side by side. On Windows a rename onto a file fails with EPERM while another process renames onto or reads it,
+// so it is retried up to a second, until it lands or another writer's file does (the later one): waiting for this one starved a writer under load.
+const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RETRY_MS = 1000;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const fileId = (path) => statSync(path, { bigint: true, throwIfNoEntry: false })?.ino;
+
+function rename(from, to) {
+  const end = Date.now() + RETRY_MS;
+  let held;
+  for (let tries = 1; ; tries++) {
+    try {
+      return renameSync(from, to);
+    } catch (error) {
+      if (!BUSY.has(error.code)) throw error;
+      const id = fileId(to);
+      if (tries === 1) held = id;
+      else if (id !== held) return rmSync(from, { force: true });
+      if (Date.now() > end) throw error;
+      pause(Math.min(tries * 2, 20));
+    }
+  }
+}
+
+function writeText(file, text) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = join(dirname(file), `.${basename(file)}.${process.pid}.tmp`);
+  writeFileSync(tmp, text);
+  try {
+    rename(tmp, file);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+}
 
 const attempt = (read) => {
   try {

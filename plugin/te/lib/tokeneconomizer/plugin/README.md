@@ -1,16 +1,15 @@
 # Plugin runtime
 
-What the plugin's hooks and the `te` command run. The agent launches itself; this package runs
-only when the agent calls a hook, each call a fresh process, so what is learned lives on disk and
-every handler returns fast and fails open.
+What the `te` command runs, and what empstack's hooks start in the background. In empstack the
+hooks themselves are JavaScript, `plugin/hooks/lib/te/`, on the state files this package reads and
+writes; upstream's `hook.py`, `controller.py` and `hookqueue.py` are not here.
 
-What happens at each hook, and how each agent was verified to behave, is in
-[`docs/PLUGIN.md`](../../docs/PLUGIN.md); `controller.py` implements it.
+What happens at each hook, and how each agent was verified to behave, is in upstream's
+`docs/PLUGIN.md`.
 
 | Module | |
 |---|---|
-| `hook.py`, `cli.py` | entry points: the hook dispatcher and `te` |
-| `controller.py` | what happens at each hook |
+| `cli.py` | the entry point: `te` |
 | `hosts.py` | per-agent hook payloads and outputs (Claude Code, Codex, Copilot CLI, Pi, opencode, Cursor, Hermes Agent) |
 | `fold.py` | a finished session through `PrefixStage` and `ToolingStage` |
 | `history.py` | `te history import`: a repository's Claude Code sessions from before the plugin, folded once, oldest first, to learn from |

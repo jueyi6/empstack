@@ -3,10 +3,9 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
-import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
 import { format, merge } from "../../../plugin/hooks/lib/result.mjs";
-import { stateRoot } from "../../../plugin/hooks/lib/store.mjs";
 import { release } from "../../../plugin/hooks/lib/te/events.mjs";
+import { nodeIo, stateRoot } from "./node-io.mjs";
 
 function report(where, error) {
   if (process.env.EMPSTACK_DEBUG !== "1") return;

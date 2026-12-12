@@ -59,6 +59,13 @@
     "vendor": {
       "tokeneconomizer": "te/lib/tokeneconomizer",
       "plugin/scripts": "te/scripts"
+    },
+    "ported": {
+      "tokeneconomizer/plugin/controller.py": "hooks/lib/te/events.mjs",
+      "tokeneconomizer/plugin/hook.py": "hooks/lib/te/events.mjs",
+      "tokeneconomizer/plugin/hookqueue.py": "hooks/lib/te/events.mjs",
+      "plugin/scripts/te-hook": "hooks/io.ts",
+      "plugin/scripts/te-hook.cmd": "hooks/io.ts"
     }
   }
 }

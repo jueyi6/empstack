@@ -1,4 +1,4 @@
-// plugin/controller.py session_start: what TokenEconomizer says as a session starts. `seen` is the repository's notices.json, what the person was told already.
+// What TokenEconomizer says as a session starts. `seen` is the repository's notices.json, what the person was told already.
 import { sha1 } from "../identity.mjs";
 import { prunedLine } from "./toolprune.mjs";
 

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { nodeIo } from "./node-io.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 import { format } from "../../../plugin/hooks/lib/result.mjs";
 

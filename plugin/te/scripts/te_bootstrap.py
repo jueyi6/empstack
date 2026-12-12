@@ -328,7 +328,8 @@ def core_path():
                   _symlink_stub(plugin_root), os.path.dirname(plugin_root)]
                  + _marketplace_sources(plugin_root)
                  + _extra_sources(plugin_root)):
-        if cand and os.path.isfile(os.path.join(cand, "tokeneconomizer", "plugin", "hook.py")):
+        # empstack: cli.py, as there is no hook.py here
+        if cand and os.path.isfile(os.path.join(cand, "tokeneconomizer", "plugin", "cli.py")):
             return cand
     return None
 
@@ -377,25 +378,6 @@ def main():
         sys.stderr.write("TokenEconomizer needs Python >= %d.%d (this is %s); set TE_PYTHON\n"
                          % (MIN_VERSION[0], MIN_VERSION[1], sys.version.split()[0]))
         return 1
-    # empstack: the controller answers a subagent's PostToolUse `{}`, but only after the package
-    # import, the context, the session lock and the queue drain, about 500 ms per tool call. With
-    # the `--host claude` hooks.json passes, the payload is Claude Code's, whose `agent_id` marks
-    # a subagent, so the call is answered here before any import.
-    stdin = None
-    if mode == "hook" and "--host" in rest[:-1] and rest[rest.index("--host") + 1] == "claude":
-        import io
-        import json
-        raw = sys.stdin.buffer.read()
-        if b'"agent_id"' in raw:
-            try:
-                payload = json.loads(raw.decode("utf-8"))
-            except ValueError:
-                payload = None
-            if (isinstance(payload, dict) and payload.get("agent_id")
-                    and payload.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure")):
-                sys.stdout.write("{}\n")
-                return 0
-        stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
     # Everything the plugin writes under its state root is derived from the agents' session
     # logs, which the agents keep private; so are these files.
     os.umask(0o077)
@@ -411,9 +393,11 @@ def main():
     if core:
         sys.path.insert(0, core)
     try:
+        # empstack: only upstream's tests pass `hook` (dev/tools/te-drift.mjs --test). The hooks are
+        # plugin/hooks/lib/te/.
         if mode == "hook":
             from tokeneconomizer.plugin import hook
-            return hook.main(rest, stdin=stdin)     # empstack: the payload read above
+            return hook.main(rest)
         from tokeneconomizer.plugin import cli
         return cli.main(rest)
     except ImportError:

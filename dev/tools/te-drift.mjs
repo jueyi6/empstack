@@ -10,6 +10,9 @@
 //
 // The Claude Code bundle (scripts/build_plugin.py) is a plain copy: plugin/scripts and the
 // tokeneconomizer package, which dev/UPSTREAM.json's `vendor` map lays out as plugin/te/ has them.
+// The files its `ported` map names run as JavaScript, in the file it gives: the first form leaves them
+// out, `--upstream` shows their changes like any other, and `--test` runs upstream's own copy of them
+// on plugin/te/'s store, settings and fold.
 // Exports are cached under the system temp folder. Set GITHUB_TOKEN ($(gh auth token)) on 403s.
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -73,17 +76,12 @@ function diff(a, b, cwd) {
 // why. --test leaves them out, so it fails only on what a port broke. A port
 // that changes one of these behaviors updates this list.
 const KNOWN = {
-  "tests/test_live_hooks.py::test_with_propose_unused_tools_are_proposed_but_nothing_changes_until_applied": "commands are /empstack:te-*",
-  "tests/test_live_hooks.py::test_by_default_unused_tools_are_removed_from_the_next_session_and_it_says_so": "commands are /empstack:te-*",
-  "tests/test_live_repos.py::test_a_session_start_says_once_what_carrying_state_over_moved": "commands are /empstack:te-*",
-  "tests/test_hook_queue.py::test_an_unreadable_queue_entry_is_dropped": "the drain goes through ctrl.store",
-  "tests/test_hook_queue.py::test_idle_locks_go_and_a_queue_with_events_stays": "a queue with events is pruned once idle",
-  "tests/test_hook_queue.py::test_the_prune_leaves_the_lock_of_a_session_older_than_idle": "idle .hot locks are pruned",
-  "tests/test_store_windows_replace.py::test_windows_retries_a_read_blocked_by_another_process": "the store reads through its in-memory path",
-  "tests/test_store_windows_replace.py::test_a_read_that_stays_blocked_raises_rather_than_reads_as_empty": "the store reads through its in-memory path",
   "tests/test_history_import.py::test_the_next_live_fold_under_auto_holds_nothing_that_rests_on_history": "auto holds a list resting on history too; fold keeps Claude Code's built-in tools",
   "tests/test_history_import.py::test_by_default_a_session_start_reads_no_history_and_an_import_by_hand_does": "history_import is on by default",
+  "tests/test_plugin_package.py::test_pi_completes_te_as_its_parser_declares_it": "`te upkeep` and `te repomap for-prompt` are empstack's, and it carries no pi extension",
 };
+
+const ported = Object.keys(te.ported);
 
 async function test(src) {
   const work = mkdtempSync(join(tmpdir(), "empstack-te-test-"));
@@ -95,6 +93,8 @@ async function test(src) {
       rmSync(join(tree, from), { recursive: true, force: true });
       cpSync(join(pluginRoot, to), join(tree, from), { recursive: true, filter: (p) => !skip(p.split(/[\\/]/).pop()) });
     }
+    for (const file of ported) cpSync(join(src, file), join(tree, file));
+    for (const file of ported.filter((f) => f.startsWith("tokeneconomizer/"))) cpSync(join(src, file), join(tree, "plugin/lib", file));
     // tests/test_dead_code.py lists the checkout's files with git.
     for (const git of [["init", "-q"], ["-c", "core.autocrlf=false", "add", "-A"]]) execFileSync("git", git, { cwd: tree, stdio: "ignore" });
     const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONPYCACHEPREFIX: join(work, "pycache") };
@@ -131,6 +131,8 @@ if (flag("--upstream")) {
   if (flag("--test")) process.exit(await test(src));
   const work = mkdtempSync(join(tmpdir(), "empstack-te-drift-"));
   layOut(src, join(work, "a"));
+  for (const [from, to] of Object.entries(te.vendor))
+    for (const file of ported.filter((f) => f.startsWith(`${from}/`))) rmSync(join(work, "a", to + file.slice(from.length)));
   copyText(join(pluginRoot, "te"), join(work, "b", "te"));
   diff("a", "b", work);
   rmSync(work, { recursive: true, force: true });

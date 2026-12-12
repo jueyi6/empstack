@@ -293,7 +293,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 - **pstack 우선.** pstack과 Matt의 스킬이 겹치는 일은 pstack 것만 넣었습니다.
 - **한 줄기.** Matt의 wayfinder, 스펙, 티켓 스킬은 pstack 플레이북 옆의 플레이북이 됐습니다. 모든 작업이 단계별 카탈로그 하나를 거치고, 플레이북마다 다음 플레이북을 알려 줍니다. wayfinder의 결정 티켓은 pstack의 도구로 풀고, 완성된 지도는 다음 단계가 정해진 입력으로 읽습니다.
 - **Claude 전용.** 모든 에이전트가 Claude 모델로 돕니다. Cursor 전용 도구와 경로는 Claude Code에 있는 것으로 바꿨습니다.
-- **TokenEconomizer도 뜻으로 옮깁니다.** Claude Code용 실행 부분은 `plugin/te/`에 있습니다. empstack이 고친 줄마다 `# empstack:` 주석이 붙어 있고, `node dev/tools/te-drift.mjs`가 기준 커밋과 비교해 그 목록을 보여 줍니다. empstack 쪽 연결은 `plugin/hooks/handlers/te.mjs`에 있습니다.
+- **TokenEconomizer도 뜻으로 옮깁니다.** Claude Code용 실행 부분은 `plugin/te/`에 있습니다. empstack이 고친 줄마다 `# empstack:` 주석이 붙어 있고, `node dev/tools/te-drift.mjs`가 기준 커밋과 비교해 그 목록을 보여 줍니다. 훅 이벤트마다 하는 일은 훅 모듈이 `plugin/hooks/lib/te/`의 코드로 같은 상태 파일을 읽고 쓰며 처리합니다. 이 코드가 대신하는 원본 파일은 `dev/UPSTREAM.json`에 적혀 있습니다.
 
 ## 업데이트는 어떻게 이루어지나
 
@@ -330,7 +330,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `plugin/skills/empstack/` | 진입 스킬, 플레이북, `worker.md`, PR 스크립트 |
 | `plugin/skills/<이름>/` | 그 밖의 스킬과 명령 |
 | `plugin/agents/` | `poteto-agent`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
-| `plugin/hooks/` | `guard.mjs`와 핸들러, 훅 모듈 `module.tsx`(`tools.ts`와 사이드바의 `panel.ts` 포함) |
+| `plugin/hooks/` | 훅 모듈 `module.tsx`. 훅 이벤트마다 하는 검사는 `lib/`(TokenEconomizer는 `lib/te/`)에 있고, `tools.ts`와 사이드바의 `panel.ts`도 여기 있습니다. |
 | `plugin/mcp-proxy/` | `mcp idle` 스위치. `proxy.mjs`는 Claude 데스크톱 앱의 MCP 서버를 첫 도구 호출 때 켜고 일정 시간 안 쓰면 끄며, `wrap.mjs`는 데스크톱 설정 파일이 이 프록시를 거치게 손으로 바꿈. 세션 시작 때는 훅 모듈이 `hooks/lib/mcp-idle.mjs`로 같은 일을 함. `mcp-proxy/README.md` 참고 |
 | `plugin/te/` | empstack의 변경에 `# empstack:` 주석을 단 TokenEconomizer |
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | 원본 라이선스 원문, 스킬이 쓰는 용어 |

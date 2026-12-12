@@ -215,7 +215,7 @@ def hermes_session_usage(path):
 
 # -- the live database, for the plugin's own side calls --------------------------------------
 def _sqlite():
-    """sqlite3, imported here, not with this module: it takes a tenth of a second of every hook's
+    """sqlite3, imported here, not with this module: it takes a tenth of a second of every `te`
     start on Windows (empstack), and only the reads below use it."""
     import sqlite3
     return sqlite3

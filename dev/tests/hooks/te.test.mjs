@@ -6,8 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
-import { inPython, pythonAt } from "./python.mjs";
-import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
+import { pythonAt } from "./python.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { findGit, findShell } from "../../../plugin/hooks/lib/programs.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
@@ -140,75 +139,6 @@ test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", nee
   const line = slash(run.stdout.split("\n").find((l) => l.startsWith("rtk")) ?? "");
   assert.ok(line.includes(slash(join(dir, "config", "settings.json"))), run.stdout);
   assert.ok(!line.includes(slash(home)), line);
-});
-
-const hookPath = fileURLToPath(new URL("../../../plugin/te/scripts/te-hook", import.meta.url));
-
-// A stand-in for Python that says it ran, and fails as CPython does on a missing script.
-function fakePython(dir) {
-  const file = join(dir, "fake-python");
-  writeFileSync(file, '#!/bin/sh\ncat >/dev/null\n[ -f "$1" ] || { echo "can\'t open file \'$1\'" >&2; exit 2; }\necho \'{"ran":"python"}\'\n', { mode: 0o755 });
-  return file;
-}
-
-test("te-hook answers TE_DISABLE from the shell, for exactly the values TokenEconomizer reads as set", () => {
-  const { dir } = lab();
-  const python = fakePython(dir);
-  const answer = (value) => {
-    const env = { ...process.env, TE_PYTHON: python, TE_DISABLE: value };
-    const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(events.Stop), env, encoding: "utf8" });
-    return `${r.status} ${r.stdout.trim()}`;
-  };
-  for (const value of ["1", "true", "TRUE", "Yes", "on", " on ", "\ttrue\n", "\v1\f"])
-    assert.equal(answer(value), "0 {}", JSON.stringify(value));
-  for (const value of ["", "0", "no", "off", "false", "1 1", "truee", "y", "onn"])
-    assert.equal(answer(value), '0 {"ran":"python"}', JSON.stringify(value));
-});
-
-test("te-hook beside no te_bootstrap.py answers {} and exits 0, not a blocking 2", () => {
-  const { dir } = lab();
-  mkdirSync(join(dir, "scripts"));
-  const hook = join(dir, "scripts", "te-hook");
-  writeFileSync(hook, readFileSync(hookPath), { mode: 0o755 });
-  const env = { ...process.env, TE_PYTHON: fakePython(dir) };
-  delete env.TE_DISABLE;
-  const r = spawnSync("sh", [hook, "--host", "claude"], { input: JSON.stringify(events.Stop), env, encoding: "utf8" });
-  assert.equal(`${r.status} ${r.stdout.trim()}`, "0 {}", r.stderr);
-});
-
-test("te-hook runs the Python it wrote down for this TE_PYTHON under any PATH, and finds it again when that one is gone, changed or TE_PYTHON changes", () => {
-  const { dir } = lab();
-  const home = join(dir, "home");
-  mkdirSync(home);
-  const cache = join(home, "te-hook-python");
-  const python = fakePython(dir);
-  const other = join(dir, "other-python");
-  writeFileSync(other, "#!/bin/sh\ncat >/dev/null\necho '{\"ran\":\"cached\"}'\n", { mode: 0o755 });
-  const env = { ...process.env, TE_PYTHON: python, TOKENECONOMIZER_HOME: home };
-  delete env.TE_DISABLE;
-  const ran = (vars = env) => {
-    const r = spawnSync("sh", [hookPath, "--host", "claude"], { input: JSON.stringify(events.Stop), env: vars, encoding: "utf8" });
-    return `${r.status} ${r.stdout.trim()}`;
-  };
-  assert.equal(ran(), '0 {"ran":"python"}');
-  const [key, found, flag] = readFileSync(cache, "utf8").split("\n");
-  assert.equal(key, python);
-  assert.equal(flag, "");
-  assert.ok(existsSync(found), found);
-  const write = (...lines) => writeFileSync(cache, `${lines.join("\n")}\n`);
-  write(key, other, "");
-  assert.equal(ran(), '0 {"ran":"cached"}');
-  // The hooks module runs it under Claude Code's PATH, the command hooks under Git Bash's.
-  const path = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
-  assert.equal(ran({ ...env, [path]: `${env[path]}${delimiter}${join(dir, "elsewhere")}` }), '0 {"ran":"cached"}');
-  const later = Date.now() / 1000 + 60;
-  utimesSync(other, later, later);
-  assert.equal(ran(), '0 {"ran":"python"}');
-  assert.equal(readFileSync(cache, "utf8"), `${key}\n${found}\n\n`);
-  write(key, join(dir, "gone-python"), "");
-  assert.equal(ran(), '0 {"ran":"python"}');
-  write(`${key}2`, other, "");
-  assert.equal(ran(), '0 {"ran":"python"}');
 });
 
 function findFile(dir, name) {
@@ -594,22 +524,14 @@ test("the hooks module finds git and its sh on Windows, where Claude Code's PATH
 });
 
 // Claude Code's own PATH on Windows comes from the registry: Git's cmd and mingw64\bin, no sh.
-test("on Windows, with no sh on PATH, the shell the hooks module finds runs te-hook", { skip: (process.platform !== "win32" && "Windows only") || needsTe.skip }, async () => {
+test("on Windows, with no sh on PATH, the shell the hooks module finds runs te", { skip: (process.platform !== "win32" && "Windows only") || needsTe.skip }, async () => {
   const path = process.env[pathKey].split(delimiter).filter((dir) => dir && !existsSync(join(dir, "sh.exe"))).join(delimiter);
   const shell = await findShell({ windows: true, path, exists: async (file) => existsSync(file) });
   assert.ok(shell && existsSync(shell), `no sh found from Git on ${path}`);
   const { env, repo } = lab();
-  const vars = { ...teEnv(env), [pathKey]: path };
-  const base = { session_id: "s-host", cwd: repo, transcript_path: "" };
-  const send = (payload) => {
-    const r = spawnSync(shell, [hookPath, "--host", "claude"], { input: JSON.stringify({ ...payload, ...base }), env: vars, encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-  };
-  send({ ...events.UserPromptSubmit, prompt_id: "p1", prompt: "go" });
-  send({ ...events.PostToolUse, prompt_id: "p1", tool_input: { command: "echo 1" }, tool_response: { stdout: "1", stderr: "", interrupted: false }, tool_use_id: "t1" });
-  send({ ...events.Stop, prompt_id: "p1", stop_hook_active: false });
-  const turns = JSON.parse(readFileSync(findFile(env.TOKENECONOMIZER_HOME, "s-host.json"), "utf8")).turns;
-  assert.deepEqual(turns.map((t) => [t.turn_key, t.tool_calls]), [["p1", 1]]);
+  const r = spawnSync(shell, [te, "--cwd", repo, "config", "show"], { env: { ...teEnv(env), [pathKey]: path }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).history.history_import, true);
 });
 
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -633,7 +555,7 @@ test("EMPSTACK_REQUIRE_TE=1 turns the skip of a machine with no Python into a fa
 // `-E` ignores PYTHONDONTWRITEBYTECODE and PYTHONPYCACHEPREFIX, so a Python started with it
 // writes bytecode beside the code unless it gets the prefix with `-X pycache_prefix=`. A probe
 // under -S imports nothing of the plugin.
-test("every Python TokenEconomizer starts under -E is given the hook's bytecode folder", () => {
+test("every Python TokenEconomizer starts under -E is given the bytecode folder under the state home", () => {
   const python = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? python(join(dir, e.name)) : e.name.endsWith(".py") ? [join(dir, e.name)] : []));
   const starts = python(teDir).flatMap((file) => {
     const lines = readFileSync(file, "utf8").split("\n");
@@ -643,16 +565,8 @@ test("every Python TokenEconomizer starts under -E is given the hook's bytecode 
   for (const [where, text] of starts) assert.match(text, /pycache_prefix/, where);
 });
 
-// Where JavaScript and TokenEconomizer's Python share a rule but cannot share code, the tests below run both.
-
 test("a command that exits 0 without naming a Python 3.10 interpreter is not taken for one", () => {
   assert.equal(pythonAt([process.execPath, "-e", "process.exit(0)", "--"]), undefined);
-});
-
-test("the hooks read TE_DISABLE and TE_SIDECALL as set for exactly the values TokenEconomizer's Python does", needsTe, () => {
-  const values = ["1", "true", "TRUE", "Yes", "on", " on ", "\ttrue\n", "\v1\f", "", "0", "no", "off", "false", "1 1", "truee", "y", "onn"];
-  const read = inPython("import json, sys\nfrom tokeneconomizer.plugin.hook import _truthy\nprint(json.dumps([_truthy(v) for v in json.load(sys.stdin)]))", values);
-  assert.deepEqual(values.map(isSet), read);
 });
 
 test("the defaults session start writes are the settings TokenEconomizer's Python reads", needsTe, () => {
@@ -664,7 +578,7 @@ test("the defaults session start writes are the settings TokenEconomizer's Pytho
   assert.ok(shown.toolprune.toolprune_protect.includes("mcp__ccd_turn__*"));
 });
 
-// Last: after every te and te-hook run above.
+// Last: after every te run above.
 test("TokenEconomizer's runs leave no bytecode in the plugin folder", () => {
   assert.deepEqual(bytecode().filter((path) => !bytecodeBefore.includes(path)), []);
 });

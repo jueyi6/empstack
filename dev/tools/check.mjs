@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { parseSwitches } from "../../plugin/hooks/lib/switches.mjs";
+import { parseSwitches } from "../../plugin/hooks/lib/switchboard.mjs";
 import { CONTEXT_TOOL_DESCRIPTION } from "../../plugin/hooks/lib/compaction.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
@@ -339,7 +339,7 @@ for (const file of codeFiles) {
     if (!isFallback && HAND_BUILT_CLAUDE_DIR.some((re) => re.test(line)))
       fail(file, `line ${i + 1}: builds ~/.claude by hand, which ignores CLAUDE_CONFIG_DIR. Use claudeDir() from plugin/hooks/lib/home.mjs, \${CLAUDE_CONFIG_DIR:-$HOME/.claude} in shell, or trace.claude_projects_dir() in te/ with a \`# empstack:\` comment`);
     const own = isJs && line.match(OWN_FILE);
-    if (own) fail(file, `line ${i + 1}: builds the path of ${own[1] ?? own[2]} by hand. Call its function in ${PATHS} (home.mjs, switches.mjs and language-file.mjs pass it Node's home folder)`);
+    if (own) fail(file, `line ${i + 1}: builds the path of ${own[1] ?? own[2]} by hand. Call its function in ${PATHS} (home.mjs and language-file.mjs pass it Node's home folder)`);
   });
 }
 

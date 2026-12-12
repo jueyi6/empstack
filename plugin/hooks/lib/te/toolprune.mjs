@@ -1,4 +1,4 @@
-// plugin/denylist.py and controller.py: the tools the plugin's deny rules took out of a checkout, and the lines about them.
+// plugin/denylist.py: the tools the plugin's deny rules took out of a checkout, and the lines about them.
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const slashed = (path) => path.replace(/\\/g, "/");
 

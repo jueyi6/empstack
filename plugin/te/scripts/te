@@ -1,6 +1,8 @@
 #!/bin/sh
 # TokenEconomizer command line (`te status`, `te toolprune show`, `te config`, ...).
-# Windows (Git Bash): see te-hook for the backslashes in $0 and the Microsoft Store alias.
+# On Windows (Git Bash), $0 can arrive with backslashes. The Microsoft Store alias under WindowsApps
+# runs nothing, and every probe of it starts AppXSvc (python/pymanager#396), so a Python outside
+# WindowsApps is tried first and the alias is probed only as a last resort; `py` is the final candidate.
 self=$0
 if [ "${OS:-}" = Windows_NT ]; then
   case $self in *\\*) self=$(printf '%s' "$self" | tr '\\' '/') ;; esac

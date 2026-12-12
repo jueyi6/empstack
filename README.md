@@ -293,7 +293,7 @@ The model's skill listing shows six skills: the entry skill, plus `help`, `recal
 - **pstack first.** Where pstack and Matt's skills overlap, pstack's skill ships. Matt's overlapping skills are left out.
 - **One track.** Matt's wayfinder, spec and ticket skills became playbooks beside pstack's, so every task goes through one catalog of stages and each playbook names the next. Wayfinder's tickets are resolved with pstack's tools, and a finished map is settled input to what follows.
 - **Claude only.** Every agent runs on a Claude model. Cursor-only tools and paths are replaced with what Claude Code has.
-- **TokenEconomizer, ported by meaning.** Its Claude Code runtime lives in `plugin/te/`. Every line empstack changed there carries a `# empstack:` comment, and `node dev/tools/te-drift.mjs` lists them against the pinned upstream. empstack's glue lives in `plugin/hooks/handlers/te.mjs`.
+- **TokenEconomizer, ported by meaning.** Its Claude Code runtime lives in `plugin/te/`. Every line empstack changed there carries a `# empstack:` comment, and `node dev/tools/te-drift.mjs` lists them against the pinned upstream. What it does at each hook event runs in the hooks module instead, from `plugin/hooks/lib/te/`, on the same state files; `dev/UPSTREAM.json` names the upstream files that replaces.
 
 ## Layout
 
@@ -303,7 +303,7 @@ The model's skill listing shows six skills: the entry skill, plus `help`, `recal
 | `plugin/skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `plugin/skills/<name>/` | Every other skill and command. |
 | `plugin/agents/` | `poteto-agent` (subagent for any work) and `comment-sicko` (comment review). |
-| `plugin/hooks/` | `guard.mjs` and its handlers, and the hooks module `module.tsx` (with `tools.ts` and the sidebar's `panel.ts`). |
+| `plugin/hooks/` | The hooks module `module.tsx`: its checks on each hook event in `lib/` (TokenEconomizer's in `lib/te/`), `tools.ts` and the sidebar's `panel.ts`. |
 | `plugin/mcp-proxy/` | The `mcp idle` switch: `proxy.mjs` starts a Claude desktop app MCP server on its first tool call and stops it after an idle time, and `wrap.mjs` routes the desktop configs through it by hand. The hooks module does the same at session start with `plugin/hooks/lib/mcp-idle.mjs`. See `plugin/mcp-proxy/README.md`. |
 | `plugin/te/` | TokenEconomizer, with empstack's changes marked `# empstack:`. |
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | The upstream license texts, and the terms the skills use. |

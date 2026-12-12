@@ -1,4 +1,4 @@
-// What the checks reach outside themselves: the module's `$` (../io.ts), or Node (node-io.mjs) for tests.
+// What the checks reach outside themselves: the module's `$` (../io.ts), or Node for tests.
 export type Io = {
   /** The file's text, or undefined when it cannot be read. */
   read(path: string): Promise<string | undefined>

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { nodeIo } from "./node-io.mjs";
 import { call, lab } from "./run.mjs";
 import { heldPaths, holdsPath, unvisitedUses } from "../../../plugin/hooks/lib/reach.mjs";
 
