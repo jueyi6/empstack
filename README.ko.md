@@ -4,19 +4,44 @@
 
 한 번 설치하면 Claude Code가 개발 작업 전체를 정해진 워크플로로 처리하고, 그러면서 토큰도 덜 쓰게 만드는 플러그인입니다. 설정은 건드리지 않아도 됩니다.
 
+![empstack 창: 작업이 진행되면서 바뀌는 단계, 플레이북, 할 일 목록](assets/sidebar.gif)
+
+*empstack 창. 창을 그리는 코드로 가상의 작업을 렌더링한 그림이고, 오른쪽 글은 해설입니다.*
+
+| 빈 폴더에서 보낸 첫 요청 | 프롬프트 토큰 |
+| --- | ---: |
+| Claude Code만 | 40,470 |
+| Claude Code + empstack | 19,450 (52% 적음) |
+
+작업을 시작하기 전에 요청 하나에 실리는 양이고, 작업 전체 비용이 아닙니다. 플레이북과 서브에이전트는 도는 만큼 토큰을 씁니다.
+
+<details>
+<summary>측정 방법과 재현</summary>
+
+Claude Code CLI 2.1.332, Sonnet 5.5, 2026-12-12, 사용자 설정과 MCP 서버 없음. 각 3회의 편차는 8토큰 이내입니다. 데스크톱 앱은 재지 않았습니다.
+
+이 저장소를 clone한 뒤 빈 폴더에서 아래 두 줄을 실행하고, `usage`의 `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`를 더합니다.
+
+```sh
+echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
+echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
+```
+
+</details>
+
 - [pstack](https://github.com/cursor/plugins) (Lauren Tan): 실제 작업을 맡습니다. 플레이북, 원칙, 검증, 리뷰 패널, PR 처리.
 - [Matt Pocock의 skills](https://github.com/mattpocock/skills): 기획을 맡습니다. 인터뷰, 길찾기(wayfinder: 한 세션에 담기지 않는 큰 일을 결정 티켓 지도로 풀어 가기), 스펙, 티켓, 용어집과 ADR, 출처를 단 조사.
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) (Microsoft): 세션 비용을 줄입니다. 저장소에서 쓰지 않는 도구를 배워서 더는 싣지 않고, 같은 실패를 맴도는 턴의 방향을 돌립니다.
 - empstack 자체 훅: 작업을 정직하고 짧게 끝내게 합니다. 루프 가드, 마무리 점검, 압축 인계, 모델 배정, git이 무시하는 임시 파일 폴더 `.empstack/`.
 
-> **초기 버전입니다.** 윈도우 PC 한 대에서만 확인했습니다. 맥과 리눅스, 그리고 스킬 하나하나의 동작은 아직 확인하지 못했습니다. 이상한 점은 이슈로 알려 주세요.
+> **초기 버전입니다.** CI가 Ubuntu, Windows, macOS에서 테스트를 돌립니다. 실사용은 아직 윈도우 PC 한 대뿐이고, 스킬을 하나하나 확인하지는 못했습니다. 이상한 점은 이슈로 알려 주세요.
 
 ## 이런 점이 달라집니다
 
 설치하고 나면 Claude Code가 이렇게 일합니다.
 
 - **모든 작업에 플레이북이 붙습니다.** 진입 스킬이 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 23개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
-- **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청 하나가 약 39,800토큰에서 18,000토큰으로 줄어듭니다. 스킬 목록에는 54개 중 6개만 보이고, 나머지 48개는 단계에서 열 때까지 비용이 0입니다.
+- **프롬프트가 작습니다.** 쓰는 작업이 드문 도구는 이름만 실어서, CLI 요청의 시작 프롬프트가 절반쯤으로 줄어듭니다(위 표). 스킬 목록에는 54개 중 6개만 보이고, 나머지 48개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
 - **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.

@@ -4,19 +4,44 @@ English | [한국어](README.ko.md)
 
 One plugin, installed once, that makes Claude Code work through a full engineering workflow and costs fewer tokens doing it. You change no settings.
 
+![The empstack pane: the stage, the playbook and the task list as a task moves through them](assets/sidebar.gif)
+
+*The empstack pane, rendered from its code with a made-up task. The text on the right is narration.*
+
+| First request in an empty folder | Prompt tokens |
+| --- | ---: |
+| Claude Code alone | 40,470 |
+| Claude Code with empstack | 19,450 (52% less) |
+
+This is what a request carries before your work starts, not the total cost of a task. Playbooks and subagents add tokens as they run.
+
+<details>
+<summary>How it was measured, and how to repeat it</summary>
+
+Claude Code CLI 2.1.332, Sonnet 5.5, 2026-12-12, no user settings or MCP servers. Three runs of each stayed within 8 tokens. The desktop app was not measured.
+
+Clone this repository, then run both lines from an empty folder and add up `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens` under `usage`.
+
+```sh
+echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
+echo "Reply with the single word OK." | claude -p --model sonnet --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
+```
+
+</details>
+
 - [pstack](https://github.com/cursor/plugins) by Lauren Tan does the work: the playbooks, principles, verification, review panels, PR handling.
 - [Matt Pocock's skills](https://github.com/mattpocock/skills) do the planning: the interview, wayfinding (a map of decision tickets for work too big for one session), the spec, the tickets, the glossary and ADRs, cited research.
 - [TokenEconomizer](https://github.com/microsoft/TokenEconomizer) by Microsoft cuts what each session costs: it learns which tools a repository never uses and stops loading them, and it redirects a turn stuck in a loop.
 - empstack's own hooks keep the work honest and short: a loop guard, finish checks, compaction handoffs, model routing, and a git-ignored `.empstack/` folder for throwaway files.
 
-> **Early version.** Checked on one Windows PC only. macOS, Linux and each skill's behavior are not checked yet. Please report anything odd as an issue.
+> **Early version.** CI runs the tests on Ubuntu, Windows and macOS. Real use so far is on one Windows PC, and not every skill has been checked there. Please report anything odd as an issue.
 
 ## What you get
 
 Once it is installed, Claude Code works this way.
 
 - **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 23 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
-- **Prompts stay small.** Tools few tasks call are listed by name only, which takes a CLI request from about 39,800 prompt tokens to 18,000. The skill listing shows 6 of 54 skills, and the other 48 cost nothing until a step opens one.
+- **Prompts stay small.** Tools few tasks call are listed by name only, which cuts a CLI request's starting prompt by about half (table above). The skill listing shows 6 of 54 skills, and the other 48 cost nothing until a step opens one.
 - **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
 - **Adaptive autocompact.** With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-adaptive-autocompact 400k` sets where this session alone auto-compacts, `400k once` holds only until the next compaction, and `default` puts it back. Asking in words does the same.

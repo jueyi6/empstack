@@ -26,6 +26,7 @@
 
 ### Changed
 
+- **The README opens with the pane, a token comparison you can repeat, and what has been tested.** The old figure, about 39,800 to 18,000, compared empstack with and without deferred tools. The table compares Claude Code alone (40,470) with empstack (19,450).
 - **A subagent starts without waiting for a process.** The worker-contract line a `poteto-agent`, `general-purpose` or `Explore` subagent starts with came from `guard.mjs`, the only command hook on SubagentStart, so every spawn waited for Node to start. The hooks module adds the same line now, and SubagentStart runs no command: 86 to 120 ms (medians of two 15-run `dev/tools/hook-bench.mjs` runs on Windows) to none. In a headless session, an `Explore` subagent got the line byte for byte as before, after a settings hook's line as before.
 
 ## 0.15.51.5 (2026-12-08)
