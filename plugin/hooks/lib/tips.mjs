@@ -125,7 +125,7 @@ export const TIPS = {
     'ui/prompt cache': 'How long Claude Code keeps the prompt cache, for the main chat and for subagents.',
     'switch/transcripts': 'How many days conversations are kept.',
     'switch/autoCompactEnabled': 'on: compacts as the chat nears its autocompact point; off: only when asked.',
-    'switch/idleCompaction': 'While the session is open, 54m with no messages and context at or above the set value compacts it.',
+    'switch/idleCompaction': '54m with no messages and context at or above the set value compacts it.',
     'ui/transcripts': 'How long conversations are kept.',
   },
   Korean: {
@@ -253,7 +253,7 @@ export const TIPS = {
     'ui/prompt cache': 'Claude Code가 프롬프트 캐시를 유지하는 시간 (메인과 서브에이전트)',
     'switch/transcripts': '대화를 보관하는 기간(일)',
     'switch/autoCompactEnabled': 'on: autocompact 지점 근처에서 자동 압축. off: 요청할 때만 압축',
-    'switch/idleCompaction': '세션이 열려 있을 때 54분 동안 대화가 없고 설정값 이상이면 압축됨',
+    'switch/idleCompaction': '54분 동안 대화가 없고 설정값 이상이면 압축됨',
     'ui/transcripts': '대화를 보관하는 기간',
   },
 };

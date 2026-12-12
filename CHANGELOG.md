@@ -8,6 +8,7 @@
 
 ### Changed
 
+- **The idle compaction tip no longer says "While the session is open".**
 - **empstack's hooks run inside Claude Code instead of starting Node and Python at every event.** A prompt, a turn end, a compaction, a subagent's end and a session's start and end each started `node guard.mjs`, the Python `te-hook`, or both, and waited for them. The hooks module answers all of them now, and `plugin/hooks/hooks.json` registers no command. Median wait in four pairs of live `claude -p` sessions, old and new in turn, on a Windows laptop in use (Claude Code 2.1.345):
 
   | Event | Before | After |
