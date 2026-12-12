@@ -4,7 +4,19 @@
 
 ### Changed
 
-- **empstack needs Claude Code 2.1.334 or newer, and checks a prompt in the hooks module.** A prompt started `node guard.mjs` and the Python `te-hook`; in live `claude -p` sessions on 2.1.345 the median wait went from 299 to 39 ms. The floor comes from `$.fs.rename`; an older Claude Code still runs the Python for TokenEconomizer's part.
+- **empstack's hooks run inside Claude Code instead of starting Node and Python at every event.** A prompt, a turn end, a compaction, a subagent's end and a session's start and end each started `node guard.mjs`, the Python `te-hook`, or both, and waited for them. The hooks module answers all of them now, and `plugin/hooks/hooks.json` registers no command. Median wait in four pairs of live `claude -p` sessions, old and new in turn, on a Windows laptop in use (Claude Code 2.1.345):
+
+  | Event | Before | After |
+  | --- | --- | --- |
+  | Session start | 791 ms | 82 ms |
+  | A prompt | 300 ms | 67 ms |
+  | Turn end | 344 ms | 54 ms |
+  | Subagent end | 181 ms | 29 ms |
+  | Compaction, before and after it | 167 and 161 ms | 42 and 36 ms |
+  | Session end | 678 ms | 213 ms |
+
+  The first session ever in a repository started in 0.1 s instead of 2.8 s. TokenEconomizer still learns from a finished session in Python, in the background, and `te` and the `/empstack:te-*` skills read the same files as before, so nothing learned is lost.
+- **empstack needs Claude Code 2.1.334 or newer.** The hooks module replaces a state file in one step with `$.fs.rename`, which came with that version.
 
 ### Fixed
 
@@ -26,7 +38,7 @@
 - **statechart (Lean) reports a `sorry` from another module of the package with its module**, as in `unproven gap (sorry) in Other.helper (module Other, 10:5)`. Its line number no longer lands on a proof step of the charted file at the same line and column, which could draw that step as `Proven`.
 - **statechart (Lean) counts a file's errors against a theorem Lean gives no source range**, instead of dropping them and reporting `Clean.`
 - **statechart's default output folder keeps primes, `!` and combining accents from the theorem name**, so `foo'` and `foo''` no longer both write to `foo_-proof`. Its SKILL.md now says that charting a Lean file runs its `#eval`, `run_cmd` and macros and the package's initializers.
-- For maintainers: `dev/tools/tool-cost.mjs` given any argument, `--help` included, prints what it does and exits; it started about 30 paid sessions. `check.mjs` now fails on a backticked path that is not there from the file naming it, on a PR body rule in `worker.md` that differs from the Opening a PR playbook, on a README skill count the skill folder does not give, and on a runnable `dev/tools` script missing from either README layout table. The English README names the update ledger, `te-drift.mjs --upstream` and the routing smoke test, as the Korean one does.
+- For maintainers: `dev/tools/hook-bench.mjs` times the module's checks beside the commands of an older tree, and `dev/tools/te-drift.mjs` knows the TokenEconomizer files that run as JavaScript here (`ported` in `dev/UPSTREAM.json`). `dev/tools/tool-cost.mjs` given any argument, `--help` included, prints what it does and exits; it started about 30 paid sessions. `check.mjs` now fails on a backticked path that is not there from the file naming it, on a PR body rule in `worker.md` that differs from the Opening a PR playbook, on a README skill count the skill folder does not give, and on a runnable `dev/tools` script missing from either README layout table. The English README names the update ledger, `te-drift.mjs --upstream` and the routing smoke test, as the Korean one does.
 
 ### Changed
 
