@@ -94,6 +94,7 @@ Ask all four in one `AskUserQuestion` call, one question each, from these explan
    - `inherit`: the subagent runs on its agent type's own default, which for most subagents is the model of the chat that started it.
    - `<model> <effort>`, a pin: that switch always runs on this model, for example `sonnet` to save usage or `opus xhigh` for care. A hook replaces the call's model, and its effort when the pin names one. The effort may be left off.
    - A size at the end of any value, such as `150k` or `auto 150k`: that switch's subagents that run as `poteto-agent` auto-compact there. It only lowers the size their model's autocompact line gives them, and a size under `100k` reads the whole value as `auto`.
+   - The `claude -p` switch is for the `claude` commands Claude runs in the shell, which are no subagents. At `auto`, a hook refuses one that leaves out its model or effort, because it would run on the account's default. A pin is what every such command must name, and `inherit` checks none.
 2. Ask whether to keep every switch automatic or pin some. Recommend automatic, or keeping the user's pins when the switchboard has some.
    - Pin some → show every switch as one table, with what its subagents do and its current value, and ask which to change. Two switches are panels, `arena runners` and `interrogate reviewers`: several subagents take the same question separately, each from its own angle, and none sees another's answer. A panel pin is a comma-separated list with one entry per subagent. A value the Agent tool would reject reads as `auto`.
 
@@ -124,6 +125,7 @@ fable autocompact: auto       # where a Fable session or subagent auto-compacts;
 # mcp idle: 60m               # without the first #: the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
 
 default: auto                 # a spawn whose brief names no switch below
+claude -p: auto               # a claude command an agent runs in the shell; default does not cover it
 bug-fix: auto                 # writes a bug fix
 feature: auto                 # writes feature code
 refactoring: auto             # carries out a refactor

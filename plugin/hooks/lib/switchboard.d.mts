@@ -35,6 +35,7 @@ export type Switchboard = {
 export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'mcpIdle' | 'mcpIdleKeep' | 'unreadable'>
 export declare const MODELS: readonly Model[]
 export declare const EFFORTS: readonly Effort[]
+export declare const CLAUDE_CALLS: string
 export declare const SETTING_OPTIONS: { readonly [K in SettingKey]: readonly Switchboard[K][] }
 export declare const MODEL_IDS: Record<Model, string>
 export declare function currentName(name: string): string | undefined

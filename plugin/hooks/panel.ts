@@ -3,7 +3,7 @@ import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
-import { MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for the main chat on a subscription, 1h.
@@ -353,16 +353,15 @@ export function switchesOf(
       ...(problem ? { problem } : {}),
     }
   })
-  const fallback = board.models.get('default')
-  const seat = (name: string, line: string, value: string): SwitchRow => ({
-    name,
-    value,
-    edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value },
-    ...unreadable(line),
-  })
+  const seat = (name: string, line: string): SwitchRow => {
+    const written = board.models.get(line)
+    const value = written ? seatsText(written) : 'auto'
+    return { name, value, edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value }, ...unreadable(line) }
+  }
   const models: SwitchRow[] = [
-    seat(labels.noSwitch, 'default', fallback ? seatsText(fallback) : 'auto'),
-    ...[...board.models].flatMap(([name, value]) => (name === 'default' ? [] : [seat(name, name, seatsText(value))])),
+    seat(labels.noSwitch, 'default'),
+    seat(CLAUDE_CALLS, CLAUDE_CALLS),
+    ...[...board.models.keys()].filter(name => name !== 'default' && name !== CLAUDE_CALLS).map(name => seat(name, name)),
   ]
   const onOff = (name: string, line: 'autoCompactEnabled' | 'idleCompaction', isOn: boolean): SwitchRow => ({
     name,

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { parseSwitches } from "../../plugin/hooks/lib/switchboard.mjs";
+import { CLAUDE_CALLS, parseSwitches } from "../../plugin/hooks/lib/switchboard.mjs";
 import { CONTEXT_TOOL_DESCRIPTION } from "../../plugin/hooks/lib/compaction.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
@@ -246,7 +246,7 @@ const template = /```\r?\n(# empstack switchboard[\s\S]*?)```/.exec(readFileSync
 if (!template) fail(setupFile, "switchboard template not found");
 else {
   const written = parseSwitches(template).models;
-  const wanted = ["default", ...Object.keys(SWITCHES)];
+  const wanted = ["default", CLAUDE_CALLS, ...Object.keys(SWITCHES)];
   for (const name of wanted) if (!written.has(name)) fail(setupFile, `switchboard template lacks "${name}"`);
   for (const [name, value] of written) {
     if (!wanted.includes(name)) fail(setupFile, `switchboard template names unknown switch "${name}"`);

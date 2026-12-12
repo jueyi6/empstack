@@ -53,6 +53,7 @@ test("every way a shell starts a model call is seen", async () => {
     "bash <<'EOF'\nclaude -p x\nEOF",
     "/usr/local/bin/claude -p x",
     '"C:/Users/me/.local/bin/claude.exe" -p x',
+    '"C:\\Users\\me\\.local\\bin\\claude.exe" -p x',
     "claude.cmd -p x",
     '"$CLAUDE_CODE_EXECPATH" -p x',
     "npx -y @anthropic-ai/claude-code -p x",
@@ -73,6 +74,7 @@ test("flags on a later line or after a substitution belong to the call", async (
     "for m in haiku sonnet; do claude -p x --model $m --effort low; done",
     'claude -p x --model "$(pick)" --effort low',
     "bash -c 'claude -p x --model haiku --effort low'",
+    "claude -p $'it\\'s one\\ncheck' --model haiku --effort low",
   ])
     assert.equal(await denial(command), undefined, command);
 });
@@ -92,18 +94,24 @@ test("a claude command that starts no model, and text that only names one, run",
     "cat > notes.md <<'EOF'\nclaude -p x\nEOF",
     "# claude -p x\nls",
     "node run-claude.mjs -p x",
+    'claude() { command claude "$@"; }',
   ])
     assert.equal(await denial(command), undefined, command);
 });
 
 test("a PowerShell call is read by PowerShell's own quoting", async () => {
   const powershell = (command) => denial(command, lab(), "PowerShell");
-  for (const command of ["claude -p x", "& 'C:\\Users\\me\\.local\\bin\\claude.exe' -p x", "$out = claude -p x", "if ($true) { claude -p x }", "& $env:CLAUDE_CODE_EXECPATH -p x"])
+  for (const command of ["claude -p x", "& 'C:\\Users\\me\\.local\\bin\\claude.exe' -p x", "$out = claude -p x", "if ($true) { claude -p x }", "& $env:CLAUDE_CODE_EXECPATH -p x", "$files | ForEach-Object { claude -p $_ }", "1..3 | % -Parallel { claude -p x } -ThrottleLimit 3", "try { Get-Date } catch { claude -p x }", "Start-Job { claude -p x }", "$r = (claude -p x)"])
     assert.ok(await powershell(command), command);
   for (const command of [
     "claude -p x `\n  --model haiku `\r\n  --effort low",
     "claude -p @'\nIt's one check.\n'@ --model haiku --effort low",
     'claude -p "say `"hi`"" --model haiku --effort low',
+    "claude -p (Get-Content p.txt -Raw) --model haiku --effort low",
+    "claude -p x --add-dir (Get-Location).Path --model $($m) --effort low",
+    "$files | ForEach-Object { claude -p $_ --model haiku --effort low }",
+    'claude -p \'{"a": [1, (2)]}\' --model haiku --effort low',
+    'Write-Host "then (claude -p x)"',
     "claude --version",
   ])
     assert.equal(await powershell(command), undefined, command);

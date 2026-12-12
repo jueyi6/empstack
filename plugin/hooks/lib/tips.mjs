@@ -102,6 +102,7 @@ export const TIPS = {
     'switch/agent autocompact': 'Where subagents of this type compact: a size like 150k, or default.',
     'switch/no switch': 'Model for a subagent whose brief names no switch: auto, inherit, or a model pin.',
     'switch/model switch': 'Model and effort for this switch: auto, inherit, or a pin like opus high 150k.',
+    'switch/claude calls': 'What a claude command in the shell must name: any model and effort (auto), nothing (inherit), or a pin like haiku low.',
     'switch/mcp idle': 'Desktop MCP servers start on first use and stop when idle: off, 30m, 60m, 2h; untouched leaves them.',
     'switch/mcp idle keep': 'Desktop MCP servers that stay always on despite mcp idle.',
 
@@ -229,6 +230,7 @@ export const TIPS = {
     'switch/agent autocompact': '이 종류 서브에이전트의 압축 지점. 150k 같은 크기나 기본값',
     'switch/no switch': '스위치 없는 서브에이전트의 모델: auto, inherit, 또는 모델 고정',
     'switch/model switch': '이 스위치의 모델과 추론 강도: auto, inherit, 또는 opus high 150k 같은 고정',
+    'switch/claude calls': '셸의 claude 명령이 적어야 할 것: 모델과 추론 강도 아무거나(auto), 없음(inherit), 또는 haiku low 같은 고정',
     'switch/mcp idle': '데스크톱 MCP 서버를 첫 호출에 켜고 놀면 끔: off, 30m, 60m, 2h. untouched는 안 건드림',
     'switch/mcp idle keep': 'mcp idle이어도 항상 켜 둘 데스크톱 MCP 서버',
 

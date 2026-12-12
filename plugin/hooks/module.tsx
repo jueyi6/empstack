@@ -29,7 +29,7 @@ import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { withShape } from './lib/summary.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { Model, Switchboard } from './lib/switchboard.mjs'
 import {
   LABELS,
@@ -486,10 +486,11 @@ let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
 const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction' | 'idleMin'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction'
     ? `switch/${edit.line}`
-    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (edit.line === 'default' ? 'switch/no switch' : 'switch/model switch') : SWITCH_TIPS[edit.kind]
+    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
 
 async function editBoard($: EngineInterface, change: (text: string) => string) {

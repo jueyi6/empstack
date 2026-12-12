@@ -142,6 +142,10 @@ export function valueFor(models, prompt) {
   return lookup(models, switchLine(prompt)) ?? lookup(models, "default") ?? AUTO;
 }
 
+// The switch for `claude` commands in the shell. They are no subagents, so a pinned `default` leaves them alone.
+export const CLAUDE_CALLS = "claude -p";
+export const claudeCallValue = (models) => lookup(models, CLAUDE_CALLS) ?? AUTO;
+
 function lookup(models, name) {
   if (!name) return undefined;
   if (models.has(name)) return seatOf(models.get(name));

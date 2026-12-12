@@ -279,6 +279,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   // auto ones too; a value the Agent tool would reject reads as auto, marked unreadable.
   assert.deepEqual(models.map(text), [
     "no switch: opus medium",
+    "claude -p: auto",
     "bug-fix: sonnet",
     "feature: opus xhigh 150k",
     "explorer: haiku huge → auto (unreadable)",
@@ -289,14 +290,14 @@ test("the view shows the switchboard's settings with every value each takes, the
   ]);
   assert.equal(modelsNote, "auto · inherit · custom");
   assert.deepEqual(desktop.map(text), ["mcp idle: [untouched] · off · 30m · 60m · 2h"], "with no mcp idle line the desktop app is untouched");
-  assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto"], "with no default line, a brief that names no switch is auto");
+  assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto", "claude -p: auto"], "with no line of their own, both are auto");
   assert.deepEqual(viewOf(catalog, unseen()).switches, switchesOf(parseSwitches("")));
   assert.deepEqual([LABELS.English.switches, LABELS.Korean.switches], ["Switches", "스위치"]);
 });
 
 test("the Switches sub-headings, notes and the default row speak the sidebar's language", () => {
   const korean = switchesOf(parseSwitches(""), undefined, undefined, LABELS.Korean);
-  assert.deepEqual(korean.models.map(text), ["스위치 없음: auto"]);
+  assert.deepEqual(korean.models.map(text), ["스위치 없음: auto", "claude -p: auto"]);
   assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h"]);
   const headings = (labels) => [labels.delegationName, labels.autonomousName, labels.workflowName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
   assert.deepEqual(headings(LABELS.English), ["subagent delegation", "autonomous runs", "empstack workflow", "autocompact", "sessions · built-in subagents", "by subagent type", "subagent model · effort", "Claude desktop app"]);
@@ -310,7 +311,7 @@ test("a setting, seat or mcp idle value that does not read shows as written, wit
     "sidebar: hidden → on (읽을 수 없음)",
     "mode: turbo → balanced (읽을 수 없음)",
   ]);
-  assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "feature: opus 높게 → auto (읽을 수 없음)"]);
+  assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "claude -p: auto", "feature: opus 높게 → auto (읽을 수 없음)"]);
   assert.deepEqual(view.desktop.map(text), ["mcp idle: soon → 손대지 않음 (읽을 수 없음)"]);
 });
 

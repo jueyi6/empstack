@@ -44,7 +44,7 @@ A **Subagent** that starts with the **Lead**'s whole conversation instead of a b
 ## Settings
 
 **Switch**:
-One named setting that decides the model and effort for the **Subagents** started at one place in empstack, and, when its value ends with a size such as `150k`, where those that run as `poteto-agent` auto-compact.
+One named setting that decides the model and effort for the **Subagents** started at one place in empstack, and, when its value ends with a size such as `150k`, where those that run as `poteto-agent` auto-compact. The `claude -p` switch does it for the `claude` commands agents run in the shell.
 _Avoid_: role
 
 **Switchboard**:

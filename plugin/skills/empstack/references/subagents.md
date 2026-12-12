@@ -32,6 +32,8 @@ The person pins a switch in `~/.claude/empstack/switches.md`, the one place mode
 
 If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then drop `model`, and say so. **Arena** replaces the second step: a runner still rejected is dropped, keeping at least two, and a cross-judge still rejected is skipped.
 
+**Model calls in the shell.** A `claude` command you run in Bash or PowerShell names `--model` and `--effort` on the command itself, judged for that one call as for a spawn. One that only shows that something runs, or whose answer a script checks, needs the smallest model at low effort. A hook refuses a command that leaves either out, or that differs from a pin on the `claude -p` switch. It cannot see inside a script file, so name both in any you write.
+
 **Nested subagents.** `nested subagents` in the switchboard decides which subagents may start subagents of their own, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A nested subagent never starts one.
 
 **Briefs.** The kickoff's first line is `Read <path>/worker.md before anything else.`, `<path>` being the absolute path of the empstack skill's folder, the parent of this file's folder. The goal comes next. The rest says what done looks like and leaves the method to the worker.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **A `claude` command an agent runs in the shell names its model and effort, as a subagent does.** An Agent call with no `model` was refused, but `claude -p` in Bash went through and ran on the account's default model, so a one-line check could run on Sonnet. Bash and PowerShell calls that start a model now need `--model` and `--effort`. The new `claude -p` switch pins them (`claude -p: haiku low`), and `inherit` turns the check off. A pinned `default` does not cover it. The sidebar's Switches block shows it without a line in the switchboard.
+
 ### Changed
 
 - **empstack's hooks run inside Claude Code instead of starting Node and Python at every event.** A prompt, a turn end, a compaction, a subagent's end and a session's start and end each started `node guard.mjs`, the Python `te-hook`, or both, and waited for them. The hooks module answers all of them now, and `plugin/hooks/hooks.json` registers no command. Median wait in four pairs of live `claude -p` sessions, old and new in turn, on a Windows laptop in use (Claude Code 2.1.345):

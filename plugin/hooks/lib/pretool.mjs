@@ -4,13 +4,15 @@ import { agentKey, failKey } from "./identity.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { okDoc } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
+import { modelCalls } from "./model-calls.mjs";
+import { modelKey } from "./model-key.mjs";
 import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
 import { facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
-import { readSwitches, valueFor } from "./switchboard.mjs";
+import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, readSwitches, valueFor } from "./switchboard.mjs";
 
 const inPlugin = (io, path) => (io.pluginRoot.includes("\\") ? `${io.pluginRoot}\\${path.replace(/\//g, "\\")}` : `${io.pluginRoot}/${path}`);
 
@@ -247,6 +249,26 @@ async function route(input, io) {
   return { updatedInput: next };
 }
 
+// `route` for a `claude` command in the shell. A pin is asked for, not written into the command, whose quoting may not survive it.
+async function claudeCall(input, io) {
+  const calls = modelCalls(input.tool_name, input.tool_input?.command);
+  if (!calls.length) return;
+  const pin = claudeCallValue((await readSwitches(io)).models);
+  if (pin.model === "inherit") return;
+  if (pin.model === "auto") {
+    const missing = ["model", "effort"].filter((flag) => calls.some((call) => call[flag] === undefined));
+    if (!missing.length) return;
+    return {
+      deny: `[empstack] This \`claude\` command names ${missing.map((flag) => `no \`--${flag}\``).join(" and ")}, so a default decides it, however small the job. Judge what this one call needs and put \`--model\` and \`--effort\` on the command itself. A call that only shows that something runs, or whose answer a script checks, needs the smallest model at low effort.`,
+    };
+  }
+  const isPinned = ({ model, effort }) => modelKey(model ?? "") === MODEL_IDS[pin.model] && (pin.effort ? effort === pin.effort : effort !== undefined);
+  if (calls.every(isPinned)) return;
+  return {
+    deny: `[empstack] The person pinned \`claude\` commands in the shell to ${[pin.model, pin.effort].filter(Boolean).join(" ")} ("${CLAUDE_CALLS}" in ${await io.switchesFile()}). Put \`--model ${pin.model} --effort ${pin.effort ?? "<effort>"}\` on each one and run it again.`,
+  };
+}
+
 async function walk(input) {
   if (input.tool_name !== "Bash") return;
   const root = rootScan(input.tool_input?.command);
@@ -261,6 +283,6 @@ async function sameFile(input, io) {
 }
 
 // A check that fails is skipped; the first deny wins, in this order.
-const CHECKS = { walk, te, repeat, delegate, route, sameFile };
+const CHECKS = { walk, te, repeat, delegate, route, claudeCall, sameFile };
 
 export const preToolUse = async (input, io) => merge(await runChecks(CHECKS, "PreToolUse", input, io));

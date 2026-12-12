@@ -713,6 +713,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [sonnet]',
+    'claude -p: [auto]',
     'feature: [opus high]',
     'arena runners: [auto, auto]',
     'Claude 데스크톱 앱',
@@ -731,7 +732,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', ...SETTINGS, ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', ...DESKTOP])
+  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', ...SETTINGS, ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', 'claude -p: [auto]', ...DESKTOP])
   await ui.unmount()
 
   const [reads, redraws] = [boardReads(), invalidations()]
@@ -741,7 +742,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   edit('mode: solo\nbug-fix: sonnet\narena runners: sonnet, opus high\nverifier: inherit\n')
   // A drawing does not read the file; the next prompt does.
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).at(-3)).toBe('no switch: [auto]')
+  expect((await switchRows(ui, 'Switches')).at(-4)).toBe('no switch: [auto]')
   await ui.unmount()
   await $.prompt.submit(typed('again'))
   expect([boardReads() - reads, invalidations() - redraws]).toEqual([2, 1])
@@ -754,6 +755,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
     ...AUTOCOMPACT,
     ...MODELS_HEAD,
     'no switch: [auto]',
+    'claude -p: [auto]',
     'bug-fix: [sonnet]',
     'arena runners: [sonnet, opus high]',
     'verifier: [inherit]',
@@ -772,6 +774,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
     ...AUTOCOMPACT_OFF,
     ...MODELS_HEAD,
     'no switch: [auto]',
+    'claude -p: [auto]',
     'feature: [opus high 150k]',
     'arena runners: [auto 1M, auto]',
     ...DESKTOP,
@@ -2130,6 +2133,9 @@ test('a switch typed in the sidebar writes its seat; a seat Claude Code would re
   expect((await switchRows(ui, '스위치')).find(row => row.startsWith('feature'))).toBe('feature: [opus high 150k]')
   await typeIn(ui, 'edit:default', 'sonnet')
   expect(world.board().split('\n').at(-2)).toBe('default: sonnet')
+  expect((await switchRows(ui, '스위치')).find(row => row.startsWith('claude -p'))).toBe('claude -p: [auto]')
+  await typeIn(ui, 'edit:claude -p', 'haiku low')
+  expect(world.board().split('\n').at(-2)).toBe('claude -p: haiku low')
 
   const before = world.board()
   await typeIn(ui, 'edit:feature', 'gpt-5 high')
@@ -2227,6 +2233,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'switch/agent autocompact',
       'switch/autoCompactEnabled',
       'switch/autonomous scope',
+      'switch/claude calls',
       'switch/file collisions',
       'switch/idleCompaction',
       'switch/mcp idle',
@@ -2259,7 +2266,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'ui/turn',
       'ui/workflow',
     ],
-    pressable: 45,
+    pressable: 46,
   })
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()
@@ -2281,6 +2288,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
       'edit:poteto-agent autocompact',
       'edit:cleanupPeriodDays',
       'edit:default',
+      'edit:claude -p',
       'edit:feature',
     ])
     expect((await ui.findAll({ type: 'Button' })).filter(button => (button.key ?? '').startsWith('set:mode:')).length).toBe(4)
@@ -2409,6 +2417,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     '서브에이전트 모델 · 추론 강도',
     '  auto · inherit · custom',
     '스위치 없음: [auto]',
+    'claude -p: [auto]',
     'feature: [opus high]',
     'verifier: [haiku 150k]',
     'Claude 데스크톱 앱',
