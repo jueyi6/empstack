@@ -75,7 +75,7 @@ for (const source of ["startup", "resume", "clear"]) {
   });
 }
 
-for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreCompact", "PostCompact", "SubagentStart"].includes(e))) {
+for (const event of Object.keys(events).filter((e) => !["SessionStart", "PreCompact", "PostCompact"].includes(e))) {
   test(`${event} prints nothing`, () => {
     const r = runGuard(events[event]);
     assert.equal(r.code, 0);
@@ -132,9 +132,9 @@ const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
 const TE_EVENTS = ["SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"];
 const commandsOf = (event) => (hooksJson.hooks[event] ?? []).flatMap((g) => g.hooks);
 
-test("hooks.json sends every fixture event but the tool call ones, which the hooks module checks, to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
+test("hooks.json sends every fixture event but the tool call ones and SubagentStart, which the hooks module checks, to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
   const events_ = Object.keys(hooksJson.hooks);
-  const toGuard = Object.keys(events).filter((e) => !["PreToolUse", "PostToolUse", "PostToolUseFailure"].includes(e));
+  const toGuard = Object.keys(events).filter((e) => !["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart"].includes(e));
   assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === GUARD)).sort(), toGuard.sort());
   assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === TE)).sort(), TE_EVENTS);
   for (const event of events_)

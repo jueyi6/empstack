@@ -7,6 +7,7 @@ import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
+import { workerContract } from './lib/contract.mjs'
 import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
 import {
   BACKUP_SUFFIX,
@@ -773,6 +774,13 @@ export const register: Register = (on, options) => {
     reported(seen, e.agentId, e.status)
     $.ui.invalidate('ui.render')
     return next(e)
+  })
+
+  // Here, not a command hook: SubagentStart has no other empstack hook, so each spawn waited on a node process start.
+  on('classic.SubagentStart', async ($, e, next) => {
+    const below = await next(e)
+    const contract = workerContract(e.agent_type, $.plugin.root)
+    return contract ? { ...below, additionalContext: [...(below.additionalContext ?? []), contract] } : below
   })
 
   // A prompt empstack submits is not the person's words, so its row draws empty; ctrl+o shows it dim.

@@ -38,7 +38,7 @@ test("format: PreToolUse carries updatedInput without a permission decision", ()
 });
 
 test("format: context becomes additionalContext", () => {
-  for (const e of ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStart", "SubagentStop"]) {
+  for (const e of ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop"]) {
     assert.deepEqual(JSON.parse(format(e, { context: "c" })), { hookSpecificOutput: { hookEventName: e, additionalContext: "c" } });
   }
 });

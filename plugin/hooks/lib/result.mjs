@@ -20,7 +20,6 @@ const ACCEPTS = {
   PostToolUse: ["toolOutput", "context"],
   PostToolUseFailure: ["context"],
   Stop: ["context"],
-  SubagentStart: ["context"],
   SubagentStop: ["context"],
   PreCompact: ["plain"],
   PostCompact: [],

@@ -1525,6 +1525,18 @@ test('a pruned tool restore keeps is not refused', async ($, on) => {
   expect(calls.map(call => call.tool)).toEqual(['CronList'])
 })
 
+test('a worker subagent starts with the worker contract after what the hooks beneath add, and another type with only theirs', async ($, on) => {
+  const { root } = engine(on)
+  on('classic.SubagentStart', (_, e) => ({ additionalContext: [`beneath ${e.agent_type}`] }))
+  await $.session.start(START)
+  const worker = await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'empstack:poteto-agent-200k' })
+  const [beneath, contract] = worker.additionalContext ?? []
+  expect(beneath).toBe('beneath empstack:poteto-agent-200k')
+  expect(contract).toMatch(/^\[empstack worker contract\] Start your final report with a `Status: done\|partial\|blocked` line, then Result, Evidence and Open\. /)
+  expect(contract?.split('Full contract: ')[1]?.replace(/\\/g, '/')).toBe(`${root().replace(/\\/g, '/')}/skills/empstack/references/worker-contract.md`)
+  expect(await $.classic.SubagentStart({ agent_id: 'a2', agent_type: 'Plan' })).toEqual({ additionalContext: ['beneath Plan'] })
+})
+
 const REPEATED =
   '[empstack repeat-failure guard] This exact call already failed 3 times with no success since. It was not run again. Change its inputs or the thing it acts on, or report the blocker.'
 

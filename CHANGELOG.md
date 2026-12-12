@@ -24,6 +24,10 @@
 - **statechart's default output folder keeps primes, `!` and combining accents from the theorem name**, so `foo'` and `foo''` no longer both write to `foo_-proof`. Its SKILL.md now says that charting a Lean file runs its `#eval`, `run_cmd` and macros and the package's initializers.
 - For maintainers: `dev/tools/tool-cost.mjs` given any argument, `--help` included, prints what it does and exits; it started about 30 paid sessions. `check.mjs` now fails on a backticked path that is not there from the file naming it, on a PR body rule in `worker.md` that differs from the Opening a PR playbook, on a README skill count the skill folder does not give, and on a runnable `dev/tools` script missing from either README layout table. The English README names the update ledger, `te-drift.mjs --upstream` and the routing smoke test, as the Korean one does.
 
+### Changed
+
+- **A subagent starts without waiting for a process.** The worker-contract line a `poteto-agent`, `general-purpose` or `Explore` subagent starts with came from `guard.mjs`, the only command hook on SubagentStart, so every spawn waited for Node to start. The hooks module adds the same line now, and SubagentStart runs no command: 86 to 120 ms (medians of two 15-run `dev/tools/hook-bench.mjs` runs on Windows) to none. In a headless session, an `Explore` subagent got the line byte for byte as before, after a settings hook's line as before.
+
 ## 0.15.51.5 (2026-12-08)
 
 ### Fixed
