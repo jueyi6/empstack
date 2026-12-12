@@ -54,6 +54,12 @@ test("a walk inside a substitution, subshell, group, loop, condition or shell -c
     "find -L / -name libfoo.so",
     "find -H -O3 / -name x",
     "rg --files C:/ -g '*claude*'",
+    '"$(which sudo)" find / -name x',
+    "find \\\n  / \\\n  -name x",
+    "# it's slow\nfind / -name x",
+    "sudo -u me find / -name x",
+    "bash -lc 'find / -name x'",
+    "find $(echo -L) / -name x",
   ])
     assert.equal((await decision(command))?.permissionDecision, "deny", command);
 });

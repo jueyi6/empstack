@@ -143,7 +143,7 @@ function restored(tokens) {
 
 export const list = (text) => new Set(text.split(" "));
 // The commands that run another one, and which of their own options take the next word as a value.
-const WRAPPERS = new Map([
+export const WRAPPERS = new Map([
   ["sudo", list("-u -g -p -C -D -R -r -t -T -U --user --group --prompt --close-from --chdir --chroot --role --type --command-timeout --other-user")],
   ["env", list("-u -C -S --unset --chdir --split-string")],
   ["timeout", list("-s -k --signal --kill-after")],

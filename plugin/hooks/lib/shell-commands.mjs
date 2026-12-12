@@ -1,0 +1,208 @@
+// The commands a shell text runs, read without running it.
+import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
+
+// Shell words, quotes removed. An operator (`;`, `&&`, `||`, `|`, `&`, newline, a parenthesis) is its own word.
+// A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
+// A heredoc's body is no command: the newline that ends its line carries it as `bodies`. A here-string's
+// `<<<` is its own word.
+function words(command) {
+  const out = [];
+  // The quotes, substitutions and `$((` open at this point, innermost last.
+  const open = [];
+  // For each open `$((` or `((`, the parentheses open inside it.
+  const arithmetic = [];
+  // Heredocs opened on this line, each body read after its newline.
+  const heredocs = [];
+  let word;
+  const add = (text) => (word = (word ?? "") + text);
+  const end = () => {
+    if (word !== undefined) out.push(word);
+    word = undefined;
+  };
+  const op = (c) => {
+    end();
+    out.push({ op: c });
+  };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    const inner = open.at(-1);
+    const isSubstitution = c === "$" && command[i + 1] === "(";
+    if (inner === "'" || inner === "$'") {
+      if (c === "'") open.pop();
+      else add(inner === "$'" && c === "\\" ? (command[++i] ?? "") : c);
+    } else if (inner === '"' && c === '"') open.pop();
+    else if (inner === '"' && c === "\\" && /[$`"\\\n]/.test(command[i + 1] ?? "")) add(command[++i]);
+    else if (inner === '"' && !isSubstitution && c !== "`") add(c);
+    else if (c === "$" && command[i + 1] === "'") {
+      open.push("$'");
+      add("");
+      i++;
+    } else if (c === "'" || c === '"') {
+      open.push(c);
+      add("");
+    } else if (c === "#" && word === undefined && inner !== "((") {
+      const next = command.indexOf("\n", i);
+      i = (next < 0 ? command.length : next) - 1;
+    } else if (c === "\\" && /^\r?\n/.test(command.slice(i + 1, i + 3))) i += command[i + 1] === "\r" ? 2 : 1;
+    else if (c === "\\" && i + 1 < command.length) add(command[++i]);
+    else if (inner === "((" && (c === "(" || c === ")")) {
+      add(c);
+      if (c === "(") arithmetic[arithmetic.length - 1]++;
+      else if (arithmetic.at(-1) > 0) arithmetic[arithmetic.length - 1]--;
+      else {
+        open.pop();
+        arithmetic.pop();
+        if (command[i + 1] === ")") add(command[++i]);
+      }
+    } else if ((c === "$" && command.startsWith("((", i + 1)) || (c === "(" && command[i + 1] === "(")) {
+      // Arithmetic, where `<<` is a shift.
+      const opener = c === "$" ? "$((" : "((";
+      add(opener);
+      i += opener.length - 1;
+      open.push("((");
+      arithmetic.push(0);
+    } else if (c === "<" && command.startsWith("<<<", i)) {
+      end();
+      out.push("<<<");
+      i += 2;
+    } else if (isSubstitution || c === "(") {
+      const opener = isSubstitution || command[i - 1] === "<" || command[i - 1] === ">" ? "$(" : "(";
+      if (isSubstitution) i++;
+      open.push(opener);
+      op(opener);
+    } else if (c === ")") {
+      if (inner === "(" || inner === "$(") open.pop();
+      op(inner === "$(" ? "$)" : c);
+    } else if (c === "`") {
+      if (inner === "`") open.pop();
+      else open.push("`");
+      op(inner === "`" ? "$)" : "$(");
+    } else if (c === "<" && command[i + 1] === "<" && inner !== "((") {
+      // `<<TAG`, `<<-TAG`, `<<'TAG'`. Any other `<<` opens no heredoc, so the lines after it stay scanned.
+      let j = i + 2;
+      const dash = command[j] === "-";
+      if (dash) j++;
+      while (command[j] === " " || command[j] === "\t") j++;
+      if (!/[A-Za-z_'"\\]/.test(command[j] ?? "")) {
+        add("<<");
+        i++;
+        continue;
+      }
+      let tag = "";
+      for (; j < command.length && !/[\s;|&<>()]/.test(command[j]); j++) {
+        const q = command[j];
+        if (q === "'" || q === '"') {
+          const close = command.indexOf(q, j + 1);
+          tag += command.slice(j + 1, close < 0 ? command.length : close);
+          j = close < 0 ? command.length : close;
+        } else if (q === "\\") tag += command[++j] ?? "";
+        else tag += q;
+      }
+      end();
+      heredocs.push({ tag, dash });
+      i = j - 1;
+    } else if (c === "\n" && heredocs.length) {
+      const bodies = [];
+      for (const { tag, dash } of heredocs.splice(0)) {
+        const lines = [];
+        while (i < command.length) {
+          const next = command.indexOf("\n", i + 1);
+          const line = command.slice(i + 1, next < 0 ? command.length : next);
+          i = next < 0 ? command.length : next;
+          if ((dash ? line.replace(/^\t+/, "") : line) === tag) break;
+          lines.push(line);
+        }
+        bodies.push(lines.join("\n"));
+      }
+      end();
+      out.push({ op: "\n", bodies });
+    } else if (/\s/.test(c) && c !== "\n") end();
+    else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
+    else add(c);
+  }
+  end();
+  return out;
+}
+
+// Each simple command's words, and the heredoc bodies of its line: `bash <<EOF; echo` and `cat <<EOF | bash`
+// both run the body. The words after a substitution go on with the command it stands in.
+function* simpleCommands(command) {
+  const interrupted = [];
+  let line = [];
+  let argv = [];
+  const endCommand = () => {
+    if (argv.length) line.push(argv);
+    argv = [];
+  };
+  const endLine = (bodies = []) => line.splice(0).map((words) => ({ argv: words, bodies }));
+  for (const w of words(command)) {
+    if (typeof w === "string") argv.push(w);
+    else if (w.op === "$(") {
+      interrupted.push({ line, argv });
+      line = [];
+      argv = [];
+    } else {
+      endCommand();
+      if (w.op === "$)") {
+        yield* endLine();
+        ({ line, argv } = interrupted.pop());
+      } else if (w.op === "\n") yield* endLine(w.bodies);
+    }
+  }
+  for (;;) {
+    endCommand();
+    yield* endLine();
+    if (!interrupted.length) return;
+    ({ line, argv } = interrupted.pop());
+  }
+}
+
+export const programOf = (word) => word.replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
+// Words before the command that runs, each with its options that take the next word: wrappers and the shell keywords a command can follow.
+const WRAPPERS = new Map([
+  ...TAKE_VALUES,
+  ["exec", list("-a")],
+  ["xargs", list("-I -n -P -L -s -E -d -a")],
+  ["npx", list("-p --package")],
+  ...["if", "then", "elif", "else", "do", "while", "until", "!", "{"].map((word) => [word, new Set()]),
+]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
+
+function unwrapped(argv) {
+  let takeValues;
+  let i = 0;
+  for (; i < argv.length; i++) {
+    const wrapper = WRAPPERS.get(programOf(argv[i]));
+    if (wrapper) takeValues = wrapper;
+    else if (takeValues?.has(argv[i])) i++;
+    else if (!/^$|^-|^\w+=|^\d+[smhd]?$/.test(argv[i])) break;
+  }
+  return argv.slice(i);
+}
+
+// What one simple command runs: the commands of the script a shell is given, and the command itself without its wrappers.
+export function* commandsOf(words, bodies = []) {
+  const argv = unwrapped(words);
+  if (!argv.length) return;
+  if (SHELLS.has(programOf(argv[0]))) {
+    // A shell runs the script after -c, or else its here-strings and the heredocs it reads.
+    const script = argv.findIndex((a) => /^-[a-z]*c$/.test(a));
+    const scripts = script > 0 ? argv.slice(script + 1, script + 2) : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
+    for (const text of scripts) yield* shellCommands(text);
+  }
+  yield argv;
+}
+
+export function* shellCommands(text) {
+  for (const { argv, bodies } of simpleCommands(text)) yield* commandsOf(argv, bodies);
+}
+
+// PowerShell text as a shell text with the same commands: no here-strings, backtick escapes, `\` escapes or `$name =`,
+// and outside quotes a parenthesis is a substitution and a script block's braces end a command.
+export const fromPowerShell = (text) =>
+  text
+    .replace(/@(['"])[ \t]*\r?\n[\s\S]*?\r?\n\1@/g, "''")
+    .replace(/`(\r\n|[\s\S])/g, " ")
+    .replace(/\\/g, "/")
+    .replace(/\$[\w:]+\s*=(?!=)/g, "")
+    .replace(/'[^']*'|"[^"]*"|\$\{[^}]*\}|\$?\(|[{}]/g, (m) => (m.endsWith("(") ? "$(" : m === "{" || m === "}" ? ";" : m));
