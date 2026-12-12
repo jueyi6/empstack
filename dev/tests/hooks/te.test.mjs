@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
+import { inPython, pythonAt } from "./python.mjs";
 import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
 import * as posttool from "../../../plugin/hooks/lib/posttool.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
@@ -841,23 +842,6 @@ test("every Python TokenEconomizer starts under -E is given the hook's bytecode 
 });
 
 // Where JavaScript and TokenEconomizer's Python share a rule but cannot share code, the tests below run both.
-
-// The Python te launches: the first of these that is 3.10 or newer, run by the path it reports, so the
-// tests run the interpreter the probe found and not whatever the name resolves to next time
-// (on Windows `python3` can be the Store stub, which exits 9009).
-const pythonAt = ([cmd, ...args]) => {
-  const r = spawnSync(cmd, [...args, "-c", "import sys\nif sys.version_info >= (3, 10): print(sys.executable)"], { encoding: "utf8", windowsHide: true });
-  const path = r.status === 0 ? r.stdout.trim() : "";
-  return path && existsSync(path) ? path : undefined;
-};
-const python = [[process.env.TE_PYTHON], ["python3"], ["python"], ["py", "-3"]].filter(([cmd]) => cmd).reduce((found, candidate) => found ?? pythonAt(candidate), undefined);
-function inPython(code, input) {
-  assert.ok(python, "no Python 3.10 or newer");
-  const env = { ...process.env, PYTHONPATH: join(teDir, "lib"), PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" };
-  const r = spawnSync(python, ["-c", code], { input: JSON.stringify(input), env, encoding: "utf8", windowsHide: true });
-  assert.equal(r.status, 0, `${python}: ${r.stderr}`);
-  return JSON.parse(r.stdout);
-}
 
 test("a command that exits 0 without naming a Python 3.10 interpreter is not taken for one", () => {
   assert.equal(pythonAt([process.execPath, "-e", "process.exit(0)", "--"]), undefined);
