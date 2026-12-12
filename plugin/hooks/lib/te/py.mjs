@@ -1,6 +1,7 @@
 // Python's string and number behavior, where TokenEconomizer's port must give the result the Python gives.
 import { SPACE } from "./patterns.mjs";
 
+export const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const EDGES = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "gu");
 const SPACES = new RegExp(`[${SPACE}]+`, "u");
 export const strip = (text) => text.replace(EDGES, "");

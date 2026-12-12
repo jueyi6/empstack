@@ -1,7 +1,7 @@
 // What empstack keeps across a compaction: the skills to load again, and a digest of every summary.
 import { agentKey } from "./identity.mjs";
 import { compactedDoc, segment } from "./layout.mjs";
-import { parseJsonl, TAIL_BYTES } from "./lines.mjs";
+import { readLines } from "./lines.mjs";
 import { parent } from "./paths.mjs";
 import { readDoc, saveDoc } from "./session.mjs";
 import { boundaryIndexes, skillLine, skillsUsed } from "./transcript.mjs";
@@ -38,7 +38,7 @@ const label = (file) => {
 // Gives nothing back: Claude Code shows a PreCompact hook's output in the /compact row, and SUMMARY_SHAPE goes in through module.tsx.
 export async function preCompact(input, io) {
   await saveDoc(input, io, compactedDoc(agentKey(input)), { at: Date.now() });
-  const lines = parseJsonl((await io.tail(input.transcript_path, TAIL_BYTES)) ?? "", skillLine);
+  const lines = await readLines(input.transcript_path, io, skillLine);
   await saveDoc(input, io, "compact", { files: recentFiles(lines, skillsFolder(io)) });
 }
 

@@ -99,7 +99,7 @@ function buildTranscript(files) {
 
 function hooksAt(rev) {
   const dir = join(work, `hooks-${rev.replace(/[^\w.-]/g, "_")}`);
-  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks"], { encoding: "utf8" });
+  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks", "dev/tests/hooks/node-io.mjs"], { encoding: "utf8" });
   for (const path of list.split("\n").filter((p) => p)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), execFileSync("git", ["-C", here, "show", `${rev}:${path}`]));
@@ -116,7 +116,7 @@ const median = (list) => {
 async function time(hooks, lines, transcript) {
   const load = (name) => import(pathToFileURL(join(hooks, "lib", name)).href);
   const { unvisitedUses } = await load("reach.mjs");
-  const nodeIo = (await load("node-io.mjs").catch(() => undefined))?.nodeIo;
+  const nodeIo = (await load("../../../dev/tests/hooks/node-io.mjs").catch(() => undefined))?.nodeIo;
   const io = nodeIo?.();
   const handle = (await load("events.mjs").catch(() => undefined))?.handle;
   const inModule = !JSON.parse(readFileSync(join(hooks, "hooks.json"), "utf8")).hooks?.Stop;

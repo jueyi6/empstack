@@ -1,12 +1,12 @@
 // The checks' io on Node, where the tests run them.
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lastBytes, linesPast } from "../../../plugin/hooks/lib/file-window.mjs";
 import { activeTeHome, claudeDir } from "../../../plugin/hooks/lib/home.mjs";
 import { languageFile } from "../../../plugin/hooks/lib/language-file.mjs";
-import { parseJsonl, TAIL_BYTES } from "../../../plugin/hooks/lib/lines.mjs";
 import * as paths from "../../../plugin/hooks/lib/paths.mjs";
 
 const PLUGIN_ROOT = fileURLToPath(new URL("../../../plugin", import.meta.url));
@@ -59,56 +59,24 @@ const attempt = (read) => {
   }
 };
 
-function head(path, bytes) {
+function bytesFrom(path, start, size) {
   const fd = openSync(path, "r");
   try {
-    const buf = Buffer.allocUnsafe(bytes);
-    return buf.subarray(0, readSync(fd, buf, 0, bytes, 0)).toString("utf8");
-  } finally {
-    closeSync(fd);
-  }
-}
-
-export function readTail(path, tailBytes) {
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const start = Math.max(0, size - tailBytes);
     const buf = Buffer.allocUnsafe(size - start);
-    readSync(fd, buf, 0, buf.length, start);
-    const text = buf.toString("utf8");
-    return start === 0 ? text : text.slice(text.indexOf("\n") + 1);
+    return buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
   } finally {
     closeSync(fd);
   }
 }
 
-// The whole lines past byte `from`, from at most the last `maxBytes`, and the byte after them. A `from` past the end (file replaced) reads from the tail.
-export function readFrom(path, from, maxBytes) {
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const at = from <= size ? from : 0;
-    const start = Math.max(at, size - maxBytes);
-    const buf = Buffer.allocUnsafe(size - start);
-    const read = buf.subarray(0, readSync(fd, buf, 0, buf.length, start));
-    const whole = read.lastIndexOf(10) + 1;
-    const text = read.subarray(0, whole).toString("utf8");
-    const lines = (start === at ? text : text.slice(text.indexOf("\n") + 1)).split("\n");
-    return { lines: lines.filter((l) => l.trim()), end: start + whole };
-  } finally {
-    closeSync(fd);
-  }
+async function tail(path, max) {
+  const { size } = statSync(path);
+  return lastBytes(size, max, async (start) => bytesFrom(path, start, size));
 }
 
-export function readJsonl(path, { match, tailBytes = TAIL_BYTES } = {}) {
-  let text;
-  try {
-    text = readTail(path, tailBytes);
-  } catch {
-    return [];
-  }
-  return parseJsonl(text, match);
+async function readFrom(path, from, max) {
+  const { size } = statSync(path);
+  return linesPast(size, from, max, async (start) => bytesFrom(path, start, size));
 }
 
 function create(path) {
@@ -126,9 +94,9 @@ export const nodeIo = (env = process.env) => ({
   read: async (path) => attempt(() => readFileSync(path, "utf8")),
   exists: async (path) => existsSync(path),
   list: async (path) => (attempt(() => readdirSync(path)) ?? []).map((name) => ({ name, mtime: attempt(() => statSync(join(path, name)).mtimeMs) ?? 0 })),
-  head: async (path, bytes) => attempt(() => head(path, bytes)),
-  tail: async (path, bytes) => attempt(() => readTail(path, bytes)),
-  readFrom: async (path, from, maxBytes) => attempt(() => readFrom(path, from, maxBytes)),
+  head: async (path, bytes) => attempt(() => bytesFrom(path, 0, bytes).toString("utf8")),
+  tail: (path, bytes) => tail(path, bytes).catch(() => undefined),
+  readFrom: (path, from, maxBytes) => readFrom(path, from, maxBytes).catch(() => undefined),
   write: async (path, text) => writeText(path, text),
   later: async (work) => void (await work()),
   remove: async (path) => void (attempt(() => (unlinkSync(path), true)) ?? attempt(() => rmdirSync(path))),

@@ -1,21 +1,13 @@
 // One event through the hooks module's checks, from stdin to stdout as a command hook, in a process and an environment of its own.
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { json } from "node:stream/consumers";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
-import { format, merge } from "../../../plugin/hooks/lib/result.mjs";
+import { merge } from "../../../plugin/hooks/lib/result.mjs";
 import { release } from "../../../plugin/hooks/lib/te/events.mjs";
-import { nodeIo, stateRoot } from "./node-io.mjs";
-
-function report(where, error) {
-  if (process.env.EMPSTACK_DEBUG !== "1") return;
-  const dir = stateRoot();
-  mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, "hook-errors.log"), `${new Date().toISOString()} ${where}\n${error?.stack ?? error}\n\n`);
-}
+import { nodeIo } from "./node-io.mjs";
+import { format } from "./run.mjs";
 
 const input = await json(process.stdin);
-const io = { ...nodeIo(), report };
+const io = nodeIo();
 const answers = await handle(input, io);
 // The next event runs in a process of its own.
 await release(input, io);

@@ -1,6 +1,6 @@
 // loopguard/envelope.py: how many tool calls a turn of this repository that ended well usually runs, and the thresholds
 // learned from that. The document is envelope.json, which TokenEconomizer's history import and repository merge write too.
-import { round } from "./py.mjs";
+import { isObject, round } from "./py.mjs";
 import { snapshot } from "./spiral.mjs";
 
 const DEFAULTS = {
@@ -22,7 +22,7 @@ function percentile(numbers, p) {
 }
 
 const samples = (doc) => (Array.isArray(doc?.resolved_turns) ? doc.resolved_turns : []).filter(Boolean).map(Math.trunc);
-const snapshots = (doc) => (Array.isArray(doc?.resolved_snaps) ? doc.resolved_snaps : []).filter((s) => typeof s === "object" && s !== null && !Array.isArray(s));
+const snapshots = (doc) => (Array.isArray(doc?.resolved_snaps) ? doc.resolved_snaps : []).filter(isObject);
 
 // { envelope, thr }: the envelope, undefined until the repository has enough turns, and the thresholds a turn is checked
 // against: the preset, what the history learned on top of it, then the person's pinned values.

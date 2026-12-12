@@ -4,6 +4,7 @@ import { entry } from "./entry.mjs";
 import { replyLanguage, stop, subagentStop } from "./finish.mjs";
 import { postToolUse } from "./posttool.mjs";
 import { userPromptSubmit } from "./prompt.mjs";
+import { runChecks } from "./result.mjs";
 import * as te from "./te/events.mjs";
 
 // A check that sent an adaptive-compaction turn back would make the Lead go on with the old work first.
@@ -21,8 +22,4 @@ const CHECKS = {
   PostCompact: { compact: postCompact },
 };
 
-export async function handle(input, io) {
-  const event = input.hook_event_name;
-  const answers = await Promise.all(Object.entries(CHECKS[event] ?? {}).map(([name, check]) => check(input, io).catch((error) => void io.report(`${event} ${name}`, error))));
-  return answers.filter(Boolean);
-}
+export const handle = async (input, io) => (await runChecks(CHECKS[input.hook_event_name] ?? {}, input.hook_event_name, input, io)).filter(Boolean);

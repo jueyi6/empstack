@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { format, merge } from "../../../plugin/hooks/lib/result.mjs";
+import { merge } from "../../../plugin/hooks/lib/result.mjs";
 
 test("merge: the first deny wins", () => {
   assert.equal(merge([{ context: "a" }, { deny: "first" }, { deny: "second" }]).deny, "first");
@@ -20,34 +20,6 @@ test("merge: no results is an empty Result", () => {
   assert.deepEqual(merge([undefined, null, {}]), {});
 });
 
-test("format: an empty Result prints nothing for every event", () => {
-  for (const e of ["SessionStart", "PreToolUse", "Stop", "PreCompact", "PostCompact", "Unknown"])
-    assert.equal(format(e, {}), "", e);
-});
-
-test("format: PreToolUse deny is a permission decision and drops updatedInput", () => {
-  const out = JSON.parse(format("PreToolUse", { deny: "no", updatedInput: { a: 1 } }));
-  assert.deepEqual(out, {
-    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "no" },
-  });
-});
-
-test("format: PreToolUse carries updatedInput without a permission decision", () => {
-  const out = JSON.parse(format("PreToolUse", { updatedInput: { model: "opus" } }));
-  assert.deepEqual(out, { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { model: "opus" } } });
-});
-
-test("format: context becomes additionalContext", () => {
-  for (const e of ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop"]) {
-    assert.deepEqual(JSON.parse(format(e, { context: "c" })), { hookSpecificOutput: { hookEventName: e, additionalContext: "c" } });
-  }
-});
-
-test("format: PreCompact prints the context as plain text", () => {
-  assert.equal(format("PreCompact", { context: "Keep the goal.", deny: "ignored" }), "Keep the goal.");
-});
-
-test("format: fields an event cannot carry are dropped", () => {
-  assert.equal(format("Stop", { deny: "x", updatedInput: { a: 1 } }), "");
-  assert.equal(format("PostCompact", { context: "c" }), "");
+test("merge: notices join by line", () => {
+  assert.deepEqual(merge([{ notice: "one" }, { notice: "two" }]), { notice: "one\ntwo" });
 });

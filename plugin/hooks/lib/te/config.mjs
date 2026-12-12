@@ -1,7 +1,7 @@
 // plugin/config.py, for the settings the hooks read: the defaults, then the global file, the repository's file and the environment, each over the last.
-import { strip } from "./py.mjs";
+import { json } from "../lines.mjs";
+import { isObject, strip } from "./py.mjs";
 
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const word = (v) => strip(String(v)).toLowerCase();
 
 // A reader gives the value a setting takes, undefined for one it refuses.
@@ -56,13 +56,8 @@ const SETTING_ENV = [
 ];
 const REPO_ENV = ["TOKENECONOMIZER_REPO", "GIT_CEILING_DIRECTORIES", "HOME", "USERPROFILE"];
 export const ENV = [...SETTING_ENV, ...REPO_ENV, "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT"];
-function parsed(text) {
-  try {
-    return JSON.parse(text);
-  } catch {}
-}
 const fromEnv = (env) =>
-  Object.fromEntries(SETTING_ENV.filter((name) => env[name]).map((name) => [name.slice(3).toLowerCase(), name.endsWith("_THRESHOLDS") ? parsed(env[name]) : env[name]]));
+  Object.fromEntries(SETTING_ENV.filter((name) => env[name]).map((name) => [name.slice(3).toLowerCase(), name.endsWith("_THRESHOLDS") ? json(env[name]) : env[name]]));
 
 export function config(globalFile, repoFile, env = {}) {
   const out = { ...Object.fromEntries(Object.entries(SETTINGS).map(([key, [fallback]]) => [key, fallback])), loopguard_thresholds: {} };

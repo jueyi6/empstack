@@ -1,7 +1,7 @@
 // The note every session starts with, and the daily clean-up of empstack's state.
 import { segment } from "./layout.mjs";
 import { under } from "./paths.mjs";
-import { parseSwitches } from "./switchboard.mjs";
+import { parseSwitches, readSwitches } from "./switchboard.mjs";
 
 // Every session pays for this note, so it holds only what the model needs before it invokes the skill.
 // How closely each model follows the skill is in the skill.
@@ -22,7 +22,7 @@ function settings({ workflow, approval }) {
 export async function entry(input, io) {
   // Not through io.later, whose other work would wait for the walk.
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
-  return { context: NOTE + settings(parseSwitches((await io.read(await io.switchesFile())) ?? "")) };
+  return { context: NOTE + settings(await readSwitches(io)) };
 }
 
 // Claude Code deletes a transcript after 30 days (cleanupPeriodDays), so state no hook wrote to for that long goes: session folders and compaction digests.

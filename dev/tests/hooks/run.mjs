@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeIo } from "./node-io.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
-import { format } from "../../../plugin/hooks/lib/result.mjs";
 
 const moduleRun = fileURLToPath(new URL("module-run.mjs", import.meta.url));
 export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", import.meta.url), "utf8"));
@@ -45,6 +44,16 @@ export function runGuardAsync(stdin, env = {}) {
     child.on("close", (code) => resolve({ code, stdout, stderr }));
     child.stdin.end(asText(stdin));
   });
+}
+
+// What Claude Code takes from a command hook's stdout, the form the recorded answers are in.
+export function format(event, { deny, updatedInput, toolOutput, context }) {
+  const out = {
+    ...(deny ? { permissionDecision: "deny", permissionDecisionReason: deny } : updatedInput && { updatedInput }),
+    ...(toolOutput && { updatedToolOutput: toolOutput }),
+    ...(context && { additionalContext: context }),
+  };
+  return Object.keys(out).length ? JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...out } }) : "";
 }
 
 let callId = 0;

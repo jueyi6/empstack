@@ -1,17 +1,17 @@
 // The PostToolUse and PostToolUseFailure checks. `input` is what their command hooks read on stdin.
 import { agentKey, callSignature, failKey, sha1 } from "./identity.mjs";
 import { HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
-import { languageOf } from "./language-names.mjs";
+import { readLanguage } from "./language-names.mjs";
 import { compactedDoc, okDoc } from "./layout.mjs";
-import { agentFile, json, linesAbove, opensTurn, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
+import { agentFile, json, linesAbove, opensTurn, readLines, textOf } from "./lines.mjs";
 import { inside, parent } from "./paths.mjs";
 import { restore, SEEN_MS, selected } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse } from "./prose.mjs";
-import { merge } from "./result.mjs";
+import { merge, runChecks } from "./result.mjs";
 import { recordEdit } from "./same-file.mjs";
 import { NO_RUN, callMessage, isPlanTool, isReadOnly, nextRun } from "./serial-reads.mjs";
 import { claim, facts, hasFacts, readDoc, saveDoc, saveFact } from "./session.mjs";
-import { parseSwitches } from "./switchboard.mjs";
+import { readSwitches } from "./switchboard.mjs";
 
 const isFailure = (input) => input.hook_event_name === "PostToolUseFailure";
 // When the agent's context was last compacted.
@@ -74,7 +74,7 @@ function complete(limit, { startLine, numLines, totalLines }) {
 
 async function stillInContext(input, earlier, chars, io) {
   const transcript = input.agent_id ? agentFile(input.transcript_path, input.agent_id) : input.transcript_path;
-  for (const line of linesAbove(parseJsonl((await io.tail(transcript, TAIL_BYTES)) ?? ""), input.tool_use_id)) {
+  for (const line of linesAbove(await readLines(transcript, io), input.tool_use_id)) {
     if (line.type !== "user" || !Array.isArray(line.message?.content)) continue;
     const result = line.message.content.find((b) => b?.type === "tool_result" && earlier.has(b.tool_use_id));
     if (result) return textOf(result.content).length >= chars;
@@ -106,7 +106,7 @@ const fresh = () => ({ own: 0, letters: 0, armed: true });
 // Notes between tool calls show as written, so an English one cannot be rewritten; each call judges only notes since the last verdict.
 async function language(input, io) {
   if (input.agent_id) return;
-  const lang = languageOf(await io.read(await io.languageFile()));
+  const lang = await readLanguage(io);
   if (!lang) return;
   const saved = await readDoc(input, io, "language-notes");
   const same = saved?.transcript === input.transcript_path;
@@ -153,7 +153,7 @@ async function prose(input, io) {
   const path = input.tool_input?.file_path;
   const text = addedText(input.tool_name, input.tool_input);
   if (!/\S/.test(text) || !(isAgentProse(path) || hasComment(text, path))) return;
-  if (parseSwitches((await io.read(await io.switchesFile())) ?? "").proseCheck === "off") return;
+  if ((await readSwitches(io)).proseCheck === "off") return;
   if (!(await claim(input, io, "prose-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
   return {
     context: `[empstack] You just wrote comments or agent-facing prose. Cut each sentence that restates the code. A rule a check can enforce becomes that check: see it fail on a real violation, then cut the sentence. Keep only judgment. More: "Prose agents read" in ${io.pluginRoot}/skills/technical-writing/SKILL.md.`,
@@ -186,7 +186,7 @@ async function serialReads(input, io) {
   if (next === previous) return;
   setRun(key, next);
   if (next.run !== 3) return;
-  if (parseSwitches((await io.read(await io.switchesFile())) ?? "").serialReads === "off") return;
+  if ((await readSwitches(io)).serialReads === "off") return;
   if (!(await claim(input, io, "serial-reads-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
   const size = message.tokens ? ` (now ~${Math.round(message.tokens / 1000)}k tokens)` : "";
   return {
@@ -201,13 +201,4 @@ const CHECKS = {
   PostToolUseFailure: { repeat, language, serialReads },
 };
 
-export async function postToolUse(input, io) {
-  const results = await Promise.all(
-    Object.entries(CHECKS[input.hook_event_name] ?? {}).map(([name, check]) =>
-      check(input, io).catch((error) => {
-        io.report(`${input.hook_event_name} ${name}`, error);
-      }),
-    ),
-  );
-  return merge(results);
-}
+export const postToolUse = async (input, io) => merge(await runChecks(CHECKS[input.hook_event_name] ?? {}, input.hook_event_name, input, io));

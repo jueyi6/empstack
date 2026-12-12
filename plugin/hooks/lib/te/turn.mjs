@@ -1,5 +1,5 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
-import { shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE } from "./shell-edits.mjs";
+import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
 import { DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SPACE, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
@@ -26,7 +26,6 @@ function pieces(command) {
 }
 const keepsStatus = (separator, pipefail) => separator === "&&" || (pipefail && (separator === "|" || separator === "|&"));
 
-const list = (text) => new Set(text.split(" "));
 // Commands whose own failure does not matter: they read, move about, set up or report.
 const QUIET = list(
   "cat head tail less more wc sort uniq cut tr nl column ls tree pwd stat file du which type whereis grep egrep fgrep rg ag jq find echo printf true : cd pushd popd export source . set sed git",
@@ -46,7 +45,7 @@ function isQuiet(stage) {
 
 // Does the command's exit status say whether the work it ran failed? Not when a command that does work had its status replaced (`python repro.py | tail`).
 export function exitStatusCovers(command) {
-  if (typeof command !== "string" || !strip(command)) return false;
+  if (!strip(command)) return false;
   const { pieces: found, pipefail } = pieces(command);
   for (let i = 0; i + 1 < found.length; i += 2) if (!keepsStatus(found[i + 1], pipefail) && !isQuiet(found[i])) return false;
   return true;
@@ -59,7 +58,6 @@ const RANK = ["own", "hidden", "mixed"];
 // What the command's exit status says of the test runs in it: undefined with none, "own" when it is theirs, "hidden" when a pipe, `||`
 // or a report of the status replaced it, "mixed" when other commands ran after.
 export function statusOfTests(command) {
-  if (typeof command !== "string") return;
   const { pieces: found, pipefail } = pieces(command);
   let worst = -1;
   for (let i = 0; i < found.length; i += 2) {
@@ -175,9 +173,9 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
     return { action, reason };
   };
   if (thr.backstop_turns !== undefined && g.cum_turns >= thr.backstop_turns && isStuck(g.st, thr)) return decide(`cum-backstop:${g.cum_turns}>=${fixed(thr.backstop_turns)}t`);
-  const { stuck, reason } = assess(g.st, envelope, judge && (() => askJudge(g, envelope, judge, now)), thr);
+  const { stuck, reason, isAmbiguous } = assess(g.st, envelope, judge && (() => askJudge(g, envelope, judge, now)), thr);
   if (stuck) return decide(reason);
-  if (thr.nudge_on_ambiguous && reason === "judge-ambiguous-spared") return decide("ambiguous-past-envelope", true);
+  if (thr.nudge_on_ambiguous && isAmbiguous) return decide("ambiguous-past-envelope", true);
 }
 
 // The redirect: the one the judge wrote with its verdict, else the count of what the turn did. The turn then starts over, which is the agent's chance to recover.

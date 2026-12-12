@@ -1,5 +1,5 @@
 // plugin/denylist.py: the tools the plugin's deny rules took out of a checkout, and the lines about them.
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isObject } from "./py.mjs";
 const slashed = (path) => path.replace(/\\/g, "/");
 
 // What an untool_applied.json says of the checkout at `root`: the tools the plugin removed there, and the ones the person gave back.

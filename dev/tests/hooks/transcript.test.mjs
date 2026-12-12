@@ -3,22 +3,23 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { nodeIo, readFrom, readJsonl } from "./node-io.mjs";
+import { nodeIo } from "./node-io.mjs";
 import { subagent } from "../../../plugin/hooks/lib/pretool.mjs";
-import { linesAbove } from "../../../plugin/hooks/lib/lines.mjs";
+import { linesAbove, parseJsonl, readLines } from "../../../plugin/hooks/lib/lines.mjs";
 import { boundaryIndexes, planState, skillLine, skillsUsed } from "../../../plugin/hooks/lib/transcript.mjs";
 import { boundary, call } from "./run.mjs";
 
+const io = nodeIo();
 const user = { type: "user", message: { content: "hi" } };
 const plan = (input) => call("mcp__ccd_turn__update_plan", input);
 const open = (lines) => planState(lines).map((t) => `${t.content}:${t.status}`);
 
-test("readJsonl skips blank and broken lines, and a missing file is empty", () => {
+test("readLines skips blank and broken lines, and a missing file is empty", async () => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-tx-"));
   const file = join(dir, "t.jsonl");
   writeFileSync(file, `${JSON.stringify(user)}\n\n{broken\r\n${JSON.stringify(boundary)}\r\n`);
-  assert.deepEqual(readJsonl(file), [user, boundary]);
-  assert.deepEqual(readJsonl(join(dir, "missing.jsonl")), []);
+  assert.deepEqual(await readLines(file, io), [user, boundary]);
+  assert.deepEqual(await readLines(join(dir, "missing.jsonl"), io), []);
 });
 
 test("subagent reads the depth from the meta file and the brief from the first line", async () => {
@@ -92,18 +93,18 @@ test("planState: an update after a wrap_up reopens the list as the app kept it",
   assert.deepEqual(open([items, wrap, plan({ advance: true })]), ["b:in_progress", "c:pending"]);
 });
 
-test("readJsonl reads only the tail window, drops the cut line, and filters raw lines", () => {
+test("a tail window drops the line it cuts, and readLines filters raw lines", async () => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-tail-"));
   const file = join(dir, "t.jsonl");
   const first = JSON.stringify({ type: "user", message: { content: "x".repeat(200) } });
   writeFileSync(file, [first, JSON.stringify(user), JSON.stringify(boundary)].join("\n") + "\n");
   const tail = JSON.stringify(user).length + JSON.stringify(boundary).length + 10;
-  assert.deepEqual(readJsonl(file, { tailBytes: tail }), [user, boundary]);
-  assert.deepEqual(readJsonl(file, { match: (raw) => raw.includes("compact_boundary") }), [boundary]);
+  assert.deepEqual(parseJsonl(await io.tail(file, tail)), [user, boundary]);
+  assert.deepEqual(await readLines(file, io, (raw) => raw.includes("compact_boundary")), [boundary]);
 });
 
 const NOTE_BYTES = 1024 * 1024;
-test("readFrom: the 1 MiB past the offset reads every new line, a byte more drops the cut one", () => {
+test("readFrom: the 1 MiB past the offset reads every new line, a byte more drops the cut one", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-from-")), "t.jsonl");
   const seen = "already read\n";
   const last = "last line\n";
@@ -114,11 +115,11 @@ test("readFrom: the 1 MiB past the offset reads every new line, a byte more drop
   };
   const size = seen.length + NOTE_BYTES;
   const first = lines(NOTE_BYTES);
-  assert.deepEqual(readFrom(file, seen.length, NOTE_BYTES), { lines: [first, "last line"], end: size });
+  assert.deepEqual(await io.readFrom(file, seen.length, NOTE_BYTES), { lines: [first, "last line"], end: size });
   lines(NOTE_BYTES + 1);
-  assert.deepEqual(readFrom(file, seen.length, NOTE_BYTES), { lines: ["last line"], end: size + 1 });
+  assert.deepEqual(await io.readFrom(file, seen.length, NOTE_BYTES), { lines: ["last line"], end: size + 1 });
   writeFileSync(file, `${seen}${first}\nhalf`);
-  assert.deepEqual(readFrom(file, seen.length, NOTE_BYTES), { lines: [first], end: seen.length + first.length + 1 });
+  assert.deepEqual(await io.readFrom(file, seen.length, NOTE_BYTES), { lines: [first], end: seen.length + first.length + 1 });
 });
 
 const created = (useId, taskId) => ({
@@ -147,7 +148,7 @@ test("planState counts a repeated tool_use line once", () => {
   assert.deepEqual(open([items, advance, advance]), ["b:in_progress", "c:pending"]);
 });
 
-test("skillLine keeps every line skillsUsed reads", () => {
+test("skillLine keeps every line skillsUsed reads", async () => {
   const lines = [
     user,
     plan({ items: [{ content: "a", status: "in_progress" }, { content: "b", status: "pending" }] }),
@@ -162,7 +163,7 @@ test("skillLine keeps every line skillsUsed reads", () => {
   ];
   const file = join(mkdtempSync(join(tmpdir(), "empstack-match-")), "t.jsonl");
   writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
-  const skills = readJsonl(file, { match: skillLine });
+  const skills = await readLines(file, io, skillLine);
   assert.deepEqual(skillsUsed(skills, boundaryIndexes(skills)[0]), skillsUsed(lines, boundaryIndexes(lines)[0]));
   assert.ok(skillsUsed(lines).length);
 });

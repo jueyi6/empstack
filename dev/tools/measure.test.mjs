@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { estimate, hookCommands, hookContext, modelReads, parseSet, pluginRoot, root, signed, table } from "./measure.mjs";
+import { estimate, hookCommands, hookContext, modelReads, parseSet, root, signed, table } from "./measure.mjs";
 
 test("parseSet reads the names of a Set literal, comments dropped and identifiers looked up", () => {
   const src = 'const LISTED = new Set([ENTRY, "help", \'recall\']);\nconst MANUAL = new Set([\n  // why\n  "setup", "te-config",\n]);';

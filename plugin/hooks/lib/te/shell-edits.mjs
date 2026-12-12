@@ -141,7 +141,7 @@ function restored(tokens) {
   return rest.filter((t) => !t.startsWith("-"));
 }
 
-const list = (text) => new Set(text.split(" "));
+export const list = (text) => new Set(text.split(" "));
 // The commands that run another one, and which of their own options take the next word as a value.
 const WRAPPERS = new Map([
   ["sudo", list("-u -g -p -C -D -R -r -t -T -U --user --group --prompt --close-from --chdir --chroot --role --type --command-timeout --other-user")],
@@ -180,18 +180,15 @@ function bare(tokens) {
   return tokens;
 }
 const bareCommands = (simple) => simple.map(bare).filter((tokens) => tokens.length);
-const isText = (command) => typeof command === "string" && strip(command) !== "";
 const unique = (names) => [...new Set(names.filter(Boolean))];
 
 // The files a command puts back, which count as edits only when the turn edited them.
 export function shellRevertTargets(command) {
-  if (!isText(command)) return [];
   const [simple] = commands(splitHeredocs(command)[0]);
   return unique(bareCommands(simple).flatMap(restored).filter(notScratch).map(baseName));
 }
 
 export function shellEditTargets(command) {
-  if (!isText(command)) return [];
   const [shell, bodies] = splitHeredocs(command);
   const [simple, writes] = commands(shell);
   const found = writes.filter((path) => SOURCE_FILE.test(path));

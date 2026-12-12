@@ -22,6 +22,9 @@ export function parseJsonl(text, match) {
   return lines;
 }
 
+// A transcript's latest lines, those whose text passes `match`. None when it cannot be read.
+export const readLines = async (path, io, match) => parseJsonl((await io.tail(path, TAIL_BYTES)) ?? "", match);
+
 // Claude Code keeps a subagent's own transcript and meta file in
 // <session transcript without .jsonl>/subagents/agent-<id>.<ext>. The session
 // transcript holds only the lead's lines.

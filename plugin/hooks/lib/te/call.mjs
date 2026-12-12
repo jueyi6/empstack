@@ -1,13 +1,12 @@
 // plugin/hosts.py, for Claude Code: one finished tool call as the loop guard reads it.
 import { EXIT_CODE } from "./patterns.mjs";
-import { clip } from "./py.mjs";
+import { clip, isObject } from "./py.mjs";
 import { canonTool } from "./spiral.mjs";
 import { exitStatusCovers } from "./turn.mjs";
 
 const TEXT_MAX = 20000;
 const TEXT_KEYS = ["stdout", "stderr", "output", "aggregated_output", "formatted_output", "content", "result", "error", "message", "text_result_for_llm"];
 const CODE_KEYS = ["exit_code", "exitCode", "returncode", "status_code"];
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const texts = (items) => items.filter(isObject).map((x) => String(x.text ?? "")).join("\n");
 
 function textOf(response) {

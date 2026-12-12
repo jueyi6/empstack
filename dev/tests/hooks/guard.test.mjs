@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, events, lab, runGuard } from "./run.mjs";
+import { call, events, lab, runGuard, testIo } from "./run.mjs";
+import { handle } from "../../../plugin/hooks/lib/events.mjs";
 
 const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
 const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
@@ -84,26 +85,15 @@ test("an event the module has no check for is answered with nothing", () => {
   assert.deepEqual(runGuard({ hook_event_name: "NoSuchEvent" }), { code: 0, stdout: "", stderr: "" });
 });
 
-// A file where TokenEconomizer's folder should be makes its writes throw at SessionStart.
-const debugLab = (debug) => {
-  const dir = mkdtempSync(join(tmpdir(), "empstack-debug-"));
+// A file where TokenEconomizer's folder should be makes its writes throw.
+test("a check that fails at SessionStart is reported, and the others still answer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-fail-"));
   writeFileSync(join(dir, "not-a-folder"), "");
-  const env = { EMPSTACK_STATE_DIR: dir, EMPSTACK_DEBUG: debug, TOKENECONOMIZER_HOME: join(dir, "not-a-folder") };
-  return { log: join(dir, "hook-errors.log"), env };
-};
-
-test("EMPSTACK_DEBUG=1 appends each swallowed failure to hook-errors.log, and the checks that did not fail still answer", () => {
-  const { log, env } = debugLab("1");
-  assert.deepEqual(runGuard(events.SessionStart, env), { code: 0, stdout: sessionStartBefore, stderr: "" });
-  const text = readFileSync(log, "utf8");
-  assert.match(text, / TokenEconomizer's defaults\nError/);
-  assert.match(text, / SessionStart te\nError/);
-});
-
-test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
-  const { log, env } = debugLab("");
-  runGuard(events.SessionStart, env);
-  assert.equal(existsSync(log), false);
+  const reports = [];
+  const io = testIo({ ...process.env, EMPSTACK_STATE_DIR: dir, EMPSTACK_SWITCHES_FILE: join(dir, "none.md"), TE_DISABLE: "", TE_SIDECALL: "", TOKENECONOMIZER_HOME: join(dir, "not-a-folder") });
+  const answers = await handle(events.SessionStart, { ...io, report: (where, error) => reports.push([where, error instanceof Error]) });
+  assert.deepEqual(answers, [{ context: noteBefore }]);
+  assert.deepEqual(reports, [["TokenEconomizer's defaults", true], ["SessionStart te", true]]);
 });
 
 // Each command is a process the person waits for.

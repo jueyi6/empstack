@@ -12,8 +12,15 @@ export const pythonAt = ([cmd, ...args]) => {
 };
 export const python = [[process.env.TE_PYTHON], ["python3"], ["python"], ["py", "-3"]].filter(([cmd]) => cmd).reduce((found, candidate) => found ?? pythonAt(candidate), undefined);
 
-// EMPSTACK_REQUIRE_TE=1: a machine with no such Python fails these tests instead of skipping them.
-export const needsPython = { skip: !python && process.env.EMPSTACK_REQUIRE_TE !== "1" && "needs python 3.10+ (EMPSTACK_REQUIRE_TE=1 fails instead)" };
+// EMPSTACK_REQUIRE_TE=1: a machine that cannot run these tests fails them instead of skipping them.
+const unless = (runs) => ({ skip: !runs && process.env.EMPSTACK_REQUIRE_TE !== "1" && "needs python 3.10+ (EMPSTACK_REQUIRE_TE=1 fails instead)" });
+export const needsPython = unless(python);
+
+export const te = fileURLToPath(new URL("../../../plugin/te/scripts/te", import.meta.url));
+const help = spawnSync("sh", [te, "--help"], { encoding: "utf8", windowsHide: true });
+// Why `te` does not run here, if it does not.
+export const teFailure = help.status === 0 ? undefined : String(help.error ?? help.stderr);
+export const needsTe = unless(!teFailure);
 
 export function runPython(args, options) {
   assert.ok(python, "no Python 3.10 or newer");

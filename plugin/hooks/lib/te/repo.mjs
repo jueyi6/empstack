@@ -1,7 +1,8 @@
 // plugin/repos.py and paths.py: which repository's state a session belongs to.
 import { resolvePath, sha1 } from "../identity.mjs";
 import { json } from "../lines.mjs";
-import { inside, isAbsolute, parent } from "../paths.mjs";
+import { inside, parent } from "../paths.mjs";
+import { baseName } from "./py.mjs";
 
 export const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/gu, "_").slice(0, 200) || "unknown";
 
@@ -22,16 +23,14 @@ export async function pinned(home, sid, io) {
 
 export const pin = (home, sid, repo, cwd, io) => io.replace(pinFile(home, sid), JSON.stringify({ ...repo, cwd, at: Date.now() / 1000 }, null, 2));
 
-const name = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1);
 const real = async (path, io) => (await io.realPath(path)) ?? path;
 const same = (a, b) => resolvePath("", a) === resolvePath("", b);
-const joined = (dir, path) => resolvePath(dir, path);
 
 // The folder a `.git` FILE (a linked worktree, a submodule) points at.
 async function gitdirOf(dot, io) {
   const line = (await io.read(dot))?.trim();
   if (!line?.startsWith("gitdir:")) return;
-  return joined(parent(dot), line.slice("gitdir:".length).trim());
+  return resolvePath(parent(dot), line.slice("gitdir:".length).trim());
 }
 
 // As git takes it: an empty `.git` folder, left by a tool or an undone `git init`, makes no checkout.
@@ -60,7 +59,7 @@ async function commonDir(root, io) {
   const gitdir = await gitdirOf(dot, io);
   if (!gitdir) return (await io.exists(dot)) ? dot : undefined;
   const common = (await io.read(`${gitdir}/commondir`))?.trim();
-  return common ? joined(gitdir, common) : gitdir;
+  return common ? resolvePath(gitdir, common) : gitdir;
 }
 
 async function originUrl(gitdir, io) {
@@ -100,8 +99,8 @@ export async function identity(cwd, env, io) {
   const gitdir = found && (await commonDir(root, io));
   const remote = normalRemote(await originUrl(gitdir, io)) || normalRemote(env.TOKENECONOMIZER_REPO);
   if (remote) return { root, key: await keyOf(remote.split("/").at(-1), remote), label: remote.split("/").slice(-2).join("/"), remote, how: "remote" };
-  const main = !gitdir ? root : name(gitdir) === ".git" ? parent(gitdir) : gitdir;
-  return { root, key: await keyOf(name(main), await real(main, io)), label: name(main) || "repo", remote: "", how: found ? "path" : "dir" };
+  const main = !gitdir ? root : baseName(gitdir) === ".git" ? parent(gitdir) : gitdir;
+  return { root, key: await keyOf(baseName(main), await real(main, io)), label: baseName(main) || "repo", remote: "", how: found ? "path" : "dir" };
 }
 
 // Whether the checkout's state is still filed under another key: an older one of its folder or remote, or the one it had when it was last seen.

@@ -9,15 +9,12 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
 import { release } from "../../../plugin/hooks/lib/te/events.mjs";
+import { needsTe, te, teFailure } from "./python.mjs";
 import { events, testIo, writeTranscript } from "./run.mjs";
 
-const script = (path) => fileURLToPath(new URL(`../../../plugin/${path}`, import.meta.url));
-const te = script("te/scripts/te");
-const PLUGIN = script("").slice(0, -1);
+const PLUGIN = fileURLToPath(new URL("../../../plugin", import.meta.url));
 const RECORD = new URL("fixtures/commands.json", import.meta.url);
 const recorded = JSON.parse(readFileSync(RECORD, "utf8"));
-const hasTe = spawnSync("sh", [te, "--help"]).status === 0;
-const needsTe = { skip: !hasTe && "needs python 3.10+" };
 
 function lab(config, vars) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-prompt-")));
@@ -268,7 +265,7 @@ test("a turn that looks stuck asks the judge in the background, and a later call
   assert.deepEqual([request.session_id, request.turn_key, request.segment, request.threshold], [id, "p1", 0, 0.7]);
   assert.match(request.digest, /pytest -q/);
   assert.equal(read("sessions", `${id}.json`).turn.judge_pending.id, request.id);
-  if (hasTe) {
+  if (!teFailure) {
     const old = spawnSync("sh", [te, "judge", "--session", id, "--job", "an older one", "--host", "claude", "--cwd", repo], { env, encoding: "utf8" });
     assert.deepEqual([old.status, old.stderr, existsSync(join(store, "judge", `${id}.result.json`))], [0, "", false]);
   }

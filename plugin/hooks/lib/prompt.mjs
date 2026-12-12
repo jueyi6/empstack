@@ -1,8 +1,8 @@
 // The UserPromptSubmit checks.
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
-import { parseJsonl, TAIL_BYTES } from "./lines.mjs";
+import { readLines } from "./lines.mjs";
 import { under } from "./paths.mjs";
-import { merge } from "./result.mjs";
+import { merge, runChecks } from "./result.mjs";
 import { readDoc, saveDoc } from "./session.mjs";
 import { settingLines } from "./switchboard.mjs";
 import { replies } from "./transcript.mjs";
@@ -52,7 +52,7 @@ async function language(input, io) {
   const written = detect(prompt);
   if (written.letters < PROMPT_LETTERS || written.ratio < PROMPT_SHARE) return;
   if (await readDoc(input, io, "language-offer")) return;
-  const said = replies(parseJsonl((await io.tail(input.transcript_path, TAIL_BYTES)) ?? "", relevant));
+  const said = replies(await readLines(input.transcript_path, io, relevant));
   const before = share(said.findLast((text) => text.trim()) ?? "", written.language);
   if (before.letters < REPLY_LETTERS || before.ratio >= MINIMUM) return;
   await saveDoc(input, io, "language-offer", { language: written.language.name });
@@ -71,7 +71,4 @@ async function language(input, io) {
 
 const CHECKS = { entry, finish, route, language };
 
-export async function userPromptSubmit(input, io) {
-  const results = Object.entries(CHECKS).map(([name, check]) => check(input, io).catch((error) => io.report(`UserPromptSubmit ${name}`, error)));
-  return merge(await Promise.all(results));
-}
+export const userPromptSubmit = async (input, io) => merge(await runChecks(CHECKS, "UserPromptSubmit", input, io));

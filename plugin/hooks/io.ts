@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { isCompacting } from './compaction'
 import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
+import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
 import { under } from './lib/paths.mjs'
 import { findGit, findShell } from './lib/programs.mjs'
@@ -18,22 +19,14 @@ async function bytesFrom($: EngineInterface, path: string, start: number, size: 
   return all
 }
 
-async function tail($: EngineInterface, path: string, bytes: number) {
+async function tail($: EngineInterface, path: string, max: number) {
   const { size } = await $.fs.stat(path)
-  const start = Math.max(0, size - bytes)
-  const text = new TextDecoder().decode(await bytesFrom($, path, start, size))
-  return start === 0 ? text : text.slice(text.indexOf('\n') + 1)
+  return lastBytes(size, max, start => bytesFrom($, path, start, size))
 }
 
-async function readFrom($: EngineInterface, path: string, from: number, maxBytes: number) {
+async function readFrom($: EngineInterface, path: string, from: number, max: number) {
   const { size } = await $.fs.stat(path)
-  const at = from <= size ? from : 0
-  const start = Math.max(at, size - maxBytes)
-  const read = await bytesFrom($, path, start, size)
-  const whole = read.lastIndexOf(10) + 1
-  const text = new TextDecoder().decode(read.subarray(0, whole))
-  const lines = (start === at ? text : text.slice(text.indexOf('\n') + 1)).split('\n')
-  return { lines: lines.filter(line => line.trim()), end: start + whole }
+  return linesPast(size, from, max, start => bytesFrom($, path, start, size))
 }
 
 // Writes in flight by path: parallel hooks run at once in this process, so a write starts after the previous one on the same file ends.
@@ -102,6 +95,11 @@ export function io($: EngineInterface): Io {
   const places = () => (read ??= placesOf($))
   let state: Promise<string> | undefined
   const env = () => $.process.hookEnv()
+  const teArgv = async (args: string[], cwd: string) => {
+    const shell = await sh($)
+    if (!shell) throw new Error('no sh found to run te')
+    return [shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
+  }
   return {
     read: path => after(path).then(() => $.fs.read(path)).catch(() => undefined),
     exists: path => $.fs.exists(path).catch(() => false),
@@ -143,16 +141,11 @@ export function io($: EngineInterface): Io {
       env: () => teEnv($),
       run: async (args, cwd, stdin = '') => {
         await saving
-        const shell = await sh($)
-        if (!shell) throw new Error('no sh found to run te')
-        const argv = [shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
-        return (await $.process.run(argv, { stdin, timeoutMs: 20_000, env: await env() })).stdout
+        return (await $.process.run(await teArgv(args, cwd), { stdin, timeoutMs: 20_000, env: await env() })).stdout
       },
       start: async (args, cwd, log) => {
-        const shell = await sh($)
-        if (!shell) throw new Error('no sh found to run te')
-        const argv = [shell, '-c', DETACHED, 'sh', log, shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
-        await $.process.run(argv, { timeoutMs: 10_000, env: await env() })
+        const argv = await teArgv(args, cwd)
+        await $.process.run([argv[0], '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000, env: await env() })
       },
     },
   }

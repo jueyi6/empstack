@@ -120,6 +120,8 @@ export function parseSwitches(text) {
   return { ...out, models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable };
 }
 
+export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");
+
 export const SETTING_NAMES = Object.keys(SETTINGS);
 export const currentValue = (name, value) => (Object.hasOwn(SETTINGS, name) ? SETTINGS[name].legacy?.[value.trim().toLowerCase()] : undefined);
 export const isAutocompactLine = (name) => AUTOCOMPACT_LINE.test(currentName(name) ?? name);

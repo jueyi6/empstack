@@ -1,9 +1,12 @@
 // What TokenEconomizer does at each hook event, from upstream's plugin/controller.py, on the state files its Python (te/lib) reads and writes.
+import { canonical } from "../identity.mjs";
 import { json } from "../lines.mjs";
+import { merge } from "../result.mjs";
 import { toolCall } from "./call.mjs";
 import { config, isHeadless } from "./config.mjs";
 import { writeDefaults } from "./defaults.mjs";
 import { limits, withTurn } from "./envelope.mjs";
+import { isObject } from "./py.mjs";
 import { identity, isElsewhere, pin, pinned, safe } from "./repo.mjs";
 import * as start from "./start.mjs";
 import { appliedIn, prunedLine } from "./toolprune.mjs";
@@ -13,13 +16,11 @@ const TURN_HISTORY = 200;
 const LOG_KEPT = 200;
 // A module that goes away loses the calls of an open turn since its document was last written, this many at most.
 const CALLS_UNSAVED = 64;
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const seconds = () => Date.now() / 1000;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // json.dumps(indent=2, sort_keys=True), as the Python writes a state file.
-const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : isObject(v) ? Object.fromEntries(Object.keys(v).sort().map((key) => [key, sorted(v[key])])) : v);
-const dump = (v) => JSON.stringify(sorted(v), null, 2);
+const dump = (v) => JSON.stringify(canonical(v), null, 2);
 
 // The session's repository (`found`, else the one it is pinned to, if any), its settings, and what its turns are measured against. Undefined when TokenEconomizer is off.
 async function look(input, io, found) {
@@ -156,10 +157,6 @@ async function newlyPruned(session, applied, root, io) {
 }
 
 const logged = (session, cfg, entry) => void (session.log = [...(session.log ?? []), { ...entry, at: seconds(), shadow: cfg.shadow }].slice(-LOG_KEPT));
-const merged = (answers) => {
-  const [context, notice] = ["context", "notice"].map((part) => answers.flatMap((answer) => answer?.[part] ?? []));
-  return { ...(context.length && { context: context.join("\n\n") }), ...(notice.length && { notice: notice.join("\n") }) };
-};
 
 function addMap(block, how, session, seen, { repo, cfg }) {
   session.repomap_done = true;
@@ -211,7 +208,7 @@ export async function sessionStart(input, io) {
   if (!same(seen, told ?? {})) await io.later(() => io.replace(`${store}/notices.json`, dump(seen)));
   await save(input, io, entry);
   await keepUp(input, io, at, shown);
-  return merged(answers);
+  return merge(answers);
 }
 
 // A map ranked by what the prompt names, which takes the Python up to `repomap_timeout` seconds.
@@ -243,7 +240,7 @@ export async function userPrompt(input, io) {
   if (before !== JSON.stringify(session)) await save(input, io, entry);
   // The plugin was updated under a running session.
   if (!keptUp.has(home) && !launcher?.includes(`${io.pluginRoot.replace(/\\/g, "/")}/te/`)) await keepUp(input, io, at);
-  return merged([{ context: line }, map]);
+  return merge([{ context: line }, map]);
 }
 
 // A judge's answer is a paid call of some seconds, so `te judge` runs in the background and a later call finds its verdict. While Claude Code's
@@ -309,7 +306,7 @@ const CLAIM_STALE_MS = 10_000;
 const CLAIM_WAIT_MS = 5000;
 
 // Sessions in one repository share the file. A claim left by a process that went away is taken over.
-async function alone(file, work, io) {
+async function learn(file, level, g, io) {
   const claim = `${file}.claim`;
   const end = Date.now() + CLAIM_WAIT_MS;
   while (!(await io.create(claim))) {
@@ -319,22 +316,13 @@ async function alone(file, work, io) {
     else await io.wait(20);
   }
   try {
-    await work();
+    const text = await io.read(file);
+    if (text === undefined && (await io.exists(file))) throw new Error(`${file} could not be read`);
+    await io.replace(file, dump(withTurn(json(text), level, g)));
   } finally {
     await io.remove(claim);
   }
 }
-
-const learn = (file, level, g, io) =>
-  alone(
-    file,
-    async () => {
-      const text = await io.read(file);
-      if (text === undefined && (await io.exists(file))) throw new Error(`${file} could not be read`);
-      await io.replace(file, dump(withTurn(json(text), level, g)));
-    },
-    io,
-  );
 
 export async function stop(input, io) {
   const at = await lastLook(input, io);

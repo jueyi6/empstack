@@ -32,3 +32,4 @@ export function languageOf(text) {
     return undefined;
   }
 }
+export const readLanguage = async (io) => languageOf(await io.read(await io.languageFile()));

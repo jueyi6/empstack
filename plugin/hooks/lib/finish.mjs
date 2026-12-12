@@ -2,8 +2,8 @@
 import { asksCompaction } from "./compaction.mjs";
 import { agentKey } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
-import { languageOf } from "./language-names.mjs";
-import { isPrompt, parseJsonl, TAIL_BYTES, textOf } from "./lines.mjs";
+import { readLanguage } from "./language-names.mjs";
+import { isPrompt, readLines, textOf } from "./lines.mjs";
 import { unvisitedUses } from "./reach.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
 import { boundaryIndexes, planState, recentLines, replies } from "./transcript.mjs";
@@ -129,7 +129,7 @@ async function currentReply(input, io) {
 }
 
 export async function replyLanguage(input, io) {
-  const language = languageOf(await io.read(await io.languageFile()));
+  const language = await readLanguage(io);
   if (!language) return;
   const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
   if ((await facts(input, io, "language", cycle)).length) return;
@@ -147,7 +147,7 @@ export async function subagentStop(input, io) {
   if (!b) return;
   const agent = agentKey(input);
   const used = new Set(b.done.filter((c) => c.agent === agent).flatMap((c) => c.reasons));
-  const lines = parseJsonl((await io.tail(input.agent_transcript_path, TAIL_BYTES)) ?? "");
+  const lines = await readLines(input.agent_transcript_path, io);
   if (waitingOnOwn(input, lines)) return;
   const text = report(input, lines);
 

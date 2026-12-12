@@ -51,6 +51,7 @@ import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
 import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { NODE_FLAGS } from "../../plugin/hooks/lib/mcp-idle.mjs";
+import { safe } from "../../plugin/hooks/lib/te/repo.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
@@ -271,7 +272,6 @@ function session(ctx, name, { prompt, args = [], plugin = ctx.plugin, files = {}
 }
 
 const failed = (run) => (run.result ? undefined : `${run.name}: no result event (exit ${run.code}) ${run.err.trim().slice(0, 300)}`);
-const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/gu, "_").slice(0, 200) || "unknown";
 const listDir = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 
 // `.in_use/` is where Claude Code marks an installed copy as in use by a process.

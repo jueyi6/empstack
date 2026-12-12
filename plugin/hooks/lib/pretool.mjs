@@ -1,18 +1,16 @@
 // The PreToolUse checks. `input` is what a PreToolUse command hook reads on stdin.
 import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
-import { languageOf } from "./language-names.mjs";
+import { readLanguage } from "./language-names.mjs";
 import { okDoc } from "./layout.mjs";
-import { agentFile, isBoundary, isPrompt, json, parseJsonl, TAIL_BYTES, textOf, toolUses } from "./lines.mjs";
+import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
 import { inside, parent } from "./paths.mjs";
-import { merge } from "./result.mjs";
+import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
 import { facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
-import { parseSwitches, valueFor } from "./switchboard.mjs";
-
-const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");
+import { readSwitches, valueFor } from "./switchboard.mjs";
 
 const inPlugin = (io, path) => (io.pluginRoot.includes("\\") ? `${io.pluginRoot}\\${path.replace(/\//g, "\\")}` : `${io.pluginRoot}/${path}`);
 
@@ -94,7 +92,7 @@ const relevant = (raw) =>
 
 async function scan(path, io) {
   let entry = false, read = false, readOnce = false, approved = false, prompt;
-  for (const line of parseJsonl((await io.tail(path, TAIL_BYTES)) ?? "", relevant)) {
+  for (const line of await readLines(path, io, relevant)) {
     if (isBoundary(line)) read = false;
     else if (isPrompt(line)) {
       approved ||= readOnce;
@@ -176,7 +174,7 @@ const WORDS = {
 };
 
 async function ask(input, io) {
-  const words = WORDS[languageOf(await io.read(await io.languageFile()))?.name === "Korean" ? "ko" : "en"];
+  const words = WORDS[(await readLanguage(io))?.name === "Korean" ? "ko" : "en"];
   const { subagent_type, model, effort, description } = input.tool_input ?? {};
   const first = `${subagent_type ?? "general-purpose"} (${[model ?? words.own, effort].filter(Boolean).join(" ")})${description ? `: ${description}` : ""}`;
   const picked = await io.ask(`${words.question}\n${words.first}: ${first}`, words.header, words.options);
@@ -265,13 +263,4 @@ async function sameFile(input, io) {
 // A check that fails is skipped; the first deny wins, in this order.
 const CHECKS = { walk, te, repeat, delegate, route, sameFile };
 
-export async function preToolUse(input, io) {
-  const results = await Promise.all(
-    Object.entries(CHECKS).map(([name, check]) =>
-      check(input, io).catch((error) => {
-        io.report(`PreToolUse ${name}`, error);
-      }),
-    ),
-  );
-  return merge(results);
-}
+export const preToolUse = async (input, io) => merge(await runChecks(CHECKS, "PreToolUse", input, io));

@@ -14,14 +14,10 @@ export function resolvePath(cwd, path) {
   return `${drive}/${parts.join("/")}`;
 }
 
-function canonical(value) {
+// JSON data with every object's keys in order.
+export function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object") {
-    const out = {};
-    for (const k of Object.keys(value).sort()) out[k] = canonical(value[k]);
-    return out;
-  }
-  return value;
+  return value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
 }
 
 export async function sha1(text) {

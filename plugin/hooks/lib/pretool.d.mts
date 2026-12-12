@@ -12,5 +12,3 @@ export type PreToolInput = {
 }
 export type PreToolResult = { deny?: string; updatedInput?: Record<string, unknown>; context?: string }
 export declare function preToolUse(input: PreToolInput, io: Io): Promise<PreToolResult>
-export declare function restore(cwd: string, pick: (tool: string) => boolean, io: Io): Promise<string[]>
-export declare function subagent(transcriptPath: string, agentId: string, io: Io): Promise<{ depth: number; brief: string } | undefined>
