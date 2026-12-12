@@ -129,12 +129,12 @@ test("without EMPSTACK_DEBUG=1 a failure writes no log", () => {
 
 const GUARD = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"';
 const TE = '"${CLAUDE_PLUGIN_ROOT}/te/scripts/te-hook" --host claude';
-const TE_EVENTS = ["SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"];
+const TE_EVENTS = ["SessionEnd", "SessionStart", "Stop"];
 const commandsOf = (event) => (hooksJson.hooks[event] ?? []).flatMap((g) => g.hooks);
 
-test("hooks.json sends every fixture event but the tool call ones and SubagentStart, which the hooks module checks, to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
+test("hooks.json sends every fixture event but the tool call ones, SubagentStart and UserPromptSubmit, which the hooks module checks, to guard.mjs with a short timeout, and TokenEconomizer's events to te-hook", () => {
   const events_ = Object.keys(hooksJson.hooks);
-  const toGuard = Object.keys(events).filter((e) => !["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart"].includes(e));
+  const toGuard = Object.keys(events).filter((e) => !["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "UserPromptSubmit"].includes(e));
   assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === GUARD)).sort(), toGuard.sort());
   assert.deepEqual(events_.filter((e) => commandsOf(e).some((h) => h.command === TE)).sort(), TE_EVENTS);
   for (const event of events_)
