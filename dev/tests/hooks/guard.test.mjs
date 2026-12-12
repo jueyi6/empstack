@@ -15,7 +15,7 @@ function sessionStartWith(board, model) {
   return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
-const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* When unsure, invoke it\.$/;
+const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* When unsure, invoke it\. Start `claude -p` at `--model haiku --effort low`\. .*$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
 test("SessionStart sends one note at every workflow, and the entry skill says how closely each model follows it", () => {
@@ -32,6 +32,12 @@ test("SessionStart names a workflow or subagent approval only when the person se
   assert.equal(sessionStartWith(`mode: solo\nautonomous scope: nearby\napproval: off\nnested subagents: on\nbug-fix: opus high\n${fixed}`), sessionStartBefore);
   assert.equal(noteWith(`subagent approval: on\n${fixed}`), `${noteBefore} empstack switches: ${APPROVAL}.`);
   assert.equal(noteWith(`workflow: lite\nmode: solo\napproval: on\n${fixed}`), `${noteBefore} empstack switches: workflow lite, ${APPROVAL}.`);
+});
+
+test("SessionStart says how to pick a `claude -p` model only while the person left that to the model", () => {
+  const without = noteBefore.slice(0, noteBefore.indexOf(" Start `claude -p`"));
+  for (const value of ["haiku low", "inherit"]) assert.equal(noteWith(`claude -p: ${value}\n`), without, value);
+  assert.equal(noteWith("default: opus high\n"), noteBefore);
 });
 
 // A skill the person types runs without the entry skill, whose Contract holds the unattended-run rule.

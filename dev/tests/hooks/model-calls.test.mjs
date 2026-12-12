@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { events, runPreToolUse } from "./run.mjs";
@@ -12,12 +12,16 @@ function lab(board) {
   return { file, env: { EMPSTACK_SWITCHES_FILE: file, EMPSTACK_STATE_DIR: join(dir, "state") } };
 }
 
-async function denial(command, { env } = lab(), tool_name = "Bash") {
-  const { stdout } = await runPreToolUse({ ...events.PreToolUse, tool_name, tool_input: { command } }, env);
+async function answer(command, { env } = lab(), tool_name = "Bash", session_id = "S1") {
+  const { stdout } = await runPreToolUse({ ...events.PreToolUse, session_id, tool_name, tool_input: { command } }, env);
   const out = stdout ? JSON.parse(stdout).hookSpecificOutput : {};
   assert.equal(out.updatedInput, undefined, command);
-  return out.permissionDecision === "deny" ? out.permissionDecisionReason : undefined;
+  return { deny: out.permissionDecision === "deny" ? out.permissionDecisionReason : undefined, context: out.additionalContext };
 }
+const denial = async (...args) => (await answer(...args)).deny;
+
+const RULE =
+  "Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.";
 
 test("a claude call that names no model or no effort is refused, and the reason says which", async () => {
   assert.match(await denial('claude -p "Reply OK"'), /names no `--model` and no `--effort`/);
@@ -137,4 +141,27 @@ test("a pin with no effort leaves the effort to the call, and inherit lets every
 test("a pinned default is for subagents and decides no claude call", async () => {
   assert.equal(await denial("claude -p x --model haiku --effort low", lab("default: opus high\n")), undefined);
   assert.ok(await denial("claude -p x", lab("default: inherit\n")));
+});
+
+test("the refusal and the subagent reference give one rule for picking the model", async () => {
+  assert.ok((await denial("claude -p x")).endsWith(RULE));
+  assert.ok(readFileSync(new URL("../../../plugin/skills/empstack/references/subagents.md", import.meta.url), "utf8").includes(RULE));
+});
+
+test("a bigger model named outright runs, and the rule comes with it once per session", async () => {
+  const board = lab();
+  const note = async (command, session) => {
+    const { deny, context } = await answer(command, board, "Bash", session);
+    assert.equal(deny, undefined, command);
+    return context;
+  };
+  for (const command of ["claude -p x --model haiku --effort high", "claude -p x --model claude-haiku-4-5 --effort low", "claude -p x --model $m --effort low", "claude -p x --model `pick` --effort low"])
+    assert.equal(await note(command), undefined, command);
+  assert.ok((await note("claude -p x --model sonnet --effort low")).endsWith(RULE));
+  assert.equal(await note("claude -p x --model opus --effort high"), undefined);
+  assert.ok((await note("claude -p x --model haiku --effort low; claude -p y --model claude-opus-5-5 --effort low", "S2")).endsWith(RULE));
+});
+
+test("a person who set the `claude -p` switch gets no rule of thumb", async () => {
+  for (const value of ["sonnet low", "inherit"]) assert.deepEqual(await answer("claude -p x --model sonnet --effort low", lab(`claude -p: ${value}\n`)), { deny: undefined, context: undefined }, value);
 });
