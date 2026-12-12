@@ -47,7 +47,6 @@ export const nodeIo = (env = process.env) => ({
   tail: async (path, bytes) => attempt(() => readTail(path, bytes)),
   readFrom: async (path, from, maxBytes) => attempt(() => readFrom(path, from, maxBytes)),
   write: async (path, text) => writeText(path, text),
-  canReplace: async () => true,
   later: async (save) => void (await save()),
   remove: async (path) => rmSync(path, { force: true }),
   replace: async (path, text) => writeText(path, text),
@@ -61,7 +60,7 @@ export const nodeIo = (env = process.env) => ({
   },
   te: {
     home: async () => activeTeHome(env),
-    env: async () => ({ loopguard: env.TE_LOOPGUARD, spiral: env.TE_SPIRAL, toolprune: env.TE_TOOLPRUNE, untool: env.TE_UNTOOL, repomap: env.TE_REPOMAP }),
+    env: async () => env,
     run: async (input) =>
       spawnSync("sh", [TE_HOOK, "--host", "claude"], { input: JSON.stringify(input), env, timeout: 60_000, encoding: "utf8", windowsHide: true }).stdout,
   },

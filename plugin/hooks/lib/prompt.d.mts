@@ -1,7 +1,6 @@
 import type { PostToolIo } from './posttool.mjs'
 
 export type PromptIo = PostToolIo & {
-  canReplace(): Promise<boolean>
   later(save: () => Promise<unknown>): Promise<void>
   remove(path: string): Promise<void>
   replace(path: string, text: string): Promise<void>

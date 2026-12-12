@@ -66,18 +66,6 @@ async function replace($: EngineInterface, path: string, text: string) {
     }
 }
 
-// Claude Code before 2.1.334 has neither rename nor remove. A module may only call a `$` method, so the error of a call that can do nothing tells.
-let renames: Promise<boolean> | undefined
-async function hasRename($: EngineInterface) {
-  const none = under($.plugin.root, 'none')
-  try {
-    await $.fs.rename(none, none)
-  } catch (error) {
-    return !String(error).includes('is not a function')
-  }
-  return true
-}
-
 let shell: Promise<string | undefined> | undefined
 async function findSh($: EngineInterface) {
   return findShell({
@@ -114,7 +102,6 @@ export function io($: EngineInterface): PromptIo {
     later: async save => {
       saving = Promise.all([saving, save().catch(error => report($, 'saved after the answer', error))])
     },
-    canReplace: () => (renames ??= hasRename($)),
     remove: path => $.fs.remove(path).catch(() => undefined),
     replace: (path, text) => replace($, path, text),
     realPath: path => $.fs.stat(path, { resolve: true }).then(stat => stat.realPath, () => undefined),

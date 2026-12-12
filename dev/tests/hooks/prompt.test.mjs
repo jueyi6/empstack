@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { flushQueue, postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { userPromptSubmit } from "../../../plugin/hooks/lib/prompt.mjs";
-import { settings, tePrompt } from "../../../plugin/hooks/lib/te-prompt.mjs";
+import { userPrompt } from "../../../plugin/hooks/lib/te/events.mjs";
 import { events, testIo, writeTranscript } from "./run.mjs";
 
 const script = (path) => fileURLToPath(new URL(`../../../plugin/${path}`, import.meta.url));
@@ -39,10 +39,10 @@ function command(argv, input, env) {
 
 const SIDES = {
   commands: async (input, io, env) => [command([process.execPath, guard], input, env), command(["sh", teHook, "--host", "claude"], input, env)],
-  module: async (input, io) => [(await userPromptSubmit(input, io)).context, (await flushQueue(io), await tePrompt(input, io))?.context],
+  module: async (input, io) => [(await userPromptSubmit(input, io)).context, (await flushQueue(io), await userPrompt(input, io))?.context],
 };
 
-// Every state file as text, the lab's folder, repository key and clock values blanked. The session start's detached migration writes .migrating and index.json's layout when it gets to it. Python writes CRLF on Windows and 0.0 for a float zero, and reads either.
+// Every state file as text, the lab's folder, repository key and clock values blanked. The session start's detached migration writes .migrating and index.json's layout when it gets to it. Python writes CRLF on Windows, 0.0 for a float zero and a turn's `held`, and reads it without.
 const CLOCK = /\b1[789]\d{8}(\.\d+)?\b/g;
 function state({ dir }) {
   const out = {};
@@ -54,18 +54,18 @@ function state({ dir }) {
       const path = join(folder, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (!/\.(lock|log|pyc|migrating)$/.test(entry.name))
-        out[plain(relative(dir, path).replaceAll("\\", "/"))] = plain(readFileSync(path, "utf8")).replace(CLOCK, "<time>").replace(/\r\n/g, "\n").replace(/(: \d+)\.0\b/g, "$1").replace(/,\s*"layout": 2/, "").split("\n");
+        out[plain(relative(dir, path).replaceAll("\\", "/"))] = plain(readFileSync(path, "utf8")).replace(CLOCK, "<time>").replace(/\r\n/g, "\n").replace(/(: \d+)\.0\b/g, "$1").replace(/,\s*"layout": 2/, "").replace(/ *"held": null,\n/g, "").split("\n");
     }
   };
   for (const part of ["te", "state"]) walk(join(dir, part));
   return out;
 }
 
-async function play(side, steps, config, vars, parts) {
+async function play(side, steps, config, vars) {
   const at = lab(config, vars);
   const base = { session_id: "s-prompt", cwd: at.repo, transcript_path: join(at.dir, "t.jsonl") };
   let python = 0;
-  const io = { ...testIo(at.env), ...parts, report: (where, error) => assert.fail(`${where}: ${error}`) };
+  const io = { ...testIo(at.env), report: (where, error) => assert.fail(`${where}: ${error}`) };
   io.te = { ...io.te, run: ((te) => (input) => (python++, te(input)))(io.te.run) };
   writeTranscript(base.transcript_path, []);
   const seen = [];
@@ -107,27 +107,21 @@ const SCENARIOS = {
   "a skill, a changed switch and an English reply to a Korean prompt": {
     steps: [["switches", { text: "a: on\n" }], ["start"], p(1, { prompt: "/empstack:arena pick one" }), ["switches", { text: "subagent approval: on\n" }], ["transcript", { lines: said }], p(2, { prompt: "이제 테스트도 돌려서 결과를 알려 줘" }), p(3, { prompt: "그리고 문서도 고쳐 줘 부탁해요" })],
   },
-  "a Claude Code with no $.fs.rename": { steps: [["start"], p(1), p(2)], parts: { canReplace: async () => false }, python: 2 },
   "a task notification": { steps: [["start"], p(1), p(2, { prompt: "<task-notification>done</task-notification>" })] },
   "loopguard off by its old name": { steps: [["start"], p(1), p(2)], config: { spiral: "off" } },
   "loopguard off by the environment": { steps: [["start"], p(1), p(2)], vars: { TE_LOOPGUARD: "off" } },
-  "TokenEconomizer off in its config": { steps: [["start"], p(1)], config: { enabled: false }, python: 1 },
+  "TokenEconomizer off in its config": { steps: [["start"], p(1)], config: { enabled: false } },
   "TokenEconomizer off by the environment": { steps: [["start"], p(1)], vars: { TE_DISABLE: "1" } },
 };
 
-for (const [name, { steps, config = {}, vars = {}, python = 0, parts }] of Object.entries(SCENARIOS))
+for (const [name, { steps, config = {}, vars = {}, python = 0 }] of Object.entries(SCENARIOS))
   test(`UserPromptSubmit in the module matches the commands: ${name}`, needsTe, async () => {
     const settled = { history_import: "off", ...config };
     const old = await play("commands", steps, settled, vars);
-    const now = await play("module", steps, settled, vars, parts);
+    const now = await play("module", steps, settled, vars);
     assert.deepEqual(now.seen, old.seen);
     assert.deepEqual(now.state, old.state);
     assert.equal(now.python, python);
     if (name.startsWith("tools pruned")) assert.match(now.seen[1][1], /took these tools out of its list: CronCreate/);
     if (name.startsWith("a skill")) for (const part of [/Unattended runs/, /subagent approval/, /Answer in Korean now/]) assert.match(now.seen.flat().join("\n"), part);
   });
-
-test("settings a prompt reads take the precedence and the words config.py takes", () => {
-  assert.deepEqual(settings({ spiral: "guard" }, undefined, {}), { enabled: true, loopguard: "stop", toolprune: "auto", repomap: "off" });
-  assert.deepEqual(settings({ toolprune: "off" }, { untool: "propose" }, { toolprune: "nonsense" }), { enabled: true, loopguard: "nudge", toolprune: "propose", repomap: "off" });
-});

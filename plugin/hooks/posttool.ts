@@ -5,7 +5,7 @@ import { flushQueue, postToolUse } from './lib/posttool.mjs'
 import type { PostToolInput, PostToolResult } from './lib/posttool.mjs'
 import { userPromptSubmit } from './lib/prompt.mjs'
 import type { PromptInput } from './lib/prompt.mjs'
-import { tePrompt } from './lib/te-prompt.mjs'
+import { userPrompt } from './lib/te/events.mjs'
 
 
 async function answer($: EngineInterface, e: unknown, below: Promise<ClassicResultOf['classic.PostToolUse']>) {
@@ -18,11 +18,11 @@ async function answer($: EngineInterface, e: unknown, below: Promise<ClassicResu
   }
 }
 
-// The queue goes to disk first: te-prompt.mjs hands a prompt to the Python when calls are left in it.
+// The queue goes to disk first: lib/te/events.mjs hands a prompt to the Python when calls are left in it.
 async function prompted($: EngineInterface, e: unknown, below: Promise<ClassicResultOf['classic.UserPromptSubmit']>) {
   const input = e as PromptInput
   const at = io($)
-  const checks: Promise<{ context?: string } | undefined>[] = [userPromptSubmit(input, at), Promise.all([flushQueue(at), saved()]).then(() => tePrompt(input, at))]
+  const checks: Promise<{ context?: string } | undefined>[] = [userPromptSubmit(input, at), Promise.all([flushQueue(at), saved()]).then(() => userPrompt(input, at))]
   const mine = checks.map(check => check.catch(error => void at.report('UserPromptSubmit', error)))
   const [under, ...results] = await Promise.all([below, ...mine])
   const notes = results.flatMap(result => result?.context ?? [])

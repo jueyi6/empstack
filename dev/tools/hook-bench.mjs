@@ -72,8 +72,8 @@ async function runner(tree, c, scratch) {
   const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
   const { postToolUse, flushQueue } = await load("plugin/hooks/lib/posttool.mjs");
   const { userPromptSubmit } = await load("plugin/hooks/lib/prompt.mjs");
-  const { tePrompt } = await load("plugin/hooks/lib/te-prompt.mjs");
-  const prompted = userPromptSubmit && (async (input, io) => { await Promise.all([userPromptSubmit(input, io), flushQueue(io).then(() => tePrompt(input, io))]); });
+  const { userPrompt } = await load("plugin/hooks/lib/te/events.mjs");
+  const prompted = userPromptSubmit && (async (input, io) => { await Promise.all([userPromptSubmit(input, io), flushQueue(io).then(() => userPrompt(input, io))]); });
   if (c.kind === "module") {
     const fn = { PreToolUse: preToolUse, UserPromptSubmit: prompted }[c.event] ?? (c.event === "UserPromptSubmit" ? undefined : postToolUse);
     if (!testIo || !fn) return;

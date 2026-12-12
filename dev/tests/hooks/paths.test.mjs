@@ -7,6 +7,7 @@ import * as config from "../../../plugin/hooks/config.ts";
 import { claudeDir } from "../../../plugin/hooks/lib/home.mjs";
 import { languageFile } from "../../../plugin/hooks/lib/language-file.mjs";
 import { nodeIo } from "../../../plugin/hooks/lib/node-io.mjs";
+import { ENV as TE_ENV } from "../../../plugin/hooks/lib/te/config.mjs";
 import { stateRoot } from "../../../plugin/hooks/lib/store.mjs";
 import { switchesFile } from "../../../plugin/hooks/lib/switches.mjs";
 
@@ -70,6 +71,12 @@ const cases = {
   "with TokenEconomizer turned off": { TE_DISABLE: "yes" },
   "with a TokenEconomizer side call": { TE_DISABLE: undefined, TE_SIDECALL: "1" },
 };
+
+test("the hooks module names every TokenEconomizer variable its settings read", async () => {
+  const asked = new Set();
+  await config.teEnv({ env: { get: async (name) => void asked.add(name) } });
+  assert.deepEqual([...asked].sort(), [...TE_ENV].sort());
+});
 
 for (const [name, changes] of Object.entries(cases))
   test(`the hooks module finds empstack's files where the command hooks do, ${name}`, () =>

@@ -2,9 +2,12 @@ import type { EngineInterface } from 'claude-code'
 
 import * as paths from './lib/paths.mjs'
 
+const valuesOf = async (reads: [string, Promise<string | undefined>][]): Promise<Record<string, string | undefined>> =>
+  Object.fromEntries(await Promise.all(reads.map(async ([name, value]) => [name, await value] as const)))
+
 // The engine lets a module read only variables it names; dev/tests/hooks/paths.test.mjs fails on one paths.mjs reads and this misses.
 export async function placesOf($: EngineInterface) {
-  const reads: [string, Promise<string | undefined>][] = [
+  const env = await valuesOf([
     ['CLAUDE_CONFIG_DIR', $.env.get('CLAUDE_CONFIG_DIR')],
     ['EMPSTACK_SWITCHES_FILE', $.env.get('EMPSTACK_SWITCHES_FILE')],
     ['EMPSTACK_LANGUAGE_FILE', $.env.get('EMPSTACK_LANGUAGE_FILE')],
@@ -19,8 +22,7 @@ export async function placesOf($: EngineInterface) {
     ['TMP', $.env.get('TMP')],
     ['SystemRoot', $.env.get('SystemRoot')],
     ['windir', $.env.get('windir')],
-  ]
-  const env = Object.fromEntries(await Promise.all(reads.map(async ([name, value]) => [name, await value] as const)))
+  ])
   const isWindows = (await $.session.info()).platform === 'windows'
   return { env, home: paths.homeOf(env, isWindows), temp: paths.tempOf(env, isWindows) }
 }
@@ -48,16 +50,28 @@ export async function teHome($: EngineInterface, places = placesOf($)) {
   return paths.activeTeHome(env, home)
 }
 
-// TokenEconomizer's own variables for the settings lib/te-prompt.mjs reads.
+// TokenEconomizer's settings. dev/tests/hooks/paths.test.mjs fails on one lib/te/config.mjs reads and this misses.
 export async function teEnv($: EngineInterface) {
-  const [loopguard, spiral, toolprune, untool, repomap] = await Promise.all([
-    $.env.get('TE_LOOPGUARD'),
-    $.env.get('TE_SPIRAL'),
-    $.env.get('TE_TOOLPRUNE'),
-    $.env.get('TE_UNTOOL'),
-    $.env.get('TE_REPOMAP'),
+  return valuesOf([
+    ['TE_MODE', $.env.get('TE_MODE')],
+    ['TE_SHADOW', $.env.get('TE_SHADOW')],
+    ['TE_LOCAL_MODEL', $.env.get('TE_LOCAL_MODEL')],
+    ['TE_LOCAL_ROLES', $.env.get('TE_LOCAL_ROLES')],
+    ['TE_INJECT', $.env.get('TE_INJECT')],
+    ['TE_UNTOOL', $.env.get('TE_UNTOOL')],
+    ['TE_SPIRAL', $.env.get('TE_SPIRAL')],
+    ['TE_SPIRAL_AGGR', $.env.get('TE_SPIRAL_AGGR')],
+    ['TE_SPIRAL_NUDGES', $.env.get('TE_SPIRAL_NUDGES')],
+    ['TE_MICROSKILLS', $.env.get('TE_MICROSKILLS')],
+    ['TE_TOOLPRUNE', $.env.get('TE_TOOLPRUNE')],
+    ['TE_TOOL_ROLES', $.env.get('TE_TOOL_ROLES')],
+    ['TE_LOOPGUARD', $.env.get('TE_LOOPGUARD')],
+    ['TE_LOOPGUARD_AGGR', $.env.get('TE_LOOPGUARD_AGGR')],
+    ['TE_LOOPGUARD_NUDGES', $.env.get('TE_LOOPGUARD_NUDGES')],
+    ['TE_REPOMAP', $.env.get('TE_REPOMAP')],
+    ['TE_SPIRAL_THRESHOLDS', $.env.get('TE_SPIRAL_THRESHOLDS')],
+    ['TE_LOOPGUARD_THRESHOLDS', $.env.get('TE_LOOPGUARD_THRESHOLDS')],
   ])
-  return { loopguard, spiral, toolprune, untool, repomap }
 }
 
 // Only hooks get CLAUDE_PLUGIN_DATA.
