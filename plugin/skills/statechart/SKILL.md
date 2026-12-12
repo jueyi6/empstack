@@ -115,7 +115,7 @@ The exit code gives the verdict:
 - `2` means invalid arguments, a bad `--view` export or soundness violation, an unsupported Lean pin, a `module`-header file, a missing or ambiguous theorem, or a `checkAxioms` or `checkTree` invariant failure.
 - `130` or `143` means `SIGINT` or `SIGTERM` stopped the run, killed the worker process group, and wrote nothing.
 
-Tactic extraction elaborates package code, so Lean charts explain proofs and do not replace a standalone build or axiom verification gate.
+Tactic extraction elaborates package code, so Lean charts explain proofs and do not replace a standalone build or axiom verification gate. Elaborating runs the file's `#eval`, `run_cmd`, and macros and the package's initializers, so chart only code you would build.
 
 ### Write the view
 

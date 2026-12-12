@@ -19,7 +19,7 @@
 4. Parse and compare the traces (JSON to sqlite, diff). "Inconclusive" or a run on the wrong interface is not a pass. Flag it.
 5. Run **Opening a PR**, citing the measurement in its `## Verification`.
 
-For sustained improvement against a metric rather than a one-off fix, use the Hillclimb playbook (`playbooks/hillclimb.md`).
+For sustained improvement against a metric rather than a one-off fix, use the Hillclimb playbook (`hillclimb.md`).
 
 **Reply:** baseline number, post-fix number, delta, trace paths.
 

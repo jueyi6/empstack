@@ -28,6 +28,7 @@ function ownDoubtsOf(lemma: Lemma): Doubt[] {
       kind: s.synthetic ? "error" : "sorry",
       in: s.in,
       at: s.at,
+      ...(s.module !== undefined ? { module: s.module } : {}),
     });
   }
   for (const ax of lemma.axioms) {

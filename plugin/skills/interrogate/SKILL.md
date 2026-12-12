@@ -20,7 +20,7 @@ Run Seat and Spawn of the **arena** skill, with these changes. Seat n's brief ca
 
 ## Verify
 
-Verify each finding per the **arena** skill's Verify by rerunning its command. Keep a finding when the output shows the failure and the failure breaks the intent. Drop the rest. Merge findings that share a root cause. Copy the repro files of kept findings to `.empstack/interrogate/<slug>/`, then remove the adversaries' worktrees per the **empstack** skill's `references/subagents.md`.
+Verify each finding per the **arena** skill's Verify by rerunning its command. Keep a finding when the output shows the failure and the failure breaks the intent. Drop the rest. Merge findings that share a root cause. Copy the repro files of kept findings to `.empstack/interrogate/<slug>/`, then remove the adversaries' worktrees per `../empstack/references/subagents.md`.
 
 Skip arena's Judge and Synthesize. Adversaries find different failures, so the verdict keeps every verified finding, not one adversary's list.
 

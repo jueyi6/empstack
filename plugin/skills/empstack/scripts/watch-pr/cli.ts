@@ -1,16 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises";
 import {
   GhGitHubReader,
-  WatcherQueryError,
   discoverStack,
   resolveContext,
   stopRunningCommands,
 } from "./github.ts";
 import {
+  readRetrying,
   runQueued,
   runSimple,
-  statusQueryVerdict,
-  verdictFactory,
   type WatchClock,
 } from "./policy.ts";
 import { renderJson, renderPretty } from "./render.ts";
@@ -111,8 +109,8 @@ Watch one pull request, a connected stack, or an immutable queued stack.
 JSON (NDJSON while polling) is the default; --pretty renders human text.
 
 Options:
-  --owner <owner>             GitHub repository owner
-  --repo <repo>               GitHub repository name
+  --owner <owner>             GitHub repository owner (with --repo)
+  --repo <repo>               GitHub repository name (with --owner)
   --pr <number>               pull request number
   --stack                     watch the connected open stack (default: false)
   --queued-stack              watch the captured stack until all PRs merge
@@ -189,6 +187,8 @@ export function parseArgs(
     usage(`too many arguments. Expected 0 arguments but got ${extra}.`);
   if (raw["stack-prs"] !== undefined && !raw["queued-stack"])
     usage("--stack-prs requires --queued-stack");
+  if ((raw.owner === undefined) !== (raw.repo === undefined))
+    usage("--owner and --repo go together");
   return {
     owner: raw.owner ?? null,
     repo: raw.repo ?? null,
@@ -244,39 +244,44 @@ export async function main(
   const render = options.pretty ? renderPretty : renderJson;
   const emit = (verdict: T.ProgressVerdict): void =>
     runtime.stdout(render(verdict));
-  let contexts: T.NonEmpty<T.PrContext>;
-  try {
-    const seed = await resolveContext({
-      reader: runtime.reader,
-      owner: options.owner,
-      repo: options.repo,
-      pr: options.pr ?? options.stackPrs[0] ?? null,
-    });
-    contexts =
-      nonEmpty(options.stackPrs.map((number) => ({ ...seed, number }))) ??
-      (options.mode === "single"
-        ? [seed]
-        : await discoverStack(runtime.reader, seed));
-  } catch (error) {
-    if (!(error instanceof WatcherQueryError)) throw error;
-    const verdict = statusQueryVerdict(
-      verdictFactory(runtime.clock, options.mode),
-      1,
-      error.failure
-    );
-    runtime.stdout(render(verdict));
-    return verdict.exitCode;
-  }
   const dependencies = { reader: runtime.reader, clock: runtime.clock, emit };
+  // Finding the PR and watching it share one --timeout.
+  const started = runtime.clock.now();
+  const found = await readRetrying({
+    dependencies,
+    options: options.polling,
+    mode: options.mode,
+    started,
+    read: async (): Promise<T.NonEmpty<T.PrContext>> => {
+      const seed = await resolveContext({
+        reader: runtime.reader,
+        owner: options.owner,
+        repo: options.repo,
+        pr: options.pr ?? options.stackPrs[0] ?? null,
+      });
+      return (
+        nonEmpty(options.stackPrs.map((number) => ({ ...seed, number }))) ??
+        (options.mode === "single"
+          ? [seed]
+          : await discoverStack(runtime.reader, seed))
+      );
+    },
+  });
+  if (found.kind !== "READ") {
+    runtime.stdout(render(found));
+    return found.exitCode;
+  }
+  const contexts = found.value;
   const verdict = await (
     options.mode === "queued-stack" && !options.statusOnly
-      ? runQueued({ dependencies, contexts, options: options.polling })
+      ? runQueued({ dependencies, contexts, options: options.polling, started })
       : runSimple({
           dependencies,
           contexts,
           mode: options.mode,
           statusOnly: options.statusOnly,
           options: options.polling,
+          started,
         })
   ).finally(stopRunningCommands);
   runtime.stdout(render(verdict));

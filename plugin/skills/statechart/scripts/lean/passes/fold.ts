@@ -6,20 +6,14 @@ import {
   type GoalId,
   hasSubtreeMark,
   type Hyp,
+  hypSig,
+  isTypeBinder,
   type RootBlock,
   type RootDrawn,
   type Script,
   type Step,
   type StepId,
 } from "../ir.ts";
-
-const hypSig = (h: Hyp): string => (h.value !== undefined ? `${h.type} := ${h.value}` : h.type);
-
-const isTypeBinder = (h: Hyp): boolean =>
-  h.type === "Type" ||
-  h.type.startsWith("Type ") ||
-  h.type === "Sort" ||
-  h.type.startsWith("Sort ");
 
 function branchGoalSig(input: {
   entryGoal: Goal | undefined;

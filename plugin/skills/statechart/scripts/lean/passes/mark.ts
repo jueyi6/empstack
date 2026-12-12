@@ -4,6 +4,7 @@ import {
   type Doubt,
   doubtKey,
   type DoubtKind,
+  errorMessages,
   type Event,
   type Facts,
   type Goal,
@@ -12,6 +13,7 @@ import {
   isNativeAxiom,
   isStandardAxiom,
   type Outside,
+  placeModule,
   type ProofTree,
   type RootBlock,
   type Script,
@@ -121,7 +123,8 @@ function buildAllTaint(
     for (const s of d.sorries) {
       const kind: "error" | "sorry" = s.synthetic ? "error" : "sorry";
       kinds.add(kind);
-      keys.add(doubtKey({ kind, in: s.in ?? ownerFallback, at: s.at }));
+      const module = placeModule(facts, d.module, s.at);
+      keys.add(doubtKey({ kind, in: s.in ?? ownerFallback, at: s.at, module }));
     }
     if (d.kind === "axiom") {
       if (d.name === "sorryAx") {
@@ -238,9 +241,7 @@ function findMatchingErrorStep(input: {
   stepById: ReadonlyMap<StepId, Step>;
   facts: Facts;
 }): string | undefined {
-  const errorMsgs = input.facts.messages.filter(
-    (m) => m.severity === "error" && spanContainsPlace(input.facts.targetSpan, m.at),
-  );
+  const errorMsgs = errorMessages(input.facts);
   let best: { text: string; size: number } | undefined;
 
   for (const ev of input.allEvents) {
@@ -267,9 +268,7 @@ function findFailingStep(input: {
   const matched = findMatchingErrorStep(input);
   if (matched !== undefined) return matched;
 
-  const errorMsgs = input.facts.messages.filter(
-    (m) => m.severity === "error" && spanContainsPlace(input.facts.targetSpan, m.at),
-  );
+  const errorMsgs = errorMessages(input.facts);
   let best: { text: string; size: number } | undefined;
   for (const ev of input.allEvents) {
     if (ev.assigned.length > 0) continue;
@@ -303,9 +302,7 @@ export function analyzeProofMarks(input: {
   const stepById = new Map<StepId, Step>();
   for (const s of script.steps) stepById.set(s.id, s);
 
-  const targetErrorMsgs = facts.messages.filter(
-    (m) => m.severity === "error" && spanContainsPlace(facts.targetSpan, m.at),
-  );
+  const targetErrorMsgs = errorMessages(facts);
   const targetDoubts = trust.below(facts.target);
   const targetOwn = trust.own.get(facts.target) ?? [];
   const targetDoubtKinds = new Set<DoubtKind>();
@@ -355,7 +352,7 @@ export function analyzeProofMarks(input: {
     }
   }
   for (const d of targetOwn) {
-    if ((d.kind === "sorry" || d.kind === "error") && d.at) {
+    if ((d.kind === "sorry" || d.kind === "error") && d.at && d.module === undefined) {
       const sid = innermostStepAt(script.steps, d.at);
       if (sid !== undefined) recordStepOwnKey(sid, doubtKey(d));
     }

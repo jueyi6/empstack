@@ -41,3 +41,23 @@ test("a renamed switch file, a skill with no description and agents/.DS_Store ar
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a playbook path given from the skill's root, a PR body rule worker.md words apart, a stale skill count and an unlisted tool are reported", () => {
+  const dir = copyTree();
+  try {
+    const edit = (file, from, to) => writeFileSync(join(dir, file), readFileSync(join(dir, file), "utf8").replace(from, to));
+    edit("plugin/skills/empstack/playbooks/babysit.md", "`../scripts/watch-pr/watch-pr`", "`scripts/watch-pr/watch-pr`");
+    edit("plugin/skills/empstack/worker.md", "40 lines at most", "30 lines at most");
+    edit("README.md", /The other \d+ skills and commands/, "The other 50 skills and commands");
+    writeFileSync(join(dir, "dev/tools/new-tool.mjs"), "#!/usr/bin/env node\n");
+    const run = spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, /^plugin\/skills\/empstack\/playbooks\/babysit\.md: line \d+: scripts\/watch-pr\/watch-pr is not there from this file's folder$/m);
+    assert.match(run.stdout, /^plugin\/skills\/empstack\/worker\.md: its PR body rule \(30 lines at most: Why, What changed, Scope, Tradeoffs, Blast Radius, Verification\) differs from playbooks\/opening-a-pr\.md \(40 lines at most: /m);
+    assert.match(run.stdout, /^README\.md: .+ gives 50; the skill folder gives \d+$/m);
+    assert.match(run.stdout, /^README\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
+    assert.match(run.stdout, /^README\.ko\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

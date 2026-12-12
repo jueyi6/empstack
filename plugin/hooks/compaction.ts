@@ -1,5 +1,6 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
+import { report } from './config'
 import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, onceNote, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
@@ -22,6 +23,8 @@ let general: unknown
 let isArmed = true
 let queued: { compact: string; next?: string } | undefined
 let keep: string | undefined
+// Why the last compaction failed, for the next prompt to tell the Lead.
+let failure: string | undefined
 // Beside a prompt the size line returns only once the window changes or the chat nears where it compacts.
 let shown: number | undefined
 // The checkpoint note comes once per compaction cycle.
@@ -54,11 +57,15 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
   }
 }
 
-export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string | undefined> {
+export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
-  // The request an adaptive compaction carries on needs no size line: it just compacted.
-  if (e.command || (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name)) return undefined
-  return size($, false)
+  if (e.command) return []
+  const failed = failure === undefined ? [] : [failure]
+  failure = undefined
+  // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
+  if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
+  const line = await size($, false)
+  return line ? [...failed, line] : failed
 }
 
 export async function stepSize($: EngineInterface): Promise<string | undefined> {
@@ -107,9 +114,9 @@ async function choose($: EngineInterface, window: number | 'default'): Promise<s
   return undefined
 }
 
-async function raise($: EngineInterface, window: number | 'default') {
+async function raise($: EngineInterface, window: number | 'default'): Promise<string | undefined> {
   const { most } = await measure($)
-  await setWindow($, window === 'default' ? base : String(Math.min(window, most)))
+  return setWindow($, window === 'default' ? base : String(Math.min(window, most)))
 }
 
 export async function compacted($: EngineInterface) {
@@ -121,6 +128,7 @@ export async function compacted($: EngineInterface) {
 // A /clear or a resume starts another conversation, which has not seen the size line yet.
 export async function restarted($: EngineInterface) {
   shown = undefined
+  failure = undefined
   await compacted($)
 }
 
@@ -165,7 +173,12 @@ export async function setSessionAutocompact($: EngineInterface, arg: string): Pr
 async function compactWith($: EngineInterface, instructions: string) {
   if (!(await $.session.info()).isInteractive) {
     keep = instructions
-    await $.command.run({ command: 'compact' })
+    try {
+      await $.command.run({ command: 'compact' })
+    } catch (error) {
+      keep = undefined
+      throw error
+    }
     return true
   }
   return !('skip' in (await $.session.compact({ instructions: withShape(instructions) })))
@@ -195,9 +208,12 @@ export async function request($: EngineInterface, e: Request) {
   const said: string[] = []
   if (window !== undefined) said.push(await setPoint($, window, isOnce))
   if (raiseTo !== undefined) {
-    await raise($, raiseTo)
-    const now = await measure($)
-    said.push(sizeNote(now.tokens, now.window))
+    const denied = await raise($, raiseTo)
+    if (denied) said.push(`Not changed: ${denied}`)
+    else {
+      const now = await measure($)
+      said.push(sizeNote(now.tokens, now.window))
+    }
   }
   if (compact && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
   else if (compact) {
@@ -216,6 +232,7 @@ const without = (compact: string, next: string | undefined) =>
 The next request arrives as its own message right after this summary. Leave it out of the summary: ${next}` : compact
 
 // An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row module.tsx draws empty.
+// A vetoed compaction drops the request too; one that failed still sends it, so the Lead's turn is not lost, and says it did not compact.
 export async function act($: EngineInterface, isAnswered: boolean) {
   const job = queued
   if (!job) return
@@ -225,8 +242,16 @@ export async function act($: EngineInterface, isAnswered: boolean) {
     if (!isAnswered) return
     shown = undefined
     isCheckpointed = false
-    if ((await compactWith($, without(job.compact, job.next))) && job.next) {
-      await $.prompt.submit({ text: job.next })
+    let isCompacted: boolean
+    try {
+      isCompacted = await compactWith($, without(job.compact, job.next))
+    } catch (error) {
+      report($, 'adaptive compaction', error)
+      failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
+      isCompacted = true
     }
-  } catch {}
+    if (isCompacted && job.next) await $.prompt.submit({ text: job.next })
+  } catch (error) {
+    report($, 'adaptive compaction', error)
+  }
 }

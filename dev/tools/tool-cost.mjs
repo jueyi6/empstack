@@ -7,11 +7,19 @@
 //   node dev/tools/tool-cost.mjs
 // Needs a signed-in claude CLI. About 30 sessions at $0.07 each with sonnet.
 // Only the CLI's tools are measured; the desktop app's are not reachable here.
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defers } from "../../plugin/hooks/tools.ts";
 import { claude, claudeSync, MODEL, pluginRoot } from "./routing/lib.mjs";
+
+// The run costs money, so any argument, --help included, gets the header instead.
+if (process.argv.length > 2) {
+  const lines = readFileSync(fileURLToPath(import.meta.url), "utf8").split(/\r?\n/).slice(1);
+  console.log(lines.slice(0, lines.findIndex((line) => !line.startsWith("//"))).map((line) => line.replace(/^\/\/ ?/, "")).join("\n"));
+  process.exit(["--help", "-h"].includes(process.argv[2]) ? 0 : 2);
+}
 
 const plugins = mkdtempSync(join(tmpdir(), "empstack-tool-cost-"));
 const plugin = (name, write) => {

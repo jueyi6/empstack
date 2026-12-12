@@ -17,7 +17,6 @@ import {
   type ProofTree,
   type RootDrawn,
   type Script,
-  spanContainsPlace,
   type Step,
   type StepId,
   stripCasePrefix,
@@ -79,6 +78,7 @@ export function buildReport(input: {
   tree?: ProofTree;
   allBlocks?: RootDrawn[];
   budgetedBlocks?: BudgetedBlocks;
+  replayedFrom?: string;
 }): string {
   const {
     facts,
@@ -91,6 +91,7 @@ export function buildReport(input: {
     tree,
     allBlocks,
     budgetedBlocks,
+    replayedFrom,
   } = input;
   const lines: string[] = [];
 
@@ -98,7 +99,6 @@ export function buildReport(input: {
   lines.push("");
 
   const standardAxioms = facts.axioms.filter(isStandardAxiom).sort(byText);
-  const targetMessages = facts.messages.filter((m) => spanContainsPlace(facts.targetSpan, m.at));
 
   if (verdict.clean) {
     const axNote =
@@ -109,6 +109,7 @@ export function buildReport(input: {
   } else {
     lines.push(`Audit findings: ${verdict.reasons.join(", ")}.`);
   }
+  if (replayedFrom !== undefined) lines.push("", `Replayed from \`${replayedFrom}\`; Lean did not run.`);
 
   lines.push("");
   const metaParts: string[] = [
@@ -254,10 +255,10 @@ export function buildReport(input: {
     for (const note of tree.notes) lines.push(`- ${note}`);
   }
 
-  if (targetMessages.length > 0) {
+  if (facts.messages.length > 0) {
     lines.push("");
     lines.push("## Messages");
-    for (const msg of targetMessages) {
+    for (const msg of facts.messages) {
       lines.push(`- ${msg.severity} at ${msg.at.line}:${msg.at.column}: ${msg.text}`);
     }
   }

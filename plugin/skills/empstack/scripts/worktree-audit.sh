@@ -57,23 +57,24 @@ else
 	stat_fmt=(-f '%m %N'); fmt_day() { date -r "$1" '+%Y-%m-%d'; }
 fi
 
-# PR state by branch, fetched once as "<branch>\t#<number>/<state>" lines with
-# a lowercase state. Origin when its CLI can read this repo's PRs, otherwise gh.
+# PR state by branch, fetched once as "<branch>\t#<number>/<state>\t<head commit>"
+# lines with a lowercase state, the head commit empty when the CLI gives none.
+# Origin when its CLI can read this repo's PRs, otherwise gh.
 # Empty when neither can. node reads the JSON, since Git for Windows has no jq.
 pr_lines() { node -e '
-const [head, state] = process.argv.slice(1);
+const [head, state, oid] = process.argv.slice(1);
 let list = [];
 try { list = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch {}
 for (const p of Array.isArray(list) ? list : [])
-	process.stdout.write(`${p[head]}\t#${p.number}/${String(p[state]).toLowerCase()}\n`);' "$@"; }
+	process.stdout.write(`${p[head]}\t#${p.number}/${String(p[state]).toLowerCase()}\t${(oid && p[oid]) || ""}\n`);' "$@"; }
 prs=$(mktemp)
 if command -v origin >/dev/null 2>&1 \
 	&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
 		--json number,status,headRef 2>/dev/null); then
 	printf '%s' "$raw" | pr_lines headRef status > "$prs"
 elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
-	--json number,state,headRefName 2>/dev/null); then
-	printf '%s' "$raw" | pr_lines headRefName state > "$prs"
+	--json number,state,headRefName,headRefOid 2>/dev/null); then
+	printf '%s' "$raw" | pr_lines headRefName state headRefOid > "$prs"
 fi
 
 # Claude Code keeps a session's transcripts in $CLAUDE_CONFIG_DIR/projects/<slug>/
@@ -103,8 +104,8 @@ worktrees | while read -r wt; do
 	head_ts=$(git -C "$wt" log -1 --format='%ct' HEAD 2>/dev/null || echo 0)
 	age=$([ "$head_ts" -gt 0 ] 2>/dev/null && echo "$(( (now - head_ts) / 86400 ))d" || echo "?")
 
-	# Squash-merged branches are not ancestors of the base, so PR state is the
-	# real signal; merge-base only catches fast-forward/rebase merges.
+	# merge-base catches fast-forward and rebase merges; a squash merge is
+	# judged by its PR below.
 	git merge-base --is-ancestor "$head" "$base" 2>/dev/null && merged=YES || merged=no
 
 	# Distinguish real WIP (tracked edits) from disposable untracked scratch.
@@ -126,7 +127,19 @@ worktrees | while read -r wt; do
 	else remote=no-remote; fi
 
 	pr=$([ -n "$branch" ] && awk -F'\t' -v b="$branch" '$1 == b { print $2; exit }' "$prs")
+	pr_head=$([ -n "$branch" ] && awk -F'\t' -v b="$branch" '$1 == b { print $3; exit }' "$prs")
 	[ -z "$pr" ] && pr="-"
+
+	# Removal keeps nothing but what the base or a merged PR already holds. A
+	# squash merge leaves HEAD outside the base, so a merged PR counts only when
+	# its head commit is this HEAD, or, where the CLI names no head commit, when
+	# HEAD is pushed. A closed PR, or a commit after the merge, holds work.
+	landed=no
+	if [ "$merged" = YES ]; then landed=yes
+	else case "$pr" in */merged)
+		if [ -n "$pr_head" ]; then [ "$pr_head" = "$head" ] && landed=yes
+		else [ "$remote" = pushed ] && landed=yes; fi ;;
+	esac; fi
 
 	# Most recent chat that ran in this worktree. A session started there has
 	# its own transcript folder. A session started in the main checkout, or one
@@ -146,7 +159,7 @@ worktrees | while read -r wt; do
 		case "$pr" in */open|*/draft) bucket=hold-open-pr ;; *)
 			if [ "$recent" = yes ]; then bucket=verify-recent-chat
 			# Untracked scratch and .empstack/ files go with the worktree, so only a clean one is safe.
-			elif [ "$dirty" = clean ] && { [ "$merged" = YES ] || [ "$pr" != "-" ]; }; then bucket=safe
+			elif [ "$dirty" = clean ] && [ "$landed" = yes ]; then bucket=safe
 			else bucket=review; fi ;;
 		esac ;;
 	esac

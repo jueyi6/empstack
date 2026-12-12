@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type CliRuntime, main, parseArgs } from "./cli.ts";
-import { assertMatches, fakeReader, passingCheck } from "./fakes.test-helper.ts";
-import { GhGitHubReader, spawnCommand } from "./github.ts";
+import { assertMatches, fakeReader, passingCheck, pendingCheck } from "./fakes.test-helper.ts";
+import { GhGitHubReader, WatcherQueryError, spawnCommand } from "./github.ts";
 import { renderJson, renderPretty } from "./render.ts";
 import type { GitHubReader, WatcherVerdict } from "./types.ts";
 import { parsePrNumber } from "./types.ts";
@@ -97,6 +97,8 @@ describe("parseArgs", () => {
       ["--stack", "--queued-stack"],
       ["--stack-prs", "1,2"],
       ["--queued-stack", "--stack-prs", "1,1"],
+      ["--owner", "owner", "--pr", "1"],
+      ["--repo", "repo", "--pr", "1"],
     ];
     for (const argv of invalid) {
       const harness = testRuntime(fakeReader());
@@ -256,6 +258,61 @@ describe("main", () => {
       new Promise((resolve) => setTimeout(resolve, 2000, "still running")),
     ]);
     assert.equal(settled, "ended");
+  });
+
+  it("waits out a rate limit while it finds the PR, then watches it", async () => {
+    const reader = fakeReader();
+    let limited = 1;
+    const currentPr: GitHubReader["currentPr"] = async (pr) => {
+      if (limited-- > 0)
+        throw new WatcherQueryError({ kind: "rate-limited", retryable: true, detail: "API rate limit exceeded" });
+      return reader.currentPr(pr);
+    };
+    const harness = testRuntime({ ...reader, currentPr });
+    const slept: number[] = [];
+    const runtime = { ...harness.runtime, clock: { ...harness.runtime.clock, sleep: async (seconds: number) => void slept.push(seconds) } };
+    assert.equal(await main(["--pr", "1"], runtime), 0);
+    assert.deepEqual(harness.stdout.map((line) => JSON.parse(line).kind), ["RETRY", "READY"]);
+    assert.equal(slept.length, 1);
+  });
+
+  it("ends at once with exit 7 when the folder has no remote or the branch no PR", async () => {
+    for (const stderr of ['no pull requests found for branch "feature"', "no git remotes found"]) {
+      // testRuntime's sleep throws, so a retry fails the test.
+      const harness = testRuntime(new GhGitHubReader(async () => ({ code: 1, stdout: "", stderr })));
+      assert.equal(await main([], harness.runtime), 7, stderr);
+      assert.deepEqual(harness.stdout.map((line) => JSON.parse(line).kind), ["BLOCKER"], stderr);
+    }
+  });
+
+  describe("--timeout covers finding the PR and watching it together", () => {
+    const rateLimited = (times: number): GitHubReader["currentPr"] => async (pr) => {
+      if (times-- > 0)
+        throw new WatcherQueryError({ kind: "rate-limited", retryable: true, detail: "API rate limit exceeded" });
+      return fakeReader().currentPr(pr);
+    };
+    const run = async (currentPr: GitHubReader["currentPr"]) => {
+      const reader = fakeReader({ fastPath: { kind: "checks", checks: [pendingCheck()] } });
+      const harness = testRuntime({ ...reader, currentPr });
+      let now = 0;
+      const clock = { ...harness.runtime.clock, now: () => now, sleep: async (seconds: number) => void (now += seconds) };
+      const code = await main(["--timeout", "400"], { ...harness.runtime, clock });
+      return { code, now, last: JSON.parse(harness.stdout.at(-1) ?? "") };
+    };
+
+    it("a rate limit while finding the PR uses up part of it", async () => {
+      const { code, now, last } = await run(rateLimited(1));
+      assert.equal(code, 5);
+      assertMatches(last, { kind: "TIMEOUT", reason: { kind: "pending-checks" } });
+      assert.equal(now, 400);
+    });
+
+    it("a rate limit that outlasts it ends the run with exit 5", async () => {
+      const { code, now, last } = await run(rateLimited(Infinity));
+      assert.equal(code, 5);
+      assertMatches(last, { kind: "TIMEOUT", reason: { kind: "status-unavailable" } });
+      assert.equal(now, 400);
+    });
   });
 
   it("ends --status-only at once on a gh failure that retrying cannot fix", async () => {

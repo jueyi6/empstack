@@ -1,7 +1,7 @@
 import { byText } from "../ir.ts";
 
 // The TLA+ pipeline's helpers, so the two pipelines share one copy.
-export { append, byText, list, must } from "../ir.ts";
+export { byText, list, must } from "../ir.ts";
 
 export const FORMAT_VERSION = 1 as const;
 export const SUPPORTED_LEAN = "v4.34.1" as const;
@@ -70,6 +70,14 @@ export type Outside = {
 
 export type Hyp = { name: string; type: string; value: string | undefined };
 
+export const hypSig = (h: Hyp): string => (h.value !== undefined ? `${h.type} := ${h.value}` : h.type);
+
+export const isTypeBinder = (h: Hyp): boolean =>
+  h.type === "Type" ||
+  h.type.startsWith("Type ") ||
+  h.type === "Sort" ||
+  h.type.startsWith("Sort ");
+
 export type GoalFinal = "assigned" | "open" | "gone";
 export type GoalClosedBy = "proof" | "sorry" | "error" | undefined;
 
@@ -114,6 +122,11 @@ export type Script = {
 
 export type Message = { severity: "error" | "warning"; at: Place; text: string };
 
+// Extract.lean keeps only the target's messages. A target with no source range keeps the
+// whole file's and gets a 1:0-1:0 targetSpan, so filtering again by span would drop them.
+export const errorMessages = (facts: Facts): Message[] =>
+  facts.messages.filter((m) => m.severity === "error");
+
 export type Facts = {
   format: 1;
   lean: string;
@@ -135,7 +148,15 @@ export type LemmaSorry = {
   in: string;
   synthetic: boolean;
   at: Place | undefined;
+  module?: string;
 };
+
+// The module whose file `at` counts lines in, when that is not the target's file.
+export const placeModule = (
+  facts: Facts,
+  module: string,
+  at: Place | undefined,
+): string | undefined => (at !== undefined && module !== facts.module ? module : undefined);
 
 export type Lemma = {
   decl: Decl;
@@ -153,8 +174,18 @@ export type LemmaGraph = {
 
 export type DoubtKind = "sorry" | "error" | "axiom" | "native";
 
+// The badge of a block, and the legend of a lemma path, that rests on these doubts.
+export function dependsOnLabel(kinds: ReadonlySet<DoubtKind> | undefined): string {
+  const parts: string[] = [];
+  if (kinds?.has("sorry")) parts.push("unproven gap");
+  if (kinds?.has("error")) parts.push("failing step");
+  if (kinds?.has("axiom")) parts.push("custom axiom");
+  if (kinds?.has("native")) parts.push("native_decide");
+  return parts.length === 0 ? "Depends on unproven gap" : `Depends on ${parts.join(" / ")}`;
+}
+
 export type Doubt =
-  | { kind: "sorry" | "error"; in: string; at: Place | undefined }
+  | { kind: "sorry" | "error"; in: string; at: Place | undefined; module?: string }
   | { kind: "axiom" | "native"; name: string };
 
 export type Trust = {
@@ -301,6 +332,8 @@ export type LemmaViewApplied = {
 export type LeanCompileOptions = {
   view?: CheckedLeanView;
   tactics?: boolean;
+  // The saved facts file STATECHART_LEAN_REPLAY named instead of a Lean run.
+  replayedFrom?: string;
 };
 
 export type FlowShape = "box" | "round" | "hexagon" | "circle" | "stub";
@@ -525,8 +558,10 @@ export const branchStatusOf = (marks: ReadonlySet<Mark>): BranchStatus => {
 export const doubtKey = (d: Doubt): string => {
   switch (d.kind) {
     case "sorry":
-    case "error":
-      return `${d.kind}\0${d.in}\0${d.at ? `${d.at.line}:${d.at.column}` : ""}`;
+    case "error": {
+      const at = d.at ? `${d.at.line}:${d.at.column}` : "";
+      return `${d.kind}\0${d.in}\0${at}${d.module !== undefined ? `\0${d.module}` : ""}`;
+    }
     case "axiom":
     case "native":
       return `${d.kind}\0${d.name}`;
@@ -540,13 +575,12 @@ export const doubtKey = (d: Doubt): string => {
 export const formatDoubt = (d: Doubt): string => {
   switch (d.kind) {
     case "sorry":
-      return d.at
-        ? `unproven gap (sorry) in ${d.in} (${d.at.line}:${d.at.column})`
-        : `unproven gap (sorry) in ${d.in}`;
-    case "error":
-      return d.at
-        ? `failing step in ${d.in} (${d.at.line}:${d.at.column})`
-        : `failing step in ${d.in}`;
+    case "error": {
+      const what = d.kind === "sorry" ? "unproven gap (sorry)" : "failing step";
+      if (!d.at) return `${what} in ${d.in}`;
+      const where = d.module !== undefined ? `module ${d.module}, ` : "";
+      return `${what} in ${d.in} (${where}${d.at.line}:${d.at.column})`;
+    }
     case "native":
       return `unchecked native code (${d.name})`;
     case "axiom":

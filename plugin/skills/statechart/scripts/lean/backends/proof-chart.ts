@@ -6,6 +6,7 @@ import {
   byText,
   type CheckedLeanView,
   clipLine,
+  dependsOnLabel,
   type DoubtKind,
   type Drawn,
   type Facts,
@@ -18,7 +19,9 @@ import {
   hasSubtreeMark,
   humanCaseTag,
   type Hyp,
+  hypSig,
   isSyntheticNativeAx,
+  isTypeBinder,
   type LemmaGraph,
   LINE_WIDTH,
   type Script,
@@ -27,14 +30,6 @@ import {
   type StepId,
   stripCasePrefix,
 } from "../ir.ts";
-
-const hypSig = (h: Hyp): string => (h.value !== undefined ? `${h.type} := ${h.value}` : h.type);
-
-const isTypeBinder = (h: Hyp): boolean =>
-  h.type === "Type" ||
-  h.type.startsWith("Type ") ||
-  h.type === "Sort" ||
-  h.type.startsWith("Sort ");
 
 const hypLine = (prefix: string, h: Hyp): string => {
   const raw =
@@ -146,17 +141,6 @@ function invokedLemmas(input: {
   return [...collectFromSteps(input.block.steps)].sort(byText);
 }
 
-function restsOnBadge(kinds: ReadonlySet<DoubtKind> | undefined): string {
-  if (!kinds || kinds.size === 0) return "Depends on unproven gap";
-  const parts: string[] = [];
-  if (kinds.has("sorry")) parts.push("unproven gap");
-  if (kinds.has("error")) parts.push("failing step");
-  if (kinds.has("axiom")) parts.push("custom axiom");
-  if (kinds.has("native")) parts.push("native_decide");
-  if (parts.length === 0) return "Depends on unproven gap";
-  return `Depends on ${parts.join(" / ")}`;
-}
-
 function trustBadgeOf(block: Drawn): string | undefined {
   if (block.marks.has("error")) {
     return block.errorLabel
@@ -165,7 +149,7 @@ function trustBadgeOf(block: Drawn): string | undefined {
   }
   if (block.marks.has("sorry")) return "Unproven gap (sorry)";
   if (block.marks.has("open")) return "Open goal";
-  if (block.marks.has("restsOn")) return restsOnBadge(block.restsOnKinds);
+  if (block.marks.has("restsOn")) return dependsOnLabel(block.restsOnKinds);
   return undefined;
 }
 
@@ -476,7 +460,7 @@ export function buildProofChart(input: {
     }
   }
 
-  const restsOnLegend = restsOnBadge(usedRestsOnKinds);
+  const restsOnLegend = dependsOnLabel(usedRestsOnKinds);
   const foldedLegend = anyDifferentGoalFold
     ? "Folded branches (same steps)"
     : "Repeated identical branches";

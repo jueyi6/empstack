@@ -53,7 +53,9 @@ type ParsedCommand =
       out: string;
     };
 
-const sanitizeDirName = (name: string) => name.replace(/[^A-Za-z0-9._-]+/g, "_");
+// Keeps the letters, marks, digits, primes and ! of a Lean name, which every file system
+// takes, so foo' and foo'' stay apart.
+const sanitizeDirName = (name: string) => name.replace(/[^\p{L}\p{M}\p{N}'!._-]+/gu, "_");
 
 let command: ParsedCommand;
 try {
@@ -88,8 +90,8 @@ try {
     if (flags.tactics === true) throw new Error("--tactics applies only to Lean files.");
     if (args.positionals.length !== 1) throw new Error("Give one SPEC.tla.");
     const [specFile] = args.positionals;
-    const configFile = flags.config ?? specFile.replace(/\.tla$/, ".cfg");
-    const out = flags.out ?? specFile.replace(/\.tla$/, "-chart");
+    const configFile = flags.config ?? specFile.replace(/\.tla$/i, ".cfg");
+    const out = flags.out ?? specFile.replace(/\.tla$/i, "-chart");
     command = { mode: "tla", specFile, configFile, viewFile: flags.view, out };
   }
 } catch (error) {

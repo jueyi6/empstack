@@ -200,7 +200,7 @@ export interface ReadyPr {
     readonly ci: CiClean;
     readonly gate: {
       readonly state: "OPEN";
-      readonly reviewDecision: Exclude<ReviewDecision, "CHANGES_REQUESTED">;
+      readonly reviewDecision: "APPROVED" | null;
       readonly draft: "not-draft" | "draft-allowed";
     };
   };
@@ -280,7 +280,8 @@ export type WaitReason =
       readonly pending: NonEmpty<PendingCheck>;
     }
   | { readonly kind: "mergeability-unknown" }
-  | { readonly kind: "no-checks" };
+  | { readonly kind: "no-checks" }
+  | { readonly kind: "review-required" };
 /** A queued stack also waits on the merge queue itself. */
 export type QueueWaitReason =
   | WaitReason

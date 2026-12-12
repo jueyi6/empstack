@@ -5,7 +5,7 @@ import type { Trust } from "../lean/ir.ts";
 import { contract } from "../lean/passes/contract.ts";
 import { analyzeTrust } from "../lean/passes/trust.ts";
 import { compileLean } from "../lean/pipeline.ts";
-import { chain, randomFacts } from "./lean-facts.ts";
+import { chain, decl, factsOf, randomFacts } from "./lean-facts.ts";
 
 const outputOf = (seed: number) => {
   try {
@@ -52,4 +52,36 @@ test("a lemma chain 5,000 deep compiles without a stack overflow", () => {
   const { exit, files } = compileLean(chain(5000));
   assert.equal(exit, 1);
   assert.match(files.get("report.md") ?? "", /unproven/);
+});
+
+test("a sorry in another module of the package names that module and covers no step of this file", () => {
+  // The gap sits at 10:5 of Other's file. Step 0 spans 10:2-10:20 of M.lean, so the
+  // shared numbers say nothing about step 0, and the gap's place in this proof stays unknown.
+  const helper = decl("Other.helper", ["sorryAx"], {
+    kind: "def",
+    visible: false,
+    isUserDef: true,
+    module: "Other",
+    sorries: [{ synthetic: false, at: { line: 10, column: 5 } }],
+  });
+  const { report, files } = compileLean(
+    factsOf([decl("T", ["Other.helper", "Lib.gap"]), helper], [[], ["Lib.gap"]]),
+  );
+  assert.match(report, /^\d+\. unproven gap \(sorry\) in Other\.helper \(module Other, 10:5\): T$/m);
+  assert.doesNotMatch(files.get("proof.mmd") ?? "", /Proven/);
+});
+
+test("a file error counts against a target that has no source range of its own", () => {
+  // Without the target's range, Extract.lean keeps every file message and writes the
+  // placeholder span 1:0-1:0.
+  const facts = factsOf([decl("T", [])], [], [
+    { severity: "error", at: { line: 40, column: 0 }, text: "boom" },
+  ]);
+  const { exit, report } = compileLean({
+    ...facts,
+    targetSpan: { line: 1, column: 0, endLine: 1, endColumn: 0 },
+  });
+  assert.equal(exit, 1);
+  assert.match(report, /^Audit findings: failing steps\.$/m);
+  assert.match(report, /^- error at 40:0: boom$/m);
 });

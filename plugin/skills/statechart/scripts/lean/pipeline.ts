@@ -6,11 +6,13 @@ import {
   type BudgetedBlocks,
   type CompileOutput,
   type Drawn,
+  errorMessages,
   type Facts,
+  hasSubtreeMark,
   type LeanCompileOptions,
+  type Mark,
   type ProofTree,
   type RootDrawn,
-  spanContainsPlace,
   type Verdict,
 } from "./ir.ts";
 import { attribute } from "./passes/attribute.ts";
@@ -25,13 +27,13 @@ import { reduceLemmas } from "./passes/reduce.ts";
 import { analyzeTrust } from "./passes/trust.ts";
 import { applyLemmaView } from "./passes/view-lemmas.ts";
 
-function hasMarkInBlock(block: Drawn, mark: "open" | "sorry" | "error" | "restsOn"): boolean {
+function hasMarkInBlock(block: Drawn, mark: Mark): boolean {
   if (block.marks.has(mark)) return true;
   return block.into.some((child) => hasMarkInBlock(child, mark));
 }
 
 export function compileLean(facts: Facts, options: LeanCompileOptions = {}): CompileOutput {
-  const { view, tactics = false } = options;
+  const { view, tactics = false, replayedFrom } = options;
 
   const contracted = contract(facts);
   checkAxioms({ facts, graph: contracted });
@@ -63,9 +65,7 @@ export function compileLean(facts: Facts, options: LeanCompileOptions = {}): Com
   let hasOpenGoals = false;
   let hasProofFindings = false;
 
-  const hasErrors = facts.messages.some(
-    (m) => m.severity === "error" && spanContainsPlace(facts.targetSpan, m.at),
-  );
+  const hasErrors = errorMessages(facts).length > 0;
   const targetHasDoubt =
     trust.paths.length > 0 || (trust.belowKinds.get(facts.target)?.size ?? 0) > 0;
 
@@ -85,13 +85,7 @@ export function compileLean(facts: Facts, options: LeanCompileOptions = {}): Com
     budgetedProof = budgetBlocks({ roots: allBlocks });
 
     hasOpenGoals = budgetedProof.roots.some((r) => hasMarkInBlock(r.block, "open"));
-    hasProofFindings = budgetedProof.roots.some(
-      (r) =>
-        hasMarkInBlock(r.block, "open") ||
-        hasMarkInBlock(r.block, "sorry") ||
-        hasMarkInBlock(r.block, "error") ||
-        hasMarkInBlock(r.block, "restsOn"),
-    );
+    hasProofFindings = budgetedProof.roots.some((r) => hasSubtreeMark(r.block));
 
     const targetClean = !targetHasDoubt && !hasErrors && !hasOpenGoals && !hasProofFindings;
     const proofFlow = buildProofChart({
@@ -131,6 +125,7 @@ export function compileLean(facts: Facts, options: LeanCompileOptions = {}): Com
     tree,
     allBlocks,
     budgetedBlocks: budgetedProof,
+    replayedFrom,
   });
 
   const exit: 0 | 1 = verdict.clean ? 0 : 1;

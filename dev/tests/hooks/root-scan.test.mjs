@@ -58,6 +58,75 @@ test("a walk inside a substitution, subshell, group, loop, condition or shell -c
     assert.equal((await decision(command))?.permissionDecision, "deny", command);
 });
 
+test("other spellings of a root are refused: a glob of its entries, a dot, doubled slashes, .., /cygdrive", async () => {
+  for (const command of [
+    "find /* -name x",
+    "ls -R /*",
+    "find /. -name x",
+    "find C:/. -name x",
+    "find //c -name x",
+    "find /c/Users/.. -name x",
+    "find /cygdrive/c -name x",
+    "grep -rn foo /proc/registry32",
+    "bash <<'EOF'\nfind / -name x\nEOF",
+    "cat <<'EOF' > notes.md\nsee below\nEOF\nfind / -name x",
+  ])
+    assert.equal((await decision(command))?.permissionDecision, "deny", command);
+});
+
+test("two .. above the home folder, a here-string, a heredoc read by a shell, and a walk that find's -exec runs are refused", async () => {
+  for (const command of [
+    // `~` is /c/Users/<name> in Git Bash, /home/<name> or /Users/<name> elsewhere.
+    "find ~/../.. -name x",
+    "find $HOME/../.. -name x",
+    'ls -R "$HOME/../.."',
+    "grep -rn foo ~/../..",
+    "find ${HOME}/../../.. -name x",
+    'bash <<< "find / -name x"',
+    'cat <<< "x"\nfind / -name x',
+    "echo $((x<<y))\nfind / -name x",
+    "bash <<EOF; echo done\nfind / -name x\nEOF",
+    "cat <<EOF | bash\nfind / -name x\nEOF",
+    "find / -maxdepth 1 -exec find / -name x \\;",
+    "find / -maxdepth 1 -exec grep -r foo {} +",
+    "find / -maxdepth 1 -type d -exec du -sh {} \\;",
+    "find . -name x -exec find / -name y \\;",
+  ])
+    assert.equal((await decision(command))?.permissionDecision, "deny", command);
+});
+
+test("a depth glued to its flag, a home folder search, an arithmetic shift and an -exec on a named folder run", async () => {
+  for (const command of [
+    "fd -d1 x /",
+    "tree -L1 /",
+    "rg -d1 x /",
+    "find / -maxdepth 1 -exec ls -d {} \\;",
+    "find ~/proj -maxdepth 1 -exec du -sh {} \\;",
+    "find ~/.. -maxdepth 3 -name x",
+    "find ~ -name x",
+    "echo $((1 << 2)); ls /",
+    "x=$(( (a<<b) + $(wc -l < f) )); cat <<'EOF' > notes.md\nfind / -name foo\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nfind / -name x\nEOF\n)\"",
+  ])
+    assert.equal(await decision(command), undefined, command);
+});
+
+test("a walk held to the root's own entries runs, and so does a command quoted in a heredoc", async () => {
+  for (const command of [
+    "find / -maxdepth 1 -name x",
+    "find / -maxdepth 0",
+    "find / -prune -o -name x",
+    "tree -L 1 /",
+    "fd --max-depth 1 x /",
+    "rg -d 1 --files /",
+    "grep -r foo /proc/cpuinfo",
+    "cat <<'EOF' > notes.md\nfind / -name foo\nEOF",
+    "cat <<-EOF > notes.md\n\tfind / -name foo\n\tEOF",
+  ])
+    assert.equal(await decision(command), undefined, command);
+  assert.equal((await decision("du -d 1 /"))?.permissionDecision, "deny", "du sums everything below, whatever its depth");
+});
+
 test("searches of a named folder, and non-walking uses of /, run", async () => {
   for (const command of [
     "find . -name '*.ts'",

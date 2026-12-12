@@ -309,6 +309,57 @@ describe("mergeability GitHub has not computed yet", () => {
   });
 });
 
+describe("a PR whose base requires an approving review", () => {
+  // Branch protection holds the merge, so GitHub reports BLOCKED with green checks.
+  const unapproved = { reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED" } as const;
+  const snapshot = (number: number, facts = {}) =>
+    readSnapshot({
+      reader: fakeReader({ facts }),
+      context: context(number),
+      pendingHistory: "omit",
+      allowDraft: false,
+    });
+
+  it("waits for the approval in single mode, and reports READY once it is in", async () => {
+    let reads = 0;
+    const base = fakeReader();
+    const emitted: ProgressVerdict[] = [];
+    const result = await runSimple({
+      dependencies: {
+        reader: {
+          ...base,
+          async pullRequest(pr: PrContext) {
+            reads += 1;
+            const facts = await base.pullRequest(pr);
+            return reads === 1 ? { ...facts, ...unapproved } : facts;
+          },
+        },
+        clock: { now: () => 0, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep() {} },
+        emit: (verdict) => emitted.push(verdict),
+      },
+      contexts: [context(1)], mode: "single", statusOnly: false, options,
+    });
+    assertMatches(emitted, [{ kind: "WAITING", reason: { kind: "review-required" } }]);
+    assertMatches(result, { kind: "READY", scope: { pr: { proof: { gate: { reviewDecision: "APPROVED" } } } } });
+  });
+
+  it("is READY with no review rule, and waits in --stack mode and on a queued frontier", async () => {
+    assertMatches(classifyPr(await snapshot(70, { reviewDecision: null })), { kind: "ready" });
+    assertMatches(selectTierMajorStackDecision([await snapshot(71), await snapshot(72, unapproved)]), {
+      kind: "waiting",
+      frontier: { number: 72 },
+      reason: { kind: "review-required" },
+    });
+    let state = createQueueState([context(73)], 0);
+    state = applyQueueSnapshot(state, await snapshot(73, unapproved), 0, options).state;
+    assertMatches(evaluateQueue(state, 0, options), { kind: "waiting", reason: { kind: "review-required" } });
+  });
+
+  it("shows the missing approval in the status table", async () => {
+    assert.match(renderStatusTable([await snapshot(74, unapproved)]), /\| ⏳ review required \|\n$/);
+  });
+});
+
 describe("a PR with no checks", () => {
   // gh pr checks exits 1 when a branch has no checks, and the rollup is null.
   const noChecks = () =>

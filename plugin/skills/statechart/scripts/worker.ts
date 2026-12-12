@@ -23,7 +23,11 @@ try {
       inspect,
     );
     const facts = await extractFacts({ file: leanFile, theorem });
-    const compiled = compileLean(facts, { view, tactics: tacticsFlag === "1" });
+    const compiled = compileLean(facts, {
+      view,
+      tactics: tacticsFlag === "1",
+      replayedFrom: process.env.STATECHART_LEAN_REPLAY || undefined,
+    });
     exit = compiled.exit;
     fs.mkdirSync(draft);
     for (const [name, content] of compiled.files) {

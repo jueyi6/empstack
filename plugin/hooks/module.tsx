@@ -11,6 +11,7 @@ import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.m
 import {
   BACKUP_SUFFIX,
   findDesktopConfigs,
+  format,
   isTemporaryNode,
   nodeCandidates,
   parseConfig,
@@ -459,18 +460,22 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
     if ((await readOr($, proxyPath)) !== source) await $.fs.write(proxyPath, source)
   }
   for (const path of paths) {
-    const text = await readOr($, path)
-    if (text === undefined) continue
-    const liveNodes: string[] = []
-    if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
-    const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
-    if (!plan) {
-      if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
-      continue
+    try {
+      const text = await readOr($, path)
+      if (text === undefined) continue
+      const liveNodes: string[] = []
+      if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
+      const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
+      if (!plan) {
+        if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
+        continue
+      }
+      if (!(await $.fs.exists(`${path}${BACKUP_SUFFIX}`).catch(() => true))) await $.fs.write(`${path}${BACKUP_SUFFIX}`, text)
+      await $.fs.write(path, plan.text)
+      desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
+    } catch (error) {
+      report($, 'mcp idle', error)
     }
-    if (!(await $.fs.exists(`${path}${BACKUP_SUFFIX}`).catch(() => true))) await $.fs.write(`${path}${BACKUP_SUFFIX}`, text)
-    await $.fs.write(path, plan.text)
-    desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
   }
   desktopNote = restartNote(desktopChanged, setting)
   if (desktopChanged.length > 0) isRestartDue = true
@@ -497,16 +502,15 @@ async function editBoard($: EngineInterface, change: (text: string) => string) {
   await registerCopies($, true).catch(() => undefined)
 }
 
-// settings.json is Claude Code's own file, so only the keys `change` sets change.
+// settings.json is Claude Code's own file, so only the keys `change` sets change, in the file's own style.
 async function editSettings($: EngineInterface, change: (settings: Record<string, unknown>) => void) {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
   const text = await settingsText($, settingsPath)
   if (text === null) throw new Error('settings.json cannot be read')
-  const settings = text === undefined ? {} : (JSON.parse(text) as Record<string, unknown>)
+  const settings = text === undefined ? {} : (JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
   change(settings)
-  await $.fs.write(settingsPath, `${JSON.stringify(settings, null, 2)}
-`)
+  await $.fs.write(settingsPath, format(settings, text ?? '{}\n'))
 }
 
 async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
@@ -725,8 +729,7 @@ export const register: Register = (on, options) => {
     if (desktop) desktopNote = ''
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const size = isAdaptive ? await sizeOf($, e) : undefined
-    const notes = [desktop, size].filter((line): line is string => Boolean(line))
+    const notes = [desktop, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   })
 

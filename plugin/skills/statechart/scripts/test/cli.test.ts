@@ -5,7 +5,75 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { decl, factsOf } from "./lean-facts.ts";
+
 const statechart = path.join(import.meta.dirname, "..", "statechart.ts");
+
+test("a proof replayed from saved facts says in its report that Lean did not run", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    const saved = path.join(dir, "facts.json");
+    fs.writeFileSync(saved, JSON.stringify(factsOf([decl("Target", [])])));
+    const run = spawnSync(
+      process.execPath,
+      [...process.execArgv, statechart, "M.lean", "Target", "--out", "chart"],
+      { cwd: dir, encoding: "utf8", env: { ...process.env, STATECHART_LEAN_REPLAY: saved } },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /^Clean\./m);
+    assert.ok(run.stdout.includes(`Replayed from \`${saved}\`; Lean did not run.`), run.stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a theorem named in another script gets a default folder that keeps its name", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    const saved = path.join(dir, "facts.json");
+    fs.writeFileSync(saved, JSON.stringify(factsOf([decl("정리", [])])));
+    const run = spawnSync(process.execPath, [...process.execArgv, statechart, "M.lean", "정리"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, STATECHART_LEAN_REPLAY: saved },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["facts.json", "정리-proof"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("theorems whose names differ only in primes get default folders of their own", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    const saved = path.join(dir, "facts.json");
+    for (const theorem of ["foo'", "foo''"]) {
+      fs.writeFileSync(saved, JSON.stringify(factsOf([decl(theorem, [])])));
+      const run = spawnSync(process.execPath, [...process.execArgv, statechart, "M.lean", theorem], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, STATECHART_LEAN_REPLAY: saved },
+      });
+      assert.equal(run.status, 0, run.stderr);
+    }
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["facts.json", "foo''-proof", "foo'-proof"].sort());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a spec spelled .TLA looks for its config beside it, not at the spec itself", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    fs.writeFileSync(path.join(dir, "X.TLA"), "---- MODULE X ----\n====\n");
+    const run = spawnSync(process.execPath, [...process.execArgv, statechart, "X.TLA"], { cwd: dir, encoding: "utf8" });
+    assert.equal(run.status, 2);
+    assert.equal(run.stderr.split("\n")[0], "Cannot find the TLC config X.cfg. Pass --config FILE.");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("a missing spec stops the TLA+ run before it looks for TLC", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));

@@ -196,6 +196,18 @@ for (const [file, line] of verifyLines)
   if (line && !(line.includes("Before you edit") && line.includes("A small diff that leaves a caller broken is unfinished")))
     fail(file, "its → **blast-radius** line lacks the reach rule: Before you edit … A small diff that leaves a caller broken is unfinished");
 
+// worker.md repeats the PR body rule of playbooks/opening-a-pr.md for workers that never read it.
+const prRule = (file, re) => {
+  const line = readFileSync(file, "utf8").split(/\r?\n/).find((l) => re.test(l)) ?? "";
+  return { limit: /(\d+) lines at most/.exec(line)?.[1], headings: [...line.matchAll(/`(?:## )?([A-Z][A-Za-z ]+)`/g)].map((m) => m[1]).join(", ") };
+};
+const workerFile = join(skillsDir, "empstack", "worker.md");
+const prFile = join(skillsDir, "empstack", "playbooks", "opening-a-pr.md");
+const workerPr = prRule(workerFile, /^- PR body:/);
+const playbookPr = prRule(prFile, /^Title: /);
+if (!workerPr.limit || workerPr.limit !== playbookPr.limit || workerPr.headings !== playbookPr.headings)
+  fail(workerFile, `its PR body rule (${workerPr.limit} lines at most: ${workerPr.headings}) differs from playbooks/opening-a-pr.md (${playbookPr.limit} lines at most: ${playbookPr.headings})`);
+
 const SWITCHES = {
   "bug-fix": ["plugin/skills/empstack/playbooks/bug-fix.md"],
   feature: ["plugin/skills/empstack/playbooks/feature.md"],
@@ -262,6 +274,10 @@ for (const file of textFiles) {
     for (const m of line.matchAll(/\]\((\.{1,2}\/[^)#\s]+|[A-Za-z0-9_.-]+\/[^)#\s:]+|[A-Za-z0-9_-]+\.md)(#[^)]*)?\)/g)) {
       if (!existsSync(resolve(dirname(file), m[1]))) fail(file, `line ${i + 1}: broken link ${m[1]}`);
     }
+    // A path in backticks is read from the file that names it, as a link is.
+    for (const m of line.matchAll(/`((?:\.\.\/|(?:scripts|references|playbooks)\/)[^`\s<*{]*)(?=[`\s])/g)) {
+      if (!existsSync(resolve(dirname(file), m[1]))) fail(file, `line ${i + 1}: ${m[1]} is not there from this file's folder`);
+    }
     for (const m of line.matchAll(/\.\.\/([a-z0-9-]+)\/SKILL\.md/g)) {
       if (!skills.includes(m[1])) fail(file, `line ${i + 1}: no skill ${m[1]}`);
     }
@@ -270,6 +286,24 @@ for (const file of textFiles) {
         fail(file, `line ${i + 1}: no skill empstack:${m[1]}`);
     }
   });
+}
+
+// The READMEs count the skills and list every runnable tool.
+const unlisted = skills.length - LISTED.size;
+const READMES = {
+  "README.md": [[/shows (\d+) of (\d+) skills, and the other (\d+)/, [LISTED.size, skills.length, unlisted]], [/The other (\d+) skills and commands/, [unlisted]]],
+  "README.ko.md": [[/(\d+)개 중 (\d+)개만 보이고, 나머지 (\d+)개/, [skills.length, LISTED.size, unlisted]], [/나머지 스킬과 명령 (\d+)개/, [unlisted]]],
+};
+const toolsDir = join(root, "dev", "tools");
+const runnable = readdirSync(toolsDir).filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs") && readFileSync(join(toolsDir, f), "utf8").startsWith("#!"));
+for (const [name, counts] of Object.entries(READMES)) {
+  const file = join(root, name);
+  const text = readFileSync(file, "utf8");
+  for (const [re, want] of counts) {
+    const got = re.exec(text)?.slice(1).map(Number);
+    if (!got || got.join() !== want.join()) fail(file, `${re} gives ${got?.join(", ") ?? "nothing"}; the skill folder gives ${want.join(", ")}`);
+  }
+  for (const tool of runnable) if (!text.includes(`| \`dev/tools/${tool}\` |`)) fail(file, `the layout table lacks dev/tools/${tool}`);
 }
 
 // Claude Code keeps its config in CLAUDE_CONFIG_DIR when that is set, so code

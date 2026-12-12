@@ -29,7 +29,7 @@ Explain what a thing is, how it works, and why it is built that way, in one plai
 Show, don't only tell. Open the diff, the code, or the debugger when that is the fastest way to land it. Draw when a picture lands faster than words. A single simple point needs no figure.
 
 - Build the picture up. For anything with three or more moving parts, draw a short series where each diagram redraws the last and adds a single part, so the reader watches the system assemble. To teach a flow from A to B to C, draw A to B, then redraw and add C, then redraw and add the return edge or the next piece. One diagram with every part at once is a reference, not teaching.
-- Match the medium to the idea, and use both kinds when both help. A diagram drawn with **diagram** fits a flow or structure where the labels carry the meaning. When the idea is spatial, like layout, overlap, scroll position, or a before and after, generate a picture with the image-generation tool instead of describing it in words. Draw it marker-on-whiteboard style with a few short labels, and build it up the same way.
+- Match the medium to the idea, and use both kinds when both help. A diagram drawn with **diagram** fits a flow or structure where the labels carry the meaning. When the idea is spatial, like layout, overlap, scroll position, or a before and after, picture it with an image tool if the session has one, or else an ASCII sketch, instead of describing it in words. Draw it marker-on-whiteboard style with a few short labels, and build it up the same way.
 
 ## Write
 

@@ -3,6 +3,7 @@ import {
   byText,
   type CheckedLeanView,
   clipLine,
+  dependsOnLabel,
   type Doubt,
   type DoubtKind,
   edgeKey,
@@ -63,16 +64,6 @@ function doubtSummary(doubts: readonly Doubt[], ownerUserName: string): string |
   if (doubts.some((d) => d.kind === "native")) tags.push("Unchecked native code");
   if (doubts.some((d) => d.kind === "axiom")) tags.push("Custom axiom");
   return tags.length > 0 ? tags.join(", ") : undefined;
-}
-
-function doubtPathLegendLabel(kinds: ReadonlySet<DoubtKind>): string {
-  const parts: string[] = [];
-  if (kinds.has("sorry")) parts.push("unproven gap");
-  if (kinds.has("error")) parts.push("failing step");
-  if (kinds.has("axiom")) parts.push("custom axiom");
-  if (kinds.has("native")) parts.push("native_decide");
-  if (parts.length === 0) return "Depends on unproven gap";
-  return `Depends on ${parts.join(" / ")}`;
 }
 
 export function buildLemmaChart(input: {
@@ -246,7 +237,7 @@ export function buildLemmaChart(input: {
     ["Failing step", "error"],
     ["Unchecked native code", "native"],
     ["Custom axiom", "axiom"],
-    [doubtPathLegendLabel(doubtPathKinds), "doubtPath"],
+    [dependsOnLabel(doubtPathKinds), "doubtPath"],
     ["Hidden details", "stub"],
   ];
   const legend = legendSpecs

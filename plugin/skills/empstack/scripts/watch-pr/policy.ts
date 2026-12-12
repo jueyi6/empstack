@@ -172,9 +172,9 @@ function waitReason(row: T.PrSnapshot): T.WaitReason | null {
   if (row.ci.kind === "ci-pending")
     return { kind: "pending-checks", pending: row.ci.pending };
   if (row.ci.kind === "ci-none") return { kind: "no-checks" };
-  return mergeability(row.facts) === "unknown"
-    ? { kind: "mergeability-unknown" }
-    : null;
+  if (mergeability(row.facts) === "unknown") return { kind: "mergeability-unknown" };
+  // babysit.md: a human reviewer's approval is a wait. With no review rule the decision is null.
+  return row.facts.reviewDecision === "REVIEW_REQUIRED" ? { kind: "review-required" } : null;
 }
 function threadBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
   if (row.kind !== "open") return null;
@@ -230,7 +230,7 @@ function readyContribution(
   )
     return null;
   const reviewDecision = row.facts.reviewDecision;
-  if (reviewDecision === "CHANGES_REQUESTED") return null;
+  if (reviewDecision === "CHANGES_REQUESTED" || reviewDecision === "REVIEW_REQUIRED") return null;
   return {
     kind: "ready-pr",
     context: row.context,
@@ -414,9 +414,14 @@ async function pollUntilTerminal<V>(args: {
   readonly options: T.PollingOptions;
   readonly stamp: VerdictStamp;
   readonly step: () => Promise<StepResult<V>>;
+  /** When the run began; its --timeout counts from here. */
+  readonly started?: number;
+  /** The failures waited out; by default every retryable one. */
+  readonly retries?: (failure: T.QueryFailure) => boolean;
 }): Promise<V | T.BlockerVerdict | T.TimeoutVerdict> {
   let failures = 0;
-  const started = args.dependencies.clock.now();
+  const started = args.started ?? args.dependencies.clock.now();
+  const retries = args.retries ?? ((failure: T.QueryFailure) => failure.retryable);
   const remaining = (): number =>
     Math.max(0, args.options.timeout - (args.dependencies.clock.now() - started));
   // A step that starts before the deadline must answer by it. A step that
@@ -456,7 +461,7 @@ async function pollUntilTerminal<V>(args: {
       // longest backoff, outside the error budget, outlasts it.
       const rateLimited = error.failure.kind === "rate-limited";
       if (!rateLimited) failures += 1;
-      if (!error.failure.retryable || failures >= args.options.maxQueryErrors)
+      if (!retries(error.failure) || failures >= args.options.maxQueryErrors)
         return statusQueryVerdict(args.stamp, failures, error.failure);
       const retryInSeconds = rateLimited
         ? MAX_BACKOFF_SECONDS
@@ -486,12 +491,32 @@ async function pollUntilTerminal<V>(args: {
     }
   }
 }
+// The reads that find what to watch wait out only a rate limit or a hung call.
+// Any other failure there, such as no remote or no PR for the branch, is the
+// wrong folder or branch, and retrying it only delays the exit-7 verdict.
+export async function readRetrying<V>(args: {
+  readonly dependencies: RunDependencies;
+  readonly options: T.PollingOptions;
+  readonly mode: T.WatchMode;
+  readonly started?: number;
+  readonly read: () => Promise<V>;
+}): Promise<{ readonly kind: "READ"; readonly value: V } | T.BlockerVerdict | T.TimeoutVerdict> {
+  return pollUntilTerminal({
+    dependencies: args.dependencies,
+    options: args.options,
+    stamp: verdictFactory(args.dependencies.clock, args.mode),
+    started: args.started,
+    retries: (failure) => failure.kind === "rate-limited" || failure.kind === "command-timeout",
+    step: async () => ({ kind: "terminal", verdict: { kind: "READ", value: await args.read() } as const }),
+  });
+}
 export async function runSimple(args: {
   readonly dependencies: RunDependencies;
   readonly contexts: T.NonEmpty<T.PrContext>;
   readonly mode: T.WatchMode;
   readonly statusOnly: boolean;
   readonly options: T.PollingOptions;
+  readonly started?: number;
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
   const noChecksSettled = noChecksTracker(args.dependencies.clock);
@@ -593,6 +618,7 @@ export async function runSimple(args: {
     options: args.options,
     stamp,
     step,
+    started: args.started,
   });
 }
 export type QueueWork =
@@ -769,7 +795,9 @@ export function evaluateQueue(
         ? `unknown:${frontier.number}`
         : reason.kind === "no-checks"
           ? `no-checks:${frontier.number}`
-          : `queue:${frontier.number}:${reason.unmergedCount}`;
+          : reason.kind === "review-required"
+            ? `review:${frontier.number}`
+            : `queue:${frontier.number}:${reason.unmergedCount}`;
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: key },
@@ -782,8 +810,10 @@ export async function runQueued(args: {
   readonly dependencies: RunDependencies;
   readonly contexts: T.NonEmpty<T.PrContext>;
   readonly options: T.PollingOptions;
+  readonly started?: number;
 }): Promise<T.QueueTerminalVerdict> {
-  let state = createQueueState(args.contexts, args.dependencies.clock.now());
+  const started = args.started ?? args.dependencies.clock.now();
+  let state = createQueueState(args.contexts, started);
   const stamp = verdictFactory(args.dependencies.clock, "queued-stack");
   const noChecksSettled = noChecksTracker(args.dependencies.clock);
   args.dependencies.emit(
@@ -908,5 +938,6 @@ export async function runQueued(args: {
     options: args.options,
     stamp,
     step,
+    started,
   });
 }

@@ -6,6 +6,7 @@ import {
   type LemmaGraph,
   type LemmaSorry,
   type Outside,
+  placeModule,
   postorder,
   sortUnique,
   type Through,
@@ -42,7 +43,8 @@ export function contract(facts: Facts): LemmaGraph {
         : `${mod}\0${entry.in}\0${entry.synthetic}\0`;
       if (seenSorries.has(key)) return;
       seenSorries.add(key);
-      sorries.push(entry);
+      const module = placeModule(facts, mod, entry.at);
+      sorries.push(module === undefined ? entry : { ...entry, module });
     };
     for (const s of decl.sorries) {
       pushSorry(
