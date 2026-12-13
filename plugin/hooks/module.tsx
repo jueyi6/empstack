@@ -115,13 +115,19 @@ let isSidebarOn = true
 let isAdaptive = false
 const unfolded = new Set<Fold>()
 
-const readOr = ($: EngineInterface, path: string | undefined) =>
-  path === undefined
-    ? undefined
-    : $.fs.read(path).catch(async (error: unknown) => {
-        if (await $.fs.exists(path).catch(() => true)) report($, `read ${path}`, error)
-        return undefined
-      })
+// undefined when there is none, null when it is there and cannot be read, which is logged.
+async function textOf($: EngineInterface, path: string): Promise<string | undefined | null> {
+  try {
+    return await $.fs.read(path)
+  } catch (error) {
+    if (!(await $.fs.exists(path).catch(() => true))) return undefined
+    report($, `read ${path}`, error)
+    return null
+  }
+}
+
+// For a file whose failed read counts as none.
+const readOr = async ($: EngineInterface, path: string | undefined) => (path === undefined ? undefined : ((await textOf($, path)) ?? undefined))
 
 async function configs($: EngineInterface) {
   const [dir, board, language] = await Promise.all([configDir($), switchesFile($), languageFile($)])
@@ -131,21 +137,12 @@ async function configs($: EngineInterface) {
   return Promise.all([readOr($, language), readOr($, boardPath)])
 }
 
-// undefined when there is none, null when it is there and cannot be read.
-async function settingsText($: EngineInterface, path: string): Promise<string | undefined | null> {
-  try {
-    return await $.fs.read(path)
-  } catch {
-    return (await $.fs.exists(path).catch(() => true)) ? null : undefined
-  }
-}
-
 // Settings go first and the record last, so a write that fails leaves the
-// record behind and the next sync tries again.
+// record behind and the next sync tries again. One that cannot be read skips the sync.
 async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
   if (text === undefined || boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
-  const [settings, hub] = await Promise.all([settingsText($, settingsPath), readOr($, hubPath)])
-  const out = settings === null ? undefined : syncHub({ board: text, settings, hub })
+  const [settings, hub] = await Promise.all([textOf($, settingsPath), textOf($, hubPath)])
+  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub })
   if (!out) return text
   if (out.settings !== undefined) await $.fs.write(settingsPath, out.settings)
   if (out.board !== undefined) await $.fs.write(boardPath, out.board)
@@ -154,9 +151,11 @@ async function syncAutocompact($: EngineInterface, text: string | undefined): Pr
 }
 
 // settings.json is read only when the switchboard text changed, so an unchanged one costs one read.
+// A switchboard that cannot be read keeps the one read last.
 async function reread($: EngineInterface) {
   if (boardPath === undefined) await configs($)
-  const read = await readOr($, boardPath)
+  const read = boardPath === undefined ? undefined : await textOf($, boardPath)
+  if (read === null) return false
   boardText = read === boardText ? read : await syncAutocompact($, read).catch(() => read)
   return seeBoard(parseSwitches(boardText ?? ''))
 }
@@ -513,7 +512,9 @@ const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this s
 async function editBoard($: EngineInterface, change: (text: string) => string) {
   if (boardPath === undefined) await configs($)
   if (boardPath === undefined) throw new Error('no config folder')
-  const text = (await readOr($, boardPath)) ?? ''
+  const read = await textOf($, boardPath)
+  if (read === null) throw new Error('switches.md cannot be read')
+  const text = read ?? ''
   const next = change(text)
   if (next !== text) await $.fs.write(boardPath, next)
   boardText = await syncAutocompact($, next).catch(() => next)
@@ -525,7 +526,7 @@ async function editBoard($: EngineInterface, change: (text: string) => string) {
 async function editSettings($: EngineInterface, change: (settings: Record<string, unknown>) => void) {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
-  const text = await settingsText($, settingsPath)
+  const text = await textOf($, settingsPath)
   if (text === null) throw new Error('settings.json cannot be read')
   const settings = text === undefined ? {} : (JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
   change(settings)

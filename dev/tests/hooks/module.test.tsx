@@ -89,7 +89,7 @@ type World = {
   disk?: Record<string, string>
   run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | void
   cwd?: string
-  unreadable?: RegExp
+  unreadable?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
   // How many renames are refused before one lands, as on Windows while another process has the file open.
   busy?: number
@@ -1948,6 +1948,52 @@ const typeIn = async (ui: Pick<Mounted, 'press' | 'input'>, key: string, text: s
 }
 const refusal = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }) =>
   (await ui.findAll({ type: 'Text' })).filter(text => text.props.color === 'error').map(text => text.text)
+
+// Reads of the switchboard fail while isOn, as on Windows while another program holds the file.
+const flaky = (pattern: RegExp) => {
+  const failing = { isOn: false, test: (path: string) => failing.isOn && pattern.test(path) }
+  return failing
+}
+
+test('a switchboard that cannot be read is not written: a press says so, and the sidebar keeps what it read last', async ($, on) => {
+  const failing = flaky(/[\\/]switches\.md$/)
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, unreadable: failing, logs: [/^read .*switches\.md: /, /^sidebar edit mode: /] })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = await switchRows(ui, 'Switches')
+  failing.isOn = true
+  await $.prompt.submit(typed('hi'))
+  expect(await switchRows(ui, 'Switches')).toEqual(rows)
+  await ui.press({ key: 'set:mode:swarm' })
+  expect(world.board()).toBe(EDIT_BOARD)
+  expect(await refusal(ui)).toEqual(['not saved: switches.md cannot be read'])
+  failing.isOn = false
+  await ui.press({ key: 'set:mode:swarm' })
+  expect(world.board().split('\n')[0]).toBe('mode: swarm                   # solo | focused | balanced | swarm')
+  await ui.unmount()
+})
+
+test('a hub.json that cannot be read skips the autocompact sync, so a line edited by hand is not put back', async ($, on) => {
+  const failing = flaky(/[\\/]hub\.json$/)
+  const { board, edit, files } = engine(on, {
+    language: '{"language":"English"}',
+    switches: HUB_BOARD,
+    settingsFile: '{}\n',
+    unreadable: failing,
+    logs: [/^read .*hub\.json: /],
+  })
+  await $.session.start(START)
+  const settings = files['settings.json']
+  edit(board().split('opus autocompact: auto').join('opus autocompact: 300k'))
+  failing.isOn = true
+  await $.prompt.submit(typed('hi'))
+  expect(autocompactLine(board(), 'opus')).toBe('opus autocompact: 300k')
+  expect(files['settings.json']).toBe(settings)
+  // As after a write that failed, the next session start syncs.
+  failing.isOn = false
+  await $.session.start(START)
+  expect(JSON.parse(files['settings.json'] ?? '').modelSettings['claude-opus-5-5']).toEqual({ autoCompactWindow: 300_000 })
+})
 
 test('a press on an option writes that line, its comment kept, and the sidebar shows it at once', async ($, on) => {
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
