@@ -50,6 +50,7 @@ test("a config.json with a BOM is read by te config show", needsTe, () => {
 const lib = fileURLToPath(new URL("../../../plugin/te/lib", import.meta.url));
 const pyEnv = { ...process.env, PYTHONPATH: lib, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" };
 const py = (code, ...args) => spawnSync(python, ["-c", code, ...args], { env: pyEnv, encoding: "utf8", windowsHide: true });
+const pyIn = ({ env }, code, ...args) => spawnSync(python, ["-c", code, ...args], { env: { ...pyEnv, ...env }, encoding: "utf8", windowsHide: true });
 const SEED = `
 import sys
 from tokeneconomizer.plugin import denylist
@@ -156,4 +157,27 @@ print(denylist.apply(repo, ["mcp__a__x"], Store(state)))
   );
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(denied(repo), ["mcp__a__x"]);
+});
+
+test("te without --host does not die on a state file another process removes meanwhile", needsPython, () => {
+  const here = lab();
+  const { repo } = here;
+  const r = pyIn(
+    here,
+    `
+import os, sys
+from tokeneconomizer.plugin import cli, hosts
+from tokeneconomizer.plugin.paths import repo_identity, repo_state_dir
+repo = sys.argv[1]
+state = repo_state_dir(repo_identity(repo), "claude")
+os.makedirs(state, exist_ok=True)
+open(os.path.join(state, "kept.json"), "w").close()
+list_dir = os.listdir
+os.listdir = lambda d: list_dir(d) + (["gone.tmp"] if os.path.normcase(str(d)) == os.path.normcase(state) else [])
+print(cli._recent_host(repo))
+`,
+    repo,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "claude");
 });

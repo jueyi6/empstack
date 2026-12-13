@@ -1136,8 +1136,16 @@ def _recent_host(cwd):
     for name in hosts.HOSTS:
         d = repo_state_dir(repo, name)
         if os.path.isdir(d):
-            seen[name] = max([os.path.getmtime(d)] + [os.path.getmtime(os.path.join(d, f))
-                                                      for f in os.listdir(d)])
+            # empstack: a file another process writes and removes (a temporary one) can be gone
+            # between the listing and its mtime; it is not news of this agent.
+            times = []
+            for f in [""] + os.listdir(d):
+                try:
+                    times.append(os.path.getmtime(os.path.join(d, f)))
+                except OSError:
+                    pass
+            if times:
+                seen[name] = max(times)
     return max(seen, key=seen.get) if seen else None
 
 
