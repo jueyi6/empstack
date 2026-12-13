@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -252,7 +252,7 @@ print(doc["state"], bool(doc.get("reason")), fold.import_blocks(ctx))
 
 // An npm install leaves claude as a `.cmd` shim on Windows. Started by its path it runs through cmd.exe, and a timeout kills
 // cmd.exe while the node it started goes on holding the pipes, so the call waits for node as long as node runs.
-test("claude -p through an npm .cmd shim is stopped by its timeout", { skip: process.platform !== "win32" && "the .cmd shim is Windows's", ...needsPython }, () => {
+test("claude -p through an npm .cmd shim is stopped by its timeout", { ...needsPython, ...(process.platform !== "win32" && { skip: "the .cmd shim is Windows's" }) }, () => {
   const { dir } = lab();
   const pkg = join(dir, "bin", "node_modules", "fake");
   mkdirSync(pkg, { recursive: true });
@@ -289,11 +289,11 @@ test("the te skills hand `te` the folder in a form its Python reads", needsTe, (
     const r = spawnSync("sh", ["-c", `printf %s ${where}`], { cwd: repo, env: { ...process.env, MSYS_NO_PATHCONV: "1" }, encoding: "utf8" });
     assert.equal(r.status, 0, skill);
     if (process.platform === "win32") assert.match(r.stdout, /^[A-Za-z]:[\\/]/, `${skill}: ${r.stdout}`);
-    else assert.equal(r.stdout, repo, skill);
+    else assert.equal(realpathSync(r.stdout), realpathSync(repo), skill);
   }
 });
 
-test("te.cmd hands its arguments on as they are, `!` included", { skip: process.platform !== "win32" && "te.cmd is Windows's", ...needsPython }, () => {
+test("te.cmd hands its arguments on as they are, `!` included", { ...needsPython, ...(process.platform !== "win32" && { skip: "te.cmd is Windows's" }) }, () => {
   const { dir, env } = lab();
   const odd = join(dir, "he!llo wor!ld!");
   mkdirSync(join(odd, ".git"), { recursive: true });
