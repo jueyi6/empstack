@@ -234,7 +234,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `exhaust-the-design-space` | Prototype 플레이북: 선례가 없거나 느낌으로 갈리는 선택은 경쟁 시안을 나란히 비교합니다. |
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
 | `never-block-on-the-human` | 진입 스킬 Contract의 Autonomy. |
-| `encode-lessons-in-structure` | 진입 스킬의 Non-negotiable 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
+| `encode-lessons-in-structure` | 진입 스킬의 Default 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
 | `subtract-before-you-add` | Refactoring 플레이북 4단계. |
 | `foundational-thinking` | `model-the-domain`, 준비 작업 순서는 `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |

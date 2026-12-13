@@ -29,7 +29,7 @@ Large or cross-cutting work no playbook fits → **figure-it-out**. A small task
 
 ## Build
 
-### Non-negotiables
+### Defaults
 
 In your reply, name each principle that shaped a decision and the choice it changed. Cite only principles whose leaf you read this session.
 
@@ -90,7 +90,7 @@ Before writing that plan, read `references/subagents.md` and follow it. It cover
 
 ### Writing the reply
 
-Short declarative sentences, no long dash, no colon as a connector. Lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Name each step you skipped from a playbook you follow, and each Non-negotiable you skipped where it applied. Say which rule allowed the skip, or that it was your own call and why. Never hand the human a check you could run.
+Short declarative sentences, no long dash, no colon as a connector. Lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Name each step you skipped from a playbook you follow, and each Default you skipped where it applied. Say which rule allowed the skip, or that it was your own call and why. Never hand the human a check you could run.
 
 ### Unattended runs
 

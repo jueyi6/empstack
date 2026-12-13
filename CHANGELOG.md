@@ -8,6 +8,10 @@
 - **A turn that wrote much code without `simplify` is sent back once.** When a request's Edit and Write calls, its subagents' included, add 100 or more lines of code inside the project (lines kept from the old text do not count) and the built-in `simplify` skill never ran, the finish check asks the lead to run it on the diff or say in one line why not. A reply that already names `simplify` ends the turn. Docs, config and scratch files outside the project do not count. In 2,319 local Opus and Fable requests, 6.4% crossed 100 lines and 3 of those 149 ran `simplify`.
 - **The empstack skill sizes the reading before the first call, in every workflow.** A few named files the lead reads itself, and a whole area or many files goes to agents. The guidance on what reading costs sat in a file opened only before a first subagent, so a lead that chose to read everything itself never saw it.
 
+### Changed
+
+- **The entry skill's "Non-negotiables" are now "Defaults".** A model that works lite may skip them and name the skip in its reply, so the old name promised more than the skill asks. The playbooks, figure-it-out and the READMEs that point to the heading follow it.
+
 ## 0.15.51.7 (2026-12-13)
 
 ### Fixed

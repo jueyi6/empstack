@@ -234,7 +234,7 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | `exhaust-the-design-space` | The Prototype playbook: a choice with no precedent, or one that turns on feel, gets competing variants side by side. |
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
 | `never-block-on-the-human` | Autonomy in the entry skill's Contract. |
-| `encode-lessons-in-structure` | A Non-negotiable in the entry skill, and **correct** for a mistake agents keep repeating. |
+| `encode-lessons-in-structure` | A Default in the entry skill, and **correct** for a mistake agents keep repeating. |
 | `subtract-before-you-add` | Step 4 of the Refactoring playbook. |
 | `foundational-thinking` | `model-the-domain`, and setup order in `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |

@@ -10,7 +10,7 @@ When the task matches no playbook, design one. The deliverable before any code i
 
 ## Start
 
-1. Read the **empstack** skill if it is not loaded yet. Its Non-negotiables, Subagents, and Principles hold for this run.
+1. Read the **empstack** skill if it is not loaded yet. Its Defaults, Subagents, and Principles hold for this run.
 2. Open a task list with one entry per phase below.
 3. Start the decision trail with **show-me-your-work**, at a tracked path from its first row: this work is usually ambitious enough that the reviewer reads the trail in the PR. Add a row as each decision or step lands, in every phase, rather than writing the trail at the end.
 
