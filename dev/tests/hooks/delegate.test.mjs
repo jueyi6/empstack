@@ -200,15 +200,14 @@ test("sessions outside empstack, and a subagent with no meta file, are left alon
   assert.equal(await spawn(session, { extra: { agent_id: "a1" } }), undefined);
 });
 
-test("a session the lead starts needs the worker kickoff as its brief's first line", async () => {
-  const start = (lines, tool_input) => reason(lines, { extra: { tool_name: "mcp__ccd_session__start_session", tool_input } });
+test("a session the lead starts gets its brief opened by one line on choosing alone, and is never refused", async () => {
+  const start = (lines, tool_input) => spawn(lines, { extra: { tool_name: "mcp__ccd_session__start_session", tool_input } });
   const lead = [prompt("fix it"), entry()];
   const bare = { title: "Check paths", initiation: "own_initiative", prompt: "Goal: check every path." };
-  assert.match(await start(lead, bare), /Nobody watches a session you start[\s\S]*worker\.md before anything else/);
-  const briefed = { ...bare, prompt: "Read C:/x/skills/empstack/worker.md before anything else.\n\nGoal: check every path." };
-  assert.equal(await start(lead, briefed), undefined);
-  for (const path of ['"C:/My Docs/skills/empstack/worker.md"', "`C:/My Docs/skills/empstack/worker.md`", "'/home/u/my docs/worker.md'"])
-    assert.equal(await start(lead, { ...bare, prompt: `Read ${path} before anything else.\n\nGoal: check every path.` }), undefined, path);
+  const out = await start(lead, bare);
+  assert.equal(out.permissionDecision, undefined);
+  assert.deepEqual({ ...out.updatedInput, prompt: bare.prompt }, bare);
+  assert.match(out.updatedInput.prompt, /^Nobody may be watching this session\. Make each choice you can undo yourself[^\n]*\n\nGoal: check every path\.$/);
   assert.equal(await start(lead, { title: "Check paths", initiation: "offer" }), undefined);
   assert.equal(await start(lead, { proposal_id: "task-1" }), undefined);
   assert.equal(await start([prompt("fix it")], bare), undefined);

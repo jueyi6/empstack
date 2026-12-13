@@ -45,9 +45,9 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 - When the scope changes, send one new brief that replaces the old one, not a series of patches.
 - A worker that is still running gets only the change, not the whole brief again.
 
-**Sessions you start.** A **Linked session** you start with a brief runs under [worker.md](../worker.md), and a hook refuses a brief without its first line. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
+**Sessions you start.** A hook opens the brief of a **Linked session** you start with one line: nobody may be watching, so it makes each choice it can undo and stops only before one it cannot. It gets no worker.md. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
 
-- Write its brief per **Briefs**, without a `Switch:` line, and say whether it may start agents.
+- Write its brief per **Briefs**, without the worker.md line or a `Switch:` line.
 - Hold back no reversible change. To keep a call for yourself, ask for it under Open.
 - When its note arrives, read its last message whole with `list_events` before you report. Answer what it left open with `SendMessage`, take the rest yourself, and bring the person only the calls that are theirs.
 

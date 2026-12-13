@@ -1831,7 +1831,7 @@ for (const [label, bytes] of [['4 MiB', ENGINE_READ_MAX], ['4 MiB and a byte', E
     expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet', effort: 'medium' })).deny).toMatch(/subagents\.md before this session's first subagent/)
   })
 
-test('approval on: the first spawn of a request asks in a dialog, and a session the lead starts needs the worker kickoff', async ($, on) => {
+test('approval on: the first spawn of a request asks in a dialog, and a session the lead starts gets a brief opened on choosing alone', async ($, on) => {
   const read = used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })
   const { dialogs, calls } = engine(on, { switches: 'subagent approval: on\n', answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
   await $.session.start(START)
@@ -1841,8 +1841,10 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
   expect(dialogs).toEqual([{ question: 'Start subagents for this request?\nFirst: general-purpose (opus high): x', header: 'Subagents', options: ['As planned', 'All on Sonnet', 'All on Haiku', 'No subagents'] }])
   expect(calls.filter(c => c.tool === 'Agent').map(c => c.model)).toEqual(['sonnet', 'sonnet'])
   const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt })
-  expect((await session('Goal: check every path.')).deny).toMatch(/^\[empstack\] Nobody watches a session you start[\s\S]*worker\.md before anything else/)
-  expect((await session('Read "C:/My Docs/skills/empstack/worker.md" before anything else.\n\nGoal: check.')).deny).toBeUndefined()
+  expect((await session('Goal: check every path.')).deny).toBeUndefined()
+  expect(calls.filter(c => c.tool === 'mcp__ccd_session__start_session').map(c => [c.title, c.prompt])).toEqual([
+    ['Check', expect.stringMatching(/^Nobody may be watching this session\.[^\n]*\n\nGoal: check every path\.$/)],
+  ])
 })
 
 test("approval on: a dialog closed unanswered waits for the person's typed yes", async ($, on) => {

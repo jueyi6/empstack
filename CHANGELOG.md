@@ -9,6 +9,7 @@
 ### Changed
 
 - **A `poteto-agent` worker starts by reading `worker.md` alone, no longer the lead's Principles list in `SKILL.md`.** In local transcripts since 2026-11-29, 109 subagents read `SKILL.md`; 14 then opened a principle and none named one, while that file rode along in their later calls as 17.1M tokens, 44% of the rule text subagents carried. A kickoff that names a principle still sends the worker to its skill.
+- **A session the lead starts in the desktop app is no longer refused when its brief lacks the worker.md line; a hook opens the brief with one line instead.** The line says nobody may be watching, so the session makes each choice it can undo and stops only before one it cannot. worker.md's other rules, on spawning agents, commits and PR bodies, were written for subagents, and such a session runs empstack as a lead of its own. A call with no brief, such as an offer or a card the person approved, is left as it was.
 
 ### Fixed
 

@@ -146,16 +146,14 @@ async function nested({ transcript_path, agent_id }, allowed, io) {
 
 // A call with no brief only offers one or starts a card the person approved.
 const START = "mcp__ccd_session__start_session";
-// A path with spaces is often quoted: `Read "C:/My Docs/.../worker.md" before ...`.
-const KICKOFF = /^\s*Read\s.*\bworker\.md["'`]?\s+before anything else\b/;
+// A session left with a question waits until someone opens it.
+const UNWATCHED = "Nobody may be watching this session. Make each choice you can undo yourself and say what you chose. Stop and ask only before a step that cannot be undone.";
 
 async function delegate(input, io) {
   if (input.tool_name === START) {
     const brief = input.tool_input?.prompt;
-    if (typeof brief !== "string" || KICKOFF.test(brief)) return;
-    const worker = inPlugin(io, "skills/empstack/worker.md");
-    const unbriefed = `[empstack] Nobody watches a session you start, so it follows the worker rules. Make the brief's first line \`Read ${worker} before anything else.\`, follow "Sessions you start" in ${inPlugin(io, "skills/empstack/references/subagents.md")}, then call start_session again.`;
-    return (await scan(input.transcript_path, io)).entry ? { deny: unbriefed } : undefined;
+    if (typeof brief !== "string" || !(await scan(input.transcript_path, io)).entry) return;
+    return { updatedInput: { ...input.tool_input, prompt: `${UNWATCHED}\n\n${brief}` } };
   }
   if (input.tool_name !== "Agent") return;
   const board = await readSwitches(io);
