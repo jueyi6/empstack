@@ -17,13 +17,14 @@ const isFailure = (input) => input.hook_event_name === "PostToolUseFailure";
 // When the agent's context was last compacted.
 const compactedAt = async (input, io) => (await readDoc(input, io, compactedDoc(agentKey(input))))?.at ?? 0;
 
-// Parallel calls' hooks save the `ok` doc at once, each the current time; any winner is right.
+// A success counts up `n` in the `ok` doc, and a failure notes the `n` it saw, so which failures a success lifted never rests on the clock. Parallel calls' hooks save the doc at once, each the same count; any winner is right.
 async function repeat(input, io) {
+  const ok = async () => (await readDoc(input, io, okDoc(agentKey(input))))?.n ?? 0;
   if (isFailure(input)) {
-    if (!input.is_interrupt) await saveFact(input, io, "fail", await failKey(input), input.tool_use_id, { at: Date.now() });
+    if (!input.is_interrupt) await saveFact(input, io, "fail", await failKey(input), input.tool_use_id, { at: Date.now(), ok: await ok() });
     return;
   }
-  if (await hasFacts(input, io, "fail")) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now() });
+  if (await hasFacts(input, io, "fail")) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now(), n: (await ok()) + 1 });
 }
 
 // .empstack/ gets a .gitignore of "*" from cwd up to the checkout root; outside a checkout, nothing.

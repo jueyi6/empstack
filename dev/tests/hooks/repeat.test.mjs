@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { handle } from "../../../plugin/hooks/lib/events.mjs";
+import { nodeIo } from "./node-io.mjs";
 import { events, runGuard, runGuardAsync, runPreToolUse } from "./run.mjs";
 
 const REASON =
@@ -80,4 +82,22 @@ test("two concurrent PostToolUseFailure writes both survive", async () => {
   assert.equal(await attempt(env, 3), "", "two failures so far");
   fail(env, 3);
   assert.equal(await attempt(env, 4), DENY);
+});
+
+test("a clock that goes back changes neither what a success lifts nor what a failure counts", async (t) => {
+  const env = freshEnv();
+  const io = nodeIo({ EMPSTACK_STATE_DIR: env.EMPSTACK_STATE_DIR });
+  const HOUR = 60 * 60 * 1000;
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const send = (event, extra) => handle(call(event, extra), io);
+  for (let n = 1; n <= 3; n++) await send("PostToolUseFailure", missing(n));
+  assert.equal(await attempt(env, 4), DENY);
+  t.mock.timers.setTime(Date.now() - 2 * HOUR);
+  await send("PostToolUse");
+  assert.equal(await attempt(env, 4), "", "a success lifts the failures, though it is dated before them");
+  for (let n = 4; n <= 6; n++) await send("PostToolUseFailure", missing(n));
+  assert.equal(await attempt(env, 7), DENY, "failures after the success count, though they are dated before it");
+  t.mock.timers.setTime(Date.now() - 2 * HOUR);
+  await send("PostToolUse");
+  assert.equal(await attempt(env, 7), "");
 });

@@ -72,8 +72,10 @@ async function repeat(input, io) {
   if (!(await hasFacts(input, io, "fail"))) return;
   const fails = await facts(input, io, "fail", await failKey(input));
   if (fails.length < LIMIT) return;
-  const lastOk = (await readDoc(input, io, okDoc(agentKey(input))))?.at ?? -Infinity;
-  if (fails.filter((f) => f.at > lastOk).length >= LIMIT) return { deny: REPEATED };
+  const lastOk = await readDoc(input, io, okDoc(agentKey(input)));
+  // A failure from before successes were counted has no `ok`, and goes by its time.
+  const isSince = (f) => (f.ok === undefined ? f.at > (lastOk?.at ?? -Infinity) : f.ok >= (lastOk?.n ?? 0));
+  if (fails.filter(isSince).length >= LIMIT) return { deny: REPEATED };
 }
 
 // The lead's first spawn waits for the reference read since the last compaction, and with `subagent approval: on` for the person's yes:
