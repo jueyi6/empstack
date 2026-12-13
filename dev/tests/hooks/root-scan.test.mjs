@@ -186,3 +186,14 @@ test("a heredoc written with CRLF line ends closes, so a walk after it is refuse
   assert.equal((await decision("cat <<-EOF\r\n\tx\r\n\tEOF\r\nfind / -name x"))?.permissionDecision, "deny");
   assert.equal(await decision("cat <<'EOF'\r\nfind / -name x\r\nEOF\r\nls src"), undefined);
 });
+
+test("the PowerShell tool is guarded only for the Git Bash commands it runs", async () => {
+  const powershell = async (command) => {
+    const out = (await runPreToolUse({ ...events.PreToolUse, tool_name: "PowerShell", tool_input: { command } })).stdout;
+    return out ? JSON.parse(out).hookSpecificOutput : undefined;
+  };
+  for (const command of ["bash -c 'find / -name x'", "& 'C:\\Program Files\\Git\\bin\\bash.exe' -lc \"grep -rn foo /\"", "Get-Date; sh -c 'du -sh /'"])
+    assert.equal((await powershell(command))?.permissionDecision, "deny", command);
+  for (const command of ["Get-ChildItem -Recurse /", "ls -R /", "bash -c 'find src -name x'", "Write-Host \"find / -name x\""])
+    assert.equal(await powershell(command), undefined, command);
+});

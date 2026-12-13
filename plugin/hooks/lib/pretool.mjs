@@ -280,8 +280,8 @@ async function claudeCall(input, io) {
 }
 
 async function walk(input) {
-  if (input.tool_name !== "Bash") return;
-  const root = rootScan(input.tool_input?.command);
+  if (input.tool_name !== "Bash" && input.tool_name !== "PowerShell") return;
+  const root = rootScan(input.tool_input?.command, { powershell: input.tool_name === "PowerShell" });
   if (root !== undefined) return { deny: rootScanDenial(root) };
 }
 

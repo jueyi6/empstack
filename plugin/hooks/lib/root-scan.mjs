@@ -1,7 +1,7 @@
 // A Bash call that walks a whole filesystem root never finishes on Windows:
 // Git Bash's `/` holds /proc/registry, and a stopped call leaves find.exe running,
 // opening registry handles until the kernel pool fills RAM.
-// The PowerShell tool is not guarded: its `/` is the drive root, with no /proc.
+// The PowerShell tool is guarded for the shells it starts, not for its own commands: its `/` is the drive root, with no /proc.
 import { commandsOf, fromPowerShell, programOf, scriptOf, shellCommands, splitFindExpression } from "./shell-commands.mjs";
 
 // `/`, `/proc`, `/proc/registry…`, `/mnt`, `/cygdrive` and a drive root (`/c`, `/mnt/c`, `/cygdrive/c`, `C:`, `C:/`), as `normalized` writes them.
@@ -123,8 +123,17 @@ function firstRoot(commands) {
   }
 }
 
-// The first root path a walking command was given, if any.
-export const rootScan = (command) => (typeof command === "string" ? firstRoot(shellCommands(command)) : undefined);
+// The first root path a walking command was given, if any. PowerShell's own commands are not walkers of Git Bash's `/`;
+// only the scripts it hands to a Git Bash shell are.
+export function rootScan(command, { powershell = false } = {}) {
+  if (typeof command !== "string") return;
+  if (!powershell) return firstRoot(shellCommands(command));
+  for (const argv of shellCommands(fromPowerShell(command))) {
+    const script = scriptOf(argv);
+    const root = script === undefined ? undefined : firstRoot(shellCommands(script));
+    if (root !== undefined) return root;
+  }
+}
 
 export const rootScanDenial = (root) =>
   `[empstack root-scan guard] This command walks the whole filesystem root (\`${root}\`), so it was not run. In Git Bash on Windows \`/\` includes /proc/registry: the walk never ends, and a stopped call leaves the process running and leaking registry handles until RAM fills. Search the folder you mean (a project, \`~/.claude\`, \`C:/Program Files/<app>\`), or use Glob or Grep with a path.`;
