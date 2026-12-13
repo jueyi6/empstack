@@ -109,7 +109,8 @@ function words(command) {
           const next = command.indexOf("\n", i + 1);
           const line = command.slice(i + 1, next < 0 ? command.length : next);
           i = next < 0 ? command.length : next;
-          if ((dash ? line.replace(/^\t+/, "") : line) === tag) break;
+          // A CRLF script ends its lines with \r, which the closing tag does not have.
+          if ((dash ? line.replace(/^\t+/, "") : line).replace(/\r$/, "") === tag) break;
           lines.push(line);
         }
         bodies.push(lines.join("\n"));

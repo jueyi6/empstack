@@ -180,3 +180,9 @@ test("grep and rg option values and -e patterns are not search paths, and the pa
   ])
     assert.equal((await decision(command))?.permissionDecision, "deny", command);
 });
+
+test("a heredoc written with CRLF line ends closes, so a walk after it is refused", async () => {
+  assert.equal((await decision("cat <<EOF > notes.md\r\nsee below\r\nEOF\r\nfind / -name x"))?.permissionDecision, "deny");
+  assert.equal((await decision("cat <<-EOF\r\n\tx\r\n\tEOF\r\nfind / -name x"))?.permissionDecision, "deny");
+  assert.equal(await decision("cat <<'EOF'\r\nfind / -name x\r\nEOF\r\nls src"), undefined);
+});

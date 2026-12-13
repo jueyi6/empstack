@@ -50,6 +50,7 @@
 - **A subagent dialog that gives no answer no longer lets the spawn through.** The spawn now waits for the person's typed yes, as it does when the dialog cannot open.
 - **The one-read-at-a-time note no longer fires at a model that already batches its reads.** A message that sent several reads together now resets the count instead of adding to it.
 - **Two agents editing one Windows file by different path spellings now get the collision note.** C:\x, /c/x, /mnt/c/x and a UNC path in other letter case count as the same file.
+- **A heredoc in a CRLF command no longer hides the commands after it from the guards.** The closing tag is now found when its line ends in a carriage return.
 
 ## 0.15.51.8 (2026-12-13)
 
