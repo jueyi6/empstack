@@ -6,6 +6,7 @@ import { readLanguage } from "./language-names.mjs";
 import { agentFile, isPrompt, readLines, textOf, toolUses } from "./lines.mjs";
 import { unvisitedUses } from "./reach.mjs";
 import { within } from "./paths.mjs";
+import { PLAN_TOOLS } from "./plan.mjs";
 import { addedText } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
 import { boundaryIndexes, planState, recentLines, replies, skillsUsed } from "./transcript.mjs";
@@ -158,7 +159,8 @@ export async function stop(input, io) {
   const cycleLines = lines.slice(cycleStart(lines, b.cycle));
   if (leadWaits(input, cycleLines)) return;
   const checks = {};
-  if (planLeft) {
+  // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
+  if (planLeft && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name))) {
     const open = planState(sinceAdaptive(lines));
     if (open.length) checks.plan = openItems(open);
   }

@@ -46,6 +46,14 @@ test("Stop: a pending step, an open middle step, or a TodoWrite list still gets 
   assert.match(stop([todos("completed", "in_progress")]), /- step 2 \(in_progress\)/);
 });
 
+test("Stop: a plan the request never touched, such as one the user interrupted, is not sent back", () => {
+  const { prompt, stop } = lab();
+  prompt("Stop. What is in the README?", "p2");
+  const before = [kickoff("Migrate the users table."), todos("in_progress", "pending"), kickoff("[Request interrupted by user]"), kickoff("Stop. What is in the README?")];
+  assert.equal(stop([...before, said("It describes the CLI.")]), undefined);
+  assert.match(stop([...before, todos("completed", "pending"), said("Read it; one step left.")]), /- step 2 \(pending\)/);
+});
+
 test("Stop: stop_hook_active ends the turn", () => {
   const { prompt, stop } = lab();
   prompt("Do the thing.", "p1");
@@ -239,7 +247,7 @@ test("Stop: after an adaptive compaction the plan it broke into stays parked; af
 test("Stop: a context call before the last prompt does not park the plan an automatic compaction lands in", () => {
   const { prompt, stop } = lab();
   prompt("Go on.", "p1");
-  assert.match(stop([OPEN(), ASK(), kickoff("Keep going."), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
+  assert.match(stop([ASK(), kickoff("Keep going."), OPEN(), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
   prompt("Again.", "p2");
   assert.match(stop([OPEN(), call("mcp__empstack__adaptive-autocompact", { window: "600k" }), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
 });
