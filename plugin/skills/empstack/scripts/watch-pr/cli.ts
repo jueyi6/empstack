@@ -112,7 +112,7 @@ Watch one pull request, a connected stack, or an immutable queued stack.
 JSON (NDJSON while polling) is the default; --pretty renders human text.
 
 Options:
-  --owner <owner>             GitHub repository owner (with --repo)
+  --owner <owner>             GitHub repository owner (with --repo and --pr)
   --repo <repo>               GitHub repository name (with --owner)
   --pr <number>               pull request number
   --stack                     watch the connected open stack (default: false)
@@ -192,6 +192,10 @@ export function parseArgs(
     usage("--stack-prs requires --queued-stack");
   if ((raw.owner === undefined) !== (raw.repo === undefined))
     usage("--owner and --repo go together");
+  // Without a number, gh would take it from this folder's branch, a PR of
+  // some other repository.
+  if (raw.owner !== undefined && raw.pr === undefined && raw["stack-prs"] === undefined)
+    usage("--owner and --repo need --pr or --stack-prs");
   return {
     owner: raw.owner ?? null,
     repo: raw.repo ?? null,

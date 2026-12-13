@@ -87,6 +87,14 @@ describe("parseArgs", () => {
     assert.equal(parsed.pretty, true);
   });
 
+  it("takes --owner and --repo with --stack-prs in place of --pr", () => {
+    const parsed = parseArgs(
+      ["--owner", "o", "--repo", "r", "--queued-stack", "--stack-prs", "4,5"],
+      silentIo
+    );
+    assert.deepEqual(parsed.stackPrs.map(Number), [4, 5]);
+  });
+
   it("rejects every invalid mode and numeric shape as usage", async () => {
     const invalid = [
       ["--unknown"],
@@ -102,6 +110,8 @@ describe("parseArgs", () => {
       ["--queued-stack", "--stack-prs", "1,1"],
       ["--owner", "owner", "--pr", "1"],
       ["--repo", "repo", "--pr", "1"],
+      ["--owner", "owner", "--repo", "repo"],
+      ["--owner", "owner", "--repo", "repo", "--stack"],
     ];
     for (const argv of invalid) {
       const harness = testRuntime(fakeReader());
