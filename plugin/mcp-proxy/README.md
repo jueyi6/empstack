@@ -56,7 +56,7 @@ node mcp-proxy/wrap.mjs --idle 60m --keep my-server
 node mcp-proxy/wrap.mjs --undo
 ```
 
-`--dry-run` prints each changed entry before and after and writes nothing. `--node <path>` picks the Node binary.
+`--dry-run` prints each changed entry before and after, with `env` values shown as `<hidden>`, and writes nothing. `--node <path>` picks the Node binary.
 
 ## What the proxy answers itself
 

@@ -194,6 +194,17 @@ test("sync leaves a config that does not parse, and does nothing for an invalid 
   assert.deepEqual(syncMcpIdle({ value: "later", home, paths: [broken] }), { changed: [], failed: [] });
 });
 
+test("the CLI dry run does not print an entry's env values", () => {
+  const home = tempDir();
+  const token = "ghp_notARealTokenJustAMarker0123456789";
+  const config = join(home, "claude_desktop_config.json");
+  writeFileSync(config, JSON.stringify({ mcpServers: { github: { command: "npx", args: ["-y", "gh-mcp"], env: { GITHUB_PERSONAL_ACCESS_TOKEN: token } } } }, null, 2));
+  const out = execFileSync(process.execPath, [WRAP, "--dry-run", "--node", "node", config], { env: { ...process.env, CLAUDE_CONFIG_DIR: home }, encoding: "utf8" });
+  assert.match(out, /would wrap github/);
+  assert.match(out, /GITHUB_PERSONAL_ACCESS_TOKEN/);
+  assert.ok(!out.includes(token), "the token is not in the output");
+});
+
 test("the CLI dry run prints the diff and writes nothing; a real run wraps", () => {
   const home = tempDir();
   const config = touch(join(home, "claude_desktop_config.json"));

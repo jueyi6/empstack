@@ -27,13 +27,17 @@ function parseArgs(argv) {
 
 const servers = (text) => JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).mcpServers;
 
+// The env values are tokens and keys; the dry run shows their names only, since an agent running it puts the output in its context.
+const hideEnv = (entry) =>
+  entry?.env && typeof entry.env === "object" ? { ...entry, env: Object.fromEntries(Object.keys(entry.env).map((k) => [k, "<hidden>"])) } : entry;
+
 function diff(beforeText, afterText) {
   const before = servers(beforeText);
   const after = servers(afterText);
   const out = [];
   for (const name of Object.keys(after)) {
-    const a = JSON.stringify(before[name], null, 2);
-    const b = JSON.stringify(after[name], null, 2);
+    const a = JSON.stringify(hideEnv(before[name]), null, 2);
+    const b = JSON.stringify(hideEnv(after[name]), null, 2);
     if (a === b) continue;
     out.push(`@@ mcpServers.${name}`, ...a.split("\n").map((l) => `- ${l}`), ...b.split("\n").map((l) => `+ ${l}`));
   }
