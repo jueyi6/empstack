@@ -46,7 +46,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
 - **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
 - **모델별 자동 압축 크기는 스위치보드에서 정합니다.** `haiku autocompact: 200k`(`sonnet`, `opus`, `fable`도 같고, `auto` 또는 `default`는 모델 자체의 컨텍스트 크기)는 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점입니다. `settings.json`의 `modelSettings.<모델 id>.autoCompactWindow`와 양방향으로 맞춰지고, 처음 맞출 때는 `settings.json`의 값이 이깁니다. 바꾼 크기는 다음 세션부터 적용됩니다.
-- **실제로 쓰는 환경에서 검사합니다.** `dev/tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다.
+- **실제로 쓰는 환경에서 검사합니다.** `dev/tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다. 훅 모듈을 실제로 불러오는 테스트 하나는 `claude` 실행 파일이 있어야 하는데 CI에는 없으므로, CI는 `plugin/hooks`를 타입 검사하고 그 테스트는 관리자가 직접 돌립니다(`EMPSTACK_REQUIRE_MODULE_TEST=1`이면 돌릴 수 없는 곳에서 검사가 실패합니다).
 
 자세한 내용은 [알아서 돌아가는 것](#알아서-돌아가는-것)에 있습니다.
 
