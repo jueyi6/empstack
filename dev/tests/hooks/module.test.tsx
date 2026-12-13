@@ -194,8 +194,25 @@ const engine = (
       return {}
     }
   }
+  // A .claude/settings.local.json in the working folder or above it, deny lists joined as the engine joins lists.
+  const localDeny = () =>
+    [...disk.entries()]
+      .filter(([path]) => path.endsWith('/.claude/settings.local.json') && `${cwd}/`.startsWith(path.slice(0, -'.claude/settings.local.json'.length)))
+      .flatMap(([, text]) => {
+        try {
+          const deny: unknown = JSON.parse(text).permissions?.deny
+          return Array.isArray(deny) ? deny : []
+        } catch {
+          return []
+        }
+      })
   on('settings.read', (_, e) => {
     const all = merged(userSettings(), settings)
+    const deny = localDeny()
+    if (deny.length > 0) {
+      const permissions = isObject(all.permissions) ? all.permissions : {}
+      all.permissions = { ...permissions, deny: [...(Array.isArray(permissions.deny) ? permissions.deny : []), ...deny] }
+    }
     return { value: 'key' in e && e.key ? all[e.key] : all }
   })
   const inConfig = (path: string) => {
@@ -2909,4 +2926,12 @@ test('the folders a session uses are worked out from the environment once, not a
     await $.classic.PostToolUse({ tool_name: 'Grep', tool_input: { pattern: `p${n}` }, tool_use_id: `u${n}`, tool_response: {} } as never)
   }
   expect(envReads.filter(name => name === 'CLAUDE_CONFIG_DIR').length).toBe(1)
+})
+
+test('a call of a tool no settings deny reads no tool pruning rule', async ($, on) => {
+  const { touched } = engine(on, { disk: { '/repo/.git/HEAD': 'ref' } })
+  await $.session.start(START)
+  touched.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(touched.filter(path => path.endsWith('settings.local.json'))).toEqual([])
 })

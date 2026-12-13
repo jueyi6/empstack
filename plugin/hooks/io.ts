@@ -118,6 +118,14 @@ export function io($: EngineInterface): Io {
     claim: async path => !claimed.has(path) && Boolean(claimed.add(path)),
     create: async path => (await $.fs.write(path, '', { ifVersion: 0 })).isSet,
     mtime: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => undefined),
+    deniedTools: () =>
+      $.settings.read({ key: 'permissions' }).then(
+        permissions => {
+          const deny = (permissions as { deny?: unknown } | undefined)?.deny
+          return Array.isArray(deny) ? deny.filter((rule): rule is string => typeof rule === 'string') : []
+        },
+        () => undefined,
+      ),
     restore: async (cwd, tools) => {
       const shell = await sh($)
       if (!shell) return

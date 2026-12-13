@@ -50,8 +50,11 @@ export const selected = (query) => {
 async function te(input, io) {
   if (!input.cwd || !input.tool_name) return;
   const tool = input.tool_name;
+  const names = tool === "ToolSearch" ? selected(input.tool_input?.query) : [tool];
+  // A rule the engine does not hold denies nothing, so most calls skip the walk up the folders.
+  const denied = await io.deniedTools?.();
+  if (denied && !names.some((name) => denied.includes(name))) return;
   if (tool === "ToolSearch") {
-    const names = selected(input.tool_input?.query);
     if (names.length && (await restore(input.cwd, (t) => names.includes(t), io)).length) await io.wait(SEEN_MS);
     return;
   }

@@ -39,6 +39,8 @@ export type Io = {
   claudeDir(): Promise<string | undefined>
   switchesFile(): Promise<string | undefined>
   languageFile(): Promise<string | undefined>
+  /** What the engine's merged settings deny, by rule; undefined where they cannot be read. Only the module has it. */
+  deniedTools?(): Promise<string[] | undefined>
   /** Lifts tool pruning's deny rules for `tools` in the checkout at `cwd`, 4 s at most. They are not kept from being pruned again. */
   restore(cwd: string, tools: string[]): Promise<void>
   /** The option the person picked, or their own words; rejects with no answer. Only the module has it. */
