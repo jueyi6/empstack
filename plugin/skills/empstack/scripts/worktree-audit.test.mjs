@@ -1,5 +1,6 @@
-// worktree-audit.sh on a scratch repo whose paths hold a space and Korean
-// letters, with a fake gh on PATH and a jq that is not there.
+// worktree-audit.sh on scratch repos: paths that hold a space and Korean
+// letters, a fake gh on PATH, a jq that is not there, and the cases where removing
+// a worktree would lose work, which must never come out `safe`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -89,11 +90,11 @@ test("buckets and PR states come out without jq, and chats are read from CLAUDE_
     });
     assert.equal(run.status, 0, run.stderr);
     const rows = Object.fromEntries(
-      run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 9 && c[0] !== "SIZE").map((c) => [c[8].split("/").pop(), c]),
+      run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 10 && c[0] !== "SIZE").map((c) => [c[9].split("/").pop(), c]),
     );
     const today = new Date();
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    // Columns: SIZE AGE MERGED DIRTY REMOTE PR LAST_CHAT BUCKET WORKTREE
+    // Columns: SIZE AGE MERGED DIRTY REMOTE PR LAST_CHAT BUCKET NOTE WORKTREE
     assert.deepEqual(rows["wt open"].slice(2, 8), ["no", "clean", "no-remote", "#7/open", "-", "hold-open-pr"]);
     assert.deepEqual(rows["wt scratch"].slice(2, 8), ["YES", "scratch:1", "no-remote", "#8/merged", "-", "review"]);
     assert.deepEqual(rows["wt chat"].slice(2, 8), ["YES", "clean", "no-remote", "-", day, "verify-recent-chat"]);
@@ -144,13 +145,155 @@ test("with Origin, which names no head commit, a merged PR's worktree is safe on
     });
     assert.equal(run.status, 0, run.stderr);
     const rows = Object.fromEntries(
-      run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 9 && c[0] !== "SIZE").map((c) => [c[8].split("/").pop(), c]),
+      run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 10 && c[0] !== "SIZE").map((c) => [c[9].split("/").pop(), c]),
     );
-    // Columns: SIZE AGE MERGED DIRTY REMOTE PR LAST_CHAT BUCKET WORKTREE
+    // Columns: SIZE AGE MERGED DIRTY REMOTE PR LAST_CHAT BUCKET NOTE WORKTREE
     assert.deepEqual(rows.pushed.slice(2, 8), ["no", "clean", "pushed", "#1/merged", "-", "safe"]);
     assert.deepEqual(rows.after.slice(2, 8), ["no", "clean", "ahead1", "#2/merged", "-", "review"]);
     assert.deepEqual(rows.pruned.slice(2, 8), ["no", "clean", "no-remote", "#3/merged", "-", "review"]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+// A repo with one worktree `wt` on main's own commit, so it counts as merged and,
+// with nothing else in it, is safe. `ghBody` is what the fake gh prints; null fails it.
+function fixture({ ghBody = "[]", gitignore = "node_modules/\n.env\n" } = {}) {
+  const tmp = mkdtempSync(join(tmpdir(), "wt audit 상태-"));
+  const main = join(tmp, "main");
+  mkdirSync(main);
+  git(main, "init", "-q", "-b", "main");
+  writeFileSync(join(main, "a.txt"), "a\n");
+  writeFileSync(join(main, ".gitignore"), gitignore);
+  git(main, "add", ".");
+  git(main, "commit", "-q", "-m", "a");
+  const wt = join(tmp, "wt");
+  git(main, "worktree", "add", "-q", "-b", "feat", wt);
+  const bin = join(tmp, "bin");
+  mkdirSync(bin);
+  script_(bin, "gh", ghBody === null ? "exit 1" : `echo '${ghBody}'`);
+  const rows = () => {
+    const run = spawnSync(bash, [script, "-b", "main", main], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: join(tmp, "config") },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    return Object.fromEntries(
+      run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 10 && c[0] !== "SIZE")
+        .map((c) => [c[9].split("/").pop(), { dirty: c[3], pr: c[5], bucket: c[7], note: c[8] }]),
+    );
+  };
+  return { tmp, main, wt, rows, done: () => rmSync(tmp, { recursive: true, force: true }) };
+}
+
+test("a clean merged worktree is safe, and ignored build output alone does not block it", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    assert.equal(f.rows().wt.bucket, "safe");
+    mkdirSync(join(f.wt, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(f.wt, "node_modules", "pkg", "index.js"), "x");
+    mkdirSync(join(f.wt, "sub", "node_modules"), { recursive: true });
+    writeFileSync(join(f.wt, "sub", "node_modules", "x.js"), "x");
+    assert.equal(f.rows().wt.bucket, "safe");
+  } finally { f.done(); }
+});
+
+test("an untracked file counts even when status.showUntrackedFiles=no", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    git(f.main, "config", "status.showUntrackedFiles", "no");
+    writeFileSync(join(f.wt, "notes.txt"), "keep me\n");
+    const r = f.rows().wt;
+    assert.equal(r.bucket, "review");
+    assert.equal(r.dirty, "scratch:1");
+  } finally { f.done(); }
+});
+
+test("a git status that fails is unknown, not clean", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.wt, "a.txt"), "edited\n");
+    writeFileSync(join(git(f.wt, "rev-parse", "--absolute-git-dir").trim(), "index"), "not an index");
+    const r = f.rows().wt;
+    assert.equal(r.bucket, "review");
+    assert.match(r.dirty, /^unknown/);
+  } finally { f.done(); }
+});
+
+test("an ignored file that is not build output (.env) blocks safe", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.wt, ".env"), "SECRET=1\n");
+    const r = f.rows().wt;
+    assert.equal(r.bucket, "review");
+    assert.equal(r.dirty, "clean+ignored:1");
+  } finally { f.done(); }
+});
+
+test("a submodule commit that exists only in the worktree blocks safe", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    const allow = ["-c", "protocol.file.allow=always"];
+    const src = join(f.tmp, "subsrc");
+    mkdirSync(src);
+    git(src, "init", "-q", "-b", "main");
+    writeFileSync(join(src, "s.txt"), "s\n");
+    git(src, "add", ".");
+    git(src, "commit", "-q", "-m", "s");
+    git(f.main, ...allow, "submodule", "add", "-q", src, "lib");
+    git(f.main, "commit", "-q", "-m", "add lib");
+    // A worktree of its own, whose checkout of the submodule gets a commit nothing else holds.
+    git(f.main, "worktree", "remove", "--force", f.wt);
+    git(f.main, "branch", "-D", "feat");
+    git(f.main, "worktree", "add", "-q", "-b", "feat", f.wt);
+    git(f.wt, ...allow, "submodule", "update", "--init", "-q");
+    writeFileSync(join(f.wt, "lib", "new.txt"), "n\n");
+    git(join(f.wt, "lib"), "add", ".");
+    git(join(f.wt, "lib"), "commit", "-q", "-m", "only here");
+    git(f.wt, "add", "lib");
+    git(f.wt, "commit", "-q", "-m", "bump lib");
+    git(f.main, "merge", "-q", "--ff-only", "feat");
+    const r = f.rows().wt;
+    assert.equal(r.bucket, "review");
+    assert.match(r.dirty, /submodule/);
+  } finally { f.done(); }
+});
+
+test("a prunable worktree nested in the main checkout is reviewed, not read as main", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture({ gitignore: "node_modules/\n.env\n.claude/\n" });
+  try {
+    const nested = join(f.main, ".claude", "worktrees", "x");
+    git(f.main, "worktree", "add", "-q", "-b", "nested", nested);
+    rmSync(join(nested, ".git"));
+    const r = f.rows().x;
+    assert.equal(r.bucket, "review");
+    assert.match(r.note, /prunable/);
+  } finally { f.done(); }
+});
+
+test("a locked worktree shows its reason and is reviewed", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    git(f.main, "worktree", "lock", "--reason", "on a usb stick", f.wt);
+    const r = f.rows().wt;
+    assert.equal(r.bucket, "review");
+    assert.match(r.note, /locked:on a usb stick/);
+  } finally { f.done(); }
+});
+
+test("a path ending in a space is kept whole", { skip: (!bash && "no Git Bash") || (process.platform === "win32" && "Windows folders cannot end in a space") }, () => {
+  const f = fixture();
+  try {
+    git(f.main, "worktree", "add", "-q", "-b", "odd", join(f.tmp, "odd wt "));
+    assert.equal(f.rows()["odd wt "]?.bucket, "safe");
+  } finally { f.done(); }
+});
+
+test("a PR lookup that fails shows ?, not the - of no PR", { skip: !bash && "no Git Bash" }, () => {
+  const ok = fixture({ ghBody: "[]" });
+  const bad = fixture({ ghBody: null });
+  try {
+    assert.equal(ok.rows().wt.pr, "-");
+    assert.equal(bad.rows().wt.pr, "?");
+  } finally { ok.done(); bad.done(); }
 });
