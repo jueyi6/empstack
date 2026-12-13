@@ -57,7 +57,7 @@ let appended = Promise.resolve();
 async function append(file, text, io) {
   const before = await io.read(file);
   if (before === undefined && (await io.exists(file))) throw new Error(`${file} cannot be read, so it is left as it is`);
-  await io.write(file, `${before ?? ""}${text}`);
+  await io.replace(file, `${before ?? ""}${text}`);
 }
 
 export async function postCompact(input, io) {

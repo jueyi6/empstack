@@ -70,6 +70,7 @@
 - **A failed lookup of the plugin's data folder or the shell no longer sticks for the whole session.** One failed read used to send every later session note to the temporary folder and switch te off; both are now asked for again at the next event.
 - **The repeat-failure guard no longer depends on the clock going forward.** After a clock set back, a success could stay unseen and the same call stay blocked, or fresh failures go uncounted; the guard now orders them by a counter.
 - **A PYTHONPATH of yours no longer lets a repository's own modules run inside TokenEconomizer.** A `shlex.py` at the checkout's root ran when a hook started te with `.` or an empty entry on PYTHONPATH; the launcher now ignores PYTHONPATH, PYTHONHOME and the user site.
+- **A compaction digest is no longer cut short when a write fails.** Adding a summary used to write over the whole file, so a failed write lost the session's earlier summaries; it now replaces the file in one step.
 
 ## 0.15.51.8 (2026-12-13)
 

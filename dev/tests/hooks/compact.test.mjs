@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -154,6 +154,30 @@ test("PostCompact leaves a digest it cannot read as it is", () => {
   mkdirSync(digest(), { recursive: true });
   assert.equal(run("PostCompact", { trigger: "auto", compact_summary: "Summary." }).code, 0);
   assert.deepEqual(readdirSync(digest()), []);
+});
+
+// The engine's `$.fs.read` rejects a file over 4 MiB, and a write that fails part way leaves what it wrote.
+const engineIo = (env, { failWrites = false } = {}) => {
+  const io = testIo(env);
+  const refuse = (path) => {
+    if (failWrites) throw new Error(`EBUSY: ${path}`);
+  };
+  return {
+    ...io,
+    read: async (path) => (statSync(path, { throwIfNoEntry: false })?.size > 4 * 1024 * 1024 ? undefined : io.read(path)),
+    write: async (path, text) => (failWrites ? (writeFileSync(path, ""), refuse(path)) : io.write(path, text)),
+    replace: async (path, text) => (refuse(path), io.replace(path, text)),
+  };
+};
+const compacted = (base, io, summary) => handle({ ...events.PostCompact, ...base, trigger: "auto", compact_summary: summary }, io);
+
+test("PostCompact that fails to write leaves the digest's earlier summaries as they were", async () => {
+  const { env, digest, dir } = lab();
+  const base = { session_id: "s-1", transcript_path: join(dir, "t.jsonl") };
+  await compacted(base, engineIo(env), "First summary.");
+  const before = readFileSync(digest(), "utf8");
+  await compacted(base, engineIo(env, { failWrites: true }), "Second summary.").catch(() => undefined);
+  assert.equal(readFileSync(digest(), "utf8"), before);
 });
 
 test("PostCompact with an empty summary writes no digest", () => {
