@@ -59,6 +59,7 @@
 - **`statechart` runs a spec saved as `Spec.TLA`.** The module name now drops the extension whatever its case.
 - **`statechart SPEC.tla --view FILE` says plainly when FILE is missing.** The check ran only for Lean files; a TLA+ run ended on a Node module error.
 - **`statechart --out .` and `--out ""` are refused up front.** The output folder can no longer be the folder you run the command in, or one that holds it.
+- **`statechart` no longer installs a JDK when JAVA names one.** Set JAVA and mise fetches only the TLC jar.
 
 ## 0.15.51.8 (2026-12-13)
 

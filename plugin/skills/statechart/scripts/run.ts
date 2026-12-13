@@ -183,16 +183,17 @@ const runToFiles = (
     });
   });
 
-async function findTlc(cwd: string) {
-  const { TLA2TOOLS, JAVA } = process.env;
+// TLA2TOOLS and JAVA name what the person has; mise supplies only what they leave out.
+export async function findTlc(cwd: string, run = runChild, env: NodeJS.ProcessEnv = process.env) {
+  const { TLA2TOOLS, JAVA } = env;
   if (TLA2TOOLS) return { jar: TLA2TOOLS, java: JAVA || "java" };
-  const mise = (...args: string[]) =>
-    runChild("mise", args, { cwd, env: { ...process.env, MISE_CEILING_PATHS: cwd } });
+  const mise = (...args: string[]) => run("mise", args, { cwd, env: { ...env, MISE_CEILING_PATHS: cwd } });
+  const wanted = JAVA ? [TLC_TOOL] : [TLC_TOOL, JAVA_TOOL];
   const where = () =>
-    Promise.all([mise("where", TLC_TOOL), mise("which", "java", "--tool", JAVA_TOOL)]);
+    Promise.all([mise("where", TLC_TOOL), ...(JAVA ? [] : [mise("which", "java", "--tool", JAVA_TOOL)])]);
   let found = await where();
   if (found.some((r) => r.status !== 0)) {
-    const r = await mise("install", JAVA_TOOL, TLC_TOOL);
+    const r = await mise("install", ...wanted);
     if (r.status !== 0)
       throw new Error(
         `Cannot find TLC: mise install failed: ${r.error?.message ?? r.stderr.trim()}\nOr set TLA2TOOLS to the path of tla2tools.jar, and JAVA to a java binary (Java 11 or later).`,
