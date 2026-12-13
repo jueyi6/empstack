@@ -145,6 +145,14 @@ test("SubagentStop: Status lines that pass, and kickoffs that do not ask for one
   assert.equal(subStop([kickoff("Reply with one word.")], { agent_id: "plain", last_assistant_message: "done" }), undefined);
 });
 
+test("SubagentStop: a backticked Status line, or one under comment-sicko's one-line greeting, passes; one further down does not", () => {
+  const { prompt, subStop } = lab();
+  prompt("Do the thing.", "p1");
+  for (const [i, report] of ["`Status: done`\n\nResult: x", "Yes... Ha ha ha... Yes!\n\nStatus: done\nResult: x"].entries())
+    assert.equal(subStop([kickoff(WORKER_KICKOFF)], { agent_id: `ok${i}`, last_assistant_message: report }), undefined, report);
+  assert.ok(subStop([kickoff(WORKER_KICKOFF)], { agent_id: "late", last_assistant_message: "I fixed it.\nThe tests pass.\nStatus: done" }));
+});
+
 test("SubagentStop: open items in the agent's own transcript get one continue", () => {
   const { prompt, subStop } = lab();
   prompt("Do the thing.", "p1");

@@ -19,7 +19,9 @@ const HEAD = "[empstack finish check]";
 const SIMPLIFY_LINES = 100;
 const CODE = /\.(m?jsx?|cjs|tsx?|mts|cts|py|go|rs|java|kt|rb|php|cs|c|cc|cpp|h|hpp|swift|sh|ps1|lua|gd|glsl|vue|svelte|scala|dart)$/i;
 const THROWAWAY = /(^|[\\/])\.empstack[\\/]/;
-const STATUS_LINE = /^\s*(\*\*)?Status:(\*\*)?\s*(done|partial|blocked)\b/i;
+const STATUS_LINE = /^\s*[*`]*Status:[*`]*\s*`?(done|partial|blocked)\b/i;
+// The first line, or the second under a one-line greeting such as comment-sicko's.
+const hasStatus = (text) => text.split("\n").filter((l) => l.trim()).slice(0, 2).some((l) => STATUS_LINE.test(l));
 
 const EMPTY = "Your final message is empty. Write your report now as your final message.";
 const NO_STATUS = "Your report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.";
@@ -215,7 +217,7 @@ export async function subagentStop(input, io) {
   const checks = {};
   if (!text.trim()) {
     if (!used.has("empty")) checks.empty = EMPTY;
-  } else if (!used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !STATUS_LINE.test(text)) checks.status = NO_STATUS;
+  } else if (!used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !hasStatus(text)) checks.status = NO_STATUS;
   if (!used.has("plan")) {
     const open = planState(lines);
     if (open.length) checks.plan = openItems(open);
