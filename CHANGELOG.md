@@ -67,6 +67,7 @@
 - **A resumed session keeps its own compaction digest.** Opening a session over 30 days old used to delete its digest at session start; the digest the next compaction adds to now stays.
 - **Compaction digests and session state last as long as the days Claude Code keeps transcripts.** A `cleanupPeriodDays` over 30 used to leave empstack deleting its digests at 30 days while the transcript could still be resumed; it now follows the setting, and never goes under 30 days.
 - **The daily clean-up of empstack's state runs again after the clock went back.** A marker dated in the future used to stop it until the clock caught up.
+- **A failed lookup of the plugin's data folder or the shell no longer sticks for the whole session.** One failed read used to send every later session note to the temporary folder and switch te off; both are now asked for again at the next event.
 
 ## 0.15.51.8 (2026-12-13)
 

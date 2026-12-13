@@ -67,15 +67,25 @@ async function placesOfPrograms($: EngineInterface) {
     exists: (path: string) => $.fs.exists(path).catch(() => false),
   }
 }
+// Where a program is is looked up once per load; a lookup that failed is tried again, one that found nothing is not.
 let shell: Promise<string | undefined> | undefined
 function sh($: EngineInterface) {
-  shell ??= placesOfPrograms($).then(findShell).catch(() => undefined)
-  return shell
+  const read = (shell ??= placesOfPrograms($).then(findShell))
+  return read.catch(error => {
+    if (shell === read) shell = undefined
+    throw error
+  })
 }
 let gitPath: Promise<string | undefined> | undefined
+function findGitPath($: EngineInterface) {
+  const read = (gitPath ??= placesOfPrograms($).then(findGit))
+  return read.catch(error => {
+    if (gitPath === read) gitPath = undefined
+    throw error
+  })
+}
 async function git($: EngineInterface, args: string[], timeoutMs: number) {
-  gitPath ??= placesOfPrograms($).then(findGit).catch(() => undefined)
-  const program = await gitPath
+  const program = await findGitPath($)
   if (!program) return
   const { exitCode, stdout } = await $.process.run([program, ...args], { timeoutMs })
   return { status: exitCode, stdout }
@@ -93,7 +103,7 @@ export function io($: EngineInterface): Io {
   const root = $.plugin.root
   const env = () => $.process.hookEnv()
   const teArgv = async (args: string[], cwd: string) => {
-    const shell = await sh($)
+    const shell = await sh($).catch(() => undefined)
     if (!shell) throw new Error('no sh found to run te')
     return [shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
   }
@@ -128,7 +138,7 @@ export function io($: EngineInterface): Io {
       ),
     keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
     restore: async (cwd, tools) => {
-      const shell = await sh($)
+      const shell = await sh($).catch(() => undefined)
       if (!shell) return
       const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, 'toolprune', 'restore', '--hook', ...tools]
       await $.process.run(argv, { timeoutMs: 4000, env: await env() }).catch(() => undefined)

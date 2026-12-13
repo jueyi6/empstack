@@ -91,19 +91,23 @@ export async function teEnv($: EngineInterface) {
   ])
 }
 
-// Only hooks get CLAUDE_PLUGIN_DATA.
+// Only hooks get CLAUDE_PLUGIN_DATA. Without it (hookEnv failed, or this is no hook) the folder is the temporary one, which is no answer to keep.
 async function readStateRoot($: EngineInterface) {
   const [{ env, temp }, hookEnv] = await Promise.all([placesOf($), $.process.hookEnv().catch(() => undefined)])
-  return paths.stateRoot({ ...env, CLAUDE_PLUGIN_DATA: hookEnv?.CLAUDE_PLUGIN_DATA }, temp)
+  const data = hookEnv?.CLAUDE_PLUGIN_DATA
+  return { path: paths.stateRoot({ ...env, CLAUDE_PLUGIN_DATA: data }, temp), isSettled: Boolean(data || env.EMPSTACK_STATE_DIR) }
 }
 
-let root: Promise<string> | undefined
-export function stateRoot($: EngineInterface) {
-  root ??= readStateRoot($).catch(error => {
-    root = undefined
+let root: Promise<{ path: string; isSettled: boolean }> | undefined
+export async function stateRoot($: EngineInterface) {
+  const read = (root ??= readStateRoot($))
+  const forget = () => root === read && (root = undefined)
+  const found = await read.catch(error => {
+    forget()
     throw error
   })
-  return root
+  if (!found.isSettled) forget()
+  return found.path
 }
 
 export function report($: EngineInterface, where: string, error: unknown) {

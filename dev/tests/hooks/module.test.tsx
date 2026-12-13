@@ -99,6 +99,10 @@ type World = {
   answer?: (options: string[]) => string | undefined
   // What Claude Code adds to the environment of a hook's command.
   hookEnv?: Record<string, string>
+  // While it answers true, `$.process.hookEnv` rejects, as when the plugin's data folder cannot be made.
+  hookEnvDown?: () => boolean
+  // These variables are refused by `$.env.get` once each, as a read that fails once.
+  envRefusedOnce?: string[]
   // What the hooks beneath the module's answer.
   beneath?: (event: string, disk: Map<string, string>) => { additionalContext?: string[] }
   // The hook-errors.log entries the test causes on purpose. Any other entry fails the test.
@@ -141,6 +145,8 @@ const engine = (
     busy = 0,
     answer = () => undefined,
     hookEnv = {},
+    hookEnvDown = () => false,
+    envRefusedOnce = [],
     beneath = () => ({}),
     logs = [],
     held: holding,
@@ -178,8 +184,10 @@ const engine = (
   const types: string[] = []
   const configDir = vars.CLAUDE_CONFIG_DIR ?? `${platform === 'windows' ? vars.USERPROFILE : vars.HOME}/.claude`
   const envReads: string[] = []
+  const refusedOnce = new Set(envRefusedOnce)
   on('env.get', (_, e) => {
     envReads.push(e.name)
+    if (refusedOnce.delete(e.name)) throw new Error(`EIO: ${e.name}`)
     return { value: vars[e.name] }
   })
   on('env.set', (_, e) => {
@@ -283,7 +291,10 @@ const engine = (
   })
   on('session.id', () => ({ value: 'S1' }))
   on('session.cwd', () => ({ value: cwd }))
-  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: '/data', ...hookEnv } }))
+  on('process.hookEnv', () => {
+    if (hookEnvDown()) throw new Error('EACCES: the plugin data folder')
+    return { value: { CLAUDE_PLUGIN_DATA: '/data', ...hookEnv } }
+  })
   on('process.run', (_, e) => {
     // On Windows the engine starts only a command named by its absolute path.
     if (platform === 'windows' && !/^([A-Za-z]:[\\/]|\\\\)/.test(e.argv[0] ?? '')) throw new Error(`cannot start ${e.argv[0]}: not an absolute path`)
@@ -1659,6 +1670,26 @@ test('a subagent that stops, and a compaction, are checked in the module with no
   for (const n of [1, 2]) await $.classic.PostCompact({ ...AT, trigger: 'auto', compact_summary: `<summary>Summary ${n}.</summary>` } as never)
   expect(disk.get('/data/digests/_/S1.md')).toBe('## auto compaction\n\nSummary 1.\n\n## auto compaction\n\nSummary 2.\n\n')
   expect(runs).toEqual([])
+})
+
+test("a state folder that could not be named at one event is named at the next, not kept as the temporary folder", async ($, on) => {
+  let down = true
+  const { disk } = engine(on, { disk: {}, hookEnvDown: () => down })
+  on('classic.PreCompact', () => ({}))
+  await $.session.start(START)
+  await $.classic.PreCompact({ ...AT, trigger: 'manual', custom_instructions: '' } as never)
+  down = false
+  await $.classic.PreCompact({ ...AT, trigger: 'manual', custom_instructions: '' } as never)
+  expect(disk.has('/data/sessions/S1/compact.json')).toBe(true)
+})
+
+test('a shell that could not be looked for at one event is looked for at the next', async ($, on) => {
+  const { runs } = engine(on, { disk: { [PRUNED]: denied('ListPlugins', 'CronList'), '/repo/.git/HEAD': 'ref' }, run: restore([]), envRefusedOnce: ['CLAUDE_CODE_GIT_BASH_PATH'] })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'ListPlugins' })
+  expect(runs).toEqual([])
+  await $.tool.call({ tool: 'CronList' })
+  expect(runs.map(argv => argv[0])).toEqual(['sh'])
 })
 
 const REPEATED =
