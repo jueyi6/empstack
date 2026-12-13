@@ -6,7 +6,7 @@ import { compactedDoc, okDoc } from "./layout.mjs";
 import { agentFile, json, linesAbove, opensTurn, readLines, textOf } from "./lines.mjs";
 import { inside, parent } from "./paths.mjs";
 import { restore, SEEN_MS, selected } from "./pretool.mjs";
-import { addedText, hasComment, isAgentProse } from "./prose.mjs";
+import { addedText, hasComment, isAgentProse, isThrowaway } from "./prose.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { recordEdit } from "./same-file.mjs";
 import { NO_RUN, callMessage, isPlanTool, isReadOnly, nextRun } from "./serial-reads.mjs";
@@ -152,6 +152,7 @@ const PROSE_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 async function prose(input, io) {
   if (!PROSE_TOOLS.has(input.tool_name)) return;
   const path = input.tool_input?.file_path;
+  if (isThrowaway(path)) return;
   const text = addedText(input.tool_name, input.tool_input);
   if (!/\S/.test(text) || !(isAgentProse(path) || hasComment(text, path))) return;
   if ((await readSwitches(io)).proseCheck === "off") return;

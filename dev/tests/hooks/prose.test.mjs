@@ -101,3 +101,16 @@ test("prose check: off in the switchboard turns it off; on, or no line, leaves i
   assert.equal(await lab("prose check: on\n").fires(...hit), true);
   assert.equal(await lab("mode: solo\n").fires(...hit), true);
 });
+
+test("a throwaway file sends nothing and leaves the one note of the context for the project's code", async () => {
+  const { fires } = lab();
+  const comment = "// the loop below skips index zero\nconst a = 1";
+  for (const file of [
+    "C:\\Users\\me\\AppData\\Local\\Temp\\claude\\s\\1\\scratchpad\\probe.mjs",
+    "/tmp/claude-501/scratchpad/probe.py",
+    "/private/var/folders/x1/abc/T/claude/probe.ts",
+    "/repo/.empstack/proto/a.ts",
+  ])
+    assert.equal(await fires(...write(file, comment)), false, file);
+  assert.equal(await fires(...write("/repo/src/a.ts", comment)), true);
+});

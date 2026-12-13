@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- **The note on comments and agent prose no longer fires on a scratch file under a temp folder or `.empstack/`.** It fires once per context, so a scratch script used up the one note before the project's code got it: 29 of 132 notes in the last 30 days of local transcripts went to files under Temp.
 - **A shell read of `references/subagents.md` from the empstack skill's folder counts as reading it.** Only a command with the path from `skills/empstack/` counted, so `cd` into the skill folder and `cat references/subagents.md`, the way SKILL.md names the file, still had the session's first subagents refused, six at once in one session.
 
 ## 0.15.51.10 (2026-12-13)
