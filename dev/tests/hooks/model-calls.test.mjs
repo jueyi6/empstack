@@ -165,3 +165,26 @@ test("a bigger model named outright runs, and the rule comes with it once per se
 test("a person who set the `claude -p` switch gets no rule of thumb", async () => {
   for (const value of ["sonnet low", "inherit"]) assert.deepEqual(await answer("claude -p x --model sonnet --effort low", lab(`claude -p: ${value}\n`)), { deny: undefined, context: undefined }, value);
 });
+
+test("a model call behind flags, bunx, find -exec or a powershell -Command is seen", async () => {
+  for (const command of [
+    'claude --model sonnet "Say hi"',
+    "claude --model sonnet $PROMPT",
+    'claude --verbose --append-system-prompt "be brief" "Say hi"',
+    "bunx @anthropic-ai/claude-code -p x",
+    "find . -name '*.md' -exec claude -p {} \;",
+    "find . -name '*.md' -exec sh -c 'claude -p x' \;",
+    'powershell -Command "claude -p x"',
+    "pwsh -NoProfile -c \"claude -p x\"",
+    "powershell.exe -NoProfile -Command \"& 'claude.exe' -p x\"",
+  ])
+    assert.ok(await denial(command), command);
+  for (const command of [
+    "claude --model sonnet",
+    "claude --model sonnet mcp list",
+    'claude --append-system-prompt "be brief" --version',
+    "find . -name x -exec ls {} \;",
+    'powershell -Command "Get-Date"',
+  ])
+    assert.equal(await denial(command), undefined, command);
+});

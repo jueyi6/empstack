@@ -165,6 +165,7 @@ const WRAPPERS = new Map([
   ["exec", list("-a")],
   ["xargs", list("-I -n -P -L -s -E -d -a")],
   ["npx", list("-p --package")],
+  ["bunx", list("-p --package")],
   ...["if", "then", "elif", "else", "do", "while", "until", "!", "{"].map((word) => [word, new Set()]),
 ]);
 const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
@@ -192,6 +193,30 @@ export function* commandsOf(words, bodies = []) {
     for (const text of scripts) yield* shellCommands(text);
   }
   yield argv;
+}
+
+// A shell's -c script, if argv is a shell given one.
+export function scriptOf(argv) {
+  if (!SHELLS.has(programOf(argv[0]))) return;
+  const at = argv.findIndex((a) => /^-[a-z]*c$/.test(a));
+  return at > 0 ? argv[at + 1] : undefined;
+}
+
+// A find expression as its own tests and the commands its -exec, -execdir, -ok and -okdir run, which end at `;` or `{} +`.
+const EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+export function splitFindExpression(expression) {
+  const tests = [];
+  const execs = [];
+  for (let j = 0; j < expression.length; j++) {
+    if (!EXEC.has(expression[j])) {
+      tests.push(expression[j]);
+      continue;
+    }
+    const argv = [];
+    for (j++; j < expression.length && expression[j] !== ";" && !(expression[j] === "+" && argv.at(-1) === "{}"); j++) argv.push(expression[j]);
+    execs.push(argv);
+  }
+  return { tests, execs };
 }
 
 export function* shellCommands(text) {

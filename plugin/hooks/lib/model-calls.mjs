@@ -1,9 +1,32 @@
-import { fromPowerShell, programOf, shellCommands } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, programOf, shellCommands, splitFindExpression } from "./shell-commands.mjs";
 
 const CLAUDE = /^(claude(-code(@.+)?)?(\.cmd|\.ps1)?|\$\{?(env:)?claude_code_execpath\}?)$/;
 const STARTS = /^(-[a-z]*p[a-z]*|--print|--bg|--background)$/;
 // A first word that is a prompt and no subcommand: a sentence, a variable or a substitution, but not a wrapper's `"$@"`. With no terminal it runs as `-p`.
 const PROMPT = /^$|\s|^\$(?![@*])/;
+
+// Options that take the next word, so the word after one is not the prompt.
+const TAKES_VALUE = new Set(
+  "--model --effort --fallback-model --permission-mode --add-dir --allowedTools --allowed-tools --disallowedTools --disallowed-tools --tools --mcp-config --settings --system-prompt --append-system-prompt --max-turns --max-budget-usd --output-format --input-format --session-id --agent --agents --plugin-dir --name -n".split(" "),
+);
+const promptAfterFlags = (args) => {
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i].startsWith("-")) return args[i];
+    if (TAKES_VALUE.has(args[i])) i++;
+  }
+};
+const POWERSHELL = /^(powershell|pwsh)$/;
+const FLAG_COMMAND = /^-(c|com(m(a(nd?)?)?)?)$/i;
+
+// Every command of a text, also those another command runs: find -exec, and the script given to powershell or pwsh -Command.
+function* commandsIn(text, powershell) {
+  for (const argv of shellCommands(powershell ? fromPowerShell(text) : text)) {
+    yield argv;
+    if (programOf(argv[0]) === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* commandsOf(exec);
+    const at = POWERSHELL.test(programOf(argv[0])) ? argv.findIndex((a) => FLAG_COMMAND.test(a)) : -1;
+    if (at > 0) yield* commandsIn(argv.slice(at + 1).join(" "), true);
+  }
+}
 
 const valueOf = (args, flag) => {
   const at = args.findLastIndex((a) => a === flag || a.startsWith(`${flag}=`));
@@ -21,11 +44,12 @@ export const isAboveHaiku = (model) => !/^$|^-|\$|haiku/i.test(model);
 export function modelCalls(tool, command) {
   if ((tool !== "Bash" && tool !== "PowerShell") || typeof command !== "string" || !/claude/i.test(command)) return [];
   const calls = [];
-  for (const [program, ...words] of shellCommands(tool === "PowerShell" ? fromPowerShell(command) : command)) {
+  for (const [program, ...words] of commandsIn(command, tool === "PowerShell")) {
     if (!CLAUDE.test(programOf(program)) || !words.length) continue;
     const end = words.indexOf("--");
     const args = end < 0 ? words : words.slice(0, end);
-    if (PROMPT.test(words[0]) || (words[0].startsWith("-") && args.some((a) => STARTS.test(a))))
+    const flagged = words[0].startsWith("-");
+    if (PROMPT.test(words[0]) || (flagged && (args.some((a) => STARTS.test(a)) || PROMPT.test(promptAfterFlags(args) ?? "x"))))
       calls.push({ model: valueOf(args, "--model"), effort: valueOf(args, "--effort") });
   }
   return calls;

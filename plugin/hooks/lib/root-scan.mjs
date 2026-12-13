@@ -2,7 +2,7 @@
 // Git Bash's `/` holds /proc/registry, and a stopped call leaves find.exe running,
 // opening registry handles until the kernel pool fills RAM.
 // The PowerShell tool is not guarded: its `/` is the drive root, with no /proc.
-import { commandsOf, programOf, shellCommands } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, programOf, scriptOf, shellCommands, splitFindExpression } from "./shell-commands.mjs";
 
 // `/`, `/proc`, `/proc/registry…`, `/mnt`, `/cygdrive` and a drive root (`/c`, `/mnt/c`, `/cygdrive/c`, `C:`, `C:/`), as `normalized` writes them.
 const ROOT = /^(\/|\/proc|\/proc\/registry(32|64)?(\/.*)?|\/(mnt|cygdrive)|(\/(mnt|cygdrive))?\/[A-Za-z]|[A-Za-z]:\/?)$/;
@@ -38,7 +38,6 @@ const deeperThanOne = (...names) => (args) => {
     }
   return !(depth <= 1);
 };
-const EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 // find's paths come after its -H, -L, -P, -D <debug> and -O<level> options and before its expression.
 // Its -exec commands end at `;` or `{} +`, and its own tests are the rest of the expression.
 const findParts = (args) => {
@@ -48,18 +47,7 @@ const findParts = (args) => {
   const start = rest.findIndex((a) => /^[-(!]/.test(a));
   const paths = start < 0 ? rest : rest.slice(0, start);
   const expression = start < 0 ? [] : rest.slice(start);
-  const tests = [];
-  const execs = [];
-  for (let j = 0; j < expression.length; j++) {
-    if (!EXEC.has(expression[j])) {
-      tests.push(expression[j]);
-      continue;
-    }
-    const argv = [];
-    for (j++; j < expression.length && expression[j] !== ";" && !(expression[j] === "+" && argv.at(-1) === "{}"); j++) argv.push(expression[j]);
-    execs.push(argv);
-  }
-  return { paths: paths.length ? paths : ["."], tests, execs };
+  return { paths: paths.length ? paths : ["."], ...splitFindExpression(expression) };
 };
 // A leading -prune stops find at each path it was given.
 const findRecurses = (args) => {
