@@ -6,7 +6,7 @@
 // no `sh`, unlike Git Bash's PATH), its own scratch EMPSTACK_STATE_DIR and
 // TOKENECONOMIZER_HOME, EMPSTACK_DEBUG=1, no switches or language file, no
 // user settings, no other plugins or MCP servers, and hook events in the stream.
-//   node dev/tools/live-check.mjs                   checks a, b, c, d and f
+//   node dev/tools/live-check.mjs                   checks a, b, c, d, f and g
 //   node dev/tools/live-check.mjs --base <ref>      b compares the note with <ref>'s
 //   node dev/tools/live-check.mjs --skill a,b       and e for those follow.jsonl lines
 //   node dev/tools/live-check.mjs --follow          and e for every line
@@ -36,6 +36,8 @@
 // f  an MCP server in --mcp-config, wrapped as the mcp idle switch wraps one (node with
 //    NODE_FLAGS, plugin/mcp-proxy/proxy.mjs, then a bare command name the proxy finds through
 //    PATH and PATHEXT), answers a 15 MB tool result, and the result reaches the session.
+// g  installing the plugin is enough to run the main session as empstack:lean: the transcript
+//    of session a records that agent setting.
 // --installed loads the copy that installed_plugins.json records for empstack@empstack
 // (the one /reload-plugins refreshes) with --plugin-dir, so it runs under the same
 // isolation. Loading it as installed would need --setting-sources user, which brings the
@@ -123,6 +125,8 @@ export const sessionNote = (transcript) =>
     .filter((a) => a?.type === "hook_additional_context" && a.hookEvent === "SessionStart")
     .flatMap((a) => a.content)
     .join("\n");
+
+export const mainAgent = (transcript) => jsonLines(transcript).filter((e) => e.type === "agent-setting").at(-1)?.agentSetting;
 
 export function noteVerdict(chars, base) {
   const limit = base === undefined ? NOTE_BUDGET : Math.floor(base * (1 + NOTE_GROWTH));
@@ -340,6 +344,12 @@ function checkNote(run, base, ref) {
   return [ok, `${now} characters (~${Math.round(now / 4)} tokens); ${from}`];
 }
 
+function checkAgent(run) {
+  if (failed(run)) return [false, failed(run)];
+  const agent = mainAgent(transcriptOf(run.sessionId));
+  return [agent === "empstack:lean", agent ?? "Claude Code's default prompt"];
+}
+
 function checkHooks(runs) {
   const missing = runs.map(failed).filter(Boolean);
   const hooks = runs.flatMap((r) => r.hooks.map((h) => ({ ...h, session: r.name })));
@@ -488,6 +498,7 @@ async function main() {
     ["d", "plugin folder unchanged", checkFolder(before, after)],
     ...follow.map((line, i) => ["e", `follow ${line.skill}`, checkFollow(line, followRuns[i])]),
     ["f", "MCP proxy, 15 MB result", checkMcp(mcpRun, calls)],
+    ["g", "the main session runs empstack:lean", checkAgent(te)],
   ];
   for (const [id, title, [ok, evidence]] of results) console.log(`${ok ? "ok  " : "FAIL"} ${id} ${title}: ${evidence}`);
   const runs = [te, mcpRun, base, ...followRuns].filter(Boolean);

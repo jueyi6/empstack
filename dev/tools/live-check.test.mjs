@@ -2,8 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  added, expandEnv, followFile, joinPath, loadedBy, NOTE_BUDGET, noteVerdict, parseRegPath, parseStream, pickFollow, sessionNote, trace,
+  added, expandEnv, followFile, joinPath, loadedBy, mainAgent, NOTE_BUDGET, noteVerdict, parseRegPath, parseStream, pickFollow, sessionNote, trace,
 } from "./live-check.mjs";
+
+test("the main session's agent is the last agent setting its transcript records, none when it records none", () => {
+  const line = (agentSetting) => JSON.stringify({ type: "agent-setting", agentSetting, sessionId: "s" });
+  assert.equal(mainAgent([line("empstack:lean"), '{"type":"user"}', line("other:agent")].join("\n")), "other:agent");
+  assert.equal(mainAgent('{"type":"user"}\n{"type":"assistant"}'), undefined);
+});
 
 test("the registry Path value comes out of reg query output, either value type", () => {
   const machine = "\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment\r\n    Path    REG_SZ    C:\\WINDOWS\\system32;C:\\Program Files\\Git\\cmd\r\n\r\n";

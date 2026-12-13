@@ -120,10 +120,15 @@ for (const name of agents) {
   if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
 }
 
+// plugin/settings.json's agent runs the main session; nothing routes to it.
+const settingsFile = join(pluginRoot, "settings.json");
+const mainAgent = JSON.parse(readFileSync(settingsFile, "utf8")).agent?.replace(/^empstack:/, "");
+if (!agents.includes(mainAgent)) fail(settingsFile, `agent ${mainAgent} has no plugin/agents/${mainAgent}.md`);
+
 // The routing benchmark asks for every skill and agent at least twice, so a
 // description change that confuses one shows up in dev/tools/routing/descriptions.mjs.
 const requestsFile = join(root, "dev", "tools", "routing", "requests.jsonl");
-const asked = new Map([...skills.map((n) => `skill:${n}`), ...agents.map((n) => `agent:${n}`)].map((id) => [id, 0]));
+const asked = new Map([...skills.map((n) => `skill:${n}`), ...agents.filter((n) => n !== mainAgent).map((n) => `agent:${n}`)].map((id) => [id, 0]));
 const requestIds = new Set();
 readFileSync(requestsFile, "utf8").trim().split(/\r?\n/).forEach((line, i) => {
   let r;
