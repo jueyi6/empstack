@@ -78,3 +78,23 @@ test("an autoMemoryDirectory setting is the memory folder wherever the session r
   const world = { ...disk({}, ["C:\\r\\empstack\\.git"]), memoryDirectory: async () => "D:\\memory" };
   assert.match(await note("C:\\r\\empstack", world), /Persistent memory: `D:\\memory`\./);
 });
+
+const at = async (cwd, folder, world) => /Persistent memory: `([^`]+)`/.exec((await entry({ session_id: "s", cwd, transcript_path: `${PROJECTS}\\${folder}\\s.jsonl` }, world)).context)?.[1];
+
+test("a project folder Claude Code did not name after the working folder (CLAUDE_CODE_PROJECT_DIR_NAME, or a cd since the session began) keeps its own memory folder", async () => {
+  const world = disk({}, ["C:\\r\\empstack\\.git", "C:\\r\\other\\.git"]);
+  assert.equal(await at("C:\\r\\empstack\\plugin", "work", world), `${PROJECTS}\\work\\memory`);
+  assert.equal(await at("C:\\r\\other\\src", "C--r-empstack", world), `${PROJECTS}\\C--r-empstack\\memory`);
+});
+
+test("a main checkout whose folder name would pass 200 characters keeps the transcript's folder, which Claude Code shortens with a hash", async () => {
+  const root = `C:\\${"d".repeat(200)}`;
+  const cwd = `${root}\\sub`;
+  const folder = cwd.replace(/[^a-zA-Z0-9]/g, "-");
+  assert.equal(await at(cwd, folder, disk({}, [`${root}\\.git`])), `${PROJECTS}\\${folder}\\memory`);
+});
+
+test("an autoMemoryDirectory that is not absolute is ignored, as Claude Code ignores it", async () => {
+  const world = { ...disk({}, ["C:\\r\\empstack\\.git"]), memoryDirectory: async () => "memory" };
+  assert.equal(await at("C:\\r\\empstack\\plugin", "C--r-empstack-plugin", world), `${PROJECTS}\\C--r-empstack\\memory`);
+});

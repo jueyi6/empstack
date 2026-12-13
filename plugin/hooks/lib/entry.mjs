@@ -32,10 +32,12 @@ async function mainCheckout(cwd, io) {
 // Where Claude Code keeps auto memory: autoMemoryDirectory, else the projects folder named after the main checkout, which is the transcript's own folder when the session runs there or outside a repository.
 async function memoryFolder(transcript, cwd, io) {
   const set = await io.memoryDirectory?.();
-  if (set) return set;
+  if (set && isAbsolute(set)) return set;
   const own = parent(transcript);
-  const root = cwd && (await mainCheckout(cwd, io));
-  const name = root && folded(root) !== folded(cwd) && root.replace(/[^a-zA-Z0-9]/g, "-");
+  const named = (path) => path.replace(/[^a-zA-Z0-9]/g, "-");
+  // Only a folder Claude Code named after the working folder moves; CLAUDE_CODE_PROJECT_DIR_NAME, or a cd since the session began, leaves it.
+  const root = cwd && own.slice(Math.max(own.lastIndexOf("/"), own.lastIndexOf("\\")) + 1) === named(cwd) && (await mainCheckout(cwd, io));
+  const name = root && folded(root) !== folded(cwd) && named(root);
   // Claude Code shortens a name past 200 characters with a hash this cannot rebuild, so such a session keeps its own folder.
   return under(name && name.length <= 200 ? under(parent(own), name) : own, "memory");
 }

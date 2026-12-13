@@ -2799,6 +2799,13 @@ test('an autoMemoryDirectory under ~ is named in the session note from the home 
   expect(additionalContext.join('\n')).toMatch(/Persistent memory: `\/home\/me\/notes\/memory`\./)
 })
 
+test('a refused read of CLAUDE_CODE_DISABLE_AUTO_MEMORY counts as unset, and the session note keeps its memory rules', async ($, on) => {
+  engine(on, { envRefusedOnce: ['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] })
+  await $.session.start(START)
+  const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
+  expect(additionalContext.join('\n')).toMatch(/^empstack is this user's engineering workflow\.[^]*Persistent memory/)
+})
+
 test('auto memory turned off in the environment leaves the memory rules out of the session note', async ($, on) => {
   expect(await sessionNote($, on, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })).not.toMatch(/Persistent memory/)
 })
