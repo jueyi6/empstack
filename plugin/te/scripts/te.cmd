@@ -1,7 +1,10 @@
 @echo off
-setlocal EnableDelayedExpansion
+:: empstack: the folder and the arguments are read with delayed expansion off, which would
+:: take a `!` out of them (`he!llo` came to `hello`); the probes below turn it on, nested.
+setlocal DisableDelayedExpansion
 set "DIR=%~dp0"
 set "PYTHONUTF8=1"
+setlocal EnableDelayedExpansion
 
 :: 1. TE_PYTHON is the person's own choice: it runs as named when it is there, as a file or as
 ::    a command on PATH. One that is not there is passed over for the probes below, as the sh
@@ -76,5 +79,6 @@ echo te: no python3 on PATH (set TE_PYTHON) >&2
 exit /b 1
 
 :run_cli
+setlocal DisableDelayedExpansion
 %RUN_PY% "%DIR%te_bootstrap.py" cli %*
-exit /b !ERRORLEVEL!
+exit /b %ERRORLEVEL%

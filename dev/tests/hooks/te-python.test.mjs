@@ -292,3 +292,12 @@ test("the te skills hand `te` the folder in a form its Python reads", needsTe, (
     else assert.equal(r.stdout, repo, skill);
   }
 });
+
+test("te.cmd hands its arguments on as they are, `!` included", { skip: process.platform !== "win32" && "te.cmd is Windows's", ...needsPython }, () => {
+  const { dir, env } = lab();
+  const odd = join(dir, "he!llo wor!ld!");
+  mkdirSync(join(odd, ".git"), { recursive: true });
+  const cmd = fileURLToPath(new URL("../../../plugin/te/scripts/te.cmd", import.meta.url));
+  const r = spawnSync("cmd.exe", ["/d", "/s", "/c", `""${cmd}" --cwd "${odd}" status"`], { env: { ...env, TE_PYTHON: python }, encoding: "utf8", windowsVerbatimArguments: true });
+  assert.match(r.stdout, /he!llo wor!ld!/, r.stdout + r.stderr);
+});
