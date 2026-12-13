@@ -1955,6 +1955,18 @@ const flaky = (pattern: RegExp) => {
   return failing
 }
 
+test('two presses at once both land, in the switchboard and in settings.json', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n' })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await Promise.all([ui.press({ key: 'set:mode:swarm' }), ui.press({ key: 'set:nested subagents:on' })])
+  await Promise.all([ui.press({ key: 'set:promptCacheTtl:5m' }), ui.press({ key: 'set:autoCompactEnabled:off' })])
+  await settled()
+  expect(world.board().split('\n').filter(line => /^(mode|nested subagents):/.test(line)).map(line => line.split(' #')[0]?.trim())).toEqual(['mode: swarm', 'nested subagents: on'])
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ promptCacheTtl: '5m', autoCompactEnabled: false })
+  await ui.unmount()
+})
+
 test('a switchboard that cannot be read is not written: a press says so, and the sidebar keeps what it read last', async ($, on) => {
   const failing = flaky(/[\\/]switches\.md$/)
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, unreadable: failing, logs: [/^read .*switches\.md: /, /^sidebar edit mode: /] })

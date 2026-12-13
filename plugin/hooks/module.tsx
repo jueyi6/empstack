@@ -619,8 +619,11 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
   return undefined
 }
 
+// One edit at a time, so each reads what the one before wrote.
+let edits = Promise.resolve()
 const edited = ($: EngineInterface, edit: SwitchEdit, value: string) =>
-  applyEdit($, edit, value)
+  (edits = edits
+    .then(() => applyEdit($, edit, value))
     .catch((error: unknown) => {
       report($, `sidebar edit ${edit.line}`, error)
       return error instanceof Error ? error.message : String(error)
@@ -629,7 +632,7 @@ const edited = ($: EngineInterface, edit: SwitchEdit, value: string) =>
       refused = reason === undefined ? undefined : { line: edit.line, reason }
       if (reason === undefined && editing === fieldKey(edit)) editing = undefined
       $.ui.invalidate('ui.render')
-    })
+    }))
 
 function redrawn<T>($: EngineInterface, result: T): T {
   $.ui.invalidate('ui.render')
