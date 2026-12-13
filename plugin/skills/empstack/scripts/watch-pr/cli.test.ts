@@ -263,6 +263,22 @@ describe("main", () => {
     assert.equal(settled, "ended");
   });
 
+  it("leaves no hung gh running when --timeout ends the run while it finds the stack", { timeout: 6000 }, async () => {
+    let hung: Promise<unknown> = Promise.resolve();
+    const reader = new GhGitHubReader((argv) => {
+      hung = spawnCommand([process.execPath, "-e", "setTimeout(() => {}, 8000)", ...argv]);
+      return hung as ReturnType<typeof spawnCommand>;
+    });
+    const harness = testRuntime(reader);
+    const argv = ["--owner", "owner", "--repo", "repo", "--pr", "1", "--stack", "--timeout", "0.3"];
+    assert.equal(await main(argv, harness.runtime), 5);
+    const settled = await Promise.race([
+      hung.then(() => "ended", () => "ended"),
+      new Promise((resolve) => setTimeout(resolve, 2000, "still running")),
+    ]);
+    assert.equal(settled, "ended");
+  });
+
   it("waits out a rate limit while it finds the PR, then watches it", async () => {
     const reader = fakeReader();
     let limited = 1;

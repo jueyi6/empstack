@@ -271,6 +271,7 @@ export async function main(
     },
   });
   if (found.kind !== "READ") {
+    stopRunningCommands();
     runtime.stdout(render(found));
     return found.exitCode;
   }

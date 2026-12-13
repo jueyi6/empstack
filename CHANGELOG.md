@@ -21,6 +21,7 @@
 - **watch-pr now ends after an hour unless told otherwise.** The default --timeout is 3600 seconds instead of off, and the Shipping and Babysit playbooks pass it, so an unattended run reports a timeout instead of waiting for ever.
 - **watch-pr no longer calls a branch that is behind its base ready.** It exits 6 with `BLOCKER: behind-base` for such a PR, in single, stack and queued-stack modes, and the status table marks it.
 - **watch-pr rejects an --interval or --timeout longer than a timer can hold.** A value above 2147483 seconds used to fire after a millisecond and poll GitHub in a tight loop. It now exits 64 with a usage error.
+- **watch-pr exits at once when --timeout ends the run while it is still finding the PR or stack.** It used to stay alive until a hung gh call gave up, up to 3 minutes, which delayed the completion notice.
 
 ## 0.15.51.8 (2026-12-13)
 
