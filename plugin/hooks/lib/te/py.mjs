@@ -48,15 +48,32 @@ export function round(x, digits = 0) {
 export const fixed = (x, digits = 0) => round(x, digits).toFixed(digits);
 
 // fnmatch.fnmatchcase. A `]` first in a set stands for itself, and a range that runs backwards holds nothing.
+// Matched by hand, not by one regular expression, which backtracks without end on a pattern of several `*`.
+const STAR = Symbol("*");
+const ANY = Symbol("?");
 export function matchesGlob(text, pattern) {
-  const source = pattern.replace(/\[(!?)(\][^\]]*|[^\]]+)\]|[\s\S]/g, (c, not, set) => {
+  const tokens = [];
+  for (const [c, not, set] of pattern.matchAll(/\[(!?)(\][^\]]*|[^\]]+)\]|[\s\S]/g)) {
     if (set && c !== "[!]") {
       const ranges = set.replace(/([\s\S])-([\s\S])/g, (range, from, to) => (from > to ? "" : range));
-      return `[${not && "^"}${ranges.replace(/[\\^\][]/g, "\\$&")}]`;
-    }
-    return c === "*" ? "[\\s\\S]*" : c === "?" ? "[\\s\\S]" : c.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
-  });
-  return new RegExp(`^${source}$`).test(text);
+      tokens.push(new RegExp(`^[${not && "^"}${ranges.replace(/[\\^\][]/g, "\\$&")}]$`));
+    } else if (c === "*") {
+      if (tokens.at(-1) !== STAR) tokens.push(STAR);
+    } else tokens.push(...(c === "?" ? [ANY] : c));
+  }
+  const fits = (token, char) => token === ANY || (typeof token === "string" ? token === char : token.test(char));
+  let t = 0;
+  let p = 0;
+  let star = -1;
+  let mark = 0;
+  while (t < text.length) {
+    if (tokens[p] === STAR) star = p++, (mark = t);
+    else if (p < tokens.length && fits(tokens[p], text[t])) p++, t++;
+    else if (star >= 0) (p = star + 1), (t = ++mark);
+    else return false;
+  }
+  while (tokens[p] === STAR) p++;
+  return p === tokens.length;
 }
 
 const NO_CLOSING = new Error("No closing quotation");

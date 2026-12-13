@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { toolCall } from "../../../plugin/hooks/lib/te/call.mjs";
 import { config } from "../../../plugin/hooks/lib/te/config.mjs";
 import { limits } from "../../../plugin/hooks/lib/te/envelope.mjs";
+import { matchesGlob } from "../../../plugin/hooks/lib/te/py.mjs";
 import { fold, openTurn } from "../../../plugin/hooks/lib/te/turn.mjs";
 import { inPython, needsPython } from "./python.mjs";
 
@@ -47,4 +48,13 @@ print(json.dumps(out))`,
     const { loopguard_nudges, loopguard_thresholds } = config(c, undefined, {});
     assert.deepEqual({ loopguard_nudges, loopguard_thresholds }, found[i], JSON.stringify(c));
   });
+});
+
+test("a glob of many stars that cannot match answers at once, as Python's fnmatch does", () => {
+  const start = performance.now();
+  assert.equal(matchesGlob("a".repeat(30), "*a".repeat(10) + "*b"), false);
+  assert.equal(matchesGlob("a".repeat(30) + "b", "*a".repeat(10) + "*b"), true);
+  assert.equal(matchesGlob("ab".repeat(20), "*a*a*a*a*a*a*a*a*a*a*a*a*c"), false);
+  const took = performance.now() - start;
+  assert.ok(took < 500, `${Math.round(took)} ms`);
 });
