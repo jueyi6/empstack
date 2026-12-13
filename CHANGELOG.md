@@ -4,7 +4,11 @@
 
 ### Added
 
-- **The README says what empstack's hooks cost in time, and `dev/tools/engine-bench.mjs` measures it.** The tool runs `claude -p` sessions with and without empstack and reads Claude Code's debug log for each hooks-module event and the gaps around each tool call. On Windows the hooks add about 50 ms per tool call, 60 ms per turn end, 350 ms at session start and 250 ms at exit.
+- **The README says what empstack's hooks cost in time, and `dev/tools/engine-bench.mjs` measures it.** The tool runs `claude -p` sessions with and without empstack and reads Claude Code's debug log for each hooks-module event and the gaps around each tool call. On Windows the hooks add about 15 ms per tool call, 15 ms per turn end, 450 ms at session start and 270 ms at exit. `--base <ref>` runs empstack at another commit on the other side, so a change's before and after share one machine state.
+
+### Changed
+
+- **empstack's hooks take less time: about 15 ms per tool call instead of about 50, and the first request goes out about 75 ms sooner.** The config, state and TokenEconomizer folders are worked out once per session instead of at every event. The check for a TokenEconomizer tool rule to lift reads Claude Code's merged settings once and walks the folders only when a rule names the tool. Session start no longer waits for the 40-odd skill and playbook reads behind the sidebar.
 
 ## 0.15.51.8 (2026-12-13)
 

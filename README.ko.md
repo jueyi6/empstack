@@ -289,7 +289,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `diagram`, `adaptive-autocompact`, `sharpen`입니다. 나머지 스킬과 명령 48개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 689자, `adaptive-autocompact` 도구 설명 660자입니다.
 
-훅이 쓰는 시간도 작습니다. Claude Code 2.1.346, Windows 11에서 엔진 안 시간을 쟀습니다(empstack 0.15.51.8, haiku, empstack을 켠 세션과 끈 세션 각 5개, 2026-12-13). empstack은 도구 호출마다 도구 앞뒤로 합쳐 약 50 ms, 턴이 끝날 때 약 60 ms, 세션을 시작할 때 한 번 약 350 ms, 끝낼 때 약 250 ms를 더합니다. 모델 응답이 0.6~2초 걸리므로 도구 한 번 왕복이 몇 퍼센트 늘어나는 정도입니다. 두 번 잰 결과 사이에서 개별 수치는 20~30 ms씩 움직였습니다. `node dev/tools/engine-bench.mjs`로 다시 잴 수 있습니다.
+훅이 쓰는 시간도 작습니다. Claude Code 2.1.346, Windows 11에서 엔진 안 시간을 쟀습니다(haiku, empstack을 켠 세션과 끈 세션 각 6개, 2026-12-13). empstack은 도구 호출마다 도구 앞뒤로 합쳐 약 15 ms, 턴이 끝날 때 약 15 ms, 세션을 시작할 때 한 번 약 450 ms(그중 약 180 ms는 Claude Code가 플러그인을 읽는 시간), 끝낼 때 약 270 ms를 더합니다. 모델 응답이 0.6~2초 걸리므로 도구 한 번 왕복이 1% 남짓 늘어나는 정도입니다. 두 번 잰 결과 사이에서 개별 수치는 20~30 ms씩, 시작과 종료 수치는 100 ms까지 움직였습니다. `node dev/tools/engine-bench.mjs`로 다시 잴 수 있습니다.
 
 ## 어떻게 만들었나
 
