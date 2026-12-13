@@ -46,6 +46,7 @@
 - **The subagent approval answer no longer outlives its request.** When a prompt line carried no id, the first dialog answer applied to every later spawn in the session; each prompt now asks for its own.
 - **A Python `__init__` edit no longer sends the turn back to open every other class.** The reach check ignores dunder method names, which every class defines.
 - **Searching for `"/"` with `grep -A`, `rg -C`, `rg -g` or `rg -e` is no longer refused as a root walk.** The guard now reads option values and -e patterns as what they are, and still stops a search that really starts at `/`.
+- **A model picked in the subagent approval dialog is no longer refused as missing.** With the auto model switch, choosing All on Haiku or Sonnet in the dialog was overruled by a second check that did not see the choice yet.
 
 ## 0.15.51.8 (2026-12-13)
 

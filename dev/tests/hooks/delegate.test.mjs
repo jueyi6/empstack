@@ -196,3 +196,10 @@ test("a session the lead starts needs the worker kickoff as its brief's first li
   assert.equal(await start(lead, { proposal_id: "task-1" }), undefined);
   assert.equal(await start([prompt("fix it")], bare), undefined);
 });
+
+test("approval on with a dialog: a model picked in the dialog is not refused as a missing model by the auto switch", async () => {
+  const { opts } = dialog((options) => options[2]);
+  const out = await spawn(p1, opts({ extra: { tool_input: { prompt: "x", subagent_type: "general-purpose" } } }));
+  assert.equal(out.permissionDecision, undefined, out.permissionDecisionReason);
+  assert.equal(out.updatedInput.model, "haiku");
+});

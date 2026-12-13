@@ -290,7 +290,15 @@ async function sameFile(input, io) {
   return { context: collisionNote(input, others) };
 }
 
+// A spawn is routed as the dialog left it: a model the person picked there is not one `route` finds missing.
+async function delegateAndRoute(input, io) {
+  const run = (name, check, call) => check(call, io).catch((error) => void io.report(`PreToolUse ${name}`, error));
+  const delegated = await run("delegate", delegate, input);
+  const routed = await run("route", route, delegated?.updatedInput ? { ...input, tool_input: delegated.updatedInput } : input);
+  return merge([delegated, routed]);
+}
+
 // A check that fails is skipped; the first deny wins, in this order.
-const CHECKS = { walk, te, repeat, delegate, route, claudeCall, sameFile };
+const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sameFile };
 
 export const preToolUse = async (input, io) => merge(await runChecks(CHECKS, "PreToolUse", input, io));
