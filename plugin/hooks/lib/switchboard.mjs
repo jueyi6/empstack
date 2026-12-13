@@ -39,6 +39,7 @@ const SETTINGS = {
   workflow: { key: "workflow", fallback: "auto", options: ["auto", "guided", "lite"] },
   "prose check": { key: "proseCheck", fallback: "on", options: ["on", "off"] },
   "serial reads": { key: "serialReads", fallback: "on", options: ["on", "off"] },
+  "bulk reads": { key: "bulkReads", fallback: "on", options: ["on", "off"] },
   "file collisions": { key: "fileCollisions", fallback: "on", options: ["on", "off"] },
 };
 
