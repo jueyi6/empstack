@@ -1,12 +1,7 @@
 # Type errors plugin/hooks already has when the stub checks it: `<file> <TS code> <message>`, one per
 # error, as dev/tools/hooks-typecheck.mjs prints them without the line. Delete a line when its error
-# is fixed; a line whose error is gone excuses nothing. The first three are lib/*.d.mts declarations
-# that lag their .mjs; "bulkReads" is a name switchboard.d.mts's SettingKey lacks.
-compaction.ts TS2305 Module '"./lib/compaction.mjs"' has no exported member 'onceNote'.
-module.tsx TS2305 Module '"./lib/compaction.mjs"' has no exported member 'CONTEXT_TOOL_DESCRIPTION'.
-module.tsx TS2305 Module '"./lib/mcp-idle.mjs"' has no exported member 'format'.
+# is fixed; a line whose error is gone excuses nothing.
 module.tsx TS2345 Argument of type 'number | ""' is not assignable to parameter of type 'number'.
 module.tsx TS2345 Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
 module.tsx TS2339 Property 'text' does not exist on type '{ kind: "autocompact" | "idleMin" | "retention" | "seat" | "session" | "subagent"; line: string; text: string; } | { kind: "cache"; line: "promptCacheTtl" | "subagentPromptCacheTtl"; } | { ...; }'.
 module.tsx TS2339 Property 'text' does not exist on type '{ kind: "autocompact" | "idleMin" | "retention" | "seat" | "session" | "subagent"; line: string; text: string; } | { kind: "cache"; line: "promptCacheTtl" | "subagentPromptCacheTtl"; } | { ...; }'.
-panel.ts TS2345 Argument of type '"bulkReads"' is not assignable to parameter of type 'SettingKey'.

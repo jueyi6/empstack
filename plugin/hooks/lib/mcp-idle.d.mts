@@ -10,6 +10,7 @@ export declare function mcpIdleName(setting: McpIdle): string
 export declare function parseKeep(value: unknown): string[]
 export declare function isWrapped(entry: unknown): boolean
 export declare function parseConfig(text: string): unknown
+export declare function format(config: unknown, original: string): string
 export declare function planMcpIdle(text: string, value: string | McpIdle, opts: PlanOptions): Plan | undefined
 export declare function applyMcpIdle(text: string, value: string | McpIdle, opts: PlanOptions): string | undefined
 export declare function desktopConfigPlaces(opts: { env?: Record<string, string | undefined>; platform: string; home: string }): Places
