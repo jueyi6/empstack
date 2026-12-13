@@ -15,17 +15,21 @@ jobs:
       matrix:
         # macOS runs the BSD stat and date branch of worktree-audit.sh.
         os: [ubuntu-latest, windows-latest, macos-latest]
+        # The oldest Node empstack supports, and the one most people run.
+        node: [22.18.0, 24]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          # The oldest Node empstack supports.
-          node-version: 22.18.0
+          node-version: ${{ matrix.node }}
       # tsc, for the gate's type check of plugin/hooks, which fails here where it cannot run.
       - run: npm ci --ignore-scripts
         working-directory: plugin/skills/empstack/scripts
+      # Each runner has Python 3.10 or newer; on a machine without it dozens of TokenEconomizer tests skip and the run stays green.
       - run: node dev/tools/check.mjs
+        env:
+          EMPSTACK_REQUIRE_TE: 1
   # Types come out the same on every OS and Node, so one run covers them.
   typecheck:
     runs-on: ubuntu-latest

@@ -66,6 +66,20 @@ test("a playbook path given from the skill's root, a PR body rule worker.md word
   }
 });
 
+test("a workflow that drops Node 24 or EMPSTACK_REQUIRE_TE is reported", () => {
+  const dir = copyTree();
+  try {
+    const file = join(dir, ".github/workflows/check.yml");
+    writeFileSync(file, readFileSync(file, "utf8").replace("node: [22.18.0, 24]", "node: [22.18.0]").replace(/^\s*EMPSTACK_REQUIRE_TE: 1\r?\n/m, ""));
+    const run = spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, /^\.github\/workflows\/check\.yml: the check job's matrix does not run Node 24$/m);
+    assert.match(run.stdout, /^\.github\/workflows\/check\.yml: the check job does not set EMPSTACK_REQUIRE_TE: 1/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 // A claude on PATH that answers `--version` with FAKE_VERSION and `plugin test` with FAKE_CODE and FAKE_STDERR.
 function fakeClaude(dir) {
   mkdirSync(dir, { recursive: true });

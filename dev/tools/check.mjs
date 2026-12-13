@@ -373,6 +373,13 @@ if (version !== pstackVersion && !(version?.startsWith(`${pstackVersion}.`) && /
 else if (!readFileSync(join(root, "CHANGELOG.md"), "utf8").includes(`\n## ${version} (`))
   fail(join(root, "CHANGELOG.md"), `has no "## ${version} (<date>)" entry for the version in plugin/.claude-plugin/plugin.json`);
 
+// CI runs the gate on the Node most people use as well as the oldest supported, and fails a runner
+// with no Python where it would skip the TokenEconomizer tests and stay green.
+const workflowFile = join(root, ".github", "workflows", "check.yml");
+const workflow = readFileSync(workflowFile, "utf8");
+if (!/^\s*node: \[.*\b24\b.*\]\s*$/m.test(workflow)) fail(workflowFile, "the check job's matrix does not run Node 24");
+if (!/^\s*EMPSTACK_REQUIRE_TE: ["']?1["']?\s*$/m.test(workflow)) fail(workflowFile, "the check job does not set EMPSTACK_REQUIRE_TE: 1, so a runner with no Python skips the TokenEconomizer tests");
+
 // The marketplace installs plugin/ alone, so dev/ and the repo's other files stay out of an install.
 const marketSource = manifest(".claude-plugin/marketplace.json").plugins?.[0]?.source;
 if (marketSource !== "./plugin") fail(join(root, ".claude-plugin", "marketplace.json"), `the plugin's source is ${JSON.stringify(marketSource)}; it must be "./plugin"`);
