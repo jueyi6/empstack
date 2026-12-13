@@ -476,7 +476,19 @@ def maybe_start(ctx, now=None):
         return None
     if ctx.env.get("TE_FOLD_SYNC") == "1":
         return run(ctx, auto=True)
-    return ctx.spawn(["history", "import", "--auto"], LOG)
+    started = ctx.spawn(["history", "import", "--auto"], LOG)
+    if started is not False:
+        return started
+    # empstack: no process was started (Windows forbids breakaway from the job and WMI is shut
+    # too), so the `running` just written would block every fold until its heartbeat went stale
+    # and then be written again at each session start. The person's `te history import` goes on.
+    def stop(doc):
+        if doc.get("state") not in fold.HISTORY_BLOCKING:
+            return False
+        doc.update(state="stopped", at=now, reason="could not start a background process for "
+                   "it: `te history import` reads it from a terminal")
+    _update(ctx, stop)
+    return False
 
 
 def notice(ctx):

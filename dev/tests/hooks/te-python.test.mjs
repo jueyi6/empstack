@@ -229,3 +229,23 @@ print(seen["cwd"] == ctx.repo.root)
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["True", "False"]);
 });
+
+test("a history import that cannot start leaves a stopped note, not a running one that blocks every fold", needsPython, () => {
+  const here = lab();
+  const { repo } = here;
+  const r = pyIn(
+    here,
+    `
+import sys
+from tokeneconomizer.plugin import context, fold, history, hosts
+ctx = context.LiveContext.build(hosts.HOSTS["claude"](), sys.argv[1])
+ctx.spawn = lambda argv, log: False
+history.maybe_start(ctx)
+doc = history.read_state(ctx)
+print(doc["state"], bool(doc.get("reason")), fold.import_blocks(ctx))
+`,
+    repo,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "stopped True False");
+});
