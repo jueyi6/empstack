@@ -325,6 +325,8 @@ for (const viaCmd of [false, true]) {
 // IF ( ... ) block, as older npm node_modules/.bin shims do.
 const LAUNCHERS = {
   line: (fake) => `@"${process.execPath}" "%~dp0${fake}" %*\r\n`,
+  // Names each argument, as a launcher that forwards only some does; batch names %1 to %9.
+  numbered: (fake) => `@"${process.execPath}" "%~dp0${fake}" ${Array.from({ length: 9 }, (_, i) => `%${i + 1}`).join(" ")}\r\n`,
   block: (fake) =>
     `@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" "%~dp0${fake}" %*\r\n) ELSE (\r\n  "${process.execPath}" "%~dp0${fake}" %*\r\n)\r\n`,
 };
@@ -363,8 +365,9 @@ it("a bare command with a dot in its name finds name.cmd on PATH", async () => {
 }, { skip: process.platform !== "win32" });
 
 const ODD_ARGS = ["%PATH%", "trail\\", "next", 'say "hi"', 'back\\"q', "a&b|c<d>e", "x^y", "!bang!", "(x)", "a,b;c=d", "*?", "a b", "", "한글"];
-for (const [kind, parts, body] of [
+for (const [kind, parts, body, args = ODD_ARGS] of [
   ["a .cmd launcher", ["launch.cmd"], LAUNCHERS.line("fake-server.mjs")],
+  ["a .cmd launcher that names its arguments %1 %2 ...", ["numbered.cmd"], LAUNCHERS.numbered("fake-server.mjs"), ODD_ARGS.slice(0, 9)],
   ["an npm node_modules/.bin shim", ["node_modules", ".bin", "shim.cmd"], LAUNCHERS.block("..\\..\\fake-server.mjs")],
 ]) {
   it(`${kind} in a folder with spaces and Korean gets every argument as written`, async () => {
@@ -373,9 +376,9 @@ for (const [kind, parts, body] of [
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, body);
     const env = { ...t.env, FAKE_ARGV: join(t.dir, "argv.json") };
-    const c = client(env, "0", [path, ...ODD_ARGS]);
+    const c = client(env, "0", [path, ...args]);
     await c.open();
-    assert.deepEqual(JSON.parse(readFileSync(env.FAKE_ARGV, "utf8")), ODD_ARGS);
+    assert.deepEqual(JSON.parse(readFileSync(env.FAKE_ARGV, "utf8")), args);
     await c.close();
   }, { skip: process.platform !== "win32" });
 }
