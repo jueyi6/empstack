@@ -48,7 +48,7 @@ function parseArgs(argv, env) {
 
 const cfg = parseArgs(process.argv.slice(2), process.env);
 const label = cfg.name || basename(cfg.command).replace(/\.[^.]*$/, "");
-const idleMs = cfg.idleMinutes * 60_000;
+const idleMs = Math.min(cfg.idleMinutes * 60_000, 2 ** 31 - 1); // a longer timer fires at once; this is 24 days
 const log = (text) => process.stderr.write(`[empstack mcp-proxy ${label}] ${text}\n`);
 
 

@@ -190,6 +190,17 @@ it("a call starts the server, idle stops its whole tree, the next call restarts 
   await c.close();
 });
 
+it("an idle time past the timer limit, 597 hours, still waits instead of stopping the server at once", async () => {
+  const t = setup();
+  const c = client(t.env, String(600 * 60));
+  await c.open();
+  await c.request("tools/call", { name: "echo" });
+  const [pid, childPid] = t.lastTree();
+  await sleep(1500);
+  assert.ok(alive(pid) && alive(childPid), "the server is still up");
+  await c.close();
+});
+
 it("calls in flight keep the server alive past the idle time", async () => {
   const t = setup();
   await warmCache(t.env);
