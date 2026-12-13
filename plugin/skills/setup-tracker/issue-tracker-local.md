@@ -34,4 +34,4 @@ The **map** is a file with one **child** file per ticket.
 - **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `done`.
 - **Ready query**: scan `.scratch/<effort>/issues/` for files with `Status: open` that are unblocked; first by number wins.
 - **Claim**: set `Status: in-progress` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: done`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Resolve**: append the answer under an `## Answer` heading, set `Status: done`, then add a context pointer (gist + link) under the `## Decisions so far` heading in `map.md`.

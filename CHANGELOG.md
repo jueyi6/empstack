@@ -6,6 +6,8 @@
 
 - **The loop guard no longer shows Claude a refusal in place of its redirect.** The model call that writes the redirect for a turn that looks stuck was not told who asks or why. One took the prompt for a stranger's attempt to steer someone's agent off its task, and its "I'm not going to write that redirect ..." went into the conversation as a tool result's context. The prompt now says the text is TokenEconomizer's feedback in the user's own session, and asks for it between `<redirect>` tags. Any other reply is dropped, and the guard shows its built-in redirect with the turn's counts.
 - **A `tool_roles` glob with a backwards range no longer stops the loop guard.** A pattern such as `[z-a]` raised an error at every tool call since 0.15.51.6, so the guard counted nothing. It now matches what TokenEconomizer's Python matches, `[]]` included.
+- **A wayfinder map's decisions land under their own heading.** The tracker docs `setup-tracker` writes said to append a decision to the map, which could put it at the end, under Out of scope. They now name the `## Decisions so far` heading. From mattpocock/skills @ 8497ce43. A repo set up earlier keeps the old sentence in its `docs/agents/issue-tracker.md`, since a rerun of `/empstack:setup-tracker` only adds missing sections. Edit that line by hand.
+- **`grill` does not end on facts it left unchecked.** The interview is over only once every fact the repo or tools can answer is looked up. From mattpocock/skills @ 1fffdf0c.
 
 ## 0.15.51.6 (2026-12-13)
 

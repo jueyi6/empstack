@@ -27,5 +27,5 @@ Interview the user until you reach a shared understanding. Facts are your job: l
 
 6. Hold the answers to the repo's language and code. Call out a term used against its glossary definition, and check what the user says about the code against the code.
    - A term is resolved or a decision is hard to reverse → read `../domain-modeling/SKILL.md` and record it.
-7. Find the ready questions again and ask the next round, until none is left and nothing is silently assumed.
+7. Find the ready questions again and ask the next round, until none is left, every fact the repo or tools can answer is looked up, and nothing is silently assumed.
 8. List the settled decisions in one block, and wait for the user's yes before acting on them.
