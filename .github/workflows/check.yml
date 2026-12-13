@@ -22,6 +22,9 @@ jobs:
         with:
           # The oldest Node empstack supports.
           node-version: 22.18.0
+      # tsc, for the gate's type check of plugin/hooks, which fails here where it cannot run.
+      - run: npm ci --ignore-scripts
+        working-directory: plugin/skills/empstack/scripts
       - run: node dev/tools/check.mjs
   # Types come out the same on every OS and Node, so one run covers them.
   typecheck:

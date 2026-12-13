@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -59,5 +59,54 @@ test("a playbook path given from the skill's root, a PR body rule worker.md word
     assert.match(run.stdout, /^README\.ko\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A claude on PATH that answers `--version` with FAKE_VERSION and `plugin test` with FAKE_CODE and FAKE_STDERR.
+function fakeClaude(dir) {
+  mkdirSync(dir, { recursive: true });
+  if (process.platform === "win32") {
+    writeFileSync(join(dir, "claude.cmd"), '@echo off\r\nif "%~1"=="--version" exit /b %FAKE_VERSION%\r\necho %FAKE_STDERR% 1>&2\r\nexit /b %FAKE_CODE%\r\n');
+  } else {
+    writeFileSync(join(dir, "claude"), '#!/bin/sh\n[ "$1" = --version ] && exit "$FAKE_VERSION"\necho "$FAKE_STDERR" >&2\nexit "$FAKE_CODE"\n', { mode: 0o755 });
+  }
+  return dir;
+}
+
+function gate(dir, bin, vars) {
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CI: "", EMPSTACK_REQUIRE_MODULE_TEST: "", FAKE_VERSION: "0", FAKE_CODE: "0", FAKE_STDERR: "", ...vars };
+  return spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--skip-node-tests"], { cwd: dir, env, encoding: "utf8" });
+}
+
+test("a check that could not run is named on the last line, and EMPSTACK_REQUIRE_MODULE_TEST=1 or CI fails it", () => {
+  const dir = copyTree();
+  const bin = fakeClaude(join(dir, "fake-bin"));
+  try {
+    const noClaude = gate(dir, bin, { FAKE_VERSION: "1" });
+    assert.equal(noClaude.status, 0, noClaude.stdout + noClaude.stderr);
+    assert.match(noClaude.stdout.trim().split("\n").at(-1), /^ok: .*\(skipped, .*module test: claude is not on PATH/);
+
+    const off = gate(dir, bin, { FAKE_CODE: "1", FAKE_STDERR: "hooks modules are turned off here" });
+    assert.equal(off.status, 0, off.stdout + off.stderr);
+    assert.match(off.stdout.trim().split("\n").at(-1), /^ok: .*module test: hooks modules are turned off here/);
+
+    const required = gate(dir, bin, { FAKE_VERSION: "1", EMPSTACK_REQUIRE_MODULE_TEST: "1" });
+    assert.equal(required.status, 1, required.stdout + required.stderr);
+    assert.match(required.stdout, /^module test did not run \(claude is not on PATH\) and EMPSTACK_REQUIRE_MODULE_TEST=1 is set$/m);
+
+    // The copy has no node_modules, so no tsc.
+    const ci = gate(dir, bin, { CI: "true" });
+    assert.equal(ci.status, 1, ci.stdout + ci.stderr);
+    assert.match(ci.stdout, /^hooks typecheck did not run \(tsc is not installed .*\) and CI is set$/m);
+
+    const failed = gate(dir, bin, { FAKE_CODE: "1", FAKE_STDERR: "boom" });
+    assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+    assert.match(failed.stdout, /^claude plugin test failed$/m);
+
+    const passed = gate(dir, bin, {});
+    assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+    assert.doesNotMatch(passed.stdout.trim().split("\n").at(-1), /module test/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// Lint for the empstack tree, then its tests. Run from the repo root:
-//   node dev/tools/check.mjs [--lint-only]
-import { cpSync, readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// Lint for the empstack tree, then its tests, the type check of plugin/hooks and the module test.
+// Run from the repo root:
+//   node dev/tools/check.mjs [--lint-only] [--skip-node-tests]
+// The last line names a check that could not run, such as the module test where claude is not on PATH.
+// EMPSTACK_REQUIRE_MODULE_TEST=1 fails that skip instead, for a release; where CI is set (GitHub does) so does the type check's.
+import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +13,8 @@ import { CLAUDE_CALLS, parseSwitches } from "../../plugin/hooks/lib/switchboard.
 import { CONTEXT_TOOL_DESCRIPTION } from "../../plugin/hooks/lib/compaction.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
-import { claudeSync } from "./routing/lib.mjs";
+import { hooksTypecheck } from "./hooks-typecheck.mjs";
+import { moduleTest } from "./module-test.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const pluginRoot = join(root, "plugin");
@@ -391,7 +395,11 @@ for (const path of execFileSync("git", ["ls-files", "-z", "--", "plugin", "dev"]
   if (file && existsSync(file) && readFileSync(file).includes(0)) fail(file, 'has a NUL byte, so git shows it as binary. Write it as an escape such as "\\0"');
 }
 
-if (process.argv.includes("--lint-only")) report();
+const skipped = [];
+if (process.argv.includes("--lint-only")) {
+  skipped.push("tests, hooks typecheck and module test: --lint-only");
+  report();
+}
 
 const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.test.mjs", "*.test.ts", ":!plugin/te"], { cwd: root, encoding: "utf8" })
   .split("\0")
@@ -416,33 +424,22 @@ const testEnv = {
   ...Object.fromEntries(Object.entries(gitConfig).flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
 };
 mkdirSync(home, { recursive: true });
-const testRun = spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: testEnv });
+const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: testEnv });
 rmSync(hostile, { recursive: true, force: true });
 if (testRun.status !== 0) problems.push("node --test failed");
 
-// `claude plugin test` takes every *.test.ts under the folder it is given,
-// watch-pr's node tests too, so it gets a copy holding the manifest, hooks/ and the module test.
-// CI has no claude, so they run on a maintainer's machine.
-if (claudeSync(["--version"]).status === 0) {
-  const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
-  cpSync(join(pluginRoot, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
-  cpSync(join(pluginRoot, "hooks"), join(copy, "hooks"), { recursive: true });
-  // The module test sits in dev/tests/hooks and reaches the hooks through
-  // ../../../plugin/hooks; in the copy it sits in hooks/test, where ../ is hooks.
-  const moduleTest = readFileSync(join(root, "dev", "tests", "hooks", "module.test.tsx"), "utf8").split("../../../plugin/hooks/").join("../");
-  mkdirSync(join(copy, "hooks", "test"));
-  writeFileSync(join(copy, "hooks", "test", "module.test.tsx"), moduleTest);
-  // stderr is read as well as shown: where settings or a policy turn hooks
-  // modules off, or the rollout flag could not be fetched yet, the command exits 1
-  // with "hooks modules are turned off here", which says nothing about the module,
-  // so the test is skipped as without claude.
-  const moduleRun = claudeSync(["plugin", "test", copy], { stdio: ["inherit", "inherit", "pipe"], encoding: "utf8" });
-  rmSync(copy, { recursive: true, force: true });
-  process.stderr.write(moduleRun.stderr ?? "");
-  if (moduleRun.status !== 0 && /hooks modules are turned off here/.test(moduleRun.stderr ?? ""))
-    console.log("skipped dev/tests/hooks/module.test.tsx: hooks modules are turned off here, or the rollout flag is not fetched yet (start claude once with network access and run again)");
-  else if (moduleRun.status !== 0) problems.push("claude plugin test failed");
-} else console.log("skipped dev/tests/hooks/module.test.tsx: claude is not on PATH");
+// A check that could not run is named on the last line, and fails where the environment says it must run.
+const mustRun = (name, why, required) => (required ? problems.push(`${name} did not run (${why}) and ${required} is set`) : skipped.push(`${name}: ${why}`));
+
+const types = hooksTypecheck();
+if (types.skipped) mustRun("hooks typecheck", types.skipped, process.env.CI && "CI");
+else for (const e of types.errors) problems.push(`plugin/hooks/${e.file}: ${e.code} ${e.message}`);
+
+const moduleResult = moduleTest();
+if (moduleResult.skipped) {
+  console.log(`skipped dev/tests/hooks/module.test.tsx: ${moduleResult.skipped}`);
+  mustRun("module test", moduleResult.skipped, process.env.EMPSTACK_REQUIRE_MODULE_TEST === "1" && "EMPSTACK_REQUIRE_MODULE_TEST=1");
+} else if (moduleResult.failed) problems.push(moduleResult.failed);
 
 report();
 
@@ -452,6 +449,6 @@ function report() {
     console.log(`\n${problems.length} problem(s)`);
     process.exit(1);
   }
-  console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}, tool ${CONTEXT_TOOL_DESCRIPTION.length}`);
+  console.log(`ok: ${skills.length} skills, entry ${entry.length} chars, listing ${frontmatter(entry).description.length}, session start ${sessionStart.length}, tool ${CONTEXT_TOOL_DESCRIPTION.length}${skipped.length ? ` (skipped, ${skipped.join("; ")})` : ""}`);
   process.exit(0);
 }
