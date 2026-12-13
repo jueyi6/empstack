@@ -90,6 +90,7 @@
 - **`/te-status`, `/te-config` and the other `te-*` commands now find your repository on Windows.** They passed Git Bash's `/c/Users/...` form of the folder, which Python read as `C:\c\Users\...`, so they reported a repository that does not exist and kept settings and state for it. They now pass the `C:/Users/...` form.
 - **`te` on Windows keeps a `!` in a folder name or argument.** The `te.cmd` launcher dropped exclamation marks from what it was given, so a repository such as `C:\work\hello!` was looked up under another name. Its arguments now reach `te` as typed.
 - **The hooks read a TokenEconomizer config.json or a settings.local.json saved with a byte order mark.** Such a file read as no settings at all, so the loop guard ran on defaults and a pruned tool was not given back when Claude called it.
+- **The README lists every hook empstack runs and says how to tell its hooks module is off.** Root-scan refusals and the bulk-reads note were missing, the prompt saving read "about half" where the CLI saves 30%, and the sidebar rows were listed in another order.
 
 ## 0.15.51.8 (2026-12-13)
 
