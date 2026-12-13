@@ -360,8 +360,9 @@ const uncopied = () =>
     ...[...agentFiles.values()].flatMap(agent => (agent.unreadable.length > 0 ? [[agent.name, { unreadable: agent.unreadable }] as const] : [])),
   ])
 
+// The `claude -p` switch pins shell calls, which no copy serves.
 const wanted = ($: EngineInterface, read: Switchboard) => [
-  ...[...read.models.values()].flat().flatMap(seat => (seat.autocompact ? [[POTETO, seat.autocompact] as const] : [])),
+  ...[...read.models].flatMap(([name, seats]) => (name === CLAUDE_CALLS ? [] : [seats].flat())).flatMap(seat => (seat.autocompact ? [[POTETO, seat.autocompact] as const] : [])),
   ...read.agentAutocompact,
 ].flatMap(([type, size]) => {
   const file = type === POTETO ? { name: POTETO, path: `${$.plugin.root}/agents/${POTETO}.md`, unreadable: [] } : agentFiles.get(type)

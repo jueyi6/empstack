@@ -32,6 +32,7 @@
 - **A switchboard that cannot be read is no longer wiped by a sidebar press.** When switches.md was locked or refused for a moment, as on Windows while an editor or sync tool holds it, a press in the sidebar wrote its one change over an empty switchboard and every other line was lost. The press now says the file cannot be read and writes nothing, and the autocompact sync waits while hub.json cannot be read instead of putting settings.json's size over a line edited by hand.
 - **Two quick presses in the sidebar both stick.** A second press made while the first was still writing read the old file, and its write undid the first one. Edits now run one after another.
 - **The lead's `raise` no longer lowers where a session auto-compacts.** A raise is meant to go at most 25% above the person's point, but one asking for less than that point moved it down, even below the context already in use. A raise now lands between the person's point and that most.
+- **A size on the `claude -p` switch no longer adds an unused agent type.** The switch pins `claude` commands in the shell, which run no subagent, yet a size written there registered a copy of poteto-agent at that size that no spawn used.
 
 ## 0.15.51.8 (2026-12-13)
 

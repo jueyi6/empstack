@@ -1005,6 +1005,12 @@ test('this session\'s row follows a `once` size and goes back to the base when t
   await ui.unmount()
 })
 
+test('a size on the claude -p switch registers no copy of poteto-agent, since no subagent runs on it', async ($, on) => {
+  const { registered } = engine(on, { language: '{"language":"English"}', switches: 'claude -p: haiku low 150k\nverifier: haiku 200k\n' })
+  await $.session.start(START)
+  expect(registered.map(spec => spec.name)).toEqual(['poteto-agent-200k'])
+})
+
 test('each window the switchboard names gets a copy of poteto-agent, and a poteto-agent spawn whose seat names one runs on it', async ($, on) => {
   const { registered, types } = engine(on, {
     language: '{"language":"English"}',
