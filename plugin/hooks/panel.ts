@@ -317,7 +317,6 @@ export function switchesOf(
     ...(NEXT_SESSION.includes(key) && board[key] !== started[key] ? { hint: labels.nextSession } : {}),
     ...unreadable(name),
   })
-  const sidebar = setting('sidebar', 'sidebar')
   const thisSession: SwitchRow | undefined = session && {
     name: labels.thisSession,
     value: sizeName(session.size),
@@ -396,7 +395,7 @@ export function switchesOf(
     ...(board.mcpIdle !== undefined && board.mcpIdleKeep.length > 0 ? [{ name: 'mcp idle keep', value: board.mcpIdleKeep.join(', ') }] : []),
   ]
   return {
-    sidebar: sidebar.hint || sidebar.unreadable !== undefined ? [sidebar] : [],
+    sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     workflow: [setting('workflow', 'workflow'), setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions')],
