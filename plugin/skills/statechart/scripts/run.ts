@@ -271,6 +271,9 @@ function* only(marks: Iterable<Mark>, rules: Set<string>) {
   }
 }
 
+// `.TLA` and `.Tla` name a module as `.tla` does, and TLC on a case-insensitive disk finds it by that name.
+export const moduleOf = (specFile: string) => path.basename(specFile).replace(/\.tla$/i, "");
+
 export async function check(specFile: string, configFile: string): Promise<CheckResult> {
   const cfg = readConfig({ file: configFile, text: fs.readFileSync(configFile, "utf8") });
   const checks = readChecks({ configFile, config: cfg });
@@ -327,7 +330,7 @@ export async function check(specFile: string, configFile: string): Promise<Check
       );
     }
     const sany = readSany(fs.readFileSync(xml.stdout, "utf8"));
-    const module = path.basename(specFile, ".tla");
+    const module = moduleOf(specFile);
     const spec = { ...readSpec({ module, sany, checks }), folder };
     const rules = stateRules(spec);
     const all = [...rules];
