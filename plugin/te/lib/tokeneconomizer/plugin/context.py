@@ -102,13 +102,17 @@ class LiveContext:
         cmd = [sys.executable, "-E", "-s", "-X", "utf8", *prefix, "-c", _RUN_CLI, core, *argv,
                "--host", self.host.name, "--cwd", self.repo.root]
         self.store.ensure()
+        # empstack: it starts in its own state folder, which `--cwd` makes enough. A process left
+        # in the checkout for up to a day (the `apply-pending` waiter) stops Windows from renaming
+        # or removing the folder: a `git worktree remove`, a moved repository.
+        home = self.store.base
         if os.name == "nt":
             from . import winspawn
-            return winspawn.spawn(cmd, self.repo.root, env, self.store.path(log_name))
+            return winspawn.spawn(cmd, home, env, self.store.path(log_name))
         log = open(self.store.path(log_name), "a", encoding="utf-8")
         try:
             subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                             cwd=self.repo.root, env=env, start_new_session=True)
+                             cwd=home, env=env, start_new_session=True)
         finally:
             log.close()
         return True

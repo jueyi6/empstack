@@ -205,3 +205,27 @@ print(denylist.restore(repo, store, ["mcp__a__x"]))
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["['mcp__a__x']", "['mcp__a__x']"]);
   assert.deepEqual(JSON.parse(readFileSync(settings(repo), "utf8")), { permissions: { deny: ["Mine"], allow: ["Bash(ls)"] } });
 });
+
+test("a detached te starts in its state folder and not in the repository, which Windows then cannot move or remove", needsPython, () => {
+  const here = lab();
+  const { repo } = here;
+  const r = pyIn(
+    here,
+    `
+import subprocess, sys
+from tokeneconomizer.plugin import context, hosts
+seen = {}
+class Popen:
+    def __init__(self, cmd, **kw):
+        seen.update(kw)
+subprocess.Popen = Popen
+ctx = context.LiveContext.build(hosts.HOSTS["claude"](), sys.argv[1])
+ctx.spawn(["fold"], "fold.log")
+print(seen["cwd"] == ctx.store.base)
+print(seen["cwd"] == ctx.repo.root)
+`,
+    repo,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["True", "False"]);
+});

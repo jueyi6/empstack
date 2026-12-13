@@ -81,6 +81,7 @@
 - **A failed write of TokenEconomizer's deny list no longer leaves debris or a false record.** On Windows a settings.local.json another program held for a moment made the write fail at once, leave a copy of your whole settings file as `.te.tmp` in the repository and mark the tool as pruned. The write now retries, cleans up after itself and records the rule only once it is in.
 - **A tool restore no longer fails now and then because another TokenEconomizer process removed a file.** When it was given no `--host`, `te` read the modified time of every file in the repository's state folder, and a temporary file removed in between stopped it before it restored anything. A file that is gone is now skipped.
 - **A `.claude/settings.local.json` that has a BOM no longer keeps TokenEconomizer's tool restore from working.** A file saved by PowerShell 5 starts with a BOM, which `te` took for invalid JSON and refused to edit, so a pruned tool stayed denied. The BOM is now read as nothing.
+- **A background TokenEconomizer process no longer keeps a repository folder from being moved or removed on Windows.** Its fold, judge and tool-pruning waiter, which can run for a day, started with the repository as their working directory, so `git worktree remove` or a rename failed with "permission denied" while one ran. They now start in their own state folder.
 
 ## 0.15.51.8 (2026-12-13)
 
