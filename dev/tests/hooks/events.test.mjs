@@ -307,6 +307,23 @@ test("a call goes by the settings its turn began with, and a change reaches the 
   assert.equal(read("sessions", `${id}.json`).turn.cum_turns, 65);
 });
 
+// The session's own document, not the pin of it.
+const ofSession = (id, path) => path.replaceAll("\\", "/").includes("repos/repo-1/claude/sessions/") && path.endsWith(`/${id}.json`);
+
+test("a session document that failed to save is saved with the next write, and its calls are not forgotten", async () => {
+  const { io, sender, read } = pinned();
+  const id = newId();
+  const send = sender(id);
+  let refused = 1;
+  io.replace = ((replace) => async (path, text) => {
+    if (ofSession(id, path) && refused-- > 0) throw new Error("EBUSY: the document is open");
+    return replace(path, text);
+  })(io.replace);
+  for (let n = 0; n < 64; n++) await send("PostToolUse", bash(n));
+  await release({ session_id: id }, io);
+  assert.equal(read("sessions", `${id}.json`).turn.cum_turns, 64);
+});
+
 test("turns that end at once in two sessions are both learned, past a claim another process left behind", async () => {
   const { envelope, reports, sender } = pinned([7]);
   writeFileSync(`${envelope}.claim`, "");

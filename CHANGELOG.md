@@ -62,6 +62,7 @@
 - **`statechart` no longer installs a JDK when JAVA names one.** Set JAVA and mise fetches only the TLC jar.
 - **The worktree cleanup audit no longer calls a worktree safe when removing it would delete work.** It now counts untracked files, ignored files such as `.env` (build output like `node_modules` excepted), submodule commits and unreadable or locked worktrees, and the playbook removes `safe` worktrees without `--force`.
 - **An agent file's tool list followed by a comment with brackets is read right.** `tools: [Read, Grep] # not [Bash]` gave the copy a tool named `Grep]`; the list now ends at its own closing bracket.
+- **A TokenEconomizer session document that failed to save is saved again.** A refused write used to drop the turn's counted calls, so the turn was learned as having none; they now stay counted for the next write.
 
 ## 0.15.51.8 (2026-12-13)
 

@@ -98,14 +98,23 @@ function hold(input, io, { sid, store }, isNew = false) {
   return entry;
 }
 
+// Calls the write did not reach the disk with stay counted, so the next write or the end of the session saves them.
 function save(input, io, entry) {
+  const calls = entry.unsaved;
   entry.unsaved = 0;
   entry.saves++;
   return io.later(async () => {
-    const session = await entry.session;
-    if (input.transcript_path) session.transcript = input.transcript_path;
-    session.updated = seconds();
-    await io.replace(entry.file, dump(session)).finally(() => entry.saves--);
+    try {
+      const session = await entry.session;
+      if (input.transcript_path) session.transcript = input.transcript_path;
+      session.updated = seconds();
+      await io.replace(entry.file, dump(session));
+    } catch (error) {
+      entry.unsaved += calls;
+      throw error;
+    } finally {
+      entry.saves--;
+    }
   });
 }
 
