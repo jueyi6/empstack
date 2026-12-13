@@ -1707,6 +1707,23 @@ test('a shell that could not be looked for at one event is looked for at the nex
   expect(runs.map(argv => argv[0])).toEqual(['sh'])
 })
 
+const PICK = /bigger model than Haiku/
+const pickModel = ($: Parameters<TestBody>[0]) => $.tool.call({ tool: 'Bash', command: 'claude -p "x" --model opus --effort high' })
+
+test('a note given once a session is given once, and the claim stays on disk for the session another process resumes', async ($, on) => {
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  expect(JSON.stringify(await pickModel($))).toMatch(PICK)
+  expect(JSON.stringify(await pickModel($))).not.toMatch(PICK)
+  expect([...disk.keys()].filter(path => path.includes('/claims/'))).toEqual(['/data/sessions/S1/claims/pick-model-note/session'])
+})
+
+test('a note a session was given before is not given again by the process that resumes it', async ($, on) => {
+  engine(on, { disk: { '/data/sessions/S1/claims/pick-model-note/session': '' } })
+  await $.session.start(START)
+  expect(JSON.stringify(await pickModel($))).not.toMatch(PICK)
+})
+
 // A process that starts in the same millisecond counts its replaces from 0 as well, so the name carries a random part of its own.
 test('a temporary file a replace writes carries a random part, since Date.now and the count alone can match another process', async ($, on) => {
   const { written } = engine(on, { disk: tePin() })

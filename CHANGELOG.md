@@ -73,6 +73,7 @@
 - **A compaction digest is no longer cut short when a write fails.** Adding a summary used to write over the whole file, so a failed write lost the session's earlier summaries; it now replaces the file in one step.
 - **A long session's compaction digest goes on in a second file instead of stopping at 4 MiB.** Past that size the engine could no longer read the file and later summaries were dropped; they now continue in `<session>.2.md`.
 - **Two Claude Code windows starting at the same moment no longer share a temporary file name.** A file empstack replaces is written through a temporary file whose name now has a random part, so one window cannot move the other's half-written text into place.
+- **A note empstack gives once a session is no longer given again when the session is resumed.** The record of the note is kept in a file in the session's folder, not only in memory, so a resumed session or a second process finds it.
 
 ## 0.15.51.8 (2026-12-13)
 

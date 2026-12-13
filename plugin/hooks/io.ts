@@ -125,7 +125,11 @@ export function io($: EngineInterface): Io {
     isWindows: async () => (await $.session.info()).platform === 'windows',
     isMac: async () => (await $.session.info()).platform === 'macos',
     isCompacting,
-    claim: async path => !claimed.has(path) && Boolean(claimed.add(path)),
+    claim: async path => {
+      if (claimed.has(path)) return false
+      claimed.add(path)
+      return $.fs.write(path, '', { ifVersion: 0 }).then(({ isSet }) => isSet, () => true)
+    },
     create: async path => (await $.fs.write(path, '', { ifVersion: 0 })).isSet,
     mtime: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => undefined),
     deniedTools: () =>
