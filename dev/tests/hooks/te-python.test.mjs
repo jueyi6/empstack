@@ -277,3 +277,18 @@ except Exception as e:
   assert.equal(what, "TimeoutExpired", r.stdout);
   assert.ok(Number(seconds) < 10, `took ${seconds} s for a 2 s timeout`);
 });
+
+// Git Bash's `pwd` is /c/Users/..., which native Python reads as C:\c\Users\... once MSYS path conversion is off (as it is in a hook's shell).
+test("the te skills hand `te` the folder in a form its Python reads", needsTe, () => {
+  const skills = ["te-config", "te-microskills", "te-repos", "te-status", "te-toolprune"];
+  const { repo } = lab();
+  for (const skill of skills) {
+    const text = readFileSync(fileURLToPath(new URL(`../../../plugin/skills/${skill}/SKILL.md`, import.meta.url)), "utf8");
+    const command = /```\n(.*)\n```/.exec(text)[1];
+    const where = /--cwd ("[^"]*")/.exec(command)[1];
+    const r = spawnSync("sh", ["-c", `printf %s ${where}`], { cwd: repo, env: { ...process.env, MSYS_NO_PATHCONV: "1" }, encoding: "utf8" });
+    assert.equal(r.status, 0, skill);
+    if (process.platform === "win32") assert.match(r.stdout, /^[A-Za-z]:[\\/]/, `${skill}: ${r.stdout}`);
+    else assert.equal(r.stdout, repo, skill);
+  }
+});
