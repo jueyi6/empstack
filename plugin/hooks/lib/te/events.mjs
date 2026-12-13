@@ -87,13 +87,22 @@ const held = new Map();
 const newSession = (input) => ({ session_id: input.session_id, host: "claude", started: seconds(), cwd: input.cwd, turns: [], nudges: 0, aborts: 0, judge_tokens: 0, writer_tokens: 0 });
 const isOpen = (g) => isObject(g) && Object.keys(g).length > 0;
 
+// A document that exists but cannot be read is not the start of a new session, which would write over it.
+async function readSession(file, input, io) {
+  const text = await io.read(file);
+  if (text === undefined && (await io.exists(file))) throw new Error(`${file} could not be read`);
+  return json(text) ?? newSession(input);
+}
+
 // `isNew`: a fold or another process may have written the document since, so it is read again.
 function hold(input, io, { sid, store }, isNew = false) {
   let entry = held.get(sid);
   if (!entry || (isNew && !entry.unsaved && !entry.saves)) {
     const file = `${store}/sessions/${sid}.json`;
-    entry = { file, unsaved: 0, saves: 0, session: io.read(file).then((text) => json(text) ?? newSession(input)) };
+    entry = { file, unsaved: 0, saves: 0, session: readSession(file, input, io) };
     held.set(sid, entry);
+    // A document that cannot be read is not held, so the next event reads it again.
+    entry.session.catch(() => held.get(sid) === entry && held.delete(sid));
   }
   return entry;
 }

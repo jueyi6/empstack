@@ -324,6 +324,23 @@ test("a session document that failed to save is saved with the next write, and i
   assert.equal(read("sessions", `${id}.json`).turn.cum_turns, 64);
 });
 
+test("a session document that exists but cannot be read is left as it is", async () => {
+  const { store, io, sender, read, reports } = pinned();
+  const id = newId();
+  const send = sender(id);
+  mkdirSync(join(store, "sessions"), { recursive: true });
+  writeFileSync(join(store, "sessions", `${id}.json`), JSON.stringify({ session_id: id, host: "claude", turns: [], kept: "earlier turns" }));
+  let isDown = true;
+  io.read = ((read) => async (path) => (isDown && ofSession(id, path) ? undefined : read(path)))(io.read);
+  for (let n = 0; n < 64; n++) await send("PostToolUse", bash(n));
+  await release({ session_id: id }, io);
+  assert.deepEqual([read("sessions", `${id}.json`).kept, reports.some((line) => /could not be read/.test(line))], ["earlier turns", true]);
+  isDown = false;
+  await send("PostToolUse", bash(100));
+  await release({ session_id: id }, io);
+  assert.deepEqual([read("sessions", `${id}.json`).kept, read("sessions", `${id}.json`).turn.cum_turns], ["earlier turns", 1]);
+});
+
 test("turns that end at once in two sessions are both learned, past a claim another process left behind", async () => {
   const { envelope, reports, sender } = pinned([7]);
   writeFileSync(`${envelope}.claim`, "");
