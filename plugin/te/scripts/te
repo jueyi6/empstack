@@ -15,6 +15,10 @@ if [ "${OS:-}" = Windows_NT ]; then
 fi
 # Session logs are UTF-8; without this, Python on Windows reads them in the ANSI code page.
 export PYTHONUTF8=1
+# empstack: the person's PYTHONPATH and PYTHONHOME are not for this program. An entry such as `.` or an empty one puts the checkout ahead of the
+# standard library, so a shlex.py there would run as `shlex`; the user site goes with them (python -E -s, which would also drop PYTHONUTF8).
+unset PYTHONPATH PYTHONHOME
+export PYTHONNOUSERSITE=1
 outside_windowsapps() {
   set -f; _ifs=$IFS; IFS=:
   for _d in $PATH; do

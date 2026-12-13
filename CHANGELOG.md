@@ -69,6 +69,7 @@
 - **The daily clean-up of empstack's state runs again after the clock went back.** A marker dated in the future used to stop it until the clock caught up.
 - **A failed lookup of the plugin's data folder or the shell no longer sticks for the whole session.** One failed read used to send every later session note to the temporary folder and switch te off; both are now asked for again at the next event.
 - **The repeat-failure guard no longer depends on the clock going forward.** After a clock set back, a success could stay unseen and the same call stay blocked, or fresh failures go uncounted; the guard now orders them by a counter.
+- **A PYTHONPATH of yours no longer lets a repository's own modules run inside TokenEconomizer.** A `shlex.py` at the checkout's root ran when a hook started te with `.` or an empty entry on PYTHONPATH; the launcher now ignores PYTHONPATH, PYTHONHOME and the user site.
 
 ## 0.15.51.8 (2026-12-13)
 
