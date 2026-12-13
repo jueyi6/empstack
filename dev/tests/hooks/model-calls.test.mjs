@@ -188,3 +188,10 @@ test("a model call behind flags, bunx, find -exec or a powershell -Command is se
   ])
     assert.equal(await denial(command), undefined, command);
 });
+
+test("a PowerShell block comment holds no call, and quotes around its marks keep the call", async () => {
+  const powershell = (command) => denial(command, lab(), "PowerShell");
+  assert.equal(await powershell("<# run claude -p x later #>\nGet-Date"), undefined);
+  assert.equal(await powershell("Get-Date <#\n claude -p x\n#> ; Get-Item a"), undefined);
+  assert.ok(await powershell("Write-Host '<#'; claude -p x; Write-Host '#>'"));
+});

@@ -229,6 +229,7 @@ export const fromPowerShell = (text) =>
   text
     .replace(/@(['"])[ \t]*\r?\n[\s\S]*?\r?\n\1@/g, "''")
     .replace(/`(\r\n|[\s\S])/g, " ")
+    .replace(/'[^']*'|"[^"]*"|<#[\s\S]*?#>/g, (m) => (m.startsWith("<#") ? " " : m))
     .replace(/\\/g, "/")
     .replace(/\$[\w:]+\s*=(?!=)/g, "")
     .replace(/'[^']*'|"[^"]*"|\$\{[^}]*\}|\$?\(|[{}]/g, (m) => (m.endsWith("(") ? "$(" : m === "{" || m === "}" ? ";" : m));
