@@ -10,9 +10,10 @@ const COMPACTIONS_KEPT_IDLE = 3;
 
 // The folder takes the name of the transcript's project folder, so a digest and
 // its transcript share a name even when the session ran inside a worktree.
-export function digestPath({ transcript_path, session_id }, stateRoot) {
+// A digest too big to read whole goes on in `<session>.2.md`, `<session>.3.md`, ...
+export function digestPath({ transcript_path, session_id }, stateRoot, part = 1) {
   const project = parent(String(transcript_path ?? "")).split(/[\\/]/).at(-1);
-  return [stateRoot, "digests", segment(project), `${segment(session_id ?? "")}.md`].join("/");
+  return [stateRoot, "digests", segment(project), `${segment(session_id ?? "")}${part > 1 ? `.${part}` : ""}.md`].join("/");
 }
 
 const skillsFolder = (io) => `${io.pluginRoot.replace(/\\/g, "/")}/skills`;
@@ -52,19 +53,24 @@ export async function afterCompaction(input, io) {
   return { context: notes.join("\n\n") };
 }
 
-// A session and its subagents write one digest, each summary after the last.
+// A session and its subagents write one digest, each summary after the last. The engine reads 4 MiB of a file whole at most, so a part that holds this much is full.
+const PART_BYTES = 3 * 1024 * 1024;
 let appended = Promise.resolve();
-async function append(file, text, io) {
-  const before = await io.read(file);
+async function append(input, text, io) {
+  const root = await io.stateRoot();
+  let part = 1;
+  while (await io.exists(digestPath(input, root, part + 1))) part++;
+  let file = digestPath(input, root, part);
+  let before = await io.head(file, PART_BYTES);
   if (before === undefined && (await io.exists(file))) throw new Error(`${file} cannot be read, so it is left as it is`);
+  if (before !== undefined && new TextEncoder().encode(before).length >= PART_BYTES) [file, before] = [digestPath(input, root, part + 1), undefined];
   await io.replace(file, `${before ?? ""}${text}`);
 }
 
 export async function postCompact(input, io) {
   if (!input.compact_summary) return;
-  const file = digestPath(input, await io.stateRoot());
   const summary = /<summary>([\s\S]*?)<\/summary>/.exec(input.compact_summary)?.[1] ?? input.compact_summary;
-  const done = appended.then(() => append(file, `## ${input.trigger} compaction\n\n${summary.trim()}\n\n`, io));
+  const done = appended.then(() => append(input, `## ${input.trigger} compaction\n\n${summary.trim()}\n\n`, io));
   appended = done.catch(() => undefined);
   await done;
 }

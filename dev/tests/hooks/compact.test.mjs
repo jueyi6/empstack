@@ -171,6 +171,19 @@ const engineIo = (env, { failWrites = false } = {}) => {
 };
 const compacted = (base, io, summary) => handle({ ...events.PostCompact, ...base, trigger: "auto", compact_summary: summary }, io);
 
+test("PostCompact goes on in a next file once a digest is too big for the engine to read whole", async () => {
+  const { env, digest, dir } = lab();
+  const base = { session_id: "s-1", transcript_path: join(dir, "t.jsonl") };
+  const file = digest();
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, `## auto compaction\n\n${"x".repeat(5 * 1024 * 1024)}\n\n`);
+  const io = engineIo(env);
+  await compacted(base, io, "Late summary.");
+  await compacted(base, io, "Later summary.");
+  const next = file.replace(/\.md$/, ".2.md");
+  assert.deepEqual([statSync(file).size > 5 * 1024 * 1024, readFileSync(next, "utf8")], [true, "## auto compaction\n\nLate summary.\n\n## auto compaction\n\nLater summary.\n\n"]);
+});
+
 test("PostCompact that fails to write leaves the digest's earlier summaries as they were", async () => {
   const { env, digest, dir } = lab();
   const base = { session_id: "s-1", transcript_path: join(dir, "t.jsonl") };
