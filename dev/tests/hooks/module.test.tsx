@@ -101,6 +101,8 @@ type World = {
   beneath?: (event: string, disk: Map<string, string>) => { additionalContext?: string[] }
   // The hook-errors.log entries the test causes on purpose. Any other entry fails the test.
   logs?: RegExp[]
+  // Reads of these paths answer only once `until` settles, as a slow disk would.
+  held?: { paths: RegExp; until: Promise<unknown> }
 }
 
 const VERSION = '9.8.7'
@@ -138,6 +140,7 @@ const engine = (
     hookEnv = {},
     beneath = () => ({}),
     logs = [],
+    held: holding,
   }: World = {},
 ) => {
   const disk = new Map(Object.entries(diskFiles ?? {}))
@@ -241,8 +244,9 @@ const engine = (
     if (path.replace(/\\/g, '/').includes(`${configDir}/`)) return undefined
     return PLUGIN_FILES.find(([pattern]) => pattern.test(path))?.[1]
   }
-  on('fs.read', (_, e) => {
+  on('fs.read', async (_, e) => {
     touched.push(slashed(e.path))
+    if (holding?.paths.test(e.path)) await holding.until
     if (unreadable?.test(e.path)) throw new Error(`EACCES: ${e.path}`)
     const entry = /^(.*)[\\/]skills[\\/]empstack[\\/]SKILL\.md$/.exec(e.path)
     if (entry) root = entry[1] ?? ''
@@ -2934,4 +2938,16 @@ test('a call of a tool no settings deny reads no tool pruning rule', async ($, o
   touched.length = 0
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   expect(touched.filter(path => path.endsWith('settings.local.json'))).toEqual([])
+})
+
+test('session start waits for no playbook read, and a playbook read meanwhile still shows once they land', async ($, on) => {
+  let land = () => {}
+  const until = new Promise<void>(done => (land = done))
+  const { root, opened } = engine(on, { language: '{"language":"English"}', held: { paths: /[\\/]playbooks[\\/]/, until } })
+  const started = await Promise.race([$.session.start(START).then(() => true), new Promise(done => setTimeout(done, 2000, false))])
+  expect(started).toBe(true)
+  const read = $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  land()
+  await read
+  expect(opened).toEqual([{ id: 'empstack', title: `empstack v${VERSION}`, placement: 'widget' }])
 })

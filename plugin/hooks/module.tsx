@@ -272,7 +272,19 @@ function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['
 // A /clear or a resume in the running process ends the conversation with no session.start; the next prompt replays the one that took its place.
 let isReplayDue = false
 
-// Awaited so the catalog exists before the first skill opens. Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
+const listContextTool = ($: EngineInterface) =>
+  $.tool.register({
+    name: 'adaptive-autocompact',
+    description: CONTEXT_TOOL_DESCRIPTION,
+    inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' }, once: { type: 'boolean' }, raise: { type: 'string' } } },
+    isDeferred: false,
+  })
+
+// The skills and playbooks, and the conversation replayed over them. Session start
+// does not wait for their 40-odd reads; the hooks that show an entry wait instead.
+let ready: Promise<void> = Promise.resolve()
+
+// Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
 const start = async ($: EngineInterface) => {
   const logged =
     <T,>(where: string, fallback: T) =>
@@ -280,11 +292,13 @@ const start = async ($: EngineInterface) => {
       report($, `session start: ${where}`, error)
       return fallback
     }
-  const [, , , , , panes, rows, agents] = await Promise.all([
+  const catalogLoaded = loadCatalog($).catch(logged('skills and playbooks', undefined))
+  const [, , , , panes, rows, agents] = await Promise.all([
     readVersion($).catch(logged('plugin version', undefined)),
     readCacheTtl($).catch(logged('prompt cache time', false)),
-    loadConfigs($).catch(logged('switchboard and language', undefined)),
-    loadCatalog($).catch(logged('skills and playbooks', undefined)),
+    loadConfigs($)
+      .catch(logged('switchboard and language', undefined))
+      .then(() => (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : undefined)),
     findAgents($).catch(logged('agent files', undefined)),
     $.ui.panes().catch(logged('panes', [])),
     $.session.messages().catch(logged('messages', [])),
@@ -299,10 +313,13 @@ const start = async ($: EngineInterface) => {
   ])
   boardText = await syncAutocompact($, boardText).catch(logged('autocompact sync', boardText))
   seeBoard(parseSwitches(boardText ?? ''))
-  replayed($, rows, agents)
+  ready = catalogLoaded.then(() => {
+    replayed($, rows, agents)
+    // A pane drawn while the state above was still loading holds the empty view until it is told to draw again.
+    $.ui.invalidate('ui.render')
+  })
   // A reload leaves the sidebar drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
-  // A pane drawn while the state above was still loading holds the empty view until it is told to draw again.
   $.ui.invalidate('ui.render')
 }
 
@@ -644,15 +661,6 @@ export const register: Register = (on, options) => {
     newTurnCopies()
     await registerCopies($).catch(() => undefined)
     await syncDesktop($, board).catch(error => report($, 'mcp idle', error))
-    if (isAdaptive)
-      await $.tool
-        .register({
-          name: 'adaptive-autocompact',
-          description: CONTEXT_TOOL_DESCRIPTION,
-          inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' }, once: { type: 'boolean' }, raise: { type: 'string' } } },
-          isDeferred: false,
-        })
-        .catch(() => undefined)
     return next(e)
   })
 
@@ -674,6 +682,7 @@ export const register: Register = (on, options) => {
   on('command.describe', { command: LEGACY_AUTOCOMPACT }, ($, e, next) => next({ ...e, isHidden: true }))
 
   on('skill.prompt', async ($, e, next) => {
+    await ready
     const key = skillKey(e.skill, $.plugin.name)
     show($, () => key, isMain(e))
     if (key === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`) {
@@ -685,6 +694,7 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: ['Read'] }, async ($, e, next) => {
     const key = e.tool === 'Read' ? readKey(e.file_path, $.plugin.root) : undefined
+    if (key !== undefined) await ready
     show($, () => key, isMain(e))
     const result = await next(e)
     return isAdaptive && isMain(e) && key?.startsWith('playbook/') ? withSize($, result) : result
@@ -717,6 +727,7 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     if (isReplayDue) {
       isReplayDue = false
+      await ready
       const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
       replayed($, rows, agents)
     }
@@ -880,7 +891,7 @@ export const register: Register = (on, options) => {
       if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const session = await sessionAutocompact($).catch(() => undefined)
+    const [session] = await Promise.all([sessionAutocompact($).catch(() => undefined), ready])
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
