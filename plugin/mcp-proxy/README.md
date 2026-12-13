@@ -102,7 +102,7 @@ The configs start the proxy as `node --lite-mode --max-semi-space-size=1 proxy.m
 ## Tests
 
 ```powershell
-node --test "mcp-proxy/**/*.test.mjs"
+node --test "dev/tests/mcp-proxy/*.test.mjs"
 ```
 
-`test/proxy.test.mjs` drives the proxy over stdio with a fake server, `test/fake-server.mjs`. The fake server starts a child that outlives it, like a launcher's Python child, so the tests can check that the whole tree stops. They also cover cancelled calls, a 20 MB message under the configs' Node flags, and on Windows the `.cmd` lookup and the quoting of odd arguments through batch launchers in a folder with spaces and Korean, the real `npx` included. `test/lib.test.mjs` covers the switch, the config rewrite, the search per platform, the sync and `wrap.mjs`.
+Run from the repository root. `dev/tests/mcp-proxy/proxy.test.mjs` drives the proxy over stdio with a fake server, `fake-server.mjs` beside it. The fake server starts a child that outlives it, like a launcher's Python child, so the tests can check that the whole tree stops. They also cover cancelled calls, a 20 MB message under the configs' Node flags, and on Windows the `.cmd` lookup and the quoting of odd arguments through batch launchers in a folder with spaces and Korean, the real `npx` included. `dev/tests/mcp-proxy/lib.test.mjs` covers the switch, the config rewrite, the search per platform, the sync and `wrap.mjs`.
