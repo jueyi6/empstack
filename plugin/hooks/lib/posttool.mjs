@@ -167,16 +167,16 @@ const RUNS_KEPT = 256;
 // Covers the call's line and its siblings' results for 98.7% of read-only calls in 771 local transcripts.
 const RUN_TAIL_BYTES = 64 * 1024;
 
-const setRun = (key, run) => {
-  runs.delete(key);
-  if (runs.size >= RUNS_KEPT) runs.delete(runs.keys().next().value);
-  runs.set(key, run);
+const keep = (map, key, value) => {
+  map.delete(key);
+  if (map.size >= RUNS_KEPT) map.delete(map.keys().next().value);
+  map.set(key, value);
 };
 
 async function serialReads(input, io) {
   if (isPlanTool(input.tool_name)) return;
   const key = `${input.transcript_path}\0${agentKey(input)}`;
-  if (!isReadOnly(input.tool_name, input.tool_input)) return setRun(key, NO_RUN);
+  if (!isReadOnly(input.tool_name, input.tool_input)) return keep(runs, key, NO_RUN);
   const transcript = input.agent_id ? agentFile(input.transcript_path, input.agent_id) : input.transcript_path;
   const message = callMessage((await io.tail(transcript, RUN_TAIL_BYTES)) ?? "", input.tool_use_id);
   if (!message) return;
@@ -184,7 +184,7 @@ async function serialReads(input, io) {
   // A subagent's prompt_id follows the lead's prompts, which never reach its context.
   const next = nextRun(previous, message, input.agent_id ? undefined : input.prompt_id);
   if (next === previous) return;
-  setRun(key, next);
+  keep(runs, key, next);
   if (next.run !== 3) return;
   if ((await readSwitches(io)).serialReads === "off") return;
   if (!(await claim(input, io, "serial-reads-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
@@ -205,9 +205,7 @@ async function bulkReads(input, io) {
   const key = `${input.transcript_path}\0${input.prompt_id}`;
   const before = bulk.get(key) ?? 0;
   const total = before + JSON.stringify(input.tool_response ?? "").length;
-  bulk.delete(key);
-  if (bulk.size >= RUNS_KEPT) bulk.delete(bulk.keys().next().value);
-  bulk.set(key, total);
+  keep(bulk, key, total);
   if (before >= BULK || total < BULK) return;
   const switches = await readSwitches(io);
   if (switches.bulkReads === "off" || switches.mode === "solo") return;
