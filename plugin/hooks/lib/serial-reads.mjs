@@ -108,11 +108,12 @@ export function callMessage(tail, toolUseId) {
 
 export const NO_RUN = { message: undefined, prompt: undefined, run: 0 };
 
-// `run` counts the agent's messages in a row that made only read-only calls; a message already counted is left as it is.
+// `run` counts the agent's messages in a row that made one read-only call; a message already counted is left as it is.
+// A message that sent several reads together is what the note asks for, so it starts the run over.
 // A new prompt starts it over: reads on either side of it could not have been batched.
 export function nextRun(previous, message, prompt) {
-  const reads = message.calls.filter((c) => !isPlanTool(c.name)).every((c) => isReadOnly(c.name, c.input));
-  if (!reads) return { message: message.id, prompt, run: 0 };
+  const calls = message.calls.filter((c) => !isPlanTool(c.name));
+  if (calls.length > 1 || !calls.every((c) => isReadOnly(c.name, c.input))) return { message: message.id, prompt, run: 0 };
   if (message.id === previous.message) return previous;
   return { message: message.id, prompt, run: prompt === previous.prompt ? previous.run + 1 : 1 };
 }

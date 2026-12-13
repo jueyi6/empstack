@@ -79,9 +79,10 @@ test("the third message in a row that only reads gets the note, with the context
   assert.match(note, /Send the reads you can already name together in one message; chain only when the next read needs this result\./);
 });
 
-test("a message holding three parallel reads counts as one message", async () => {
+test("a message that sent its reads together is not a one-at-a-time message: it starts the run over", async () => {
   const { run } = lab();
-  assert.deepEqual(await run([[read, grep, cat], [read]]), [false, false]);
+  assert.deepEqual(await run([[read], [read], [read, grep], [read]]), [false, false, false, false]);
+  assert.deepEqual(await run([[read, grep, cat], [read], [read]]), [false, false, false]);
   assert.deepEqual(await run([[read]]), [true]);
 });
 
