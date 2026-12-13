@@ -33,6 +33,8 @@ export type Io = {
   report(where: string, error: unknown): void
   isWindows(): Promise<boolean>
   isMac(): Promise<boolean>
+  /** The days Claude Code keeps transcripts (cleanupPeriodDays) when the settings name them; only the module has it. */
+  keptDays?(): Promise<number | undefined>
   /** Whether this turn ends in a compaction the Lead asked for. */
   isCompacting(): boolean
   stateRoot(): Promise<string>

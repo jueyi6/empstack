@@ -108,3 +108,13 @@ test("the digest of the session that starts stays, however old, as does its proj
   await prune("s1", on(root), now);
   assert.deepEqual([existsSync(mine), existsSync(other)], [true, false]);
 });
+
+test("the days Claude Code keeps transcripts keep the digests as long, and under 30 days change nothing", async () => {
+  const [now, io] = [Date.now(), (root, days) => ({ ...on(root), keptDays: async () => days })];
+  for (const [days, expected] of [[90, [true, false]], [7, [false, false]], [undefined, [false, false]]]) {
+    const root = fresh();
+    const files = [aged(root, "p", "kept.md", 45, now), aged(root, "p", "gone.md", 100, now)];
+    await prune("s0", io(root, days), now);
+    assert.deepEqual(files.map((file) => existsSync(file)), expected, `kept for ${days} days`);
+  }
+});

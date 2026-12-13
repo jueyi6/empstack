@@ -28,27 +28,34 @@ export async function entry(input, io) {
   return { context: NOTE + pickModel + settings(board) };
 }
 
-// Claude Code deletes a transcript after 30 days (cleanupPeriodDays), so state no hook wrote to for that long goes: session folders and compaction digests.
+// Claude Code deletes a transcript after 30 days, or the cleanupPeriodDays the person set, so state no hook wrote to for that long goes: session folders and compaction digests.
 // Runs at session start at most daily, by a marker's mtime.
 const DAY_MS = 24 * 60 * 60 * 1000;
-const KEEP_MS = 30 * DAY_MS;
+const KEEP_DAYS = 30;
+
+// Never under 30 days, whatever the person set, so a short setting does not make empstack forget its notes sooner.
+async function keepMs(io) {
+  const days = await io.keptDays?.();
+  return Math.max(KEEP_DAYS, Number.isFinite(days) ? days : 0) * DAY_MS;
+}
 
 export async function prune(keepId, io, now = Date.now()) {
   const root = await io.stateRoot();
   const marker = under(root, "pruned");
   if (now - ((await io.mtime(marker)) ?? 0) < DAY_MS) return;
   await io.write(marker, "");
-  await pruneOld(under(root, "sessions"), now, io, segment(keepId));
+  const kept = await keepMs(io);
+  await pruneOld(under(root, "sessions"), now, io, kept, segment(keepId));
   for (const { name } of await io.list(under(root, "digests"))) {
     const dir = under(root, "digests", name);
     // A resumed session's digest is the one its next compaction adds to.
-    await pruneOld(dir, now, io, `${segment(keepId)}.md`);
+    await pruneOld(dir, now, io, kept, `${segment(keepId)}.md`);
     await io.remove(dir);
   }
 }
 
-async function pruneOld(dir, now, io, keep) {
-  const isOld = ({ mtime }) => now - mtime > KEEP_MS;
+async function pruneOld(dir, now, io, kept, keep) {
+  const isOld = ({ mtime }) => now - mtime > kept;
   for (const found of (await io.list(dir)).filter((found) => found.name !== keep && isOld(found))) {
     const path = under(dir, found.name);
     // A file written over leaves its folder's time as it was.

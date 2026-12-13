@@ -126,6 +126,7 @@ export function io($: EngineInterface): Io {
         },
         () => undefined,
       ),
+    keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
     restore: async (cwd, tools) => {
       const shell = await sh($)
       if (!shell) return
