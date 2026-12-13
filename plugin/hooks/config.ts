@@ -6,7 +6,7 @@ const valuesOf = async (reads: [string, Promise<string | undefined>][]): Promise
   Object.fromEntries(await Promise.all(reads.map(async ([name, value]) => [name, await value] as const)))
 
 // The engine lets a module read only variables it names; dev/tests/hooks/paths.test.mjs fails on one paths.mjs reads and this misses.
-export async function placesOf($: EngineInterface) {
+async function readPlaces($: EngineInterface) {
   const env = await valuesOf([
     ['CLAUDE_CONFIG_DIR', $.env.get('CLAUDE_CONFIG_DIR')],
     ['EMPSTACK_SWITCHES_FILE', $.env.get('EMPSTACK_SWITCHES_FILE')],
@@ -27,26 +27,36 @@ export async function placesOf($: EngineInterface) {
   return { env, home: paths.homeOf(env, isWindows), temp: paths.tempOf(env, isWindows) }
 }
 
+// Read once per load: the variables hold for the process, and every event needs them.
+let places: ReturnType<typeof readPlaces> | undefined
+export function placesOf($: EngineInterface) {
+  places ??= readPlaces($).catch(error => {
+    places = undefined
+    throw error
+  })
+  return places
+}
+
 // session.info's configRoot is the project's settings folder, not this one.
-export async function configDir($: EngineInterface, places = placesOf($)) {
-  const { env, home } = await places
+export async function configDir($: EngineInterface) {
+  const { env, home } = await placesOf($)
   const dir = paths.claudeDir(env, home)
   if (!dir) report($, 'config folder', new Error('none of CLAUDE_CONFIG_DIR, USERPROFILE and HOME is set'))
   return dir
 }
 
-export async function switchesFile($: EngineInterface, places = placesOf($)) {
-  const { env, home } = await places
+export async function switchesFile($: EngineInterface) {
+  const { env, home } = await placesOf($)
   return paths.switchesFile(env, home)
 }
 
-export async function languageFile($: EngineInterface, places = placesOf($)) {
-  const { env, home } = await places
+export async function languageFile($: EngineInterface) {
+  const { env, home } = await placesOf($)
   return paths.languageFile(env, home)
 }
 
-export async function teHome($: EngineInterface, places = placesOf($)) {
-  const { env, home } = await places
+export async function teHome($: EngineInterface) {
+  const { env, home } = await placesOf($)
   return paths.activeTeHome(env, home)
 }
 
@@ -82,9 +92,18 @@ export async function teEnv($: EngineInterface) {
 }
 
 // Only hooks get CLAUDE_PLUGIN_DATA.
-export async function stateRoot($: EngineInterface, places = placesOf($)) {
-  const [{ env, temp }, hookEnv] = await Promise.all([places, $.process.hookEnv().catch(() => undefined)])
+async function readStateRoot($: EngineInterface) {
+  const [{ env, temp }, hookEnv] = await Promise.all([placesOf($), $.process.hookEnv().catch(() => undefined)])
   return paths.stateRoot({ ...env, CLAUDE_PLUGIN_DATA: hookEnv?.CLAUDE_PLUGIN_DATA }, temp)
+}
+
+let root: Promise<string> | undefined
+export function stateRoot($: EngineInterface) {
+  root ??= readStateRoot($).catch(error => {
+    root = undefined
+    throw error
+  })
+  return root
 }
 
 export function report($: EngineInterface, where: string, error: unknown) {

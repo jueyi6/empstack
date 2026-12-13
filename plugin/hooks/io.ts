@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { isCompacting } from './compaction'
-import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
+import { configDir, languageFile, report, stateRoot, switchesFile, teEnv, teHome } from './config'
 import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
 import { under } from './lib/paths.mjs'
@@ -91,9 +91,6 @@ export const saved = () => saving
 // One event's io: its environment is read once.
 export function io($: EngineInterface): Io {
   const root = $.plugin.root
-  let read: ReturnType<typeof placesOf> | undefined
-  const places = () => (read ??= placesOf($))
-  let state: Promise<string> | undefined
   const env = () => $.process.hookEnv()
   const teArgv = async (args: string[], cwd: string) => {
     const shell = await sh($)
@@ -129,15 +126,15 @@ export function io($: EngineInterface): Io {
     },
     wait: ms => new Promise(done => setTimeout(done, ms)),
     report: (where, error) => report($, where, error),
-    stateRoot: () => (state ??= stateRoot($, places())),
-    claudeDir: () => configDir($, places()),
-    switchesFile: () => switchesFile($, places()),
-    languageFile: () => languageFile($, places()),
+    stateRoot: () => stateRoot($),
+    claudeDir: () => configDir($),
+    switchesFile: () => switchesFile($),
+    languageFile: () => languageFile($),
     ask: (question, header, options) => $.ui.ask(question, { header, options }),
     agents: () => $.agent.list().catch(() => []),
     pluginRoot: root,
     te: {
-      home: () => teHome($, places()),
+      home: () => teHome($),
       env: () => teEnv($),
       run: async (args, cwd, stdin = '') => {
         await saving

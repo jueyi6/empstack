@@ -171,7 +171,11 @@ const engine = (
   const registered: { name: string; description: string; prompt: string; autoCompactWindow?: number }[] = []
   const types: string[] = []
   const configDir = vars.CLAUDE_CONFIG_DIR ?? `${platform === 'windows' ? vars.USERPROFILE : vars.HOME}/.claude`
-  on('env.get', (_, e) => ({ value: vars[e.name] }))
+  const envReads: string[] = []
+  on('env.get', (_, e) => {
+    envReads.push(e.name)
+    return { value: vars[e.name] }
+  })
   on('env.set', (_, e) => {
     if (envRefusal.reason) return { value: { deny: envRefusal.reason } }
     sets.push(`${e.name}=${e.value ?? ''}`)
@@ -370,6 +374,7 @@ const engine = (
     logged,
     submitted,
     sets,
+    envReads,
     envRefusal,
     tools,
     edit: (text: string) => (board = text),
@@ -2894,4 +2899,14 @@ test('a context floor in settings.json env, which Claude Code also puts in the s
   await typeIn(ui, 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', 'default')
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ env: { KEEP: 'x' } })
   await ui.unmount()
+})
+
+test('the folders a session uses are worked out from the environment once, not at every event', async ($, on) => {
+  const { envReads } = engine(on)
+  await $.session.start(START)
+  for (const n of [1, 2, 3]) {
+    await $.tool.call({ tool: 'Grep', pattern: `p${n}` })
+    await $.classic.PostToolUse({ tool_name: 'Grep', tool_input: { pattern: `p${n}` }, tool_use_id: `u${n}`, tool_response: {} } as never)
+  }
+  expect(envReads.filter(name => name === 'CLAUDE_CONFIG_DIR').length).toBe(1)
 })

@@ -32,13 +32,18 @@ async function withEnv(changes, run) {
   }
 }
 
-const hooksModule = async () => ({
-  claudeDir: await config.configDir(engine),
-  switches: await config.switchesFile(engine),
-  language: await config.languageFile(engine),
-  state: await config.stateRoot(engine),
-  te: await config.teHome(engine),
-});
+// A fresh copy each time: the module reads the folders once per load, and each case is a load of its own.
+let loads = 0;
+const hooksModule = async () => {
+  const loaded = await import(`../../../plugin/hooks/config.ts?load=${++loads}`);
+  return {
+    claudeDir: await loaded.configDir(engine),
+    switches: await loaded.switchesFile(engine),
+    language: await loaded.languageFile(engine),
+    state: await loaded.stateRoot(engine),
+    te: await loaded.teHome(engine),
+  };
+};
 const inNode = async () => ({
   claudeDir: claudeDir(),
   switches: switchesFile(),
