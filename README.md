@@ -2,7 +2,9 @@
 
 English | [한국어](README.ko.md)
 
-One plugin, installed once, that makes Claude Code work through a full engineering workflow and costs fewer tokens doing it. You change no settings.
+One plugin, installed once, that makes Claude Code work through a full engineering workflow. You change no settings.
+
+Every number in this README comes with how it was measured.
 
 ![The empstack pane: the stage, the playbook and the task list as a task moves through them](assets/sidebar.gif)
 
