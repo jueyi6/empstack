@@ -103,6 +103,8 @@ type World = {
   hookEnvDown?: () => boolean
   // These variables are refused by `$.env.get` once each, as a read that fails once.
   envRefusedOnce?: string[]
+  // How long each `$.process.run` takes, in ms.
+  runTakes?: number
   // What the hooks beneath the module's answer.
   beneath?: (event: string, disk: Map<string, string>) => { additionalContext?: string[] }
   // The hook-errors.log entries the test causes on purpose. Any other entry fails the test.
@@ -146,6 +148,7 @@ const engine = (
     answer = () => undefined,
     hookEnv = {},
     hookEnvDown = () => false,
+    runTakes = 0,
     envRefusedOnce = [],
     beneath = () => ({}),
     logs = [],
@@ -155,6 +158,10 @@ const engine = (
   const disk = new Map(Object.entries(diskFiles ?? {}))
   const touched: string[] = []
   const runs: (readonly string[])[] = []
+  const inits: ({ cwd?: string } | undefined)[] = []
+  const written: string[] = []
+  let active = 0
+  let busiest = 0
   const toasts: string[] = []
   const transcriptLines: string[] = []
   const calls: Record<string, unknown>[] = []
@@ -295,14 +302,19 @@ const engine = (
     if (hookEnvDown()) throw new Error('EACCES: the plugin data folder')
     return { value: { CLAUDE_PLUGIN_DATA: '/data', ...hookEnv } }
   })
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
     // On Windows the engine starts only a command named by its absolute path.
     if (platform === 'windows' && !/^([A-Za-z]:[\\/]|\\\\)/.test(e.argv[0] ?? '')) throw new Error(`cannot start ${e.argv[0]}: not an absolute path`)
     runs.push(e.argv)
+    inits.push(e.init)
+    busiest = Math.max(busiest, ++active)
+    if (runTakes) await new Promise(done => setTimeout(done, runTakes))
+    active--
     const stdout = run(e.argv, disk, e.init?.stdin)
     return { value: { exitCode: 0, stdout: stdout ?? '', stderr: '' } }
   })
   on('fs.write', (_, e) => {
+    written.push(slashed(e.path))
     if (unwritable?.test(e.path)) throw new Error(`EACCES: ${e.path}`)
     if (ERRORS_LOG.test(e.path)) {
       log = e.text
@@ -426,6 +438,9 @@ const engine = (
     invalidations: () => invalidations,
     disk,
     runs,
+    inits,
+    written,
+    busiest: () => busiest,
     calls,
     toasts,
     transcriptLines,
@@ -1690,6 +1705,17 @@ test('a shell that could not be looked for at one event is looked for at the nex
   expect(runs).toEqual([])
   await $.tool.call({ tool: 'CronList' })
   expect(runs.map(argv => argv[0])).toEqual(['sh'])
+})
+
+// A process that starts in the same millisecond counts its replaces from 0 as well, so the name carries a random part of its own.
+test('a temporary file a replace writes carries a random part, since Date.now and the count alone can match another process', async ($, on) => {
+  const { written } = engine(on, { disk: tePin() })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
+  await $.classic.SessionEnd(END)
+  const parts = written.flatMap(path => path.match(/\.\d+\.\d+\.([a-z0-9]+)\.tmp$/)?.[1] ?? [])
+  expect(parts.length).toBeGreaterThan(0)
+  expect(parts.filter(part => part.length < 4)).toEqual([])
 })
 
 const REPEATED =

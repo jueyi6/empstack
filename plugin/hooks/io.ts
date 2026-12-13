@@ -44,7 +44,7 @@ const claimed = new Set<string>()
 // Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second.
 let copies = 0
 async function replace($: EngineInterface, path: string, text: string) {
-  const temp = `${path}.${Date.now()}.${copies++}.tmp`
+  const temp = `${path}.${Date.now()}.${copies++}.${Math.random().toString(36).slice(2, 8)}.tmp`
   await $.fs.write(temp, text)
   const end = Date.now() + 1000
   for (let tries = 1; ; tries++)
