@@ -8,12 +8,13 @@ import { root } from "./measure.mjs";
 import { claudeSync } from "./routing/lib.mjs";
 
 const pluginRoot = join(root, "plugin");
+export const TIMEOUT_MS = 10 * 60_000; // a run takes about two minutes
 
 // { skipped: <why> } where it cannot run, { failed: <why> } where it ran and did not pass, else {}.
 // `claude plugin test` takes every *.test.ts under the folder it is given,
 // watch-pr's node tests too, so it gets a copy holding the manifest, hooks/ and the module test.
-export function moduleTest({ env = process.env } = {}) {
-  if (claudeSync(["--version"], { env }).status !== 0) return { skipped: "claude is not on PATH" };
+export function moduleTest({ env = process.env, timeout = TIMEOUT_MS } = {}) {
+  if (claudeSync(["--version"], { env, timeout: 30_000 }).status !== 0) return { skipped: "claude is not on PATH" };
   const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
   try {
     cpSync(join(pluginRoot, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
@@ -26,8 +27,10 @@ export function moduleTest({ env = process.env } = {}) {
     // stderr is read as well as shown: where settings or a policy turn hooks
     // modules off, or the rollout flag could not be fetched yet, the command exits 1
     // with "hooks modules are turned off here", which says nothing about the module.
-    const run = claudeSync(["plugin", "test", copy], { env, stdio: ["inherit", "inherit", "pipe"], encoding: "utf8" });
+    // On Windows the timeout ends cmd.exe, which runs claude, and not claude itself: a hung claude is left running.
+    const run = claudeSync(["plugin", "test", copy], { env, timeout, stdio: ["inherit", "inherit", "pipe"], encoding: "utf8", maxBuffer: 1 << 26 });
     process.stderr.write(run.stderr ?? "");
+    if (run.error?.code === "ETIMEDOUT") return { failed: `claude plugin test did not finish in ${timeout / 1000} s` };
     if (run.status === 0) return {};
     if (/hooks modules are turned off here/.test(run.stderr ?? ""))
       return { skipped: "hooks modules are turned off here, or the rollout flag is not fetched yet (start claude once with network access and run again)" };
