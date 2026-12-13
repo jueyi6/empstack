@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
 import { boundary, call, events, runPreToolUse, writeTranscript } from "./run.mjs";
 
 const entry = () => call("Skill", { skill: "empstack:empstack" });
@@ -173,6 +175,15 @@ test("by default a subagent may start agents only as an autopilot owner", async 
   assert.match(worker, /Only an autopilot owner may start agents \("nested subagents: autopilot" in .*\), and your brief has no "Switch: autopilot owner" line\./);
   assert.match(worker, /Do the work yourself, or report what is left to your lead\.$/);
   assert.equal(await fromSubagent({ depth: 1, brief: OWNER }), undefined);
+});
+
+test("a brief the hook opened with the worker rules is still read for its own Switch line", async () => {
+  const skill = join(resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugin"), "skills", "empstack");
+  const files = { folder: "/p/skills/empstack", worker: readFileSync(join(skill, "worker.md"), "utf8"), contract: readFileSync(join(skill, "references", "worker-contract.md"), "utf8") };
+  for (const type of ["empstack:poteto-agent", "Explore"]) {
+    assert.equal(await fromSubagent({ depth: 1, brief: workerBrief(type, "Goal: land PR 2.\nSwitch: autopilot owner\n", files) }), undefined, type);
+    assert.match(await fromSubagent({ depth: 1, brief: workerBrief(type, "Goal: fix it.\nSwitch: verifier\n", files) }), /Only an autopilot owner/, type);
+  }
 });
 
 test("nested subagents on lets any subagent start agents, and off lets none", async () => {

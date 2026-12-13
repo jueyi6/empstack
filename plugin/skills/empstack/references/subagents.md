@@ -36,7 +36,7 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 
 **Nested subagents.** `nested subagents` in the switchboard decides which subagents may start subagents of their own, and a hook refuses the rest. `autopilot`, the default, allows only an owner, whose brief carries `Switch: autopilot owner`. `on` allows any subagent you started, and its brief should say so. `off` allows none, owners included. A nested subagent never starts one.
 
-**Briefs.** The kickoff's first line is `Read <path>/worker.md before anything else.`, `<path>` being the absolute path of the empstack skill's folder, the parent of this file's folder. The goal comes next. The rest says what done looks like and leaves the method to the worker.
+**Briefs.** A hook puts [worker.md](../worker.md) above each worker's kickoff, with the Answer or Review section of [worker-contract.md](worker-contract.md) when its type or switch asks a question or checks a change, and nothing above an `arena runners` seat. The kickoff opens with the goal. The rest says what done looks like and leaves the method to the worker.
 
 - Include why the goal matters (when not obvious), the done-when, the files and folders the worker may change, and what this chat already tried and saw fail.
 - Leave out steps, an implementation plan, summaries of code the worker can open itself, and the rules it already gets from [worker.md](../worker.md) or [worker-contract.md](worker-contract.md).
@@ -47,7 +47,7 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 
 **Sessions you start.** A hook opens the brief of a **Linked session** you start with one line: nobody may be watching, so it makes each choice it can undo and stops only before one it cannot. It gets no worker.md. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
 
-- Write its brief per **Briefs**, without the worker.md line or a `Switch:` line.
+- Write its brief per **Briefs**, without a `Switch:` line.
 - Hold back no reversible change. To keep a call for yourself, ask for it under Open.
 - When its note arrives, read its last message whole with `list_events` before you report. Answer what it left open with `SendMessage`, take the rest yourself, and bring the person only the calls that are theirs.
 

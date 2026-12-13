@@ -72,7 +72,7 @@ Read the leaf in full for any principle you apply. The leaf is `../principle-<ti
 ## Contract
 
 - Open each PR `## Why` and final report with the goal.
-- Every agent kickoff starts with `Read <path>/worker.md before anything else.`, `<path>` being this skill's absolute folder, then the goal, its `Switch:` line, and what Briefs in `references/subagents.md` adds. Eval candidates are the exception.
+- Every agent kickoff opens with the goal, then its `Switch:` line and what Briefs in `references/subagents.md` adds. A hook puts the worker rules above it.
 
 ### Autonomy
 

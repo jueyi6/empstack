@@ -8,7 +8,7 @@ import { configDir, languageFile, report, switchesFile } from './config'
 import { register as events } from './events'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
-import { workerContract } from './lib/contract.mjs'
+import { isWorker, workerBrief, workerContract } from './lib/contract.mjs'
 import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
 import {
   BACKUP_SUFFIX,
@@ -54,6 +54,9 @@ import {
   viewOf,
 } from './panel'
 import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
+import { io } from './io'
+import { under } from './lib/paths.mjs'
+import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
 import { register as tools } from './tools'
 
@@ -410,6 +413,23 @@ function onCopy(e: AgentSpawnInput, plugin: string): AgentSpawnInput {
   const size = type && agentSize(board, type, e.prompt)
   const copy = type && size !== undefined ? copyName(type, size) : undefined
   return copy !== undefined && copies.has(copy) ? { ...e, subagentType: `${plugin}:${copy}` } : e
+}
+
+// Transcripts known to have invoked empstack; one never stops being one.
+const empstackSessions = new Set<string>()
+
+// In an empstack session a worker's brief opens with the worker rules (lib/contract.mjs).
+async function withRules($: EngineInterface, e: AgentSpawnInput): Promise<AgentSpawnInput> {
+  if (!isWorker(e.subagentType)) return e
+  const { transcriptPath } = await $.session.info()
+  if (!empstackSessions.has(transcriptPath)) {
+    if (!(await isEmpstackSession(transcriptPath, io($)))) return e
+    empstackSessions.add(transcriptPath)
+  }
+  const folder = under($.plugin.root, 'skills', 'empstack')
+  const [worker, contract] = await Promise.all([$.fs.read(under(folder, 'worker.md')), $.fs.read(under(folder, 'references', 'worker-contract.md'))])
+  const prompt = workerBrief(e.subagentType, e.prompt, { folder, worker, contract })
+  return prompt === undefined ? e : { ...e, prompt }
 }
 
 const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined
@@ -795,7 +815,8 @@ export const register: Register = (on, options) => {
   })
 
   on('agent.spawn', async ($, e, next) => {
-    const spawn = onCopy(e, $.plugin.name)
+    const copied = onCopy(e, $.plugin.name)
+    const spawn = await withRules($, copied).catch(() => copied)
     const result = await next(spawn)
     const id = result.agentId
     if (id === undefined) return result

@@ -120,6 +120,9 @@ async function scan(path, io) {
   return { entry, read, approved, prompt };
 }
 
+// Whether the session invoked the empstack entry skill.
+export const isEmpstackSession = async (path, io) => (await scan(path, io)).entry;
+
 // `spawnDepth` in the meta file, the brief as the first line of its transcript; undefined without a depth.
 export async function subagent(transcriptPath, agentId, io) {
   const file = (ext) => agentFile(transcriptPath, agentId, ext);

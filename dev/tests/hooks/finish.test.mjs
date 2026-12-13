@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
 import { boundary, call, events, lab } from "./run.mjs";
 
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
@@ -146,6 +147,13 @@ test("SubagentStop: Status lines that pass, and kickoffs that do not ask for one
   for (const [i, report] of ["Status: done\nResult: x", "  status: partial", "**Status:** blocked", "**Status: done**"].entries())
     assert.equal(subStop([kickoff(WORKER_KICKOFF)], { agent_id: `ok${i}`, last_assistant_message: report }), undefined, report);
   assert.equal(subStop([kickoff("Reply with one word.")], { agent_id: "plain", last_assistant_message: "done" }), undefined);
+});
+
+test("SubagentStop: a worker whose brief the hook opened with the worker rules owes a Status line too", () => {
+  const { prompt, subStop } = lab();
+  prompt("Do the thing.", "p1");
+  const opened = workerBrief("general-purpose", "Goal: fix it.", { folder: "/p/skills/empstack", worker: "You are working for the operator.", contract: "" });
+  assert.match(subStop([kickoff(opened)], { agent_id: "opened", last_assistant_message: "I fixed it." }) ?? "", /does not start with a `Status/);
 });
 
 test("SubagentStop: a backticked Status line, or one under comment-sicko's one-line greeting, passes; one further down does not", () => {

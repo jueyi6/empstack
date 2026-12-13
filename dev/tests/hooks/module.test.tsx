@@ -22,6 +22,8 @@ const test = (name: string, body: TestBody) =>
 const ENTRY = '# empstack\n\n## 1. Name the stage\n\n- **Build** (Bug fix, Feature): a change.\n- **Ship** (Shipping): a change to land.\n\n## Build\n'
 const BUG_FIX = '### Bug fix\n\n1. Reproduce it yourself. Then more.\n2. **Plan the fix.** Cross a boundary? `architect`.\n\n**Next:** the **Shipping** playbook, or another **Build** playbook.\n'
 const FOLDERS = ['empstack', 'grill', 'principle-prove-it-works']
+const WORKER = 'You are working for the operator.\n\n- Reports follow [references/worker-contract.md](references/worker-contract.md).\n'
+const CONTRACT = '# Worker contract\n\n## Report\n\nStatus first.\n\n## Review a change\n\nRate each finding P1 to P3.\n'
 const PROXY = '// the mcp idle proxy\n'
 const POTETO = '---\nname: poteto-agent\ndescription: Subagent for code.\n---\n\n# Poteto subagent\n\nRead worker.md first.\n'
 const PANE = {
@@ -189,6 +191,7 @@ const engine = (
   const tools: { name: string; description?: string; inputSchema?: unknown }[] = []
   const registered: { name: string; description: string; prompt: string; autoCompactWindow?: number }[] = []
   const types: string[] = []
+  const prompts: string[] = []
   const configDir = vars.CLAUDE_CONFIG_DIR ?? `${platform === 'windows' ? vars.USERPROFILE : vars.HOME}/.claude`
   const envReads: string[] = []
   const refusedOnce = new Set(envRefusedOnce)
@@ -252,6 +255,8 @@ const engine = (
     [/[\\/]skills[\\/]empstack[\\/]SKILL\.md$/, ENTRY],
     [/[\\/]skills[\\/]empstack[\\/]playbooks[\\/]bug-fix\.md$/, BUG_FIX],
     [/[\\/]agents[\\/]poteto-agent\.md$/, POTETO],
+    [/[\\/]skills[\\/]empstack[\\/]worker\.md$/, WORKER],
+    [/[\\/]skills[\\/]empstack[\\/]references[\\/]worker-contract\.md$/, CONTRACT],
     [/[\\/]mcp-proxy[\\/]proxy\.mjs$/, PROXY],
     [/[\\/]\.claude-plugin[\\/]plugin\.json$/, JSON.stringify({ name: 'empstack', version: VERSION })],
   ]
@@ -414,12 +419,14 @@ const engine = (
   })
   on('agent.spawn', (_, e) => {
     types.push(e.subagentType)
+    prompts.push(e.prompt)
     return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
   })
   return {
     dialogs,
     registered,
     types,
+    prompts,
     root: () => root,
     opens: () => opened.length,
     opened,
@@ -1845,6 +1852,33 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
   expect(calls.filter(c => c.tool === 'mcp__ccd_session__start_session').map(c => [c.title, c.prompt])).toEqual([
     ['Check', expect.stringMatching(/^Nobody may be watching this session\.[^\n]*\n\nGoal: check every path\.$/)],
   ])
+})
+
+test('in an empstack session a worker spawn opens with the worker rules and its role section; outside one, for an arena runner or another type, the brief is as written', async ($, on) => {
+  const { prompts, disk } = engine(on, { disk: { '/t.jsonl': jsonl(said('fix it')) } })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Goal: x.\nSwitch: verifier' })
+  expect(prompts.at(-1)).toBe('Goal: x.\nSwitch: verifier')
+  disk.set('/t.jsonl', jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })))
+  await $.agent.spawn({ ...SPAWN, prompt: 'Read /p/worker.md before anything else.\n\nGoal: x.\nSwitch: verifier' })
+  expect(prompts.at(-1)).toMatch(/^\[empstack worker rules\] From \S*[\\/]skills[\\/]empstack[\\/]worker\.md:\n\nYou are working for the operator\.\n\n- Reports follow \[references\/worker-contract\.md\]\(\S+[\\/]references[\\/]worker-contract\.md\)\.\n\n## Review a change\n\nRate each finding P1 to P3\.\n\n---\n\nYour kickoff:\n\nGoal: x\.\nSwitch: verifier$/)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Task: build it.\nSwitch: arena runners 1' })
+  expect(prompts.at(-1)).toBe('Task: build it.\nSwitch: arena runners 1')
+  await $.agent.spawn({ ...SPAWN, subagentType: 'Plan', prompt: 'Plan it.' })
+  expect(prompts.at(-1)).toBe('Plan it.')
+})
+
+test('a worker file that cannot be read leaves the spawn as written, on the copy its seat names', async ($, on) => {
+  const { prompts, types } = engine(on, {
+    language: '{"language":"English"}',
+    switches: 'verifier: haiku 150k\n',
+    unreadable: /worker-contract\.md$/,
+    disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) },
+  })
+  await $.session.start(START)
+  await spawnOf($, 'Switch: verifier')
+  expect(types.at(-1)).toBe('empstack:poteto-agent-150k')
+  expect(prompts.at(-1)).toBe('Read worker.md first.\nSwitch: verifier\nTask: the rest.')
 })
 
 test("approval on: a dialog closed unanswered waits for the person's typed yes", async ($, on) => {
