@@ -2,7 +2,7 @@
 // Stdio MCP idle proxy, launched by the MCP client in place of a heavy server:
 //   node proxy.mjs [--idle-minutes 60] [--name label] [--empty-args] -- <real command> [real args...]
 // `--empty-args` only marks a config entry whose args were [], so unwrapping gives them back.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -445,4 +445,19 @@ process.stdout.on("error", shutdown);
 process.stdin.on("end", shutdown);
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+// A crash skips shutdown(). On Windows the proxy's job object would then end the server at once,
+// leaving any child it started detached running, so stop the tree before exiting.
+process.on("uncaughtException", (err) => {
+  log(`crashed: ${err?.stack ?? err}`);
+  const proc = server?.proc;
+  if (proc && proc.exitCode === null && proc.signalCode === null) {
+    if (WIN) spawnSync("taskkill", ["/pid", String(proc.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    else {
+      try {
+        process.kill(-proc.pid, "SIGTERM");
+      } catch {}
+    }
+  }
+  process.exit(1);
+});
 readLines(process.stdin, onClient);

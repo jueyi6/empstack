@@ -286,6 +286,20 @@ it("a line that is not a message object, such as null, does not take the proxy d
   await c.close();
 });
 
+// A crash skips the shutdown that stops the server tree. On Windows the proxy's job object then ends the
+// server at once, and a child the server started detached, as launchers do, lives on holding its folder.
+it("a proxy that dies of an error it did not expect still stops the server and its child", async () => {
+  const t = setup();
+  const crash = "data:text/javascript,setTimeout(()=>{throw new Error('boom')},1500)";
+  const c = client(t.env, "0", undefined, ["--import", crash]);
+  await c.open();
+  await c.request("tools/call", { name: "echo" });
+  const [pid, childPid] = t.lastTree();
+  assert.ok(alive(pid) && alive(childPid));
+  assert.ok(await until(() => c.proc.exitCode !== null), "the proxy died");
+  assert.ok(await until(() => !alive(pid) && !alive(childPid)), `server ${alive(pid) ? "up" : "gone"}, child ${alive(childPid) ? "up" : "gone"}`);
+});
+
 // Claude Code acts on notifications/tools/list_changed only for a server that declared listChanged, and the proxy sends them itself.
 it("a server that declares tools without listChanged is served with listChanged, from the server and from the cache", async () => {
   const t = setup();

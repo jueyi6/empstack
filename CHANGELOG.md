@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The MCP proxy stops its server and the server's children when the proxy itself crashes.** Before, a crash on Windows ended the server at once and left any child the server had started detached running, holding its folder so it could not be deleted.
+
 ## 0.15.51.9 (2026-12-13)
 
 ### Added
