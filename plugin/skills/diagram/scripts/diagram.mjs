@@ -61,6 +61,7 @@ function install() {
   const manifest = join(home, "package.json");
   if (!existsSync(manifest)) writeFileSync(manifest, '{ "private": true }\n');
   const npm = spawnSync("npm", ["install", "--no-audit", "--no-fund", "--prefix", ".", PELE], { cwd: home, stdio: "inherit", shell: process.platform === "win32" });
+  if (npm.error || npm.status !== 0) console.error(npm.error ? `Could not run npm (${npm.error.message}). Install Node.js with npm, then run this again.` : `npm install failed (exit ${npm.status}).`);
   return npm.status === 0;
 }
 

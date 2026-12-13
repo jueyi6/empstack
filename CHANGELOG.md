@@ -15,6 +15,7 @@
 - **The entry skill no longer tells Claude to read `adaptive-autocompact` instead of calling it.** That skill works only through the Skill tool, so a request such as "compact at 400k" read from the file ended in a false "the hooks module did not load" and set nothing.
 - **The subagent guidance no longer says to drop `model` when the Agent tool rejects a value.** Under `auto` a hook refuses a spawn with no `model` and a pin is written back, so following it blocked every spawn of that switch. Claude now tries another model the tool accepts, and tells you when your pin is the value rejected.
 - **`/empstack:language` takes a language named in two words, such as "Simplified Chinese".** It read only the first word, so it refused the name and listed the supported languages.
+- **`diagram.mjs --install` says why it failed.** On macOS and Linux a missing npm ended it with exit 1 and no message.
 
 ## 0.15.51.8 (2026-12-13)
 
