@@ -37,6 +37,8 @@ export type Io = {
   keptDays?(): Promise<number | undefined>
   /** Whether the session owes the memory note (leanMemory over the agent setting and auto memory); only the module has it. */
   memoryOn?(): Promise<boolean>
+  /** The autoMemoryDirectory setting, with a leading ~ made the home folder; only the module has it. */
+  memoryDirectory?(): Promise<string | undefined>
   /** Whether this turn ends in a compaction the Lead asked for. */
   isCompacting(): boolean
   stateRoot(): Promise<string>

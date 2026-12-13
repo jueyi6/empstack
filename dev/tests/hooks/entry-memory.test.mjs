@@ -34,3 +34,47 @@ test("the memory note is owed only when the main session runs empstack:lean and 
   for (const value of ["1", "true", "TRUE"]) assert.equal(leanMemory({ disableAutoMemory: value }), false);
   assert.equal(leanMemory({ disableAutoMemory: "0" }), true);
 });
+
+// Files as Claude Code's io sees them; a path in `dirs` exists but reads as nothing, as a folder does.
+const disk = (files, dirs = []) => {
+  const key = (path) => path.replace(/\\/g, "/");
+  const all = new Map(Object.entries(files).map(([path, text]) => [key(path), text]));
+  return {
+    ...io(true),
+    exists: async (path) => all.has(key(path)) || dirs.map(key).includes(key(path)),
+    read: async (path) => all.get(key(path)) ?? (key(path).endsWith("switches.md") ? "" : undefined),
+  };
+};
+const PROJECTS = "C:\\Users\\a\\.claude\\projects";
+const note = async (cwd, world) =>
+  (await entry({ session_id: "s", cwd, transcript_path: `${PROJECTS}\\${cwd.replace(/[^a-zA-Z0-9]/g, "-")}\\s.jsonl` }, world)).context;
+
+test("a session in a git worktree is pointed at the main checkout's memory folder, which Claude Code loads for every worktree", async () => {
+  const world = disk({
+    "C:\\r\\empstack\\.claude\\worktrees\\w\\.git": "gitdir: C:/r/empstack/.git/worktrees/w\n",
+    "C:/r/empstack/.git/worktrees/w/commondir": "../..\n",
+  });
+  assert.match(await note("C:\\r\\empstack\\.claude\\worktrees\\w", world), /Persistent memory: `C:\\Users\\a\\\.claude\\projects\\C--r-empstack\\memory`\./);
+});
+
+test("a worktree whose .git file names its folder relative to itself still finds the main checkout", async () => {
+  const world = disk({
+    "C:\\r\\empstack\\.claude\\worktrees\\w\\.git": "gitdir: ../../../.git/worktrees/w\n",
+    "C:/r/empstack/.git/worktrees/w/commondir": "../..\n",
+  });
+  assert.match(await note("C:\\r\\empstack\\.claude\\worktrees\\w", world), /Persistent memory: `C:\\Users\\a\\\.claude\\projects\\C--r-empstack\\memory`\./);
+});
+
+test("a session in a subfolder of a repository is pointed at the repository root's memory folder", async () => {
+  const world = disk({}, ["C:\\r\\empstack\\.git"]);
+  assert.match(await note("C:\\r\\empstack\\plugin\\hooks", world), /Persistent memory: `C:\\Users\\a\\\.claude\\projects\\C--r-empstack\\memory`\./);
+});
+
+test("outside a repository the memory folder is the one named after the working folder", async () => {
+  assert.match(await note("C:\\Users\\a\\notes", disk({})), /Persistent memory: `C:\\Users\\a\\\.claude\\projects\\C--Users-a-notes\\memory`\./);
+});
+
+test("an autoMemoryDirectory setting is the memory folder wherever the session runs", async () => {
+  const world = { ...disk({}, ["C:\\r\\empstack\\.git"]), memoryDirectory: async () => "D:\\memory" };
+  assert.match(await note("C:\\r\\empstack", world), /Persistent memory: `D:\\memory`\./);
+});

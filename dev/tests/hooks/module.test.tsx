@@ -2792,6 +2792,13 @@ test('with auto memory on by default, the session note carries the memory rules'
   expect(await sessionNote($, on, {})).toMatch(/Persistent memory/)
 })
 
+test('an autoMemoryDirectory under ~ is named in the session note from the home folder', async ($, on) => {
+  engine(on, { settings: { autoMemoryDirectory: '~/notes/memory' } })
+  await $.session.start(START)
+  const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
+  expect(additionalContext.join('\n')).toMatch(/Persistent memory: `\/home\/me\/notes\/memory`\./)
+})
+
 test('auto memory turned off in the environment leaves the memory rules out of the session note', async ($, on) => {
   expect(await sessionNote($, on, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })).not.toMatch(/Persistent memory/)
 })

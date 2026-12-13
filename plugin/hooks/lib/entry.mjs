@@ -1,7 +1,7 @@
 // The note every session starts with, and the daily clean-up of empstack's state.
 import { segment } from "./layout.mjs";
 import { PICK_MODEL } from "./model-calls.mjs";
-import { under } from "./paths.mjs";
+import { folded, inside, isAbsolute, parent, under } from "./paths.mjs";
 import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs";
 
 // Every session pays for this note, so it holds only what the model needs before it invokes the skill.
@@ -10,11 +10,35 @@ export const NOTE =
   "empstack is this user's engineering workflow. For any non-trivial engineering task (bug, feature, refactor, perf, investigation, prototype, planning, multi-step or long autonomous work), your first tool call is the Skill `empstack:empstack`. Skip it only for questions, conversation, and a single edit whose exact text the user gave. A bug fix or a change you must investigate or test is never a skip, however small. When unsure, invoke it.";
 
 // empstack:lean's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
-const memoryNote = (transcript) => {
-  const sep = transcript.includes("\\") ? "\\" : "/";
-  const dir = transcript.slice(0, transcript.lastIndexOf(sep)) + sep + "memory";
-  return ` Persistent memory: \`${dir}\`. Save what later sessions need and the repo does not record (who the user is, how they want you to work, project decisions, outside pointers): one file per fact with frontmatter \`name\`, \`description\`, \`metadata.type\` (user, feedback, project or reference), then a line \`- [Title](file.md) — hook\` in \`MEMORY.md\`. Update a file rather than add a duplicate, delete wrong ones, never save secrets.`;
-};
+const memoryNote = (dir) =>
+  ` Persistent memory: \`${dir}\`. Save what later sessions need and the repo does not record (who the user is, how they want you to work, project decisions, outside pointers): one file per fact with frontmatter \`name\`, \`description\`, \`metadata.type\` (user, feedback, project or reference), then a line \`- [Title](file.md) — hook\` in \`MEMORY.md\`. Update a file rather than add a duplicate, delete wrong ones, never save secrets.`;
+
+const resolved = (base, path) =>
+  isAbsolute(path) ? path : path.split(/[\\/]+/).reduce((dir, part) => (part === ".." ? parent(dir) : part === "." || part === "" ? dir : inside(dir, part)), base);
+
+// The repository's main checkout, which its worktrees and subfolders share: a worktree's .git file names its own git folder, whose commondir names the main one.
+async function mainCheckout(cwd, io) {
+  for (let dir = cwd; ; dir = parent(dir)) {
+    if (await io.exists(inside(dir, ".git"))) {
+      const gitdir = /^gitdir:\s*(.+?)\s*$/m.exec((await io.read(inside(dir, ".git"))) ?? "")?.[1];
+      const common = gitdir && (await io.read(inside(resolved(dir, gitdir), "commondir")))?.trim();
+      const shared = common && resolved(resolved(dir, gitdir), common);
+      return shared && /[\\/]\.git$/.test(shared) ? parent(shared) : dir;
+    }
+    if (parent(dir) === dir) return undefined;
+  }
+}
+
+// Where Claude Code keeps auto memory: autoMemoryDirectory, else the projects folder named after the main checkout, which is the transcript's own folder when the session runs there or outside a repository.
+async function memoryFolder(transcript, cwd, io) {
+  const set = await io.memoryDirectory?.();
+  if (set) return set;
+  const own = parent(transcript);
+  const root = cwd && (await mainCheckout(cwd, io));
+  const name = root && folded(root) !== folded(cwd) && root.replace(/[^a-zA-Z0-9]/g, "-");
+  // Claude Code shortens a name past 200 characters with a hash this cannot rebuild, so such a session keeps its own folder.
+  return under(name && name.length <= 200 ? under(parent(own), name) : own, "memory");
+}
 
 export const leanMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
   (agent === undefined || agent === "empstack:lean") && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
@@ -35,7 +59,7 @@ export async function entry(input, io) {
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
   const board = await readSwitches(io);
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
-  const memory = input.transcript_path && (await io.memoryOn?.()) ? memoryNote(input.transcript_path) : "";
+  const memory = input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "";
   return { context: NOTE + pickModel + settings(board) + memory };
 }
 

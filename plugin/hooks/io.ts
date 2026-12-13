@@ -157,6 +157,12 @@ export function io($: EngineInterface): Io {
       const disableAutoMemory = set === undefined ? await $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY').catch(() => undefined) : String(set)
       return leanMemory({ agent, autoMemoryEnabled, disableAutoMemory })
     },
+    memoryDirectory: async () => {
+      const dir = await $.settings.read({ key: 'autoMemoryDirectory' }).catch(() => undefined)
+      if (typeof dir !== 'string' || !dir.trim()) return undefined
+      const home = /^~[\\/]/.test(dir) ? (await placesOf($)).home : undefined
+      return home ? under(home, dir.slice(2)) : dir
+    },
     restore: async (cwd, tools) => {
       const shell = await sh($).catch(() => undefined)
       if (!shell) return
