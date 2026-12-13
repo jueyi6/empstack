@@ -15,6 +15,10 @@ import { events, testIo, writeTranscript } from "./run.mjs";
 const PLUGIN = fileURLToPath(new URL("../../../plugin", import.meta.url));
 const RECORD = new URL("fixtures/commands.json", import.meta.url);
 const recorded = JSON.parse(readFileSync(RECORD, "utf8"));
+// TokenEconomizer writes these on Windows alone (paths.py's te.json launcher, winspawn.py's sweep
+// marker), and the fixture was recorded there. Record it again on Windows.
+const WINDOWS_ONLY = process.platform === "win32" ? [] : ["te/bin/te.json", "te/spawn-sweep"];
+const onThisOs = (files) => Object.fromEntries(Object.entries(files).filter(([file]) => !WINDOWS_ONLY.includes(file)));
 
 function lab(config, vars) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-prompt-")));
@@ -192,16 +196,18 @@ const SCENARIOS = {
 };
 
 // `python`: the runs of it the module waits for. `more`: files the module alone writes.
-for (const [name, { steps, config = {}, vars = {}, python = 0, more = [], check }] of Object.entries(SCENARIOS))
+for (const [name, { steps, config = {}, vars = {}, python = 0, more: allMore = [], check }] of Object.entries(SCENARIOS)) {
+  const more = allMore.filter((file) => !WINDOWS_ONLY.includes(file));
   test(`the module matches the commands: ${name}`, needsTe, async () => {
     const now = await play(steps, { history_import: "off", ...config }, { CLAUDE_CODE_SESSION_ATTENDED: "1", ...vars });
     const state = Object.fromEntries(Object.entries(now.state).filter(([file]) => !more.includes(file)));
     if (process.env.EMPSTACK_RECORD) recorded[name] = { seen: now.seen, state };
-    assert.deepEqual({ seen: now.seen, state }, recorded[name]);
+    assert.deepEqual({ seen: now.seen, state }, { ...recorded[name], state: onThisOs(recorded[name].state) });
     assert.deepEqual([now.python, more.filter((file) => !(file in now.state))], [python, []]);
     const held = (pattern) => Object.entries(state).find(([file]) => pattern.test(file))?.[1];
     check?.({ seen: now.seen, session: held(/repos\/.*claude\/sessions\/<session>\.json$/), envelope: held(/envelope\.json$/) });
   });
+}
 
 after(() => {
   if (!process.env.EMPSTACK_RECORD) return;
