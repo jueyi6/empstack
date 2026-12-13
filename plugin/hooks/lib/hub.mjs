@@ -211,7 +211,7 @@ export function syncHub({ board, settings, hub }) {
   let text = withLegacyLinesRenamed(board);
   let parsed;
   try {
-    parsed = settings === undefined ? {} : JSON.parse(settings.replace(/^﻿/, ""));
+    parsed = settings === undefined ? {} : JSON.parse(settings.replace(/^\uFEFF/, ""));
   } catch {
     parsed = undefined;
   }

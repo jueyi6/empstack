@@ -124,7 +124,7 @@ test("a settings.json that does not parse, or holds no object, is never touched,
 
 test("a settings.json that starts with a byte order mark syncs like one without", () => {
   const settings = settingsOf({ "claude-haiku-5-5": 200_000 });
-  assert.deepEqual(syncHub({ board: BOARD, settings: `﻿${settings}`, hub: undefined }), syncHub({ board: BOARD, settings, hub: undefined }));
+  assert.deepEqual(syncHub({ board: BOARD, settings: `\uFEFF${settings}`, hub: undefined }), syncHub({ board: BOARD, settings, hub: undefined }));
 });
 
 test("a line added to a CRLF file with no final newline keeps every line ending CRLF", () => {
@@ -301,9 +301,9 @@ test("a switch moved to a size writes the key Claude Code applies, so the new si
 });
 
 test("a rewritten settings.json keeps its byte order mark, line endings, indent and final newline", () => {
-  const settings = `﻿{\r\n\t"theme": "dark",\r\n\t"modelSettings": {}\r\n}\r\n`;
+  const settings = `\uFEFF{\r\n\t"theme": "dark",\r\n\t"modelSettings": {}\r\n}\r\n`;
   const out = syncHub({ board: boardWith("haiku", 200_000), settings, hub: hubOf({}) });
-  assert.equal(out.settings, `﻿{\r\n\t"theme": "dark",\r\n\t"modelSettings": {\r\n\t\t"claude-haiku-5-5": {\r\n\t\t\t"autoCompactWindow": 200000\r\n\t\t}\r\n\t}\r\n}\r\n`);
+  assert.equal(out.settings, `\uFEFF{\r\n\t"theme": "dark",\r\n\t"modelSettings": {\r\n\t\t"claude-haiku-5-5": {\r\n\t\t\t"autoCompactWindow": 200000\r\n\t\t}\r\n\t}\r\n}\r\n`);
   const bare = syncHub({ board: boardWith("haiku", 200_000), settings: '{\n    "theme": "dark"\n}', hub: hubOf({}) });
   assert.equal(bare.settings, '{\n    "theme": "dark",\n    "modelSettings": {\n        "claude-haiku-5-5": {\n            "autoCompactWindow": 200000\n        }\n    }\n}');
 });
