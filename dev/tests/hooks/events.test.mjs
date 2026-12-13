@@ -55,7 +55,8 @@ function state({ dir }) {
       if (name === "te/locks" || name === "te/pycache") continue;
       if (entry.isDirectory()) walk(path);
       else if (name.startsWith("te/bin/")) out[name] = "<launcher>";
-      else if (!/\.(lock|log|migrating)$|^te-spawn-|^pruned$/.test(entry.name)) {
+      // A .tmp is a write still landing: its rename may take it between the listing and the read.
+      else if (!/\.(lock|log|migrating|tmp)$|^te-spawn-|^pruned$/.test(entry.name)) {
         const text = plain(readFileSync(path, "utf8"));
         const value = name.endsWith(".json") ? JSON.parse(text, plainValue) : name.endsWith(".jsonl") ? text.split("\n").filter(Boolean).map((line) => JSON.parse(line, plainValue)) : text;
         out[name] = value;
