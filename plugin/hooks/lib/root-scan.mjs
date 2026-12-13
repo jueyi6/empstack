@@ -66,8 +66,38 @@ const findRecurses = (args) => {
   const { tests } = findParts(args);
   return deeperThanOne("-maxdepth")(tests) && tests[0] !== "-prune";
 };
-// The first positional is the pattern, unless -e or -f gave it, or rg --files takes none.
-const afterPattern = (args) =>
+// grep and rg: the paths are the words that are no option, no option's value and, unless -e or -f (or rg --files) gave it, no pattern.
+// A short option takes the rest of its word or the next word as its value; `-e` and `-f` give the pattern.
+const SHORT_VALUE = { grep: /[efmABCdD]/, rg: /[efgmABCdjMrtTE]/ };
+const LONG_VALUE = {
+  grep: /^(regexp|file|max-count|after-context|before-context|context|include|exclude|exclude-from|exclude-dir|directories|devices|label|binary-files)$/,
+  rg: /^(regexp|file|glob|iglob|max-count|after-context|before-context|context|max-depth|maxdepth|max-filesize|type|type-not|type-add|type-clear|replace|threads|encoding|pre|pre-glob|sort|sortr|colors|ignore-file|path-separator|context-separator|field-context-separator|field-match-separator|engine|dfa-size-limit|regex-size-limit|max-columns|hostname-bin|hyperlink-format)$/,
+};
+const grepPaths = (tool) => (args) => {
+  const words = [];
+  let patterned = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") {
+      words.push(...args.slice(i + 1));
+      break;
+    }
+    if (a.startsWith("--")) {
+      const name = a.slice(2).split("=")[0];
+      if (name === "files" || name === "regexp" || name === "file") patterned = true;
+      if (!a.includes("=") && LONG_VALUE[tool].test(name)) i++;
+    } else if (a.length > 1 && a.startsWith("-")) {
+      for (let j = 1; j < a.length; j++)
+        if (SHORT_VALUE[tool].test(a[j])) {
+          if (/[ef]/.test(a[j])) patterned = true;
+          if (j === a.length - 1) i++;
+          break;
+        }
+    } else words.push(a);
+  }
+  return patterned ? words : words.slice(1);
+};
+const afterFdPattern = (args) =>
   args.some((a) => /^-[A-Za-z]*[ef]$|^--(regexp|file|files)\b/.test(a)) ? positional(args) : positional(args).slice(1);
 const grepRecurses = (args) => args.some((f) => RECURSIVE_FLAG.test(f));
 const WALKERS = {
@@ -76,10 +106,10 @@ const WALKERS = {
   du: { recurses: () => true, paths: positional },
   tree: { recurses: deeperThanOne("-L"), paths: positional },
   ls: { recurses: (args) => args.some((f) => /^-[A-Za-z]*R[A-Za-z]*$/.test(f) || f === "--recursive"), paths: positional },
-  fd: { recurses: deeperThanOne("-d", "--max-depth", "--maxdepth"), paths: afterPattern },
-  rg: { recurses: deeperThanOne("-d", "--max-depth", "--maxdepth"), paths: afterPattern },
-  grep: { recurses: grepRecurses, paths: afterPattern },
-  egrep: { recurses: grepRecurses, paths: afterPattern },
+  fd: { recurses: deeperThanOne("-d", "--max-depth", "--maxdepth"), paths: afterFdPattern },
+  rg: { recurses: deeperThanOne("-d", "--max-depth", "--maxdepth"), paths: grepPaths("rg") },
+  grep: { recurses: grepRecurses, paths: grepPaths("grep") },
+  egrep: { recurses: grepRecurses, paths: grepPaths("grep") },
 };
 
 // The first root path one command walks, if any.

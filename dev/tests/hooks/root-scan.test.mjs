@@ -156,3 +156,27 @@ test("searches of a named folder, and non-walking uses of /, run", async () => {
   ])
     assert.equal(await decision(command), undefined, command);
 });
+
+test("grep and rg option values and -e patterns are not search paths, and the paths after them still count", async () => {
+  for (const command of [
+    'grep -rn -A 3 "/" src',
+    'rg -C 3 "//" src',
+    'rg -g "*.ts" "C:" src',
+    'rg -e "/" src',
+    'rg -ie / src',
+    'rg -e a -e / src',
+    'grep -rn --include="*.ts" needle src',
+    'rg --max-count 5 "/" src',
+  ])
+    assert.equal(await decision(command), undefined, command);
+  for (const command of [
+    'grep -rn -A 3 foo /',
+    'rg -g "*.ts" foo /',
+    'rg -e foo /',
+    'rg -A3 foo /',
+    'grep -r --include="*.ts" needle /',
+    'rg --files -g "*.ts" /',
+    'rg -n -- foo /',
+  ])
+    assert.equal((await decision(command))?.permissionDecision, "deny", command);
+});

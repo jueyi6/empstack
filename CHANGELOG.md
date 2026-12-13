@@ -45,6 +45,7 @@
 - **A subagent report whose Status line is in backticks, or sits under a one-line greeting, is no longer sent back.** The docs show the line as `Status: done`, and comment-sicko opens with a greeting, so both shapes the docs lead to cost the subagent a round trip.
 - **The subagent approval answer no longer outlives its request.** When a prompt line carried no id, the first dialog answer applied to every later spawn in the session; each prompt now asks for its own.
 - **A Python `__init__` edit no longer sends the turn back to open every other class.** The reach check ignores dunder method names, which every class defines.
+- **Searching for `"/"` with `grep -A`, `rg -C`, `rg -g` or `rg -e` is no longer refused as a root walk.** The guard now reads option values and -e patterns as what they are, and still stops a search that really starts at `/`.
 
 ## 0.15.51.8 (2026-12-13)
 
