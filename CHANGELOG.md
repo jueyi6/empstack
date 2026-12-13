@@ -64,6 +64,7 @@
 - **An agent file's tool list followed by a comment with brackets is read right.** `tools: [Read, Grep] # not [Bash]` gave the copy a tool named `Grep]`; the list now ends at its own closing bracket.
 - **A TokenEconomizer session document that failed to save is saved again.** A refused write used to drop the turn's counted calls, so the turn was learned as having none; they now stay counted for the next write.
 - **A TokenEconomizer session document that could not be read is no longer written over.** A failed read used to start the session afresh and the next save replaced its earlier turns; the document now stays as it was and is read again at the next event.
+- **A resumed session keeps its own compaction digest.** Opening a session over 30 days old used to delete its digest at session start; the digest the next compaction adds to now stays.
 
 ## 0.15.51.8 (2026-12-13)
 

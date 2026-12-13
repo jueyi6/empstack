@@ -90,3 +90,21 @@ test("digests untouched for 30 days go, and so does a project left with none", a
   await prune("s1", io, now + (25 * DAY_MS) / 24);
   assert.ok(!existsSync(join(root, "digests", "later")));
 });
+
+const aged = (root, project, name, days, now) => {
+  const dir = join(root, "digests", project);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  writeFileSync(file, "## auto compaction\n\nsummary\n\n");
+  const t = (now - days * DAY_MS) / 1000;
+  utimesSync(file, t, t);
+  return file;
+};
+
+test("the digest of the session that starts stays, however old, as does its project's folder", async () => {
+  const root = fresh();
+  const now = Date.now();
+  const [mine, other] = [aged(root, "p", "s1.md", 45, now), aged(root, "p", "s2.md", 45, now)];
+  await prune("s1", on(root), now);
+  assert.deepEqual([existsSync(mine), existsSync(other)], [true, false]);
+});

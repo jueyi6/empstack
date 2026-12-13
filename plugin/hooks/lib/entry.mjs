@@ -41,7 +41,8 @@ export async function prune(keepId, io, now = Date.now()) {
   await pruneOld(under(root, "sessions"), now, io, segment(keepId));
   for (const { name } of await io.list(under(root, "digests"))) {
     const dir = under(root, "digests", name);
-    await pruneOld(dir, now, io);
+    // A resumed session's digest is the one its next compaction adds to.
+    await pruneOld(dir, now, io, `${segment(keepId)}.md`);
     await io.remove(dir);
   }
 }
