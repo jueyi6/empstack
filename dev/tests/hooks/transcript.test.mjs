@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nodeIo } from "./node-io.mjs";
 import { subagent } from "../../../plugin/hooks/lib/pretool.mjs";
-import { linesAbove, parseJsonl, readLines } from "../../../plugin/hooks/lib/lines.mjs";
+import { json, linesAbove, parseJsonl, readLines } from "../../../plugin/hooks/lib/lines.mjs";
 import { boundaryIndexes, planState, skillLine, skillsUsed } from "../../../plugin/hooks/lib/transcript.mjs";
 import { boundary, call } from "./run.mjs";
 
@@ -166,4 +166,9 @@ test("skillLine keeps every line skillsUsed reads", async () => {
   const skills = await readLines(file, io, skillLine);
   assert.deepEqual(skillsUsed(skills, boundaryIndexes(skills)[0]), skillsUsed(lines, boundaryIndexes(lines)[0]));
   assert.ok(skillsUsed(lines).length);
+});
+
+test("json reads a file that starts with a byte order mark, as an editor on Windows may save it", () => {
+  assert.deepEqual(json("\uFEFF{\"permissions\":{\"deny\":[\"mcp__a__x\"]}}"), { permissions: { deny: ["mcp__a__x"] } });
+  assert.equal(json(undefined), undefined);
 });

@@ -89,6 +89,7 @@
 - **A `tool_roles` pattern with many `*` no longer freezes the loop guard's hooks.** A pattern such as `*a*a*a*a*a*a*a*a*a*a*b` could take tens of seconds to say no, once per tool call. The glob is now matched in time proportional to the lengths of name and pattern.
 - **`/te-status`, `/te-config` and the other `te-*` commands now find your repository on Windows.** They passed Git Bash's `/c/Users/...` form of the folder, which Python read as `C:\c\Users\...`, so they reported a repository that does not exist and kept settings and state for it. They now pass the `C:/Users/...` form.
 - **`te` on Windows keeps a `!` in a folder name or argument.** The `te.cmd` launcher dropped exclamation marks from what it was given, so a repository such as `C:\work\hello!` was looked up under another name. Its arguments now reach `te` as typed.
+- **The hooks read a TokenEconomizer config.json or a settings.local.json saved with a byte order mark.** Such a file read as no settings at all, so the loop guard ran on defaults and a pruned tool was not given back when Claude called it.
 
 ## 0.15.51.8 (2026-12-13)
 

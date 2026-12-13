@@ -5,7 +5,7 @@ export const TAIL_BYTES = 16 * 1024 * 1024;
 
 export const json = (text) => {
   try {
-    return JSON.parse(text);
+    return JSON.parse(typeof text === "string" ? text.replace(/^\uFEFF/, "") : text);
   } catch {
     return undefined;
   }
