@@ -147,7 +147,7 @@ def _open_tmp(tmp):
 
 def write_json(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".te.tmp"
+    tmp = f"{path}.{os.getpid()}.te.tmp"   # empstack: not a name another writer takes too
     with _open_tmp(tmp) as fh:
         json.dump(obj, fh, indent=2)
         fh.write("\n")
@@ -156,7 +156,7 @@ def write_json(path, obj):
 
 def _write_text(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".te.tmp"
+    tmp = f"{path}.{os.getpid()}.te.tmp"   # empstack: not a name another writer takes too
     with _open_tmp(tmp) as fh:
         fh.write(text)
     os.replace(tmp, path)
@@ -555,19 +555,22 @@ def codex_project_trusted(repo_root, env=None):
     return False
 
 
+_LOCK_WAIT_S = 5.0     # empstack: a hook gives up on the lock well inside its own time limit
 # ---- dispatch ------------------------------------------------------------------------------
 def apply(repo_root, tools, store, host="claude"):
     """Write `tools` (tools, capabilities or MCP servers, by host). Returns those newly added."""
-    if host == "codex":
-        return _apply_codex(repo_root, tools, store)
-    return _apply_json_list(repo_root, tools, store, host)
+    with store.locked("denylist", timeout=_LOCK_WAIT_S):   # empstack: one writer at a time
+        if host == "codex":
+            return _apply_codex(repo_root, tools, store)
+        return _apply_json_list(repo_root, tools, store, host)
 
 
 def restore(repo_root, store, tools=None, host="claude"):
     """Remove entries this plugin added (all of them, or just `tools`). Returns removed."""
-    if host == "codex":
-        return _restore_codex(repo_root, store, tools)
-    return _restore_json_list(repo_root, store, tools, host)
+    with store.locked("denylist", timeout=_LOCK_WAIT_S):   # empstack: one writer at a time
+        if host == "codex":
+            return _restore_codex(repo_root, store, tools)
+        return _restore_json_list(repo_root, store, tools, host)
 
 
 def copilot_server_proposal(raw, catalog, used, servers):

@@ -1,11 +1,12 @@
 // Fixes empstack made in the TokenEconomizer Python it vendors (plugin/te/), each marked there with `empstack:`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { needsTe, te } from "./python.mjs";
+import { fileURLToPath } from "node:url";
+import { needsPython, needsTe, python, te } from "./python.mjs";
 
 function lab() {
   const dir = mkdtempSync(join(tmpdir(), "empstack-te-py-"));
@@ -43,4 +44,59 @@ test("a config.json with a BOM is read by te config show", needsTe, () => {
   const { home, run } = lab();
   writeFileSync(join(home, "config.json"), BOM + JSON.stringify({ loopguard_aggr: "aggressive" }));
   assert.equal(JSON.parse(run("config", "show").stdout).loopguard.loopguard_aggr, "aggressive");
+});
+
+// ---- the deny list's writer: restores that overlap, a write that fails ----
+const lib = fileURLToPath(new URL("../../../plugin/te/lib", import.meta.url));
+const pyEnv = { ...process.env, PYTHONPATH: lib, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" };
+const py = (code, ...args) => spawnSync(python, ["-c", code, ...args], { env: pyEnv, encoding: "utf8", windowsHide: true });
+const SEED = `
+import sys
+from tokeneconomizer.plugin import denylist
+from tokeneconomizer.plugin.store import Store
+repo, state, *tools = sys.argv[1:]
+denylist.apply(repo, tools, Store(state))
+`;
+const RESTORE_AT = `
+import sys, time
+from tokeneconomizer.plugin import denylist
+from tokeneconomizer.plugin.store import Store
+repo, state, start, tool = sys.argv[1:]
+while time.time() < float(start): pass
+try:
+    denylist.restore(repo, Store(state), [tool])
+except Exception as e:
+    print(type(e).__name__, e)
+    sys.exit(1)
+`;
+const settings = (repo) => join(repo, ".claude", "settings.local.json");
+const denied = (repo) => JSON.parse(readFileSync(settings(repo), "utf8")).permissions?.deny ?? [];
+const left = (repo) => readdirSync(join(repo, ".claude")).filter((f) => f !== "settings.local.json");
+
+test("restores that overlap each lift their own tool and leave no temporary file", needsPython, async () => {
+  const tools = ["mcp__a__x", "mcp__b__x", "mcp__c__x", "mcp__d__x", "mcp__e__x", "mcp__f__x"];
+  for (let round = 0; round < 4; round++) {
+    const { dir, repo } = lab();
+    const state = join(dir, "state");
+    assert.equal(py(SEED, repo, state, ...tools).status, 0);
+    assert.deepEqual(denied(repo), tools);
+    const start = String(Date.now() / 1000 + 2.5);
+    const results = await Promise.all(
+      tools.map(
+        (tool) =>
+          new Promise((resolve) => {
+            let out = "";
+            const child = spawn(python, ["-c", RESTORE_AT, repo, state, start, tool], { env: pyEnv, windowsHide: true });
+            child.stdout.on("data", (d) => (out += d));
+            child.stderr.on("data", (d) => (out += d));
+            child.on("close", (code) => resolve({ code, out }));
+          }),
+      ),
+    );
+    assert.deepEqual(results.filter((r) => r.code !== 0), [], `round ${round}`);
+    assert.deepEqual(denied(repo), [], `round ${round}: rules left that no record covers`);
+    assert.deepEqual(left(repo), [], `round ${round}`);
+    const record = JSON.parse(readFileSync(join(state, "untool_applied.json"), "utf8"));
+    assert.deepEqual(record.by_path, {}, `round ${round}`);
+  }
 });
