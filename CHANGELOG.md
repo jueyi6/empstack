@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- **A turn that ends on a question, or that started or messaged a linked session, is no longer sent back for its open plan items.** It waits for the person's answer or for that session, so the send-back only produced a "waiting" message that buried the question. In 126 plan send-backs over the last 30 days of local transcripts, about 32 followed a question and 20 followed handing work to a linked session.
 - **The note on comments and agent prose no longer fires on a scratch file under a temp folder or `.empstack/`.** It fires once per context, so a scratch script used up the one note before the project's code got it: 29 of 132 notes in the last 30 days of local transcripts went to files under Temp.
 - **A shell read of `references/subagents.md` from the empstack skill's folder counts as reading it.** Only a command with the path from `skills/empstack/` counted, so `cd` into the skill folder and `cat references/subagents.md`, the way SKILL.md names the file, still had the session's first subagents refused, six at once in one session.
 

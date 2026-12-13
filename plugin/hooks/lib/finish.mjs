@@ -143,6 +143,17 @@ function leadWaits(input, cycleLines) {
   return ids.size > 0 && [...launched(cycleLines)].some((id) => ids.has(id));
 }
 
+const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
+const QUESTION = /[?？][)\]*_`"'”’]*$/;
+
+// A turn that ends on a question waits for the person's answer. One that started or messaged a linked session waits
+// for that session, and the app wakes the lead when the session ends its turn.
+function waitsOnOthers(input, lines, cycleLines) {
+  for (const { name, input: args } of toolUses(cycleLines))
+    if (LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_"))) return true;
+  return QUESTION.test(currentReply(input, lines).trimEnd());
+}
+
 // A background subagent, which lists itself as running, is woken again when work it
 // launched ends, so it has not finished. A foreground one is not woken again, and the
 // session's list also holds other agents' work.
@@ -202,7 +213,7 @@ export async function stop(input, io) {
   if (leadWaits(input, cycleLines)) return;
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
-  if (planLeft && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name))) {
+  if (planLeft && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
     const open = planState(sinceAdaptive(lines));
     if (open.length) checks.plan = openItems(open);
   }
@@ -227,7 +238,7 @@ export async function stop(input, io) {
 
 // The transcript can lag behind the message that ended the turn.
 function currentReply(input, lines) {
-  const text = replies(lines).at(-1);
+  const text = replies(lines).at(-1) ?? "";
   const last = typeof input.last_assistant_message === "string" ? input.last_assistant_message.trim() : "";
   return last && !text.trimEnd().endsWith(last) ? `${text}\n${last}` : text;
 }
