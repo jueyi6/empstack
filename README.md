@@ -319,6 +319,7 @@ The model's skill listing shows six skills: the entry skill, plus `help`, `recal
 | `dev/tools/port-review.mjs` | The lead's review after a port, read from the update ledger: each upstream hunk and its note beside the empstack diff of the document it landed in, with a token row and a checklist line, and the reason for each change not taken. |
 | `dev/tools/token-report.mjs` | What a change costs in tokens, per file and in the text every session or task pays for. |
 | `dev/tools/hook-bench.mjs` | Times every hook per event against a git revision. |
+| `dev/tools/engine-bench.mjs` | What empstack's hooks cost inside Claude Code: real Haiku sessions with and without empstack, timed per hooks module event and around each tool call from the debug log and transcript. |
 | `dev/tools/live-check.mjs` | Real sessions on Haiku at low effort with the host's own PATH and scratch homes: TokenEconomizer, the session-start note, hook errors, files written into the plugin folder, skills followed, the MCP proxy. |
 | `dev/tools/session-overhead.mjs` | What empstack puts in front of the model over a session, from real transcripts: what its hooks inject and the model's reads of its instruction files. |
 | `dev/tools/bench-reach.mjs` | Times the finish check on one long synthetic transcript, for this tree and a git revision, and says whether both give the same answer. |

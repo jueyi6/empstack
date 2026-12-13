@@ -166,7 +166,7 @@ export const added = (before, after) => {
 };
 
 
-function hostPath() {
+export function hostPath() {
   if (!WIN) return process.env.PATH ?? "";
   const read = (key) => {
     const r = spawnSync("reg", ["query", key, "/v", "Path"], { encoding: "utf8", windowsHide: true });
@@ -179,7 +179,7 @@ function hostPath() {
   return joinPath(machine, user, process.env);
 }
 
-function which(name, path) {
+export function which(name, path) {
   const exts = WIN ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
   for (const dir of path.split(WIN ? ";" : ":").filter(Boolean))
     for (const ext of exts) {
@@ -200,7 +200,7 @@ const DROP = new RegExp(
   "i",
 );
 
-function baseEnv(path) {
+export function baseEnv(path) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !DROP.test(k)));
   return { ...env, PATH: path };
 }
@@ -218,7 +218,7 @@ function installedPlugin() {
 
 const git = (args, cwd) => spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28 });
 
-function session(ctx, name, { prompt, args = [], plugin = ctx.plugin, files = {}, env = {} }) {
+export function session(ctx, name, { prompt, args = [], plugin = ctx.plugin, files = {}, env = {} }) {
   const dir = join(ctx.scratch, name);
   const cwd = join(dir, "work");
   const state = join(dir, "state");
@@ -241,7 +241,7 @@ function session(ctx, name, { prompt, args = [], plugin = ctx.plugin, files = {}
   const argv = [
     "-p", "--model", "haiku", "--effort", "low", "--setting-sources", "project,local", "--strict-mcp-config",
     "--output-format", "stream-json", "--verbose", "--include-hook-events", "--permission-mode", "dontAsk",
-    "--max-budget-usd", SESSION_BUDGET_USD, "--plugin-dir", plugin, ...args,
+    "--max-budget-usd", SESSION_BUDGET_USD, ...(plugin ? ["--plugin-dir", plugin] : []), ...args,
   ];
   // A claude.cmd only cmd.exe runs; claude.exe runs as it is. The prompt goes on stdin.
   const viaCmd = WIN && /\.(cmd|bat)$/i.test(ctx.claude);
@@ -295,7 +295,7 @@ function snapshot(dir) {
   return entries;
 }
 
-function copyCheckout(to) {
+export function copyCheckout(to) {
   const files = git(["ls-files", "-z", "-c", "-o", "--exclude-standard", "--", "plugin"], root).stdout.split("\0").filter(Boolean);
   for (const file of new Set(files)) {
     const from = join(root, file);
@@ -320,11 +320,14 @@ function checkTe(run) {
   return [ok, `${run.calls.length} calls, ${errors} failed; ${file ? `${counted} counted, ${failures} as failures, the turn ${turn ? "open" : "closed"} in ${file}` : `no session document under ${repos}`}`];
 }
 
-function noteOf(run) {
+// Claude Code's transcript of a session, "" when it kept none.
+export function transcriptOf(sessionId) {
   const projects = join(claudeDir(), "projects");
-  const file = listDir(projects).map((dir) => join(projects, dir, `${run.sessionId}.jsonl`)).find((path) => existsSync(path));
-  return file ? sessionNote(readFileSync(file, "utf8")) : "";
+  const file = listDir(projects).map((dir) => join(projects, dir, `${sessionId}.jsonl`)).find((path) => existsSync(path));
+  return file ? readFileSync(file, "utf8") : "";
 }
+
+const noteOf = (run) => sessionNote(transcriptOf(run.sessionId));
 
 function checkNote(run, base, ref) {
   if (failed(run)) return [false, failed(run)];
@@ -498,7 +501,7 @@ async function main() {
 // Removes the scratch folder, and the transcripts and MCP logs Claude Code kept for
 // the sessions in it: folders named after their working folders, which hold the
 // scratch folder's random name.
-function forget(scratch) {
+export function forget(scratch) {
   const id = scratch.split(/[\\/]/).at(-1);
   const config = claudeDir();
   const kept = [join(config, "projects"), ...(process.env.LOCALAPPDATA ? [join(process.env.LOCALAPPDATA, "claude-cli-nodejs", "Cache")] : [])];
