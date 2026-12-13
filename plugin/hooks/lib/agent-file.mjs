@@ -41,21 +41,23 @@ function scalar(raw) {
 }
 
 function flowItems(raw) {
-  const [, inner, rest = ""] = /^\[(.*)\](.*)$/.exec(raw.trim()) ?? [];
-  if (inner === undefined || plain(rest) !== "") return UNREAD;
+  const text = raw.trim();
+  if (!text.startsWith("[")) return UNREAD;
   const items = [""];
   let quote;
-  for (let i = 0; i < inner.length; i++) {
-    const c = inner[i];
+  for (let i = 1; i < text.length; i++) {
+    const c = text[i];
+    // The list ends at its first closing bracket outside quotes; what follows is a comment or nothing.
+    if (!quote && c === "]") return plain(text.slice(i + 1)) === "" ? items.map(scalar).filter((item) => item !== "") : UNREAD;
     if (!quote && c === ",") items.push("");
     else {
       items[items.length - 1] += c;
-      if (quote === '"' && c === "\\") items[items.length - 1] += inner[++i] ?? "";
+      if (quote === '"' && c === "\\") items[items.length - 1] += text[++i] ?? "";
       else if (c === quote) quote = undefined;
       else if (!quote && (c === '"' || c === "'")) quote = c;
     }
   }
-  return quote ? UNREAD : items.map(scalar).filter((item) => item !== "");
+  return UNREAD;
 }
 
 function valueOf(key, raw, under) {

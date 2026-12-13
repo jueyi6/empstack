@@ -14,6 +14,12 @@ test("a list field reads as a block of `- item` lines, `[a, b]`, or one line wit
   assert.deepEqual(agentFile(file("tools: Bash(git log:*)")).fields.tools, ["Bash(git log:*)"]);
 });
 
+test("a comment after a `[a, b]` list that has brackets of its own is not part of the list", () => {
+  assert.deepEqual(agentFile(file("tools: [Read, Grep] # not [Bash]")), { fields: { tools: ["Read", "Grep"] }, prompt: "Review it.", unreadable: [] });
+  assert.deepEqual(agentFile(file('tools: [Read, "G]rep"] # not [Bash]')).fields.tools, ["Read", "G]rep"]);
+  assert.deepEqual(agentFile(file("tools: [Read, Grep]] # one too many")).unreadable, ["tools"]);
+});
+
 test("a quoted scalar reads without its quotes, maxTurns and an all-digit effort as numbers, and an empty or null field as none", () => {
   const { fields, unreadable } = agentFile(file(`name: "AAA-agent"\nmodel: 'opus'\nmaxTurns: 12\ninitialPrompt: "Say \\"hi\\"."\neffort:\ntools: ~\nmemory: # later`));
   assert.deepEqual(fields, { name: "AAA-agent", model: "opus", maxTurns: 12, initialPrompt: 'Say "hi".' });

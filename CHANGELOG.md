@@ -61,6 +61,7 @@
 - **`statechart --out .` and `--out ""` are refused up front.** The output folder can no longer be the folder you run the command in, or one that holds it.
 - **`statechart` no longer installs a JDK when JAVA names one.** Set JAVA and mise fetches only the TLC jar.
 - **The worktree cleanup audit no longer calls a worktree safe when removing it would delete work.** It now counts untracked files, ignored files such as `.env` (build output like `node_modules` excepted), submodule commits and unreadable or locked worktrees, and the playbook removes `safe` worktrees without `--force`.
+- **An agent file's tool list followed by a comment with brackets is read right.** `tools: [Read, Grep] # not [Bash]` gave the copy a tool named `Grep]`; the list now ends at its own closing bracket.
 
 ## 0.15.51.8 (2026-12-13)
 
