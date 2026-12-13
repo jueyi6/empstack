@@ -106,3 +106,17 @@ test("a Lean file spelled .LEAN is a Lean file", () => {
   }
 });
 
+
+test("a missing --view file stops a TLA+ run with a plain message", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    fs.writeFileSync(path.join(dir, "X.tla"), "---- MODULE X ----\n====\n");
+    fs.writeFileSync(path.join(dir, "X.cfg"), "INIT Init\nNEXT Next\n");
+    const run = spawnSync(process.execPath, [statechart, "X.tla", "--view", "nope.mjs"], { cwd: dir, encoding: "utf8" });
+    assert.equal(run.status, 2);
+    assert.equal(run.stderr.trim(), "Cannot find the view file nope.mjs.");
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["X.cfg", "X.tla"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

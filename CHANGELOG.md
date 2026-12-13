@@ -57,6 +57,7 @@
 - **statechart reads TLC states that hold record keys with spaces or non-ASCII letters, and model values like 2PC.** These used to stop a full run with "cannot read TLA+ value" and exit 2.
 - **`statechart` accepts a Lean file named `.LEAN`.** The extension is matched without regard to case, as `.tla` already was.
 - **`statechart` runs a spec saved as `Spec.TLA`.** The module name now drops the extension whatever its case.
+- **`statechart SPEC.tla --view FILE` says plainly when FILE is missing.** The check ran only for Lean files; a TLA+ run ended on a Node module error.
 
 ## 0.15.51.8 (2026-12-13)
 
