@@ -249,3 +249,31 @@ print(doc["state"], bool(doc.get("reason")), fold.import_blocks(ctx))
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), "stopped True False");
 });
+
+// An npm install leaves claude as a `.cmd` shim on Windows. Started by its path it runs through cmd.exe, and a timeout kills
+// cmd.exe while the node it started goes on holding the pipes, so the call waits for node as long as node runs.
+test("claude -p through an npm .cmd shim is stopped by its timeout", { skip: process.platform !== "win32" && "the .cmd shim is Windows's", ...needsPython }, () => {
+  const { dir } = lab();
+  const pkg = join(dir, "bin", "node_modules", "fake");
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, "cli.js"), 'if (!process.argv.includes("--help")) setTimeout(() => process.stdout.write("{}"), 15000);\n');
+  writeFileSync(join(dir, "bin", "claude.cmd"), '@ECHO off\r\nSETLOCAL\r\nSET dp0=%~dp0\r\nSET "_prog=node"\r\n"%_prog%" "%dp0%\\node_modules\\fake\\cli.js" %*\r\n');
+  const r = pyIn(
+    lab(),
+    `
+import os, sys, time, subprocess
+from tokeneconomizer.plugin import sidecall
+os.environ["PATH"] = sys.argv[1] + os.pathsep + os.environ["PATH"]
+start = time.time()
+try:
+    sidecall.claude_call("hi", timeout=2)
+except Exception as e:
+    print(type(e).__name__, round(time.time() - start))
+`,
+    join(dir, "bin"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const [what, seconds] = r.stdout.trim().split(" ");
+  assert.equal(what, "TimeoutExpired", r.stdout);
+  assert.ok(Number(seconds) < 10, `took ${seconds} s for a 2 s timeout`);
+});

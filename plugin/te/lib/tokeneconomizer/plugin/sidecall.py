@@ -237,6 +237,17 @@ def program(cli):
     return argv
 
 
+def _claude_program(cli):
+    """empstack: `program(cli)`, or the CLI as named when it is a batch file that is no npm shim
+    (a prompt reaches `claude -p` on stdin, which cmd.exe does not parse). An npm `claude.cmd`
+    started by its path leaves node holding the pipes when a timeout kills cmd.exe, so the call
+    ran on to the end however short its timeout; started directly, the timeout ends node."""
+    try:
+        return program(cli)
+    except FileNotFoundError:
+        return [cli]
+
+
 _HELP = {}
 
 
@@ -244,7 +255,7 @@ def _claude_help(cli):
     """`claude --help`, read once per executable: which flags this Claude Code has."""
     if cli not in _HELP:
         try:
-            _HELP[cli] = subprocess.run([cli, "--help"], capture_output=True,
+            _HELP[cli] = subprocess.run([*_claude_program(cli), "--help"], capture_output=True,
                                         encoding="utf-8", errors="replace", timeout=30,
                                         stdin=subprocess.DEVNULL).stdout or ""
         except (OSError, subprocess.SubprocessError):
@@ -304,7 +315,7 @@ def claude_call(prompt, model="haiku", cli=None, timeout=TIMEOUT_S, effort=""):
     cli = cli or claude_cli()
     with tempfile.TemporaryDirectory(prefix="te-side-", ignore_cleanup_errors=True) as cwd:
         # `--mcp-config` takes several values, so an option follows it, never a bare argument.
-        cmd = ([cli, "-p", "--output-format", "json", "--max-turns", "1", "--tools", ""]
+        cmd = ([*_claude_program(cli), "-p", "--output-format", "json", "--max-turns", "1", "--tools", ""]
                + claude_no_mcp(cli, cwd) + ["--model", model or "haiku"] + claude_flags(cli)
                + claude_safe_mode(cli)
                + (["--effort", effort] if effort and "--effort" in _claude_help(cli) else []))

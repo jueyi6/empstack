@@ -83,6 +83,7 @@
 - **A `.claude/settings.local.json` that has a BOM no longer keeps TokenEconomizer's tool restore from working.** A file saved by PowerShell 5 starts with a BOM, which `te` took for invalid JSON and refused to edit, so a pruned tool stayed denied. The BOM is now read as nothing.
 - **A background TokenEconomizer process no longer keeps a repository folder from being moved or removed on Windows.** Its fold, judge and tool-pruning waiter, which can run for a day, started with the repository as their working directory, so `git worktree remove` or a rename failed with "permission denied" while one ran. They now start in their own state folder.
 - **A history import that cannot start no longer stops TokenEconomizer from learning in that repository.** Where Windows blocks both breakaway from the job and WMI, the import was marked running and never started, so every session fold waited on it for good. The import is now marked stopped with the reason, folds go on, and `te history import` in a terminal still reads the history.
+- **A hung `claude -p` side call on Windows now ends at its timeout.** With claude installed through npm, the timeout killed only the cmd.exe wrapper and TokenEconomizer's judge or proposer call kept waiting for the real process. The call now starts the real process, so the timeout ends it.
 
 ## 0.15.51.8 (2026-12-13)
 
