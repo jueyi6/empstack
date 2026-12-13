@@ -11,6 +11,7 @@ const NOTE = /\[empstack\] Reads in this request have returned ~(\d+)k character
 const text = (chars) => "x".repeat(chars);
 const read = (chars) => ["Read", { file_path: "/repo/a.ts" }, { type: "text", file: { filePath: "/repo/a.ts", content: text(chars) } }];
 const cat = (chars) => ["Bash", { command: "cat /repo/b.ts", description: "Show b" }, { stdout: text(chars), stderr: "" }];
+const image = (chars) => ["Read", { file_path: "/repo/shot.png" }, { type: "image", file: { base64: text(chars), type: "image/png" } }];
 const npmTest = (chars) => ["Bash", { command: "npm test", description: "Run tests" }, { stdout: text(chars), stderr: "" }];
 
 function lab(switches) {
@@ -56,6 +57,11 @@ test("only read-only calls count: a test run's output does not", async () => {
   assert.deepEqual(await run([npmTest(90_000), read(20_000), npmTest(90_000)]), [false, false, false]);
 });
 
+test("an image read does not count: its base64 is not what it costs in tokens", async () => {
+  const { run } = lab();
+  assert.deepEqual(await run([image(300_000), read(60_000), image(300_000)]), [false, false, false]);
+});
+
 test("a new prompt starts the count over", async () => {
   const { run, prompt } = lab();
   prompt("p1");
@@ -80,8 +86,9 @@ test("once per context: later requests stay quiet until a compaction rearms it",
   assert.deepEqual(await run([read(120_000)]), [true]);
 });
 
-test("bulk reads: off in the switchboard turns it off; on, or no line, leaves it on", async () => {
+test("bulk reads: off, or mode: solo, where no agent may start unasked, turns it off; on, or no line, leaves it on", async () => {
   assert.deepEqual(await lab("bulk reads: off\n").run([read(120_000)]), [false]);
+  assert.deepEqual(await lab("mode: solo\n").run([read(120_000)]), [false]);
   assert.deepEqual(await lab("bulk reads: on\n").run([read(120_000)]), [true]);
-  assert.deepEqual(await lab("mode: solo\n").run([read(120_000)]), [true]);
+  assert.deepEqual(await lab("mode: focused\n").run([read(120_000)]), [true]);
 });
