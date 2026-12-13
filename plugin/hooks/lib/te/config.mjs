@@ -1,6 +1,6 @@
 // plugin/config.py, for the settings the hooks read: the defaults, then the global file, the repository's file and the environment, each over the last.
 import { json } from "../lines.mjs";
-import { isObject, strip } from "./py.mjs";
+import { isObject, pyFloat, pyInt, strip } from "./py.mjs";
 
 const word = (v) => strip(String(v)).toLowerCase();
 
@@ -11,12 +11,14 @@ const flag = (v) => (typeof v === "boolean" ? v : ["1", "true", "yes", "on"].inc
 const oneOf = (...values) => (v) => values.find((value) => value === strip(String(v)));
 const mechanism = (on, ...values) => (v) => oneOf("off", ...values)(ON.has(word(v)) ? on : OFF.has(word(v)) ? "off" : v);
 const items = (v) => (Array.isArray(v) ? v : String(v).split(",")).map((item) => strip(String(item))).filter(Boolean);
-const number = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(v) ? Number(v) : NaN);
-const within = (low, high, isWhole) => (v) => {
-  const n = number(v);
+// A number as config.py takes it: a number as it is, a string as float() (a threshold) or int() (a count) reads it.
+const number = (v, read) => (typeof v === "number" ? v : typeof v === "string" ? read(v) : NaN);
+const within = (low, high, isWhole, read = pyFloat) => (v) => {
+  const n = number(v, read);
   return n >= low && n <= high && Number.isFinite(n) && (!isWhole || Number.isInteger(n)) ? n : undefined;
 };
 const whole = within(1, Infinity, true);
+const count = within(1, Infinity, true, pyInt);
 const allOf = (items, isKnown) => (items.every(isKnown) ? items : undefined);
 
 // `tool=role`, as [lower-cased tool or glob, the built-in tool of that role].
@@ -35,7 +37,7 @@ const SETTINGS = {
   toolprune: ["auto", mechanism("auto", "propose", "auto")],
   loopguard: ["nudge", (v) => guard(word(v) === "guard" ? "stop" : v)],
   loopguard_aggr: ["default", oneOf("conservative", "default", "aggressive")],
-  loopguard_nudges: [1, whole],
+  loopguard_nudges: [1, count],
   repomap: ["off", mechanism("on", "on", "start")],
   local_model: ["off", oneOf("off", "fm")],
   local_roles: [["judge"], (v) => allOf(items(v), (name) => ["judge", "nudge", "proposer"].includes(name))],

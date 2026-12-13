@@ -11,6 +11,33 @@ export const lines = (text) => text.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u20
 export const clip = (text, n) => (text.length <= n ? text : Array.from(text.slice(0, 2 * n)).slice(0, n).join(""));
 export const baseName = (path) => path.replace(/\\/g, "/").replace(/\/+$/, "").split("/").at(-1);
 
+// float(text) and int(text) for a string: both read digits of any script and `_` between digits, and strip any whitespace around.
+// float() also takes a point, an exponent, inf, infinity and nan; NaN stands for what Python refuses.
+const DECIMAL = /\p{Nd}/u;
+const ascii = (text) =>
+  Array.from(strip(text), (c) => {
+    if (c < "\x80") return c;
+    if (!DECIMAL.test(c)) return "?";
+    // A script's digits run 0 to 9 from a code point of its own.
+    let zero = c.codePointAt(0);
+    const at = zero;
+    while (DECIMAL.test(String.fromCodePoint(zero - 1))) zero--;
+    return String((at - zero) % 10);
+  }).join("");
+const DIGITS = "\\d+(?:_\\d+)*";
+const FLOAT = new RegExp(`^[+-]?(?:(?:${DIGITS})(?:\\.(?:${DIGITS})?)?|\\.${DIGITS})(?:e[+-]?${DIGITS})?$`, "i");
+const INT = new RegExp(`^[+-]?${DIGITS}$`);
+const SPECIAL = /^[+-]?(?:inf|infinity|nan)$/i;
+export function pyFloat(text) {
+  const s = ascii(text);
+  if (SPECIAL.test(s)) return /nan/i.test(s) ? NaN : s.startsWith("-") ? -Infinity : Infinity;
+  return FLOAT.test(s) ? Number(s.replace(/_/g, "")) : NaN;
+}
+export const pyInt = (text) => {
+  const s = ascii(text);
+  return INT.test(s) ? Number(s.replace(/_/g, "")) : NaN;
+};
+
 // round(x, digits) and f"{x:.<digits>f}": a tie goes to the even digit.
 export function round(x, digits = 0) {
   const half = x * 2 ** (digits + 1);

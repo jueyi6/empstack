@@ -85,6 +85,7 @@
 - **A history import that cannot start no longer stops TokenEconomizer from learning in that repository.** Where Windows blocks both breakaway from the job and WMI, the import was marked running and never started, so every session fold waited on it for good. The import is now marked stopped with the reason, folds go on, and `te history import` in a terminal still reads the history.
 - **A hung `claude -p` side call on Windows now ends at its timeout.** With claude installed through npm, the timeout killed only the cmd.exe wrapper and TokenEconomizer's judge or proposer call kept waiting for the real process. The call now starts the real process, so the timeout ends it.
 - **The loop guard no longer asks its judge twice for one stuck turn.** A judge job is two model calls of up to three minutes each, but the hooks asked again after five minutes, so a slow job got a second one and the same verdict was paid for twice. They now wait six and a half minutes.
+- **The hooks and `te config` now read a number in config.json the same way.** A threshold written as `"2.0"` or `"1_0"`, or a `loopguard_nudges` of `"2.0"`, meant one thing to the Python and another to the hooks, so the loop guard ran on settings `te config show` did not list. Both now follow Python's `float()` and `int()`.
 
 ## 0.15.51.8 (2026-12-13)
 
