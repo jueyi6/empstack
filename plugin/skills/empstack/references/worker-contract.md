@@ -12,7 +12,7 @@ The first line is exactly `Status: done`, `Status: partial`, or `Status: blocked
 - `partial` means a part is not finished, and the run already has what that part needs. An agent with other tools or a wider scope could finish it.
 - `blocked` means a part cannot go on without something new, such as access, a decision, or a fact. A failure that happens twice also gets `blocked`, as [Stop on the same failure twice](#stop-on-the-same-failure-twice) says.
 
-The status rates your task, not the code you checked. A review that finds a P1 is `Status: done`, and so is a verification run whose verdict is `ISSUES`. The verdict goes in Result.
+The status rates your task, not the code you checked. A review that finds a P1 is `Status: done`, and so is a verification run whose verdict is `FAIL`. The verdict goes in Result.
 
 Three fields follow the status line, in this order:
 
