@@ -140,7 +140,7 @@ async function sendBack(input, io, { cycle, done }, agent, checks) {
 function sinceAdaptive(lines) {
   const boundaries = boundaryIndexes(lines);
   for (let b = boundaries.length - 1; b >= 0; b--) {
-    for (let i = boundaries[b] - 1; i >= 0 && !isPrompt(lines[i]); i--)
+    for (let i = boundaries[b] - 1; i > (boundaries[b - 1] ?? -1) && !isPrompt(lines[i]); i--)
       if (asksCompaction(lines[i])) return lines.slice(boundaries[b]);
   }
   return lines;

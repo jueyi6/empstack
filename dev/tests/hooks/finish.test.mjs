@@ -252,6 +252,12 @@ test("Stop: a context call before the last prompt does not park the plan an auto
   assert.match(stop([OPEN(), call("mcp__empstack__adaptive-autocompact", { window: "600k" }), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
 });
 
+test("Stop: a plan written after an adaptive compaction stays checked when an automatic one follows", () => {
+  const { prompt, stop } = lab();
+  prompt("design the budget CLI", "p1");
+  assert.match(stop([OPEN(), ASK(), said("Compacting first."), boundary, todos("completed", "pending"), said("Working on it."), boundary, said("Done for now.")]), /- step 2 \(pending\)/);
+});
+
 // simplify: a request that wrote much code, its subagents' included, without running the simplify skill.
 const code = (n) => Array.from({ length: n }, (_, i) => `const v${i} = ${i};`).join("\n");
 const write = (file, n) => call("Write", { file_path: file, content: code(n) });

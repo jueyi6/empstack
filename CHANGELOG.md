@@ -38,6 +38,7 @@
 - **A background shell or Monitor from an earlier request no longer turns off the finish checks.** A turn ended with any background task running was let through unchecked, so a dev server started once kept the plan, reach and simplify checks off for the rest of the session. A running subagent, or a shell or Monitor started in the same request, still holds them, since Claude is woken again when it ends.
 - **The reply-language check no longer spends itself on a "waiting for the agent" note.** It asked once per request for a rewrite, and a lead that ended a turn on a short note while a background agent ran got that note rewritten instead of the report that came later. A turn that waits on background work is no longer judged.
 - **A plan the user interrupted is no longer sent back on every later request.** The finish check asked Claude to continue the open items of the last plan in the session, so after an Esc and an unrelated question it told Claude to resume the stopped work. Only a plan the current request wrote or advanced is checked now.
+- **A plan written after an adaptive compaction is still checked when an automatic compaction follows in the same request.** The finish check took the second compaction for the adaptive one and dropped the plan made between the two, so a turn could end with open items.
 
 ## 0.15.51.8 (2026-12-13)
 
