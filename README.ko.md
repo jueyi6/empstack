@@ -347,7 +347,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/port-review.mjs` | 옮긴 뒤 리드의 검토. 기록 파일을 읽어 원본 변경과 요약을, 그것이 들어간 empstack 문서의 변경과 나란히, 토큰과 점검 항목과 함께 보여 줌. 받지 않은 변경은 그 이유를 보여 줌 |
 | `dev/tools/token-report.mjs` | 변경이 드는 토큰. 파일마다, 그리고 모든 세션과 작업이 내는 글 |
 | `dev/tools/hook-bench.mjs` | 이벤트마다 훅 시간을 git 리비전과 비교 |
-| `dev/tools/engine-bench.mjs` | Claude Code 안에서 empstack 훅이 드는 시간. empstack 있는 Haiku 실세션과 없는 실세션을 디버그 로그와 대화 기록으로 훅 모듈 이벤트마다, 도구 호출 앞뒤로 잼 |
+| `dev/tools/engine-bench.mjs` | Claude Code 안에서 empstack 훅이 드는 시간. empstack 있는 Haiku 실세션과 없는 실세션을 디버그 로그와 대화 기록으로 훅 모듈 이벤트마다, 도구 호출 앞뒤로 잼. `--base <ref>`는 반대편에 그 커밋의 empstack을 돌려, 변경 전후를 같은 기계 상태에서 비교함 |
 | `dev/tools/live-check.mjs` | Haiku 낮은 추론 강도의 실세션 검사. 호스트의 PATH와 임시 홈으로 TokenEconomizer, 세션 시작 글, 훅 오류, 플러그인 폴더에 쓴 파일, 스킬 따르기, MCP 프록시를 확인 |
 | `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `dev/tools/session-overhead.mjs` | 실제 대화 기록으로 empstack이 세션 동안 모델 앞에 놓는 글을 잼. 훅이 넣는 글과 모델이 지침 파일을 읽은 양 |

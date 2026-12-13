@@ -5,7 +5,10 @@
 // time and alternating, after one uncounted warm-up session per side. The sessions are live-check.mjs's: haiku at effort low, scratch
 // state, no user settings, so the installed empstack and other installed
 // plugins stay out; Claude Code's built-in plugins run on both sides.
-//   node dev/tools/engine-bench.mjs [--sessions 5] [--warmup 1] [--keep]
+//   node dev/tools/engine-bench.mjs [--sessions 5] [--warmup 1] [--base <git ref>] [--keep]
+// --base puts empstack as that commit holds it on the other side in place of no
+// empstack, so a change's before and after run in one machine state; runs
+// minutes apart drift by more than most changes.
 // Three readings, all in ms from the session's --debug-file and its transcript
 // (both stamp to the millisecond):
 // - hooks module events, with empstack only: each "hooks module empstack@...
@@ -23,9 +26,11 @@
 //   log's last line. A -p session's first prompt overlaps the engine's own
 //   start-up work, so the prompt alone has no outside reading here.
 // A run costs about $0.004 a session. Needs a signed-in claude CLI.
-import { mkdtempSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { stats } from "./hook-bench.mjs";
@@ -33,6 +38,7 @@ import { baseEnv, copyCheckout, forget, hostPath, session, transcriptOf, which }
 import { isMain, table } from "./measure.mjs";
 
 export const EMPSTACK = /^empstack@/;
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const TOOLS = ["Read", "Grep", "Bash"];
 const PHASES = ["before", "permission", "tool", "after"];
 // When in a session each hooks module event runs.
@@ -144,6 +150,27 @@ export function eventRows(samples) {
   });
 }
 
+// Base and head side by side: run medians, session total medians, and head less base in totals.
+export function eventDeltas(base, head) {
+  const of = (rows) => new Map(rows.map((r) => [r.event, r]));
+  const [b, h] = [of(eventRows(base)), of(eventRows(head))];
+  return [...new Set([...b.keys(), ...h.keys()])].map((event) => {
+    const side = (r) => (r ? { median: r.median, total: r.total } : undefined);
+    return { event, when: WHEN[event] ?? "", base: side(b.get(event)), head: side(h.get(event)), delta: (h.get(event)?.total ?? 0) - (b.get(event)?.total ?? 0) };
+  });
+}
+
+// The plugin folder as a commit holds it.
+function pluginAt(ref, to) {
+  mkdirSync(to, { recursive: true });
+  const tar = spawnSync("git", ["archive", "--format=tar", ref, "plugin"], { cwd: REPO, maxBuffer: 1 << 28, windowsHide: true });
+  if (tar.status !== 0) throw new Error(`git archive ${ref}: ${String(tar.stderr).trim()}`);
+  // Through cwd: Git for Windows' tar reads C:\ in -C as a remote host.
+  const out = spawnSync("tar", ["-x", "-f", "-"], { cwd: to, input: tar.stdout, windowsHide: true });
+  if (out.status !== 0) throw new Error(`tar: ${String(out.stderr).trim()}`);
+  return join(to, "plugin");
+}
+
 export function compare(without, with_) {
   const pick = (samples, tool, phase) => samples.flatMap((s) => s.tools.filter((t) => t.name === tool).map((t) => t[phase])).filter((v) => v !== undefined);
   const row = (name, a, b) => ({ name, n: [a.length, b.length], without: a.length ? stats(a) : undefined, with: b.length ? stats(b) : undefined, delta: a.length && b.length ? median(b) - median(a) : undefined });
@@ -171,14 +198,14 @@ const label = (name) => {
   const [a, b] = name.split(" ");
   return b ? `${a} ${LABEL[b]}` : LABEL[a];
 };
-const compareTable = (rows) =>
+const compareTable = (rows, [a, b] = ["w/o", "with"]) =>
   table(
-    ["", "n w/o", "w/o med", "p90", "n with", "with med", "p90", "Δ med"],
+    ["", `n ${a}`, `${a} med`, "p90", `n ${b}`, `${b} med`, "p90", "Δ med"],
     rows.map((r) => [label(r.name), r.n[0], ms(r.without?.median), ms(r.without?.p90), r.n[1], ms(r.with?.median), ms(r.with?.p90), signed(r.delta)]),
   );
 
 async function main() {
-  const { values: opt } = parseArgs({ options: { sessions: { type: "string", default: "5" }, warmup: { type: "string", default: "1" }, keep: { type: "boolean" } } });
+  const { values: opt } = parseArgs({ options: { sessions: { type: "string", default: "5" }, warmup: { type: "string", default: "1" }, base: { type: "string" }, keep: { type: "boolean" } } });
   const count = Number(opt.sessions);
   const warmup = Number(opt.warmup);
   const path = hostPath();
@@ -186,13 +213,15 @@ async function main() {
   if (!claude) throw new Error("claude is not on the host PATH");
   const scratch = mkdtempSync(join(tmpdir(), "empstack-engine-"));
   const plugin = copyCheckout(join(scratch, "클로드 plugin", "empstack"));
+  // The other side: empstack at --base, or none.
+  const other = opt.base ? pluginAt(opt.base, join(scratch, "base plugin")) : null;
   const ctx = { claude, plugin, scratch, env: baseEnv(path) };
 
   const run = async (name, withEmpstack) => {
     const cwd = join(scratch, name, "work");
     const debug = join(scratch, name, "debug.log");
     const r = await session(ctx, name, {
-      plugin: withEmpstack ? plugin : null,
+      plugin: withEmpstack ? plugin : other,
       files: { "notes.txt": "alpha\nbeta\ngamma\n" },
       prompt:
         "Make exactly these three tool calls, one at a time, in this order, and no others:\n" +
@@ -202,7 +231,7 @@ async function main() {
     });
     if (!r.result) throw new Error(`${name}: no result event (exit ${r.code}) ${r.err.trim().slice(0, 300)}`);
     const s = { name, cost: r.cost, ...sample(readFileSync(debug, "utf8"), transcriptOf(r.sessionId)) };
-    if (withEmpstack !== s.empstackLines > 0) throw new Error(`${name}: ${s.empstackLines} empstack hooks module lines in ${debug}`);
+    if ((withEmpstack || other !== null) !== s.empstackLines > 0) throw new Error(`${name}: ${s.empstackLines} empstack hooks module lines in ${debug}`);
     process.stderr.write(`${name}: ${r.calls.map((c) => c.name).join(", ")}; ${s.tools.length} tool calls timed\n`);
     return s;
   };
@@ -224,21 +253,33 @@ async function main() {
 
   const version = [...sides.with, ...sides.without].map((s) => s.version).find(Boolean) ?? "unknown";
   const { tools, outside } = compare(sides.without, sides.with);
+  const names = opt.base ? ["base", "head"] : ["w/o", "with"];
   console.log(`engine-bench: Claude Code ${version}, ${process.platform} ${release()}, Node ${process.version}, haiku at effort low.`);
-  console.log(`${count} sessions with empstack (a copy of this checkout) and ${count} without, one at a time, alternating, after ${warmup} uncounted warm-up session(s) per side.`);
+  console.log(
+    opt.base
+      ? `${count} sessions with empstack as this checkout holds it (head) and ${count} with empstack at ${opt.base} (base), one at a time, alternating, after ${warmup} uncounted warm-up session(s) per side.`
+      : `${count} sessions with empstack (a copy of this checkout) and ${count} without, one at a time, alternating, after ${warmup} uncounted warm-up session(s) per side.`,
+  );
   console.log("Each session: Read, Grep and Bash once, then a one-word reply. ms from --debug-file and transcript timestamps (1 ms steps).\n");
   console.log("Hooks module events, with empstack: settled time less other modules nested in it. tool.call is in the next table.");
   console.log("A session total adds up runs that overlap (the tool.describe runs start together); the last table has wall time.");
-  console.log(
+  if (opt.base)
+    console.log(
+      table(
+        ["event", "when", "base med", "head med", "base total", "head total", "Δ total"],
+        eventDeltas(sides.without, sides.with).map((r) => [r.event, r.when, ms(r.base?.median), ms(r.head?.median), ms(r.base?.total), ms(r.head?.total), signed(r.delta)]),
+      ),
+    );
+  else console.log(
     table(
       ["event", "when", "per session", "med", "p90", "session total med"],
       eventRows(sides.with).map((r) => [r.event, r.when, ms(r.perSession), ms(r.median), ms(r.p90), ms(r.total)]),
     ),
   );
-  console.log("\nTool calls, without and with empstack");
-  console.log(compareTable(tools));
+  console.log(opt.base ? "\nTool calls, base and head" : "\nTool calls, without and with empstack");
+  console.log(compareTable(tools, names));
   console.log("\nThe session from outside");
-  console.log(compareTable(outside));
+  console.log(compareTable(outside, names));
   console.log(`\ncost $${cost.toFixed(4)} over ${2 * (count + warmup)} sessions`);
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compare, eventRows, ownTimes, parseDebug, parseTranscript, sample } from "./engine-bench.mjs";
+import { compare, eventDeltas, eventRows, ownTimes, parseDebug, parseTranscript, sample } from "./engine-bench.mjs";
 
 const at = (time) => `2026-12-13T04:45:${time}Z`;
 const settled = (time, plugin, event, ms) => `${at(time)} [DEBUG] hooks module ${plugin} ${event} settled in ${ms}ms (worker hop, next() included)`;
@@ -90,4 +90,10 @@ test("rows give per-session counts and sums, and with less without medians", () 
   assert.deepEqual(bash, { "Bash before": 30, "Bash permission": 0, "Bash tool": 0, "Bash after": 28 });
   assert.deepEqual(tools.find((r) => r.name === "Read before"), { name: "Read before", n: [0, 0], without: undefined, with: undefined, delta: undefined });
   assert.deepEqual(outside.map((r) => r.delta), [0, 0, 0, 0]);
+});
+
+test("with a base, each event's medians and session totals sit side by side with head less base", () => {
+  const at = (ms) => ({ events: [{ event: "classic.Stop", ms }], tools: [], outside: {} });
+  const rows = eventDeltas([at(60), at(70)], [at(30), at(40), { events: [], tools: [], outside: {} }]);
+  assert.deepEqual(rows, [{ event: "classic.Stop", when: "prompt", base: { median: 60, total: 60 }, head: { median: 30, total: 30 }, delta: -30 }]);
 });
