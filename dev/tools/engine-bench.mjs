@@ -35,7 +35,7 @@ import { parseArgs } from "node:util";
 import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { stats } from "./hook-bench.mjs";
 import { baseEnv, copyCheckout, forget, hostPath, session, transcriptOf, which } from "./live-check.mjs";
-import { isMain, table } from "./measure.mjs";
+import { count as countOf, isMain, table } from "./measure.mjs";
 
 export const EMPSTACK = /^empstack@/;
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -206,7 +206,7 @@ const compareTable = (rows, [a, b] = ["w/o", "with"]) =>
 
 async function main() {
   const { values: opt } = parseArgs({ options: { sessions: { type: "string", default: "5" }, warmup: { type: "string", default: "1" }, base: { type: "string" }, keep: { type: "boolean" } } });
-  const count = Number(opt.sessions);
+  const count = countOf("sessions", opt.sessions);
   const warmup = Number(opt.warmup);
   const path = hostPath();
   const claude = which("claude", path);

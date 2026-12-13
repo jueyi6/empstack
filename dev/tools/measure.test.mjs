@@ -62,6 +62,7 @@ test("a tool run through a symlink or a Windows junction to its folder still run
 test("a tool refuses a count option that is not a whole number of 1 or more, before it does any work", () => {
   const cases = [
     ["hook-bench.mjs", ["--runs", "abc"], "runs"],
+    ["engine-bench.mjs", ["--sessions", "abc"], "sessions"],
     ["hook-bench.mjs", ["--runs", "0"], "runs"],
     ["bench-reach.mjs", ["--runs", "abc"], "runs"],
     ["bench-reach.mjs", ["--files", "1.5"], "files"],
