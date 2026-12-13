@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The README says what empstack's hooks cost in time, and `dev/tools/engine-bench.mjs` measures it.** The tool runs `claude -p` sessions with and without empstack and reads Claude Code's debug log for each hooks-module event and the gaps around each tool call. On Windows the hooks add about 50 ms per tool call, 60 ms per turn end, 350 ms at session start and 250 ms at exit.
+
 ## 0.15.51.8 (2026-12-13)
 
 ### Added
