@@ -61,6 +61,19 @@ test("Stop: a running background task means the turn is not over", () => {
   assert.ok(stop([todos("pending")], { background_tasks: finished }));
 });
 
+const started = (text) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tbg", content: text }] } });
+
+test("Stop: a shell or Monitor started in an earlier request does not hold the checks; one started in this request does", () => {
+  const { prompt, stop } = lab();
+  prompt("Start the dev server.", "p1");
+  const server = started("Command running in background with ID: bsh1. Output is being written to: /t/bsh1.output.");
+  const monitor = started("Monitor started (task bmon1, expires in 25m unless the source ends first).");
+  const tasks = [{ id: "bsh1", type: "shell", status: "running" }, { id: "bmon1", type: "monitor", status: "running" }];
+  assert.equal(stop([todos("pending"), server, monitor], { background_tasks: tasks }), undefined);
+  prompt("Now fix the bug.", "p2");
+  assert.match(stop([server, monitor, kickoff("Now fix the bug."), todos("pending")], { background_tasks: tasks }), /- step 1 \(pending\)/);
+});
+
 test("Stop: at most 3 plan reminders per cycle, and the text is the same each time", () => {
   const { prompt, stop } = lab();
   prompt("Do the thing.", "p1");

@@ -35,6 +35,7 @@
 - **A size on the `claude -p` switch no longer adds an unused agent type.** The switch pins `claude` commands in the shell, which run no subagent, yet a size written there registered a copy of poteto-agent at that size that no spawn used.
 - **A subagent can no longer move where the main session auto-compacts through the adaptive-autocompact skill.** The context tool already refused subagents, but the skill set the session's point for whoever called it. A subagent's call of that skill is now refused.
 - **A sidebar setting another settings file holds says so instead of snapping back.** A prompt cache time, auto-compact, idle compaction or days kept set in a project, local, `--settings` or managed settings file outranks `~/.claude/settings.json`, so a press there showed the new value until the next prompt put the old one back, and left a value in settings.json that never took. The press now writes nothing and names the file that holds the setting.
+- **A background shell or Monitor from an earlier request no longer turns off the finish checks.** A turn ended with any background task running was let through unchecked, so a dev server started once kept the plan, reach and simplify checks off for the rest of the session. A running subagent, or a shell or Monitor started in the same request, still holds them, since Claude is woken again when it ends.
 
 ## 0.15.51.8 (2026-12-13)
 

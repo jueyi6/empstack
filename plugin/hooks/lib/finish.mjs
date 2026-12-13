@@ -77,10 +77,29 @@ async function budget(input, io) {
   return done.length < CYCLE_CAP ? { cycle, done } : undefined;
 }
 
-const running = (input) =>
-  (Array.isArray(input.background_tasks) ? input.background_tasks : []).filter((t) => t?.status === "running").map((t) => String(t.id));
+const runningTasks = (input) => (Array.isArray(input.background_tasks) ? input.background_tasks : []).filter((t) => t?.status === "running");
+const running = (input) => runningTasks(input).map((t) => String(t.id));
 
 const LAUNCHED = /running in background with ID: (\w+)|\bagentId: (\w+)|Monitor started \(task (\w+)/g;
+
+// The ids of the background work these lines launched.
+function* launched(lines) {
+  for (const line of lines) {
+    const content = line?.type === "user" ? line.message?.content : undefined;
+    if (!Array.isArray(content)) continue;
+    for (const block of content)
+      if (block?.type === "tool_result") for (const m of textOf(block.content).matchAll(LAUNCHED)) yield m[1] ?? m[2] ?? m[3];
+  }
+}
+
+// The lead is woken when a running subagent, or work it launched in this request, ends, so its turn is not over.
+// A dev server or Monitor from an earlier request may run all session and holds nothing.
+function leadWaits(input, cycleLines) {
+  const tasks = runningTasks(input);
+  if (tasks.some((t) => t.type === "subagent")) return true;
+  const ids = new Set(tasks.map((t) => String(t.id)));
+  return ids.size > 0 && [...launched(cycleLines)].some((id) => ids.has(id));
+}
 
 // A background subagent, which lists itself as running, is woken again when work it
 // launched ends, so it has not finished. A foreground one is not woken again, and the
@@ -88,13 +107,7 @@ const LAUNCHED = /running in background with ID: (\w+)|\bagentId: (\w+)|Monitor 
 function waitingOnOwn(input, lines) {
   const ids = new Set(running(input));
   if (!ids.delete(String(input.agent_id)) || !ids.size) return false;
-  for (const line of lines) {
-    const content = line?.type === "user" ? line.message?.content : undefined;
-    if (!Array.isArray(content)) continue;
-    for (const block of content)
-      if (block?.type === "tool_result")
-        for (const m of textOf(block.content).matchAll(LAUNCHED)) if (ids.has(m[1] ?? m[2] ?? m[3])) return true;
-  }
+  for (const id of launched(lines)) if (ids.has(id)) return true;
   return false;
 }
 
@@ -133,7 +146,7 @@ function sinceAdaptive(lines) {
 }
 
 export async function stop(input, io) {
-  if (input.stop_hook_active || running(input).length) return;
+  if (input.stop_hook_active) return;
   const b = await budget(input, io);
   if (!b) return;
   const reasons = b.done.filter((c) => c.agent === "main").flatMap((c) => c.reasons);
@@ -142,12 +155,13 @@ export async function stop(input, io) {
   const simplifyLeft = !reasons.includes("simplify");
   if (!planLeft && !reachLeft && !simplifyLeft) return;
   const lines = await recentLines(input, io);
+  const cycleLines = lines.slice(cycleStart(lines, b.cycle));
+  if (leadWaits(input, cycleLines)) return;
   const checks = {};
   if (planLeft) {
     const open = planState(sinceAdaptive(lines));
     if (open.length) checks.plan = openItems(open);
   }
-  const cycleLines = lines.slice(cycleStart(lines, b.cycle));
   if (reachLeft) {
     const note = await reach(cycleLines, io);
     if (note) checks.reach = note;
