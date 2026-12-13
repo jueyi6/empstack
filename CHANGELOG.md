@@ -28,6 +28,7 @@
 - **An idle time over 597 hours no longer stops the MCP server after every call.** The proxy caps its timer at 24 days, the longest Node can wait.
 - **`wrap.mjs --dry-run` no longer prints MCP servers' tokens.** The diff shows each `env` key with `<hidden>` in place of its value.
 - **The idle proxy no longer writes an MCP server's arguments to its cache or its log.** A key passed as an argument stays in the config file only.
+- **The MCP idle proxy keeps a server's last answer when the server exits right after sending it.** It ended waiting calls on the process exit, which can come before the answer has been read, and now waits up to two seconds for the output to end.
 
 ## 0.15.51.8 (2026-12-13)
 

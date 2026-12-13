@@ -241,7 +241,16 @@ function startServer() {
     gone();
   };
   proc.on("error", (err) => onGone(err.message));
-  proc.on("exit", (code, sig) => onGone(sig ? `signal ${sig}` : `exit code ${code}`));
+  // "exit" can come before stdout has been read to its end, which would drop the last answer.
+  proc.on("exit", (code, sig) => {
+    const why = sig ? `signal ${sig}` : `exit code ${code}`;
+    if (proc.stdout.readableEnded) return onGone(why);
+    const late = setTimeout(() => onGone(why), 2000);
+    proc.stdout.once("end", () => {
+      clearTimeout(late);
+      onGone(why);
+    });
+  });
   proc.stdin.on("error", () => {});
   readLines(proc.stdout, (msg) => onServer(s, msg));
   log(`starting real server: ${cfg.command}`);
