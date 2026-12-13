@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentFile } from "../../../plugin/hooks/lib/agent-file.mjs";
 import { workerContract } from "../../../plugin/hooks/lib/contract.mjs";
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugin");
@@ -30,3 +32,9 @@ for (const agentType of ["empstack:comment-sicko", "empstack:poteto-agent-x", "e
     assert.equal(workerContract(agentType, pluginRoot), undefined);
   });
 }
+
+test("a poteto worker is sent to worker.md, not to the lead's Principles list", () => {
+  const { prompt } = agentFile(readFileSync(join(pluginRoot, "agents", "poteto-agent.md"), "utf8"));
+  assert.match(prompt, /read `worker\.md`/);
+  assert.doesNotMatch(prompt, /Principles/);
+});
