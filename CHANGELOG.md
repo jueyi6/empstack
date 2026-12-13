@@ -43,6 +43,7 @@
 - **Throwaway code under `.empstack/` no longer counts toward the simplify check.** A prototype the prototype playbook wrote there sent the turn back to simplify code meant to be thrown away.
 - **A request whose subagent ran `simplify` is not sent back to run it.** The check counted the code subagents wrote but not their `simplify` runs, and missed a reply that wrote "Simplify" with a capital S.
 - **A subagent report whose Status line is in backticks, or sits under a one-line greeting, is no longer sent back.** The docs show the line as `Status: done`, and comment-sicko opens with a greeting, so both shapes the docs lead to cost the subagent a round trip.
+- **The subagent approval answer no longer outlives its request.** When a prompt line carried no id, the first dialog answer applied to every later spawn in the session; each prompt now asks for its own.
 
 ## 0.15.51.8 (2026-12-13)
 

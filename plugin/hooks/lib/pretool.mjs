@@ -96,12 +96,14 @@ const relevant = (raw) =>
   raw.includes("compact_boundary") || raw.includes("empstack") || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
 async function scan(path, io) {
-  let entry = false, read = false, readOnce = false, approved = false, prompt;
+  let entry = false, read = false, readOnce = false, approved = false, prompt, prompts = 0;
   for (const line of await readLines(path, io, relevant)) {
     if (isBoundary(line)) read = false;
     else if (isPrompt(line)) {
       approved ||= readOnce;
-      prompt = line.promptId;
+      // A line with no promptId is told apart by its uuid, then by its place among the prompts.
+      prompt = line.promptId ?? line.uuid ?? `#${prompts}`;
+      prompts++;
       entry ||= isTypedEntry(line);
     } else
       for (const use of toolUses([line])) {

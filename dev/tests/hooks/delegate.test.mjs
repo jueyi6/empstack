@@ -94,6 +94,21 @@ test("approval on with a dialog: a prompt line with no promptId still asks", asy
   assert.equal(asked.length, 1);
 });
 
+test("approval on with a dialog: a second prompt with no promptId asks again, and its answer is its own", async () => {
+  let n = 0;
+  const { asked, opts } = dialog((options) => options[n++ === 0 ? 3 : 2]);
+  const o = opts();
+  const first = [{ ...prompt("fix it"), uuid: "u1" }, entry(), reference()];
+  assert.match(await reason(first, o), /chose no subagents/);
+  assert.equal((await spawn([...first, { ...prompt("now this"), uuid: "u2" }], o)).updatedInput.model, "haiku");
+  assert.equal(asked.length, 2);
+  const bare = [prompt("one"), entry(), reference()];
+  const o2 = opts();
+  n = 0;
+  assert.match(await reason(bare, o2), /chose no subagents/);
+  assert.equal((await spawn([...bare, prompt("two")], o2)).updatedInput.model, "haiku");
+});
+
 test("approval on with a dialog: a picked model goes on every spawn of that prompt", async () => {
   const { asked, opts } = dialog((options) => options[2]);
   const o = opts();
