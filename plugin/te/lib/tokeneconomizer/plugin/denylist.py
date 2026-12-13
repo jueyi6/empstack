@@ -95,7 +95,7 @@ def _read_text(path):
     `_guard_target` looks at the path first, but the checkout can swap the file for a link to
     a user-level configuration before it is read, and what is read is written back."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-    with os.fdopen(os.open(path, flags), encoding="utf-8") as fh:
+    with os.fdopen(os.open(path, flags), encoding="utf-8-sig") as fh:   # empstack: PowerShell 5 writes a BOM
         return fh.read()
 
 

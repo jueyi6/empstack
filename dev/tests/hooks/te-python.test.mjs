@@ -181,3 +181,27 @@ print(cli._recent_host(repo))
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), "claude");
 });
+
+test("a settings.local.json that starts with a BOM can be restored from and added to", needsPython, () => {
+  const here = lab();
+  const { dir, repo } = here;
+  mkdirSync(join(repo, ".claude"), { recursive: true });
+  writeFileSync(settings(repo), BOM + JSON.stringify({ permissions: { deny: ["Mine"], allow: ["Bash(ls)"] } }));
+  const r = pyIn(
+    here,
+    `
+import json, sys
+from tokeneconomizer.plugin import denylist
+from tokeneconomizer.plugin.store import Store
+repo, state = sys.argv[1:]
+store = Store(state)
+print(denylist.apply(repo, ["mcp__a__x"], store))
+print(denylist.restore(repo, store, ["mcp__a__x"]))
+`,
+    repo,
+    join(dir, "state"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["['mcp__a__x']", "['mcp__a__x']"]);
+  assert.deepEqual(JSON.parse(readFileSync(settings(repo), "utf8")), { permissions: { deny: ["Mine"], allow: ["Bash(ls)"] } });
+});
