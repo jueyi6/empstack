@@ -121,7 +121,7 @@ export const nodeIo = (env = process.env) => ({
   report: () => {},
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
   restore: async (root, tools) => {
-    spawnSync("sh", [TE, "--cwd", root, "toolprune", "restore", "--hook", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
+    spawnSync("sh", [TE, "--cwd", root, "--host", "claude", "toolprune", "restore", "--hook", ...tools], { env, timeout: 4000, stdio: "ignore", windowsHide: true });
   },
   te: {
     home: async () => activeTeHome(env),

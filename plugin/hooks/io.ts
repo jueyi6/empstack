@@ -41,6 +41,14 @@ function write($: EngineInterface, path: string, text: string) {
 }
 const claimed = new Set<string>()
 
+// Restores edit one settings file, so a second starts after the first ends.
+let restoring: Promise<unknown> = Promise.resolve()
+function one<T>(work: () => Promise<T>) {
+  const done = restoring.then(work)
+  restoring = done.catch(() => undefined)
+  return done
+}
+
 // Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second.
 let copies = 0
 async function replace($: EngineInterface, path: string, text: string) {
@@ -144,8 +152,8 @@ export function io($: EngineInterface): Io {
     restore: async (cwd, tools) => {
       const shell = await sh($).catch(() => undefined)
       if (!shell) return
-      const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, 'toolprune', 'restore', '--hook', ...tools]
-      await $.process.run(argv, { timeoutMs: 4000, env: await env() }).catch(() => undefined)
+      const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, '--host', 'claude', 'toolprune', 'restore', '--hook', ...tools]
+      await one(async () => $.process.run(argv, { timeoutMs: 4000, env: await env() })).catch(() => undefined)
     },
     wait: ms => new Promise(done => setTimeout(done, ms)),
     report: (where, error) => report($, where, error),

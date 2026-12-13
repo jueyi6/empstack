@@ -1625,12 +1625,19 @@ test('a call of a tool TokenEconomizer pruned is refused once, with its rule lif
     "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
   )
   expect(runs.length).toBe(1)
-  expect([runs[0]?.[0], runs[0]?.slice(2)]).toEqual(['sh', ['--cwd', '/repo', 'toolprune', 'restore', '--hook', 'ListPlugins']])
+  expect([runs[0]?.[0], runs[0]?.slice(2)]).toEqual(['sh', ['--cwd', '/repo', '--host', 'claude', 'toolprune', 'restore', '--hook', 'ListPlugins']])
   expect(runs[0]?.[1]).toMatch(/[\\/]te[\\/]scripts[\\/]te$/)
   expect((await $.tool.call({ tool: 'ListPlugins' })).deny).toBeUndefined()
   expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toBeUndefined()
   expect(calls.map(call => call.tool)).toEqual(['ListPlugins', 'Bash'])
   expect(runs.length).toBe(1)
+})
+
+test('restores that start at once run one after the other', async ($, on) => {
+  const { runs, busiest } = engine(on, { disk: { [PRUNED]: denied('ListPlugins', 'CronList'), '/repo/.git/HEAD': 'ref' }, run: restore([]), runTakes: 30 })
+  await $.session.start(START)
+  await Promise.all([$.tool.call({ tool: 'ListPlugins' }), $.tool.call({ tool: 'CronList' })])
+  expect([runs.length, busiest()]).toEqual([2, 1])
 })
 
 test('a deny rule the person wrote, or one past the repository root, is left to Claude Code', async ($, on) => {
