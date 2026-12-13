@@ -120,3 +120,31 @@ test("a missing --view file stops a TLA+ run with a plain message", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("--out naming the current folder or nothing is refused before the check runs", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    const saved = path.join(root, "facts.json");
+    fs.writeFileSync(saved, JSON.stringify(factsOf([decl("Target", [])])));
+    const work = path.join(root, "work");
+    fs.mkdirSync(path.join(work, "inner"), { recursive: true });
+    fs.rmdirSync(path.join(work, "inner"));
+    for (const [out, cwd, message] of [
+      [".", work, /--out \. is the current folder/],
+      ["", work, /--out needs a folder name/],
+      [work, work, /is the current folder/],
+      [root, work, /holds the current folder/],
+    ]) {
+      const run = spawnSync(process.execPath, [...process.execArgv, statechart, "M.lean", "Target", "--out", out], {
+        cwd,
+        encoding: "utf8",
+        env: { ...process.env, STATECHART_LEAN_REPLAY: saved },
+      });
+      assert.equal(run.status, 2, `--out "${out}": ${run.stderr}`);
+      assert.match(run.stderr.split("\n")[0], message, `--out "${out}"`);
+      assert.ok(fs.existsSync(work), `--out "${out}" left the folder`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

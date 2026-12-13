@@ -117,6 +117,7 @@ try {
     throw new Error(`Cannot find the view file ${command.viewFile}.`);
 
   const { out } = command;
+  if (out === "") throw new Error("--out needs a folder name. Pass --out with a new folder.");
   let entries: string[] = [];
   let dest: string;
   try {
@@ -135,6 +136,12 @@ try {
       );
     dest = path.resolve(out);
   }
+  // The output folder replaces what is at `dest`, so it cannot be the folder the command runs in or one that holds it.
+  const here = path.relative(dest, fs.realpathSync(process.cwd()));
+  if (here === "" || (here.split(path.sep)[0] !== ".." && !path.isAbsolute(here)))
+    throw new Error(
+      `--out ${out} ${here === "" ? "is" : "holds"} the current folder. Pass --out with a new folder.`,
+    );
   if (entries.length)
     throw new Error(
       `${out} is not empty. It has ${entries.sort()[0]}. The command writes only to a new or empty folder. Pass --out with a new folder.`,
