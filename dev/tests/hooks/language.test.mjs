@@ -277,3 +277,11 @@ test("set.mjs: refuses a Latin-script language, writes a native name, and turns 
   assert.equal(set("off").status, 0);
   assert.equal(existsSync(file), false);
 });
+
+test("set.mjs: takes a language named in two words, quoted or not", () => {
+  const { file, set } = lab();
+  assert.equal(set("Simplified Chinese").status, 0);
+  assert.equal(readFileSync(file, "utf8"), '{"language":"Chinese"}\n');
+  assert.equal(set("Modern", "Russian").status, 0);
+  assert.equal(readFileSync(file, "utf8"), '{"language":"Russian"}\n');
+});
