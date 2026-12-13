@@ -4,7 +4,7 @@ import { agentKey } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { agentFile, isPrompt, readLines, textOf, toolUses } from "./lines.mjs";
-import { unvisitedUses } from "./reach.mjs";
+import { scan, unvisitedUses } from "./reach.mjs";
 import { within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
 import { addedText } from "./prose.mjs";
@@ -40,12 +40,14 @@ async function reach(lines, io) {
 
 const lineCount = (text) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
 
-// Lines of code added inside the project; scratch files outside it do not count.
+// Lines of code that edits which went through added inside the project; scratch files outside it do not count.
 function codeLines(lines, cwd) {
+  const { results } = scan(lines);
   let n = 0;
-  for (const block of toolUses(lines)) {
-    const file = String(block.input?.file_path ?? "");
-    if (CODE.test(file) && within(cwd, file)) n += lineCount(addedText(block.name, block.input));
+  for (const { id, name, input } of toolUses(lines)) {
+    const file = String(input?.file_path ?? "");
+    const result = results.get(id);
+    if (result && !result.failed && CODE.test(file) && within(cwd, file)) n += lineCount(addedText(name, input, result.original));
   }
   return n;
 }
@@ -59,7 +61,7 @@ async function simplify(input, lines, io) {
   let n = codeLines(lines, input.cwd);
   if (n < SIMPLIFY_LINES) {
     const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
-    const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use"'));
+    const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
     for (const agentLines of await Promise.all([...agents].map(read))) n += codeLines(agentLines, input.cwd);
   }
   if (n < SIMPLIFY_LINES) return undefined;

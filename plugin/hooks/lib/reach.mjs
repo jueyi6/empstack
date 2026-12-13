@@ -76,7 +76,7 @@ function strings(value, out) {
 }
 
 // tool_use id -> { failed, original }; `original` is the text a Write replaced, which Claude Code records on the result line.
-function scan(lines) {
+export function scan(lines) {
   const results = new Map();
   const texts = [];
   for (const line of lines) {

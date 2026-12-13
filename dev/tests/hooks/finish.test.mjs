@@ -260,14 +260,23 @@ test("Stop: a plan written after an adaptive compaction stays checked when an au
 
 // simplify: a request that wrote much code, its subagents' included, without running the simplify skill.
 const code = (n) => Array.from({ length: n }, (_, i) => `const v${i} = ${i};`).join("\n");
-const write = (file, n) => call("Write", { file_path: file, content: code(n) });
+// A tool call and its result line: an error, or for a Write over a file, the text it replaced.
+const ran = (use, { error, original } = {}) => [
+  use,
+  {
+    type: "user",
+    toolUseResult: error ? `Error: ${error}` : { originalFile: original ?? null },
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: use.message.content[0].id, content: error ?? "ok", ...(error && { is_error: true }) }] },
+  },
+];
+const write = (file, n, outcome) => ran(call("Write", { file_path: file, content: code(n) }), outcome);
 const launched = (agentId) => ({ type: "user", toolUseResult: { status: "async_launched", agentId }, message: { content: [{ type: "tool_result", tool_use_id: "x", content: "launched" }] } });
 const SIMPLIFY = /^\[empstack finish check\]\n\nThis request added 120 lines of code and never ran the `simplify` skill\. Run it on the diff now, or say in one line why it is not needed\.$/;
 
 test("Stop: 100 or more lines of code without simplify get one continue per cycle", () => {
   const { prompt, stop } = lab();
   prompt("Build it.", "p1");
-  const lines = [write("/home/u/lab/src/a.ts", 70), call("Edit", { file_path: "/home/u/lab/src/b.mjs", old_string: "x", new_string: code(50) })];
+  const lines = [write("/home/u/lab/src/a.ts", 70), ran(call("Edit", { file_path: "/home/u/lab/src/b.mjs", old_string: "x", new_string: code(50) }))];
   assert.match(stop(lines), SIMPLIFY);
   assert.equal(stop(lines), undefined);
   prompt("Next.", "p2");
@@ -281,6 +290,18 @@ test("Stop: under 100 code lines, docs and config, or files outside the project 
   assert.equal(stop([call("Write", { file_path: "/home/u/lab/src/b.ts", content: `${code(99)}\n` })]), undefined);
   assert.equal(stop([write("/home/u/lab/README.md", 300), write("/home/u/lab/package.json", 300)]), undefined);
   assert.equal(stop([write("/tmp/scratch/probe.mjs", 300)]), undefined);
+});
+
+test("Stop: failed and refused edits, and lines a Write kept from the file it replaced, are not added code", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const unread = write("/home/u/lab/src/a.ts", 60, { error: "File has not been read yet. Read it first before writing to it." });
+  assert.equal(stop([unread, write("/home/u/lab/src/a.ts", 60)]), undefined);
+  const refused = ran(call("Edit", { file_path: "/home/u/lab/src/b.ts", old_string: "x", new_string: code(120) }), { error: "The user doesn't want to proceed with this tool use." });
+  assert.equal(stop([refused]), undefined);
+  const old = code(150);
+  const one = ran(call("Write", { file_path: "/home/u/lab/src/c.ts", content: old.replace("const v7 = 7;", "const v7 = 8;") }), { original: old });
+  assert.equal(stop([one]), undefined);
 });
 
 test("Stop: a simplify call, a typed /simplify, or a reply that names simplify ends the turn", () => {

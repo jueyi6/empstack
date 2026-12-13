@@ -5,8 +5,9 @@ const added = (from, to) => {
   return String(to ?? "").split("\n").filter((l) => !old.has(l.trim())).join("\n");
 };
 
-export function addedText(tool, input) {
-  if (tool === "Write") return String(input?.content ?? "");
+// `original`: the text a Write replaced, when known.
+export function addedText(tool, input, original) {
+  if (tool === "Write") return typeof original === "string" ? added(original, input?.content) : String(input?.content ?? "");
   if (tool === "Edit") return added(input?.old_string, input?.new_string);
   if (tool === "MultiEdit" && Array.isArray(input?.edits)) return input.edits.map((e) => added(e?.old_string, e?.new_string)).join("\n");
   return "";

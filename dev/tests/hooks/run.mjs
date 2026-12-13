@@ -83,7 +83,7 @@ export function lab(report = "Status: done\n\nResult: fixed.", extraEnv = {}) {
     for (const [id, agentLines] of Object.entries(agents)) {
       const file = agentFile(transcript_path, id);
       mkdirSync(dirname(file), { recursive: true });
-      writeTranscript(file, agentLines);
+      writeTranscript(file, agentLines.flat());
     }
     return context({ ...events.Stop, transcript_path, ...extra });
   };
