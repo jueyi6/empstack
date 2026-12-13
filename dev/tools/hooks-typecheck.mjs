@@ -7,7 +7,7 @@
 // Needs tsc: `npm ci --ignore-scripts` in plugin/skills/empstack/scripts.
 // dev/types/hooks-known-errors.txt lists the errors the tree already has, one per
 // line as `<file> <TS code> <message>`; they pass, and any other error fails.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -49,6 +49,9 @@ export function unexcused(errors, known) {
 // { skipped } when tsc is not installed, else { errors } with the ones the known file does not excuse.
 export function hooksTypecheck(hooks = join(root, "plugin", "hooks"), known = knownErrors()) {
   if (!existsSync(TSC)) return { skipped: "tsc is not installed (npm ci --ignore-scripts in plugin/skills/empstack/scripts)" };
+  // tsc names files relative to its cwd, which the OS gives as the real path: macOS's /var is a link to
+  // /private/var, and a linked path would name module.tsx as ../../var/.../module.tsx, which no known line matches.
+  hooks = realpathSync(hooks);
   const scratch = mkdtempSync(join(tmpdir(), "empstack-hooks-types-"));
   try {
     const config = join(scratch, "tsconfig.json");
