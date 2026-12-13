@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeIo } from "./node-io.mjs";
+import { agentFile } from "../../../plugin/hooks/lib/lines.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 
 const moduleRun = fileURLToPath(new URL("module-run.mjs", import.meta.url));
@@ -76,7 +77,16 @@ export function lab(report = "Status: done\n\nResult: fixed.", extraEnv = {}) {
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : undefined;
   };
   const prompt = (prompt, prompt_id) => context({ ...events.UserPromptSubmit, prompt, prompt_id });
-  const stop = (lines, extra = {}) => context({ ...events.Stop, transcript_path: transcript(lines), ...extra });
+  // agents: { <agent id>: lines } written where Claude Code keeps each subagent's transcript.
+  const stop = (lines, extra = {}, agents = {}) => {
+    const transcript_path = transcript(lines);
+    for (const [id, agentLines] of Object.entries(agents)) {
+      const file = agentFile(transcript_path, id);
+      mkdirSync(dirname(file), { recursive: true });
+      writeTranscript(file, agentLines);
+    }
+    return context({ ...events.Stop, transcript_path, ...extra });
+  };
   const subStop = (lines, extra = {}) =>
     context({ ...events.SubagentStop, agent_transcript_path: transcript(lines), last_assistant_message: report, ...extra });
   return { prompt, stop, subStop, context };

@@ -230,3 +230,42 @@ test("Stop: a context call before the last prompt does not park the plan an auto
   prompt("Again.", "p2");
   assert.match(stop([OPEN(), call("mcp__empstack__adaptive-autocompact", { window: "600k" }), boundary, said("Done for now.")]), /- step 2 \(in_progress\)/);
 });
+
+// simplify: a request that wrote much code, its subagents' included, without running the simplify skill.
+const code = (n) => Array.from({ length: n }, (_, i) => `const v${i} = ${i};`).join("\n");
+const write = (file, n) => call("Write", { file_path: file, content: code(n) });
+const launched = (agentId) => ({ type: "user", toolUseResult: { status: "async_launched", agentId }, message: { content: [{ type: "tool_result", tool_use_id: "x", content: "launched" }] } });
+const SIMPLIFY = /^\[empstack finish check\]\n\nThis request added 120 lines of code and never ran the `simplify` skill\. Run it on the diff now, or say in one line why it is not needed\.$/;
+
+test("Stop: 100 or more lines of code without simplify get one continue per cycle", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const lines = [write("/home/u/lab/src/a.ts", 70), call("Edit", { file_path: "/home/u/lab/src/b.mjs", old_string: "x", new_string: code(50) })];
+  assert.match(stop(lines), SIMPLIFY);
+  assert.equal(stop(lines), undefined);
+  prompt("Next.", "p2");
+  assert.match(stop([write("/home/u/lab/src/a.ts", 120)]), SIMPLIFY);
+});
+
+test("Stop: under 100 code lines, docs and config, or files outside the project end the turn", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 99)]), undefined);
+  assert.equal(stop([call("Write", { file_path: "/home/u/lab/src/b.ts", content: `${code(99)}\n` })]), undefined);
+  assert.equal(stop([write("/home/u/lab/README.md", 300), write("/home/u/lab/package.json", 300)]), undefined);
+  assert.equal(stop([write("/tmp/scratch/probe.mjs", 300)]), undefined);
+});
+
+test("Stop: a simplify call, a typed /simplify, or a reply that names simplify ends the turn", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 120), call("Skill", { skill: "simplify" })]), undefined);
+  assert.equal(stop([{ ...kickoff("<command-name>/simplify</command-name>"), promptId: "p1" }, write("/home/u/lab/src/a.ts", 120)]), undefined);
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 120)], { last_assistant_message: "Skipped simplify: generated code." }), undefined);
+});
+
+test("Stop: code the lead's subagents wrote in this request counts toward the lines", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  assert.match(stop([write("/home/u/lab/src/a.ts", 20), launched("w1")], {}, { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 100)] }), SIMPLIFY);
+});

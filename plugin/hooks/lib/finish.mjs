@@ -3,15 +3,20 @@ import { asksCompaction } from "./compaction.mjs";
 import { agentKey } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
-import { isPrompt, readLines, textOf } from "./lines.mjs";
+import { agentFile, isPrompt, readLines, textOf, toolUses } from "./lines.mjs";
 import { unvisitedUses } from "./reach.mjs";
+import { within } from "./paths.mjs";
+import { addedText } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
-import { boundaryIndexes, planState, recentLines, replies } from "./transcript.mjs";
+import { boundaryIndexes, planState, recentLines, replies, skillsUsed } from "./transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
 const REACH_FILES = 8;
 const CYCLE_CAP = 8;
 const HEAD = "[empstack finish check]";
+// Measured 2026-12-13 on 2,319 local Opus and Fable requests: 6.4% added 100 or more lines of code inside the project, and 3 of those 149 ran simplify.
+const SIMPLIFY_LINES = 100;
+const CODE = /\.(m?jsx?|cjs|tsx?|mts|cts|py|go|rs|java|kt|rb|php|cs|c|cc|cpp|h|hpp|swift|sh|ps1|lua|gd|glsl|vue|svelte|scala|dart)$/i;
 const STATUS_LINE = /^\s*(\*\*)?Status:(\*\*)?\s*(done|partial|blocked)\b/i;
 
 const EMPTY = "Your final message is empty. Write your report now as your final message.";
@@ -30,6 +35,34 @@ async function reach(lines, io) {
     ...wide.map((w) => `\`${w.name}\` is used in ${w.count} files.`),
     "Check each one, or say in your reply why it is unaffected.",
   ].join("\n");
+}
+
+const lineCount = (text) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
+
+// Lines of code added inside the project; scratch files outside it do not count.
+function codeLines(lines, cwd) {
+  let n = 0;
+  for (const block of toolUses(lines)) {
+    const file = String(block.input?.file_path ?? "");
+    if (CODE.test(file) && within(cwd, file)) n += lineCount(addedText(block.name, block.input));
+  }
+  return n;
+}
+
+const ranSimplify = (lines) =>
+  skillsUsed(lines).some((s) => /\bsimplify\b/.test(s)) ||
+  lines.some((l) => l?.type === "user" && textOf(l.message?.content).includes("<command-name>/simplify</command-name>"));
+
+async function simplify(input, lines, io) {
+  if (/\bsimplify\b/.test(String(input.last_assistant_message ?? "")) || ranSimplify(lines)) return undefined;
+  let n = codeLines(lines, input.cwd);
+  const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
+  for (const id of agents) {
+    if (n >= SIMPLIFY_LINES) break;
+    n += codeLines(await readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use"')), input.cwd);
+  }
+  if (n < SIMPLIFY_LINES) return undefined;
+  return `This request added ${n} lines of code and never ran the \`simplify\` skill. Run it on the diff now, or say in one line why it is not needed.`;
 }
 
 function cycleStart(lines, cycle) {
@@ -106,16 +139,22 @@ export async function stop(input, io) {
   const reasons = b.done.filter((c) => c.agent === "main").flatMap((c) => c.reasons);
   const planLeft = reasons.filter((r) => r === "plan").length < MAIN_PLAN_CAP;
   const reachLeft = !reasons.includes("reach");
-  if (!planLeft && !reachLeft) return;
+  const simplifyLeft = !reasons.includes("simplify");
+  if (!planLeft && !reachLeft && !simplifyLeft) return;
   const lines = await recentLines(input, io);
   const checks = {};
   if (planLeft) {
     const open = planState(sinceAdaptive(lines));
     if (open.length) checks.plan = openItems(open);
   }
+  const cycleLines = lines.slice(cycleStart(lines, b.cycle));
   if (reachLeft) {
-    const note = await reach(lines.slice(cycleStart(lines, b.cycle)), io);
+    const note = await reach(cycleLines, io);
     if (note) checks.reach = note;
+  }
+  if (simplifyLeft) {
+    const note = await simplify(input, cycleLines, io);
+    if (note) checks.simplify = note;
   }
   if (!Object.keys(checks).length) return;
   return sendBack(input, io, b, "main", checks);

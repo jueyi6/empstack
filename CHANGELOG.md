@@ -5,6 +5,7 @@
 ### Added
 
 - **A request that reads a lot is told to hand the rest to an agent.** Everything a read returns stays in context and is re-read every turn until compaction. Once the read-only calls of one request return over 100k characters, empstack tells the lead once per context to hand the reads still ahead to an Explore or general-purpose agent. Image and PDF reads do not count. Subagents never get it, and neither does a lead in `mode: solo`. `bulk reads: off` in the switchboard turns it off. The 100k mark is where 3.4% of requests with reads in 603 local transcripts land.
+- **A turn that wrote much code without `simplify` is sent back once.** When a request's Edit and Write calls, its subagents' included, add 100 or more lines of code inside the project (lines kept from the old text do not count) and the built-in `simplify` skill never ran, the finish check asks the lead to run it on the diff or say in one line why not. A reply that already names `simplify` ends the turn. Docs, config and scratch files outside the project do not count. In 2,319 local Opus and Fable requests, 6.4% crossed 100 lines and 3 of those 149 ran `simplify`.
 - **The empstack skill sizes the reading before the first call, in every workflow.** A few named files the lead reads itself, and a whole area or many files goes to agents. The guidance on what reading costs sat in a file opened only before a first subagent, so a lead that chose to read everything itself never saw it.
 
 ## 0.15.51.7 (2026-12-13)
