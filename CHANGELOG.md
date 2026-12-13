@@ -6,6 +6,10 @@
 
 - **A request that added 20 or more lines of code is sent back once, before it ends, to have a subagent that did not write them hunt for bugs, then fix each real one, minor ones included, test first.** Of 180 fix commits in empstack's last two weeks, 47 fixed a bug an earlier commit brought in although it had tests: they covered the inputs its author thought of. Replayed on 15 such commits with 20 known bugs, a fresh reviewer given the brief the check hands over (other spellings of an input, repeated calls, each failure of a read or spawn, other readers of the same data, configuration, fresh or resumed state) found 13.5 and one asked only for bugs found 9; a judge found none of the sampled findings false. A request that also owes `simplify` gets both in one send-back, the review first. A request whose lead already started a reviewer with that brief is not sent back. Not in `solo` mode; `bug review: off` in the switchboard or the sidebar turns it off.
 
+### Fixed
+
+- **A shell read of `references/subagents.md` from the empstack skill's folder counts as reading it.** Only a command with the path from `skills/empstack/` counted, so `cd` into the skill folder and `cat references/subagents.md`, the way SKILL.md names the file, still had the session's first subagents refused, six at once in one session.
+
 ## 0.15.51.10 (2026-12-13)
 
 ### Added

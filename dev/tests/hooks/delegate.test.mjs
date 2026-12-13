@@ -75,6 +75,16 @@ test("a shell command that reads the reference counts as reading it", async () =
   assert.match(await reason([prompt("fix it"), entry(), other]), /before this session's first subagent/);
 });
 
+// SKILL.md names the file as references/subagents.md, so a read from the skill's folder spells it that way.
+test("a shell command that reads the reference by its path from the skill's folder counts too", async () => {
+  const fromFolder = call("Bash", { command: 'cd "C:/plugins/empstack/skills/empstack" && cat references/subagents.md; cat ~/.claude/empstack/switches.md' });
+  const cwdThere = call("PowerShell", { command: "Get-Content references\\subagents.md" });
+  const elsewhere = call("Bash", { command: "cat notes/subagents.md" });
+  assert.equal(await spawn([prompt("fix it"), entry(), fromFolder]), undefined);
+  assert.equal(await spawn([prompt("fix it"), entry(), cwdThere]), undefined);
+  assert.match(await reason([prompt("fix it"), entry(), elsewhere]), /before this session's first subagent/);
+});
+
 let dialogs = 0;
 // A dialog that answers `pick` and records each question; `pick` may throw to stand for no answer.
 function dialog(pick) {

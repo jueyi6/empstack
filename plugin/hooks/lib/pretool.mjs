@@ -88,14 +88,18 @@ const isEntry = (use) =>
   (use.name === "Skill" && use.input?.skill === "empstack:empstack") ||
   (use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/skill.md"));
 const REFERENCE = "skills/empstack/references/subagents.md";
-// Auto mode tells the model it may read files with cat in Bash.
+// Auto mode tells the model it may read files with cat in Bash, and SKILL.md names the file from its own folder, as after a cd there.
+const SHELL_REFERENCE = "references/subagents.md";
 const isReference = (use) =>
   (use.name === "Read" && slash(use.input?.file_path).endsWith(REFERENCE)) ||
-  ((use.name === "Bash" || use.name === "PowerShell") && slash(use.input?.command).includes(REFERENCE));
+  ((use.name === "Bash" || use.name === "PowerShell") && slash(use.input?.command).includes(SHELL_REFERENCE));
 const isTypedEntry = (line) => textOf(line.message?.content).includes("<command-name>/empstack:empstack</command-name>");
 
 const relevant = (raw) =>
-  raw.includes("compact_boundary") || raw.includes("empstack") || (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
+  raw.includes("compact_boundary") ||
+  raw.includes("empstack") ||
+  raw.includes("subagents.md") ||
+  (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
 async function scan(path, io) {
   let entry = false, read = false, readOnce = false, approved = false, prompt, prompts = 0;
