@@ -2,7 +2,8 @@
 // What a change costs in tokens: each changed file the model reads, base vs
 // now, and the text every session or task pays for: the listed skills'
 // descriptions (LISTED in dev/tools/check.mjs), the agents' descriptions, the
-// session-start note (made for real in scratch state) and the entry skill.
+// session-start note (made for real in scratch state), the adaptive-autocompact
+// tool's description and the entry skill.
 //   node dev/tools/token-report.mjs [--base HEAD] [--all] [--top 30] [--pins]
 //                               [--ledger <file>] [--save <name>] [--compare <name>]
 // --all counts every changed text file, not only plugin/skills/ and plugin/agents/. --pins
@@ -16,6 +17,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { frontmatter } from "./frontmatter.mjs";
 import {
@@ -26,7 +28,14 @@ import {
 // start as a background process, from writing its Python bytecode and state into the machine's temp folder.
 export const measuredEnv = (plugin, scratch) => ({ ...hookEnv(plugin, scratch), TE_DISABLE: "1" });
 
-export function alwaysOnTexts(dir) {
+// The adaptive-autocompact tool, registered at session start under the default `adaptive autocompact: on`; a base
+// from before the tool has no such file.
+async function toolDescription(dir) {
+  const file = join(dir, "plugin", "hooks", "lib", "compaction.mjs");
+  return existsSync(file) ? ((await import(pathToFileURL(file).href)).CONTEXT_TOOL_DESCRIPTION ?? "") : "";
+}
+
+export async function alwaysOnTexts(dir) {
   const description = (file) => frontmatter(readOr(file, "") ?? "")?.description ?? "";
   const listed = parseSet(readOr(join(dir, "dev", "tools", "check.mjs"), ""), "LISTED", { ENTRY: "empstack" });
   const agents = readdirSync(join(dir, "plugin", "agents")).filter((f) => f.endsWith(".md"));
@@ -43,6 +52,7 @@ export function alwaysOnTexts(dir) {
       [`skill listing (${listed.length} LISTED)`, listed.map((n) => `- empstack:${n}: ${description(join(dir, "plugin", "skills", n, "SKILL.md"))}`).join("\n")],
       [`agent descriptions (${agents.length})`, agents.map((f) => `- empstack:${f.slice(0, -3)}: ${description(join(dir, "plugin", "agents", f))}`).join("\n")],
       ["session-start note", notes.join("\n")],
+      ["adaptive-autocompact tool", await toolDescription(dir)],
       ["entry skill SKILL.md", readOr(join(dir, "plugin", "skills", "empstack", "SKILL.md"), "")],
     ];
   } finally {
@@ -78,11 +88,11 @@ async function main() {
   const tree = worktree(opt.base);
   let baseTexts;
   try {
-    baseTexts = new Map(alwaysOnTexts(tree.dir).map(([n, t]) => [rowKey(n), t]));
+    baseTexts = new Map((await alwaysOnTexts(tree.dir)).map(([n, t]) => [rowKey(n), t]));
   } finally {
     tree.remove();
   }
-  const nowTexts = alwaysOnTexts(root);
+  const nowTexts = await alwaysOnTexts(root);
   const totals = {};
   const rows = [];
   let sessionBase = 0;
