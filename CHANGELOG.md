@@ -49,6 +49,7 @@
 - **A model picked in the subagent approval dialog is no longer refused as missing.** With the auto model switch, choosing All on Haiku or Sonnet in the dialog was overruled by a second check that did not see the choice yet.
 - **A subagent dialog that gives no answer no longer lets the spawn through.** The spawn now waits for the person's typed yes, as it does when the dialog cannot open.
 - **The one-read-at-a-time note no longer fires at a model that already batches its reads.** A message that sent several reads together now resets the count instead of adding to it.
+- **Two agents editing one Windows file by different path spellings now get the collision note.** C:\x, /c/x, /mnt/c/x and a UNC path in other letter case count as the same file.
 
 ## 0.15.51.8 (2026-12-13)
 

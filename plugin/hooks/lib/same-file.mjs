@@ -12,7 +12,10 @@ function editedFile({ tool_name, tool_input, cwd }) {
   const path = tool_input?.file_path ?? tool_input?.notebook_path;
   if (typeof path !== "string" || !path) return;
   const full = resolvePath(cwd ?? "", path);
-  return /^[A-Za-z]:/.test(full) ? full.toLowerCase() : full;
+  // Windows paths ignore case and have other spellings: /c/x (Git Bash), /mnt/c/x (WSL), /cygdrive/c/x, and a UNC path.
+  const gitBash = /^\/(?:(?:mnt|cygdrive)\/)?([A-Za-z])(?=\/|$)/.exec(full);
+  if (gitBash) return `${gitBash[1]}:${full.slice(gitBash[0].length) || "/"}`.toLowerCase();
+  return /^[A-Za-z]:/.test(full) || /^[\\/]{2}[^\\/]/.test(path) ? full.toLowerCase() : full;
 }
 
 const keep = (map, key, value) => {

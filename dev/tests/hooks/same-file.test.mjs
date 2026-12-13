@@ -160,3 +160,15 @@ test("file collisions: off in the switchboard turns it off; on, or no line, leav
     assert.equal(TO_SUBAGENT.test((await edit("a2", file("shared.ts"))) ?? ""), warns, String(switches));
   }
 });
+
+test("a Windows file spelled C:\\x, c:/X, /c/x, /mnt/c/x or by a UNC path in other case is one file", async () => {
+  const { start, edit } = lab();
+  start("a1", "Write the parser");
+  await edit("a1", "C:\\Users\\Me\\proj\\src\\Shared.ts");
+  await edit("a1", "\\\\Server\\Share\\proj\\Shared.ts");
+  const others = ["c:/users/me/proj/src/shared.ts", "/c/Users/Me/proj/src/Shared.ts", "/mnt/c/Users/Me/proj/src/shared.ts", "/cygdrive/c/Users/Me/proj/src/Shared.ts", "//server/share/PROJ/shared.ts"];
+  for (const [i, spelling] of others.entries()) {
+    start(`b${i}`, "Write the lexer");
+    assert.match(await edit(`b${i}`, spelling), TO_SUBAGENT, spelling);
+  }
+});
