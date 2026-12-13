@@ -432,9 +432,16 @@ if (claudeSync(["--version"]).status === 0) {
   const moduleTest = readFileSync(join(root, "dev", "tests", "hooks", "module.test.tsx"), "utf8").split("../../../plugin/hooks/").join("../");
   mkdirSync(join(copy, "hooks", "test"));
   writeFileSync(join(copy, "hooks", "test", "module.test.tsx"), moduleTest);
-  const moduleRun = claudeSync(["plugin", "test", copy], { stdio: "inherit" });
+  // stderr is read as well as shown: where settings or a policy turn hooks
+  // modules off, or the rollout flag could not be fetched yet, the command exits 1
+  // with "hooks modules are turned off here", which says nothing about the module,
+  // so the test is skipped as without claude.
+  const moduleRun = claudeSync(["plugin", "test", copy], { stdio: ["inherit", "inherit", "pipe"], encoding: "utf8" });
   rmSync(copy, { recursive: true, force: true });
-  if (moduleRun.status !== 0) problems.push("claude plugin test failed");
+  process.stderr.write(moduleRun.stderr ?? "");
+  if (moduleRun.status !== 0 && /hooks modules are turned off here/.test(moduleRun.stderr ?? ""))
+    console.log("skipped dev/tests/hooks/module.test.tsx: hooks modules are turned off here, or the rollout flag is not fetched yet (start claude once with network access and run again)");
+  else if (moduleRun.status !== 0) problems.push("claude plugin test failed");
 } else console.log("skipped dev/tests/hooks/module.test.tsx: claude is not on PATH");
 
 report();
