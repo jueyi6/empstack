@@ -102,7 +102,7 @@ test("a pinned default covers a spawn that names no switch", async () => {
 
 test("a missing switchboard rewrites no call that names its model, and leaves prompts alone", async () => {
   const { env } = lab(null);
-  await untouched(env, { prompt: brief("Switch: bug-fix"), model: "sonnet" });
+  await untouched(env, { prompt: brief("Switch: bug-fix"), model: "sonnet", effort: "medium" });
   assert.equal(runGuard(events.UserPromptSubmit, env).stdout, "");
   assert.equal(runGuard(events.UserPromptSubmit, env).stdout, "");
 });
@@ -194,7 +194,7 @@ test("under auto, a named model, fork, a type with its own model, and an agent t
   const { env, cwd } = agentsLab();
   const auto = brief("Switch: perf-issue");
   for (const toolInput of [
-    { subagent_type: "general-purpose", model: "sonnet" },
+    { subagent_type: "general-purpose", model: "sonnet", effort: "medium" },
     { subagent_type: "fork" },
     { subagent_type: "cheap" },
     { subagent_type: "local-reader" },
@@ -202,6 +202,15 @@ test("under auto, a named model, fork, a type with its own model, and an agent t
     { subagent_type: "other-plugin:reader" },
   ])
     assert.equal(await denial(env, cwd, { prompt: auto, ...toolInput }), undefined, JSON.stringify(toolInput));
+});
+
+// Measured on 2.1.346: a spawn with `model` and no `effort` takes the caller's effort on the caller's model and the model's default on another.
+test("under auto, a spawn that names its model but no effort is denied with facts, not advice", async () => {
+  const { env, cwd } = agentsLab();
+  const reason = await denial(env, cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "Explore", model: "haiku" });
+  assert.match(reason ?? "", /names `model` but no `effort`/);
+  assert.doesNotMatch(reason, /\b(low|medium|high|xhigh|max)\b/, "the hook never suggests an effort");
+  assert.equal(await denial(env, cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "Explore", model: "haiku", effort: "low" }), undefined);
 });
 
 test("with no switchboard every switch reads as auto, so an unnamed-model spawn is denied there too", async () => {

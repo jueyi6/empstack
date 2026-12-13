@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **At `auto`, a subagent spawn that names `model` but no `effort` is refused.** Measured on Claude Code 2.1.346, such a spawn runs at the caller's effort when the model is the caller's and at the model's own default when it is not, so the effort was never the one anyone chose. A model picked in the approval dialog is exempt.
+
 ### Fixed
 
 - **The MCP proxy stops its server and the server's children when the proxy itself crashes.** Before, a crash on Windows ended the server at once and left any child the server had started detached running, holding its folder so it could not be deleted.
