@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { toolCall } from "../../../plugin/hooks/lib/te/call.mjs";
 import { limits, withTurn } from "../../../plugin/hooks/lib/te/envelope.mjs";
 import * as patterns from "../../../plugin/hooks/lib/te/patterns.mjs";
-import { shellTokens, shellWords } from "../../../plugin/hooks/lib/te/py.mjs";
+import { matchesGlob, shellTokens, shellWords } from "../../../plugin/hooks/lib/te/py.mjs";
 import { shellEditTargets, shellRevertTargets } from "../../../plugin/hooks/lib/te/shell-edits.mjs";
 import { exitStatusCovers, fold, nudge, openTurn, runnerVerdict, statusOfTests, summary } from "../../../plugin/hooks/lib/te/turn.mjs";
 import { inPython, needsPython, runPython } from "./python.mjs";
@@ -112,6 +112,13 @@ print(json.dumps({"commands": [[words(c, shlex.split), words(c, shell_edits._tok
     assert.deepEqual([attempt(() => [...shellWords(c)]), attempt(() => shellTokens(c)), shellEditTargets(c), shellRevertTargets(c), statusOfTests(c) ?? null, exitStatusCovers(c)], found.commands[i], JSON.stringify(c)),
   );
   outputs.forEach((t, i) => assert.equal(runnerVerdict(t) ?? null, found.outputs[i], JSON.stringify(t)));
+});
+
+test("a tool_roles glob matches the names Python's fnmatch matches", needsPython, () => {
+  const text = (chars) => (r) => Array.from({ length: r(7) }, () => pick(r, chars)).join("");
+  const pairs = [["a", "[z-a]"], ["]", "[]]"], ["a", "[!]a]"], ["[!]", "[!]"], ["mcp__serena__edit", "mcp__*__[a-f]*"], ...cases(6000, (r) => [text("abz]-!^")(r), text("abz*?[]]--!^\\")(r)])];
+  const found = inPython("import fnmatch, json, sys\nprint(json.dumps([fnmatch.fnmatchcase(t, p) for t, p in json.load(sys.stdin)]))", pairs);
+  pairs.forEach(([name, pattern], i) => assert.equal(matchesGlob(name, pattern), found[i], JSON.stringify([name, pattern])));
 });
 
 test("a long run of blank lines costs no more than its length", () => {
