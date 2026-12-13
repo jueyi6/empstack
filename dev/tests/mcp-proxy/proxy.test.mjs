@@ -272,6 +272,23 @@ it("a line that is not a message object, such as null, does not take the proxy d
   await c.close();
 });
 
+// Claude Code acts on notifications/tools/list_changed only for a server that declared listChanged, and the proxy sends them itself.
+it("a server that declares tools without listChanged is served with listChanged, from the server and from the cache", async () => {
+  const t = setup();
+  const env = { ...t.env, FAKE_PLAIN_TOOLS: "1" };
+  const first = client(env, "0");
+  const fresh = await first.open();
+  assert.deepEqual(fresh.result.capabilities, { tools: { listChanged: true } });
+  await first.request("tools/list");
+  await first.close();
+  const before = t.starts().length;
+  const second = client(env, "0");
+  const cached = await second.open();
+  assert.equal(t.starts().length, before, "served from the cache");
+  assert.deepEqual(cached.result.capabilities, { tools: { listChanged: true } });
+  await second.close();
+});
+
 it("closing the proxy stops the real server tree", async () => {
   const t = setup();
   await warmCache(t.env);

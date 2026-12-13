@@ -379,12 +379,22 @@ const LIST_HANDLER = (msg) => {
   reply(msg.id, hit.result);
 };
 
+// The proxy sends the list_changed notifications itself, and a client such as Claude Code
+// acts on them only for a capability that declared listChanged, which servers often omit.
+function announcing(init) {
+  const capabilities = { ...init.capabilities };
+  for (const key of new Set(Object.values(LISTS).map((l) => l.capability))) {
+    if (capabilities[key]) capabilities[key] = { ...capabilities[key], listChanged: true };
+  }
+  return { ...init, capabilities };
+}
+
 const REQUESTS = {
   initialize(msg) {
     clientInit = msg.params;
-    if (cacheFits(msg.params)) return reply(msg.id, cache.initialize);
+    if (cacheFits(msg.params)) return reply(msg.id, announcing(cache.initialize));
     ensureServer().then(
-      (s) => reply(msg.id, s.initResult),
+      (s) => reply(msg.id, announcing(s.initResult)),
       (err) => replyError(msg.id, `could not start the real server: ${err.message}`),
     );
   },

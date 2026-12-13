@@ -2,6 +2,7 @@
 // FAKE_LOG: file that gets "start <pid> <childPid>" on each start.
 // FAKE_TOOLS: file holding comma-separated tool names, read at start.
 // FAKE_CALLS (optional): file that gets the name of each tool called.
+// FAKE_PLAIN_TOOLS (optional): declare `tools: {}`, as a server does that never sets listChanged.
 // FAKE_ARGV (optional): file that gets this server's arguments as JSON.
 // It spawns one long-lived child, as launchers do, so the tests can see the tree die.
 import { spawn } from "node:child_process";
@@ -24,7 +25,7 @@ let seq = 0;
 const handlers = {
   initialize: (p) => ({
     protocolVersion: p.protocolVersion,
-    capabilities: { tools: { listChanged: true } },
+    capabilities: { tools: process.env.FAKE_PLAIN_TOOLS ? {} : { listChanged: true } },
     serverInfo: { name: "fake", version: "1" },
   }),
   "tools/list": () => ({ tools }),

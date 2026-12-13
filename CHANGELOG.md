@@ -24,6 +24,7 @@
 - **watch-pr exits at once when --timeout ends the run while it is still finding the PR or stack.** It used to stay alive until a hung gh call gave up, up to 3 minutes, which delayed the completion notice.
 - **watch-pr no longer follows the wrong PR when given --owner and --repo without --pr.** It used the PR number of the current folder's branch in the other repository. It now exits 64 asking for --pr or --stack-prs.
 - **A stray `null` line from an MCP server no longer kills the idle proxy.** The proxy now skips any line that is not a JSON message object, so calls in flight keep their answers.
+- **MCP servers behind the idle proxy now show a changed tool list without an app restart.** The proxy declares `listChanged` for the tools, prompts and resources a server offers, so Claude Code acts on the list-changed notice the proxy sends after a restart.
 
 ## 0.15.51.8 (2026-12-13)
 
