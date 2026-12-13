@@ -25,7 +25,7 @@ async function spawn(lines, { board, caller, extra = {}, ask, language } = {}) {
     writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ agentType: "general-purpose", spawnDepth: caller.depth }));
     writeTranscript(join(sub, "agent-a1.jsonl"), [prompt(caller.brief), { type: "attachment" }]);
   }
-  const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x", model: "sonnet" }, transcript_path, ...extra }, env, ask);
+  const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x", model: "sonnet", effort: "medium" }, transcript_path, ...extra }, env, ask);
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 }
 const reason = async (lines, opts) => (await spawn(lines, opts))?.permissionDecisionReason;
@@ -40,6 +40,13 @@ test("approval on: the first spawn waits for the reference, then for the person'
   assert.match(await reason(session, ON), /show the delegation plan .* Spawn after the user's yes/);
   assert.equal(await spawn([...session, prompt("Yes, go ahead.")], ON), undefined);
   assert.equal(await spawn([...session, { ...prompt("Yes, go ahead."), origin: { kind: "human" } }], ON), undefined);
+});
+
+// Every reason a spawn is refused comes back at once, so one retry can fix them all.
+test("a spawn refused for two reasons names both", async () => {
+  const why = await reason([prompt("fix it"), entry()], { extra: { tool_input: { prompt: "x" } } });
+  assert.match(why ?? "", /before this session's first subagent/);
+  assert.match(why, /names no `model`/);
 });
 
 test("approval on: the denial names the file that says what the plan holds", async () => {
@@ -82,7 +89,7 @@ test("approval on with a dialog: the first spawn of a prompt asks, and spawns se
   const o = opts();
   assert.deepEqual(await Promise.all([spawn(p1, o), spawn(p1, o)]), [undefined, undefined]);
   assert.equal(asked.length, 1);
-  assert.match(asked[0].question, /^Start subagents for this request\?\nFirst: general-purpose \(sonnet\)$/);
+  assert.match(asked[0].question, /^Start subagents for this request\?\nFirst: general-purpose \(sonnet medium\)$/);
   assert.deepEqual(asked[0].options, ["As planned", "All on Sonnet", "All on Haiku", "No subagents"]);
   assert.equal(await spawn([...p1, prompt("next", "p2")], o), undefined);
   assert.equal(asked.length, 2);

@@ -5,6 +5,7 @@
 ### Fixed
 
 - **The MCP proxy stops its server and the server's children when the proxy itself crashes.** Before, a crash on Windows ended the server at once and left any child the server had started detached running, holding its folder so it could not be deleted.
+- **A subagent spawn refused for more than one reason names every reason at once.** Before, only the first showed, so fixing it and calling again met the next one.
 
 ## 0.15.51.9 (2026-12-13)
 

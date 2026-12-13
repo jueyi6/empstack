@@ -299,7 +299,9 @@ async function delegateAndRoute(input, io) {
   const run = (name, check, call) => check(call, io).catch((error) => void io.report(`PreToolUse ${name}`, error));
   const delegated = await run("delegate", delegate, input);
   const routed = await run("route", route, delegated?.updatedInput ? { ...input, tool_input: delegated.updatedInput } : input);
-  return merge([delegated, routed]);
+  // Both reasons at once, so one retry fixes the call.
+  const deny = [delegated?.deny, routed?.deny].filter(Boolean).join("\n\n");
+  return { ...merge([delegated, routed]), ...(deny && { deny }) };
 }
 
 // A check that fails is skipped; the first deny wins, in this order.
