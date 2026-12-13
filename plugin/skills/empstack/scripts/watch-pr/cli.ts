@@ -32,16 +32,19 @@ class CliExit extends Error {
     this.code = code;
   }
 }
+// A timer longer than 2^31-1 ms fires after 1 ms, which would poll GitHub in a
+// tight loop (--interval) or end the run at once (--timeout).
+const MAX_SECONDS = 2_147_483;
 function positiveNumber(value: string): number {
   const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0)
-    throw new InvalidValue("must be greater than zero");
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > MAX_SECONDS)
+    throw new InvalidValue(`must be greater than zero and at most ${MAX_SECONDS}`);
   return parsed;
 }
 function nonNegativeNumber(value: string): number {
   const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0)
-    throw new InvalidValue("must be zero or greater");
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_SECONDS)
+    throw new InvalidValue(`must be zero or greater and at most ${MAX_SECONDS}`);
   return parsed;
 }
 function positiveInteger(value: string): number {
