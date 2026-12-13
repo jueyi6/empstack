@@ -4,7 +4,7 @@
 
 ### Added
 
-- **A request that reads a lot is told to hand the rest to an agent.** Everything a read returns stays in context and is re-read every turn until compaction. Once the read-only calls of one request return over 100k characters, empstack tells the lead once per context to hand the reads still ahead to an Explore or general-purpose agent. Subagents never get it. `bulk reads: off` in the switchboard turns it off. The 100k mark is where 13.6% of requests with reads in 603 local transcripts land.
+- **A request that reads a lot is told to hand the rest to an agent.** Everything a read returns stays in context and is re-read every turn until compaction. Once the read-only calls of one request return over 100k characters, empstack tells the lead once per context to hand the reads still ahead to an Explore or general-purpose agent. Image and PDF reads do not count. Subagents never get it, and neither does a lead in `mode: solo`. `bulk reads: off` in the switchboard turns it off. The 100k mark is where 3.4% of requests with reads in 603 local transcripts land.
 - **The empstack skill sizes the reading before the first call, in every workflow.** A few named files the lead reads itself, and a whole area or many files goes to agents. The guidance on what reading costs sat in a file opened only before a first subagent, so a lead that chose to read everything itself never saw it.
 
 ## 0.15.51.7 (2026-12-13)

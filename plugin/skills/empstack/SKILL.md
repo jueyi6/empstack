@@ -82,7 +82,7 @@ No is an acceptable answer. Asked whether to do something, offered scope, or sho
 
 ### Subagents
 
-**Reading.** Before a task's first call, size what it will read. A few named files you read yourself. A whole area or many files goes to agents that return findings, unless `mode` is `solo`.
+**Reading.** Before a task's first call, size what it will read. A few named files you read yourself. A whole area or many files goes to agents that return findings.
 
 **Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `subagent approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `subagent approval: on`, which the session-start note names, show it and spawn; each request's first spawn opens an approval dialog. End your turn to ask before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
 
