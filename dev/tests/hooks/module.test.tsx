@@ -2781,6 +2781,21 @@ test('a session that ends is saved with its open turn closed before it is handed
 const starting = (source: string) => ({ ...AT, source }) as never
 const FACTS = '# Learned facts\n- tests run with `node --test`'
 
+const sessionNote = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], env: Record<string, string>) => {
+  engine(on, { env })
+  await $.session.start(START)
+  const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
+  return additionalContext.join('\n')
+}
+
+test('with auto memory on by default, the session note carries the memory rules', async ($, on) => {
+  expect(await sessionNote($, on, {})).toMatch(/Persistent memory/)
+})
+
+test('auto memory turned off in the environment leaves the memory rules out of the session note', async ($, on) => {
+  expect(await sessionNote($, on, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })).not.toMatch(/Persistent memory/)
+})
+
 test('a session starts with the note and the learned facts after what the hooks beneath add, its notices as lines in the transcript, and its upkeep behind the saved document', async ($, on) => {
   const found: unknown[] = []
   const { disk, runs, toasts, transcriptLines } = engine(on, {

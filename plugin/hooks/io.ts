@@ -153,7 +153,8 @@ export function io($: EngineInterface): Io {
     memoryOn: async () => {
       const read = (key: string) => $.settings.read({ key }).catch(() => undefined)
       const [agent, autoMemoryEnabled, env] = await Promise.all([read('agent'), read('autoMemoryEnabled'), read('env')])
-      const disableAutoMemory = (env as Record<string, unknown> | undefined)?.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY')
+      const set = (env as Record<string, unknown> | undefined)?.CLAUDE_CODE_DISABLE_AUTO_MEMORY
+      const disableAutoMemory = set === undefined ? await $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY').catch(() => undefined) : String(set)
       return leanMemory({ agent, autoMemoryEnabled, disableAutoMemory })
     },
     restore: async (cwd, tools) => {
