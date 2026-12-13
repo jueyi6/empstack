@@ -3,7 +3,7 @@
 // plugin/hooks/hooks.json registers, compact tables and saved baselines.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,4 +148,15 @@ export function loadBaseline(kind, name) {
 // Files the model reads as text: skills and agents. Other files cost no prompt tokens.
 export const modelReads = (path) => /^plugin\/(skills|agents)\//.test(path) && /\.(md|txt|json|ya?ml)$/.test(path);
 
-export const isMain = (url) => resolve(process.argv[1] ?? "") === fileURLToPath(url);
+// Whether `url` (import.meta.url) is the script node was started on. Node resolves a symlink or a
+// Windows junction in the script's path for the module's URL and not for argv[1], so both are resolved.
+export const isMain = (url) => {
+  const real = (path) => {
+    try {
+      return realpathSync.native(path);
+    } catch {
+      return path;
+    }
+  };
+  return Boolean(process.argv[1]) && real(resolve(process.argv[1])) === real(fileURLToPath(url));
+};

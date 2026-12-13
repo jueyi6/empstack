@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMain } from "./measure.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const pins = JSON.parse(readFileSync(resolve(root, "dev", "UPSTREAM.json"), "utf8"));
@@ -159,4 +160,4 @@ async function main() {
   if (diffArg < 0 && showArg < 0) process.exit(changed ? 2 : 0);
 }
 
-if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) await main();
+if (isMain(import.meta.url)) await main();

@@ -46,12 +46,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
 import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { NODE_FLAGS } from "../../plugin/hooks/lib/mcp-idle.mjs";
 import { safe } from "../../plugin/hooks/lib/te/repo.mjs";
+import { isMain } from "./measure.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
@@ -510,7 +511,7 @@ export function forget(scratch) {
   gone(scratch);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+if (isMain(import.meta.url))
   main().then(
     (ok) => process.exit(ok ? 0 : 1),
     (e) => {

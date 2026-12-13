@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { estimate, hookCommands, hookContext, modelReads, parseSet, root, signed, table } from "./measure.mjs";
@@ -40,4 +42,18 @@ test("signed, estimate and modelReads", () => {
   assert.deepEqual([signed(1234), signed(-5), signed(0), signed(null)], ["+1,234", "-5", "0", "-"]);
   assert.equal(estimate("abcdefgh"), 2);
   assert.deepEqual(["plugin/skills/x/SKILL.md", "plugin/agents/a.md", "plugin/te/lib/x.py", "plugin/hooks/guard.mjs"].map(modelReads), [true, true, false, false]);
+});
+
+test("a tool run through a symlink or a Windows junction to its folder still runs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-link-"));
+  try {
+    mkdirSync(join(dir, "real"));
+    writeFileSync(join(dir, "real", "tool.mjs"), `import { isMain } from ${JSON.stringify(pathToFileURL(join(root, "dev", "tools", "measure.mjs")).href)};\nif (isMain(import.meta.url)) console.log("ran");\n`);
+    symlinkSync(join(dir, "real"), join(dir, "link"), "junction");
+    const run = (path) => spawnSync(process.execPath, [path], { encoding: "utf8" }).stdout.trim();
+    assert.equal(run(join(dir, "real", "tool.mjs")), "ran");
+    assert.equal(run(join(dir, "link", "tool.mjs")), "ran");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
