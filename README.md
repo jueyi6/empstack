@@ -315,6 +315,7 @@ Its hooks cost little time. Measured inside Claude Code 2.1.346 on Windows 11 (h
 | `dev/tests/` | The hook tests and the MCP proxy tests. |
 | `dev/tools/upstream.mjs` | Read-only check: the upstream files and commits that changed since the pins. |
 | `dev/tools/check.mjs` | Lint, size budgets and the tests. |
+| `dev/tools/hooks-typecheck.mjs` | Type-checks `plugin/hooks/*.ts` and `*.tsx` against a stub of `claude-code` (`dev/types/`), which CI can run without a claude binary. |
 | `dev/tools/playbook-graph.mjs` | The routing checks in `dev/tools/check.mjs`. They follow every path from the entry skill's stages through each playbook's **Next:** line. |
 | `dev/tools/tool-cost.mjs` | What each tool's schema costs per request, and what `plugin/hooks/tools.ts` saves. |
 | `dev/tools/te-drift.mjs` | What empstack changed in `plugin/te/` against the pinned TokenEconomizer, upstream's own change between two commits, and upstream's tests run on `plugin/te/`. |

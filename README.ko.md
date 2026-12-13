@@ -342,6 +342,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tests/` | 훅 테스트와 MCP 프록시 테스트 |
 | `dev/tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 파일과 커밋을 보여 주는 읽기 전용 도구 |
 | `dev/tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
+| `dev/tools/hooks-typecheck.mjs` | `plugin/hooks/*.ts`, `*.tsx`를 `claude-code` 스텁(`dev/types/`)으로 타입 검사. claude 실행 파일이 없는 CI에서도 돈다 |
 | `dev/tools/playbook-graph.mjs` | `dev/tools/check.mjs`의 경로 검사. 진입 스킬의 단계에서 각 플레이북의 **Next:** 줄을 따라 모든 경로를 확인 |
 | `dev/tools/te-drift.mjs` | 기준 커밋의 TokenEconomizer와 `plugin/te/`의 차이, 원본 두 커밋 사이의 변경, `plugin/te/`에 대한 원본 테스트 실행 |
 | `dev/tools/port-review.mjs` | 옮긴 뒤 리드의 검토. 기록 파일을 읽어 원본 변경과 요약을, 그것이 들어간 empstack 문서의 변경과 나란히, 토큰과 점검 항목과 함께 보여 줌. 받지 않은 변경은 그 이유를 보여 줌 |
