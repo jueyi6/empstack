@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { boundary, call, events, lab } from "./run.mjs";
 
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
@@ -280,9 +283,87 @@ const ran = (use, { error, original } = {}) => [
 const write = (file, n, outcome) => ran(call("Write", { file_path: file, content: code(n) }), outcome);
 const launched = (agentId) => ({ type: "user", toolUseResult: { status: "async_launched", agentId }, message: { content: [{ type: "tool_result", tool_use_id: "x", content: "launched" }] } });
 const SIMPLIFY = /^\[empstack finish check\]\n\nThis request added 120 lines of code and never ran the `simplify` skill\. Run it on the diff now, or say in one line why it is not needed\.$/;
+const switches = (text) => {
+  const file = join(mkdtempSync(join(tmpdir(), "empstack-switches-")), "switches.md");
+  writeFileSync(file, text);
+  return { EMPSTACK_SWITCHES_FILE: file };
+};
+// The simplify tests leave the bug review out; it comes first, as its own tests show.
+const noReview = () => lab(undefined, switches("bug review: off\n"));
+
+// bug review: a request that added 20 or more lines of code, its subagents' included, has a subagent that did not write them hunt for bugs.
+test("Stop: 20 or more lines of code get one bug review per cycle, naming the files", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const lines = [write("/home/u/lab/src/a.ts", 15), ran(call("Edit", { file_path: "/home/u/lab/src/b.mjs", old_string: "x", new_string: code(10) }))];
+  const note = stop(lines);
+  assert.match(note, /^\[empstack finish check\]\n\nThis request added 25 lines of code to:\n- src\/a\.ts\n- src\/b\.mjs\nBefore you finish, have a subagent that did not write them hunt for bugs in this request's change to these files\./);
+  assert.match(note, /`Switch: verifier`/);
+  assert.match(note, /- every failure of each read, write, spawn or external call: missing, refused, unreadable, partial, timeout, no answer, an answer of an unexpected type;\n/);
+  assert.match(note, /Report only bugs you believe are real; no style notes\. Do not edit any file\./);
+  assert.match(note, /Fix each bug it reports that holds up, minor ones included, each with a test you see fail first\. Leave one unfixed only when fixing it costs more than the bug, and say why in your reply\.$/);
+  assert.equal(stop(lines), undefined);
+  prompt("Next.", "p2");
+  assert.match(stop([write("/home/u/lab/src/a.ts", 20)]), /added 20 lines of code to:/);
+});
+
+test("Stop: under 20 lines of code, or code only outside the project, gets no bug review", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 19)]), undefined);
+  assert.equal(stop([write("/tmp/scratch/probe.mjs", 300), write("/home/u/lab/README.md", 300), write("/home/u/lab/.empstack/prototypes/x/app.ts", 300)]), undefined);
+});
+
+// After a send-back the next stop carries stop_hook_active, which ends the turn unchecked, so both go back at once.
+test("Stop: the bug review and simplify go back together, the review first", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const lines = [write("/home/u/lab/src/a.ts", 120)];
+  assert.match(stop(lines), /added 120 lines of code to:\n- src\/a\.ts\n[\s\S]*say why in your reply\.\n\nThis request added 120 lines of code and never ran the `simplify` skill\./);
+  assert.equal(stop(lines), undefined);
+});
+
+test("Stop: one file spelled two ways is named once", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const lines = [write("C:\\u\\lab\\src\\a.ts", 15), ran(call("Edit", { file_path: "c:/u/lab/src/A.ts", old_string: "x", new_string: code(10) }))];
+  assert.match(stop(lines, { cwd: "C:\\u\\lab" }), /added 25 lines of code to:\n- src\\a\.ts\nBefore/);
+});
+
+test("Stop: a request whose lead already started a reviewer with the bug brief gets no second one", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const reviewer = call("Agent", { prompt: "Read /p/worker.md before anything else.\n\nSwitch: verifier\n\nThe tests in a change usually cover the inputs its author thought of. Look for the ones they did not:\n- other forms" });
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 30), reviewer]), undefined);
+  prompt("Next.", "p2");
+  const other = call("Agent", { prompt: "Read /p/worker.md before anything else.\n\nSwitch: verifier\n\nCheck that the diff matches the spec." });
+  assert.match(stop([write("/home/u/lab/src/a.ts", 30), other]), /hunt for bugs/);
+});
+
+test("Stop: subagents' files are named too, and past 8 files the rest are counted", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const agents = { w1: [kickoff("Go."), ...Array.from({ length: 9 }, (_, i) => write(`/home/u/lab/src/f${i}.ts`, 3))] };
+  const note = stop([write("/home/u/lab/src/a.ts", 3), launched("w1")], {}, agents);
+  assert.match(note, /added 30 lines of code to:\n- src\/a\.ts\n- src\/f0\.ts\n(- src\/f\d\.ts\n){5}- src\/f6\.ts\n\.\.\.and 2 more files\.\n/);
+});
+
+test("Stop: a project folder given with a trailing slash still names its files from that folder", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  assert.match(stop([write("C:\\u\\lab\\src\\a.ts", 30)], { cwd: "C:\\u\\lab\\" }), /to:\n- src\\a\.ts\n/);
+});
+
+test("Stop: solo mode, which starts no subagent unasked, or bug review: off skips the bug review", () => {
+  for (const text of ["mode: solo\n", "bug review: off\n"]) {
+    const { prompt, stop } = lab(undefined, switches(text));
+    prompt("Build it.", "p1");
+    assert.equal(stop([write("/home/u/lab/src/a.ts", 50)]), undefined, text);
+  }
+});
 
 test("Stop: 100 or more lines of code without simplify get one continue per cycle", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   const lines = [write("/home/u/lab/src/a.ts", 70), ran(call("Edit", { file_path: "/home/u/lab/src/b.mjs", old_string: "x", new_string: code(50) }))];
   assert.match(stop(lines), SIMPLIFY);
@@ -292,7 +373,7 @@ test("Stop: 100 or more lines of code without simplify get one continue per cycl
 });
 
 test("Stop: under 100 code lines, docs and config, or files outside the project end the turn", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   assert.equal(stop([write("/home/u/lab/src/a.ts", 99)]), undefined);
   assert.equal(stop([call("Write", { file_path: "/home/u/lab/src/b.ts", content: `${code(99)}\n` })]), undefined);
@@ -301,14 +382,14 @@ test("Stop: under 100 code lines, docs and config, or files outside the project 
 });
 
 test("Stop: throwaway code under .empstack/, such as a prototype, does not count", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Prototype it.", "p1");
   assert.equal(stop([write("/home/u/lab/.empstack/prototypes/budget/app.ts", 300)]), undefined);
   assert.equal(stop([write("C:\\u\\lab\\.empstack\\prototypes\\budget\\app.ts", 300)], { cwd: "C:\\u\\lab" }), undefined);
 });
 
 test("Stop: failed and refused edits, and lines a Write kept from the file it replaced, are not added code", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   const unread = write("/home/u/lab/src/a.ts", 60, { error: "File has not been read yet. Read it first before writing to it." });
   assert.equal(stop([unread, write("/home/u/lab/src/a.ts", 60)]), undefined);
@@ -320,7 +401,7 @@ test("Stop: failed and refused edits, and lines a Write kept from the file it re
 });
 
 test("Stop: a simplify call, a typed /simplify, or a reply that names simplify ends the turn", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   assert.equal(stop([write("/home/u/lab/src/a.ts", 120), call("Skill", { skill: "simplify" })]), undefined);
   assert.equal(stop([{ ...kickoff("<command-name>/simplify</command-name>"), promptId: "p1" }, write("/home/u/lab/src/a.ts", 120)]), undefined);
@@ -328,20 +409,20 @@ test("Stop: a simplify call, a typed /simplify, or a reply that names simplify e
 });
 
 test("Stop: code the lead's subagents wrote in this request counts toward the lines", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   assert.match(stop([write("/home/u/lab/src/a.ts", 20), launched("w1")], {}, { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 100)] }), SIMPLIFY);
 });
 
 test("Stop: lines from several subagents add up", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   const agents = { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 60)], w2: [kickoff("Go."), write("/home/u/lab/src/c.ts", 60)] };
   assert.match(stop([launched("w1"), launched("w2")], {}, agents), /added 120 lines of code/);
 });
 
 test("Stop: simplify run by one of the lead's subagents, or a reply that names Simplify capitalized, ends the turn", () => {
-  const { prompt, stop } = lab();
+  const { prompt, stop } = noReview();
   prompt("Build it.", "p1");
   const agent = { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 100), call("Skill", { skill: "simplify" })], w2: [kickoff("Go."), write("/home/u/lab/src/c.ts", 10)] };
   assert.equal(stop([write("/home/u/lab/src/a.ts", 20), launched("w2"), launched("w1")], {}, agent), undefined);

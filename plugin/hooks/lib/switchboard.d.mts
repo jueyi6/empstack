@@ -21,6 +21,7 @@ export type Switchboard = {
   serialReads: 'on' | 'off'
   bulkReads: 'on' | 'off'
   fileCollisions: 'on' | 'off'
+  bugReview: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>

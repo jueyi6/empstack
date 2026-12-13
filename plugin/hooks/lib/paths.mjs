@@ -3,7 +3,7 @@
 
 // Paths of either kind, whatever machine this runs on.
 export const isAbsolute = (path) => /^([A-Za-z]:)?[\\/]/.test(path);
-const folded = (path) => String(path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+export const folded = (path) => String(path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 // Whether path lies under dir, slashes and case folded.
 export const within = (dir, path) => Boolean(dir) && folded(path).startsWith(`${folded(dir)}/`);
 export const inside = (dir, name) => (/[\\/]$/.test(dir) ? `${dir}${name}` : `${dir}/${name}`);

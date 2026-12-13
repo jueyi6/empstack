@@ -5,10 +5,11 @@ import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language
 import { readLanguage } from "./language-names.mjs";
 import { agentFile, isPrompt, readLines, textOf, toolUses } from "./lines.mjs";
 import { scan, unvisitedUses } from "./reach.mjs";
-import { within } from "./paths.mjs";
+import { folded, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
 import { addedText } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
+import { readSwitches } from "./switchboard.mjs";
 import { boundaryIndexes, planState, recentLines, replies, skillsUsed } from "./transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
@@ -28,14 +29,15 @@ const NO_STATUS = "Your report does not start with a `Status: done|partial|block
 const openItems = (items) =>
   ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, or close each one with its status."].join("\n");
 
+const capped = (rows) => [...rows.slice(0, REACH_FILES), ...(rows.length > REACH_FILES ? [`...and ${rows.length - REACH_FILES} more files.`] : [])];
+
 async function reach(lines, io) {
   const found = await unvisitedUses(lines, io);
   if (!found || (!found.files.length && !found.wide.length)) return undefined;
   const { files, wide } = found;
   return [
     "Your edits changed these names, and this turn never opened these files that use them:",
-    ...files.slice(0, REACH_FILES).map((f) => `- ${f.file}: ${f.names.join(", ")}`),
-    ...(files.length > REACH_FILES ? [`...and ${files.length - REACH_FILES} more files.`] : []),
+    ...capped(files.map((f) => `- ${f.file}: ${f.names.join(", ")}`)),
     ...wide.map((w) => `\`${w.name}\` is used in ${w.count} files.`),
     "Check each one, or say in your reply why it is unaffected.",
   ].join("\n");
@@ -43,33 +45,66 @@ async function reach(lines, io) {
 
 const lineCount = (text) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
 
-// Lines of code that successful edits added inside the project; scratch files outside it or under .empstack/ do not count.
-function codeLines(lines, cwd) {
+// Lines of code that successful edits added inside the project, by file as first spelled; scratch files outside it or under .empstack/ do not count.
+function addCode(byFile, lines, cwd) {
   const { results } = scan(lines);
-  let n = 0;
   for (const { id, name, input } of toolUses(lines)) {
     const file = String(input?.file_path ?? "");
     const result = results.get(id);
-    if (result && !result.failed && CODE.test(file) && within(cwd, file) && !THROWAWAY.test(file)) n += lineCount(addedText(name, input, result.original));
+    if (!result || result.failed || !CODE.test(file) || !within(cwd, file) || THROWAWAY.test(file)) continue;
+    const n = lineCount(addedText(name, input, result.original));
+    const seen = byFile.get(folded(file));
+    if (n) byFile.set(folded(file), { file: seen?.file ?? file, n: (seen?.n ?? 0) + n });
   }
-  return n;
+}
+
+// The lead's lines of this request, then each of its subagents'.
+async function withAgents(input, lines, io) {
+  const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
+  const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
+  return [lines, ...(await Promise.all([...agents].map(read)))];
 }
 
 const ranSimplify = (lines) =>
   skillsUsed(lines).some((s) => /\bsimplify\b/.test(s)) ||
   lines.some((l) => l?.type === "user" && textOf(l.message?.content).includes("<command-name>/simplify</command-name>"));
 
-async function simplify(input, lines, io) {
-  if (/\bsimplify\b/i.test(String(input.last_assistant_message ?? "")) || ranSimplify(lines)) return undefined;
-  let n = codeLines(lines, input.cwd);
-  const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
-  const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
-  for (const agentLines of await Promise.all([...agents].map(read))) {
-    if (ranSimplify(agentLines)) return undefined;
-    n += codeLines(agentLines, input.cwd);
-  }
-  if (n < SIMPLIFY_LINES) return undefined;
+function simplify(input, transcripts, n) {
+  if (n < SIMPLIFY_LINES || /\bsimplify\b/i.test(String(input.last_assistant_message ?? "")) || transcripts.some(ranSimplify)) return undefined;
   return `This request added ${n} lines of code and never ran the \`simplify\` skill. Run it on the diff now, or say in one line why it is not needed.`;
+}
+
+// Measured 2026-12-13 on 15 commits that brought in 20 bugs found later: a fresh reviewer with this brief found 13.5, one asked only for bugs found 9.
+// The smallest of those commits added 26 lines of code.
+const BUG_REVIEW_LINES = 20;
+const BUG_BRIEF = `The tests in a change usually cover the inputs its author thought of. Look for the ones they did not:
+- other forms of the same input: path spellings (Windows, Git Bash /c/, WSL, UNC, case), quotes and spaces, non-ASCII, CRLF, a BOM, empty or huge values, other shapes of the same syntax;
+- repetition and concurrency: two calls or requests in a row, state carried between them, two processes at once;
+- every failure of each read, write, spawn or external call: missing, refused, unreadable, partial, timeout, no answer, an answer of an unexpected type;
+- other code, processes or files that read or write the same data or must follow the same rule;
+- configuration: values from other sources that take precedence, or no configuration at all (a fresh install);
+- state: fresh vs resumed or old, first run vs later run.
+Check also that each behaviour the change promises has a test that would fail without it.
+Report each bug on one line: file:line, the input or condition that triggers it, and what goes wrong. Report only bugs you believe are real; no style notes. Do not edit any file.`;
+
+const reviewsBugs = async (io) => {
+  const { bugReview, mode } = await readSwitches(io);
+  return bugReview === "on" && mode !== "solo";
+};
+const BRIEF_START = BUG_BRIEF.slice(0, BUG_BRIEF.indexOf("\n"));
+const startedReview = (lines) => [...toolUses(lines)].some((u) => u.name === "Agent" && String(u.input?.prompt ?? "").includes(BRIEF_START));
+
+function bugReview(cwd, byFile, n) {
+  const from = String(cwd).replace(/[\\/]+$/, "").length + 1;
+  return [
+    `This request added ${n} lines of code to:`,
+    ...capped([...byFile.values()].map(({ file }) => `- ${file.slice(from)}`)),
+    "Before you finish, have a subagent that did not write them hunt for bugs in this request's change to these files. Its brief carries `Switch: verifier`, names the diff (uncommitted changes and this request's commits) and what the change must do, and gives it this text:",
+    "",
+    BUG_BRIEF,
+    "",
+    "Fix each bug it reports that holds up, minor ones included, each with a test you see fail first. Leave one unfixed only when fixing it costs more than the bug, and say why in your reply.",
+  ].join("\n");
 }
 
 function cycleStart(lines, cycle) {
@@ -160,7 +195,8 @@ export async function stop(input, io) {
   const planLeft = reasons.filter((r) => r === "plan").length < MAIN_PLAN_CAP;
   const reachLeft = !reasons.includes("reach");
   const simplifyLeft = !reasons.includes("simplify");
-  if (!planLeft && !reachLeft && !simplifyLeft) return;
+  const bugReviewLeft = !reasons.includes("bugReview");
+  if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
   const lines = await recentLines(input, io);
   const cycleLines = lines.slice(cycleStart(lines, b.cycle));
   if (leadWaits(input, cycleLines)) return;
@@ -174,9 +210,16 @@ export async function stop(input, io) {
     const note = await reach(cycleLines, io);
     if (note) checks.reach = note;
   }
-  if (simplifyLeft) {
-    const note = await simplify(input, cycleLines, io);
-    if (note) checks.simplify = note;
+  if (simplifyLeft || bugReviewLeft) {
+    const transcripts = await withAgents(input, cycleLines, io);
+    const byFile = new Map();
+    for (const t of transcripts) addCode(byFile, t, input.cwd);
+    const n = [...byFile.values()].reduce((sum, f) => sum + f.n, 0);
+    if (bugReviewLeft && n >= BUG_REVIEW_LINES && !startedReview(cycleLines) && (await reviewsBugs(io))) checks.bugReview = bugReview(input.cwd, byFile, n);
+    if (simplifyLeft) {
+      const note = simplify(input, transcripts, n);
+      if (note) checks.simplify = note;
+    }
   }
   if (!Object.keys(checks).length) return;
   return sendBack(input, io, b, "main", checks);
