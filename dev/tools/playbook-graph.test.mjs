@@ -26,7 +26,7 @@ const breaks = (src, rule, ...nodes) => {
 };
 
 test("catalog: the stage step must come first", () => {
-  breaks(edit(copy(), ENTRY, "## 1. Name the stage", "## 1. Pick a stage"), "catalog", ENTRY);
+  breaks(edit(copy(), ENTRY, "## Playbooks", "## Pick a playbook"), "catalog", ENTRY);
 });
 
 test("next: a Next line naming no playbook, stage or skill with a Next line", () => {

@@ -2,7 +2,7 @@
 
 **You own the measurement story. Plan, review, verify the numbers.** Tie every fix to a measurement.
 
-1. Capture a baseline trace by driving the real thing (Defaults). Vet the baseline, and each later number, with the **benchmark-checklist** skill. Set the target: the user's number, else the one that ends their complaint.
+1. Capture a baseline trace by driving the real thing (`../references/build.md`). Vet the baseline, and each later number, with the **benchmark-checklist** skill. Set the target: the user's number, else the one that ends their complaint.
 2. Trace the code to ground hypotheses. Don't claim a perf ceiling without running it first.
    Try the performance mantras in order, cheapest first:
    1. Don't do it. Stop work whose result nothing uses rather than cheapening it.

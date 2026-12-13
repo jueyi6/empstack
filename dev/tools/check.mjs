@@ -19,7 +19,7 @@ import { sandbox } from "./sandbox.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const pluginRoot = join(root, "plugin");
-const ENTRY_BUDGET = 9500; // the entry skill, read once per task
+const ENTRY_BUDGET = 4000; // the entry skill, read once per task
 const LISTING_BUDGET = 150; // each listed skill's description, in the model's skill listing
 const AGENT_BUDGET = 250; // each agent description, in the Agent tool's description
 const SESSION_START_BUDGET = 689; // the session-start hook's note with no switchboard
@@ -159,9 +159,10 @@ if (!/^\*\*How closely you follow this\.\*\*/m.test(entry)) fail(entryFile, "the
 for (const p of routingProblems(routing)) fail(routing.files.get(p.node), p.message);
 
 const leafOf = (title) => "principle-" + title.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
-for (const m of entry.matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {
+const buildFile = join(skillsDir, ENTRY, "references", "build.md");
+for (const m of readFileSync(buildFile, "utf8").matchAll(/^- \*\*([^*]+?)\.\*\*|^- \*\*([^*]+?)\*\* \(`([^`]+)`\)/gm)) {
   const leaf = m[3] ?? leafOf(m[1]);
-  if (!skills.includes(leaf)) fail(entryFile, `principle leaf ${leaf} missing`);
+  if (!skills.includes(leaf)) fail(buildFile, `principle leaf ${leaf} missing`);
 }
 
 // A skill that is neither LISTED nor MANUAL starts only when a skill the model

@@ -11,6 +11,8 @@ Read before a task's first subagent. Terms are defined in `GLOSSARY.md` at the p
 
 A playbook step that says to delegate follows the mode. Autopilot's owners and verifiers are the run itself, so they run in every mode but `solo`. In every mode, delegate a piece only when its brief is shorter than the work, even where a skill names how many agents to start, as the built-in `simplify` does. A brief that would have to spell out the edits means you make them.
 
+**Approval.** Before a task's first spawn, state a delegation plan: each spawning step's switch, `model effort`, count, and whether it edits files. With `subagent approval: off`, the default, say it in one sentence and spawn, and say any later change the same way. With `subagent approval: on`, which the session-start note names, show it and spawn; each request's first spawn opens an approval dialog. End your turn to ask before you raise a model or effort or add a step. No agents, no plan. A new task needs a new plan.
+
 **What each way costs.** Text you read here stays in context and is re-read every turn until compaction, so reading is cheapest for something small or needed again soon. A subagent pays its own start (about 1k tokens of empstack instructions, measured) and its brief, and its summary drops detail you may need later. It pays off for large outputs, long files and repeated reads whose answer is all you need. Count these costs before you plan phases or fan-out.
 
 **Spawning.** Give file paths, not pasted context. Never poll. In the desktop app your spawns run in the background and notify you when they finish; a subagent's own spawns run in the foreground.

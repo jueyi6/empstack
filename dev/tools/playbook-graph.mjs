@@ -41,7 +41,7 @@ export function routingProblems({ texts, playbooks }) {
 
   // catalog: the entry skill's first section names every playbook once, under one stage.
   const entry = texts.get(ENTRY);
-  if (entry.match(/^## .+$/m)?.[0].trim() !== "## 1. Name the stage") fail(ENTRY, "catalog", "the first section must be ## 1. Name the stage");
+  if (entry.match(/^## .+$/m)?.[0].trim() !== "## Playbooks") fail(ENTRY, "catalog", "the first section must be ## Playbooks");
   const catalog = stageCatalog(entry);
   if (catalog.map(([stage]) => stage).join() !== STAGES.join()) fail(ENTRY, "catalog", `the stages must be ${STAGES.join(", ")}, in that order`);
   const cataloged = catalog.flatMap(([, names]) => names);

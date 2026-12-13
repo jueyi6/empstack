@@ -19,7 +19,7 @@ const test = (name: string, body: TestBody) =>
     await settled()
   })
 
-const ENTRY = '# empstack\n\n## 1. Name the stage\n\n- **Build** (Bug fix, Feature): a change.\n- **Ship** (Shipping): a change to land.\n\n## Build\n'
+const ENTRY = '# empstack\n\n## Playbooks\n\n- **Build** (Bug fix, Feature): a change.\n- **Ship** (Shipping): a change to land.\n\n## Build\n'
 const BUG_FIX = '### Bug fix\n\n1. Reproduce it yourself. Then more.\n2. **Plan the fix.** Cross a boundary? `architect`.\n\n**Next:** the **Shipping** playbook, or another **Build** playbook.\n'
 const FOLDERS = ['empstack', 'grill', 'principle-prove-it-works']
 const WORKER = 'You are working for the operator.\n\n- Reports follow [references/worker-contract.md](references/worker-contract.md).\n'
@@ -1886,7 +1886,7 @@ test("approval on: a dialog closed unanswered waits for the person's typed yes",
   const { disk, dialogs } = engine(on, { switches: 'subagent approval: on\n', disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
   await $.session.start(START)
   const spawn = () => $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'sonnet', effort: 'medium' })
-  expect((await spawn()).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+SKILL\.md asks for and end your turn\. Spawn after the user's yes\.$/)
+  expect((await spawn()).deny).toMatch(/show the delegation plan that \*\*Approval\*\* in .+subagents\.md asks for and end your turn\. Spawn after the user's yes\.$/)
   disk.set('/t.jsonl', `${disk.get('/t.jsonl')}${jsonl({ ...said('Yes, go ahead.'), promptId: 'p2' })}`)
   expect((await spawn()).deny).toBeUndefined()
   expect(dialogs).toHaveLength(1)

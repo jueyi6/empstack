@@ -170,7 +170,7 @@ async function delegate(input, io) {
     return { deny: `[empstack] Read ${inPlugin(io, "skills/empstack/references/subagents.md")} before this session's first subagent, then call Agent again.` };
   if (board.approval !== "on") return;
   const wait = {
-    deny: `[empstack] No subagent yet: show the delegation plan that **Approval** in ${inPlugin(io, "skills/empstack/SKILL.md")} asks for and end your turn. Spawn after the user's yes.`,
+    deny: `[empstack] No subagent yet: show the delegation plan that **Approval** in ${inPlugin(io, "skills/empstack/references/subagents.md")} asks for and end your turn. Spawn after the user's yes.`,
   };
   if (!io.ask) return session.approved ? undefined : wait;
   const answer = await approval(input, session.prompt, io);
