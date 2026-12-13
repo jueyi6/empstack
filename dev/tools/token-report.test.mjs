@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { landed, rowKey } from "./token-report.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { root } from "./measure.mjs";
+import { landed, measuredEnv, rowKey } from "./token-report.mjs";
 
 test("a row is saved and compared under its name without the count", () => {
   assert.equal(rowKey("skill listing (6 LISTED)"), "skill listing");
@@ -13,4 +17,19 @@ test("an upstream file's row names where its ledger block landed and sums those 
   assert.deepEqual(landed({ decision: "apply", destinations: ["skills/a/SKILL.md", "skills/b/SKILL.md", "te/x.py"] }, ours), { where: "skills/a/SKILL.md, skills/b/SKILL.md, te/x.py", d: 7 });
   assert.deepEqual(landed({ decision: "do not take", reason: "pstack wins", destinations: [] }, ours), { where: "not taken: pstack wins", d: null });
   assert.deepEqual(landed(undefined, ours), { where: "no ledger block", d: null });
+});
+
+test("the session-start hooks are measured with TokenEconomizer off, so none starts in the machine's temp folder", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "empstack-measured-"));
+  try {
+    const before = process.env.TE_DISABLE;
+    delete process.env.TE_DISABLE;
+    try {
+      assert.equal(measuredEnv(join(root, "plugin"), scratch).TE_DISABLE, "1");
+    } finally {
+      if (before !== undefined) process.env.TE_DISABLE = before;
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });

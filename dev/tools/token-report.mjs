@@ -22,13 +22,17 @@ import {
   events, fmt, git, hookCommands, hookContext, hookEnv, isMain, loadBaseline, modelReads, parseSet, readOr, root, runHook, saveBaseline, showAt, signed, table, tokenCounter, worktree,
 } from "./measure.mjs";
 
+// The environment the session-start hooks run in here. TE_DISABLE keeps TokenEconomizer, which they would
+// start as a background process, from writing its Python bytecode and state into the machine's temp folder.
+export const measuredEnv = (plugin, scratch) => ({ ...hookEnv(plugin, scratch), TE_DISABLE: "1" });
+
 export function alwaysOnTexts(dir) {
   const description = (file) => frontmatter(readOr(file, "") ?? "")?.description ?? "";
   const listed = parseSet(readOr(join(dir, "dev", "tools", "check.mjs"), ""), "LISTED", { ENTRY: "empstack" });
   const agents = readdirSync(join(dir, "plugin", "agents")).filter((f) => f.endsWith(".md"));
   const scratch = mkdtempSync(join(tmpdir(), "empstack-tokens-"));
   try {
-    const env = hookEnv(join(dir, "plugin"), scratch);
+    const env = measuredEnv(join(dir, "plugin"), scratch);
     const input = { ...events().SessionStart, cwd: join(scratch, "repo") };
     const commands = hookCommands(join(dir, "plugin")).filter((c) => c.event === "SessionStart");
     // Runs one event through the hooks module's checks; an older `dir` has only commands.
