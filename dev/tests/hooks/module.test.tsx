@@ -2676,6 +2676,16 @@ test('a session TokenEconomizer never recorded leaves it out', async ($, on) => 
   expect([runs, [...disk.keys()].filter(path => path.startsWith(TE))]).toEqual([[], []])
 })
 
+test("a process TokenEconomizer keeps running in the background does not start in the repository's folder", async ($, on) => {
+  const { runs, inits } = engine(on, { disk: tePin() })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
+  await $.classic.SessionEnd(END)
+  const started = runs.flatMap((argv, at) => (argv[1] === '-c' ? [inits[at]?.cwd] : []))
+  expect(started.length).toBeGreaterThan(0)
+  expect(started.filter(cwd => cwd === undefined || cwd.startsWith('/repo'))).toEqual([])
+})
+
 for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.tokeneconomizer', { USERPROFILE: 'C:\\Users\\me', PATH: 'C:\\Git\\cmd' }]] as const)
   test(`a turn's calls and its Stop are counted in the session's document, and the fold at the end is the one process started, on ${platform}`, async ($, on) => {
     const { disk, runs, toasts } = engine(on, { disk: { ...tePin(home), '/Git/cmd/git.exe': '', '/Git/bin/sh.exe': '' }, platform, env, beneath: event => (event === 'classic.Stop' ? { additionalContext: ['beneath'] } : {}) })

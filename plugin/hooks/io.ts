@@ -1,10 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 
 import { isCompacting } from './compaction'
-import { configDir, languageFile, report, stateRoot, switchesFile, teEnv, teHome } from './config'
+import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
 import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
-import { under } from './lib/paths.mjs'
+import { isAbsolute, under } from './lib/paths.mjs'
 import { findGit, findShell } from './lib/programs.mjs'
 
 const READ_MAX = 4 * 1024 * 1024
@@ -165,7 +165,9 @@ export function io($: EngineInterface): Io {
       },
       start: async (args, cwd, log) => {
         const argv = await teArgv(args, cwd)
-        await $.process.run([argv[0], '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000, env: await env() })
+        const { temp } = await placesOf($)
+        const neutral = isAbsolute(temp) ? temp : undefined
+        await $.process.run([argv[0], '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000, env: await env(), ...(neutral && { cwd: neutral }) })
       },
     },
   }
