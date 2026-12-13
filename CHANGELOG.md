@@ -27,6 +27,7 @@
 - **MCP servers behind the idle proxy now show a changed tool list without an app restart.** The proxy declares `listChanged` for the tools, prompts and resources a server offers, so Claude Code acts on the list-changed notice the proxy sends after a restart.
 - **An idle time over 597 hours no longer stops the MCP server after every call.** The proxy caps its timer at 24 days, the longest Node can wait.
 - **`wrap.mjs --dry-run` no longer prints MCP servers' tokens.** The diff shows each `env` key with `<hidden>` in place of its value.
+- **The idle proxy no longer writes an MCP server's arguments to its cache or its log.** A key passed as an argument stays in the config file only.
 
 ## 0.15.51.8 (2026-12-13)
 

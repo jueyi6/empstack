@@ -244,7 +244,7 @@ function startServer() {
   proc.on("exit", (code, sig) => onGone(sig ? `signal ${sig}` : `exit code ${code}`));
   proc.stdin.on("error", () => {});
   readLines(proc.stdout, (msg) => onServer(s, msg));
-  log(`starting real server: ${cfg.command} ${cfg.args.join(" ")}`);
+  log(`starting real server: ${cfg.command}`);
 
   s.ready = (async () => {
     const init = await request(s, "initialize", clientInit ?? defaultInit(), HANDSHAKE_MS);
@@ -300,7 +300,6 @@ async function refreshCache(s, announce) {
   const old = cache;
   cache = {
     v: 1,
-    command: [cfg.command, ...cfg.args],
     protocolVersion: (clientInit ?? defaultInit()).protocolVersion,
     initialize: s.initResult,
     lists,

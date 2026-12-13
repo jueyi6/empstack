@@ -74,12 +74,15 @@ function client(env, idle = IDLE_MINUTES, server = [process.execPath, FAKE], nod
     if (start < chunk.length) pending.push(chunk.slice(start));
   });
   proc.on("exit", (code) => waiting.forEach((resolve) => resolve({ exit: code })));
-  proc.stderr.resume();
+  let stderr = "";
+  proc.stderr.setEncoding("utf8");
+  proc.stderr.on("data", (d) => (stderr += d));
   const send = (msg) => proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
   const c = {
     proc,
     inbox,
     send,
+    stderr: () => stderr,
     request(method, params) {
       const id = ++seq;
       const p = new Promise((resolve) => waiting.set(id, resolve));
@@ -298,6 +301,22 @@ it("a server that declares tools without listChanged is served with listChanged,
   assert.equal(t.starts().length, before, "served from the cache");
   assert.deepEqual(cached.result.capabilities, { tools: { listChanged: true } });
   await second.close();
+});
+
+// An argument can carry a key (`--api-key ...`); the proxy needs it to start the server, and nowhere else.
+it("the command's arguments are neither cached nor logged", async () => {
+  const t = setup();
+  const secret = "notARealKeyJustAMarker0123";
+  const c = client(t.env, "0", [process.execPath, FAKE, "--api-key", secret]);
+  await c.open();
+  await c.request("tools/list");
+  const cacheDir = join(t.dir, "empstack", "mcp-proxy", "cache");
+  assert.ok(await until(() => existsSync(cacheDir) && readdirSync(cacheDir).some((f) => f.endsWith(".json"))));
+  await c.request("tools/call", { name: "echo" });
+  await c.close();
+  for (const f of readdirSync(cacheDir)) assert.ok(!readFileSync(join(cacheDir, f), "utf8").includes(secret), `${f} holds the argument`);
+  assert.match(c.stderr(), /starting real server/);
+  assert.ok(!c.stderr().includes(secret), "the log holds the argument");
 });
 
 it("closing the proxy stops the real server tree", async () => {
