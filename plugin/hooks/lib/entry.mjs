@@ -42,7 +42,9 @@ async function keepMs(io) {
 export async function prune(keepId, io, now = Date.now()) {
   const root = await io.stateRoot();
   const marker = under(root, "pruned");
-  if (now - ((await io.mtime(marker)) ?? 0) < DAY_MS) return;
+  // A marker dated ahead, left by a clock that went back, is not a run today.
+  const since = now - ((await io.mtime(marker)) ?? 0);
+  if (since >= 0 && since < DAY_MS) return;
   await io.write(marker, "");
   const kept = await keepMs(io);
   await pruneOld(under(root, "sessions"), now, io, kept, segment(keepId));

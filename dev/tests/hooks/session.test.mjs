@@ -118,3 +118,13 @@ test("the days Claude Code keeps transcripts keep the digests as long, and under
     assert.deepEqual(files.map((file) => existsSync(file)), expected, `kept for ${days} days`);
   }
 });
+
+test("a clean-up marker dated in the future, from a clock that went back, does not stop the clean-up", async () => {
+  const root = fresh();
+  const now = Date.now();
+  const old = aged(root, "p", "a.md", 40, now);
+  writeFileSync(join(root, "pruned"), "");
+  utimesSync(join(root, "pruned"), (now + 10 * DAY_MS) / 1000, (now + 10 * DAY_MS) / 1000);
+  await prune("s0", on(root), now);
+  assert.equal(existsSync(old), false);
+});

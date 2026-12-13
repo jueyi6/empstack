@@ -66,6 +66,7 @@
 - **A TokenEconomizer session document that could not be read is no longer written over.** A failed read used to start the session afresh and the next save replaced its earlier turns; the document now stays as it was and is read again at the next event.
 - **A resumed session keeps its own compaction digest.** Opening a session over 30 days old used to delete its digest at session start; the digest the next compaction adds to now stays.
 - **Compaction digests and session state last as long as the days Claude Code keeps transcripts.** A `cleanupPeriodDays` over 30 used to leave empstack deleting its digests at 30 days while the transcript could still be resumed; it now follows the setting, and never goes under 30 days.
+- **The daily clean-up of empstack's state runs again after the clock went back.** A marker dated in the future used to stop it until the clock caught up.
 
 ## 0.15.51.8 (2026-12-13)
 
