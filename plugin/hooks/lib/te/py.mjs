@@ -20,11 +20,14 @@ export function round(x, digits = 0) {
 }
 export const fixed = (x, digits = 0) => round(x, digits).toFixed(digits);
 
-// fnmatch.fnmatchcase.
+// fnmatch.fnmatchcase. A `]` first in a set stands for itself, and a range that runs backwards holds nothing.
 export function matchesGlob(text, pattern) {
-  const source = pattern.replace(/\[(!?)([^\]]+)\]|[\s\S]/g, (c, not, set) => {
-    if (set) return `[${not && "^"}${set.replace(/[\\^\][]/g, "\\$&")}]`;
-    return c === "*" ? "[\\s\\S]*" : c === "?" ? "[\\s\\S]" : c.replace(/[\\^$.*+?()[\]{}|]/, "\\$&");
+  const source = pattern.replace(/\[(!?)(\][^\]]*|[^\]]+)\]|[\s\S]/g, (c, not, set) => {
+    if (set && c !== "[!]") {
+      const ranges = set.replace(/([\s\S])-([\s\S])/g, (range, from, to) => (from > to ? "" : range));
+      return `[${not && "^"}${ranges.replace(/[\\^\][]/g, "\\$&")}]`;
+    }
+    return c === "*" ? "[\\s\\S]*" : c === "?" ? "[\\s\\S]" : c.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
   });
   return new RegExp(`^${source}$`).test(text);
 }
