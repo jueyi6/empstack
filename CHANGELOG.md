@@ -55,6 +55,7 @@
 - **A `claude -p` inside a PowerShell `<# #>` comment is no longer refused.** The model-call check skips block comments and still reads the code around quoted marks.
 - **A root-wide `find /` started from the PowerShell tool through bash is now stopped.** The guard reads the script a PowerShell call gives to a Git Bash shell and leaves PowerShell's own commands alone.
 - **statechart reads TLC states that hold record keys with spaces or non-ASCII letters, and model values like 2PC.** These used to stop a full run with "cannot read TLA+ value" and exit 2.
+- **`statechart` accepts a Lean file named `.LEAN`.** The extension is matched without regard to case, as `.tla` already was.
 
 ## 0.15.51.8 (2026-12-13)
 

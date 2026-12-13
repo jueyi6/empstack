@@ -87,3 +87,22 @@ test("a missing spec stops the TLA+ run before it looks for TLC", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a Lean file spelled .LEAN is a Lean file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    const saved = path.join(dir, "facts.json");
+    fs.writeFileSync(saved, JSON.stringify(factsOf([decl("Target", [])])));
+    const run = spawnSync(process.execPath, [...process.execArgv, statechart, "M.LEAN", "Target", "--out", "chart"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, STATECHART_LEAN_REPLAY: saved },
+    });
+    // The saved facts name M.lean: what matters is that the run took the Lean path, not the TLA+ one.
+    assert.doesNotMatch(run.stderr, /Give one SPEC\.tla/);
+    assert.match(run.stderr, /^STATECHART_LEAN_REPLAY facts \(M\.lean Target\) do not match requested M\.LEAN Target\./m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

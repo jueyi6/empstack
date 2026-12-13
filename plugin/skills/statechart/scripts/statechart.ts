@@ -70,7 +70,7 @@ try {
   });
   const flags = args.values;
   const first = args.positionals[0];
-  const isLean = first !== undefined && first.endsWith(".lean");
+  const isLean = first !== undefined && /\.lean$/i.test(first);
   if (isLean) {
     if (flags.config !== undefined) throw new Error("--config applies only to TLA+ specs.");
     if (args.positionals.length !== 2) throw new Error("Give FILE.lean and THEOREM.");
