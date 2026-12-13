@@ -203,3 +203,11 @@ test("approval on with a dialog: a model picked in the dialog is not refused as 
   assert.equal(out.permissionDecision, undefined, out.permissionDecisionReason);
   assert.equal(out.updatedInput.model, "haiku");
 });
+
+test("approval on with a dialog that answers nothing: the spawn waits for a typed yes, and keeps its model", async () => {
+  for (const nothing of [undefined, null, ""]) {
+    const { opts } = dialog(() => nothing);
+    const out = await spawn(p1, opts());
+    assert.match(out?.permissionDecisionReason ?? "", /Spawn after the user's yes/, String(nothing));
+  }
+});

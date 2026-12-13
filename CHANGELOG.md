@@ -47,6 +47,7 @@
 - **A Python `__init__` edit no longer sends the turn back to open every other class.** The reach check ignores dunder method names, which every class defines.
 - **Searching for `"/"` with `grep -A`, `rg -C`, `rg -g` or `rg -e` is no longer refused as a root walk.** The guard now reads option values and -e patterns as what they are, and still stops a search that really starts at `/`.
 - **A model picked in the subagent approval dialog is no longer refused as missing.** With the auto model switch, choosing All on Haiku or Sonnet in the dialog was overruled by a second check that did not see the choice yet.
+- **A subagent dialog that gives no answer no longer lets the spawn through.** The spawn now waits for the person's typed yes, as it does when the dialog cannot open.
 
 ## 0.15.51.8 (2026-12-13)
 

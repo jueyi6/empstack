@@ -185,6 +185,8 @@ async function ask(input, io) {
   const { subagent_type, model, effort, description } = input.tool_input ?? {};
   const first = `${subagent_type ?? "general-purpose"} (${[model ?? words.own, effort].filter(Boolean).join(" ")})${description ? `: ${description}` : ""}`;
   const picked = await io.ask(`${words.question}\n${words.first}: ${first}`, words.header, words.options);
+  // No answer at all is what a dialog that was dismissed returns; `approval` treats a throw as that.
+  if (typeof picked !== "string" || !picked.trim()) throw new Error("the subagent dialog returned no answer");
   const at = words.options.indexOf(picked);
   return at >= 0 ? { choice: CHOICES[at] } : { words: picked };
 }
