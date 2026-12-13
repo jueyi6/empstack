@@ -5,7 +5,7 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 # empstack
 
-Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it. Most are hidden to save tokens, and it refuses those. A bold name like **arena** or `/empstack:arena` means that file; a principle's folder is `principle-<name>`. Put this file's absolute path in every `empstack:poteto-agent` prompt.
+Every other empstack skill is `../<name>/SKILL.md` from this file. Read the file and follow it, and never call the Skill tool for it, except `adaptive-autocompact`, which works only through the Skill tool. Most are hidden to save tokens, and it refuses those. A bold name like **arena** or `/empstack:arena` means that file; a principle's folder is `principle-<name>`. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
 **How closely you follow this.** The Contract section binds every model. The rest is the guided workflow. The session-start note names the workflow when the person set one. Otherwise a model stronger than Sonnet works lite, and any other works guided.
 

@@ -10,6 +10,10 @@
 
 - **empstack's hooks take less time: about 15 ms per tool call instead of about 50, and the first request goes out about 75 ms sooner.** The config, state and TokenEconomizer folders are worked out once per session instead of at every event. The check for a TokenEconomizer tool rule to lift reads Claude Code's merged settings once and walks the folders only when a rule names the tool. Session start no longer waits for the 40-odd skill and playbook reads behind the sidebar.
 
+### Fixed
+
+- **The entry skill no longer tells Claude to read `adaptive-autocompact` instead of calling it.** That skill works only through the Skill tool, so a request such as "compact at 400k" read from the file ended in a false "the hooks module did not load" and set nothing.
+
 ## 0.15.51.8 (2026-12-13)
 
 ### Added
