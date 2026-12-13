@@ -444,8 +444,9 @@ test("Stop: a turn that ends on a question, or on a linked session it started or
   const ends = (text, ...calls) => stop([open, ...calls, said(text)], { last_assistant_message: text });
   assert.equal(ends("Two designs fit. Which one should I build?"), undefined);
   assert.equal(ends("남은 두 단계를 진행할지?\n"), undefined);
-  assert.equal(ends("Started it; I review its commits when it reports.", call("mcp__ccd_session__start_session", { prompt: "Goal: x." })), undefined);
-  assert.equal(ends("Sent.", call("SendMessage", { to: "local_1a2b", message: "Fix the test too." })), undefined);
+  assert.equal(ends("Started it; I review its commits when it reports.", ran(call("mcp__ccd_session__start_session", { prompt: "Goal: x." }))), undefined);
+  assert.equal(ends("Sent.", ran(call("SendMessage", { to: "local_1a2b", message: "Fix the test too." }))), undefined);
+  assert.match(ends("It could not start.", ran(call("mcp__ccd_session__start_session", { prompt: "Goal: x." }), { error: "refused" })), /- step 3 \(pending\)/);
   assert.match(ends("Is the first step done? Yes. Step 3 is next."), /- step 3 \(pending\)/);
   assert.match(ends("Sent.", call("SendMessage", { to: "worker-1", message: "go" })), /- step 3 \(pending\)/);
 });

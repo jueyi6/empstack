@@ -149,8 +149,11 @@ const QUESTION = /[?？][)\]*_`"'”’]*$/;
 // A turn that ends on a question waits for the person's answer. One that started or messaged a linked session waits
 // for that session, and the app wakes the lead when the session ends its turn.
 function waitsOnOthers(input, lines, cycleLines) {
-  for (const { name, input: args } of toolUses(cycleLines))
-    if (LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_"))) return true;
+  const { results } = scan(cycleLines);
+  for (const { id, name, input: args } of toolUses(cycleLines)) {
+    const linked = LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_"));
+    if (linked && results.has(id) && !results.get(id).failed) return true;
+  }
   return QUESTION.test(currentReply(input, lines).trimEnd());
 }
 
@@ -238,7 +241,7 @@ export async function stop(input, io) {
 
 // The transcript can lag behind the message that ended the turn.
 function currentReply(input, lines) {
-  const text = replies(lines).at(-1) ?? "";
+  const text = replies(lines).at(-1);
   const last = typeof input.last_assistant_message === "string" ? input.last_assistant_message.trim() : "";
   return last && !text.trimEnd().endsWith(last) ? `${text}\n${last}` : text;
 }
