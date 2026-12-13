@@ -13,6 +13,7 @@ import { CONTEXT_TOOL_DESCRIPTION } from "../../plugin/hooks/lib/compaction.mjs"
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 import { hooksTypecheck } from "./hooks-typecheck.mjs";
+import { scriptsTypecheck } from "./scripts-typecheck.mjs";
 import { moduleTest } from "./module-test.mjs";
 import { sandbox } from "./sandbox.mjs";
 
@@ -404,7 +405,7 @@ for (const path of execFileSync("git", ["ls-files", "-z", "--", "plugin", "dev"]
 
 const skipped = [];
 if (process.argv.includes("--lint-only")) {
-  skipped.push("tests, hooks typecheck and module test: --lint-only");
+  skipped.push("tests, typechecks and module test: --lint-only");
   report();
 }
 
@@ -425,6 +426,10 @@ const mustRun = (name, why, required) => (required ? problems.push(`${name} did 
 const types = hooksTypecheck();
 if (types.skipped) mustRun("hooks typecheck", types.skipped, process.env.CI && "CI");
 else for (const e of types.errors) problems.push(`plugin/hooks/${e.file}: ${e.code} ${e.message}`);
+
+const scriptTypes = scriptsTypecheck();
+if (scriptTypes.skipped) mustRun("scripts typecheck", scriptTypes.skipped, process.env.CI && "CI");
+else if (scriptTypes.failed) problems.push(scriptTypes.failed);
 
 const moduleResult = moduleTest();
 if (moduleResult.skipped) {
