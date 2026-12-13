@@ -49,7 +49,7 @@ describe("parseArgs", () => {
       polling: {
         interval: 60,
         sweepInterval: 300,
-        timeout: 0,
+        timeout: 3600,
         maxQueryErrors: 5,
         allowDraft: false,
       },
