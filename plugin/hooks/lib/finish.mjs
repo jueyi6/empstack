@@ -175,8 +175,8 @@ export async function stop(input, io) {
 }
 
 // The transcript can lag behind the message that ended the turn.
-async function currentReply(input, io) {
-  const text = replies(await recentLines(input, io)).at(-1);
+function currentReply(input, lines) {
+  const text = replies(lines).at(-1);
   const last = typeof input.last_assistant_message === "string" ? input.last_assistant_message.trim() : "";
   return last && !text.trimEnd().endsWith(last) ? `${text}\n${last}` : text;
 }
@@ -186,7 +186,9 @@ export async function replyLanguage(input, io) {
   if (!language) return;
   const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
   if ((await facts(input, io, "language", cycle)).length) return;
-  const { letters, ratio } = share(await currentReply(input, io), language);
+  const lines = await recentLines(input, io);
+  if (leadWaits(input, lines.slice(cycleStart(lines, cycle)))) return;
+  const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
   return {

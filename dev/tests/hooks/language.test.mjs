@@ -122,6 +122,15 @@ test("Stop: at most one rewrite per prompt, even when another check continued th
   assert.ok(stop(ENGLISH));
 });
 
+test("Stop: a turn that waits on a background agent is not judged, so the report after it gets the rewrite", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  prompt("훅을 고쳐 줘", "p1");
+  const agent = [{ id: "a1", type: "subagent", status: "running" }];
+  assert.equal(stop("I started an agent on the hook fix and will report once it finishes its work.", { background_tasks: agent }), undefined);
+  assert.ok(stop(ENGLISH, { background_tasks: [{ ...agent[0], status: "completed" }] }));
+});
+
 test("Stop: only the turn that just ended is judged, after a message from another session or a task notification", () => {
   const { set, prompt, stop } = lab();
   set("Korean");
