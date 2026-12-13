@@ -390,11 +390,33 @@ _ENV_THRESHOLDS = ("TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS")
 
 def _read(path):
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:   # empstack: a BOM (PowerShell 5) is not content
             obj = json.load(fh)
         return obj if isinstance(obj, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _read_to_edit(path):
+    """empstack: the file's settings for a write to carry forward. `_read` gives {} for a file it
+    cannot read, and a write of {} plus one key would replace the person's every other setting
+    (the protect list among them): only a file that is not there, or is empty, starts afresh."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            text = fh.read()
+    except FileNotFoundError:
+        return {}
+    except OSError as e:
+        raise ValueError(f"cannot read {path}: {e}")
+    if not text.strip():
+        return {}
+    try:
+        obj = json.loads(text)
+    except ValueError as e:
+        raise ValueError(f"{path} is not valid JSON ({e}): fix or delete it, then run this again")
+    if not isinstance(obj, dict):
+        raise ValueError(f"{path} is not a JSON object: fix or delete it, then run this again")
+    return obj
 
 
 def _old_names_first(items):
@@ -447,7 +469,7 @@ def write_config(path, updates):
     bad = [k for k, v in updates.items() if not probe.set(k, v, source="te config")]
     if bad:
         raise ValueError("; ".join(probe.warnings))
-    current = _read(path)
+    current = _read_to_edit(path)
     # an old file's thresholds move to the new name, so nothing pinned is lost
     if "spiral_thresholds" in current:
         old = current.pop("spiral_thresholds")
@@ -477,7 +499,7 @@ def unset_config(path, keys):
            LOOPGUARD_KEYS]
     if bad:
         raise ValueError(f"unknown key(s): {', '.join(bad)}")
-    current = _read(path)
+    current = _read_to_edit(path)
     for k in keys:
         name = _threshold_name(k)
         if name is not None:

@@ -76,6 +76,7 @@
 - **A note empstack gives once a session is no longer given again when the session is resumed.** The record of the note is kept in a file in the session's folder, not only in memory, so a resumed session or a second process finds it.
 - **A TokenEconomizer process left running after a session no longer keeps the repository's folder in use.** It starts in the temp folder instead, so the folder can be moved or removed on Windows.
 - **Tools TokenEconomizer pruned that are called together are restored one at a time.** The restores no longer write the settings file at the same moment, and each is told it is for Claude Code.
+- **`te config set` and `unset` no longer wipe a config.json they cannot parse.** A file with a BOM (PowerShell 5 writes one), a stray comma or a read that failed for a moment was replaced by the one key being set, and the protect list, micro-skills and thresholds went with it. A BOM is now read as nothing, and a file that does not parse stops the command with a message and stays as it was.
 
 ## 0.15.51.8 (2026-12-13)
 
