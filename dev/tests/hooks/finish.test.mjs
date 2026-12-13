@@ -331,3 +331,11 @@ test("Stop: lines from several subagents add up", () => {
   const agents = { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 60)], w2: [kickoff("Go."), write("/home/u/lab/src/c.ts", 60)] };
   assert.match(stop([launched("w1"), launched("w2")], {}, agents), /added 120 lines of code/);
 });
+
+test("Stop: simplify run by one of the lead's subagents, or a reply that names Simplify capitalized, ends the turn", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const agent = { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 100), call("Skill", { skill: "simplify" })], w2: [kickoff("Go."), write("/home/u/lab/src/c.ts", 10)] };
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 20), launched("w2"), launched("w1")], {}, agent), undefined);
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 120)], { last_assistant_message: "Simplify is not needed: the code is generated." }), undefined);
+});

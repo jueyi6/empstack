@@ -41,6 +41,7 @@
 - **A plan written after an adaptive compaction is still checked when an automatic compaction follows in the same request.** The finish check took the second compaction for the adaptive one and dropped the plan made between the two, so a turn could end with open items.
 - **The simplify check counts only code that edits added.** It counted failed and refused Edit and Write calls, and every line of a Write over an existing file, so a one-line change by Write or a retried Write could pass 100 lines and send the turn back. Lines kept from the old text no longer count, as 0.15.51.8 promised.
 - **Throwaway code under `.empstack/` no longer counts toward the simplify check.** A prototype the prototype playbook wrote there sent the turn back to simplify code meant to be thrown away.
+- **A request whose subagent ran `simplify` is not sent back to run it.** The check counted the code subagents wrote but not their `simplify` runs, and missed a reply that wrote "Simplify" with a capital S.
 
 ## 0.15.51.8 (2026-12-13)
 

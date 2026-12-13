@@ -58,12 +58,13 @@ const ranSimplify = (lines) =>
   lines.some((l) => l?.type === "user" && textOf(l.message?.content).includes("<command-name>/simplify</command-name>"));
 
 async function simplify(input, lines, io) {
-  if (/\bsimplify\b/.test(String(input.last_assistant_message ?? "")) || ranSimplify(lines)) return undefined;
+  if (/\bsimplify\b/i.test(String(input.last_assistant_message ?? "")) || ranSimplify(lines)) return undefined;
   let n = codeLines(lines, input.cwd);
-  if (n < SIMPLIFY_LINES) {
-    const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
-    const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
-    for (const agentLines of await Promise.all([...agents].map(read))) n += codeLines(agentLines, input.cwd);
+  const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
+  const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
+  for (const agentLines of await Promise.all([...agents].map(read))) {
+    if (ranSimplify(agentLines)) return undefined;
+    n += codeLines(agentLines, input.cwd);
   }
   if (n < SIMPLIFY_LINES) return undefined;
   return `This request added ${n} lines of code and never ran the \`simplify\` skill. Run it on the diff now, or say in one line why it is not needed.`;
