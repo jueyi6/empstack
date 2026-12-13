@@ -58,7 +58,7 @@ export function* readMarks(messages: Iterable<Part>, tag: string): Generator<Mar
       if (j === -1) throw unreadable(line + "\n", last);
       if (c === 44 && depth === 1) top.push(base + i);
       else if (c === 44 && depth === 2) inner.push(base + i);
-      depth += BRACKET[c];
+      depth += BRACKET[c] ?? 0;
       i = last = j;
     }
     if (depth > 0) continue;

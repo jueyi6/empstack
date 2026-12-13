@@ -15,8 +15,13 @@ const SPACE = /\s/;
 export const isSpace = (c: number) =>
   c === 32 || (c >= 9 && c <= 13) || (c > 127 && SPACE.test(String.fromCharCode(c)));
 const isDigit = (c: number) => c >= 48 && c <= 57;
+// Letters of any script count: TLC prints a record key as it is, `[주문 |-> 0]`.
 const isWord = (c: number) =>
-  isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+  isDigit(c) ||
+  (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) ||
+  c === 95 ||
+  (c > 127 && !isSpace(c) && !isLineEnd(c));
 const isLineEnd = (c: number) => c === 10 || c === 13 || c === 0x2028 || c === 0x2029;
 
 export const tokenEnd = (s: string, i: number) => {
@@ -30,15 +35,20 @@ export const tokenEnd = (s: string, i: number) => {
     return -1;
   }
   const punct = PUNCT.get(c);
-  if (punct) return s.startsWith(punct, i) ? i + punct.length : -1;
+  if (punct) {
+    if (s.startsWith(punct, i)) return i + punct.length;
+    // Part of a record key (`[a.b |-> 0]`) unless it opens or closes a tuple.
+    return c === 60 || c === 62 ? -1 : i + 1;
+  }
   if (BRACKET[c] || c === 44) return i + 1;
   let j = i + 1;
-  if (c === 45 || isDigit(c)) {
+  if (c === 45) {
     while (isDigit(s.charCodeAt(j))) j++;
-    return c === 45 && j === i + 1 ? -1 : j;
+    return j;
   }
-  if (!isWord(c)) return -1;
-  while (isWord(s.charCodeAt(j))) j++;
+  // A word runs on past its digits: `2PC` is one value, and only an all-digit word is a number.
+  if (isWord(c)) while (isWord(s.charCodeAt(j))) j++;
+  // Any other character is part of a record key.
   return j;
 };
 
@@ -77,7 +87,8 @@ export function parseValue(text: string): Value {
   }
   let i = 0;
   const fail = (): never => {
-    throw unreadable(text, i < starts.length ? starts[Math.max(i - 1, 0)] : text.length);
+    // Past the last token the text ended too soon: point at the last token.
+    throw unreadable(text, starts[Math.min(Math.max(i - 1, 0), starts.length - 1)] ?? 0);
   };
   const next = () => (i < tokens.length ? tokens[i++] : fail());
   const eat = (t: string) => {
@@ -126,10 +137,12 @@ export function parseValue(text: string): Value {
         const keys: Value[] = [];
         const values: Value[] = [];
         items("]", () => {
-          const name = next();
-          if (!NAME.test(name)) fail();
-          eat("|->");
-          keys.push(name);
+          // A key is the text up to its `|->`: TLC prints it unquoted, spaces and all.
+          const from = i;
+          while (i < tokens.length && tokens[i] !== "|->" && tokens[i] !== "," && tokens[i] !== "]") i++;
+          if (i === from || tokens[i] !== "|->") fail();
+          keys.push(text.slice(starts[from], starts[i]).trimEnd());
+          i++;
           values.push(value());
         });
         return { kind: "function", printedAs: "record", keys, values };
