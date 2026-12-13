@@ -292,6 +292,13 @@ test("Stop: under 100 code lines, docs and config, or files outside the project 
   assert.equal(stop([write("/tmp/scratch/probe.mjs", 300)]), undefined);
 });
 
+test("Stop: throwaway code under .empstack/, such as a prototype, does not count", () => {
+  const { prompt, stop } = lab();
+  prompt("Prototype it.", "p1");
+  assert.equal(stop([write("/home/u/lab/.empstack/prototypes/budget/app.ts", 300)]), undefined);
+  assert.equal(stop([write("C:\\u\\lab\\.empstack\\prototypes\\budget\\app.ts", 300)], { cwd: "C:\\u\\lab" }), undefined);
+});
+
 test("Stop: failed and refused edits, and lines a Write kept from the file it replaced, are not added code", () => {
   const { prompt, stop } = lab();
   prompt("Build it.", "p1");

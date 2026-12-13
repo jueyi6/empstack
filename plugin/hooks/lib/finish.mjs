@@ -18,6 +18,7 @@ const HEAD = "[empstack finish check]";
 // Measured 2026-12-13 on 2,319 local Opus and Fable requests: 6.4% added 100 or more lines of code inside the project, and 3 of those 149 ran simplify.
 const SIMPLIFY_LINES = 100;
 const CODE = /\.(m?jsx?|cjs|tsx?|mts|cts|py|go|rs|java|kt|rb|php|cs|c|cc|cpp|h|hpp|swift|sh|ps1|lua|gd|glsl|vue|svelte|scala|dart)$/i;
+const THROWAWAY = /(^|[\\/])\.empstack[\\/]/;
 const STATUS_LINE = /^\s*(\*\*)?Status:(\*\*)?\s*(done|partial|blocked)\b/i;
 
 const EMPTY = "Your final message is empty. Write your report now as your final message.";
@@ -40,14 +41,14 @@ async function reach(lines, io) {
 
 const lineCount = (text) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
 
-// Lines of code that edits which went through added inside the project; scratch files outside it do not count.
+// Lines of code that successful edits added inside the project; scratch files outside it or under .empstack/ do not count.
 function codeLines(lines, cwd) {
   const { results } = scan(lines);
   let n = 0;
   for (const { id, name, input } of toolUses(lines)) {
     const file = String(input?.file_path ?? "");
     const result = results.get(id);
-    if (result && !result.failed && CODE.test(file) && within(cwd, file)) n += lineCount(addedText(name, input, result.original));
+    if (result && !result.failed && CODE.test(file) && within(cwd, file) && !THROWAWAY.test(file)) n += lineCount(addedText(name, input, result.original));
   }
   return n;
 }
