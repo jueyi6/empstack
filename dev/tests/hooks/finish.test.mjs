@@ -269,3 +269,10 @@ test("Stop: code the lead's subagents wrote in this request counts toward the li
   prompt("Build it.", "p1");
   assert.match(stop([write("/home/u/lab/src/a.ts", 20), launched("w1")], {}, { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 100)] }), SIMPLIFY);
 });
+
+test("Stop: lines from several subagents add up", () => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  const agents = { w1: [kickoff("Go."), write("/home/u/lab/src/b.ts", 60)], w2: [kickoff("Go."), write("/home/u/lab/src/c.ts", 60)] };
+  assert.match(stop([launched("w1"), launched("w2")], {}, agents), /added 120 lines of code/);
+});
