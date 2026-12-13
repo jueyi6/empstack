@@ -148,6 +148,18 @@ export function loadBaseline(kind, name) {
 // Files the model reads as text: skills and agents. Other files cost no prompt tokens.
 export const modelReads = (path) => /^plugin\/(skills|agents)\//.test(path) && /\.(md|txt|json|ya?ml)$/.test(path);
 
+// The value of a count option such as --runs: a whole number of 1 or more. Anything else ends the
+// tool with exit 2 before it works, where Number("abc") would carry NaN into a loop that ran no
+// time and reported no regression.
+export function count(name, text) {
+  const n = Number(text);
+  if (String(text).trim() === "" || !Number.isInteger(n) || n < 1) {
+    console.error(`--${name} takes a whole number of 1 or more, got "${text}"`);
+    process.exit(2);
+  }
+  return n;
+}
+
 // Whether `url` (import.meta.url) is the script node was started on. Node resolves a symlink or a
 // Windows junction in the script's path for the module's URL and not for argv[1], so both are resolved.
 export const isMain = (url) => {

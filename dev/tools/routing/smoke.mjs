@@ -8,9 +8,11 @@
 import { execFileSync } from "node:child_process";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
+import { count } from "../measure.mjs";
 import { claude, jsonl, MODEL, pluginRoot } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "3" } } });
+const RUNS = count("runs", opts.runs);
 const CASES = [
   ["t01", "work too big and unclear for one session", "skills/empstack/playbooks/wayfinder.md"],
   ["t04", "a feature the user has not decided", "skills/empstack/playbooks/interview.md"],
@@ -36,8 +38,8 @@ async function once(prompt) {
   return { first: first ?? "none", cost };
 }
 
-console.log(`${MODEL}, ${opts.runs} runs per task`);
-const runs = await Promise.all(CASES.map(([id]) => Promise.all(Array.from({ length: Number(opts.runs) }, () => once(text[id])))));
+console.log(`${MODEL}, ${RUNS} runs per task`);
+const runs = await Promise.all(CASES.map(([id]) => Promise.all(Array.from({ length: RUNS }, () => once(text[id])))));
 let passed = 0;
 CASES.forEach(([id, kind, expected], i) => {
   const hits = runs[i].filter((r) => r.first === expected).length;

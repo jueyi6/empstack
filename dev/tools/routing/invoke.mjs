@@ -6,9 +6,11 @@
 // --runs is 2 by default. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
 import { parseArgs } from "node:util";
+import { count } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" } } });
+const RUNS = count("runs", opts.runs);
 const CASES = [
   ["help-ko", "empstack:help", "empstack에서 서브에이전트가 쓰는 모델을 더 싼 걸로 바꾸려면 어떻게 해?"],
   ["help-en", "empstack:help", "Which empstack skill should I use to have several models review a diff?"],
@@ -46,7 +48,7 @@ async function once(prompt) {
 
 const all = [];
 for (const [id, expected, prompt] of CASES) {
-  const got = await Promise.all(Array.from({ length: Number(opts.runs) }, () => once(prompt)));
+  const got = await Promise.all(Array.from({ length: RUNS }, () => once(prompt)));
   all.push(...got.map((r) => ({ ...r, ok: r.skill === expected })));
   const ok = got.every((r) => r.skill === expected);
   console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expected}, got ${got.map((r) => r.skill ?? r.error).join(", ")}`);

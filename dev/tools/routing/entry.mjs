@@ -14,9 +14,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { count } from "../measure.mjs";
 import { dollars, git, jsonl, judge, MODEL, root } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { base: { type: "string", default: "HEAD" }, runs: { type: "string", default: "3" } } });
+const RUNS = count("runs", opts.runs);
 const FILE = "plugin/skills/empstack/SKILL.md";
 const before = git("show", `${opts.base}:${FILE}`);
 const after = readFileSync(join(root, FILE), "utf8");
@@ -35,7 +37,7 @@ const system = (entry) =>
   "no other text.\n\n" +
   entry;
 
-const judged = (entry) => Promise.all(Array.from({ length: Number(opts.runs) }, () => judge(system(entry), prompt)));
+const judged = (entry) => Promise.all(Array.from({ length: RUNS }, () => judge(system(entry), prompt)));
 const [reference, again, changed] = await Promise.all([judged(before), judged(before), judged(after)]);
 const all = [...reference, ...again, ...changed];
 for (const r of all) if (!r.ok) console.error(r.error);

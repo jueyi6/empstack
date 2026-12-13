@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import { count } from "./measure.mjs";
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { values: opt } = parseArgs({
@@ -21,9 +22,9 @@ const { values: opt } = parseArgs({
     runs: { type: "string", default: "5" },
   },
 });
-const FILES = Number(opt.files);
-const BYTES = Number(opt.mb) * 1024 * 1024;
-const RUNS = Number(opt.runs);
+const FILES = count("files", opt.files);
+const BYTES = count("mb", opt.mb) * 1024 * 1024;
+const RUNS = count("runs", opt.runs);
 
 let seed = 42;
 const random = () => {

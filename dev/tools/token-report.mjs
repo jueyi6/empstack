@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { frontmatter } from "./frontmatter.mjs";
 import {
-  events, fmt, git, hookCommands, hookContext, hookEnv, isMain, loadBaseline, modelReads, parseSet, readOr, root, runHook, saveBaseline, showAt, signed, table, tokenCounter, worktree,
+  count, events, fmt, git, hookCommands, hookContext, hookEnv, isMain, loadBaseline, modelReads, parseSet, readOr, root, runHook, saveBaseline, showAt, signed, table, tokenCounter, worktree,
 } from "./measure.mjs";
 
 // The environment the session-start hooks run in here. TE_DISABLE keeps TokenEconomizer, which they would
@@ -81,6 +81,7 @@ async function main() {
       compare: { type: "string" },
     },
   });
+  const top = count("top", opt.top);
   const counter = tokenCounter();
   const sha = git(["rev-parse", "--short", opt.base]).trim();
   console.log(`token-report: ${opt.base} (${sha}) vs working tree. Tokens: ${counter.label}.`);
@@ -119,7 +120,6 @@ async function main() {
     fileRows.push({ path, b: before == null ? null : b, n: after == null ? null : n, d: n - b });
   }
   fileRows.sort((x, y) => Math.abs(y.d) - Math.abs(x.d) || (x.path < y.path ? -1 : 1));
-  const top = Number(opt.top);
   const shown = fileRows.slice(0, top).map((r) => [r.path, r.b == null ? "new" : fmt(r.b), r.n == null ? "gone" : fmt(r.n), signed(r.d)]);
   const rest = fileRows.slice(top);
   if (rest.length) shown.push([`... ${rest.length} more`, "", "", signed(rest.reduce((s, r) => s + r.d, 0))]);

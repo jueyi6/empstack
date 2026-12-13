@@ -10,10 +10,11 @@
 // Needs a signed-in claude CLI. A call costs about $0.08 with sonnet.
 // JUDGE_MODEL picks another model.
 import { parseArgs } from "node:util";
+import { count } from "../measure.mjs";
 import { dollars, items, jsonl, judge, median, MODEL, shuffled } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { base: { type: "string" }, named: { type: "boolean" }, runs: { type: "string", default: "3" } } });
-const runs = Number(opts.runs);
+const runs = count("runs", opts.runs);
 const requests = jsonl("requests.jsonl");
 const SYSTEM =
   "You route requests for a Claude Code plugin. You see each item's key and description and nothing else. " +

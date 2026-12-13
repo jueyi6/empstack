@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { events, git, hookCommands, hookEnv, isMain, loadBaseline, pluginRoot, root, runHook, saveBaseline, table, worktree } from "./measure.mjs";
+import { count, events, git, hookCommands, hookEnv, isMain, loadBaseline, pluginRoot, root, runHook, saveBaseline, table, worktree } from "./measure.mjs";
 
 export function percentile(values, p) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -103,7 +103,7 @@ async function main() {
   const { values: opt } = parseArgs({
     options: { base: { type: "string" }, runs: { type: "string", default: "15" }, save: { type: "string" }, compare: { type: "string" } },
   });
-  const runs = Number(opt.runs);
+  const runs = count("runs", opt.runs);
   const before = status(root);
   const scratch = mkdtempSync(join(tmpdir(), "empstack-hook-bench-"));
   const tree = opt.base && worktree(opt.base);

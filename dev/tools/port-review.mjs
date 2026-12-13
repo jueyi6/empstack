@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { compare, fileAt, named, pins, tracked, untaken } from "./upstream.mjs";
-import { fmt, git, isMain, modelReads, parseSet, readOr, root, showAt, signed, tokenCounter } from "./measure.mjs";
+import { count, fmt, git, isMain, modelReads, parseSet, readOr, root, showAt, signed, tokenCounter } from "./measure.mjs";
 
 export const VENDOR = /\b(codex|copilot|cursor|gemini|gpt-?\d[\w.-]*|openai|grok|llama|mistral|deepseek|windsurf|vs ?code)\b/gi;
 
@@ -150,13 +150,13 @@ async function main() {
       full: { type: "boolean", default: false },
     },
   });
+  const max = opt.full ? Infinity : count("lines", opt.lines);
   const ledgerFile = opt.ledger ?? latestLedger();
   if (!ledgerFile || !existsSync(ledgerFile)) {
     console.error(`no ledger${opt.ledger ? ` at ${opt.ledger}` : " in .empstack/update/"}. Write it as .claude/skills/update-empstack/SKILL.md says, or pass --ledger <file>.`);
     process.exit(1);
   }
   const entries = readLedger(readFileSync(ledgerFile, "utf8"));
-  const max = opt.full ? Infinity : Number(opt.lines);
   const counter = tokenCounter();
   const check = readOr(join(root, "dev", "tools", "check.mjs"), "");
   const reach = { listed: parseSet(check, "LISTED", { ENTRY: "empstack" }), manual: parseSet(check, "MANUAL"), namedBy: namer() };

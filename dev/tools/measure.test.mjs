@@ -57,3 +57,24 @@ test("a tool run through a symlink or a Windows junction to its folder still run
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+// An option that is not a whole number used to reach Number(), and NaN runs counted as no regression.
+test("a tool refuses a count option that is not a whole number of 1 or more, before it does any work", () => {
+  const cases = [
+    ["hook-bench.mjs", ["--runs", "abc"], "runs"],
+    ["hook-bench.mjs", ["--runs", "0"], "runs"],
+    ["bench-reach.mjs", ["--runs", "abc"], "runs"],
+    ["bench-reach.mjs", ["--files", "1.5"], "files"],
+    ["token-report.mjs", ["--top", "many"], "top"],
+    ["port-review.mjs", ["--lines", "x"], "lines"],
+    ["routing/smoke.mjs", ["--runs", "abc"], "runs"],
+    ["routing/invoke.mjs", ["--runs", "abc"], "runs"],
+    ["routing/descriptions.mjs", ["--runs", "abc"], "runs"],
+    ["routing/entry.mjs", ["--runs", "abc"], "runs"],
+  ];
+  for (const [script, args, name] of cases) {
+    const run = spawnSync(process.execPath, [join(root, "dev", "tools", script), ...args], { encoding: "utf8", timeout: 30_000 });
+    assert.equal(run.status, 2, `${script} ${args.join(" ")}: ${run.stdout}${run.stderr}`);
+    assert.match(run.stderr, new RegExp(`^--${name} takes a whole number of 1 or more, got "${args[1]}"$`, "m"), `${script} ${args.join(" ")}`);
+  }
+});
