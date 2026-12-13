@@ -4,8 +4,7 @@
 //   node dev/tools/check.mjs [--lint-only] [--skip-node-tests]
 // The last line names a check that could not run, such as the module test where claude is not on PATH.
 // EMPSTACK_REQUIRE_MODULE_TEST=1 fails that skip instead, for a release; where CI is set (GitHub does) so does the type check's.
-import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -15,6 +14,7 @@ import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 import { hooksTypecheck } from "./hooks-typecheck.mjs";
 import { moduleTest } from "./module-test.mjs";
+import { sandbox } from "./sandbox.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const pluginRoot = join(root, "plugin");
@@ -405,27 +405,11 @@ const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--
   .split("\0")
   .filter((f) => f && existsSync(join(root, f)))
   .map((f) => join(root, f));
-// The tests run where code that leans on a default breaks: home and Claude config
-// folders whose paths hold a space and non-ASCII letters, and git output settings
-// a user may have turned on.
-const hostile = mkdtempSync(join(tmpdir(), "empstack 검사-"));
-const home = join(hostile, "홈 폴더");
-const gitConfig = { "color.ui": "always", "grep.lineNumber": "true", "grep.column": "true", "diff.noprefix": "true", "log.decorate": "full" };
-const testEnv = {
-  ...process.env,
-  HOME: home,
-  USERPROFILE: home,
-  CLAUDE_CONFIG_DIR: join(hostile, "claude 설정"),
-  GIT_AUTHOR_NAME: "empstack check",
-  GIT_AUTHOR_EMAIL: "check@empstack.invalid",
-  GIT_COMMITTER_NAME: "empstack check",
-  GIT_COMMITTER_EMAIL: "check@empstack.invalid",
-  GIT_CONFIG_COUNT: String(Object.keys(gitConfig).length),
-  ...Object.fromEntries(Object.entries(gitConfig).flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
-};
-mkdirSync(home, { recursive: true });
-const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: testEnv });
-rmSync(hostile, { recursive: true, force: true });
+// The tests run where code that leans on a default breaks: home, Claude config and
+// temp folders whose paths hold a space and non-ASCII letters, and git output settings a user may have turned on.
+const box = sandbox();
+const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: box.env });
+box.remove();
 if (testRun.status !== 0) problems.push("node --test failed");
 
 // A check that could not run is named on the last line, and fails where the environment says it must run.
