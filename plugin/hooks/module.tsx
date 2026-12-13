@@ -697,6 +697,13 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // skill.prompt does not say whose call it serves, so a subagent's is stopped here.
+  on('tool.call', { tool: 'Skill' }, async ($, e, next) =>
+    !isMain(e) && skillKey(e.skill, $.plugin.name) === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`
+      ? { deny: 'Only the main conversation moves where it auto-compacts.' }
+      : next(e),
+  )
+
   on('tool.call', { tool: ['Read'] }, async ($, e, next) => {
     const key = e.tool === 'Read' ? readKey(e.file_path, $.plugin.root) : undefined
     if (key !== undefined) await ready

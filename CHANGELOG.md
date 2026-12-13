@@ -33,6 +33,7 @@
 - **Two quick presses in the sidebar both stick.** A second press made while the first was still writing read the old file, and its write undid the first one. Edits now run one after another.
 - **The lead's `raise` no longer lowers where a session auto-compacts.** A raise is meant to go at most 25% above the person's point, but one asking for less than that point moved it down, even below the context already in use. A raise now lands between the person's point and that most.
 - **A size on the `claude -p` switch no longer adds an unused agent type.** The switch pins `claude` commands in the shell, which run no subagent, yet a size written there registered a copy of poteto-agent at that size that no spawn used.
+- **A subagent can no longer move where the main session auto-compacts through the adaptive-autocompact skill.** The context tool already refused subagents, but the skill set the session's point for whoever called it. A subagent's call of that skill is now refused.
 
 ## 0.15.51.8 (2026-12-13)
 

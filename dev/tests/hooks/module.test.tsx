@@ -1495,6 +1495,16 @@ test('the adaptive-autocompact skill sets the size it was asked for and has Clau
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000', 'EMPSTACK_AUTOCOMPACT_BASE=600000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=', 'EMPSTACK_AUTOCOMPACT_BASE=unset'])
 })
 
+test('a subagent cannot run the adaptive-autocompact skill, which moves the main conversation\'s point; another skill it runs as before', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start(START)
+  const skill = (name: string, agentId?: string) => $.tool.call({ tool: 'Skill', skill: name, args: '600k', ...(agentId && { agentId }) } as never) as Promise<{ deny?: string }>
+  expect(await skill('empstack:adaptive-autocompact', 'a1')).toEqual({ deny: 'Only the main conversation moves where it auto-compacts.' })
+  expect((await skill('empstack:grill', 'a1')).deny).toBeUndefined()
+  expect((await skill('empstack:adaptive-autocompact')).deny).toBeUndefined()
+  expect(sent.env).toEqual([])
+})
+
 test('adaptive: a playbook a subagent reads gets no size line and leaves the stage to the main conversation', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start(START)
