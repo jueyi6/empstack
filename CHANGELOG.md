@@ -17,6 +17,7 @@
 - **`/empstack:language` takes a language named in two words, such as "Simplified Chinese".** It read only the first word, so it refused the name and listed the supported languages.
 - **`diagram.mjs --install` says why it failed.** On macOS and Linux a missing npm ended it with exit 1 and no message.
 - **Subagents look for empstack and old transcripts under `CLAUDE_CONFIG_DIR` when it is set.** The poteto agent and the recall skill named `~/.claude` only.
+- **watch-pr no longer waits forever on a check that failed to start.** A STARTUP_FAILURE or STALE check, which gh reports as pending, now counts as failed like it does on the GraphQL path.
 
 ## 0.15.51.8 (2026-12-13)
 

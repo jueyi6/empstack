@@ -168,6 +168,19 @@ describe("rollup node mapping", () => {
     );
   });
 
+  it("reads a finished check gh files under pending as failed, as the rollup path does", () => {
+    for (const state of ["STARTUP_FAILURE", "STALE", "SOMETHING_NEW"])
+      assertMatches(
+        parseFastCheck({ name: "ci", state, bucket: "pending" }),
+        { kind: "failed", reportedState: state }
+      );
+    for (const state of ["QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED", "EXPECTED"])
+      assertMatches(
+        parseFastCheck({ name: "ci", state, bucket: "pending" }),
+        { kind: "pending", reportedState: state }
+      );
+  });
+
   it("maps StatusContext states and drops unknown typenames", () => {
     assertMatches(
       mapRollupNode({

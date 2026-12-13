@@ -257,6 +257,14 @@ function checkDetails(value: Record<string, unknown>, nameKey: string) {
     workflow: typeof value.workflow === "string" ? value.workflow : "",
   };
 }
+const RUNNING_STATES = new Set([
+  "QUEUED",
+  "IN_PROGRESS",
+  "WAITING",
+  "PENDING",
+  "REQUESTED",
+  "EXPECTED",
+]);
 export function parseFastCheck(value: unknown): T.Check {
   const object = record(value, "check");
   const details = checkDetails(object, "name");
@@ -265,7 +273,12 @@ export function parseFastCheck(value: unknown): T.Check {
   if (state === "ACTION_REQUIRED") return gateOr("failed", details, state);
   if (bucket === "fail" || ["FAILURE", "ERROR"].includes(state))
     return { ...details, kind: "failed", reportedState: state };
-  if (bucket === "pending") return gateOr("pending", details, state);
+  // gh files every state it does not know, STARTUP_FAILURE and STALE among
+  // them, under "pending". Only a state that is still running may wait.
+  if (bucket === "pending")
+    return RUNNING_STATES.has(state)
+      ? gateOr("pending", details, state)
+      : { ...details, kind: "failed", reportedState: state };
   if (bucket === "pass")
     return { ...details, kind: "passed", reportedState: state };
   if (bucket === "skipping")
