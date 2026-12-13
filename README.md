@@ -318,6 +318,7 @@ Its hooks cost little time. Measured inside Claude Code 2.1.346 on Windows 11 (h
 | `dev/tools/hooks-typecheck.mjs` | Type-checks `plugin/hooks/*.ts` and `*.tsx` against a stub of `claude-code` (`dev/types/`), which CI can run without a claude binary. |
 | `dev/tools/playbook-graph.mjs` | The routing checks in `dev/tools/check.mjs`. They follow every path from the entry skill's stages through each playbook's **Next:** line. |
 | `dev/tools/tool-cost.mjs` | What each tool's schema costs per request, and what `plugin/hooks/tools.ts` saves. |
+| `dev/tools/te-patterns.py` | Writes `plugin/hooks/lib/te/patterns.mjs`, the regular expressions of TokenEconomizer's loop guard, from its Python, spelled so JavaScript matches the same text. `--check` exits 1 when the file is out of date. |
 | `dev/tools/te-drift.mjs` | What empstack changed in `plugin/te/` against the pinned TokenEconomizer, upstream's own change between two commits, and upstream's tests run on `plugin/te/`. |
 | `dev/tools/port-review.mjs` | The lead's review after a port, read from the update ledger: each upstream hunk and its note beside the empstack diff of the document it landed in, with a token row and a checklist line, and the reason for each change not taken. |
 | `dev/tools/token-report.mjs` | What a change costs in tokens, per file and in the text every session or task pays for. |

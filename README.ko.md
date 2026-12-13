@@ -344,6 +344,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
 | `dev/tools/hooks-typecheck.mjs` | `plugin/hooks/*.ts`, `*.tsx`를 `claude-code` 스텁(`dev/types/`)으로 타입 검사. claude 실행 파일이 없는 CI에서도 돈다 |
 | `dev/tools/playbook-graph.mjs` | `dev/tools/check.mjs`의 경로 검사. 진입 스킬의 단계에서 각 플레이북의 **Next:** 줄을 따라 모든 경로를 확인 |
+| `dev/tools/te-patterns.py` | TokenEconomizer 루프 가드의 정규식을 파이썬 원본에서 읽어 JavaScript에서도 같은 글에 맞도록 `plugin/hooks/lib/te/patterns.mjs`로 씀. `--check`는 파일이 낡았으면 exit 1 |
 | `dev/tools/te-drift.mjs` | 기준 커밋의 TokenEconomizer와 `plugin/te/`의 차이, 원본 두 커밋 사이의 변경, `plugin/te/`에 대한 원본 테스트 실행 |
 | `dev/tools/port-review.mjs` | 옮긴 뒤 리드의 검토. 기록 파일을 읽어 원본 변경과 요약을, 그것이 들어간 empstack 문서의 변경과 나란히, 토큰과 점검 항목과 함께 보여 줌. 받지 않은 변경은 그 이유를 보여 줌 |
 | `dev/tools/token-report.mjs` | 변경이 드는 토큰. 파일마다, 그리고 모든 세션과 작업이 내는 글 |

@@ -299,7 +299,7 @@ const READMES = {
   "README.ko.md": [[/(\d+)개 중 (\d+)개만 보이고, 나머지 (\d+)개/, [skills.length, LISTED.size, unlisted]], [/나머지 스킬과 명령 (\d+)개/, [unlisted]]],
 };
 const toolsDir = join(root, "dev", "tools");
-const runnable = readdirSync(toolsDir).filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs") && readFileSync(join(toolsDir, f), "utf8").startsWith("#!"));
+const runnable = readdirSync(toolsDir).filter((f) => /\.(mjs|py)$/.test(f) && !f.endsWith(".test.mjs") && readFileSync(join(toolsDir, f), "utf8").startsWith("#!"));
 for (const [name, counts] of Object.entries(READMES)) {
   const file = join(root, name);
   const text = readFileSync(file, "utf8");
