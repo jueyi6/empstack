@@ -78,6 +78,7 @@
 - **Tools TokenEconomizer pruned that are called together are restored one at a time.** The restores no longer write the settings file at the same moment, and each is told it is for Claude Code.
 - **`te config set` and `unset` no longer wipe a config.json they cannot parse.** A file with a BOM (PowerShell 5 writes one), a stray comma or a read that failed for a moment was replaced by the one key being set, and the protect list, micro-skills and thresholds went with it. A BOM is now read as nothing, and a file that does not parse stops the command with a message and stays as it was.
 - **Two tool restores at once no longer leave a tool denied for good.** TokenEconomizer's writers of the deny list in `.claude/settings.local.json` shared one temporary file and took no lock, so overlapping restores failed, or lost one tool's rule lift and left a deny rule nothing could remove. They now take a lock and each write through a file of their own.
+- **A failed write of TokenEconomizer's deny list no longer leaves debris or a false record.** On Windows a settings.local.json another program held for a moment made the write fail at once, leave a copy of your whole settings file as `.te.tmp` in the repository and mark the tool as pruned. The write now retries, cleans up after itself and records the rule only once it is in.
 
 ## 0.15.51.8 (2026-12-13)
 

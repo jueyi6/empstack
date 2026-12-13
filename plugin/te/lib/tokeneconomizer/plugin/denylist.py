@@ -50,6 +50,7 @@ import time
 
 from .. import trace
 from . import adapter as live_adapter
+from .store import _replace
 
 SETTINGS_REL = os.path.join(".claude", "settings.local.json")
 CODEX_CONFIG_REL = os.path.join(".codex", "config.toml")
@@ -145,21 +146,32 @@ def _open_tmp(tmp):
     return os.fdopen(os.open(tmp, flags, 0o666), "w", encoding="utf-8")
 
 
-def write_json(path, obj):
+def _land(path, write):
+    """empstack: `write(fh)` into a temporary file of this process's own, then over `path`, with
+    `store._replace`'s retry where Windows holds the file for a moment. A write that fails leaves
+    no temporary file beside the settings file, which `git status` shows."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f"{path}.{os.getpid()}.te.tmp"   # empstack: not a name another writer takes too
-    with _open_tmp(tmp) as fh:
+    try:
+        with _open_tmp(tmp) as fh:
+            write(fh)
+        _replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def write_json(path, obj):
+    def write(fh):
         json.dump(obj, fh, indent=2)
         fh.write("\n")
-    os.replace(tmp, path)
+    _land(path, write)
 
 
 def _write_text(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.{os.getpid()}.te.tmp"   # empstack: not a name another writer takes too
-    with _open_tmp(tmp) as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    _land(path, lambda fh: fh.write(text))
 
 
 def _exclude_from_git(repo_root, rel=SETTINGS_REL):
@@ -279,8 +291,14 @@ def _apply_json_list(repo_root, items, store, host):
     lst.extend(added)
     # Recorded before written, as `restore` writes before it forgets: whichever write fails, the
     # record still covers every entry of the plugin's in the file, so `restore` can take it back.
-    _record(store, set(applied(store, path)) | set(added), path)
-    write_json(path, data)
+    # empstack: a write that fails leaves nothing in the file, so the record goes back to what it was.
+    before = set(applied(store, path))
+    _record(store, before | set(added), path)
+    try:
+        write_json(path, data)
+    except BaseException:
+        _record(store, before, path)
+        raise
     if created:
         _exclude_from_git(repo_root, _SETTINGS[host])
     return added

@@ -100,3 +100,60 @@ test("restores that overlap each lift their own tool and leave no temporary file
     assert.deepEqual(record.by_path, {}, `round ${round}`);
   }
 });
+
+test("a deny list write that fails leaves no temporary file and no record of the rule", needsPython, () => {
+  const { dir, repo } = lab();
+  const state = join(dir, "state");
+  const r = py(
+    `
+import os, sys
+from tokeneconomizer.plugin import denylist
+from tokeneconomizer.plugin.store import Store
+repo, state = sys.argv[1:]
+store = Store(state)
+real = os.replace
+def refuse(src, dst):
+    if str(dst).endswith("settings.local.json"):
+        raise PermissionError(13, "held by another process")
+    return real(src, dst)
+os.replace = refuse
+try:
+    denylist.apply(repo, ["mcp__a__x"], store)
+except PermissionError:
+    print("raised")
+print(denylist.applied(store))
+`,
+    repo,
+    state,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["raised", "[]"]);
+  assert.deepEqual(readdirSync(join(repo, ".claude")), []);
+});
+
+test("a settings.local.json that another process holds for a moment is replaced once it is let go", needsPython, () => {
+  const { dir, repo } = lab();
+  const state = join(dir, "state");
+  const r = py(
+    `
+import os, sys
+from tokeneconomizer.plugin import denylist, store as s
+from tokeneconomizer.plugin.store import Store
+repo, state = sys.argv[1:]
+real, calls = os.replace, []
+def flaky(src, dst):
+    if str(dst).endswith("settings.local.json"):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(13, "held")
+    return real(src, dst)
+os.replace = flaky
+s._WINDOWS = True
+print(denylist.apply(repo, ["mcp__a__x"], Store(state)))
+`,
+    repo,
+    state,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(denied(repo), ["mcp__a__x"]);
+});
