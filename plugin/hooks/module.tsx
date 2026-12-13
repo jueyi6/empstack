@@ -523,22 +523,36 @@ async function editBoard($: EngineInterface, change: (text: string) => string) {
   await registerCopies($, true).catch(() => undefined)
 }
 
+// The settings sources above settings.json, by where a person finds them.
+const ABOVE = [
+  ['project', '.claude/settings.json'],
+  ['local', '.claude/settings.local.json'],
+  ['flag', '--settings'],
+  ['policy', 'managed settings'],
+] as const
+const at = (settings: unknown, path: string) =>
+  path.split('.').reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined), settings)
+
 // settings.json is Claude Code's own file, so only the keys `change` sets change, in the file's own style.
-async function editSettings($: EngineInterface, change: (settings: Record<string, unknown>) => void) {
+// Not written, and why, when a source above holds another value at one of `paths` (`env.NAME` reaches into env): it would not take.
+async function editSettings($: EngineInterface, paths: string[], change: (settings: Record<string, unknown>) => void): Promise<string | undefined> {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
-  const text = await textOf($, settingsPath)
+  const [text, above] = await Promise.all([textOf($, settingsPath), Promise.all(ABOVE.map(([source]) => $.settings.read({ source }).catch(() => ({}))))])
   if (text === null) throw new Error('settings.json cannot be read')
   const settings = text === undefined ? {} : (JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
   change(settings)
+  const held = above.findIndex(source => paths.some(path => at(source, path) !== undefined && JSON.stringify(at(source, path)) !== JSON.stringify(at(settings, path))))
+  if (held >= 0) return `${ABOVE[held]?.[1]} sets it, and outranks settings.json`
   await $.fs.write(settingsPath, format(settings, text ?? '{}\n'))
+  return undefined
 }
 
 async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
-  await editSettings($, settings => {
+  const envName = key === 'promptCacheTtl' ? 'CLAUDE_CODE_PROMPT_CACHE_TTL' : 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'
+  const held = await editSettings($, [key, `env.${envName}`], settings => {
     settings[key] = value
     // The env var outranks the setting, so one kept in settings.json's env block moves with it.
-    const envName = key === 'promptCacheTtl' ? 'CLAUDE_CODE_PROMPT_CACHE_TTL' : 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'
     const envBlock = settings.env
     if (typeof envBlock === 'object' && envBlock !== null && envName in envBlock) {
       const kept = { ...(envBlock as Record<string, unknown>) }
@@ -546,22 +560,24 @@ async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagent
       settings.env = kept
     }
   })
+  if (held) return held
   cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: value } : { ...cacheTtl, sub: value }
+  return undefined
 }
 
 async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): Promise<string | undefined> {
   const typed = value.trim()
   if (edit.kind === 'cache') {
     if (typed !== '5m' && typed !== '1h') return labels.badCache
-    await setCacheTtl($, edit.line, typed)
-    return undefined
+    return setCacheTtl($, edit.line, typed)
   }
   if (edit.kind === 'compaction') {
     const isOn = typed === 'on'
     // Written even when on: Claude Code also reads an older autoCompactEnabled from ~/.claude.json.
-    await editSettings($, settings => {
+    const held = await editSettings($, [edit.line], settings => {
       settings[edit.line] = isOn
     })
+    if (held) return held
     compaction = edit.line === 'autoCompactEnabled' ? { ...compaction, isAutoOn: isOn } : { ...compaction, isIdleOn: isOn }
     return undefined
   }
@@ -569,9 +585,10 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
     // Claude Code takes any whole number from 1; past 2^53 - 1 a number is not held exactly.
     const days = Number(typed)
     if (!/^\d+$/.test(typed) || !Number.isSafeInteger(days) || days < 1) return labels.badDays
-    await editSettings($, settings => {
+    const held = await editSettings($, ['cleanupPeriodDays'], settings => {
       settings.cleanupPeriodDays = days
     })
+    if (held) return held
     keptDays = days
     return undefined
   }
@@ -579,7 +596,7 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
   if (edit.kind === 'idleMin') {
     const size = windowOf(raw)
     if (size === undefined) return labels.badSize
-    await editSettings($, settings => {
+    const held = await editSettings($, [`env.${edit.line}`], settings => {
       const block = typeof settings.env === 'object' && settings.env !== null ? { ...(settings.env as Record<string, unknown>) } : {}
       // Claude Code reads only digits there: 300k goes in as 300000.
       if (size === 'default') delete block[edit.line]
@@ -587,6 +604,7 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
       if (Object.keys(block).length > 0) settings.env = block
       else delete settings.env
     })
+    if (held) return held
     compaction = { ...compaction, minTokens: size === 'default' ? IDLE_MIN_TOKENS : size }
     return undefined
   }

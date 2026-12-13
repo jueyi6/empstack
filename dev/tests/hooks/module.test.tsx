@@ -81,6 +81,8 @@ type World = {
   platform?: 'windows' | 'linux'
   // The settings sources above settings.json (project, local, policy), merged over it as Claude Code merges them.
   settings?: Record<string, unknown>
+  // What each source above settings.json holds, read one by one or in the merge.
+  above?: Partial<Record<'project' | 'local' | 'flag' | 'policy', Record<string, unknown>>>
   settingsFile?: string
   hubFile?: string
   usage?: () => { tokens: number; window: number }
@@ -125,6 +127,7 @@ const engine = (
     env = {},
     platform = 'linux',
     settings = {},
+    above = {},
     settingsFile,
     hubFile,
     usage = () => ({ tokens: 50_000, window: 1_000_000 }),
@@ -210,7 +213,12 @@ const engine = (
         }
       })
   on('settings.read', (_, e) => {
-    const all = merged(userSettings(), settings)
+    const source = (e as { source?: keyof typeof above | 'user' }).source
+    if (source !== undefined) {
+      const one = source === 'user' ? userSettings() : (above[source] ?? {})
+      return { value: 'key' in e && e.key ? one[e.key] : one }
+    }
+    const all = Object.values(above).reduce((low, high) => merged(low, high), merged(userSettings(), settings))
     const deny = localDeny()
     if (deny.length > 0) {
       const permissions = isObject(all.permissions) ? all.permissions : {}
@@ -2862,6 +2870,31 @@ test('a prompt cache time edited by hand in settings.json shows at the next prom
   Object.assign(settings, { promptCacheTtl: '5m', env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h' } })
   await $.prompt.submit(typed('go'))
   expect(await cache()).toEqual(['main: [5m] · 1h', 'subagents: 5m · [1h]'])
+  await ui.unmount()
+})
+
+test('a setting another settings file holds is not written to settings.json, where it would not take, and the sidebar says which file holds it', async ($, on) => {
+  const world = engine(on, {
+    language: '{"language":"English"}',
+    switches: EDIT_BOARD,
+    settingsFile: '{"theme":"dark"}\n',
+    above: { local: { promptCacheTtl: '1h', cleanupPeriodDays: 7 }, project: { env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } } },
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  expect(await refusal(ui)).toEqual(['not saved: .claude/settings.local.json sets it, and outranks settings.json'])
+  await typeIn(ui, 'edit:cleanupPeriodDays', '90')
+  expect(await refusal(ui)).toEqual(['not saved: .claude/settings.local.json sets it, and outranks settings.json'])
+  await typeIn(ui, 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', '1M')
+  expect(await refusal(ui)).toEqual(['not saved: .claude/settings.json sets it, and outranks settings.json'])
+  await $.prompt.submit(typed('go'))
+  expect((await switchRows(ui, 'Switches')).filter(row => /^(main|days kept):/.test(row))).toEqual(['main: 5m · [1h]', 'days kept: [7]'])
+  expect(world.files['settings.json']).toBe('{"theme":"dark"}\n')
+  // A key no other file holds is written as before.
+  await ui.press({ key: 'set:autoCompactEnabled:off' })
+  expect(await refusal(ui)).toEqual([])
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', autoCompactEnabled: false })
   await ui.unmount()
 })
 
