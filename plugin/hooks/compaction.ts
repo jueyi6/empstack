@@ -115,9 +115,10 @@ async function choose($: EngineInterface, window: number | 'default'): Promise<s
   return undefined
 }
 
+// Between the person's point and the most: a raise never lowers it.
 async function raise($: EngineInterface, window: number | 'default'): Promise<string | undefined> {
-  const { most } = await measure($)
-  return setWindow($, window === 'default' ? base : String(Math.min(window, most)))
+  const { base: based, most } = await measure($)
+  return setWindow($, window === 'default' || window <= based ? base : String(Math.min(window, most)))
 }
 
 export async function compacted($: EngineInterface) {

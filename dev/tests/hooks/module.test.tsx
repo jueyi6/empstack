@@ -1237,6 +1237,13 @@ test('adaptive: the Lead raises the window 25% above the base at most, and a com
   ])
 })
 
+test("adaptive: a raise below the person's point leaves the point where it is", async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
+  await $.session.start(START)
+  expect(await ask($, { raise: '150k' })).toEqual({ result: 'empstack context: 120k tokens in use; auto-compacts near 267k (autocompact 300k).' })
+  expect(sent.env.filter(line => line.startsWith('CLAUDE_CODE_AUTO_COMPACT_WINDOW=1'))).toEqual([])
+})
+
 test('adaptive: a raise the host refuses says it changed nothing, and why', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: on\n', { autoCompactWindow: 300_000 })
   await $.session.start(START)

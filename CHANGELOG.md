@@ -31,6 +31,7 @@
 - **The MCP idle proxy keeps a server's last answer when the server exits right after sending it.** It ended waiting calls on the process exit, which can come before the answer has been read, and now waits up to two seconds for the output to end.
 - **A switchboard that cannot be read is no longer wiped by a sidebar press.** When switches.md was locked or refused for a moment, as on Windows while an editor or sync tool holds it, a press in the sidebar wrote its one change over an empty switchboard and every other line was lost. The press now says the file cannot be read and writes nothing, and the autocompact sync waits while hub.json cannot be read instead of putting settings.json's size over a line edited by hand.
 - **Two quick presses in the sidebar both stick.** A second press made while the first was still writing read the old file, and its write undid the first one. Edits now run one after another.
+- **The lead's `raise` no longer lowers where a session auto-compacts.** A raise is meant to go at most 25% above the person's point, but one asking for less than that point moved it down, even below the context already in use. A raise now lands between the person's point and that most.
 
 ## 0.15.51.8 (2026-12-13)
 
