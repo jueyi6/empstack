@@ -14,7 +14,7 @@ export type Switchboard = {
   approval: 'on' | 'off'
   nestedSubagents: 'off' | 'autopilot' | 'on'
   autonomousScope: 'goal' | 'nearby'
-  sidebar: 'on' | 'off'
+  sidebar: 'start' | 'empstack' | 'off'
   adaptiveAutocompact: 'on' | 'off'
   workflow: 'auto' | 'guided' | 'lite'
   proseCheck: 'on' | 'off'

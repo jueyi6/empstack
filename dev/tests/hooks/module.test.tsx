@@ -448,6 +448,12 @@ const engine = (
   }
 }
 
+test('sidebar: start opens the sidebar at session start, before any skill or playbook', async ($, on) => {
+  const { opened } = engine(on, { language: '{"language":"English"}', switches: 'sidebar: start\n' })
+  await $.session.start(START)
+  expect(opened).toEqual([{ id: 'empstack', title: `empstack v${VERSION}`, placement: 'widget' }])
+})
+
 test('a playbook the session reads is its stage, with its steps and what comes next, on every surface', async ($, on) => {
   const { root, opened } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)
@@ -847,7 +853,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   await $.prompt.submit(typed('hi'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await switchRows(ui, 'Switches')).slice(1, 18)).toEqual([
-    'sidebar: on · [off] (next session)',
+    'sidebar: start · empstack · [off] (next session)',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
     ...SETTINGS.slice(2),

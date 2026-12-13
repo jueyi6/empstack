@@ -189,7 +189,7 @@ const loadConfigs = async ($: EngineInterface) => {
   boardText = text
   board = parseSwitches(text ?? '')
   started = board
-  isSidebarOn = board.sidebar === 'on'
+  isSidebarOn = board.sidebar !== 'off'
   isAdaptive = board.adaptiveAutocompact === 'on'
 }
 
@@ -319,6 +319,7 @@ const start = async ($: EngineInterface) => {
   })
   // A reload leaves the sidebar drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
+  else if (board.sidebar === 'start') await open($, 'widget').catch(logged('sidebar', undefined))
   $.ui.invalidate('ui.render')
 }
 

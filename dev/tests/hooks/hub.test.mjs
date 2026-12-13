@@ -200,7 +200,7 @@ test("the sync renames a legacy pane line to sidebar in place, its template comm
   assert.equal(out.board.split("\n")[1], "sidebar: off                  # off: the empstack sidebar opens only by /empstack-sidebar");
   assert.equal(parseSwitches(out.board).sidebar, "off");
   assert.equal(syncHub({ board: out.board, settings: "{}", hub: out.hub ?? hubOf({}) }).board, undefined, "a second sync renames nothing");
-  assert.equal(withLegacyLinesRenamed("pane: on   # mine\n"), "sidebar: on # mine\n", "a comment of the person's own is kept, one space past the longer name");
+  assert.equal(withLegacyLinesRenamed("pane: on   # mine\n"), "sidebar: empstack # mine\n", "a comment of the person's own is kept, one space past the longer name");
   assert.equal(withLegacyLinesRenamed("sidebar: off\npane: on\n"), "sidebar: off\n");
   assert.equal(withLegacyLinesRenamed("pane: on\r\nsidebar: off\r\n"), "sidebar: off\r\n");
 });

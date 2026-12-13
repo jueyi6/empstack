@@ -308,7 +308,7 @@ test("a setting, seat or mcp idle value that does not read shows as written, wit
   const board = parseSwitches("mode: turbo\nsidebar: hidden\nfeature: opus 높게\ndefault: sonnet hi\nmcp idle: soon\n");
   const view = switchesOf(board, board, undefined, LABELS.Korean);
   assert.deepEqual(settingRows(view).filter((row) => row.unreadable !== undefined).map(text), [
-    "sidebar: hidden → on (읽을 수 없음)",
+    "sidebar: hidden → empstack (읽을 수 없음)",
     "mode: turbo → balanced (읽을 수 없음)",
   ]);
   assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "claude -p: auto", "feature: opus 높게 → auto (읽을 수 없음)"]);
@@ -374,14 +374,14 @@ test("sidebar, adaptive autocompact and workflow, read only at session start, ar
   const started = parseSwitches("sidebar: off\nadaptive autocompact: on\nmode: solo\n");
   const now = parseSwitches("sidebar: on\nadaptive autocompact: on\nmode: swarm\n");
   const marked = (view) => settingRows(view).filter((row) => row.hint).map(text);
-  assert.deepEqual(marked(switchesOf(now, started)), ["sidebar: [on] · off (next session)"], "mode applies at once, and adaptive autocompact did not change");
-  assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: [on] · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
+  assert.deepEqual(marked(switchesOf(now, started)), ["sidebar: start · [empstack] · off (next session)"], "mode applies at once, and adaptive autocompact did not change");
+  assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: start · [empstack] · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nworkflow: lite\n"), started)), ["workflow: auto · guided · [lite] (next session)"]);
   assert.deepEqual(marked(switchesOf(now)), [], "with no start given, nothing waits");
   assert.deepEqual(settingRows(switchesOf(now)).map((row) => row.name), ["mode", "subagent approval", "nested subagents", "autonomous scope", "workflow", "prose check", "serial reads", "bulk reads", "file collisions", "adaptive autocompact"], "sidebar shows only while a change waits");
-  assert.deepEqual(switchesOf(now, started).sidebar.map(text), ["sidebar: [on] · off (next session)"], "and then first");
-  assert.deepEqual(marked(viewOf(catalog, unseen(), now, started, undefined, LABELS.Korean).switches), ["sidebar: [on] · off (다음 세션)"]);
-  assert.deepEqual(marked(switchesOf(parseSwitches("pane: on\nadaptive autocompact: on\n"), started)), ["sidebar: [on] · off (next session)"], "a legacy pane line reads as sidebar");
+  assert.deepEqual(switchesOf(now, started).sidebar.map(text), ["sidebar: start · [empstack] · off (next session)"], "and then first");
+  assert.deepEqual(marked(viewOf(catalog, unseen(), now, started, undefined, LABELS.Korean).switches), ["sidebar: start · [empstack] · off (다음 세션)"]);
+  assert.deepEqual(marked(switchesOf(parseSwitches("pane: on\nadaptive autocompact: on\n"), started)), ["sidebar: start · [empstack] · off (next session)"], "a legacy pane line reads as sidebar");
 });
 
 test("the sidebar speaks the language empstack's settings name", () => {

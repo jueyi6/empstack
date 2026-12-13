@@ -87,7 +87,7 @@ export const TIPS = {
     'skill/unslop': 'Cut AI tells from any writing.',
     'skill/why': 'Explain why code is built this way, cited from its history.',
 
-    'switch/sidebar': 'on opens this sidebar by itself; off opens it only by /empstack-sidebar.',
+    'switch/sidebar': 'start opens this sidebar when a session starts; empstack, when the session first opens an empstack skill or playbook; off, only by /empstack-sidebar.',
     'switch/mode': 'What goes to subagents: solo nothing, focused searches and reviews, balanced coding pieces, swarm most.',
     'switch/subagent approval': 'on: a dialog asks before the first subagent of each request; off: state the plan and go.',
     'switch/nested subagents': 'Who may start their own subagents: off nobody, autopilot PR owners, on any.',
@@ -216,7 +216,7 @@ export const TIPS = {
     'skill/unslop': '글에서 AI 티를 걷어냄',
     'skill/why': '코드가 왜 이렇게 만들어졌는지 이력을 근거로 설명함',
 
-    'switch/sidebar': 'on이면 사이드바가 저절로 열림. off면 /empstack-sidebar로만 엶',
+    'switch/sidebar': 'start면 세션 시작 때, empstack이면 세션이 empstack 스킬이나 playbook을 처음 열 때 사이드바가 열림. off면 /empstack-sidebar로만 엶',
     'switch/mode': '서브에이전트에 맡길 범위: solo 없음, focused 검색·리뷰, balanced 코딩 조각, swarm 최대',
     'switch/subagent approval': 'on은 요청마다 첫 서브에이전트 전에 승인 창. off는 계획만 말하고 진행',
     'switch/nested subagents': '서브에이전트 중첩 허용: off 없음, autopilot PR 담당만, on 전부',

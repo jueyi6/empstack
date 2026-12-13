@@ -34,7 +34,7 @@ const SETTINGS = {
   "subagent approval": { key: "approval", fallback: "off", options: ["on", "off"] },
   "nested subagents": { key: "nestedSubagents", fallback: "autopilot", options: ["off", "autopilot", "on"] },
   "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
-  sidebar: { key: "sidebar", fallback: "on", options: ["on", "off"] },
+  sidebar: { key: "sidebar", fallback: "empstack", options: ["start", "empstack", "off"], legacy: { __proto__: null, on: "empstack" } },
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
   workflow: { key: "workflow", fallback: "auto", options: ["auto", "guided", "lite"] },
   "prose check": { key: "proseCheck", fallback: "on", options: ["on", "off"] },

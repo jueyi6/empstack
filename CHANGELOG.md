@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **`sidebar` picks when the sidebar opens: `start` at session start and again after `/reload-plugins`, `empstack` at the first empstack skill or playbook, or `off`.** `empstack` is the default and what an older `on` reads as. The sidebar's own row sets it.
+
 ### Changed
 
 - **At `auto`, a subagent spawn that names `model` but no `effort` is refused.** Measured on Claude Code 2.1.346, such a spawn runs at the caller's effort when the model is the caller's and at the model's own default when it is not, so the effort was never the one anyone chose. A model picked in the approval dialog is exempt.

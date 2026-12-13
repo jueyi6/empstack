@@ -36,7 +36,7 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "on", adaptiveAutocompact: "on", workflow: "auto", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "empstack", adaptiveAutocompact: "on", workflow: "auto", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
@@ -189,8 +189,8 @@ test("legacy `<model> window` and `pane` lines still read, and the new line wins
   assert.deepEqual(board.autocompact, { haiku: 200_000, sonnet: "auto", opus: 300_000, fable: "auto" });
   assert.equal(board.sidebar, "off");
   assert.equal(board.models.size, 0, "a legacy line is no switch");
-  assert.equal(parseSwitches("sidebar: on\npane: off\n").sidebar, "on");
-  assert.equal(parseSwitches("pane: off\nsidebar: on\n").sidebar, "on");
+  assert.equal(parseSwitches("sidebar: on\npane: off\n").sidebar, "empstack");
+  assert.equal(parseSwitches("pane: off\nsidebar: on\n").sidebar, "empstack");
 });
 
 test("the legacy `side fixes: all` reads as autonomous scope nearby, and is not marked unreadable", () => {
@@ -217,7 +217,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     approval: ["on", "off"],
     nestedSubagents: ["off", "autopilot", "on"],
     autonomousScope: ["goal", "nearby"],
-    sidebar: ["on", "off"],
+    sidebar: ["start", "empstack", "off"],
     adaptiveAutocompact: ["on", "off"],
     workflow: ["auto", "guided", "lite"],
     proseCheck: ["on", "off"],
@@ -254,4 +254,10 @@ test("mcp idle: a time or off, absent or unreadable leaves the desktop app alone
   const { mcpIdleKeep, models } = parseSwitches("mcp idle: 60m\nmcp idle keep: windows-mcp, comfy\n");
   assert.deepEqual(mcpIdleKeep, ["windows-mcp", "comfy"]);
   assert.equal(models.size, 0, "neither line is a model seat");
+});
+
+test("sidebar takes start, empstack or off, and an older on reads as empstack", () => {
+  assert.equal(parseSwitches("sidebar: start\n").sidebar, "start");
+  assert.equal(parseSwitches("sidebar: on\n").sidebar, "empstack");
+  assert.equal(parseSwitches("").sidebar, "empstack");
 });
