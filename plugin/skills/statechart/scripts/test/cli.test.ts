@@ -129,12 +129,13 @@ test("--out naming the current folder or nothing is refused before the check run
     const work = path.join(root, "work");
     fs.mkdirSync(path.join(work, "inner"), { recursive: true });
     fs.rmdirSync(path.join(work, "inner"));
-    for (const [out, cwd, message] of [
+    const cases: [out: string, cwd: string, message: RegExp][] = [
       [".", work, /--out \. is the current folder/],
       ["", work, /--out needs a folder name/],
       [work, work, /is the current folder/],
       [root, work, /holds the current folder/],
-    ]) {
+    ];
+    for (const [out, cwd, message] of cases) {
       const run = spawnSync(process.execPath, [...process.execArgv, statechart, "M.lean", "Target", "--out", out], {
         cwd,
         encoding: "utf8",
