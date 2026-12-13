@@ -329,6 +329,19 @@ test("reach: definition forms across languages, and lines that are not definitio
   });
 });
 
+test("reach: a Python dunder method is not a name other files use", async () => {
+  const root = repo({
+    "a.py": "class Box:\n    def __init__(self, items):\n        pass\n    def __repr__(self):\n        pass\n    def pack(self):\n        pass\n",
+    "b.py": "class Crate:\n    def __init__(self):\n        pass\n    def __repr__(self):\n        pass\n    def pack(self):\n        pass\n",
+  });
+  const lines = ran("Edit", {
+    file_path: join(root, "a.py"),
+    old_string: "def __init__(self, items):\n        pass\n    def __repr__(self):",
+    new_string: "def __init__(self, items, size):\n        pass\n    def __repr__(self, deep):",
+  });
+  assert.deepEqual(await unvisitedUses(lines, nodeIo()), { files: [], wide: [] });
+});
+
 test("reach: the user's git grep settings do not change what is listed", async () => {
   const root = repo();
   for (const [k, v] of [["grep.lineNumber", "true"], ["grep.column", "true"], ["color.grep", "always"], ["grep.fullName", "true"]])

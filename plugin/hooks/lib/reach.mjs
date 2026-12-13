@@ -48,6 +48,9 @@ const KEYWORDS = new Set([
   "with", "typeof", "await", "yield", "new", "delete", "super", "this", "throw", "case", "void",
 ]);
 
+// Python's `__init__`, `__repr__` and the like are defined by every class, so the name points at no one user.
+const DUNDER = /^__\w+__$/;
+
 const languageOf = (file) => LANGUAGES.find((l) => l.exts.some((ext) => file.toLowerCase().endsWith(ext)));
 
 function changedNames(defs, before, after, exported) {
@@ -57,7 +60,7 @@ function changedNames(defs, before, after, exported) {
     if (kept.has(line.trim())) continue;
     for (const { re, module } of defs) {
       const name = re.exec(line)?.[1];
-      if (!name || name.length < MIN_NAME || KEYWORDS.has(name)) continue;
+      if (!name || name.length < MIN_NAME || KEYWORDS.has(name) || DUNDER.test(name)) continue;
       if (module && !/^export\b/.test(line) && !exported(name)) continue;
       names.push(name);
     }
