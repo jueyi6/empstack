@@ -23,6 +23,7 @@
 - **watch-pr rejects an --interval or --timeout longer than a timer can hold.** A value above 2147483 seconds used to fire after a millisecond and poll GitHub in a tight loop. It now exits 64 with a usage error.
 - **watch-pr exits at once when --timeout ends the run while it is still finding the PR or stack.** It used to stay alive until a hung gh call gave up, up to 3 minutes, which delayed the completion notice.
 - **watch-pr no longer follows the wrong PR when given --owner and --repo without --pr.** It used the PR number of the current folder's branch in the other repository. It now exits 64 asking for --pr or --stack-prs.
+- **A stray `null` line from an MCP server no longer kills the idle proxy.** The proxy now skips any line that is not a JSON message object, so calls in flight keep their answers.
 
 ## 0.15.51.8 (2026-12-13)
 

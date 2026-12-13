@@ -32,6 +32,7 @@ const handlers = {
     if (process.env.FAKE_CALLS) appendFileSync(process.env.FAKE_CALLS, `${p.name}\n`);
     if (p.name === "hang") return new Promise(() => {});
     if (p.name === "big") return { content: [{ type: "image", mimeType: "image/png", data: "A".repeat(p.arguments.bytes) }] };
+    if (p.name === "null") process.stdout.write("null\n");
     if (p.name === "ask") {
       const id = `ask-${++seq}`;
       const answer = new Promise((resolve) => waiting.set(id, resolve));

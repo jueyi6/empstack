@@ -262,6 +262,16 @@ it("a changed tool list is announced and served after the server runs", async ()
   await later.close();
 });
 
+it("a line that is not a message object, such as null, does not take the proxy down", async () => {
+  const t = setup();
+  const c = client(t.env, "0");
+  await c.open();
+  const res = await c.request("tools/call", { name: "null" });
+  assert.equal(res.exit, undefined, `the proxy exited with code ${res.exit}`);
+  assert.match(text(res), /^null/);
+  await c.close();
+});
+
 it("closing the proxy stops the real server tree", async () => {
   const t = setup();
   await warmCache(t.env);

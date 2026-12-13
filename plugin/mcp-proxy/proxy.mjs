@@ -101,6 +101,10 @@ function readLines(stream, onMessage) {
         log(`dropped a line that is not JSON: ${line.slice(0, 80)}`);
         continue;
       }
+      if (msg === null || typeof msg !== "object" || Array.isArray(msg)) {
+        log(`dropped a line that is not a message object: ${line.slice(0, 80)}`);
+        continue;
+      }
       onMessage(msg);
     }
     if (start < chunk.length) pending.push(chunk.slice(start));
