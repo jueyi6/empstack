@@ -59,13 +59,16 @@ export interface PullRequestFacts {
  */
 export function mergeability(
   facts: Pick<PullRequestFacts, "mergeable" | "mergeStateStatus">
-): "conflicting" | "unknown" | "clear" {
+): "conflicting" | "behind" | "unknown" | "clear" {
   if (
     facts.mergeable === "CONFLICTING" ||
     facts.mergeStateStatus === "DIRTY" ||
     facts.mergeStateStatus === "CONFLICTING"
   )
     return "conflicting";
+  // GitHub reports BEHIND only where the base requires an up-to-date branch,
+  // and it holds the merge until someone updates it.
+  if (facts.mergeStateStatus === "BEHIND") return "behind";
   return facts.mergeable === "UNKNOWN" ? "unknown" : "clear";
 }
 export interface OpenPullRequest {
@@ -213,6 +216,7 @@ export interface MergedPr {
 export type MergeGateReason =
   | "closed-without-merge"
   | "draft-pr"
+  | "behind-base"
   | "changes-requested";
 export type MergeBlocker =
   | {

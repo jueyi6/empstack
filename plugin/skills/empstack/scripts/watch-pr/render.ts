@@ -43,6 +43,8 @@ function mergeCell(row: T.PrSnapshot): string {
   switch (mergeability(row.facts)) {
     case "conflicting":
       return "⚠️ conflict";
+    case "behind":
+      return "⚠️ behind base";
     case "unknown":
       return "⏳ mergeability unknown";
     case "clear":
@@ -117,7 +119,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
           ? "restore or remove the closed PR from the queued stack"
           : blocker.reason === "draft-pr"
             ? "mark the PR ready for review before waiting for the merge queue"
-            : "resolve the changes-requested review before waiting for the merge queue";
+            : blocker.reason === "behind-base"
+              ? "update the PR branch with its base branch, then rearm"
+              : "resolve the changes-requested review before waiting for the merge queue";
       return [
         `BLOCKER: ${blocker.reason}`,
         `pr=${blocker.pr.number}`,

@@ -19,6 +19,7 @@
 - **Subagents look for empstack and old transcripts under `CLAUDE_CONFIG_DIR` when it is set.** The poteto agent and the recall skill named `~/.claude` only.
 - **watch-pr no longer waits forever on a check that failed to start.** A STARTUP_FAILURE or STALE check, which gh reports as pending, now counts as failed like it does on the GraphQL path.
 - **watch-pr now ends after an hour unless told otherwise.** The default --timeout is 3600 seconds instead of off, and the Shipping and Babysit playbooks pass it, so an unattended run reports a timeout instead of waiting for ever.
+- **watch-pr no longer calls a branch that is behind its base ready.** It exits 6 with `BLOCKER: behind-base` for such a PR, in single, stack and queued-stack modes, and the status table marks it.
 
 ## 0.15.51.8 (2026-12-13)
 

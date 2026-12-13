@@ -195,6 +195,7 @@ function gateReason(
   if (row.kind === "merged") return null;
   if (row.kind === "closed") return "closed-without-merge";
   if (row.facts.isDraft && !allowDraft) return "draft-pr";
+  if (mergeability(row.facts) === "behind") return "behind-base";
   return row.facts.reviewDecision === "CHANGES_REQUESTED"
     ? "changes-requested"
     : null;

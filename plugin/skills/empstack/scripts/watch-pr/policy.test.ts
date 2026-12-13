@@ -309,6 +309,36 @@ describe("mergeability GitHub has not computed yet", () => {
   });
 });
 
+describe("a PR whose branch is behind its base", () => {
+  // With "require branches to be up to date" on, GitHub holds the merge and reports BEHIND.
+  const behind = { mergeStateStatus: "BEHIND" } as const;
+  const snapshot = (number: number) =>
+    readSnapshot({
+      reader: fakeReader({ facts: behind }),
+      context: context(number),
+      pendingHistory: "omit",
+      allowDraft: false,
+    });
+
+  it("is a merge-gate blocker, not READY, on one PR and on a stack", async () => {
+    const expected = { kind: "blocker", blocker: { kind: "merge-gate", reason: "behind-base" } };
+    assertMatches(classifyPr(await snapshot(70)), expected);
+    assertMatches(selectTierMajorStackDecision([await snapshot(71)]), expected);
+  });
+
+  it("is a blocker for a queued frontier instead of a wait for the queue", async () => {
+    const state = applyQueueSnapshot(createQueueState([context(72)], 0), await snapshot(72), 0, options).state;
+    assertMatches(evaluateQueue(state, 0, options), {
+      kind: "blocker",
+      blocker: { kind: "merge-gate", reason: "behind-base" },
+    });
+  });
+
+  it("does not show as clear in the status table", async () => {
+    assert.match(renderStatusTable([await snapshot(73)]), /\| ⚠️ behind base \|\n$/);
+  });
+});
+
 describe("a PR whose base requires an approving review", () => {
   // Branch protection holds the merge, so GitHub reports BLOCKED with green checks.
   const unapproved = { reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED" } as const;
