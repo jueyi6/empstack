@@ -88,8 +88,8 @@ export function runnerVerdict(output) {
 
 const JUDGE_GAP = 5;
 const JUDGE_GAP_MAX = 20;
-// A verdict that never came back stops blocking the next one after this long. A judge's call is capped at 180 s.
-const JUDGE_STALE_S = 300;
+// A verdict that never came back stops blocking the next one after this long: a judge job is two model calls in a row, the verdict and the redirect, each capped at 180 s.
+const JUDGE_STALE_S = 2 * 180 + 30;
 const EVENTS_KEPT = 20;
 
 const fresh = () => ({ st: spiral(), judge_last: -999, judge_gap: JUDGE_GAP, judge_pending: null, nudge_ready: null });

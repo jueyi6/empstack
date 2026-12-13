@@ -402,7 +402,9 @@ class TurnGuard:
     JUDGE_MAX_GAP = 20
     # A background verdict that never came back (its job died) stops blocking the next one
     # after this long; a side call is capped at 180 s.
-    JUDGE_STALE_S = 300
+    # empstack: a job is two calls, the verdict and then the redirect, so a twin of one still in
+    # its second call would buy the same verdict again.
+    JUDGE_STALE_S = 2 * 180 + 30
 
     def __init__(self, turn_key="", data=None):
         d = data or {}

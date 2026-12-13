@@ -84,6 +84,7 @@
 - **A background TokenEconomizer process no longer keeps a repository folder from being moved or removed on Windows.** Its fold, judge and tool-pruning waiter, which can run for a day, started with the repository as their working directory, so `git worktree remove` or a rename failed with "permission denied" while one ran. They now start in their own state folder.
 - **A history import that cannot start no longer stops TokenEconomizer from learning in that repository.** Where Windows blocks both breakaway from the job and WMI, the import was marked running and never started, so every session fold waited on it for good. The import is now marked stopped with the reason, folds go on, and `te history import` in a terminal still reads the history.
 - **A hung `claude -p` side call on Windows now ends at its timeout.** With claude installed through npm, the timeout killed only the cmd.exe wrapper and TokenEconomizer's judge or proposer call kept waiting for the real process. The call now starts the real process, so the timeout ends it.
+- **The loop guard no longer asks its judge twice for one stuck turn.** A judge job is two model calls of up to three minutes each, but the hooks asked again after five minutes, so a slow job got a second one and the same verdict was paid for twice. They now wait six and a half minutes.
 
 ## 0.15.51.8 (2026-12-13)
 
