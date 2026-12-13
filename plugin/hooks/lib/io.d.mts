@@ -35,6 +35,8 @@ export type Io = {
   isMac(): Promise<boolean>
   /** The days Claude Code keeps transcripts (cleanupPeriodDays) when the settings name them; only the module has it. */
   keptDays?(): Promise<number | undefined>
+  /** Whether the session owes the memory note (leanMemory over the agent setting and auto memory); only the module has it. */
+  memoryOn?(): Promise<boolean>
   /** Whether this turn ends in a compaction the Lead asked for. */
   isCompacting(): boolean
   stateRoot(): Promise<string>

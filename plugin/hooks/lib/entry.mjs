@@ -9,6 +9,16 @@ import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs"
 export const NOTE =
   "empstack is this user's engineering workflow. For any non-trivial engineering task (bug, feature, refactor, perf, investigation, prototype, planning, multi-step or long autonomous work), your first tool call is the Skill `empstack:empstack`. Skip it only for questions, conversation, and a single edit whose exact text the user gave. A bug fix or a change you must investigate or test is never a skip, however small. When unsure, invoke it.";
 
+// empstack:lean's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
+const memoryNote = (transcript) => {
+  const sep = transcript.includes("\\") ? "\\" : "/";
+  const dir = transcript.slice(0, transcript.lastIndexOf(sep)) + sep + "memory";
+  return ` Persistent memory: \`${dir}\`. Save what later sessions need and the repo does not record (who the user is, how they want you to work, project decisions, outside pointers): one file per fact with frontmatter \`name\`, \`description\`, \`metadata.type\` (user, feedback, project or reference), then a line \`- [Title](file.md) — hook\` in \`MEMORY.md\`. Update a file rather than add a duplicate, delete wrong ones, never save secrets.`;
+};
+
+export const leanMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
+  (agent === undefined || agent === "empstack:lean") && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
+
 const DEFAULTS = parseSwitches("");
 
 // The entry skill reads the workflow from here. Subagent approval gates any spawn, empstack or not; other switches are read where they apply.
@@ -25,7 +35,8 @@ export async function entry(input, io) {
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
   const board = await readSwitches(io);
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
-  return { context: NOTE + pickModel + settings(board) };
+  const memory = input.transcript_path && (await io.memoryOn?.()) ? memoryNote(input.transcript_path) : "";
+  return { context: NOTE + pickModel + settings(board) + memory };
 }
 
 // Claude Code deletes a transcript after 30 days, or the cleanupPeriodDays the person set, so state no hook wrote to for that long goes: session folders and compaction digests.

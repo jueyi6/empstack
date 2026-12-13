@@ -58,7 +58,8 @@ import { isMain } from "./measure.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
-export const NOTE_BUDGET = 689;
+// Live sessions have auto memory on, so the note carries the memory rules that empstack:lean's prompt leaves out.
+export const NOTE_BUDGET = 1260;
 export const NOTE_GROWTH = 0.1;
 const SESSION_TIMEOUT_MS = 300_000;
 const SESSION_BUDGET_USD = "0.30";

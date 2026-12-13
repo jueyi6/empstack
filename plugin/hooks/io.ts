@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { isCompacting } from './compaction'
 import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
+import { leanMemory } from './lib/entry.mjs'
 import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
 import { isAbsolute, under } from './lib/paths.mjs'
@@ -149,6 +150,12 @@ export function io($: EngineInterface): Io {
         () => undefined,
       ),
     keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
+    memoryOn: async () => {
+      const read = (key: string) => $.settings.read({ key }).catch(() => undefined)
+      const [agent, autoMemoryEnabled, env] = await Promise.all([read('agent'), read('autoMemoryEnabled'), read('env')])
+      const disableAutoMemory = (env as Record<string, unknown> | undefined)?.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY')
+      return leanMemory({ agent, autoMemoryEnabled, disableAutoMemory })
+    },
     restore: async (cwd, tools) => {
       const shell = await sh($).catch(() => undefined)
       if (!shell) return
