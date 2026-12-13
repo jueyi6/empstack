@@ -23,8 +23,8 @@ export function isAgentProse(path) {
   return name.endsWith(".md") && (/(^|\/)skills\//.test(p) || /(^|\/)agents\/[^/]+$/.test(p));
 }
 
-// A temp folder (Windows Temp, /tmp, macOS /var/folders) or .empstack/ holds scratch work nobody reads.
-export const isThrowaway = (path) => /(^|\/)(temp|tmp)\/|^(\/private)?\/var\/folders\/|(^|\/)\.empstack\//.test(posix(path));
+// The OS temp folder (Windows AppData\Local\Temp, /tmp, macOS /var/folders) or .empstack/ holds scratch work nobody reads.
+export const isThrowaway = (path) => /(^|\/)appdata\/local\/temp\/|^(\/private)?\/(tmp|var\/folders)\/|(^|\/)\.empstack\//.test(posix(path));
 
 const kinds = (list) => new Set(list.split(" "));
 const SLASH = kinds("js jsx mjs cjs ts tsx mts cts c h cc cpp cxx hpp hh cs java kt kts go rs swift scala dart php css scss less vue svelte groovy gradle zig proto jsonc");

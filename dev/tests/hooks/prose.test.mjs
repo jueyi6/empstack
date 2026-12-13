@@ -114,3 +114,8 @@ test("a throwaway file sends nothing and leaves the one note of the context for 
     assert.equal(await fires(...write(file, comment)), false, file);
   assert.equal(await fires(...write("/repo/src/a.ts", comment)), true);
 });
+
+test("a temp or tmp folder inside a project holds the project's code, not scratch", async () => {
+  for (const file of ["/repo/src/temp/a.ts", "C:\\proj\\tmp\\a.js", "/c/Users/me/Temp/proj/a.ts"])
+    assert.equal(await lab().fires(...write(file, "// the loop below skips index zero\nconst a = 1")), true, file);
+});
