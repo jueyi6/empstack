@@ -1,0 +1,10 @@
+task | on: pass cost turns tokens | off: pass cost turns tokens
+t01 | pass $0.20 11 200k | pass $0.18 9 219k
+t02 | pass $0.37 14 359k | pass $0.24 10 270k
+
+2 paired tasks; cost on $0.58, off $0.43
+pass: on 2, off 2; one-sided 0:0 -> none
+cost: on lower in 0, higher in 2 -> on higher
+turns: on lower in 0, higher in 2 -> on higher
+tokens: on lower in 1, higher in 1 -> none
+README claim allowed: no
