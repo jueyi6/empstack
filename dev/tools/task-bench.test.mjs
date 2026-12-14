@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eligible, grade, judge, pick, pluginHash, pool, rowOf, snapshot, warmedUp } from "./task-bench.mjs";
+import { parseStream } from "./live-check.mjs";
 
 const row = (task, arm, pass, cost, more = {}) => ({ task, arm, result: true, pass, cost, turns: 10, tokens: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1 }, ...more });
 const tasks = (n, f) => Array.from({ length: n }, (_, i) => f(`t${String(i + 1).padStart(2, "0")}`, i));
@@ -158,4 +159,19 @@ test("a warm-up that ran out of its one turn still proves the session starts", (
   assert.equal(warmedUp({ result: { is_error: true, subtype: "error_max_turns" } }), true);
   assert.equal(warmedUp({ result: { is_error: true, subtype: "success", result: "usage limit reached" } }), false);
   assert.equal(warmedUp({}), false);
+});
+
+test("turns are the session's API calls, as num_turns also counts the message a skill call adds", () => {
+  const line = (e) => JSON.stringify(e);
+  const assistant = (id, block, parent = null) => line({ type: "assistant", parent_tool_use_id: parent, message: { id, content: [block] } });
+  const stream = [
+    assistant("m1", { type: "text", text: "Fixing." }),
+    assistant("m1", { type: "tool_use", id: "u1", name: "Skill", input: {} }),
+    assistant("m2", { type: "tool_use", id: "u2", name: "Agent", input: {} }),
+    assistant("m9", { type: "text", text: "a subagent's own call" }, "u2"),
+    assistant("m3", { type: "text", text: "Done." }),
+    line({ type: "result", is_error: false, num_turns: 4, total_cost_usd: 0.1, modelUsage: {} }),
+  ].join("\n");
+  const s = { ...parseStream(stream), code: 0, seconds: 1, err: "" };
+  assert.equal(rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: true }, {}).turns, 3);
 });

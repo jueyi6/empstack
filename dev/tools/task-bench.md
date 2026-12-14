@@ -54,7 +54,7 @@ The README gets a task-cost claim only when the on side is cheaper in at least 8
 For each run, the bench records:
 
 - whether it passed;
-- its cost, turns and seconds;
+- its cost, turns and seconds, where turns are the main session's API calls (Claude Code's `num_turns` also counts the message a skill call adds, so it gives empstack one more);
 - its tokens, split into input, cache writes, cache reads and output;
 - the session's diff and its stream;
 - the hash of the plugin files it ran, and the checkout's commit.

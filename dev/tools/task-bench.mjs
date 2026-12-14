@@ -276,11 +276,12 @@ async function runAll(spec, opts) {
 }
 
 // A session that ended on an error (a usage limit, an API error, a sign-in failure) is no result.
+// Turns are the main session's API calls; num_turns also counts the message a skill call adds.
 export function rowOf(task, arm, s, g, meta) {
   const done = Boolean(s.result) && !s.result.is_error;
   return {
     task: task.id, arm, sha: task.sha, ...meta, session: s.sessionId,
-    exit: s.code, result: done, pass: g.pass, cost: s.result?.total_cost_usd ?? s.cost, turns: s.result?.num_turns,
+    exit: s.code, result: done, pass: g.pass, cost: s.result?.total_cost_usd ?? s.cost, turns: s.apiCalls,
     seconds: s.seconds, tokens: tokensOf(s.result),
     err: done ? undefined : String(s.result?.result ?? s.err.trim()).slice(-300), at: new Date().toISOString(),
   };

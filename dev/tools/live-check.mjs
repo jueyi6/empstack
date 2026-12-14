@@ -94,7 +94,8 @@ export const joinPath = (machine, user, env) =>
 const jsonLines = (text) => String(text).split("\n").flatMap((line) => json(line) ?? []);
 
 export function parseStream(text) {
-  const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined };
+  const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined, apiCalls: 0 };
+  const messages = new Set();
   for (const e of jsonLines(text)) {
     run.sessionId ??= e.session_id;
     if (e.type === "system" && e.subtype === "init") {
@@ -103,8 +104,11 @@ export function parseStream(text) {
     }
     if (e.type === "system" && e.subtype === "hook_response")
       run.hooks.push({ event: e.hook_event, name: e.hook_name, exitCode: e.exit_code, outcome: e.outcome, stdout: e.stdout ?? e.output ?? "", stderr: e.stderr ?? "" });
-    if (e.type === "assistant")
+    if (e.type === "assistant") {
+      // A response streams one event per content block, each with the response's id; a subagent's carry its parent tool call.
+      if (!e.parent_tool_use_id && e.message?.id) messages.add(e.message.id);
       for (const b of e.message?.content ?? []) if (b.type === "tool_use") run.calls.push({ id: b.id, name: b.name, input: b.input ?? {} });
+    }
     if (e.type === "user" && Array.isArray(e.message?.content))
       for (const b of e.message.content)
         if (b.type === "tool_result") {
@@ -117,6 +121,7 @@ export function parseStream(text) {
       run.text = typeof e.result === "string" ? e.result : run.text;
     }
   }
+  run.apiCalls = messages.size;
   return run;
 }
 
