@@ -1,0 +1,7 @@
+{
+  "source": "https://github.com/npm/node-semver",
+  "branch": "main",
+  "setup": ["npm", "ci", "--no-audit", "--no-fund"],
+  "test": ["npx", "tap", "--no-coverage"],
+  "tasks": []
+}

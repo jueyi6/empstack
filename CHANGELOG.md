@@ -5,6 +5,7 @@
 ### Added
 
 - **A request that added 20 or more lines of code is sent back once, before it ends, to have a subagent that did not write them hunt for bugs, then fix each real one, minor ones included, test first.** Of 180 fix commits in empstack's last two weeks, 47 fixed a bug an earlier commit brought in although it had tests: they covered the inputs its author thought of. Replayed on 15 such commits with 20 known bugs, a fresh reviewer given the brief the check hands over (other spellings of an input, repeated calls, each failure of a read or spawn, other readers of the same data, configuration, fresh or resumed state) found 13.5 and one asked only for bugs found 9; a judge found none of the sampled findings false. A request that also owes `simplify` gets both in one send-back, the review first. A request whose lead already started a reviewer with that brief is not sent back. Not in `solo` mode; `bug review: off` in the switchboard or the sidebar turns it off.
+- **`dev/tools/task-bench.mjs` runs real bug fixes from another project in Claude Code alone and with empstack, and reads the result by rules written before any run, in `dev/tools/task-bench.md`.** Each task is graded by its fix commit's tests and the rest of the suite. Both sides run without user settings or MCP servers, after one warm-up session each. The first spec takes its tasks from `npm/node-semver`.
 
 ### Changed
 

@@ -1,0 +1,71 @@
+# Task bench: empstack against Claude Code alone
+
+Written 2026-12-14, before any task was picked. The rules below do not change once a task has run. A change starts a new bench with its own date.
+
+## Question
+
+With empstack installed, does a frontier model finish real bug fixes as often as Claude Code alone, and at lower cost?
+
+## Sides
+
+- **off**: Claude Code alone.
+- **on**: Claude Code with this checkout's plugin (`--plugin-dir`), which runs the main session as `empstack:lean`.
+
+Both sides run `claude -p --setting-sources project,local --strict-mcp-config --permission-mode bypassPermissions`. That means no user settings and no MCP servers. Each session gets its own empstack state folder, and empstack's language and switchboard files are absent, as on a fresh install. Before any task, each side runs one uncounted warm-up session, so neither side pays for writing its prompt into the cache on a counted task.
+
+Model: Opus 5.5 at `--effort medium`. Each task runs once per side.
+
+## Tasks
+
+The tasks come from [`npm/node-semver`](https://github.com/npm/node-semver). It has no runtime dependencies, runs its tests with tap, and has nothing to do with empstack, so no answer can reach a session through the plugin. The spec is `task-bench.node-semver.json`.
+
+`pick` walks back from the `main` commit it records as `head`. It takes the first 10 commits that meet all three rules below, in order, without hand-picking:
+
+1. The subject starts with `fix:` or `fix(...)`.
+2. The commit changes at least one test file and edits one to three existing source files, adding none. Dependency, documentation and CI files are not source files.
+3. The fix commit's tests fail on its parent and pass on the fix.
+
+## Prompts
+
+Each task's prompt is one or two sentences, written like a user's bug report from the commit message and any linked issue. A prompt may name the public function or option a user calls. It never names the test, the file to change, or the fix. The prompts are committed in the spec before the first run.
+
+## Grading
+
+A session works in a copy of the parent commit, which is the commit before the fix. After the session ends, every test file is put back as the fix commit has it, and the whole suite runs. The command is the spec's `test`, `npx tap --no-coverage`. Exit 0 passes. If another test breaks, the task fails, even when the fix's own test passes.
+
+## Reading the result
+
+`judge` reads the results by these rules.
+
+- **Passes.** Count the tasks that only one side passed. A side counts as better only when that split is 6:0 or more.
+- **Cost, turns and tokens.** A side counts as lower only when it is lower in at least 8 of the 10 paired tasks.
+- **Failed runs.** A run with no result event (a crash, a timeout, a sign-in failure) is run again, and the rerun replaces it. Nothing is judged until every pair is complete.
+- **Anything less.** If a measure misses its rule, it is reported as no difference.
+
+## What the README may say
+
+The README gets a task-cost claim only when the on side is cheaper in at least 8 of 10 tasks and does not lose on passes 6:0. Otherwise the README keeps only its first-request token table, and the result is used to find which procedure costs more than it returns.
+
+## Recorded for each run
+
+For each run, the bench records:
+
+- whether it passed;
+- its cost, turns and seconds;
+- its tokens, split into input, cache writes, cache reads and output;
+- the session's diff and its stream;
+- the plugin commit it ran.
+
+## Running it
+
+```
+git clone https://github.com/npm/node-semver <clone>
+node dev/tools/task-bench.mjs pick --spec dev/tools/task-bench.node-semver.json --repo <clone>
+node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --only t01,t02 --out <pilot>
+node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --out <run>
+node dev/tools/task-bench.mjs judge --results <run>/results.jsonl
+```
+
+Write the prompts and commit the spec between `pick` and the first run.
+
+The pilot runs two tasks on both sides to prove the setup works. Its results are not counted.

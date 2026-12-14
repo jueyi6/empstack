@@ -333,6 +333,7 @@ Its hooks cost little time. Measured inside Claude Code 2.1.346 on Windows 11 (h
 | `dev/tools/hook-bench.mjs` | Times every hook per event against a git revision. |
 | `dev/tools/engine-bench.mjs` | What empstack's hooks cost inside Claude Code: real Haiku sessions with and without empstack, timed per hooks module event and around each tool call from the debug log and transcript. `--base <ref>` runs empstack at that commit on the other side, so a change's before and after share one machine state. |
 | `dev/tools/live-check.mjs` | Real sessions on Haiku at low effort with the host's own PATH and scratch homes: TokenEconomizer, the session-start note, hook errors, files written into the plugin folder, skills followed, the MCP proxy. |
+| `dev/tools/task-bench.mjs` | Real bug fixes from another project, run in Claude Code alone and with empstack, each graded by its fix commit's tests. It picks the tasks, runs both sides and reads the result by the rules `dev/tools/task-bench.md` fixed before any run. |
 | `dev/tools/session-overhead.mjs` | What empstack puts in front of the model over a session, from real transcripts: what its hooks inject and the model's reads of its instruction files. |
 | `dev/tools/bench-reach.mjs` | Times the finish check on one long synthetic transcript, for this tree and a git revision, and says whether both give the same answer. |
 | `dev/tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's stages, and which listed skill a real session starts and which file it opens first. |
