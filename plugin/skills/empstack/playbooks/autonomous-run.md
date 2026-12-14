@@ -1,18 +1,13 @@
 ### Autonomous run
 
-Define done, then drive to it without stopping.
+Before the first iteration, state what done means as a checkable predicate, then drive to it.
 
-1. Before the first iteration, state the exit condition as a checkable predicate (tests green, repro fixed, all N PRs merged, pixel-diff zero).
-2. Wait without spending model tokens. An event (CI, a merge, a ref advancing) gets a background command that exits when it fires, or the Monitor tool; where Claude Code already watches it (the desktop app's PR Auto-fix), rely on that. Start a watcher subagent (`Switch: watcher`) only when telling whether the event fired takes judgment. Back any of these with a long `/loop` heartbeat. With no event to watch, use a fixed-interval `/loop` sized to when the result is worth re-checking.
-3. Each iteration makes the smallest change the evidence justifies and checks it against the predicate. Commit it if the predicate advanced; revert it if not, "might help" extras included. Verify each unit before the next (**principle-sequence-verifiable-units**).
-4. `autonomous scope` in `~/.claude/empstack/switches.md` sets what you fix of what you find mid-run, unless the person set it for this run:
-   - `goal`, the default: fix only what the predicate cannot be met without, or what makes meeting it much slower.
-   - `nearby`: also fix what you find in the code, tests and tools the run works in (related bugs, broken skills, flaky verifiers, tooling failures, drift), each in its own PR.
+- Each iteration → the smallest change the evidence justifies, checked against the predicate. Keep it only if the predicate advanced, and revert the rest, "might help" extras included.
+- Waiting on an event (CI, a merge, a ref advancing) → wait in a background command that exits when it fires, or the Monitor tool, not in model turns; where Claude Code already watches it (the desktop app's PR Auto-fix), rely on that. Start a watcher subagent (`Switch: watcher`) only when telling whether the event fired takes judgment. Back any of these with a long `/loop` heartbeat.
+- Waiting with no event to watch → a fixed-interval `/loop` sized to when the result is worth re-checking.
+- A problem found mid-run → `autonomous scope` in `~/.claude/empstack/switches.md` decides. `goal`, the default, fixes only what the predicate cannot be met without, or what makes meeting it much slower. `nearby` also fixes what you find in the code, tests and tools the run works in, each in its own PR. List the rest as follow-ups in the final report, and return to the predicate after each fix.
+- A long run → log each iteration per **show-me-your-work**.
+- A plateau → pivot to push past it; it is not a stop.
+- A genuine dead end → report it rather than spinning. Never relax the predicate to declare victory.
 
-   List every other discovery as a follow-up, including anything outside the code, tests and tools the run works in. Return to the predicate after each side fix.
-5. Log every iteration via the **show-me-your-work** skill: what changed and whether the predicate moved.
-6. Stop when the predicate is met. A plateau is not a stop: pivot to push past it. Report a genuine dead end rather than spinning, and never relax the predicate to declare victory.
-
-**Reply:** the exit condition, iterations run, what landed, what was discarded, final predicate state, and the follow-ups left.
-
-**Next:** the **Opening a PR** playbook for work not yet in a PR.
+**Next:** the **Opening a PR** playbook.

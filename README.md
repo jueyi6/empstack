@@ -71,15 +71,15 @@ It works in Claude Code only, not in Cursor or with other vendors' models.
 
 ## Use
 
-Ask for engineering work as usual. The model works each task its own way, and a session-start note tells it when to open the `empstack:empstack` skill: a bug that reading the code cannot confirm, a fix that failed twice, a design choice or a plan, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
+Ask for engineering work as usual. The model works each task its own way, and a session-start note tells it when to open the `empstack:empstack` skill: a bug that reading the code cannot confirm, a refactor, slow code, a fix that failed twice, a design choice or a plan, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
 
 - **Wayfind.** The work is more than one session can hold and you do not know where to start. The Wayfinder playbook writes a map of decision tickets and resolves one per session, by interview, prototype or research, until nothing is left to decide.
-- **Decide.** What to build is still open. The Interview playbook asks one round of questions at a time, each with a recommended answer, and looks up facts itself. A choice an experiment can settle gets a prototype, and a question about how the code works gets an investigation.
-- **Decompose.** What to build is settled but takes more than one PR. The Decomposition playbook splits it into tickets with blocking edges and a Proof line each, on your tracker or as local files.
-- **Build.** A change to make. It matches a playbook (bug fix, feature, refactoring, perf issue, and 6 more) and follows it through verification.
+- **Decide.** What to build is still open. `grill` asks one round of questions at a time, each with a recommended answer, and looks up facts itself. A choice an experiment can settle gets a prototype, and a question about how the code works gets an investigation.
+- **Decompose.** What to build is settled and is to be split into tickets. The Decomposition playbook splits it into tickets with blocking edges and how each is verified, on your tracker or as local files.
+- **Build.** A change to make. It matches a playbook (bug fix, refactoring, perf issue, and 4 more) and follows it through verification.
 - **Ship.** A change to land. It opens the PR, watches it to green, lands a verified stack, or runs the whole queue on autopilot.
 
-Each playbook ends by naming the one that comes next. Session pickup, Autonomous run and Worktree cleanup work at any stage.
+Each playbook ends by naming the one that comes next. Autonomous run and Worktree cleanup work at any stage.
 
 `/empstack:<name>` runs any skill by hand. `/empstack:help` answers questions about empstack. `/empstack:language <language>` turns on the reply-language check below. [Playbooks](#playbooks) and [Skills](#skills) list them all.
 
@@ -90,30 +90,24 @@ The entry skill opens one of these for each task. They live in [`plugin/skills/e
 | Stage | Playbook | What it does |
 | --- | --- | --- |
 | Wayfind | [Wayfinder](plugin/skills/empstack/playbooks/wayfinder.md) | For work too big for one session. Writes a map of decision tickets on your tracker, then resolves one ticket per session. It does not build. |
-| Decide | [Interview](plugin/skills/empstack/playbooks/interview.md) | Asks rounds of questions, each with a recommended answer, through `grill`, until what to build is settled. |
-| Decide | [Prototype](plugin/skills/empstack/playbooks/prototype.md) | Builds throwaway variants fast to settle a design choice that a run can decide. The real build follows Feature. |
-| Decide | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | Read-only. Answers a question about the code with a cited explanation or a recommendation, and changes nothing. |
-| Decompose | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | Splits settled work into tickets, one PR each, with blocking edges and a Proof line. You approve the breakdown. It implements nothing. |
+| Decide | [Prototype](plugin/skills/empstack/playbooks/prototype.md) | Builds throwaway variants fast to settle a design choice that a run can decide. |
+| Decide | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | Read-only. Answers a question about the code, a live symptom, or a capture you already have (profile, heap snapshot, trace) with a cited explanation or a recommendation, and changes nothing. |
+| Decompose | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | Splits settled work into tickets, one PR each, with blocking edges and how each is verified. You approve the breakdown. It implements nothing. |
 | Build | [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) | Starts from a reproduction. Every shipped line traces to runtime evidence. |
-| Build | [Feature](plugin/skills/empstack/playbooks/feature.md) | Plans the parallel work, picks the data shape, delegates the build, and verifies it in the real app. |
 | Build | [Refactoring](plugin/skills/empstack/playbooks/refactoring.md) | Changes structure while behavior stays pinned. A bug or missing feature it finds is split out. |
-| Build | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | Takes a baseline trace and a target first, then ties each fix to a measurement. |
+| Build | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | Takes a baseline trace first, then ties each fix to a measurement. |
 | Build | [Hillclimb](plugin/skills/empstack/playbooks/hillclimb.md) | Improves one metric toward a target in a loop: one change, one measurement, keep or revert. |
-| Build | [Runtime forensics](plugin/skills/empstack/playbooks/runtime-forensics.md) | Instruments the live process (CPU profile, heap snapshot, trace) and returns a cited diagnosis, not a fix. |
-| Build | [Trace forensics](plugin/skills/empstack/playbooks/trace-forensics.md) | Diagnoses from a capture that already exists, such as a cpuprofile or spindump, without running it again. |
 | Build | [Visual parity](plugin/skills/empstack/playbooks/visual-parity.md) | Keeps a UI pixel-exact against a screenshot baseline, proved by image diff. |
 | Build | [Authoring a skill or agent](plugin/skills/empstack/playbooks/authoring-a-skill-or-agent.md) | Writes or edits a SKILL.md or an agent definition, including a model switch and an autocompact size for your own agent type. |
 | Build | [Eval](plugin/skills/empstack/playbooks/eval.md) | Designs a blinded experiment that compares candidates, runs it, and sums up the result. |
 | Ship | [Opening a PR](plugin/skills/empstack/playbooks/opening-a-pr.md) | A worktree off trunk, small commits, `/simplify` over the diff, then the PR. Runs only when you asked for a PR or the run is unattended. |
 | Ship | [Babysit](plugin/skills/empstack/playbooks/babysit.md) | Watches open PRs in one of three modes: `drive` to merge-ready, `threads-only`, or a one-pass `check`. |
 | Ship | [Shipping](plugin/skills/empstack/playbooks/shipping.md) | Has each PR verified by an agent that did not write it, then lands the verified run from the root of the stack. |
-| Ship | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | Carries a queue of PRs from build to merge, one owner per PR, with a review swarm proving the code before it lands. |
-| Ship | [Autopilot-stack](plugin/skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full that stops when each PR is verified and green, and hands them to you unmerged. |
+| Ship | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | Carries a queue of PRs from build to merge-ready, one owner per PR, with a review swarm proving the code. It merges only when you ask to land them, and otherwise hands them to you unmerged. |
 | Any | [Autonomous run](plugin/skills/empstack/playbooks/autonomous-run.md) | States a checkable exit condition, then drives to it without stopping. |
-| Any | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | Resumes from what the earlier session left (a decision trail, a transcript, a branch) without redoing it. |
-| Any | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | Audits git worktrees and simulators by size, age, merge state and the chats that use them, and deletes only what is proved unused. |
+| Any | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | Audits git worktrees by size, age, merge state and the chats that use them, and deletes only what is proved unused. |
 
-Large or cross-cutting work that no playbook fits goes to the `figure-it-out` skill.
+Large work that no playbook fits goes to the `figure-it-out` skill.
 
 ## Skills
 
@@ -141,13 +135,13 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`why`](plugin/skills/why/SKILL.md) | Explains why code is built the way it is, or where a number came from, cited from its history. | Step |
 | [`teach`](plugin/skills/teach/SKILL.md) | Runs `how`, `why` or both on a change or subsystem and explains the result plainly. | Step |
 | [`sharpen`](plugin/skills/sharpen/SKILL.md) | Rewrites a prompt to make the task deeper, not bigger: what a top professional would add, their material and methods, an outside check. It returns the prompt and does not do the task. | Claude |
-| [`reframe`](plugin/skills/reframe/SKILL.md) | Teaches the expert terms for what you are building, including terms from nearby fields, checks every cited source, and restates your idea in them. The Interview and Wayfinder playbooks offer it when you describe what to build in everyday words, in a field with its own terms. | Step |
+| [`reframe`](plugin/skills/reframe/SKILL.md) | Teaches the expert terms for what you are building, including terms from nearby fields, checks every cited source, and restates your idea in them. `grill` offers it first when you describe what to build in everyday words, in a field with its own terms. | Step |
 
 ### Planning and design
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`grill`](plugin/skills/grill/SKILL.md) | Interviews you until every open decision is settled, up to five numbered questions a round, each with a recommended answer. The Interview playbook runs it. | Step |
+| [`grill`](plugin/skills/grill/SKILL.md) | Interviews you until every open decision is settled, up to five numbered questions a round, each with a recommended answer. The entry skill runs it when what to build is your call, and the Wayfinder playbook names the goal with it. | Step |
 | [`architect`](plugin/skills/architect/SKILL.md) | Before code that crosses a function boundary, sketches two shapes for the types, signatures and module boundaries, and picks the one callers need to know least about. A design that spans several systems or is hard to reverse goes to `arena`. | Step |
 | [`domain-modeling`](plugin/skills/domain-modeling/SKILL.md) | Keeps the project's terms in `GLOSSARY.md` and records decisions as ADRs while you design. | Step |
 | [`setup-tracker`](plugin/skills/setup-tracker/SKILL.md) | Records where this repo's issues and domain docs live. The Wayfinder and Decomposition playbooks need it, once per repo. | Step |
@@ -237,14 +231,14 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
 | `never-block-on-the-human` | The entry skill's Contract. |
 | `encode-lessons-in-structure` | A Default in the entry skill's `references/build.md`, and **correct** for a mistake agents keep repeating. |
-| `subtract-before-you-add` | Step 3 of the Refactoring playbook. |
+| `subtract-before-you-add` | The Refactoring playbook. |
 | `foundational-thinking` | `model-the-domain`, and setup order in `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
 | `experience-first` | Cutting a feature or shipping less: the model does it unasked. Settling a choice that turns on feel: the Prototype playbook. |
-| `laziness-protocol` | Finding every caller and reader a change reaches before the edit: the verify step of the Feature, Bug fix and Refactoring playbooks. Removing dead weight first: step 3 of the Refactoring playbook. The smallest change: the model makes it unasked. |
+| `laziness-protocol` | Finding every caller and reader a change reaches before the edit: the Defaults of `references/build.md`. Removing dead weight first: the Refactoring playbook. The smallest change: the model makes it unasked. |
 
 ### Earlier skills
 
@@ -257,6 +251,7 @@ Skills and playbooks that are gone, and what does their job now. The skills' `/e
 | `ketchup` | Claude Code's `/recap`, a one-line recap of the session that it also shows when you come back after being away. After an unattended run, the final report lists what waits on you. |
 | `ketchup-video` | `/recap`, as for `ketchup`. There is no video catch-up. |
 | Pause safely (playbook) | Ask in words for a `wip:` commit and a note before you stop. Claude Code keeps the transcript, and `--resume` or the session list continues the same conversation. Keeping an unattended run going: Unattended runs in the entry skill's Contract. Stopping an autopilot run: step 7 of Autopilot-full. |
+| Session pickup (playbook) | Name the note to continue from ("read HANDOFF.md and continue"). With no note, `/empstack:recall` resumes a prior chat. |
 | `swarm` | Ask in words for parallel workers. Their rules are under Parallel workers in [`subagents.md`](plugin/skills/empstack/references/subagents.md), and a pin on `swarm workers` still applies to them. |
 | `tdd` | Step 4 of the [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |
 

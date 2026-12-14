@@ -69,10 +69,11 @@ _Avoid_: orchestration level
 ## Planning
 
 **Map**:
-The one tracker item that holds a Wayfinder effort's goal, its decisions so far and its **Unstated questions**. Each **Decision ticket** is a child of it.
+The one tracker item that holds a Wayfinder effort's goal, its decisions so far and its **Unstated questions**. Each **Decision ticket** is a sub-issue of it.
 
 **Decision ticket**:
 A ticket whose resolution is a decision, not a slice of a build.
+_Avoid_: child ticket, child issue
 
 **Ready ticket**:
 An open ticket with no open blocker that no session has claimed.

@@ -9,9 +9,9 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 
 ## How it runs
 
-- The agent works each task its own way. A session-start note tells it when to open `empstack:empstack`: an unconfirmed bug, a fix that failed twice, a design choice or plan, work across sessions, spawning agents, a PR or shipping, a long unattended run. `/empstack:empstack <task>` starts it by hand.
-- That skill names the task's stage and its playbook: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Interview, Prototype, Investigation) when what to build is still open, **Decompose** (Decomposition) when settled work needs several PRs, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next. The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title>.md`; [`build.md`](../empstack/references/build.md) lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
-- empstack has no planning mode. Asking for a plan runs the Interview playbook; settled work that needs several PRs then goes to Decomposition, which publishes tickets without building them.
+- The agent works each task its own way. A session-start note tells it when to open `empstack:empstack`: an unconfirmed bug, a refactor, slow code, a fix that failed twice, a design choice or plan, work across sessions, spawning agents, a PR or shipping, a long unattended run. `/empstack:empstack <task>` starts it by hand.
+- That skill names the task's stage and its playbook: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Prototype, Investigation, or `grill`) when what to build is still open, **Decompose** (Decomposition) when settled work is to be split into tickets, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next. The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title in kebab case>.md`; [`build.md`](../empstack/references/build.md) lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
+- empstack has no planning mode. Asking for a plan runs [`grill`](../grill/SKILL.md); Decomposition then splits the settled work into tickets and publishes them without building them.
 - The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall` and `diagram` for questions outside a task, `sharpen` for a prompt the person wants deepened before sending, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
 - These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands and `no-prose`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` the first spawn of each request opens a dialog: run as planned, move every spawn to Sonnet or Haiku, or refuse.
@@ -68,7 +68,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Turn what a finished task taught into skill edits | [`/empstack:reflect`](../reflect/SKILL.md) |
 | Stop agents from repeating the same mistakes in this repo | [`/empstack:correct`](../correct/SKILL.md) |
 | Audit agent-facing docs, rules and skills: turn enforceable rules into checks and prune the rest | [`/empstack:no-prose`](../no-prose/SKILL.md) |
-| Decide what to build by being interviewed, one round of questions at a time | The Decide stage: the [Interview](../empstack/playbooks/interview.md) playbook, which runs [`/empstack:grill`](../grill/SKILL.md) |
+| Decide what to build by being interviewed, one round of questions at a time | The Decide stage: [`/empstack:grill`](../grill/SKILL.md) |
 | Plan work too big for one session as a map of decision tickets, resolved one per session | The Wayfind stage: the [Wayfinder](../empstack/playbooks/wayfinder.md) playbook |
 | Split agreed work into tickets with blocking edges, with a spec first when someone else builds it | The Decompose stage: the [Decomposition](../empstack/playbooks/decomposition.md) playbook |
 | Make their own subagent type and give it a model switch and an autocompact size | The Build stage: the [Authoring a skill or agent](../empstack/playbooks/authoring-a-skill-or-agent.md) playbook |
@@ -90,7 +90,7 @@ Close calls:
 - `/empstack:how` explains what the code does, `/empstack:why` the reasons. `/empstack:teach` runs one or both and explains the result plainly.
 - `/empstack:arena` gives every worker the same brief and merges the best parts. For parallel workers over slices of a job, ask in words: their rules are under Parallel workers in [`subagents.md`](../empstack/references/subagents.md).
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` proves the change safe for readers outside the diff that no test covers.
-- `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
+- `/empstack:recall` rebuilds context across recent sessions, or resumes one prior chat. Claude Code's `/recap` sums up only this session, in one line.
 - The Wayfinder playbook finds the way when the work is too big and unclear for one session and ends in decisions. `/empstack:figure-it-out` executes a large change whose way is known. The Decomposition playbook splits it into tickets.
 - `/empstack:correct` starts from mistakes agents keep making and encodes fixes. `/empstack:no-prose` audits a whole repo's docs, rules and skills top-down, and on request deletes prose that fails blinded ablation. **technical-writing** holds the same sorting for the prose a task writes.
 

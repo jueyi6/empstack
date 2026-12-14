@@ -52,7 +52,7 @@ test("a worker's brief opens with worker.md, its links made absolute, and ends w
 test("a question gets the Answer section, a check of someone else's change the Review section", () => {
   const sections = (type, prompt) => [...brief(type, prompt).matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(sections("Explore", "Where is X?"), ["Answer a question"]);
-  for (const seat of ["explorer", "transcript reader", "history reader", "record investigator", "feature reader", "artifact parser", "upstream reader"])
+  for (const seat of ["explorer", "history reader", "record investigator", "feature reader", "artifact parser", "upstream reader"])
     assert.deepEqual(sections("general-purpose", `Goal: find X.\nSwitch: ${seat}\n`), ["Answer a question"], seat);
   for (const seat of ["verifier", "trail reviewer"]) assert.deepEqual(sections("empstack:poteto-agent", `Goal: check it.\nSwitch: ${seat}`), ["Review a change"], seat);
   assert.deepEqual(sections("general-purpose", "Goal: x.\nSwitch: interrogate reviewers 2"), []);

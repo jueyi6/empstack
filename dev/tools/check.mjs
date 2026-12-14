@@ -68,6 +68,7 @@ const FORBIDDEN = [
   /\bparent chat\b/i,
   /\broot agent\b/i,
   /\bchild (agent|session)s?\b/i,
+  /\bchild[-\s]+(ticket|issue)s?\b/i,
   /\bside sessions?\b/i,
   /\bthe delegates?\b/i,
   /\borchestration level\b/i,
@@ -191,21 +192,12 @@ for (const seed of seeds.slice(1))
   if (seedShape(seed) !== seedShape(seeds[0]))
     fail(join(skillsDir, "setup-tracker", seed), `headings or Wayfinding labels differ from ${seeds[0]}`);
 
-// The verify steps of these playbooks carry one shared line that ends in
-// → **blast-radius**, its only trigger, so each copy must stay the same.
-const verifyLines = ["feature", "bug-fix", "refactoring"].map((name) => {
-  const file = join(skillsDir, "empstack", "playbooks", `${name}.md`);
-  const line = readFileSync(file, "utf8").split(/\r?\n/).find((l) => l.includes("→ **blast-radius**"))?.trim();
-  if (!line) fail(file, "the verify step lacks the shared line that ends in → **blast-radius**");
-  return [file, line];
-});
-for (const [file, line] of verifyLines.slice(1))
-  if (line && verifyLines[0][1] && line !== verifyLines[0][1]) fail(file, "its → **blast-radius** line differs from playbooks/feature.md");
-// The line also holds the one rule of the removed laziness-protocol leaf that
-// changed what a model did in an A/B run, so a trim must keep it.
-for (const [file, line] of verifyLines)
-  if (line && !(line.includes("Before you edit") && line.includes("A small diff that leaves a caller broken is unfinished")))
-    fail(file, "its → **blast-radius** line lacks the reach rule: Before you edit … A small diff that leaves a caller broken is unfinished");
+// build.md's Defaults hold the reach rule, the one rule of the removed
+// laziness-protocol leaf that changed what a model did in an A/B run, and
+// the only trigger of **blast-radius**, so a trim must keep both.
+const reachLine = readFileSync(buildFile, "utf8").split(/\r?\n/).find((l) => l.includes("→ **blast-radius**")) ?? "";
+if (!(reachLine.includes("Before you edit") && reachLine.includes("A small diff that leaves a caller broken is unfinished")))
+  fail(buildFile, "lacks the reach rule line: Before you edit … A small diff that leaves a caller broken is unfinished … → **blast-radius**");
 
 // worker.md repeats the PR body rule of playbooks/opening-a-pr.md for workers that never read it.
 const prRule = (file, re) => {
@@ -221,23 +213,22 @@ if (!workerPr.limit || workerPr.limit !== playbookPr.limit || workerPr.headings 
 
 const SWITCHES = {
   "bug-fix": ["plugin/skills/empstack/playbooks/bug-fix.md"],
-  feature: ["plugin/skills/empstack/playbooks/feature.md"],
+  feature: ["plugin/skills/empstack/references/subagents.md"],
   refactoring: ["plugin/skills/empstack/playbooks/refactoring.md"],
   "perf-issue": ["plugin/skills/empstack/playbooks/perf-issue.md"],
   hillclimb: ["plugin/skills/empstack/playbooks/hillclimb.md"],
   "autopilot owner": ["plugin/skills/empstack/playbooks/autopilot-full.md"],
   watcher: ["plugin/skills/empstack/playbooks/autonomous-run.md"],
-  "artifact parser": ["plugin/skills/empstack/playbooks/trace-forensics.md", "plugin/skills/empstack/playbooks/runtime-forensics.md"],
-  "transcript reader": ["plugin/skills/empstack/playbooks/worktree-cleanup.md", "plugin/skills/empstack/playbooks/session-pickup.md"],
-  "swarm workers": ["plugin/skills/empstack/references/subagents.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/empstack/playbooks/feature.md"],
+  "artifact parser": ["plugin/skills/empstack/playbooks/investigation.md"],
+  "swarm workers": ["plugin/skills/empstack/references/subagents.md", "plugin/skills/empstack/playbooks/autopilot-full.md"],
   verifier: ["plugin/skills/empstack/playbooks/shipping.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/figure-it-out/SKILL.md"],
   "visual-parity workers": ["plugin/skills/empstack/playbooks/visual-parity.md"],
   "arena runners": ["plugin/skills/arena/SKILL.md"],
-  "arena cross-judge": ["plugin/skills/arena/SKILL.md", "plugin/skills/empstack/playbooks/eval.md"],
+  "arena cross-judge": ["plugin/skills/arena/SKILL.md"],
   "interrogate reviewers": ["plugin/skills/interrogate/SKILL.md"],
   "comment-sicko": ["plugin/skills/no-comments/SKILL.md"],
   explorer: ["plugin/skills/how/SKILL.md", "plugin/skills/grill/SKILL.md"],
-  research: ["plugin/skills/research/SKILL.md", "plugin/skills/empstack/playbooks/wayfinder.md"],
+  research: ["plugin/skills/research/SKILL.md"],
   "history reader": ["plugin/skills/recall/SKILL.md", "plugin/skills/automate-me/SKILL.md"],
   "record investigator": ["plugin/skills/recall/SKILL.md"],
   "feature reader": ["plugin/skills/maintain-verification-skill/SKILL.md"],

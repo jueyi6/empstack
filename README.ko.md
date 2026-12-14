@@ -71,15 +71,15 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ## 사용법
 
-평소처럼 개발 작업을 요청하면 됩니다. 모델은 작업을 자기 방식대로 풀고, 세션 시작 안내가 `empstack:empstack` 스킬을 열 때를 알려 줍니다. 코드를 읽어서는 확인되지 않는 버그, 두 번 실패한 수정, 설계 선택이나 계획, 여러 세션에 걸치는 일, 에이전트 실행, PR 열기나 출하, 긴 무인 실행이 그 경우입니다. 스킬은 작업 단계에 맞는 플레이북을 알려 줍니다.
+평소처럼 개발 작업을 요청하면 됩니다. 모델은 작업을 자기 방식대로 풀고, 세션 시작 안내가 `empstack:empstack` 스킬을 열 때를 알려 줍니다. 코드를 읽어서는 확인되지 않는 버그, 리팩터링, 느린 코드, 두 번 실패한 수정, 설계 선택이나 계획, 여러 세션에 걸치는 일, 에이전트 실행, PR 열기나 출하, 긴 무인 실행이 그 경우입니다. 스킬은 작업 단계에 맞는 플레이북을 알려 줍니다.
 
 - **지도(Wayfind).** 한 세션에 담기지 않는 큰 일이고 어디서 시작할지도 모르는 경우입니다. Wayfinder 플레이북이 결정 티켓 지도를 만들고, 세션마다 티켓 하나씩 인터뷰·프로토타입·조사로 풀어서 더 정할 것이 없을 때까지 갑니다.
-- **결정(Decide).** 무엇을 만들지 아직 정해지지 않은 경우입니다. Interview 플레이북이 한 번에 한 묶음씩 질문하고 질문마다 추천 답을 붙입니다. 코드나 도구로 알 수 있는 사실은 묻지 않고 직접 찾아봅니다. 실험으로 정할 수 있는 선택은 프로토타입으로, 지금 코드가 어떻게 동작하는지는 조사로 풉니다.
-- **분해(Decompose).** 무엇을 만들지는 정해졌지만 PR 하나로는 안 되는 경우입니다. Decomposition 플레이북이 선행 티켓과 증명 줄을 단 티켓으로 나눠 트래커나 로컬 파일에 올립니다.
-- **구현(Build).** 바꿀 것이 있는 경우입니다. 맞는 플레이북(버그 수정, 기능, 리팩터링, 성능 문제 외 6개)을 골라 검증까지 따라갑니다.
+- **결정(Decide).** 무엇을 만들지 아직 정해지지 않은 경우입니다. `grill`이 한 번에 한 묶음씩 질문하고 질문마다 추천 답을 붙입니다. 코드나 도구로 알 수 있는 사실은 묻지 않고 직접 찾아봅니다. 실험으로 정할 수 있는 선택은 프로토타입으로, 지금 코드가 어떻게 동작하는지는 조사로 풉니다.
+- **분해(Decompose).** 무엇을 만들지는 정해졌고 티켓으로 나눌 경우입니다. Decomposition 플레이북이 선행 티켓과 검증 방법을 단 티켓으로 나눠 트래커나 로컬 파일에 올립니다.
+- **구현(Build).** 바꿀 것이 있는 경우입니다. 맞는 플레이북(버그 수정, 리팩터링, 성능 문제 외 4개)을 골라 검증까지 따라갑니다.
 - **출하(Ship).** 바꾼 것을 내보내는 경우입니다. PR을 열고, 초록불이 될 때까지 지켜보고, 검증된 스택을 올리거나, 큐 전체를 autopilot으로 돌립니다.
 
-플레이북은 끝에서 다음 플레이북을 알려 줍니다. 세션 이어받기(Session pickup), 무인 실행(Autonomous run), worktree 정리(Worktree cleanup)는 어느 단계에서나 씁니다.
+플레이북은 끝에서 다음 플레이북을 알려 줍니다. 무인 실행(Autonomous run)과 worktree 정리(Worktree cleanup)는 어느 단계에서나 씁니다.
 
 모든 스킬은 `/empstack:<이름>`으로 직접 부를 수 있습니다. empstack 자체에 대한 질문은 `/empstack:help`가 답합니다. `/empstack:language 한국어`를 실행하면 아래의 답변 언어 교정이 켜집니다. 전체 목록은 [플레이북](#플레이북)과 [스킬](#스킬)에 있습니다.
 
@@ -90,30 +90,24 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | 단계 | 플레이북 | 하는 일 |
 | --- | --- | --- |
 | 지도 | [Wayfinder](plugin/skills/empstack/playbooks/wayfinder.md) | 한 세션에 담기지 않는 일에 씁니다. 트래커에 결정 티켓 지도를 쓰고, 세션마다 티켓 하나씩 풉니다. 직접 만들지는 않습니다. |
-| 결정 | [Interview](plugin/skills/empstack/playbooks/interview.md) | `grill`로 한 묶음씩 질문하고 질문마다 추천 답을 붙여, 무엇을 만들지 정해질 때까지 갑니다. |
-| 결정 | [Prototype](plugin/skills/empstack/playbooks/prototype.md) | 실행해 보면 정할 수 있는 설계 선택을, 버릴 시안을 빠르게 만들어 정합니다. 실제 구현은 Feature가 이어받습니다. |
-| 결정 | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | 읽기 전용입니다. 코드에 대한 질문에 출처를 단 설명이나 추천으로 답하고, 아무것도 바꾸지 않습니다. |
-| 분해 | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | 정해진 일을 PR 하나씩의 티켓으로 나누고, 선행 관계와 증명 줄을 답니다. 나눈 결과는 사용자가 승인하고, 구현은 하지 않습니다. |
+| 결정 | [Prototype](plugin/skills/empstack/playbooks/prototype.md) | 실행해 보면 정할 수 있는 설계 선택을, 버릴 시안을 빠르게 만들어 정합니다. |
+| 결정 | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | 읽기 전용입니다. 코드, 실행 중 증상, 이미 있는 캡처(프로필, 힙 스냅숏, 트레이스)에 대한 질문에 출처를 단 설명이나 추천으로 답하고, 아무것도 바꾸지 않습니다. |
+| 분해 | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | 정해진 일을 PR 하나씩의 티켓으로 나누고, 선행 관계와 검증 방법을 답니다. 나눈 결과는 사용자가 승인하고, 구현은 하지 않습니다. |
 | 구현 | [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) | 재현부터 시작합니다. 내보내는 줄마다 실행 중에 얻은 증거가 있어야 합니다. |
-| 구현 | [Feature](plugin/skills/empstack/playbooks/feature.md) | 병렬 작업을 계획하고, 데이터 모양을 정하고, 구현을 맡기고, 실제 앱에서 검증합니다. |
 | 구현 | [Refactoring](plugin/skills/empstack/playbooks/refactoring.md) | 동작은 고정한 채 구조만 바꿉니다. 도중에 찾은 버그나 빠진 기능은 따로 뗍니다. |
-| 구현 | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | 기준 트레이스와 목표치를 먼저 잡고, 수정마다 측정값을 붙입니다. |
+| 구현 | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | 기준 트레이스를 먼저 잡고, 수정마다 측정값을 붙입니다. |
 | 구현 | [Hillclimb](plugin/skills/empstack/playbooks/hillclimb.md) | 지표 하나를 목표까지 반복해서 올립니다. 변경 하나, 측정 하나, 유지 또는 되돌리기. |
-| 구현 | [Runtime forensics](plugin/skills/empstack/playbooks/runtime-forensics.md) | 돌고 있는 프로세스를 계측해서(CPU 프로필, 힙 스냅숏, 트레이스) 출처를 단 진단을 냅니다. 고치지는 않습니다. |
-| 구현 | [Trace forensics](plugin/skills/empstack/playbooks/trace-forensics.md) | cpuprofile이나 spindump처럼 이미 있는 캡처로, 다시 돌리지 않고 진단합니다. |
 | 구현 | [Visual parity](plugin/skills/empstack/playbooks/visual-parity.md) | UI를 스크린숏 기준선과 픽셀 단위로 똑같이 유지하고, 이미지 비교로 증명합니다. |
 | 구현 | [Authoring a skill or agent](plugin/skills/empstack/playbooks/authoring-a-skill-or-agent.md) | SKILL.md나 에이전트 정의를 쓰거나 고칩니다. 직접 만든 에이전트 종류에 모델 스위치와 자동 압축 크기를 주는 일도 여기서 합니다. |
 | 구현 | [Eval](plugin/skills/empstack/playbooks/eval.md) | 후보를 비교하는 블라인드 실험을 설계하고, 돌리고, 결과를 정리합니다. |
 | 출하 | [Opening a PR](plugin/skills/empstack/playbooks/opening-a-pr.md) | trunk에서 딴 worktree, 작은 커밋, diff에 `/simplify`, 그다음 PR입니다. PR을 요청했거나 무인 실행일 때만 돕니다. |
 | 출하 | [Babysit](plugin/skills/empstack/playbooks/babysit.md) | 열린 PR을 세 모드 중 하나로 지켜봅니다. 병합 가능할 때까지 미는 `drive`, 리뷰 스레드만 보는 `threads-only`, 한 번 훑는 `check`. |
 | 출하 | [Shipping](plugin/skills/empstack/playbooks/shipping.md) | PR마다 코드를 쓰지 않은 에이전트가 검증하게 하고, 검증된 묶음을 스택 맨 아래부터 올립니다. |
-| 출하 | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | PR 큐를 구현부터 병합까지 끌고 갑니다. PR마다 담당이 하나씩 있고, 리뷰 스웜이 코드를 증명한 뒤에야 올립니다. |
-| 출하 | [Autopilot-stack](plugin/skills/empstack/playbooks/autopilot-stack.md) | Autopilot-full과 같지만, PR마다 검증되고 초록불이면 멈추고 병합하지 않은 채 넘겨줍니다. |
+| 출하 | [Autopilot-full](plugin/skills/empstack/playbooks/autopilot-full.md) | PR 큐를 구현부터 병합 준비까지 끌고 갑니다. PR마다 담당이 하나씩 있고, 리뷰 스웜이 코드를 증명합니다. 반영을 요청했을 때만 병합하고, 아니면 병합하지 않은 채 넘겨줍니다. |
 | 어느 단계든 | [Autonomous run](plugin/skills/empstack/playbooks/autonomous-run.md) | 확인할 수 있는 종료 조건을 먼저 정하고, 멈추지 않고 거기까지 갑니다. |
-| 어느 단계든 | [Session pickup](plugin/skills/empstack/playbooks/session-pickup.md) | 이전 세션이 남긴 결정 기록, 대화 기록, 브랜치에서 이어 갑니다. 한 일을 다시 하지 않습니다. |
-| 어느 단계든 | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | git worktree와 시뮬레이터를 크기, 나이, 병합 상태, 쓰는 대화별로 점검하고, 안 쓴다고 확인된 것만 지웁니다. |
+| 어느 단계든 | [Worktree cleanup](plugin/skills/empstack/playbooks/worktree-cleanup.md) | git worktree를 크기, 나이, 병합 상태, 쓰는 대화별로 점검하고, 안 쓴다고 확인된 것만 지웁니다. |
 
-맞는 플레이북이 없는 크거나 여러 곳에 걸친 일은 `figure-it-out` 스킬로 갑니다.
+맞는 플레이북이 없는 큰 일은 `figure-it-out` 스킬로 갑니다.
 
 ## 스킬
 
@@ -141,13 +135,13 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | [`why`](plugin/skills/why/SKILL.md) | 코드가 왜 이렇게 생겼는지, 어떤 숫자가 어디서 왔는지 그 이력을 출처로 들어 설명합니다. | 단계 |
 | [`teach`](plugin/skills/teach/SKILL.md) | 변경이나 서브시스템에 `how`, `why` 또는 둘 다를 돌리고 결과를 쉽게 풀어 줍니다. | 단계 |
 | [`sharpen`](plugin/skills/sharpen/SKILL.md) | 프롬프트를 더 크게가 아니라 더 깊게 다시 씁니다. 최고 전문가라면 더할 것, 그들의 재료와 방법, 바깥 검증을 넣습니다. 프롬프트만 돌려주고 일 자체는 하지 않습니다. | Claude |
-| [`reframe`](plugin/skills/reframe/SKILL.md) | 만들려는 것을 부르는 전문 용어를 이웃 분야 용어까지 알려 주고, 인용한 출처를 모두 확인한 뒤, 사용자의 설명을 그 용어로 다시 씁니다. 만들 것을 일상 언어로 설명했는데 그 분야에 자리 잡은 용어가 있으면 Interview와 Wayfinder 플레이북이 먼저 권합니다. | 단계 |
+| [`reframe`](plugin/skills/reframe/SKILL.md) | 만들려는 것을 부르는 전문 용어를 이웃 분야 용어까지 알려 주고, 인용한 출처를 모두 확인한 뒤, 사용자의 설명을 그 용어로 다시 씁니다. 만들 것을 일상 언어로 설명했는데 그 분야에 자리 잡은 용어가 있으면 `grill`이 먼저 권합니다. | 단계 |
 
 ### 기획과 설계
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`grill`](plugin/skills/grill/SKILL.md) | 열린 결정이 모두 정해질 때까지 인터뷰합니다. 한 번에 번호 붙은 질문을 다섯 개까지, 질문마다 추천 답을 붙입니다. Interview 플레이북이 돌립니다. | 단계 |
+| [`grill`](plugin/skills/grill/SKILL.md) | 열린 결정이 모두 정해질 때까지 인터뷰합니다. 한 번에 번호 붙은 질문을 다섯 개까지, 질문마다 추천 답을 붙입니다. 무엇을 만들지 사용자가 정할 때 진입 스킬이 돌리고, Wayfinder 플레이북은 이것으로 목표를 정합니다. | 단계 |
 | [`architect`](plugin/skills/architect/SKILL.md) | 함수 경계를 넘는 코드를 쓰기 전에 타입, 시그니처, 모듈 경계의 모양을 두 가지 그려 보고, 호출하는 쪽이 가장 적게 알아도 되는 쪽을 고릅니다. 여러 시스템에 걸치거나 되돌리기 어려운 설계는 `arena`로 갑니다. | 단계 |
 | [`domain-modeling`](plugin/skills/domain-modeling/SKILL.md) | 설계하면서 프로젝트 용어를 `GLOSSARY.md`에 정리하고 결정을 ADR로 남깁니다. | 단계 |
 | [`setup-tracker`](plugin/skills/setup-tracker/SKILL.md) | 이 저장소의 이슈와 도메인 문서가 어디 있는지 기록합니다. Wayfinder와 Decomposition 플레이북에 필요하고, 저장소마다 한 번 합니다. | 단계 |
@@ -237,14 +231,14 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
 | `never-block-on-the-human` | 진입 스킬의 Contract. |
 | `encode-lessons-in-structure` | 진입 스킬 `references/build.md`의 Default 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
-| `subtract-before-you-add` | Refactoring 플레이북 3단계. |
+| `subtract-before-you-add` | Refactoring 플레이북. |
 | `foundational-thinking` | `model-the-domain`, 준비 작업 순서는 `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
 | `experience-first` | 기능을 덜어 내거나 덜 내보내기: 모델이 시키지 않아도 합니다. 느낌으로 갈리는 선택: Prototype 플레이북. |
-| `laziness-protocol` | 변경이 닿는 호출부와 읽는 곳을 수정 전에 모두 찾기: Feature, Bug fix, Refactoring 플레이북의 검증 단계. 군더더기부터 걷어 내기: Refactoring 플레이북 3단계. 가장 작은 변경: 모델이 시키지 않아도 합니다. |
+| `laziness-protocol` | 변경이 닿는 호출부와 읽는 곳을 수정 전에 모두 찾기: `references/build.md`의 Defaults. 군더더기부터 걷어 내기: Refactoring 플레이북. 가장 작은 변경: 모델이 시키지 않아도 합니다. |
 
 ### 예전 스킬
 
@@ -257,6 +251,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `ketchup` | Claude Code의 `/recap`. 세션을 한 줄로 요약하고, 자리를 비웠다 돌아오면 저절로도 보여 줍니다. 무인 실행 뒤에는 최종 보고가 사용자를 기다리는 항목을 적습니다. |
 | `ketchup-video` | `ketchup`과 같이 `/recap`. 영상 요약은 없습니다. |
 | Pause safely (플레이북) | 멈추기 전에 `wip:` 커밋과 메모를 남겨 달라고 말로 요청합니다. Claude Code가 대화 기록을 남기므로 `--resume`이나 세션 목록으로 같은 대화를 이어 갑니다. 무인 실행을 계속 이어 가기: 진입 스킬 Contract의 Unattended runs. autopilot 멈추기: Autopilot-full 7단계. |
+| Session pickup (플레이북) | 이어 갈 노트를 지목해 요청합니다("HANDOFF.md 읽고 이어서 해"). 노트가 없으면 `/empstack:recall`이 이전 대화를 이어받습니다. |
 | `swarm` | 병렬 작업자를 말로 요청합니다. 규칙은 [`subagents.md`](plugin/skills/empstack/references/subagents.md)의 Parallel workers에 있고, `swarm workers`에 고정한 값도 그대로 적용됩니다. |
 | `tdd` | [버그 수정](plugin/skills/empstack/playbooks/bug-fix.md) playbook의 4단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
 

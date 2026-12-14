@@ -73,35 +73,36 @@ test("the main session's playbooks are its stage and its flow, and a new prompt 
   const seen = unseen();
   assert.equal(note(seen, "skill/empstack", true), true);
   assert.equal(note(seen, "skill/empstack", true), false);
-  note(seen, "playbook/interview", true);
-  note(seen, "playbook/feature", true);
+  note(seen, "playbook/prototype", true);
+  note(seen, "playbook/bug-fix", true);
   // A subagent's read is in the turn, but leaves the stage and the flow alone.
   note(seen, "playbook/shipping", false);
-  note(seen, "playbook/feature", true);
+  note(seen, "playbook/bug-fix", true);
   note(seen, "skill/not-a-skill", true);
   let view = viewOf(catalog, seen);
-  assert.deepEqual([view.stage?.group, view.stage?.name], ["Build", "Feature"]);
-  assert.deepEqual(view.flow.map((e) => e.name), ["Interview", "Feature"]);
-  assert.deepEqual(view.active.map((e) => e.name), ["empstack", "Interview", "Feature", "Shipping"]);
+  assert.deepEqual([view.stage?.group, view.stage?.name], ["Build", "Bug fix"]);
+  assert.deepEqual(view.flow.map((e) => e.name), ["Prototype", "Bug fix"]);
+  assert.deepEqual(view.active.map((e) => e.name), ["empstack", "Prototype", "Bug fix", "Shipping"]);
 
   assert.equal(newTurn(seen), true);
   assert.equal(newTurn(seen), false);
   note(seen, "skill/unslop", true);
   view = viewOf(catalog, seen);
-  assert.equal(view.stage?.name, "Feature");
+  assert.equal(view.stage?.name, "Bug fix");
   assert.deepEqual(view.active.map((e) => e.name), ["unslop"]);
   const marks = new Map(view.groups.flatMap((g) => g.entries.map((x) => [x.entry.key, x.mark])));
-  assert.deepEqual(["skill/unslop", "playbook/feature", "skill/grill"].map((k) => marks.get(k)), ["active", "used", "idle"]);
+  assert.deepEqual(["skill/unslop", "playbook/bug-fix", "skill/grill"].map((k) => marks.get(k)), ["active", "used", "idle"]);
 });
 
 test("a playbook's steps are its first numbered list, each cut to its lead", () => {
   const outline = (name) => outlineOf(playbooks.get(name));
-  assert.equal(outline("feature").steps.length, 6);
-  assert.deepEqual(outline("feature").steps.slice(0, 2), ["Write the throughput checkpoint before any fan-out", "Choose the data shape first"]);
-  assert.equal(outline("shipping").steps[0], "Resolve the forge, then verify each PR independently before it lands");
+  assert.equal(outline("bug-fix").steps.length, 4);
+  assert.deepEqual(outline("bug-fix").steps.slice(0, 2), ["Reproduce it yourself on the real interface", "Find the cause with runtime evidence, not by reading alone, and confirm the mec…"]);
+  assert.equal(outline("shipping").steps[0], "Have each PR verified by an agent that did not write it");
   // A template's list and a second procedure are not steps.
-  assert.equal(outline("decomposition").steps.length, 9);
-  assert.deepEqual([outline("wayfinder").steps.length, outline("wayfinder").steps[0]], [6, "Name the goal"]);
+  assert.equal(outline("decomposition").steps.length, 6);
+  assert.deepEqual(outlineOf("1. **First** a.\n2. **Second** b.\n\n#### Later\n\n1. **Other** c.\n").steps, ["First", "Second"]);
+  assert.deepEqual([outline("wayfinder").steps.length, outline("wayfinder").steps[0]], [3, "Name the goal"]);
   assert.deepEqual(outline("opening-a-pr").steps, []);
   for (const [name, text] of playbooks)
     assert.ok(outlineOf(text).steps.every((s) => s.length > 0 && s.length <= 80 && !/[*`]/.test(s)), name);
@@ -119,7 +120,7 @@ test("every name a playbook's Next line gives shows as the next stage, playbook 
     note(seen, `playbook/${name}`, true);
     return viewOf(catalog, seen).next.map((e) => e.key);
   };
-  assert.deepEqual(next("feature"), ["playbook/opening-a-pr"]);
+  assert.deepEqual(next("bug-fix"), ["playbook/opening-a-pr"]);
   assert.deepEqual(next("investigation"), ["stage/Build"]);
   assert.deepEqual(next("wayfinder"), ["playbook/decomposition", "skill/figure-it-out"]);
 });
@@ -160,11 +161,11 @@ test("Claude Code's own task tools show as steps after the list", () => {
 
 test("the view walks the task list, else the playbook's steps, with each subagent under the step it started in", () => {
   const seen = unseen();
-  note(seen, "playbook/feature", true);
+  note(seen, "playbook/bug-fix", true);
   spawned(seen, { id: "a0", prompt: "Look around.", description: "Find callers", type: "Explore", model: "claude-haiku-5-5" });
   let view = viewOf(catalog, seen);
-  assert.equal(view.steps.length, 6);
-  assert.deepEqual([view.steps[0]?.text, view.steps[0]?.status], ["Write the throughput checkpoint before any fan-out", undefined]);
+  assert.equal(view.steps.length, 4);
+  assert.deepEqual([view.steps[0]?.text, view.steps[0]?.status], ["Reproduce it yourself on the real interface", undefined]);
   assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
 
   planned(seen, PLAN, { items: [{ content: "Trace", status: "completed" }, { content: "Write the code", status: "in_progress" }] });

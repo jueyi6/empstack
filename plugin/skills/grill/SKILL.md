@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Interview the user until you reach a shared understanding. Facts are your job: look up or run anything the repo or tools can answer. Decisions are the user's: put each to them and wait.
 
+When the user describes in everyday words something in a field with its own terms, offer `../reframe/SKILL.md` first, and grill in the terms it teaches.
+
 1. In a repo, read its glossary: the one `docs/agents/domain.md` names, else `GLOSSARY.md` or the one `GLOSSARY-MAP.md` names for this area.
 2. Keep a **decision list**: each decision and the decisions it waits on. The **ready questions** are those whose prerequisites are settled.
 3. Settle the facts the ready questions rest on yourself. A fact needs a wide search → one read-only `Explore` agent whose brief carries `Switch: explorer`.

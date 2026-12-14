@@ -8,15 +8,13 @@ import { NEXT, STAGES, nextLine, slug, stageCatalog, stageStep } from "../../plu
 export const ENTRY = "empstack";
 const LANDINGS = ["shipping", "autopilot-full"];
 // Steps that start work the person has to ask for, each with the file and the
-// sentence that say so. `to` gates every step into a playbook, `from` every step out of one.
+// words that say so. `to` gates every step into a playbook, `from` every step out of one.
 const GATES = [
-  { to: "babysit", file: "opening-a-pr", says: "Opening a PR does not start a babysit." },
-  { to: "shipping", file: "babysit", says: "Babysitting never authorizes merging." },
-  { from: "investigation", file: "investigation", says: "hand back to the user and re-route to Bug fix or Feature." },
-  { from: "runtime-forensics", file: "runtime-forensics", says: "No fix unless asked." },
-  { from: "trace-forensics", file: "trace-forensics", says: "no fix unless asked." },
-  { from: "decomposition", file: "decomposition", says: "Building starts on the operator's go." },
-  { from: "prototype", file: "prototype", says: "the real build waits for the person." },
+  { to: "babysit", file: "opening-a-pr", says: "when the person asks for the PR's status." },
+  { to: "shipping", file: "babysit", says: "the person asks to land it." },
+  { from: "investigation", file: "investigation", says: "when the user asks for the change." },
+  { from: "decomposition", file: "decomposition", says: "on the operator's go." },
+  { from: "prototype", file: "prototype", says: "when the person asks to build it." },
 ];
 // "the playbook" with no name in between hands back to a playbook already under way.
 const HANDS_BACK = /\bthe playbook\b/;

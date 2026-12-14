@@ -30,7 +30,7 @@ test("catalog: the stage step must come first", () => {
 });
 
 test("next: a Next line naming no playbook, stage or skill with a Next line", () => {
-  breaks(withNext(copy(), "feature", "the **teach** skill."), "next", "feature");
+  breaks(withNext(copy(), "bug-fix", "the **teach** skill."), "next", "bug-fix");
 });
 
 test("reach: a node neither the stage step nor any Next line names", () => {
@@ -39,7 +39,7 @@ test("reach: a node neither the stage step nor any Next line names", () => {
 });
 
 test("stop: a Next line with no way on, and a file with no Next line", () => {
-  breaks(withNext(copy(), "session-pickup", "whichever fits."), "stop", "session-pickup");
+  breaks(withNext(copy(), "autonomous-run", "whichever fits."), "stop", "autonomous-run");
   breaks(edit(copy(), "babysit", "**Next:** ", ""), "stop", "babysit");
 });
 
@@ -54,7 +54,7 @@ test("loop: a loop through a step that waits on the person has a way out", () =>
 });
 
 test("land: a change that can no longer reach Shipping", () => {
-  breaks(withNext(copy(), "opening-a-pr", "none."), "land", "feature", "bug-fix", "opening-a-pr");
+  breaks(withNext(copy(), "opening-a-pr", "none."), "land", "bug-fix", "refactoring", "opening-a-pr");
 });
 
 test("ask: a babysit or a merge nobody asked for", () => {
@@ -63,20 +63,26 @@ test("ask: a babysit or a merge nobody asked for", () => {
 });
 
 test("ask: a build after a prototype nobody asked for", () => {
-  breaks(withNext(copy(), "prototype", "the playbook that sent you here, else the **Feature** playbook."), "ask", "prototype");
+  breaks(withNext(copy(), "prototype", "the playbook that sent you here, else **Build**."), "ask", "prototype");
 });
 
-test("ask: a fix after a diagnosis, the wait shared by names joined with or", () => {
-  breaks(withNext(copy(), "trace-forensics", "the **Bug fix** or **Perf issue** playbook."), "ask", "trace-forensics");
+test("ask: a fix after a diagnosis nobody asked for", () => {
   breaks(withNext(copy(), "investigation", "none, or a **Build** playbook."), "ask", "investigation");
 });
 
+test("ask: names joined with or share the wait after them", () => {
+  const line = "the **Bug fix** or **Perf issue** playbook when the user asks for the change.";
+  assert.equal(has(routingProblems(withNext(copy(), "investigation", line)), "ask", "investigation"), false);
+  breaks(withNext(copy(), "investigation", "the **Bug fix** or **Perf issue** playbook."), "ask", "investigation");
+});
+
 test("ask: a wait after a closing comma covers every name before it", () => {
-  const line = "a **Build** playbook for one ticket, the **Autopilot-stack** playbook for several, on the operator's go.";
+  const line = "a **Build** playbook for one ticket, the **Autopilot-full** playbook for several, on the operator's go.";
   assert.equal(has(routingProblems(withNext(copy(), "decomposition", line)), "ask", "decomposition"), false);
 });
 
 test("cite: a gate whose sentence left its file", () => {
-  breaks(edit(copy(), "trace-forensics", "no fix unless asked.", "no fix."), "cite", "trace-forensics");
-  breaks(edit(copy(), "opening-a-pr", "Opening a PR does not start a babysit.", ""), "cite", "opening-a-pr");
+  breaks(edit(copy(), "investigation", "when the user asks for the change.", "when asked."), "cite", "investigation");
+  breaks(edit(copy(), "opening-a-pr", "when the person asks for the PR's status.", "when asked."), "cite", "opening-a-pr");
+  breaks(edit(copy(), "babysit", "the person asks to land it.", "asked."), "cite", "babysit");
 });

@@ -7,7 +7,7 @@ import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs"
 // Every session pays for this note, so it holds only when to invoke the skill.
 // How closely each model follows the skill is in the skill.
 export const NOTE =
-  "empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug that reading the code cannot confirm, a fix that failed twice, a design choice or a plan to make, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run.";
+  "empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, spawning agents, a PR or shipping, or an unattended run.";
 
 // empstack:lean's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
 const memoryNote = (dir) =>

@@ -13,7 +13,7 @@ Read both records. Chat history holds what you did and decided. The shared recor
 
 ## Route
 
-- One specific prior chat to resume → `../empstack/playbooks/session-pickup.md` instead.
+- One specific prior chat to resume → read it yourself as [references/reading-history.md](references/reading-history.md) says, and skip the rest of this skill.
 - Turning habits into durable rules and a skill → **automate-me** instead.
 - The user already gave a full state capsule (paths, branch, the change) → use it, and skip the history readers.
 

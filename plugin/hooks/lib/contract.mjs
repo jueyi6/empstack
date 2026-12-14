@@ -17,7 +17,7 @@ export function workerContract(agentType, pluginRoot) {
 const RULES = "[empstack worker rules]";
 // The first line leads wrote before the rules rode in. A path with spaces is often quoted.
 const KICKOFF = /^\s*Read\s.*\bworker\.md["'`]?\s+before anything else\b\.?[ \t]*(\r?\n)*/;
-const ANSWER = new Set(["explorer", "transcript reader", "history reader", "record investigator", "feature reader", "artifact parser", "upstream reader"]);
+const ANSWER = new Set(["explorer", "history reader", "record investigator", "feature reader", "artifact parser", "upstream reader"]);
 const REVIEW = new Set(["verifier", "trail reviewer"]);
 
 function section(text, title) {

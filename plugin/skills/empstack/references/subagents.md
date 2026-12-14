@@ -22,6 +22,8 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so for work that depends on uncommitted changes, write them, untracked files included, to a patch the brief says to `git apply` and confirm with `git status`. Once you have what you need from a worktree, remove it with `git worktree remove` and delete its branch, unless it holds unmerged work you still need.
 
+**Code workers.** A worker that writes code for a change no playbook names carries `Switch: feature`.
+
 **Parallel workers.** Workers on slices of one job, or racing on one brief, each get `Switch: swarm workers` in the brief.
 
 - A race declares its selection rule before spawning: `first pass`, `rank all` or `best-of`. A model race names each arm's model and leaves the `Switch:` line out. With `default` pinned, every arm runs on that pin, so say the race cannot compare models.

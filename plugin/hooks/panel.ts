@@ -126,7 +126,9 @@ const skillGroup = (folder: string): Group =>
 const plain = (text: string): string => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').trim()
 
 function stepLead(step: string): string {
-  const lead = plain(/^\*\*(.+?)\*\*/.exec(step)?.[1] ?? step.split(/(?<=[.:])\s/)[0] ?? step).replace(/[.:]$/, '')
+  const lead = plain(/^\*\*(.+?)\*\*/.exec(step)?.[1] ?? step.split(/(?<=[.:])\s/)[0] ?? step)
+    .replace(/\s*\([^()]*\.md\)/g, '')
+    .replace(/[.:]$/, '')
   return lead.length > MAX_STEP ? `${lead.slice(0, MAX_STEP - 1)}…` : lead
 }
 

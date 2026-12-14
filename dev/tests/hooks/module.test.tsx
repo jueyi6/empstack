@@ -3021,7 +3021,7 @@ test('days kept set in settings.json by hand show at the next prompt', async ($,
 })
 
 test('a switchboard with many switch lines lists every one in the model block', async ($, on) => {
-  const names = ['bug-fix', 'feature', 'refactoring', 'perf-issue', 'hillclimb', 'autopilot owner', 'watcher', 'artifact parser', 'transcript reader', 'swarm workers', 'verifier', 'visual-parity workers', 'arena runners', 'arena cross-judge', 'interrogate reviewers', 'comment-sicko', 'explorer', 'research', 'history reader', 'record investigator', 'feature reader', 'trail reviewer', 'figure-it-out workers', 'upstream reader', 'upstream port']
+  const names = ['bug-fix', 'feature', 'refactoring', 'perf-issue', 'hillclimb', 'autopilot owner', 'watcher', 'artifact parser', 'swarm workers', 'verifier', 'visual-parity workers', 'arena runners', 'arena cross-judge', 'interrogate reviewers', 'comment-sicko', 'explorer', 'research', 'history reader', 'record investigator', 'feature reader', 'trail reviewer', 'figure-it-out workers', 'upstream reader', 'upstream port']
   const board = `${EDIT_BOARD}\ndefault: auto                 # a spawn whose brief names no switch below\n${names.map(name => `${name}: auto   # note`).join('\n')}\n`
   engine(on, { language: '{"language":"English"}', switches: board, settingsFile: '{}\n', settings: {} })
   await $.session.start(START)

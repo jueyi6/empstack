@@ -125,7 +125,6 @@ hillclimb: auto               # one try at raising a measured score
 autopilot owner: auto         # takes one pull request from build to merge in Autopilot
 watcher: auto                 # waits for an event that takes judgment to spot
 artifact parser: auto         # boils a large trace, profile or log down to the cause
-transcript reader: auto       # reads an old chat's transcript
 swarm workers: auto           # one slice of a parallel fan-out
 verifier: auto                # checks a change it did not write
 visual-parity workers: auto   # rebuilds one UI component to match a reference
