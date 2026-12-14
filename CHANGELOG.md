@@ -26,6 +26,7 @@
 
 ### Fixed
 
+- **Running `/empstack:setup` again no longer turns `prose check`, `serial reads`, `bulk reads`, `file collisions` or `bug review` back on.** Setup asks about none of them, and it kept only the settings it listed by name; it now keeps every setting it does not ask about as the switchboard sets it.
 - **In a git worktree or a subfolder of a repository, the session-start note now names the memory folder Claude Code loads, the one named after the repository's main checkout.** It named the folder next to the session's transcript, so what the short agent saved there never came back. An `autoMemoryDirectory` setting, `~` included, now wins as it does in Claude Code, and one that is not absolute is ignored as Claude Code ignores it. A project folder Claude Code did not name after the working folder, such as one `CLAUDE_CODE_PROJECT_DIR_NAME` names, keeps its own memory folder.
 - **`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` set in the shell now keeps the memory rules out of the session-start note.** The hook passed the variable's pending read, not its value, so only the setting in `settings.json` `env` turned the note off.
 - **A turn that ends on a question, or that started or messaged a linked session, is no longer sent back for its open plan items.** It waits for the person's answer or for that session, so the send-back only produced a "waiting" message that buried the question. In 126 plan send-backs over the last 30 days of local transcripts, about 32 followed a question and 20 followed handing work to a linked session.

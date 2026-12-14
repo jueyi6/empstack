@@ -144,9 +144,9 @@ upstream reader: auto         # notes what an upstream change means, for an emps
 upstream port: auto           # carries an upstream change into empstack's own files
 ```
 
-2. From an existing switchboard, keep these as it sets them, in place of the shape's defaults. Setup asks about none of them.
+2. From an existing switchboard, keep every line setup did not ask about as it sets it, in place of the shape's defaults.
    - Comment lines the user added, below the header.
-   - `sidebar` (`pane` in an older switchboard).
+   - Every setting setup did not ask about, such as `sidebar` (`pane` in an older switchboard), `prose check` or `bug review`.
    - Each `<model> autocompact` line (`<model> window` in an older switchboard).
    - Each `<agent type> autocompact` line, such as `poteto-agent autocompact: 150k`, after the model autocompact lines. `adaptive autocompact` is a setting, not an agent type.
    - `mcp idle` and `mcp idle keep`. If the user asks about them, [`mcp-proxy/README.md`](../../mcp-proxy/README.md) explains them.
