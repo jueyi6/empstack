@@ -96,8 +96,8 @@ test("the main session's playbooks are its stage and its flow, and a new prompt 
 
 test("a playbook's steps are its first numbered list, each cut to its lead", () => {
   const outline = (name) => outlineOf(playbooks.get(name));
-  assert.equal(outline("feature").steps.length, 8);
-  assert.deepEqual(outline("feature").steps.slice(0, 2), ["Trace the affected subsystem", "architect for the shape"]);
+  assert.equal(outline("feature").steps.length, 6);
+  assert.deepEqual(outline("feature").steps.slice(0, 2), ["Write the throughput checkpoint before any fan-out", "Choose the data shape first"]);
   assert.equal(outline("shipping").steps[0], "Resolve the forge, then verify each PR independently before it lands");
   // A template's list and a second procedure are not steps.
   assert.equal(outline("decomposition").steps.length, 9);
@@ -163,8 +163,8 @@ test("the view walks the task list, else the playbook's steps, with each subagen
   note(seen, "playbook/feature", true);
   spawned(seen, { id: "a0", prompt: "Look around.", description: "Find callers", type: "Explore", model: "claude-haiku-5-5" });
   let view = viewOf(catalog, seen);
-  assert.equal(view.steps.length, 8);
-  assert.deepEqual([view.steps[0]?.text, view.steps[0]?.status], ["Trace the affected subsystem", undefined]);
+  assert.equal(view.steps.length, 6);
+  assert.deepEqual([view.steps[0]?.text, view.steps[0]?.status], ["Write the throughput checkpoint before any fan-out", undefined]);
   assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
 
   planned(seen, PLAN, { items: [{ content: "Trace", status: "completed" }, { content: "Write the code", status: "in_progress" }] });

@@ -95,7 +95,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | 결정 | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | 읽기 전용입니다. 코드에 대한 질문에 출처를 단 설명이나 추천으로 답하고, 아무것도 바꾸지 않습니다. |
 | 분해 | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | 정해진 일을 PR 하나씩의 티켓으로 나누고, 선행 관계와 증명 줄을 답니다. 나눈 결과는 사용자가 승인하고, 구현은 하지 않습니다. |
 | 구현 | [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) | 재현부터 시작합니다. 내보내는 줄마다 실행 중에 얻은 증거가 있어야 합니다. |
-| 구현 | [Feature](plugin/skills/empstack/playbooks/feature.md) | 관련 서브시스템을 따라가 보고, 변경을 설계하고, 구현을 맡기고, 실제 앱에서 검증합니다. |
+| 구현 | [Feature](plugin/skills/empstack/playbooks/feature.md) | 병렬 작업을 계획하고, 데이터 모양을 정하고, 구현을 맡기고, 실제 앱에서 검증합니다. |
 | 구현 | [Refactoring](plugin/skills/empstack/playbooks/refactoring.md) | 동작은 고정한 채 구조만 바꿉니다. 도중에 찾은 버그나 빠진 기능은 따로 뗍니다. |
 | 구현 | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | 기준 트레이스와 목표치를 먼저 잡고, 수정마다 측정값을 붙입니다. |
 | 구현 | [Hillclimb](plugin/skills/empstack/playbooks/hillclimb.md) | 지표 하나를 목표까지 반복해서 올립니다. 변경 하나, 측정 하나, 유지 또는 되돌리기. |
@@ -237,14 +237,14 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
 | `never-block-on-the-human` | 진입 스킬의 Contract. |
 | `encode-lessons-in-structure` | 진입 스킬 `references/build.md`의 Default 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
-| `subtract-before-you-add` | Refactoring 플레이북 4단계. |
+| `subtract-before-you-add` | Refactoring 플레이북 3단계. |
 | `foundational-thinking` | `model-the-domain`, 준비 작업 순서는 `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
 | `experience-first` | 기능을 덜어 내거나 덜 내보내기: 모델이 시키지 않아도 합니다. 느낌으로 갈리는 선택: Prototype 플레이북. |
-| `laziness-protocol` | 변경이 닿는 호출부와 읽는 곳을 수정 전에 모두 찾기: Feature, Bug fix, Refactoring 플레이북의 검증 단계. 군더더기부터 걷어 내기: Refactoring 플레이북 4단계. 가장 작은 변경: 모델이 시키지 않아도 합니다. |
+| `laziness-protocol` | 변경이 닿는 호출부와 읽는 곳을 수정 전에 모두 찾기: Feature, Bug fix, Refactoring 플레이북의 검증 단계. 군더더기부터 걷어 내기: Refactoring 플레이북 3단계. 가장 작은 변경: 모델이 시키지 않아도 합니다. |
 
 ### 예전 스킬
 
@@ -258,7 +258,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 | `ketchup-video` | `ketchup`과 같이 `/recap`. 영상 요약은 없습니다. |
 | Pause safely (플레이북) | 멈추기 전에 `wip:` 커밋과 메모를 남겨 달라고 말로 요청합니다. Claude Code가 대화 기록을 남기므로 `--resume`이나 세션 목록으로 같은 대화를 이어 갑니다. 무인 실행을 계속 이어 가기: 진입 스킬 Contract의 Unattended runs. autopilot 멈추기: Autopilot-full 7단계. |
 | `swarm` | 병렬 작업자를 말로 요청합니다. 규칙은 [`subagents.md`](plugin/skills/empstack/references/subagents.md)의 Parallel workers에 있고, `swarm workers`에 고정한 값도 그대로 적용됩니다. |
-| `tdd` | [버그 수정](plugin/skills/empstack/playbooks/bug-fix.md) playbook의 5단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
+| `tdd` | [버그 수정](plugin/skills/empstack/playbooks/bug-fix.md) playbook의 4단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
 
 ## 알아서 돌아가는 것
 

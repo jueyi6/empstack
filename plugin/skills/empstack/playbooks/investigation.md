@@ -1,15 +1,13 @@
 ### Investigation
 
-**You own the answer. Plan, route, write.**
+Read-only: the output is a cited explanation or a recommendation, not a code change.
 
-Read-only: a cited explanation or a recommendation, not a code change.
-
-1. Trace the code the question is about with the **how** skill. For motivation questions, also route through the **why** skill. A person who wants to understand a change or subsystem, not just get an answer → the **teach** skill, which runs both.
-2. Produce the output. A question about how a system works gets Overview / Key Concepts / How It Works / Where Things Live / Gotchas. A narrow question gets a direct answer with `file:line`. A decision between alternatives gets a recommendation with a tradeoffs table.
+1. Trace the code with the **how** skill, plus the **why** skill for motivation questions. A person who wants to understand a change or subsystem, not just get an answer → the **teach** skill.
+2. How a system works → Overview / Key Concepts / How It Works / Where Things Live / Gotchas. A narrow question → a direct answer with `file:line`. A choice between alternatives → a recommendation with a tradeoffs table.
 3. Apply the **unslop** skill to the reply.
 
-No PR, no babysit, no `architect` unless the investigation precedes a code change. If it does, hand back to the user and re-route to Bug fix or Feature.
+If the investigation precedes a code change, hand back to the user and re-route to Bug fix or Feature.
 
-**Reply:** the investigation output. For "are we sure?" answers, include your real judgment with reasons. Push back if the premise is wrong (see Autonomy).
+**Reply:** the investigation output.
 
 **Next:** none, or a **Build** playbook when the user asks for the change.

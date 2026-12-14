@@ -1,14 +1,13 @@
 ### Session pickup
 
-**You own the resume point. Read the prior trail, don't redo it.**
+Resume from the prior trail; don't redo it.
 
-1. Locate the prior trail. A decision trail in `.empstack/`, a local transcript in this workspace's transcript folder, found as `../../recall/references/reading-history.md` says, or a pushed branch. Read the metadata overview and last messages first, then scan back for the decision points. Parse a long transcript in a subagent whose brief carries `Switch: transcript reader`, and keep the reduced timeline in the main thread.
-2. An open wayfinder map (see **Open maps** in `docs/agents/issue-tracker.md`) is the trail for a planning effort. Read its body and continue with "Work through the map" in the Wayfinder playbook. The rest of this playbook is for build work.
-3. Reconstruct operational state. The branch and worktree, what already landed (`git log`, `git diff` against the base), the open todos, the decisions made. The prior trail is authoritative input.
-4. Diff done vs pending. Compare what shipped against what was planned and name the resume point. Do not re-run the prior repro or redo completed work.
-5. Check each inherited claim of done once against the original goal on the real deliverable (the **prove-it-works** skill). A passing prior self-report is not the proof. A claim that holds stays done. One that fails goes back to pending.
-6. Route the remaining work to the matching playbook and pick the verdict: continue the execution, ship a finished recommendation, ratify or override a prior conclusion, or postmortem a failed run. The routed playbook owns the rest.
+1. Find the trail: a decision trail in `.empstack/`, a local transcript of this workspace (located as `../../recall/references/reading-history.md` says), or a pushed branch. Read the metadata and last messages first, then scan back for decision points. Parse a long transcript in a subagent whose brief carries `Switch: transcript reader`, and keep only the reduced timeline in the main thread.
+2. An open wayfinder map (**Open maps** in `docs/agents/issue-tracker.md`) is the trail for a planning effort: continue with "Work through the map" in the Wayfinder playbook. The rest of this playbook is for build work.
+3. Reconstruct the branch and worktree, what landed (`git log`, `git diff` against the base), the open todos and the decisions made. Name the resume point. Do not re-run the prior repro or redo finished work.
+4. Check each inherited claim of done once against the original goal on the real deliverable (**principle-prove-it-works**). A prior self-report is not proof. A claim that fails goes back to pending.
+5. Route the rest to the matching playbook with a verdict: continue the execution, ship a finished recommendation, ratify or override a prior conclusion, or postmortem a failed run.
 
-**Reply:** where the prior agent stopped, what you inherited vs redid (ideally nothing redone), the resume point, and the outcome.
+**Reply:** where the prior agent stopped, what you inherited vs redid, the resume point, and the outcome.
 
 **Next:** the playbook the prior trail stopped in.

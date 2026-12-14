@@ -95,7 +95,7 @@ The entry skill opens one of these for each task. They live in [`plugin/skills/e
 | Decide | [Investigation](plugin/skills/empstack/playbooks/investigation.md) | Read-only. Answers a question about the code with a cited explanation or a recommendation, and changes nothing. |
 | Decompose | [Decomposition](plugin/skills/empstack/playbooks/decomposition.md) | Splits settled work into tickets, one PR each, with blocking edges and a Proof line. You approve the breakdown. It implements nothing. |
 | Build | [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) | Starts from a reproduction. Every shipped line traces to runtime evidence. |
-| Build | [Feature](plugin/skills/empstack/playbooks/feature.md) | Traces the subsystem, designs the change, delegates the build, and verifies it in the real app. |
+| Build | [Feature](plugin/skills/empstack/playbooks/feature.md) | Plans the parallel work, picks the data shape, delegates the build, and verifies it in the real app. |
 | Build | [Refactoring](plugin/skills/empstack/playbooks/refactoring.md) | Changes structure while behavior stays pinned. A bug or missing feature it finds is split out. |
 | Build | [Perf issue](plugin/skills/empstack/playbooks/perf-issue.md) | Takes a baseline trace and a target first, then ties each fix to a measurement. |
 | Build | [Hillclimb](plugin/skills/empstack/playbooks/hillclimb.md) | Improves one metric toward a target in a loop: one change, one measurement, keep or revert. |
@@ -237,14 +237,14 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
 | `never-block-on-the-human` | The entry skill's Contract. |
 | `encode-lessons-in-structure` | A Default in the entry skill's `references/build.md`, and **correct** for a mistake agents keep repeating. |
-| `subtract-before-you-add` | Step 4 of the Refactoring playbook. |
+| `subtract-before-you-add` | Step 3 of the Refactoring playbook. |
 | `foundational-thinking` | `model-the-domain`, and setup order in `sequence-verifiable-units` |
 | `type-system-discipline` | `model-the-domain` |
 | `redesign-from-first-principles` | `converge-on-the-target` |
 | `outcome-oriented-execution` | `converge-on-the-target` |
 | `migrate-callers-then-delete-legacy-apis` | `converge-on-the-target` |
 | `experience-first` | Cutting a feature or shipping less: the model does it unasked. Settling a choice that turns on feel: the Prototype playbook. |
-| `laziness-protocol` | Finding every caller and reader a change reaches before the edit: the verify step of the Feature, Bug fix and Refactoring playbooks. Removing dead weight first: step 4 of the Refactoring playbook. The smallest change: the model makes it unasked. |
+| `laziness-protocol` | Finding every caller and reader a change reaches before the edit: the verify step of the Feature, Bug fix and Refactoring playbooks. Removing dead weight first: step 3 of the Refactoring playbook. The smallest change: the model makes it unasked. |
 
 ### Earlier skills
 
@@ -258,7 +258,7 @@ Skills and playbooks that are gone, and what does their job now. The skills' `/e
 | `ketchup-video` | `/recap`, as for `ketchup`. There is no video catch-up. |
 | Pause safely (playbook) | Ask in words for a `wip:` commit and a note before you stop. Claude Code keeps the transcript, and `--resume` or the session list continues the same conversation. Keeping an unattended run going: Unattended runs in the entry skill's Contract. Stopping an autopilot run: step 7 of Autopilot-full. |
 | `swarm` | Ask in words for parallel workers. Their rules are under Parallel workers in [`subagents.md`](plugin/skills/empstack/references/subagents.md), and a pin on `swarm workers` still applies to them. |
-| `tdd` | Step 5 of the [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |
+| `tdd` | Step 4 of the [Bug fix](plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |
 
 ## What runs on its own
 

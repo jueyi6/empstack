@@ -1,13 +1,13 @@
 ### Visual parity
 
-**You own pixel-exact equivalence. The baseline is the spec. You do not touch it.** Verify by image diff, not by eye.
+The goal is pixel-exact equivalence, proved by image diff, not by eye. The baseline is the spec.
 
-1. Establish the baseline first, before any migration: a visual regression script that screenshots the current component across its states, plus the target when matching two implementations. No baseline, no parity claim.
-2. Anti-shortcut clauses: no edits to that script, no baseline tampering, no component restructuring to make a diff pass. If the baseline looks wrong, stop and ask, don't edit it.
-3. Migrate one component at a time. Parallelize across worktrees, one worker per component, each brief carrying `Switch: visual-parity workers` (the **separate-before-serializing-shared-state** principle skill). Shared base components migrate first as a blocking phase.
-4. Verify each component against its baseline via image diff on the matching interface by driving the real thing (`../references/build.md`). A nonzero diff is a fail. `/loop` per component until the diff is zero. A diff you cannot close within step 2's clauses is a blocker: stop and report it with the delta.
+1. Before any migration, build the baseline: a visual regression script that screenshots the current component across its states, plus the target when matching two implementations. No baseline, no parity claim.
+2. Never edit that script or the baseline, and never restructure a component to make a diff pass. A baseline that looks wrong → stop and ask.
+3. Migrate one component at a time, shared base components first as a blocking phase. Parallel workers each get their own worktree, one component each, and a brief carrying `Switch: visual-parity workers`.
+4. Diff each component against its baseline by driving the real thing (`../references/build.md`). Any nonzero diff fails; iterate until it is zero. A diff you cannot close within step 2 is a blocker: stop and report it with the delta.
 5. Run **Opening a PR** per component or per safe batch.
 
-**Reply:** components migrated, the diff result for each, the baseline script location, what's left.
+**Reply:** components migrated, each one's diff result, the baseline script location, what's left.
 
 **Next:** the **Opening a PR** playbook.
