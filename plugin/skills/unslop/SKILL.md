@@ -6,11 +6,11 @@ disable-model-invocation: true
 
 # Unslop
 
-Edit text to remove AI patterns. Scan for the patterns below, then rewrite. Preserve meaning and match the intended tone.
+Rewrite the text to remove the patterns below, keeping its meaning and tone.
 
 The rules are written for English. In another language, apply the ones that carry over, such as dashes, filler, vague attributions, and chatbot phrases, and follow the user's own style rules for that language over these.
 
-Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
+Rule numbers are stable ids; a removed rule leaves a gap.
 
 3. No trailing "-ing" phrases that add no fact ("highlighting...", "ensuring...").
 5. No vague attributions ("experts believe"). Name the source or delete.

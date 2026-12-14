@@ -10,9 +10,9 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 ## How it runs
 
 - The agent works each task its own way. A session-start note tells it when to open `empstack:empstack`: an unconfirmed bug, a fix that failed twice, a design choice or plan, work across sessions, spawning agents, a PR or shipping, a long unattended run. `/empstack:empstack <task>` starts it by hand.
-- That skill names the task's stage and the playbook it takes: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Interview, Prototype, Investigation) when what to build is still open, **Decompose** (Decomposition) when settled work needs several PRs, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next one. The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title>.md`, and [`build.md`](../empstack/references/build.md) lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
-- empstack has no planning mode of its own. Asking for a plan runs the Interview playbook. Settled work that needs several PRs then goes to the Decomposition playbook, which publishes tickets without building them.
-- The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall` and `diagram` for questions asked outside a task, `sharpen` for a prompt the person wants deepened before sending it, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
+- That skill names the task's stage and its playbook: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Interview, Prototype, Investigation) when what to build is still open, **Decompose** (Decomposition) when settled work needs several PRs, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next. The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title>.md`; [`build.md`](../empstack/references/build.md) lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
+- empstack has no planning mode. Asking for a plan runs the Interview playbook; settled work that needs several PRs then goes to Decomposition, which publishes tickets without building them.
+- The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall` and `diagram` for questions outside a task, `sharpen` for a prompt the person wants deepened before sending, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
 - These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands and `no-prose`.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` the first spawn of each request opens a dialog: run as planned, move every spawn to Sonnet or Haiku, or refuse.
 
@@ -20,7 +20,7 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 
 1. `/plugin marketplace add jueyi6/empstack`, then `/plugin install empstack@empstack`.
 2. `/empstack:setup` checks for Node 22.18+ and, for TokenEconomizer, Python 3.10+. It offers to install the stable Python when Python is missing, older than 3.10 or past end of life, then writes the switchboard with every switch at `auto`. Python applies to new sessions, the switchboard from the next spawn.
-3. Optional, per repo: `/empstack:setup-tracker` records where issues and domain docs live. The Wayfinder and Decomposition playbooks need it, and run it themselves when it is missing.
+3. Optional, per repo: `/empstack:setup-tracker` records where issues and domain docs live. The Wayfinder and Decomposition playbooks need it and run it themselves when it is missing.
 
 ## Switches
 
@@ -83,11 +83,11 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | See or forget the repo facts injected at session start | [`/empstack:te-microskills`](../te-microskills/SKILL.md) |
 | List or merge the repos TokenEconomizer keeps state for | [`/empstack:te-repos`](../te-repos/SKILL.md) |
 
-If a skill directory next to this one is missing from the table, read its frontmatter and route by its description.
+A skill folder next to this one that the table lacks: route by its frontmatter description.
 
 Close calls:
 
-- `/empstack:how` explains what the code does. `/empstack:why` explains the reasons. `/empstack:teach` runs one or both and explains the result plainly.
+- `/empstack:how` explains what the code does, `/empstack:why` the reasons. `/empstack:teach` runs one or both and explains the result plainly.
 - `/empstack:arena` gives every worker the same brief and merges the best parts. For parallel workers over slices of a job, ask in words: their rules are under Parallel workers in [`subagents.md`](../empstack/references/subagents.md).
 - `/empstack:interrogate` reviews the diff. `/empstack:blast-radius` proves the change safe for readers outside the diff that no test covers.
 - `/empstack:recall` rebuilds context across recent sessions. Claude Code's `/recap` sums up only this session, in one line. Resuming one chat or branch is the Session pickup playbook.
@@ -106,7 +106,7 @@ Close calls:
 | The agent did not open empstack | The task needed none of the procedures the session-start note lists, or the plugin is disabled. Type `/empstack:empstack <task>` to use it anyway. Check `/plugin`. |
 | A skill name is "not found" by the agent | Expected for a skill outside the listing (How it runs). The agent reads `skills/<name>/SKILL.md` instead. |
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
-| A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |
+| A model line in `~/.claude/rules/` had no effect | That old models file is retired; only the switchboard is read. Run `/empstack:setup` to move over. |
 | A dialog asked before the agent spawned agents | That is `subagent approval: on`. It asks once per request; set `subagent approval: off` to stop it. |
 | A subagent said it may not start agents | That is `nested subagents`. By default only an autopilot PR owner may. |
 | A desktop app MCP server answers its first call slowly | That is `mcp idle`: the server had stopped after its idle time and starts again on the call. Add it to `mcp idle keep`, or raise the time. |

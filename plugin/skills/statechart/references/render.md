@@ -1,20 +1,14 @@
 # Render a chart
 
 1. Write the CSS below to a file.
-2. Run **diagram**'s script, `<skill dir>/../diagram/scripts/diagram.mjs`, on each `.mmd` file you show, with `--css <that file>`. The script writes each SVG next to its `.mmd` file and raises Pele's limits for a chart of 500 states.
+2. Run **diagram**'s script, `<skill dir>/../diagram/scripts/diagram.mjs`, on each `.mmd` file you show, with `--css <that file>`. It writes each SVG next to its `.mmd` file.
    - It exits 3 → Pele is missing. Install it as **diagram** says and run the script again.
-   - It reports any other Pele error → show the operator the Mermaid text and the error.
+   - Any other Pele error → show the operator the Mermaid text and the error.
 3. Show the SVG the way **diagram** says.
 
 ## Colors
 
-Pele ignores Mermaid `theme` and `themeVariables`. Set `--pele-*` CSS variables on `.pele`, as listed in the [Pele theming reference](https://pele.run/theming).
-
-For TLA+ `stateDiagram-v2` charts, each state gets its group color class, such as `class sN teal`. Bad states get `breaks` or `mayBreak`, shortest bug paths get `bugPath`, and states repeated forever by a `PROPERTY` counterexample get `repeats`. Only `breaks` and `mayBreak` have `classDef` lines in the `.mmd` file.
-
-For Lean 4 `flowchart TD` charts, `lemmas.mmd` and `proof.mmd` emit `classDef` and `class` lines for `target`, `goalRoot`, `subRoot`, `termRoot`, `closed`, `sorry`, `error`, `open`, `axiom`, `native`, `restsOn`, `doubtPath`, `folded`, `stub`, and `note`. Flowchart nodes render as `rect`, `polygon`, or `circle`, so the CSS rules below match all three.
-
-Pele writes `classDef` colors as inline `style` attributes, which take precedence over normal CSS rules. The mark rules below use `!important` so dark mode overrides those inline colors, and come after group colors so marks show over them. The script puts the CSS below after its own colors, first inside the root `<svg>` element, so the SVG stays valid XML and follows the viewer's light or dark theme.
+Pele ignores Mermaid `theme` and `themeVariables`: colors come from `--pele-*` CSS variables on `.pele` ([Pele theming reference](https://pele.run/theming)) and the class rules below. Pele writes `classDef` colors as inline `style` attributes, so the mark rules keep `!important` and come after the group colors.
 
 ```css
 .pele {

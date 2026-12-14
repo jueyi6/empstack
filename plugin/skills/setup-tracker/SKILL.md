@@ -10,8 +10,6 @@ Write the per-repo files that the Decomposition and Wayfinder playbooks and tick
 
 ## Explore
 
-Look at:
-
 - `git remote -v`: GitHub, GitLab, or no remote.
 - `CLAUDE.md` and `AGENTS.md` at the root, and any `## Agent skills` section in them.
 - `GLOSSARY.md`, `GLOSSARY-MAP.md`, `docs/adr/`, any `src/*/docs/adr/`.
@@ -28,10 +26,8 @@ Lead each question with the recommended answer, so the user can accept it in a w
    - GitLab → GitLab, with `glab`.
    - No remote → local markdown under `.scratch/<feature>/`.
    - Another tracker (Jira, Linear) → have the user say how it does each operation in [issue-tracker-github.md](./issue-tracker-github.md), and ask for any they leave out.
-2. For GitHub or GitLab, check that `gh repo view` or `glab repo view` prints the project from this directory.
-   - It does not → stop and say what is missing.
-3. Take single-context domain docs (one `GLOSSARY.md` and `docs/adr/` at the root) without asking.
-   - Exploration found several bounded contexts → offer multi-context instead: a root `GLOSSARY-MAP.md` pointing to per-context glossaries.
+2. For GitHub or GitLab, check that `gh repo view` or `glab repo view` prints the project from this directory. If not, stop and say what is missing.
+3. Take single-context domain docs (one `GLOSSARY.md` and `docs/adr/` at the root) without asking. If exploration found several bounded contexts, offer multi-context instead: a root `GLOSSARY-MAP.md` pointing to per-context glossaries.
 
 ## Confirm
 
