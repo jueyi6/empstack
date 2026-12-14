@@ -86,7 +86,7 @@ Aim for 20 arrows or fewer. Rerun into a new `--out` folder after each change.
    ```
 
    - `THEOREM` is a full declaration name or a unique dotted suffix in `FILE.lean`. Unsafe declarations and non-theorem definitions exit 2.
-   - Toolchain lookup checks `LEAN_SYSROOT`, then `lean` and `lake` on `PATH` from the package root, then a pinned `mise` `http:lean` install for `v4.34.1`. That install has macOS and Linux builds only, so on Windows install `v4.34.1` with elan or set `LEAN_SYSROOT`. Every resolved binary must report `v4.34.1`; any other pin or version exits 2.
+   - Toolchain lookup checks `LEAN_SYSROOT`, then `lean` and `lake` on `PATH` from the package root, then a pinned `mise` `http:lean` install for `v4.34.1`. That install has macOS and Linux builds only, so on Windows install `v4.34.1` with elan or set `LEAN_SYSROOT`. A `lean` on `PATH` of another version is passed over for the next source. A `LEAN_SYSROOT` or `mise` binary must report `v4.34.1`; any other pin or version there exits 2.
 
 Elaborating runs the file's `#eval`, `run_cmd` and macros and the package's initializers, so chart only code you would build. The charts explain a proof and do not replace a standalone build or axiom check.
 

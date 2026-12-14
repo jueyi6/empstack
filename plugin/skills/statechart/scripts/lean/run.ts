@@ -121,13 +121,14 @@ function parseLeanVersionOutput(text: string): string | undefined {
 }
 
 async function verifyLeanVersion(input: {
+  run: Run;
   lean: string;
   env: NodeJS.ProcessEnv;
   cwd: string;
   wanted: string;
   source: string;
 }): Promise<void> {
-  const probe = await runChild({
+  const probe = await input.run({
     file: input.lean,
     args: ["--version"],
     cwd: input.cwd,
@@ -146,10 +147,16 @@ async function verifyLeanVersion(input: {
   }
 }
 
-async function resolveToolchain(input: {
+type Run = (input: RunChildInput) => Promise<SpawnResult>;
+
+export async function resolveToolchain(input: {
   pkgDir: string;
   pinnedVersion: string | undefined;
+  run?: Run;
+  host?: { platform: string; arch: string };
 }): Promise<Toolchain> {
+  const run = input.run ?? runChild;
+  const host = input.host ?? { platform: process.platform, arch: process.arch };
   const wanted = input.pinnedVersion ? assertSupportedLean(input.pinnedVersion) : SUPPORTED_LEAN;
   const sysroot = process.env.LEAN_SYSROOT;
   if (sysroot) {
@@ -161,6 +168,7 @@ async function resolveToolchain(input: {
     }
     const env = withBinDir(binDir, process.env);
     await verifyLeanVersion({
+      run,
       lean,
       env,
       cwd: input.pkgDir,
@@ -170,20 +178,19 @@ async function resolveToolchain(input: {
     return { lean, lake, env };
   }
 
-  const probe = await runChild({
+  const probe = await run({
     file: "lean",
     args: ["--version"],
     cwd: input.pkgDir,
     env: process.env,
   });
+  let onPath: string | undefined;
   if (probe.status === 0 && !probe.error) {
     const found = parseLeanVersionOutput(probe.stdout);
-    if (found !== wanted) {
-      throw new Error(
-        `Lean on PATH is ${found ?? "unknown"}, but statechart requires ${wanted}. Set LEAN_SYSROOT to a ${wanted} toolchain.`,
-      );
-    }
-    const lakeProbe = await runChild({
+    if (found !== wanted) onPath = `Lean on PATH is ${found ?? "unknown"}, but statechart requires ${wanted}.`;
+  }
+  if (probe.status === 0 && !probe.error && !onPath) {
+    const lakeProbe = await run({
       file: "lake",
       args: ["--version"],
       cwd: input.pkgDir,
@@ -194,25 +201,25 @@ async function resolveToolchain(input: {
     }
   }
 
-  const platform = platformKeyOf({ platform: process.platform, arch: process.arch });
+  const platform = platformKeyOf(host);
   const toolSpec = platform ? miseLeanTool({ version: wanted, platform }) : undefined;
   if (toolSpec) {
     const miseEnv = { ...process.env, MISE_CEILING_PATHS: input.pkgDir };
-    let where = await runChild({
+    let where = await run({
       file: "mise",
       args: ["where", toolSpec],
       cwd: input.pkgDir,
       env: miseEnv,
     });
     if (where.status !== 0 && !where.error) {
-      const installed = await runChild({
+      const installed = await run({
         file: "mise",
         args: ["install", toolSpec],
         cwd: input.pkgDir,
         env: miseEnv,
       });
       if (installed.status === 0) {
-        where = await runChild({
+        where = await run({
           file: "mise",
           args: ["where", toolSpec],
           cwd: input.pkgDir,
@@ -235,6 +242,7 @@ async function resolveToolchain(input: {
         if (fs.existsSync(lean) && fs.existsSync(lake)) {
           const env = withBinDir(binDir, process.env);
           await verifyLeanVersion({
+      run,
             lean,
             env,
             cwd: input.pkgDir,
@@ -249,8 +257,8 @@ async function resolveToolchain(input: {
 
   throw new Error(
     [
-      `Cannot find Lean ${wanted}.`,
-      "Install elan (https://github.com/leanprover/elan) or set LEAN_SYSROOT.",
+      onPath ?? `Cannot find Lean ${wanted}.`,
+      `Install ${wanted} with elan (https://github.com/leanprover/elan) or set LEAN_SYSROOT to a ${wanted} toolchain.`,
     ].join("\n"),
   );
 }

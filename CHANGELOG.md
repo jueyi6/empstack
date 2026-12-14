@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- **statechart's Lean runs no longer stop at a `lean` of another version on `PATH`.** The lookup passes it over for the pinned `mise` install, as its docs said, and names it in the error only when nothing else is found.
 - **Running `/empstack:setup` again no longer turns `prose check`, `serial reads`, `bulk reads`, `file collisions` or `bug review` back on.** Setup asks about none of them, and it kept only the settings it listed by name; it now keeps every setting it does not ask about as the switchboard sets it.
 - **In a git worktree or a subfolder of a repository, the session-start note now names the memory folder Claude Code loads, the one named after the repository's main checkout.** It named the folder next to the session's transcript, so what the short agent saved there never came back. An `autoMemoryDirectory` setting, `~` included, now wins as it does in Claude Code, and one that is not absolute is ignored as Claude Code ignores it. A project folder Claude Code did not name after the working folder, such as one `CLAUDE_CODE_PROJECT_DIR_NAME` names, keeps its own memory folder.
 - **`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` set in the shell now keeps the memory rules out of the session-start note.** The hook passed the variable's pending read, not its value, so only the setting in `settings.json` `env` turned the note off.
