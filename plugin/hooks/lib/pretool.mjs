@@ -78,8 +78,8 @@ async function repeat(input, io) {
   if (fails.filter(isSince).length >= LIMIT) return { deny: REPEATED };
 }
 
-// The lead's first spawn waits for the reference read since the last compaction, and with `subagent approval: on` for the person's yes:
-// a dialog at the first spawn of each prompt, or a typed yes where no dialog opens or it got no answer.
+// The lead's first spawn since the last compaction carries the reference's text unless the lead read it, and with
+// `subagent approval: on` waits for the person's yes: a dialog at the first spawn of each prompt, or a typed yes where no dialog opens or it got no answer.
 // A subagent may start agents as `nested subagents` allows; a nested one never may.
 const nestedDenial = (why) => `[empstack] ${why} Do the work yourself, or report what is left to your lead.`;
 
@@ -94,6 +94,13 @@ const isReference = (use) =>
   (use.name === "Read" && slash(use.input?.file_path).endsWith(REFERENCE)) ||
   ((use.name === "Bash" || use.name === "PowerShell") && slash(use.input?.command).includes(SHELL_REFERENCE));
 const isTypedEntry = (line) => textOf(line.message?.content).includes("<command-name>/empstack:empstack</command-name>");
+const MARK = "[empstack subagents reference]";
+// The reference reached the lead: as a hook's context on a spawn, or in the reason of a spawn refused.
+const carries = (line) =>
+  (line.type === "attachment" && [line.attachment?.content].flat().some((c) => typeof c === "string" && c.includes(MARK))) ||
+  (line.type === "user" &&
+    Array.isArray(line.message?.content) &&
+    line.message.content.some((b) => b?.type === "tool_result" && (typeof b.content === "string" ? b.content : textOf(b.content)).includes(MARK)));
 
 const relevant = (raw) =>
   raw.includes("compact_boundary") ||
@@ -102,9 +109,10 @@ const relevant = (raw) =>
   (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
 async function scan(path, io) {
-  let entry = false, read = false, readOnce = false, approved = false, prompt, prompts = 0;
+  let entry = false, read = false, readOnce = false, approved = false, prompt, prompts = 0, boundaries = 0;
   for (const line of await readLines(path, io, relevant)) {
-    if (isBoundary(line)) read = false;
+    if (isBoundary(line)) (read = false), boundaries++;
+    else if (carries(line)) read = readOnce = true;
     else if (isPrompt(line)) {
       approved ||= readOnce;
       // A line with no promptId is told apart by its uuid, then by its place among the prompts.
@@ -117,7 +125,15 @@ async function scan(path, io) {
         if (isReference(use)) read = readOnce = true;
       }
   }
-  return { entry, read, approved, prompt };
+  return { entry, read, approved, prompt, boundaries };
+}
+
+// Spawns sent together share one copy, claimed per compaction and prompt, so a copy that never arrived rides again at the next prompt.
+async function reference(input, session, io) {
+  if (session.read || !(await claim(input, io, "subagents-reference", `${session.boundaries}-${session.prompt}`))) return;
+  const path = inPlugin(io, REFERENCE);
+  const text = await io.read(path);
+  return text === undefined ? undefined : `${MARK} The spawn rules from ${path}, so you need not read it:\n\n${text.trim()}`;
 }
 
 // Whether the session invoked the empstack entry skill.
@@ -166,9 +182,11 @@ async function delegate(input, io) {
   }
   const session = await scan(input.transcript_path, io);
   if (!session.entry) return;
-  if (!session.read)
-    return { deny: `[empstack] Read ${inPlugin(io, "skills/empstack/references/subagents.md")} before this session's first subagent, then call Agent again.` };
-  if (board.approval !== "on") return;
+  const [note, gate] = await Promise.all([reference(input, session, io), board.approval === "on" ? approve(input, session, io) : undefined]);
+  return note ? { ...gate, context: note } : gate;
+}
+
+async function approve(input, session, io) {
   const wait = {
     deny: `[empstack] No subagent yet: show the delegation plan that **Approval** in ${inPlugin(io, "skills/empstack/references/subagents.md")} asks for and end your turn. Spawn after the user's yes.`,
   };
@@ -308,9 +326,11 @@ async function delegateAndRoute(input, io) {
   const delegated = await run("delegate", delegate, input);
   const picked = delegated?.updatedInput;
   const routed = await run("route", (call) => route(call, io, Boolean(picked)), picked ? { ...input, tool_input: picked } : input);
-  // Both reasons at once, so one retry fixes the call.
-  const deny = [delegated?.deny, routed?.deny].filter(Boolean).join("\n\n");
-  return { ...merge([delegated, routed]), ...(deny && { deny }) };
+  // Both reasons at once, so one retry fixes the call. A refused call shows only its reason, so a note riding on it goes there.
+  const { context, ...merged } = merge([delegated, routed]);
+  const deny = [delegated?.deny, routed?.deny].filter(Boolean);
+  if (!deny.length) return { ...merged, ...(context && { context }) };
+  return { ...merged, deny: [...deny, context].filter(Boolean).join("\n\n") };
 }
 
 // A check that fails is skipped; the first deny wins, in this order.

@@ -12,6 +12,10 @@ const reference = () => call("Read", { file_path: "C:\\plugins\\empstack\\skills
 const prompt = (text, promptId) => ({ type: "user", promptId, message: { role: "user", content: text } });
 const notification = { ...prompt("<task-notification>done</task-notification>"), origin: { kind: "task-notification" } };
 const summary = { ...prompt("This session is being continued..."), isCompactSummary: true };
+// The reference as it rides on a spawn: the file's text under one marker line.
+const REF = /\[empstack subagents reference\] The spawn rules from .+?subagents\.md[\s\S]*\*\*Approval\.\*\* Before a task's first spawn/;
+const handed = { type: "attachment", attachment: { type: "hook_additional_context", content: ["[empstack subagents reference] The spawn rules from /p/subagents.md"] } };
+const refused = { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t0", is_error: true, content: "[empstack] This Agent call names no `model`.\n\n[empstack subagents reference] The spawn rules from /p/subagents.md" }] } };
 
 const agents = (n) => Array.from({ length: n }, () => call("Agent", { prompt: "x" }));
 
@@ -31,24 +35,40 @@ async function spawn(lines, { board, caller, extra = {}, ask, language } = {}) {
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
 }
 const reason = async (lines, opts) => (await spawn(lines, opts))?.permissionDecisionReason;
+const note = async (lines, opts) => (await spawn(lines, opts))?.additionalContext;
 
 const ON = { board: "subagent approval: on\n" };
 const session = [prompt("fix it"), entry(), reference()];
 const fromSubagent = (caller, board) => reason(session, { board, caller, extra: { agent_id: "a1" } });
 const OWNER = "Read /x/worker.md before anything else.\n\nGoal: land PR 2.\nSwitch: autopilot owner\n";
 
-test("approval on: the first spawn waits for the reference, then for the person's yes", async () => {
-  assert.match(await reason([prompt("fix it"), entry()], ON), /references[\\/]subagents\.md before this session's first subagent/);
+test("approval on: the first spawn waits for the person's yes, with the reference in its reason", async () => {
+  const first = await reason([prompt("fix it"), entry()], ON);
+  assert.match(first ?? "", /show the delegation plan .* Spawn after the user's yes/);
+  assert.match(first, REF);
   assert.match(await reason(session, ON), /show the delegation plan .* Spawn after the user's yes/);
   assert.equal(await spawn([...session, prompt("Yes, go ahead.")], ON), undefined);
+  assert.equal(await spawn([prompt("fix it"), entry(), refused, prompt("Yes, go ahead.")], ON), undefined);
   assert.equal(await spawn([...session, { ...prompt("Yes, go ahead."), origin: { kind: "human" } }], ON), undefined);
 });
 
-// Every reason a spawn is refused comes back at once, so one retry can fix them all.
-test("a spawn refused for two reasons names both", async () => {
-  const why = await reason([prompt("fix it"), entry()], { extra: { tool_input: { prompt: "x" } } });
-  assert.match(why ?? "", /before this session's first subagent/);
+// Every reason a spawn is refused comes back at once, so one retry can fix them all. A refused call shows only its reason, so the reference rides there.
+test("a spawn refused for two reasons names both, and carries the reference", async () => {
+  const why = await reason([prompt("fix it"), entry()], { ...ON, extra: { tool_input: { prompt: "x" } } });
+  assert.match(why ?? "", /Spawn after the user's yes/);
   assert.match(why, /names no `model`/);
+  assert.match(why, REF);
+  assert.match(await reason([prompt("fix it"), entry()], { extra: { tool_input: { prompt: "x" } } }), REF);
+});
+
+test("spawns sent together carry one copy of the reference, and a later prompt's spawn carries it again while the transcript shows none", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-delegate-"));
+  const transcript_path = writeTranscript(join(dir, "t.jsonl"), [prompt("fix it", "p1"), entry()]);
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
+  const go = async () => (await runPreToolUse({ ...events.PreToolUse, tool_name: "Agent", tool_input: { prompt: "x", model: "sonnet", effort: "medium" }, transcript_path }, env)).stdout;
+  assert.deepEqual((await Promise.all([go(), go(), go()])).map((out) => REF.test(out)).sort(), [false, false, true]);
+  writeTranscript(transcript_path, [prompt("fix it", "p1"), entry(), prompt("next", "p2")]);
+  assert.match(await go(), REF);
 });
 
 test("approval on: the denial names the file that says what the plan holds", async () => {
@@ -62,10 +82,14 @@ test("approval on: a task notification or a compaction summary is not a yes", as
   assert.match(await reason([entry(), reference(), boundary, summary, reference()], ON), /Spawn after the user's yes/);
 });
 
-test("after a compaction the reference is read again, and an earlier yes still holds", async () => {
+test("after a compaction the reference rides again, and an earlier yes still holds", async () => {
   const approved = [entry(), reference(), prompt("yes")];
-  assert.match(await reason([...approved, boundary, summary], ON), /before this session's first subagent/);
+  const after = await spawn([...approved, boundary, summary], ON);
+  assert.equal(after.permissionDecision, undefined);
+  assert.match(after.additionalContext, REF);
   assert.equal(await spawn([...approved, boundary, summary, reference()], ON), undefined);
+  assert.equal(await spawn([...approved, boundary, summary, handed], ON), undefined);
+  assert.match(await note([entry(), handed, boundary, summary]), REF);
 });
 
 test("a shell command that reads the reference counts as reading it", async () => {
@@ -74,7 +98,7 @@ test("a shell command that reads the reference counts as reading it", async () =
   const other = call("Bash", { command: "cat C:/plugins/empstack/skills/empstack/references/tickets.md" });
   assert.equal(await spawn([prompt("fix it"), entry(), cat]), undefined);
   assert.equal(await spawn([prompt("fix it"), entry(), getContent]), undefined);
-  assert.match(await reason([prompt("fix it"), entry(), other]), /before this session's first subagent/);
+  assert.match(await note([prompt("fix it"), entry(), other]), REF);
 });
 
 // SKILL.md names the file as references/subagents.md, so a read from the skill's folder spells it that way.
@@ -84,7 +108,7 @@ test("a shell command that reads the reference by its path from the skill's fold
   const elsewhere = call("Bash", { command: "cat notes/subagents.md" });
   assert.equal(await spawn([prompt("fix it"), entry(), fromFolder]), undefined);
   assert.equal(await spawn([prompt("fix it"), entry(), cwdThere]), undefined);
-  assert.match(await reason([prompt("fix it"), entry(), elsewhere]), /before this session's first subagent/);
+  assert.match(await note([prompt("fix it"), entry(), elsewhere]), REF);
 });
 
 let dialogs = 0;
@@ -164,8 +188,12 @@ test("approval on with a dialog: the words follow the language setting", async (
   assert.match(asked[0].question, /^이번 요청에 서브에이전트를 쓸까요\?\n첫 스폰: /);
 });
 
-test("approval off, the default: after the reference the lead spawns any number without a yes", async () => {
-  assert.match(await reason([prompt("fix it"), entry()]), /before this session's first subagent/);
+test("approval off, the default: the first spawn goes ahead with the reference, and the lead spawns any number without a yes", async () => {
+  const first = await spawn([prompt("fix it"), entry()]);
+  assert.equal(first.permissionDecision, undefined);
+  assert.match(first.additionalContext, REF);
+  assert.equal(await spawn([prompt("fix it"), entry(), handed]), undefined);
+  assert.equal(await spawn([prompt("fix it"), entry(), refused]), undefined);
   assert.equal(await spawn(session), undefined);
   assert.equal(await spawn([...session, ...agents(20)]), undefined);
 });
@@ -199,7 +227,7 @@ test("a nested subagent starts no agents in any mode", async () => {
 
 test("a typed /empstack:empstack starts empstack like the Skill call", async () => {
   const typed = prompt("<command-message>empstack:empstack</command-message>\n<command-name>/empstack:empstack</command-name>\n<command-args>fix it</command-args>");
-  assert.match(await reason([typed], ON), /before this session's first subagent/);
+  assert.match(await reason([typed], ON), REF);
   assert.match(await reason([typed, reference()], ON), /Spawn after the user's yes/);
   assert.match(await reason([typed, reference()], { ...ON, caller: { depth: 1, brief: "Goal: fix it." }, extra: { agent_id: "a1" } }), /Only an autopilot owner/);
   assert.equal(await spawn([prompt("<command-name>/empstack:help</command-name>")]), undefined);

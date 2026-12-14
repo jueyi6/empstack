@@ -24,6 +24,7 @@ const BUG_FIX = '### Bug fix\n\n1. Reproduce it yourself. Then more.\n2. **Plan 
 const FOLDERS = ['empstack', 'grill', 'principle-prove-it-works']
 const WORKER = 'You are working for the operator.\n\n- Reports follow [references/worker-contract.md](references/worker-contract.md).\n'
 const CONTRACT = '# Worker contract\n\n## Report\n\nStatus first.\n\n## Review a change\n\nRate each finding P1 to P3.\n'
+const SUBAGENTS = "# Subagents\n\n**Approval.** Before a task's first spawn, state a delegation plan.\n"
 const PROXY = '// the mcp idle proxy\n'
 const POTETO = '---\nname: poteto-agent\ndescription: Subagent for code.\n---\n\n# Poteto subagent\n\nRead worker.md first.\n'
 const PANE = {
@@ -257,6 +258,7 @@ const engine = (
     [/[\\/]agents[\\/]poteto-agent\.md$/, POTETO],
     [/[\\/]skills[\\/]empstack[\\/]worker\.md$/, WORKER],
     [/[\\/]skills[\\/]empstack[\\/]references[\\/]worker-contract\.md$/, CONTRACT],
+    [/[\\/]skills[\\/]empstack[\\/]references[\\/]subagents\.md$/, SUBAGENTS],
     [/[\\/]mcp-proxy[\\/]proxy\.mjs$/, PROXY],
     [/[\\/]\.claude-plugin[\\/]plugin\.json$/, JSON.stringify({ name: 'empstack', version: VERSION })],
   ]
@@ -1802,18 +1804,22 @@ test('an edit of a file another running subagent edited comes back with a warnin
   expect(calls.filter(call => call.tool === 'Edit').length).toBe(2)
 })
 
-test("in an empstack session the first Agent call waits for the subagents reference, and a nested subagent's waits for nothing", async ($, on) => {
+test("in an empstack session the first Agent call carries the subagents reference, a later one nothing, and a nested subagent's is refused", async ($, on) => {
   const entry = used('Skill', { skill: 'empstack:empstack' })
   const { root, disk, calls } = engine(on, { disk: { '/t.jsonl': jsonl(said('fix it'), entry) } })
   await $.session.start(START)
   const spawn = (extra: Record<string, unknown> = {}) => $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet', effort: 'medium', ...extra })
-  expect((await spawn()).deny).toMatch(/^\[empstack\] Read .+[\\/]skills[\\/]empstack[\\/]references[\\/]subagents\.md before this session's first subagent, then call Agent again\.$/)
+  const first = await spawn()
+  expect(first.deny).toBeUndefined()
+  expect((first.context ?? []).join('\n')).toMatch(/\[empstack subagents reference\] The spawn rules from .+[\\/]skills[\\/]empstack[\\/]references[\\/]subagents\.md, so you need not read it:\n\n# Subagents\n\n\*\*Approval\.\*\*/)
   disk.set('/t.jsonl', jsonl(said('fix it'), entry, used('Read', { file_path: `${root()}/skills/empstack/references/subagents.md` })))
-  expect((await spawn()).deny).toBeUndefined()
+  const second = await spawn()
+  expect(second.deny).toBeUndefined()
+  expect((second.context ?? []).join('\n')).not.toMatch(/subagents reference/)
   disk.set('/t/subagents/agent-a1.meta.json', JSON.stringify({ spawnDepth: 2 }))
   disk.set('/t/subagents/agent-a1.jsonl', jsonl(said('Goal: x.\nSwitch: autopilot owner')))
   expect((await spawn({ agentId: 'a1' })).deny).toBe('[empstack] A nested subagent may not start agents. Do the work yourself, or report what is left to your lead.')
-  expect(calls.length).toBe(1)
+  expect(calls.length).toBe(2)
 })
 
 // The engine answers at most 4 MiB a read, so a longer transcript is read in
@@ -1827,12 +1833,13 @@ const padded = (bytes: number) => {
   return head + note(bytes - head.length - tail.length - note(0).length) + tail
 }
 for (const [label, bytes] of [['4 MiB', ENGINE_READ_MAX], ['4 MiB and a byte', ENGINE_READ_MAX + 1]] as const)
-  test(`a transcript of ${label} is read whole: the entry skill's call at its end makes the first Agent call wait`, async ($, on) => {
+  test(`a transcript of ${label} is read whole: the entry skill's call at its end makes the first Agent call carry the reference`, async ($, on) => {
     const transcript = padded(bytes)
     expect(transcript.length).toBe(bytes)
     engine(on, { disk: { '/t.jsonl': transcript } })
     await $.session.start(START)
-    expect((await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet', effort: 'medium' })).deny).toMatch(/subagents\.md before this session's first subagent/)
+    const out = await $.tool.call({ tool: 'Agent', prompt: 'Goal: fix it.', description: 'Fix it', model: 'sonnet', effort: 'medium' })
+    expect((out.context ?? []).join('\n')).toMatch(/\[empstack subagents reference\]/)
   })
 
 test('approval on: the first spawn of a request asks in a dialog, and a session the lead starts gets a brief opened on choosing alone', async ($, on) => {
