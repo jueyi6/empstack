@@ -61,11 +61,11 @@ For each run, the bench records:
 ```
 git clone https://github.com/npm/node-semver <clone>
 node dev/tools/task-bench.mjs pick --spec dev/tools/task-bench.node-semver.json --repo <clone>
-node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --only t01,t02 --out <pilot>
-node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --out <run>
+node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --only t01,t02 --out <run>
+node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --only t03,t04,t05,t06,t07,t08,t09,t10 --out <run>
 node dev/tools/task-bench.mjs judge --results <run>/results.jsonl
 ```
 
 Write the prompts and commit the spec between `pick` and the first run.
 
-The pilot runs two tasks on both sides to prove the setup works. Its results are not counted.
+The pilot runs t01 and t02 on both sides into the same `--out` folder as the full run, which then adds the other tasks with `--only t03,...,t10`. The pilot's results count only if nothing in the tool, the spec or the command changes after it. If anything changes, the pilot's results are dropped and all ten tasks run.
