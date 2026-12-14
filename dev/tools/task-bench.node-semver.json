@@ -1,7 +1,80 @@
 {
   "source": "https://github.com/npm/node-semver",
   "branch": "main",
-  "setup": ["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"],
-  "test": ["npx", "tap", "--no-coverage"],
-  "tasks": []
+  "setup": [
+    "npm",
+    "install",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--no-package-lock"
+  ],
+  "test": [
+    "npx",
+    "tap",
+    "--no-coverage"
+  ],
+  "tasks": [
+    {
+      "id": "t01",
+      "sha": "9c8692ae05416e9dbe88d95ffe2b80e6964550fe",
+      "subject": "fix: include prereleases in tilde range lower bound with includePrerelease (#878)",
+      "prompt": "With `{ includePrerelease: true }`, the tilde range `~1.2.*` (or `~1.2`) does not match `1.2.0-rc`, although the README says `~1.2` is the same as `1.2.x`, and `1.2.*` and `^1.2.*` both match it. `semver.satisfies('1.2.0-rc', '~1.2.*', { includePrerelease: true })` should be true, as it is for the x-range."
+    },
+    {
+      "id": "t02",
+      "sha": "e583226b165edd6530502cf731eda334527af6fe",
+      "subject": "fix: reject numeric segments after x-ranges",
+      "prompt": "Ranges that put a number after a wildcard, such as `1.x.5`, `1.*.5`, `x.1` or `x.x.1`, are accepted: `semver.validRange('1.x.5')` returns `>=1.0.0 <2.0.0-0` and `semver.validRange('x.1')` returns `*`. They should be rejected as invalid ranges, so `validRange` returns null for them."
+    },
+    {
+      "id": "t03",
+      "sha": "046da7f527cc72a482b5dea8cb59392be65bf186",
+      "subject": "fix: align caret includePrerelease lower bounds (#872)",
+      "prompt": "With `opts = { includePrerelease: true }`, caret ranges treat 0.x versions differently: `semver.satisfies('0.0.3-alpha', '^0.0.3', opts)` and `semver.satisfies('0.2.3-alpha', '^0.2.3', opts)` return true, but `semver.satisfies('1.2.3-alpha', '^1.2.3', opts)` returns false. All three should return false."
+    },
+    {
+      "id": "t04",
+      "sha": "bea6028694a75e840f48b288ac019e9644cfe6e8",
+      "subject": "fix: increment dotted prerelease identifiers (#870)",
+      "prompt": "`semver.inc('3.0.0-alpha.beta.5.4', 'prerelease', 'alpha.beta')` returns `3.0.0-alpha.beta.0` instead of `3.0.0-alpha.beta.5.5`. With a dotted prerelease id the number is reset instead of incremented, while a one-word id such as `alpha` increments as expected."
+    },
+    {
+      "id": "t05",
+      "sha": "17aa702d91166472b197a2ea768f085083bee2e4",
+      "subject": "fix: strip build metadata before comparator trimming (#869)",
+      "prompt": "Ranges whose versions carry long build metadata come out wrong: `new semver.Range('4.17.0+' + 'a'.repeat(250) + '3', { loose: true }).range` is `4.17.3`, and `semver.validRange('^1.2.3+' + 'a'.repeat(251))` is null. Build metadata of any length should be ignored, giving `4.17.0` and `>=1.2.3 <2.0.0-0`."
+    },
+    {
+      "id": "t06",
+      "sha": "5f3ca133e040210b6ea80c350a1d61d9da02e722",
+      "subject": "fix: handle prerelease bounds in subset (#867)",
+      "prompt": "`semver.subset('^10.2.0-beta.2', '^10.2.0-beta.1')` returns false, but every version that `^10.2.0-beta.2` matches is also matched by `^10.2.0-beta.1`, so it should return true."
+    },
+    {
+      "id": "t07",
+      "sha": "3905343045dc293c3694d5e46170b1bb1fb5cf58",
+      "subject": "fix: Warn when defaulting to --inc=patch in CLI",
+      "prompt": "The `semver` CLI silently treats an unknown `-i`/`--inc` value as `patch`: `semver -i invalid 1.0.0` prints `1.0.1` and nothing else. It should still print `1.0.1`, but also warn on stderr: `Invalid value for -i; defaulting to 'patch'. This may become a failure in future major versions.`"
+    },
+    {
+      "id": "t08",
+      "sha": "a29faa5f3309a01c8e5aeb965fb5c02c4c4e80e2",
+      "subject": "fix(cli): pass options to semver.valid() for loose version validation (#835)",
+      "prompt": "The `semver` CLI ignores `-l`/`--loose` when it checks the versions it is given: `semver 1.2.3beta -l` prints nothing and exits 1, instead of printing `1.2.3-beta`."
+    },
+    {
+      "id": "t09",
+      "sha": "2471d7543e2e63d9d95358e2405e7e1cde926c36",
+      "subject": "fix: x-range build metadata support",
+      "prompt": "Some x-ranges with build metadata fail to parse: `new semver.Range('^1.x+build')` and `new semver.Range('>=1.x+build <2.x.x+build')` throw `Invalid comparator`, while `1.x.x+build` works. Build metadata should be ignored, so both should parse as `>=1.0.0 <2.0.0-0`."
+    },
+    {
+      "id": "t10",
+      "sha": "c99f336fa3bdff465652f9041eab2127d2f52eb2",
+      "subject": "fix: prerelease identifier starting with digits (#781)",
+      "prompt": "`semver.coerce('1.0.0-alpha.12ab', { includePrerelease: true })` returns `1.0.0-alpha.12`, cutting off a prerelease identifier that starts with digits. It should return `1.0.0-alpha.12ab`, as it already keeps ids like `nightly.abc123`."
+    }
+  ],
+  "head": "b37b033b585ad5e575afeccadb426ea41bc6cea4"
 }
