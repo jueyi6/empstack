@@ -43,7 +43,7 @@ const jsonVars = (vars: Vars) => {
   return j;
 };
 
-const THEME_COLORS = ["blue", "orange", "purple", "yellow", "teal", "tan", "pink"];
+export const THEME_COLORS = ["blue", "orange", "purple", "yellow", "teal", "tan", "pink"];
 
 const isFunction = (v: unknown): v is (...args: unknown[]) => unknown => typeof v === "function";
 

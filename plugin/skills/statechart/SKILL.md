@@ -121,7 +121,7 @@ A view that hides the target theorem, a node with `sorry` or a failing step, a c
 ## Hand off
 
 1. Show each chart as a `mermaid` code block, with the command that regenerates the files into a new `--out` folder: `chart.mmd` for TLA+; for Lean 4, `lemmas.mmd` first and `proof.mmd` as an optional drill-down.
-   - The operator asks for an image, or a chart is too large to read as text → render it as `references/render.md` says, with Pele unless the operator asks for another renderer.
+   - The operator asks for an image, or a chart is too large to read as text → unless the operator asks for another renderer, run **diagram**'s script, `<skill dir>/../diagram/scripts/diagram.mjs`, on each `.mmd` file you show with `--css <skill dir>/references/chart.css`, and show each SVG it writes the way **diagram** says. Exit 3 means Pele is missing: install it as **diagram** says and rerun. On any other Pele error, show the operator the Mermaid text and the error.
 2. Add what `report.md` found.
    - TLA+ → one line per bug with the rule, the operator's sentence for it, the states that break it (the Legend can merge rules onto one mark), and the numbered path from `report.md`. Then what the model leaves out and any steps hidden by `--view`.
    - Lean 4 → each unproven path, the exit verdict, and any supporting lemmas hidden by `--view`.

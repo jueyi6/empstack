@@ -139,7 +139,7 @@ export function drawnEdges(r: Region): Edge[] {
   return out;
 }
 
-const MARK_STYLES = {
+export const MARK_STYLES = {
   breaks: "fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834",
   mayBreak: "fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06",
 };

@@ -9,6 +9,7 @@
 
 ### Changed
 
+- **statechart ships its chart colors as `references/chart.css`, which the agent hands to the renderer, in place of the 7.6k-character `references/render.md` it read and copied into a file before each render.** A test checks that the file colors every class a TLA+ or Lean chart can carry.
 - **`references/subagents.md`, `review-bot-triage.md` and `worker-contract.md` are cut the same way, from 24,396 to 21,201 characters (13% less).** The seven seed patterns for dismissing review-bot comments keep every dismiss and do-not-dismiss condition and drop their example signals.
 - **The other skills are cut the same way, from 175,102 to 156,244 characters over 50 files (11% less).** Commands, numbers, gates against weakening a check, and every `Switch:` line stay. technical-writing's style rules are left as they were.
 - **The 23 playbooks are cut to their core and guardrails, from 69,961 to 55,610 characters (22% less, counted against the previous commit).** Each keeps its steps, numbers, traps and stop rules, and drops what a current model does unasked. The README's step pointers follow the new numbering.
