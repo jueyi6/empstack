@@ -36,7 +36,6 @@ const SETTINGS = {
   "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
   sidebar: { key: "sidebar", fallback: "empstack", options: ["start", "empstack", "off"], legacy: { __proto__: null, on: "empstack" } },
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
-  workflow: { key: "workflow", fallback: "auto", options: ["auto", "guided", "lite"] },
   "prose check": { key: "proseCheck", fallback: "on", options: ["on", "off"] },
   "serial reads": { key: "serialReads", fallback: "on", options: ["on", "off"] },
   "bulk reads": { key: "bulkReads", fallback: "on", options: ["on", "off"] },
@@ -106,7 +105,7 @@ export function parseSwitches(text) {
       if (typeof value === "number") agentAutocompact.set(agent, value);
       else agentAutocompact.delete(agent);
       if (value === undefined) unreadable.set(name, raw.trim());
-    } else if (DROPPED_LINE.test(name)) {
+    } else if (DROPPED_LINE.test(name) || name === "workflow") {
     } else if (name === "mcp idle") {
       // No line, or a value that is neither a time nor off, leaves the desktop app alone.
       const setting = parseMcpIdle(raw);

@@ -89,7 +89,7 @@ export type SwitchesView = {
   sidebar: SwitchRow[]
   delegation: SwitchRow[]
   autonomous: SwitchRow[]
-  workflow: SwitchRow[]
+  checks: SwitchRow[]
   compaction: SwitchRow[]
   adaptive: SwitchRow
   thisSession: SwitchRow | undefined
@@ -276,7 +276,7 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
 }
 
 const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
-const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'workflow']
+const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact']
 
 const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
 const seatsText = (value: SwitchValue | SwitchValue[]): string => (Array.isArray(value) ? value : [value]).map(seatText).join(', ')
@@ -398,7 +398,7 @@ export function switchesOf(
     sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    workflow: [setting('workflow', 'workflow'), setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review')],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review')],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
@@ -455,7 +455,7 @@ export function viewOf(
 export type Labels = Record<
   | Group
   | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
-  | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'workflowName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
+  | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
@@ -468,7 +468,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     all: 'All playbooks and skills', none: 'none yet', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
-    delegationName: 'subagent delegation', autonomousName: 'autonomous runs', workflowName: 'empstack workflow', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
+    delegationName: 'subagent delegation', autonomousName: 'autonomous runs', checksName: 'empstack checks', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
     cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
@@ -484,7 +484,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     all: '전체 목록', none: '아직 없음', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',
-    delegationName: '서브에이전트 위임', autonomousName: '무인 실행', workflowName: 'empstack 작업 방식', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
+    delegationName: '서브에이전트 위임', autonomousName: '무인 실행', checksName: 'empstack 점검', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
     cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',

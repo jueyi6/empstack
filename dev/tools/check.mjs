@@ -154,7 +154,7 @@ const entry = routing.texts.get(ENTRY);
 const entryFile = routing.files.get(ENTRY);
 if (entry.length > ENTRY_BUDGET) fail(entryFile, `${entry.length} chars, budget ${ENTRY_BUDGET}`);
 if (!/^##+ Unattended runs\r?$/m.test(entry)) fail(entryFile, "a typed empstack skill's prompt points to an Unattended runs section (hooks/lib/prompt.mjs)");
-if (!/^\*\*How closely you follow this\.\*\*/m.test(entry)) fail(entryFile, "the session-start note leaves the workflow tier to a How closely you follow this paragraph");
+if (!/^\*\*How closely you follow this\.\*\*/m.test(entry)) fail(entryFile, "the session-start note leaves how closely to follow it to a How closely you follow this paragraph");
 
 for (const p of routingProblems(routing)) fail(routing.files.get(p.node), p.message);
 

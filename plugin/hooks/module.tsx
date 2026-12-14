@@ -1050,7 +1050,7 @@ export const register: Register = (on, options) => {
               ['', '', [{ rows: view.switches.sidebar }]],
               [labels.delegationName, 'ui/delegation', [{ rows: view.switches.delegation }]],
               [labels.autonomousName, 'ui/autonomous', [{ rows: view.switches.autonomous }]],
-              [labels.workflowName, 'ui/workflow', [{ rows: view.switches.workflow }]],
+              [labels.checksName, 'ui/checks', [{ rows: view.switches.checks }]],
               [
                 labels.autocompactName,
                 'ui/autocompact',

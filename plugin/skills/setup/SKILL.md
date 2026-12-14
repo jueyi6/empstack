@@ -74,12 +74,6 @@ Ask all four in one `AskUserQuestion` call, one question each, from these explan
 - `goal`: fix only what the goal cannot be reached without, or what makes reaching it much slower. List the rest for the user as follow-ups. The change stays small and easy to review.
 - `nearby`: also fix the problems it finds in the code, tests and tools it works in, even when the goal does not need them, each in its own pull request. More gets done, with more pull requests to review.
 
-**`workflow`: how closely Claude follows empstack's playbooks.** Not asked; the default suits most people. Say it only when the user asks about it. The session-start note follows it from the next session.
-
-- `auto`: the model picks. One stronger than Sonnet runs `lite`; any other runs `guided`.
-- `guided`: every model reads the stage's playbook and follows its steps.
-- `lite`: every model treats playbooks and principles as a catalog and reads one when it fits the job.
-
 ## Ask about adaptive autocompact
 
 1. Explain that a chat holds a limited amount of text, its context. When it reaches a set size, its autocompact point, Claude Code compacts it: it writes a summary of everything so far and carries on from the summary.
@@ -112,7 +106,6 @@ mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: a dialog asks before each request's first subagent
 nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
-workflow: auto                # guided: follow every playbook step | lite: playbooks as a catalog; auto: the model picks
 prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
 serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls
 bulk reads: on                # off: no note when the lead's reads in one request pass 100k characters

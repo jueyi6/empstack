@@ -18,20 +18,23 @@ const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).ho
 const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* When unsure, invoke it\. Start `claude -p` at `--model haiku --effort low`\. .*$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
-test("SessionStart sends one note at every workflow, and the entry skill says how closely each model follows it", () => {
+test("a leftover `workflow:` line gives the same session note as none", () => {
+  const off = "adaptive autocompact: off\n";
+  for (const value of ["auto", "guided", "lite", "turbo"]) assert.equal(noteWith(`workflow: ${value}\n${off}`), noteWith(off), value);
+});
+
+test("SessionStart sends one note whatever the model", () => {
   const off = "adaptive autocompact: off\n";
   assert.match(noteBefore, NOTE);
   assert.doesNotMatch(noteBefore, /Sonnet|lite|guided/);
   assert.equal(noteWith(off, "claude-opus-5-5"), noteBefore, "a model in the input changes nothing");
-  for (const workflow of ["auto", "turbo"]) assert.equal(noteWith(`workflow: ${workflow}\n${off}`), noteBefore, workflow);
-  for (const workflow of ["guided", "lite"]) assert.equal(noteWith(`workflow: ${workflow}\n${off}`), `${noteBefore} empstack switches: workflow ${workflow}.`);
 });
 
-test("SessionStart names a workflow or subagent approval only when the person set one; mode and autonomous scope are read where they apply", () => {
+test("SessionStart names subagent approval only when the person set one; mode and autonomous scope are read where they apply", () => {
   const fixed = "adaptive autocompact: off\n";
   assert.equal(sessionStartWith(`mode: solo\nautonomous scope: nearby\napproval: off\nnested subagents: on\nbug-fix: opus high\n${fixed}`), sessionStartBefore);
   assert.equal(noteWith(`subagent approval: on\n${fixed}`), `${noteBefore} empstack switches: ${APPROVAL}.`);
-  assert.equal(noteWith(`workflow: lite\nmode: solo\napproval: on\n${fixed}`), `${noteBefore} empstack switches: workflow lite, ${APPROVAL}.`);
+  assert.equal(noteWith(`mode: solo\napproval: on\n${fixed}`), `${noteBefore} empstack switches: ${APPROVAL}.`);
 });
 
 test("SessionStart says how to pick a `claude -p` model only while the person left that to the model", () => {
@@ -54,8 +57,7 @@ test("a typed /empstack:<skill> other than the entry is told where the unattende
 // The adaptive-autocompact tool's description carries when to compact, so the note holds none of it.
 test("SessionStart sends the same note with adaptive autocompact on or off", () => {
   for (const board of ["adaptive autocompact: off\n", "adaptive autocompact: on\n", "mode: balanced\n"]) assert.equal(sessionStartWith(board), sessionStartBefore, board);
-  assert.equal(noteWith("workflow: lite\nadaptive autocompact: on\n"), `${noteBefore} empstack switches: workflow lite.`);
-  assert.doesNotMatch(noteBefore, /compact/);
+    assert.doesNotMatch(noteBefore, /compact/);
 });
 
 // The summary keeps what is unfinished, so Stop sends nothing back.

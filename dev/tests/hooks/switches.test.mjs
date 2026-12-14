@@ -11,7 +11,6 @@ const BOARD = [
   "autonomous scope: nearby",
   "sidebar: off              # on: the sidebar opens by itself",
   "adaptive autocompact: on",
-  "workflow: lite",
   "prose check: off",
   "serial reads: off",
   "bulk reads: off",
@@ -37,13 +36,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "empstack", adaptiveAutocompact: "on", workflow: "auto", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "empstack", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", workflow: "lite", proseCheck: "off", serialReads: "off", bulkReads: "off", fileCollisions: "off", bugReview: "off" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", bulkReads: "off", fileCollisions: "off", bugReview: "off" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -52,9 +51,9 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nworkflow: turbo\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\n");
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\n");
   assert.deepEqual(settings, DEFAULTS);
-  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["workflow", "turbo"], ["prose check", "maybe"], ["serial reads", "some"], ["bulk reads", "many"], ["file collisions", "never"], ["bug review", "sometimes"]]));
+  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["bulk reads", "many"], ["file collisions", "never"], ["bug review", "sometimes"]]));
 });
 
 test("switch values: pinned, model only, inherit, a panel list, and rejected values as auto", () => {
@@ -220,7 +219,6 @@ test("each setting lists every value it takes, its fallback among them", () => {
     autonomousScope: ["goal", "nearby"],
     sidebar: ["start", "empstack", "off"],
     adaptiveAutocompact: ["on", "off"],
-    workflow: ["auto", "guided", "lite"],
     proseCheck: ["on", "off"],
     serialReads: ["on", "off"],
     bulkReads: ["on", "off"],

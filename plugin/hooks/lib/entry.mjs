@@ -47,10 +47,9 @@ export const leanMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
 
 const DEFAULTS = parseSwitches("");
 
-// The entry skill reads the workflow from here. Subagent approval gates any spawn, empstack or not; other switches are read where they apply.
-function settings({ workflow, approval }) {
+// Subagent approval gates any spawn, empstack or not; other switches are read where they apply.
+function settings({ approval }) {
   const set = [
-    workflow !== DEFAULTS.workflow && `workflow ${workflow}`,
     approval === "on" && "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog",
   ].filter(Boolean);
   return set.length ? ` empstack switches: ${set.join(", ")}.` : "";

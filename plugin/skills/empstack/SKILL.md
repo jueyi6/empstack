@@ -7,10 +7,7 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 Every other empstack skill is `../<name>/SKILL.md` from this file. Read and follow it. Never call the Skill tool for it, except `adaptive-autocompact`. A bold name like **arena** means that file. Put this file's absolute path in every `empstack:poteto-agent` prompt.
 
-**How closely you follow this.** The Contract binds every model. The session-start note names the workflow when the person set one. Otherwise a model stronger than Sonnet works lite, and any other works guided.
-
-- **lite**: solve the task your own way. Use a procedure only when its trigger below holds.
-- **guided**: before any tool call, name the stage and its playbook in one sentence, read `playbooks/<title>.md` (title in kebab case), copy its steps into the task list, and follow them.
+**How closely you follow this.** The Contract binds every model. Solve the task your own way, and use a procedure only when its trigger below holds.
 
 ## Playbooks
 
