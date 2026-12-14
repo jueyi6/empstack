@@ -200,7 +200,7 @@ export function which(name, path) {
 // The variables that tie a process to the Claude Code session or shell it runs
 // in, or that this check sets itself. A live session gets none of them.
 const DROP = new RegExp(
-  "^(path|claudecode|claude_pid|claude_effort|claude_env_file|claude_plugin_.*|claude_code_(session_id|host_session_id|messaging_.*|child_.*|" +
+  "^(path|claudecode|claude_pid|claude_effort|claude_env_file|claude_plugin_.*|claude_code_(session_id|host_session_id|remote_session_id|messaging_.*|child_.*|" +
     "session_attended|entrypoint|sdk_has_host_auth_refresh|emit_.*|startup_failure_results|terminal_mcp_tools)|empstack_.*|te_disable|te_sidecall|" +
     "tokeneconomizer_home|msystem|msys|shell|pwd|oldpwd|shlvl|_|exepath|original_path|pythondontwritebytecode|ai_agent)$",
   "i",

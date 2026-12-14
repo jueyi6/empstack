@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  added, expandEnv, followFile, joinPath, loadedBy, mainAgent, NOTE_BUDGET, noteVerdict, parseRegPath, parseStream, pickFollow, sessionNote, trace,
+  added, baseEnv, expandEnv, followFile, joinPath, loadedBy, mainAgent, NOTE_BUDGET, noteVerdict, parseRegPath, parseStream, pickFollow, sessionNote, trace,
 } from "./live-check.mjs";
 
 test("the main session's agent is the last agent setting its transcript records, none when it records none", () => {
@@ -86,4 +86,13 @@ test("every follow.jsonl line parses, names a file that exists and has a valid r
 
 test("the folder check reports only the entries that appeared", () => {
   assert.deepEqual(added(["a/", "a/x 1 2"], ["a/", "a/x 1 2", "a/__pycache__/"]), ["a/__pycache__/"]);
+});
+
+test("a live session does not inherit the cloud session's id", () => {
+  process.env.CLAUDE_CODE_REMOTE_SESSION_ID = "session_parent";
+  try {
+    assert.equal(baseEnv("bin").CLAUDE_CODE_REMOTE_SESSION_ID, undefined);
+  } finally {
+    delete process.env.CLAUDE_CODE_REMOTE_SESSION_ID;
+  }
 });
