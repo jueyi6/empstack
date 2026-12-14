@@ -39,51 +39,12 @@ A person's word in a thread, such as "intentional", "used upstack", or "a known 
 
 ## Patterns
 
-### Intentional UI or design-system visual changes
+Seeds, each `candidate` unless marked. Dismiss only when the first part holds, never when the "Not when" part does.
 
-- Confidence: candidate
-- Dismiss when: The PR description, screenshots, design review, or nearby code makes the visual change explicit, and the review bot comment is only restating that a shared visual default changed.
-- Do not dismiss when: The comment points to accessibility, focus visibility, keyboard navigation, color contrast, or a component API contract that the PR did not intentionally change.
-- Example signal: Comments about focus outlines, button sizes, spacing, or shared component visual defaults where the PR author replies "intentional" or "intended".
-
-### Upstack or stack-local usage the bot cannot see
-
-- Confidence: candidate
-- Dismiss when: the review bot flags an export, component, helper, or file as unused, and the active forge's PR list and diffs, upper-stack diffs, or PR context show it is used by a later PR in the stack.
-- Do not dismiss when: The current PR is not part of a stack, the symbol is public API, or the supposed upstack use cannot be verified.
-- Example signal: "Exported component is never used" with a human reply like "used upstack".
-
-### Temporary duplication during parallel implementation
-
-- Confidence: candidate
-- Dismiss when: The PR intentionally duplicates a small amount of code to keep a new path parallel to an old path that is being deleted, replaced, or proven out.
-- Do not dismiss when: The duplicated code changes security, billing, data access, API behavior, or a long-lived shared abstraction would clearly reduce risk.
-- Example signal: "Significant duplication" or "duplicated validation logic" where the PR author explains the old path will be deleted or the duplicate logic is intentionally local.
-
-### Existing framework or component invariant covers the warning
-
-- Confidence: candidate
-- Dismiss when: The concern is already guaranteed by a shared component, framework contract, type invariant, or single source of truth visible in the current diff or nearby code.
-- Do not dismiss when: The invariant is assumed but not enforced, depends on timing, or crosses async/state boundaries where values can diverge.
-- Example signal: Comments about missing max-height on an inner popover when the shared popover enforces viewport bounds, or nullable values where the local checked value and passed value share the same source.
-
-### Author-declared follow-up or deferred cleanup
-
-- Confidence: candidate
-- Dismiss when: The PR's human author explicitly says the issue is a known follow-up, the behavior is not made worse by the current PR, and the comment is not about a high-risk area.
-- Do not dismiss when: The agent is acting without the human author's input, the issue is medium/high severity product behavior, or deferring would merge a new regression.
-- Example signal: "I'll worry about that later" or "we'll delete this eventually".
-
-### Self-withdrawn or explicit false-positive rule comments
-
-- Confidence: recurring
-- Dismiss when: The comment body or a later reply from the review bot explicitly says the finding is withdrawn, compliant, or a false positive, and the agent can verify the relevant rule locally.
-- Do not dismiss when: The only evidence is a human saying "false positive" on a high-risk issue without explanation.
-- Example signal: A file-naming rule comment whose body says the file is already compliant.
-
-### Widening a deliberately narrow error condition would mask the real error
-
-- Confidence: candidate
-- Dismiss when: The finding asks to broaden a narrow error condition (a specific `errno`, error code, or status class) into a catch-all, and that narrowness encodes a real distinction. Retrying on any non-zero exit would hide the true error behind the fallback's.
-- Do not dismiss when: The narrow condition misses a case in the SAME category (another "binary unusable" errno such as `EACCES`, another transport-level failure), the unhandled path loses data or leaves partial state, or the retry is idempotent AND the original error is still reported.
-- Example signal: "only retries when X fails with ENOENT … never tries the fallback even when a working Y exists", pointing at code whose fallback exists for a missing dependency rather than a failed operation.
+- **Intentional visual change.** The PR description, screenshots, design review or nearby code makes the visual change explicit, and the comment only restates that a shared default changed. Not when it touches accessibility, focus visibility, keyboard navigation, contrast, or a component API the PR did not mean to change.
+- **Upstack use.** The bot calls an export, helper or file unused, and the forge's PR diffs show a later PR in the stack uses it. Not when the PR is not in a stack, the symbol is public API, or the use cannot be verified.
+- **Temporary duplication.** A small duplicate keeps a new path parallel to an old one being deleted, replaced or proven out. Not when it touches security, billing, data access or API behavior, or a shared abstraction would clearly reduce risk.
+- **Invariant already covers it.** A shared component, framework contract, type invariant or single source of truth visible in the diff or nearby code guarantees the concern. Not when the invariant is assumed rather than enforced, depends on timing, or crosses async or state boundaries where values can diverge.
+- **Author-declared follow-up.** The PR's human author says it is a known follow-up, the PR does not make it worse, and the area is not high-risk. Not when you act without the author's input, the issue is medium or high severity, or deferring merges a new regression.
+- **Self-withdrawn** (`recurring`). The bot's comment or later reply withdraws the finding or calls the code compliant, and you can verify the rule locally. Not when the only evidence is a human saying "false positive" on a high-risk issue.
+- **Narrow error condition.** The finding asks to widen a specific errno, error code or status class into a catch-all, and the narrowness encodes a real distinction: retrying on any failure would hide the true error behind the fallback's. Not when the condition misses a case in the same category (another "binary unusable" errno such as `EACCES`), the unhandled path loses data or leaves partial state, or the retry is idempotent and still reports the original error.

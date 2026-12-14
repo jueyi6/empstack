@@ -9,6 +9,7 @@
 
 ### Changed
 
+- **`references/subagents.md`, `review-bot-triage.md` and `worker-contract.md` are cut the same way, from 24,396 to 21,201 characters (13% less).** The seven seed patterns for dismissing review-bot comments keep every dismiss and do-not-dismiss condition and drop their example signals.
 - **The other skills are cut the same way, from 175,102 to 156,244 characters over 50 files (11% less).** Commands, numbers, gates against weakening a check, and every `Switch:` line stay. technical-writing's style rules are left as they were.
 - **The 23 playbooks are cut to their core and guardrails, from 69,961 to 55,610 characters (22% less, counted against the previous commit).** Each keeps its steps, numbers, traps and stop rules, and drops what a current model does unasked. The README's step pointers follow the new numbering.
 - **The session-start note no longer makes `empstack:empstack` the first tool call of every engineering task.** The model works each task its own way and opens the skill when it needs a procedure: a bug that reading the code cannot confirm, a fix that failed twice, a design choice or a plan, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run. The note with no switchboard went from 626 to 527 characters.
