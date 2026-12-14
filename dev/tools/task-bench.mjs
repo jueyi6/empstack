@@ -15,9 +15,10 @@
 // pick records head and fills tasks with empty prompts; write each prompt by the rules before any run.
 // Needs a signed-in claude CLI.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseEnv, copyCheckout, hostPath, parseStream, which } from "./live-check.mjs";
 import { git as gitHere, isMain } from "./measure.mjs";
@@ -125,15 +126,15 @@ export function snapshot(spec, ref, dir) {
     must(spawnSync("git", args, { cwd: dir, encoding: "utf8" }), `git ${args[0]}`);
 }
 
-// Keeps the session's diff, committed work included, sets the test files as the fix has them,
-// and runs the suite.
+// Keeps the session's diff, committed work included, sets the test files as the fix has them
+// (a test file the session added is removed too), and runs the suite.
 export function grade(spec, task, dir) {
   spawnSync("git", ["add", "-A"], { cwd: dir });
   const start = out(dir, ["rev-list", "--max-parents=0", "HEAD"]).trim().split("\n")[0];
   const diff = out(dir, ["diff", "--cached", "--binary", start]);
   const tests = testsAt(spec.repo, task.sha);
   const kept = new Set(tests);
-  for (const file of testsAt(spec.repo, `${task.sha}^`)) if (!kept.has(file)) rmSync(join(dir, file), { force: true });
+  for (const file of out(dir, ["ls-files", "-z"]).split("\0").filter(isTest)) if (!kept.has(file)) rmSync(join(dir, file), { force: true });
   for (const file of tests) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), blob(spec.repo, ["show", `${task.sha}:${file}`]));
@@ -146,6 +147,7 @@ export function pick(spec, specFile, count, scratch, written) {
   const kept = new Map((spec.tasks ?? []).map((t) => [t.sha, t]));
   const head = spec.head ?? out(spec.repo, ["rev-parse", spec.branch ?? "main"]).trim();
   const tasks = [];
+  const save = () => writeFileSync(specFile, `${JSON.stringify({ ...written, head, tasks }, null, 2)}\n`);
   for (const line of out(spec.repo, ["log", "--no-merges", "--format=%H%x09%s", head]).split("\n").filter(Boolean)) {
     if (tasks.length >= count) break;
     const [sha, subject] = line.split("\t");
@@ -162,13 +164,16 @@ export function pick(spec, specFile, count, scratch, written) {
       verdict = a.pass ? "skip: the parent already passes" : !b.pass ? `skip: the fix fails\n${b.tail}` : "take";
     } catch (e) {
       verdict = `skip: ${e.message.split("\n").slice(0, 4).join("\n  ")}`;
+    } finally {
+      // The fix's copy must not sit where a later session could find it.
+      for (const dir of [before, after]) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
-    // The fix's copy must not sit where a later session could find it.
-    for (const dir of [before, after]) rmSync(dir, { recursive: true, force: true });
     console.log(`${sha.slice(0, 7)} ${subject}\n  ${verdict}`);
-    if (verdict === "take") tasks.push({ ...task, prompt: kept.get(sha)?.prompt ?? "" });
+    if (verdict !== "take") continue;
+    tasks.push({ ...task, prompt: kept.get(sha)?.prompt ?? "" });
+    save();
   }
-  writeFileSync(specFile, `${JSON.stringify({ ...written, head, tasks }, null, 2)}\n`);
+  save();
   console.log(`${tasks.length} tasks written to ${specFile}; write each prompt before any run.`);
 }
 
@@ -232,24 +237,26 @@ async function runAll(spec, opts) {
   mkdirSync(root, { recursive: true });
   const path = hostPath();
   const ctx = { claude: which("claude", path), env: baseEnv(path), model: opts.model, effort: opts.effort };
-  const plugin = copyCheckout(join(root, "plugin", "empstack"));
-  const commit = `${gitHere(["rev-parse", "--short", "HEAD"]).trim()}${gitHere(["status", "--porcelain", "--", "plugin"]).trim() ? "+dirty" : ""}`;
+  const copy = join(root, "plugin", "empstack");
+  rmSync(copy, { recursive: true, force: true });
+  const plugin = copyCheckout(copy);
+  const commit = gitHere(["rev-parse", "--short", "HEAD"]).trim();
+  const meta = { plugin: pluginHash(plugin), commit, model: opts.model, effort: opts.effort };
   const results = join(root, "results.jsonl");
-  console.log(`plugin ${commit}, ${opts.model} ${opts.effort}, results in ${results}`);
+  console.log(`plugin ${meta.plugin} (checkout ${commit}), ${opts.model} ${opts.effort}, results in ${results}`);
 
   for (const arm of arms) {
     const cwd = join(root, `warmup-${arm}`, "work");
     mkdirSync(cwd, { recursive: true });
     spawnSync("git", ["init", "-q"], { cwd });
     const w = await session(ctx, { cwd, dir: dirname(cwd), prompt: "Reply with the single word OK.", plugin: arm === "on" ? plugin : undefined, extra: ["--max-turns", "1"] });
-    const ok = w.result && !w.result.is_error;
+    const ok = warmedUp(w);
     console.log(`warm-up ${arm}: ${ok ? "ok" : `no result (exit ${w.code}) ${w.result?.result ?? w.err.trim().slice(-300)}`}`);
     if (!ok) throw new Error(`the ${arm} warm-up session failed; fix that before spending on tasks`);
   }
 
   // Each task alternates which side starts, so neither side always runs into the other's load.
   const jobs = tasks.flatMap((task, i) => (i % 2 ? [...arms].reverse() : arms).map((arm) => ({ task, arm })));
-  const meta = { plugin: commit, model: opts.model, effort: opts.effort };
   const failed = ({ task, arm }, e) => {
     appendFileSync(results, `${JSON.stringify({ task: task.id, arm, sha: task.sha, ...meta, result: false, pass: false, err: e.message.slice(0, 600), at: new Date().toISOString() })}\n`);
     console.log(`${task.id} ${arm}: NO RESULT, ${e.message.split("\n")[0]}`);
@@ -277,6 +284,17 @@ export function rowOf(task, arm, s, g, meta) {
     seconds: s.seconds, tokens: tokensOf(s.result),
     err: done ? undefined : String(s.result?.result ?? s.err.trim()).slice(-300), at: new Date().toISOString(),
   };
+}
+
+// The warm-up allows one turn; running out of it still proves the session starts.
+export const warmedUp = (w) => Boolean(w.result) && (!w.result.is_error || w.result.subtype === "error_max_turns");
+
+// Rows are judged together only when their plugin files match, whatever commit they came from.
+export function pluginHash(dir) {
+  const hash = createHash("sha256");
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  for (const file of walk(dir).map((f) => relative(dir, f).split("\\").join("/")).sort()) hash.update(`${file}\0`).update(readFileSync(join(dir, file))).update("\0");
+  return hash.digest("hex").slice(0, 12);
 }
 
 export async function pool(jobs, conc, work, onError) {
@@ -308,7 +326,15 @@ function report(file) {
   console.log(`pass: on ${j.pass.on}, off ${j.pass.off}; one-sided ${j.pass.onOnly}:${j.pass.offOnly} -> ${j.pass.call}`);
   for (const k of ["cost", "turns", "tokens"]) console.log(`${k}: on lower in ${j[k].onLower}, higher in ${j[k].onHigher} -> ${j[k].call}`);
   if (j.missing.length) console.log(`rerun first: ${j.missing.join(", ")}`);
-  console.log(`README claim allowed: ${j.readme ? "yes" : "no"}`);
+  if (j.mixed.length) console.log(`mixed setups, judge each apart: ${j.mixed.join("; ")}`);
+  const why = [
+    j.missing.length && "runs without a result",
+    j.mixed.length && "mixed setups",
+    j.n < MIN_TASKS && `${j.n} of ${MIN_TASKS} pairs`,
+    j.cost.call !== "on lower" && "on is not cheaper in enough pairs",
+    j.pass.call === "off" && "off passes more",
+  ].filter(Boolean);
+  console.log(`README claim allowed: ${j.readme ? "yes" : `no (${why.join(", ")})`}`);
 }
 
 async function main() {

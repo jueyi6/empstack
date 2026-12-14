@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eligible, grade, judge, pick, pool, rowOf, snapshot } from "./task-bench.mjs";
+import { eligible, grade, judge, pick, pluginHash, pool, rowOf, snapshot, warmedUp } from "./task-bench.mjs";
 
 const row = (task, arm, pass, cost, more = {}) => ({ task, arm, result: true, pass, cost, turns: 10, tokens: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1 }, ...more });
 const tasks = (n, f) => Array.from({ length: n }, (_, i) => f(`t${String(i + 1).padStart(2, "0")}`, i));
@@ -131,4 +131,31 @@ test("pick records head and full shas, keeps written prompts, leaves the clone p
   assert.deepEqual([out.repo, out.head?.length, out.tasks.map((t) => [t.sha, t.prompt])], [undefined, 40, [[sha, "keep me"]]]);
   assert.deepEqual(existsSync(join(base, "pick")) ? readdirSync(join(base, "pick")) : [], []);
   rmSync(base, { recursive: true, force: true });
+});
+
+test("grading drops test files the session added, as the fix's test set has none of them", () => {
+  const { base, sha, spec } = project();
+  const work = join(base, "work");
+  snapshot(spec, `${sha}^`, work);
+  writeFileSync(join(work, "lib.js"), "exports.f = () => 2;\n");
+  writeFileSync(join(work, "test", "regression.test.js"), 'require("assert").equal(require("../lib.js").f(), 3);\n');
+  const g = grade(spec, { id: "t01", sha }, work);
+  assert.equal(g.pass, true, g.tail);
+  assert.match(g.diff, /regression\.test\.js/, "the diff still shows the session's test");
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("the plugin's identity is its files, not the checkout's commit", () => {
+  const base = mkdtempSync(join(tmpdir(), "task-bench-"));
+  const make = (name, text) => (mkdirSync(join(base, name, "hooks"), { recursive: true }), writeFileSync(join(base, name, "hooks", "a.mjs"), text), join(base, name));
+  const [a, b, c] = [make("a", "x"), make("b", "x"), make("c", "y")];
+  assert.equal(pluginHash(a), pluginHash(b));
+  assert.notEqual(pluginHash(a), pluginHash(c));
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("a warm-up that ran out of its one turn still proves the session starts", () => {
+  assert.equal(warmedUp({ result: { is_error: true, subtype: "error_max_turns" } }), true);
+  assert.equal(warmedUp({ result: { is_error: true, subtype: "success", result: "usage limit reached" } }), false);
+  assert.equal(warmedUp({}), false);
 });
