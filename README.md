@@ -71,7 +71,7 @@ It works in Claude Code only, not in Cursor or with other vendors' models.
 
 ## Use
 
-Ask for engineering work as usual. A session-start hook sends every non-trivial task through the `empstack:empstack` skill, which first names the stage the task is at and the playbook it takes.
+Ask for engineering work as usual. The model works each task its own way, and a session-start note tells it when to open the `empstack:empstack` skill: a bug that reading the code cannot confirm, a fix that failed twice, a design choice or a plan, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
 
 - **Wayfind.** The work is more than one session can hold and you do not know where to start. The Wayfinder playbook writes a map of decision tickets and resolves one per session, by interview, prototype or research, until nothing is left to decide.
 - **Decide.** What to build is still open. The Interview playbook asks one round of questions at a time, each with a recommended answer, and looks up facts itself. A choice an experiment can settle gets a prototype, and a question about how the code works gets an investigation.
@@ -127,7 +127,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`empstack`](plugin/skills/empstack/SKILL.md) | The workflow. Names the stage and the playbook for a non-trivial task, then runs it. A session-start hook sends tasks here, so you rarely type it. | Claude |
+| [`empstack`](plugin/skills/empstack/SKILL.md) | The workflow. Points a task to the playbook for its stage. The session-start note says when the model opens it, so you rarely type it. | Claude |
 | [`help`](plugin/skills/help/SKILL.md) | Answers questions about empstack, and which skill fits a job. | Claude |
 | [`adaptive-autocompact`](plugin/skills/adaptive-autocompact/SKILL.md) | Sets where this session alone auto-compacts when you ask in words ("compact this session at 350k"), or puts it back. Limited to now ("raise it to 500k for this task"), it holds until the next compaction. It has no `/empstack:` command; type `/empstack-adaptive-autocompact 400k`, `400k once` or `default` instead. | Claude |
 

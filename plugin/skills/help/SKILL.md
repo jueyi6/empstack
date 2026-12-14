@@ -9,7 +9,7 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 
 ## How it runs
 
-- A session-start hook tells the agent to open `empstack:empstack` for every non-trivial engineering task. `/empstack:empstack <task>` starts it by hand.
+- The agent works each task its own way. A session-start note tells it when to open `empstack:empstack`: an unconfirmed bug, a fix that failed twice, a design choice or plan, work across sessions, spawning agents, a PR or shipping, a long unattended run. `/empstack:empstack <task>` starts it by hand.
 - That skill names the task's stage and the playbook it takes: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Interview, Prototype, Investigation) when what to build is still open, **Decompose** (Decomposition) when settled work needs several PRs, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next one. The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title>.md`, and [`build.md`](../empstack/references/build.md) lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
 - empstack has no planning mode of its own. Asking for a plan runs the Interview playbook. Settled work that needs several PRs then goes to the Decomposition playbook, which publishes tickets without building them.
 - The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help`, `recall` and `diagram` for questions asked outside a task, `sharpen` for a prompt the person wants deepened before sending it, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
@@ -103,7 +103,7 @@ Close calls:
 
 | Symptom | Cause and fix |
 |---|---|
-| The agent did not open empstack | The task looked trivial, or the plugin is disabled. Type `/empstack:empstack <task>`. Check `/plugin`. |
+| The agent did not open empstack | The task needed none of the procedures the session-start note lists, or the plugin is disabled. Type `/empstack:empstack <task>` to use it anyway. Check `/plugin`. |
 | A skill name is "not found" by the agent | Expected for a skill outside the listing (How it runs). The agent reads `skills/<name>/SKILL.md` instead. |
 | A pinned model had no effect | The brief had no `Switch:` line or named another switch, so `default` applied. A pin reaches spawns after the change, not running ones. |
 | A model line in `~/.claude/rules/` had no effect | That old models file is retired, and only the switchboard is read. Run `/empstack:setup` to move over. |

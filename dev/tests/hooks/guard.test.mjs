@@ -15,7 +15,7 @@ function sessionStartWith(board, model) {
   return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
-const NOTE = /^empstack is this user's engineering workflow\. For any non-trivial .*your first tool call is the Skill `empstack:empstack`\. Skip it only for .* When unsure, invoke it\. Start `claude -p` at `--model haiku --effort low`\. .*$/;
+const NOTE = /^empstack is this user's engineering workflow\. Work each task your own way, and invoke the Skill `empstack:empstack` when .* Start `claude -p` at `--model haiku --effort low`\. .*$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
 test("a leftover `workflow:` line gives the same session note as none", () => {
@@ -27,6 +27,7 @@ test("SessionStart sends one note whatever the model", () => {
   const off = "adaptive autocompact: off\n";
   assert.match(noteBefore, NOTE);
   assert.doesNotMatch(noteBefore, /Sonnet|lite|guided/);
+  assert.doesNotMatch(noteBefore, /first tool call|When unsure, invoke/, "the model calls the skill by its own judgment");
   assert.equal(noteWith(off, "claude-opus-5-5"), noteBefore, "a model in the input changes nothing");
 });
 

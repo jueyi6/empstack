@@ -4,10 +4,10 @@ import { PICK_MODEL } from "./model-calls.mjs";
 import { folded, inside, isAbsolute, parent, under } from "./paths.mjs";
 import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs";
 
-// Every session pays for this note, so it holds only what the model needs before it invokes the skill.
+// Every session pays for this note, so it holds only when to invoke the skill.
 // How closely each model follows the skill is in the skill.
 export const NOTE =
-  "empstack is this user's engineering workflow. For any non-trivial engineering task (bug, feature, refactor, perf, investigation, prototype, planning, multi-step or long autonomous work), your first tool call is the Skill `empstack:empstack`. Skip it only for questions, conversation, and a single edit whose exact text the user gave. A bug fix or a change you must investigate or test is never a skip, however small. When unsure, invoke it.";
+  "empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug that reading the code cannot confirm, a fix that failed twice, a design choice or a plan to make, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run.";
 
 // empstack:lean's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
 const memoryNote = (dir) =>
