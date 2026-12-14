@@ -1,0 +1,20 @@
+flowchart TB
+  R([A request]) --> Q{Needs a<br/>procedure?}
+  Q -- no --> S[Your own way:<br/>the smallest change,<br/>proved for real]
+  Q -. unattended run,<br/>old worktrees .-> ANY[Any stage<br/>Autonomous run<br/>Worktree cleanup]
+  Q -- yes --> W{Too big for<br/>one session?}
+  W -- yes --> WF[Wayfind<br/>Wayfinder]
+  WF --> D
+  W -- no --> D{What to build<br/>still open?}
+  D -- yes --> DC[Decide<br/>Prototype<br/>Investigation · grill]
+  DC --> T
+  D -- no --> T{Split into<br/>tickets?}
+  T -- yes --> DP[Decompose<br/>Decomposition]
+  DP --> B
+  T -- no --> B[Build<br/>Bug fix · Refactoring<br/>Perf issue · Hillclimb<br/>Visual parity · Eval<br/>Authoring a skill]
+  B --> SH[Ship<br/>Opening a PR · Babysit<br/>Shipping · Autopilot-full]
+  SH --> E([Landed])
+  class R,E gray
+  class Q,W,D,T amber
+  class WF,DC,DP,B,SH teal
+  class S,ANY purple

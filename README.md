@@ -73,6 +73,8 @@ It works in Claude Code only, not in Cursor or with other vendors' models.
 
 Ask for engineering work as usual. The model works each task its own way, and a session-start note tells it when to open the `empstack:empstack` skill: a bug that reading the code cannot confirm, a refactor, slow code, a fix that failed twice, a design choice or a plan, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
 
+![How a request moves: no procedure unless one is needed, then Wayfind, Decide and Decompose when they apply, then Build and Ship](assets/workflow.svg)
+
 - **Wayfind.** The work is more than one session can hold and you do not know where to start. The Wayfinder playbook writes a map of decision tickets and resolves one per session, by interview, prototype or research, until nothing is left to decide.
 - **Decide.** What to build is still open. `grill` asks one round of questions at a time, each with a recommended answer, and looks up facts itself. A choice an experiment can settle gets a prototype, and a question about how the code works gets an investigation.
 - **Decompose.** What to build is settled and is to be split into tickets. The Decomposition playbook splits it into tickets with blocking edges and how each is verified, on your tracker or as local files.
