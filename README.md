@@ -291,6 +291,8 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ## Small by design
 
+The idea comes from [Freehand](https://arxiv.org/abs/2612.02442): give a capable model a shell and few rules, not a preset workflow. empstack keeps that base and adds a procedure only where a trigger says it pays.
+
 empstack's `plugin/settings.json` runs the main session as [`empstack:lean`](plugin/agents/lean.md), an agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. To get the default prompt back, put `"agent": ""` in `~/.claude/settings.json`; an `agent` you set yourself also wins over empstack's. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
 
 The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `diagram`, `adaptive-autocompact` and `sharpen` for requests made outside a task. The other 48 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (9,500 characters), each listed skill's description (150), each agent description (250), the session-start note (689) and the `adaptive-autocompact` tool's description (660).

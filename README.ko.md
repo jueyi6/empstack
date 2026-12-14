@@ -291,6 +291,8 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 ## 작게 만든 이유
 
+이 방식은 [Freehand](https://arxiv.org/abs/2612.02442)에서 왔습니다. 강한 모델에게 정해 둔 작업 절차 대신 셸과 최소한의 규칙을 준다는 생각입니다. empstack은 이 바탕을 지키고, 트리거가 이득이라고 할 때만 절차를 더합니다.
+
 empstack의 `plugin/settings.json`은 메인 세션을 [`empstack:lean`](plugin/agents/lean.md)으로 돌립니다. Claude Code의 안전 규칙과 보고 규칙을 담은 1.4k자쯤의 에이전트로, 11k자쯤인 기본 시스템 프롬프트를 대신합니다. Glob과 Grep은 셸의 `rg`로 되므로 뺐습니다. 나머지 도구는 그대로이고, 지연 로딩된 도구는 ToolSearch로 불러옵니다. 자동 메모리가 켜져 있으면 세션 시작 안내가 에이전트에 없는 메모리 규칙을 덧붙입니다. 기본 프롬프트로 되돌리려면 `~/.claude/settings.json`에 `"agent": ""`를 넣습니다. 직접 정한 `agent`가 있으면 그것이 empstack 설정보다 앞섭니다. 데스크톱 앱 안의 세션은 재지 않았습니다. 앱은 프롬프트에 자체 안내를 덧붙이고, 플러그인 설정으로는 그것을 뺄 수 없습니다.
 
 모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `diagram`, `adaptive-autocompact`, `sharpen`입니다. 나머지 스킬과 명령 48개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 9,500자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 689자, `adaptive-autocompact` 도구 설명 660자입니다.
