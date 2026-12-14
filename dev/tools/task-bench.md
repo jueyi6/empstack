@@ -31,7 +31,9 @@ Each task's prompt is one or two sentences, written like a user's bug report fro
 
 ## Grading
 
-A session works in a copy of the parent commit, which is the commit before the fix. After the session ends, every test file is put back as the fix commit has it, and the whole suite runs. The command is the spec's `test`, `npx tap --no-coverage`. Exit 0 passes. If another test breaks, the task fails, even when the fix's own test passes.
+A session works in a copy of the parent commit, which is the commit before the fix. The spec's `setup` installs the dependencies without running their scripts. A dependency can bring in a later release of the project itself, which already has the fix, so that copy under `node_modules` is replaced by the parent commit's own code.
+
+After the session ends, every test file is set as the fix commit has it, including test files the fix deleted, which are removed. Then the whole suite runs. The command is the spec's `test`, `npx tap --no-coverage`. Exit 0 passes. If another test breaks, the task fails, even when the fix's own test passes.
 
 ## Reading the result
 
@@ -39,7 +41,8 @@ A session works in a copy of the parent commit, which is the commit before the f
 
 - **Passes.** Count the tasks that only one side passed. A side counts as better only when that split is 6:0 or more.
 - **Cost, turns and tokens.** A side counts as lower only when it is lower in at least 8 of the 10 paired tasks.
-- **Failed runs.** A run with no result event (a crash, a timeout, a sign-in failure) is run again, and the rerun replaces it. Nothing is judged until every pair is complete.
+- **Failed runs.** A run with no result, or one that ended on an error (a crash, a timeout, a usage limit, a sign-in failure), is run again, and the rerun replaces it. Nothing is judged until every pair is complete.
+- **One setup.** Runs from different plugin commits, models or efforts are never judged together.
 - **Anything less.** If a measure misses its rule, it is reported as no difference.
 
 ## What the README may say

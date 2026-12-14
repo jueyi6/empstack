@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eligible, judge } from "./task-bench.mjs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eligible, grade, judge, pick, pool, rowOf, snapshot } from "./task-bench.mjs";
 
 const row = (task, arm, pass, cost, more = {}) => ({ task, arm, result: true, pass, cost, turns: 10, tokens: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1 }, ...more });
 const tasks = (n, f) => Array.from({ length: n }, (_, i) => f(`t${String(i + 1).padStart(2, "0")}`, i));
@@ -46,4 +50,85 @@ test("a task is a fix commit that edits one to three source files and changes a 
   assert.equal(eligible(files([["M", "a.js"], ["M", "b.js"], ["M", "c.js"], ["M", "d.js"], ["A", "test/a.js"]])), undefined, "more than three source files");
   assert.equal(eligible(files([["A", "functions/new.js"], ["A", "test/functions/new.js"]])), undefined, "a new source file names an API the report cannot");
   assert.equal(eligible(files([["M", "package.json"], ["M", ".github/workflows/ci.yml"], ["M", "test/a.js"]])), undefined, "dependencies and CI are not source");
+});
+
+test("lockfiles are not source", () => {
+  for (const lock of ["yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json"])
+    assert.equal(eligible([{ status: "M", file: lock }, { status: "M", file: "test/a.js" }]), undefined, lock);
+});
+
+test("rows from different plugin commits, models or efforts are not judged together", () => {
+  const rows = tasks(10, (t, i) => [row(t, "on", true, 1, { plugin: i ? "b" : "a", model: "opus", effort: "medium" }), row(t, "off", true, 2, { plugin: "b", model: "opus", effort: "medium" })]).flat();
+  assert.deepEqual([judge(rows).mixed.length > 1, judge(rows).readme], [true, false]);
+});
+
+test("a session that ended on an error, such as a usage limit, is no result", () => {
+  const s = { sessionId: "s", code: 0, seconds: 3, err: "", result: { is_error: true, result: "usage limit reached", total_cost_usd: 0.01, num_turns: 1 } };
+  const r = rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: false }, {});
+  assert.deepEqual([r.result, r.err], [false, "usage limit reached"]);
+  assert.equal(rowOf({ id: "t01", sha: "abc" }, "on", { ...s, result: { ...s.result, is_error: false } }, { pass: true }, {}).result, true);
+});
+
+test("a job that throws becomes an error row, and the jobs after it still run", async () => {
+  const done = [];
+  const failed = [];
+  await pool([1, 2, 3, 4], 2, async (j) => {
+    if (j === 2) throw new Error("registry timeout");
+    done.push(j);
+  }, async (j, e) => failed.push(`${j} ${e.message}`));
+  assert.deepEqual([done.sort(), failed], [[1, 3, 4], ["2 registry timeout"]]);
+});
+
+// A two-commit project: the fix deletes a stale test and adds one with a non-ASCII name, and a
+// dependency ships the fixed release under the project's own name, as node-semver's do.
+function project() {
+  const base = mkdtempSync(join(tmpdir(), "task-bench-"));
+  const repo = join(base, "repo");
+  const put = (file, text) => (mkdirSync(join(repo, file, ".."), { recursive: true }), writeFileSync(join(repo, file), text));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e", ...args], { cwd: repo, encoding: "utf8" });
+  mkdirSync(repo);
+  git("init", "-q", "-b", "main");
+  put("package.json", '{"name":"fake"}\n');
+  put(".gitignore", "node_modules\n");
+  put("setup.js", 'const fs = require("fs"); fs.mkdirSync("node_modules/fake", { recursive: true }); fs.writeFileSync("node_modules/fake/lib.js", "exports.f = () => 2; // the fixed release\\n");\n');
+  put("run.js", 'for (const f of require("fs").readdirSync("test")) require("./test/" + f);\n');
+  put("lib.js", "exports.f = () => 1;\n");
+  put("test/old.test.js", 'require("assert").equal(require("../lib.js").f(), 1);\n');
+  git("add", "-A");
+  git("commit", "-qm", "feat: f");
+  put("lib.js", "exports.f = () => 2;\n");
+  rmSync(join(repo, "test/old.test.js"));
+  put("test/덧셈.test.js", 'require("assert").equal(require("../lib.js").f(), 2);\n');
+  git("add", "-A");
+  git("commit", "-qm", "fix: f returns 2");
+  const sha = git("rev-parse", "HEAD").trim();
+  return { base, repo, sha, spec: { repo, setup: ["node", "setup.js"], test: ["node", "run.js"] } };
+}
+
+test("a starting copy holds the parent's own code under its package name, and grading puts back the fix's tests", () => {
+  const { base, sha, spec } = project();
+  const task = { id: "t01", sha };
+  const work = join(base, "work");
+  snapshot(spec, `${sha}^`, work);
+  assert.match(readFileSync(join(work, "node_modules", "fake", "lib.js"), "utf8"), /=> 1/);
+  assert.equal(grade(spec, task, work).pass, false, "the parent fails the fix's non-ASCII test");
+  snapshot(spec, `${sha}^`, work);
+  writeFileSync(join(work, "lib.js"), "exports.f = () => 2;\n");
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qam", "fixed"], { cwd: work });
+  const g = grade(spec, task, work);
+  assert.equal(g.pass, true, `a correct fix passes once the deleted stale test is gone\n${g.tail}`);
+  assert.match(g.diff, /=> 2/, "the diff keeps work the session committed");
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("pick records head and full shas, keeps written prompts, leaves the clone path out and its copies behind", () => {
+  const { base, repo, sha, spec } = project();
+  const file = join(base, "spec.json");
+  const written = { source: "fake", setup: spec.setup, test: spec.test, tasks: [{ id: "t01", sha, prompt: "keep me" }] };
+  writeFileSync(file, JSON.stringify(written));
+  pick({ ...written, repo }, file, 10, join(base, "pick"), written);
+  const out = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual([out.repo, out.head?.length, out.tasks.map((t) => [t.sha, t.prompt])], [undefined, 40, [[sha, "keep me"]]]);
+  assert.deepEqual(existsSync(join(base, "pick")) ? readdirSync(join(base, "pick")) : [], []);
+  rmSync(base, { recursive: true, force: true });
 });

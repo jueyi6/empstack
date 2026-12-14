@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/npm/node-semver",
   "branch": "main",
-  "setup": ["npm", "ci", "--no-audit", "--no-fund"],
+  "setup": ["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"],
   "test": ["npx", "tap", "--no-coverage"],
   "tasks": []
 }

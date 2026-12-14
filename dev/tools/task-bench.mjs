@@ -31,7 +31,8 @@ const SAME_WAY = 0.8;
 
 export const isTest = (file) => /(^|\/)(tests?|__tests__)\//.test(file) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
 const isSource = (file) =>
-  !isTest(file) && !/(^|\/)\.github\//.test(file) && !/\.(md|txt)$/i.test(file) && !/(^|\/)(package(-lock)?\.json|LICENSE[^/]*)$/i.test(file);
+  !isTest(file) && !/(^|\/)\.github\//.test(file) && !/\.(md|txt)$/i.test(file) &&
+  !/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|LICENSE[^/]*)$/i.test(file);
 
 // A fix that edits one to three existing source files and changes a test. A new source
 // file would give the fix's tests a module name no bug report carries.
@@ -63,16 +64,32 @@ export function judge(rows) {
   };
   const pass = { on: count((p) => p.on.pass), off: count((p) => p.off.pass), onOnly, offOnly, call };
   const cost = direction((r) => r.cost);
+  const setups = [...new Set(pairs.flatMap((p) => [p.on, p.off]).map((r) => `plugin ${r.plugin}, ${r.model} ${r.effort}`))];
+  const mixed = setups.length > 1 ? setups : [];
   return {
-    n, missing, pass, cost,
+    n, missing, mixed, pass, cost,
     turns: direction((r) => r.turns),
     tokens: direction((r) => total(r.tokens)),
-    readme: !missing.length && n >= MIN_TASKS && cost.call === "on lower" && call !== "off",
+    readme: !missing.length && !mixed.length && n >= MIN_TASKS && cost.call === "on lower" && call !== "off",
   };
 }
 
 const out = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28 }).stdout;
 const blob = (cwd, args) => spawnSync("git", args, { cwd, maxBuffer: 1 << 28 }).stdout;
+const testsAt = (repo, ref) => out(repo, ["ls-tree", "-r", "-z", "--name-only", ref]).split("\0").filter(isTest);
+
+// `git show --name-status -z`: a status, then one path, or two for a rename or copy.
+function changesOf(repo, sha) {
+  const parts = out(repo, ["show", "--name-status", "-z", "--format=", sha]).split("\0").filter(Boolean);
+  const changes = [];
+  for (let i = 0; i < parts.length; ) {
+    const status = parts[i][0];
+    const paths = /[RC]/.test(status) ? 2 : 1;
+    changes.push({ status, file: parts[i + paths] });
+    i += paths + 1;
+  }
+  return changes;
+}
 // npm and npx are .cmd shims on Windows, which only a shell runs.
 const runArgv = (argv, cwd, timeout = SUITE_TIMEOUT_MS) => {
   const opts = { cwd, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 28, timeout };
@@ -81,24 +98,43 @@ const runArgv = (argv, cwd, timeout = SUITE_TIMEOUT_MS) => {
 };
 
 function must(r, what) {
-  if (r.status !== 0) throw new Error(`${what} failed (exit ${r.status}): ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().slice(-800)}`);
+  if (r.status === 0) return;
+  const text = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+  throw new Error(`${what} failed (exit ${r.status}): ${text.length > 1200 ? `${text.slice(0, 400)}\n...\n${text.slice(-800)}` : text}`);
 }
 
+const unpack = (spec, ref, dir) =>
+  must(spawnSync("tar", ["-xf", "-"], { cwd: dir, input: blob(spec.repo, ["archive", "--format=tar", ref]), maxBuffer: 1 << 30 }), `unpacking ${ref}`);
+
 // The project at `ref` with its setup run, committed once so a session can diff its own work.
+// A dependency can install a later release of the project itself, which already has the fix,
+// so that copy becomes the project as `ref` has it.
 export function snapshot(spec, ref, dir) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  must(spawnSync("tar", ["-xf", "-"], { cwd: dir, input: blob(spec.repo, ["archive", "--format=tar", ref]), maxBuffer: 1 << 30 }), `unpacking ${ref}`);
+  unpack(spec, ref, dir);
   if (spec.setup?.length) must(runArgv(spec.setup, dir), `${spec.setup.join(" ")} at ${ref}`);
+  const name = existsSync(join(dir, "package.json")) ? JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name : undefined;
+  const own = name && join(dir, "node_modules", ...name.split("/"));
+  if (own && existsSync(own)) {
+    rmSync(own, { recursive: true, force: true });
+    mkdirSync(own, { recursive: true });
+    unpack(spec, ref, own);
+  }
   for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.name=bench", "-c", "user.email=bench@example.com", "commit", "-qm", "start"]])
     must(spawnSync("git", args, { cwd: dir, encoding: "utf8" }), `git ${args[0]}`);
 }
 
-// Keeps the session's diff, puts every test file back as the fix has it, and runs the suite.
+// Keeps the session's diff, committed work included, sets the test files as the fix has them,
+// and runs the suite.
 export function grade(spec, task, dir) {
   spawnSync("git", ["add", "-A"], { cwd: dir });
-  const diff = out(dir, ["diff", "--cached", "--binary", "HEAD"]);
-  for (const file of out(spec.repo, ["ls-tree", "-r", "--name-only", task.sha]).split("\n").filter(isTest)) {
+  const start = out(dir, ["rev-list", "--max-parents=0", "HEAD"]).trim().split("\n")[0];
+  const diff = out(dir, ["diff", "--cached", "--binary", start]);
+  const tests = testsAt(spec.repo, task.sha);
+  const kept = new Set(tests);
+  for (const file of testsAt(spec.repo, `${task.sha}^`)) if (!kept.has(file)) rmSync(join(dir, file), { force: true });
+  for (const file of tests) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), blob(spec.repo, ["show", `${task.sha}:${file}`]));
   }
@@ -106,16 +142,15 @@ export function grade(spec, task, dir) {
   return { pass: r.status === 0, diff, tail: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-6).join("\n") };
 }
 
-function pick(spec, specFile, count, scratch, written) {
+export function pick(spec, specFile, count, scratch, written) {
   const kept = new Map((spec.tasks ?? []).map((t) => [t.sha, t]));
-  const head = spec.head ?? out(spec.repo, ["rev-parse", "--short", spec.branch ?? "main"]).trim();
+  const head = spec.head ?? out(spec.repo, ["rev-parse", spec.branch ?? "main"]).trim();
   const tasks = [];
-  for (const line of out(spec.repo, ["log", "--no-merges", "--format=%h%x09%s", head]).split("\n").filter(Boolean)) {
+  for (const line of out(spec.repo, ["log", "--no-merges", "--format=%H%x09%s", head]).split("\n").filter(Boolean)) {
     if (tasks.length >= count) break;
     const [sha, subject] = line.split("\t");
     if (!/^fix(\([^)]*\))?!?:/i.test(subject)) continue;
-    const changes = out(spec.repo, ["show", "--name-status", "--format=", sha]).split("\n").filter(Boolean).map((l) => ({ status: l[0], file: l.split("\t").at(-1) }));
-    if (!eligible(changes)) continue;
+    if (!eligible(changesOf(spec.repo, sha))) continue;
     const task = { id: `t${String(tasks.length + 1).padStart(2, "0")}`, sha, subject };
     const before = join(scratch, `${sha}-parent`);
     const after = join(scratch, `${sha}-fix`);
@@ -126,9 +161,11 @@ function pick(spec, specFile, count, scratch, written) {
       const [a, b] = [grade(spec, task, before), grade(spec, task, after)];
       verdict = a.pass ? "skip: the parent already passes" : !b.pass ? `skip: the fix fails\n${b.tail}` : "take";
     } catch (e) {
-      verdict = `skip: ${e.message.split("\n")[0]}`;
+      verdict = `skip: ${e.message.split("\n").slice(0, 4).join("\n  ")}`;
     }
-    console.log(`${sha} ${subject}\n  ${verdict}`);
+    // The fix's copy must not sit where a later session could find it.
+    for (const dir of [before, after]) rmSync(dir, { recursive: true, force: true });
+    console.log(`${sha.slice(0, 7)} ${subject}\n  ${verdict}`);
     if (verdict === "take") tasks.push({ ...task, prompt: kept.get(sha)?.prompt ?? "" });
   }
   writeFileSync(specFile, `${JSON.stringify({ ...written, head, tasks }, null, 2)}\n`);
@@ -205,32 +242,56 @@ async function runAll(spec, opts) {
     mkdirSync(cwd, { recursive: true });
     spawnSync("git", ["init", "-q"], { cwd });
     const w = await session(ctx, { cwd, dir: dirname(cwd), prompt: "Reply with the single word OK.", plugin: arm === "on" ? plugin : undefined, extra: ["--max-turns", "1"] });
-    console.log(`warm-up ${arm}: ${w.result ? "ok" : `no result (exit ${w.code}) ${w.err.trim().slice(-300)}`}`);
-    if (!w.result) throw new Error(`the ${arm} warm-up session failed; fix that before spending on tasks`);
+    const ok = w.result && !w.result.is_error;
+    console.log(`warm-up ${arm}: ${ok ? "ok" : `no result (exit ${w.code}) ${w.result?.result ?? w.err.trim().slice(-300)}`}`);
+    if (!ok) throw new Error(`the ${arm} warm-up session failed; fix that before spending on tasks`);
   }
 
   // Each task alternates which side starts, so neither side always runs into the other's load.
   const jobs = tasks.flatMap((task, i) => (i % 2 ? [...arms].reverse() : arms).map((arm) => ({ task, arm })));
+  const meta = { plugin: commit, model: opts.model, effort: opts.effort };
+  const failed = ({ task, arm }, e) => {
+    appendFileSync(results, `${JSON.stringify({ task: task.id, arm, sha: task.sha, ...meta, result: false, pass: false, err: e.message.slice(0, 600), at: new Date().toISOString() })}\n`);
+    console.log(`${task.id} ${arm}: NO RESULT, ${e.message.split("\n")[0]}`);
+  };
+  await pool(jobs, Number(opts.conc), async ({ task, arm }) => {
+    const dir = join(root, `${task.id}-${arm}`);
+    const cwd = join(dir, "work");
+    rmSync(dir, { recursive: true, force: true });
+    snapshot(spec, `${task.sha}^`, cwd);
+    const s = await session(ctx, { cwd, dir, prompt: task.prompt, plugin: arm === "on" ? plugin : undefined });
+    const g = grade(spec, task, cwd);
+    writeFileSync(join(dir, "diff.patch"), g.diff);
+    const row = rowOf(task, arm, s, g, meta);
+    appendFileSync(results, `${JSON.stringify(row)}\n`);
+    console.log(`${task.id} ${arm}: ${g.pass ? "pass" : "fail"} $${row.cost?.toFixed(2)} ${row.turns} turns ${row.seconds}s${row.result ? "" : " NO RESULT"}`);
+  }, failed);
+}
+
+// A session that ended on an error (a usage limit, an API error, a sign-in failure) is no result.
+export function rowOf(task, arm, s, g, meta) {
+  const done = Boolean(s.result) && !s.result.is_error;
+  return {
+    task: task.id, arm, sha: task.sha, ...meta, session: s.sessionId,
+    exit: s.code, result: done, pass: g.pass, cost: s.result?.total_cost_usd ?? s.cost, turns: s.result?.num_turns,
+    seconds: s.seconds, tokens: tokensOf(s.result),
+    err: done ? undefined : String(s.result?.result ?? s.err.trim()).slice(-300), at: new Date().toISOString(),
+  };
+}
+
+export async function pool(jobs, conc, work, onError) {
   let next = 0;
   const worker = async () => {
     while (next < jobs.length) {
-      const { task, arm } = jobs[next++];
-      const dir = join(root, `${task.id}-${arm}`);
-      const cwd = join(dir, "work");
-      snapshot(spec, `${task.sha}^`, cwd);
-      const s = await session(ctx, { cwd, dir, prompt: task.prompt, plugin: arm === "on" ? plugin : undefined });
-      const g = grade(spec, task, cwd);
-      writeFileSync(join(dir, "diff.patch"), g.diff);
-      const row = {
-        task: task.id, arm, sha: task.sha, plugin: commit, model: opts.model, effort: opts.effort, session: s.sessionId,
-        exit: s.code, result: Boolean(s.result), pass: g.pass, cost: s.result?.total_cost_usd ?? s.cost, turns: s.result?.num_turns,
-        seconds: s.seconds, tokens: tokensOf(s.result), err: s.result ? undefined : s.err.trim().slice(-300), at: new Date().toISOString(),
-      };
-      appendFileSync(results, `${JSON.stringify(row)}\n`);
-      console.log(`${task.id} ${arm}: ${g.pass ? "pass" : "fail"} $${row.cost?.toFixed(2)} ${row.turns} turns ${row.seconds}s${row.result ? "" : " NO RESULT"}`);
+      const job = jobs[next++];
+      try {
+        await work(job);
+      } catch (e) {
+        await onError(job, e);
+      }
     }
   };
-  await Promise.all(Array.from({ length: Number(opts.conc) }, worker));
+  await Promise.all(Array.from({ length: conc }, worker));
 }
 
 function report(file) {
