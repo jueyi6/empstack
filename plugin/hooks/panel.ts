@@ -64,11 +64,13 @@ export type Agent = {
   calls: Record<string, number>
 }
 export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
+// A Bash or PowerShell call that starts `claude`, by its tool_use_id. `task` is its background task once it has one; `end` comes with the call's answer or, for a task, its notification.
+export type Run = { id: string; calls: { model?: string; effort?: string }[]; description: string; start: number; end: number | undefined; status: AgentStatus; task: string | undefined }
 
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
 export type Step = { text: string; status: StepStatus }
 
-export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent> }
+export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent>; runs: Map<string, Run> }
 
 export type Mark = 'active' | 'used' | 'idle'
 // `status` is undefined for a playbook step, which no task list tracks.
@@ -113,6 +115,7 @@ export type View = {
   flow: Entry[]
   active: Entry[]
   agents: Agent[]
+  runs: Run[]
   groups: { group: Group; entries: { entry: Entry; mark: Mark }[] }[]
   switches: SwitchesView
 }
@@ -121,6 +124,7 @@ export type View = {
 export const PLAYBOOKS = 'skills/empstack/playbooks'
 
 const MAX_AGENTS = 20
+const MAX_RUNS = 20
 const MAX_FLOW = 6
 const MAX_STEP = 80
 
@@ -189,7 +193,7 @@ export function readKey(path: string, root: string): string | undefined {
 export const skillKey = (skill: string, plugin: string): string | undefined =>
   skill.startsWith(`${plugin}:`) ? `skill/${skill.slice(plugin.length + 1)}` : undefined
 
-export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map() })
+export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map(), runs: new Map() })
 
 // A subagent's read counts as opened, but only the main session moves the stage and the flow.
 export function note(seen: Seen, key: string, isMain: boolean): boolean {
@@ -227,12 +231,61 @@ export function spawned(seen: Seen, spawn: Spawn): void {
   const label = switchLine(spawn.prompt) || spawn.description
   const step = planSteps(seen).find(step => step.status === 'in_progress')?.text
   seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step, tokens: 0, out: 0, start: undefined, calls: {} })
-  // Past the limit the oldest finished one goes, else the oldest.
-  while (seen.agents.size > MAX_AGENTS) {
-    const all = [...seen.agents.values()]
-    const old = all.find(agent => agent.status !== 'running') ?? all[0]
-    if (old) seen.agents.delete(old.id)
+  capped(seen.agents, MAX_AGENTS)
+}
+
+// Past the limit the oldest finished one goes, else the oldest.
+function capped(map: Map<string, { id: string; status: AgentStatus }>, max: number) {
+  while (map.size > max) {
+    const all = [...map.values()]
+    const old = all.find(item => item.status !== 'running') ?? all[0]
+    if (old) map.delete(old.id)
   }
+}
+
+export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start'>): void {
+  seen.runs.set(run.id, { ...run, end: undefined, status: 'running', task: undefined })
+  capped(seen.runs, MAX_RUNS)
+}
+
+// The tool's answer ends a run, but for one sent to the background, which runs on as its task.
+export function answered(seen: Seen, id: string, out: { deny?: unknown; isError?: unknown; result?: unknown }, at: number): void {
+  const run = seen.runs.get(id)
+  if (run?.status !== 'running') return
+  const result = out.result as { backgroundTaskId?: unknown; interrupted?: unknown } | undefined
+  const status = out.deny !== undefined || out.isError ? 'failed' : result?.interrupted === true ? 'stopped' : 'completed'
+  if (status === 'completed' && typeof result?.backgroundTaskId === 'string') run.task = result.backgroundTaskId
+  else Object.assign(run, { status, end: at })
+}
+
+const NOTIFIED: Record<string, AgentStatus> = { failed: 'failed', killed: 'stopped' }
+const tagOf = (block: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(block)?.[1]?.trim()
+
+// A background task's notification, as a prompt carries it, ends the run that started the task.
+export function notified(seen: Seen, text: string, at: number): boolean {
+  let isChanged = false
+  for (const [, block = ''] of text.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
+    const [toolUse, task] = [tagOf(block, 'tool-use-id'), tagOf(block, 'task-id')]
+    const run = [...seen.runs.values()].find(run => run.status === 'running' && (run.id === toolUse || (run.task !== undefined && run.task === task)))
+    if (!run) continue
+    Object.assign(run, { status: NOTIFIED[tagOf(block, 'status') ?? ''] ?? 'completed', end: at })
+    isChanged = true
+  }
+  return isChanged
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+export function elapsedText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m ${two(s % 60)}s`
+  return `${Math.floor(s / 3600)}h ${two(Math.floor(s / 60) % 60)}m`
+}
+
+export function runLine(run: Run, now: number, labels: Labels = LABELS.English): string {
+  const models = run.calls.map(({ model, effort }) => [model?.replace(/^claude-/, '') || labels.defaultSize, effort].filter(Boolean).join(' '))
+  const start = new Date(run.start)
+  return `${models.join(', ')} · ${two(start.getHours())}:${two(start.getMinutes())} · ${elapsedText((run.end ?? now) - run.start)}`
 }
 
 export function listedEffort(seen: Seen, id: string, effort: string): boolean {
@@ -461,7 +514,8 @@ export function viewOf(
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
   const stage = catalog.get(seen.flow.at(-1) ?? '')
-  const agents = [...seen.agents.values()].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
+  const runningFirst = <T extends { status: AgentStatus }>(items: Iterable<T>) => [...items].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
+  const agents = runningFirst(seen.agents.values())
   const plan = planSteps(seen)
   const steps: StepView[] =
     plan.length > 0
@@ -476,6 +530,7 @@ export function viewOf(
     flow: entries(seen.flow),
     active: entries(seen.turn),
     agents: agents.filter(agent => !placed.has(agent)),
+    runs: runningFirst(seen.runs.values()),
     groups: GROUPS.map(group => ({
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),

@@ -7,6 +7,7 @@ import {
   LABELS,
   agentLine,
   agentNumbers,
+  answered,
   calledTool,
   catalogOf,
   labelsFor,
@@ -15,11 +16,14 @@ import {
   measuredStart,
   newTurn,
   note,
+  notified,
   outlineOf,
   planned,
+  ranClaude,
   readKey,
   replay,
   reported,
+  runLine,
   skillKey,
   spawned,
   switchesOf,
@@ -426,4 +430,65 @@ test("the prompt cache rows show Claude Code's time for the main chat and for su
   assert.deepEqual(switchesOf(board).cache, []);
   const rows = switchesOf(board, board, undefined, LABELS.English, false, ["worker"], new Map(), { main: "5m", sub: "1h" }).cache;
   assert.deepEqual(rows.map((row) => [row.name, row.value]), [["main", "5m"], ["subagents", "1h"]]);
+});
+
+const at = (hour, minute, second = 0) => new Date(2026, 11, 15, hour, minute, second).getTime();
+const NOTICE = (toolUse, status, task = "b56n1t3ys") =>
+  `<task-notification>\n<task-id>${task}</task-id>\n<tool-use-id>${toolUse}</tool-use-id>\n<output-file>C:\\t\\${task}.output</output-file>\n<status>${status}</status>\n<summary>Background command "probe" ${status}</summary>\n</task-notification>`;
+
+test("a shell call that starts claude is a run with its models and efforts, start, state and time taken, running ones first", () => {
+  const seen = unseen();
+  ranClaude(seen, { id: "t1", calls: [{ model: "haiku", effort: "low" }], description: "Haiku probe", start: at(14, 32) });
+  ranClaude(seen, { id: "t2", calls: [{ model: "claude-sonnet-5-5", effort: "high" }, { model: "$m", effort: "low" }, { model: "haiku" }, {}], description: "", start: at(14, 40) });
+  let runs = viewOf(catalog, seen).runs;
+  assert.deepEqual(runs.map((run) => [run.id, run.status, run.description]), [["t2", "running", ""], ["t1", "running", "Haiku probe"]]);
+  assert.equal(runLine(runs[0], at(14, 40, 9)), "sonnet-5-5 high, $m low, haiku, default · 14:40 · 9s");
+  assert.equal(runLine(runs[0], at(14, 40, 9), LABELS.Korean), "sonnet-5-5 high, $m low, haiku, 기본값 · 14:40 · 9s");
+
+  answered(seen, "t1", { result: { stdout: "OK", stderr: "", interrupted: false } }, at(14, 33, 5));
+  answered(seen, "gone", { result: {} }, at(14, 34));
+  runs = viewOf(catalog, seen).runs;
+  assert.deepEqual(runs.map((run) => [run.id, run.status]), [["t2", "running"], ["t1", "completed"]]);
+  assert.equal(runLine(runs[1], at(20, 0)), "haiku low · 14:32 · 1m 05s", "an ended run keeps the time it took");
+
+  answered(seen, "t2", { isError: true, result: "Exit code 1" }, at(16, 2));
+  assert.deepEqual(viewOf(catalog, seen).runs.map((run) => [run.id, run.status, runLine(run, at(20, 0))]), [
+    ["t2", "failed", "sonnet-5-5 high, $m low, haiku, default · 14:40 · 1h 22m"],
+    ["t1", "completed", "haiku low · 14:32 · 1m 05s"],
+  ]);
+  answered(seen, "t1", { isError: true }, at(18, 0));
+  assert.equal(runLine(viewOf(catalog, seen).runs[1], at(20, 0)), "haiku low · 14:32 · 1m 05s", "a run that ended stays as it ended");
+  ranClaude(seen, { id: "t3", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(17, 0) });
+  answered(seen, "t3", { deny: "refused" }, at(17, 0, 1));
+  ranClaude(seen, { id: "t4", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(17, 1) });
+  answered(seen, "t4", { result: { stdout: "", stderr: "", interrupted: true } }, at(17, 2));
+  assert.deepEqual(viewOf(catalog, seen).runs.slice(0, 2).map((run) => [run.id, run.status]), [["t4", "stopped"], ["t3", "failed"]]);
+});
+
+test("a run sent to the background runs until its task's notification ends it as completed, failed or stopped", () => {
+  const seen = unseen();
+  for (const id of ["b1", "b2", "b3"]) {
+    ranClaude(seen, { id, calls: [{ model: "haiku", effort: "low" }], description: "", start: at(10, 0) });
+    answered(seen, id, { result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: `task-${id}` } }, at(10, 0, 1));
+  }
+  const states = () => Object.fromEntries(viewOf(catalog, seen).runs.map((run) => [run.id, run.status]));
+  assert.deepEqual(states(), { b1: "running", b2: "running", b3: "running" });
+  assert.equal(notified(seen, "a person's prompt", at(10, 1)), false);
+  assert.equal(notified(seen, NOTICE("toolu_other", "completed"), at(10, 1)), false);
+  assert.equal(notified(seen, `${NOTICE("b1", "completed")}\n${NOTICE("b2", "failed")}`, at(10, 2, 30)), true);
+  assert.equal(notified(seen, "<task-notification>\n<task-id>task-b3</task-id>\n<status>killed</status>\n</task-notification>", at(10, 3)), true);
+  assert.deepEqual(states(), { b1: "completed", b2: "failed", b3: "stopped" });
+  assert.equal(runLine(viewOf(catalog, seen).runs.find((run) => run.id === "b1"), at(12, 0)), "haiku low · 10:00 · 2m 30s");
+  assert.equal(notified(seen, NOTICE("b1", "failed"), at(11, 0)), false, "a run that ended stays as it ended");
+});
+
+test("past 20 runs the oldest ended one goes, else the oldest", () => {
+  const seen = unseen();
+  for (let i = 0; i < 20; i++) ranClaude(seen, { id: `r${i}`, calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, i) });
+  answered(seen, "r5", { result: {} }, at(9, 30));
+  ranClaude(seen, { id: "r20", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, 40) });
+  ranClaude(seen, { id: "r21", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, 41) });
+  const ids = viewOf(catalog, seen).runs.map((run) => run.id);
+  assert.equal(ids.length, 20);
+  assert.deepEqual(["r0", "r5"].filter((id) => ids.includes(id)), []);
 });

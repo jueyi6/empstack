@@ -2,13 +2,21 @@
 
 ## Unreleased
 
-### Removed
+### Added
 
-- Auto prune and adaptive prune, both added in 0.15.51.13 behind default-off switches, are gone, and the adaptive-autocompact tool no longer takes `prune`. On 97 recorded auto-compactions of main conversations, auto prune's cut of old tool results over 5,000 characters freed a median 6% of the context and never enough to skip the summary; on 195 of subagents, 14% and never enough. Adaptive prune cut results deep in the conversation, and the prompt cache is written again from the first changed message on: in a desktop-app test, the request after cutting a 123k-token conversation read 18k tokens from cache and wrote 55k, about 20 requests of savings to earn back. A leftover `auto prune:` or `adaptive prune:` line in the switchboard is ignored.
+- The sidebar lists the `claude -p` runs this session starts from Bash or PowerShell, its subagents' included, in the foreground or the background: the model and effort of each call, its start time, a mark for running, done, failed or stopped, the time it took, and the call's description. A background run ends when its task's notification is queued, which is when the task ends. A run that a script starts (`node run.mjs` spawning claude) does not show, nor does one from before the sidebar loaded. Nothing is added to the model's context.
 
 ### Changed
 
 - For maintainers: a release lands on its own. Once every check on a `release/<version>` PR from this repository passes, `.github/workflows/ship.yml` fast-forwards `main` to the PR's head and tags it `v<version>` (`release.mjs land`), or comments on the PR why it could not. `release.mjs pr` now brings the installed plugin to the release commit before it pushes. GitHub takes no workflow change from a workflow's token, so a release that changes `.github/workflows`, this one included, still ships with `release.mjs ship`.
+
+### Removed
+
+- Auto prune and adaptive prune, both added in 0.15.51.13 behind default-off switches, are gone, and the adaptive-autocompact tool no longer takes `prune`. On 97 recorded auto-compactions of main conversations, auto prune's cut of old tool results over 5,000 characters freed a median 6% of the context and never enough to skip the summary; on 195 of subagents, 14% and never enough. Adaptive prune cut results deep in the conversation, and the prompt cache is written again from the first changed message on: in a desktop-app test, the request after cutting a 123k-token conversation read 18k tokens from cache and wrote 55k, about 20 requests of savings to earn back. A leftover `auto prune:` or `adaptive prune:` line in the switchboard is ignored.
+
+### Fixed
+
+- Once the last subagent ended, the sidebar's half-second timer kept running and threw an error at every tick. It now stops.
 
 ## 0.15.51.13 (2026-12-15)
 

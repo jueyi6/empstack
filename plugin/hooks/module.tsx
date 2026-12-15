@@ -28,6 +28,7 @@ import {
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
+import { modelCalls } from './lib/model-calls.mjs'
 import { foldedListing, recordCall, recordSession, skillsDir } from './lib/skill-listing.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
@@ -41,6 +42,7 @@ import {
   PLAYBOOKS,
   agentLine,
   agentNumbers,
+  answered,
   calledTool,
   IDLE_MIN_TOKENS,
   catalogOf,
@@ -51,10 +53,13 @@ import {
   measuredStart,
   newTurn,
   note,
+  notified,
   planned,
+  ranClaude,
   readKey,
   replay,
   reported,
+  runLine,
   skillKey,
   spawned,
   switchesOf,
@@ -314,16 +319,17 @@ function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['
   }
 }
 
-// While a subagent runs its mark turns every half second and the engine's agent list is read every 2 s. Its
-// first request's input, in its own transcript, is what it started with.
+// While a subagent or a `claude -p` run runs its mark turns every half second; while a subagent runs the engine's agent
+// list is read every 2 s. A subagent's first request's input, in its own transcript, is what it started with.
 const SPIN = ['◜', '◝', '◞', '◟']
 const START_READ = 1024 * 1024
 const START_TRIES = 8
 let frame = 0
-let stopTurning: (() => void) | undefined
+let ticker: ReturnType<EngineInterface['clock']['every']> | undefined
 const startTries = new Map<string, number>()
 const listedOnce = new Set<string>()
-const isRunning = () => [...seen.agents.values()].some(agent => agent.status === 'running')
+const isAgentRunning = () => [...seen.agents.values()].some(agent => agent.status === 'running')
+const isRunning = () => isAgentRunning() || [...seen.runs.values()].some(run => run.status === 'running')
 
 async function firstRequestOf($: EngineInterface, id: string) {
   const { transcriptPath } = await $.session.info()
@@ -357,16 +363,16 @@ async function readAgents($: EngineInterface) {
 }
 
 function turning($: EngineInterface) {
-  if (stopTurning || !isRunning()) return
+  if (ticker || !isRunning()) return
   try {
-    stopTurning = $.clock.every(500, () => {
+    ticker = $.clock.every(500, () => {
       frame += 1
-      void (frame % 4 === 0 ? readAgents($) : Promise.resolve())
+      void (frame % 4 === 0 && isAgentRunning() ? readAgents($) : Promise.resolve())
         .catch(() => undefined)
         .then(() => {
           if (!isRunning()) {
-            stopTurning?.()
-            stopTurning = undefined
+            ticker?.cancel()
+            ticker = undefined
           }
           $.ui.invalidate('ui.render')
         })
@@ -545,6 +551,22 @@ async function withRules($: EngineInterface, e: AgentSpawnInput): Promise<AgentS
 }
 
 const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined
+
+// A background task's notification ends the run that started it.
+async function heard($: EngineInterface, text: string) {
+  if (text.includes('<task-notification>') && notified(seen, text, await $.clock.now().catch(() => Date.now()))) $.ui.invalidate('ui.render')
+}
+
+const textOfRow = (content: unknown) =>
+  typeof content === 'string' ? content : Array.isArray(content) ? content.map(block => (typeof block?.text === 'string' ? block.text : '')).join('\n') : ''
+
+const claudeCalls = (tool: string, command: unknown) => {
+  try {
+    return modelCalls(tool, command)
+  } catch {
+    return []
+  }
+}
 
 // At session start, each desktop config the `mcp idle` switch rewrote, and the note for the first prompt asking for a desktop app restart.
 let desktopChanged: { path: string; wrapped: string[]; unwrapped: string[] }[] = []
@@ -927,6 +949,38 @@ export const register: Register = (on, options) => {
   })
 
   pretool(on, e => e.agentId !== undefined && calledTool(seen, e.agentId, e.tool))
+
+  // A shell call that starts `claude` is a row from when it runs to its answer or, sent to the background, to its task's notification.
+  on('tool.run', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+    const id = e.tool_use_id
+    const calls = id === undefined ? [] : claudeCalls(e.tool, e.command)
+    if (id === undefined || calls.length === 0) return next(e)
+    const now = () => $.clock.now().catch(() => Date.now())
+    // Bookkeeping that throws must not cost the call: before `next` the engine would skip this hook, after it the call would read as refused.
+    const noted = (change: () => void) => {
+      try {
+        change()
+        $.ui.invalidate('ui.render')
+      } catch {}
+    }
+    const start = await now()
+    noted(() => ranClaude(seen, { id, calls, description: e.description ?? '', start }))
+    turning($)
+    const out = await next(e).catch(async (error: unknown) => {
+      const at = await now()
+      noted(() => answered(seen, id, { isError: true }, at))
+      throw error
+    })
+    const at = await now()
+    noted(() => answered(seen, id, out, at))
+    return out
+  })
+
+  // The queue holds a task's notification from the moment the task ends, a subagent's too; a prompt carries it only once the call running then ends.
+  on('session.append', { door: 'queue' }, async ($, e, next) => {
+    await heard($, textOfRow(e.message.content)).catch(() => undefined)
+    return next(e)
+  })
   events(on)
 
   on('session.end', async ($, e, next) => {
@@ -944,6 +998,7 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    if (e.origin?.kind === 'task-notification') await heard($, e.text).catch(() => undefined)
     if (isReplayDue) {
       isReplayDue = false
       await ready
@@ -1118,7 +1173,7 @@ export const register: Register = (on, options) => {
       if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const [session, now] = await Promise.all([sessionAutocompact($).catch(() => undefined), contextNow($).catch(() => undefined), ready])
+    const [session, now, , clockNow] = await Promise.all([sessionAutocompact($).catch(() => undefined), contextNow($).catch(() => undefined), ready, $.clock.now().catch(() => Date.now())])
     if (opened.has('parts') && parts?.at !== measured) {
       const at = measured
       const [usage, permissions] = await Promise.all([$.session.usage({ breakdown: 'summary' }), $.settings.read({ key: 'permissions' }).catch(() => undefined)]).catch(() => [undefined, undefined] as const)
@@ -1149,9 +1204,10 @@ export const register: Register = (on, options) => {
         <Text color={color === NOW ? NOW : undefined} dimColor={dim}>{text}</Text>
       </Text>
     )
+    const markOf = (status: AgentStatus): Marked => (status === 'running' ? { mark: `${SPIN[frame % SPIN.length]} `, color: NOW } : STATUS[status])
     const agentRow = (agent: Agent, indent: string) => {
       const { tokens, start, work, out, calls, tools } = agentNumbers(agent)
-      const mark = agent.status === 'running' ? { mark: `${SPIN[frame % SPIN.length]} `, color: NOW } : STATUS[agent.status]
+      const mark = markOf(agent.status)
       const numbers = [
         start !== undefined && { text: `${labels.agentStart} ${sizeText(start)}`, color: NOW },
         work !== undefined && { text: `${labels.agentWork} ${sizeText(work)}`, color: DONE },
@@ -1176,6 +1232,7 @@ export const register: Register = (on, options) => {
     const everyAgent = [...view.steps.flatMap(step => step.agents), ...view.agents]
     const running = everyAgent.filter(agent => agent.status === 'running').length
     const agentTokens = everyAgent.reduce((n, agent) => n + agent.tokens, 0)
+    const runningRuns = view.runs.filter(run => run.status === 'running').length
 
     const chips = MAIN_STAGES.map(stage => scoped(`stage/${stage}`, 0))
 
@@ -1363,6 +1420,17 @@ export const register: Register = (on, options) => {
               <Text bold>{`${labels.agents} ${everyAgent.length}${agentTokens > 0 ? ` · ${sizeText(agentTokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`}</Text>,
             )}
             {view.agents.map(agent => agentRow(agent, '  '))}
+          </Box>
+        )}
+        {view.runs.length > 0 && (
+          <Box flexDirection="column" marginTop={1}>
+            {tipped('ui/runs', 2, <Text bold>{`claude -p ${view.runs.length}${runningRuns > 0 ? ` · ${labels.running} ${runningRuns}` : ''}`}</Text>)}
+            {view.runs.map(run => (
+              <Box flexDirection="column">
+                {row('  ', markOf(run.status), runLine(run, clockNow, labels), run.status !== 'running')}
+                {run.description !== '' && <Text wrap="truncate" dimColor>{`     ${run.description}`}</Text>}
+              </Box>
+            ))}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
