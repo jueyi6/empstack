@@ -22,6 +22,7 @@ export type Switchboard = {
   fileCollisions: 'on' | 'off'
   bugReview: 'on' | 'off'
   skillFold: 'on' | 'off'
+  adaptivePrune: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>

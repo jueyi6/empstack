@@ -1,5 +1,6 @@
 export declare const CONTEXT_TOOL: string
 export declare const CONTEXT_TOOL_DESCRIPTION: string
+export declare const PRUNE_NOTE: string
 export declare function onceNote(base: number): string
 export declare function asksCompaction(line: unknown): boolean
 export declare function windowOf(raw: string): number | 'default' | undefined
