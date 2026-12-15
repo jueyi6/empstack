@@ -56,6 +56,11 @@ test("a `- ` line inside a description ends what folding drops, and one not a sk
   assert.equal(folded, listing("- docx", "- the user asks for a memo", "- simplify: Review code.", "- note: a line of simplify's description.", "- dataviz"));
 });
 
+test("a name that starts more than one line never folds, so a line of a description that names a skill stays as it is", () => {
+  const text = listing("- simplify: Review code. Before it:", "- docx: run first on Word files.", "- docx: Word documents.", "- pdf: PDF files.");
+  assert.equal(foldListing(text, (name) => name === "docx" || name === "pdf"), listing("- simplify: Review code. Before it:", "- docx: run first on Word files.", "- docx: Word documents.", "- pdf"));
+});
+
 test("what follows the entries after a blank line stays, even after a folded entry", () => {
   const text = LISTING + "\n\nA script loads one with `await tools.Skill({skill: \"name\"})`.";
   assert.equal(foldListing(text, (name) => name === "simplify"), text.replace("- simplify: Review the changed code.", "- simplify"));
@@ -105,6 +110,16 @@ test(`a new session leaves the ${SESSIONS * 2} newest records and removes older 
   const left = [...io.files.keys()].map((f) => f.slice(DIR.length + 1)).sort();
   assert.equal(left.length, SESSIONS * 2);
   assert.ok(left.includes("new.json") && !left.includes("old-0.json") && !left.includes("old-3.json") && left.includes("old-4.json"));
+});
+
+test("past the limit, records that cannot be read go first", async () => {
+  const io = world();
+  for (let i = 0; i < SESSIONS * 2; i++) record(io, `old-${i}`, 100 + i);
+  io.files.set(`${DIR}/broken.json`, "{");
+  await recordSession(DIR, "new", io, 9999);
+  const left = [...io.files.keys()].map((f) => f.slice(DIR.length + 1));
+  assert.equal(left.length, SESSIONS * 2);
+  assert.ok(!left.includes("broken.json") && !left.includes("old-0.json") && left.includes("old-1.json") && left.includes("new.json"));
 });
 
 test("a record that cannot be read counts as no session", async () => {

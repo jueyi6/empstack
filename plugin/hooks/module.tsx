@@ -741,22 +741,23 @@ const show = ($: EngineInterface, key: () => string | undefined, fromMain: boole
   } catch {}
 }
 
-// The repository's skill records, found once a session. A headless run is no session of the person's: it reads them and records nothing.
-let skillRecords: Promise<{ dir: string; sid: string; isRecorded: boolean }> | undefined
-function recordsOf($: EngineInterface) {
-  const found = (skillRecords ??= (async () => {
+// The repository's skill records, found and the session recorded once per session id: `/clear` and a resume
+// bring a new id without a session start. A headless run is no session of the person's: it reads them and records nothing.
+let skillRecords: { sid: string; found: Promise<{ dir: string; sid: string; isRecorded: boolean }> } | undefined
+async function recordsOf($: EngineInterface) {
+  const sid = await $.session.id()
+  const known = skillRecords
+  if (known && known.sid === sid) return known.found
+  const found = (async () => {
     const at = io($)
-    const [sid, cwd, env] = await Promise.all([$.session.id(), $.session.cwd(), at.te.env()])
-    return { dir: await skillsDir(cwd, at), sid, isRecorded: !isHeadless({ mode: 'auto' }, env) }
-  })())
-  found.catch(() => skillRecords === found && (skillRecords = undefined))
+    const [cwd, env] = await Promise.all([$.session.cwd(), at.te.env()])
+    const records = { dir: await skillsDir(cwd, at), sid, isRecorded: !isHeadless({ mode: 'auto' }, env) }
+    if (records.isRecorded) await recordSession(records.dir, sid, at)
+    return records
+  })()
+  skillRecords = { sid, found }
+  found.catch(() => skillRecords?.found === found && (skillRecords = undefined))
   return found
-}
-
-async function recordStart($: EngineInterface) {
-  skillRecords = undefined
-  const { dir, sid, isRecorded } = await recordsOf($)
-  if (isRecorded) await recordSession(dir, sid, io($))
 }
 
 async function recordSkill($: EngineInterface, skill: string) {
@@ -793,7 +794,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await start($).catch(error => report($, 'session start', error))
-    await recordStart($).catch(error => report($, 'skill records', error))
+    await recordsOf($).catch(error => report($, 'skill records', error))
     refusals.clear()
     newTurnCopies()
     await registerCopies($).catch(() => undefined)

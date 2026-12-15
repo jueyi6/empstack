@@ -118,6 +118,7 @@ type World = {
   listed?: { name: string; description: string; mcp: boolean }[]
   // What `$.session.usage({ breakdown })` answers under `context.breakdown`.
   breakdown?: Record<string, unknown>
+  sessionId?: () => string
 }
 
 const VERSION = '9.8.7'
@@ -162,6 +163,7 @@ const engine = (
     held: holding,
     listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }],
     breakdown,
+    sessionId = () => 'S1',
   }: World = {},
 ) => {
   const disk = new Map(Object.entries(diskFiles ?? {}))
@@ -310,7 +312,7 @@ const engine = (
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false } }
   })
-  on('session.id', () => ({ value: 'S1' }))
+  on('session.id', () => ({ value: sessionId() }))
   on('session.cwd', () => ({ value: cwd }))
   on('process.hookEnv', () => {
     if (hookEnvDown()) throw new Error('EACCES: the plugin data folder')
@@ -2903,6 +2905,19 @@ test("the main conversation's and a subagent's Skill calls are recorded for the 
   expect((await listing($)).text).toBe(LISTING)
   earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
   expect((await listing($)).text).toBe(LISTING.replace('- docx: Word documents.', '- docx'))
+})
+
+test('after /clear or a resume, a Skill call is recorded for the new conversation', async ($, on) => {
+  let id = 'S1'
+  const disk = skillWorld(on, { sessionId: () => id })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Skill', skill: 'simplify' } as never)
+  id = 'S2'
+  await ended($, 'clear')
+  await $.tool.call({ tool: 'Skill', skill: 'docx' } as never)
+  const calls = (sid: string) => JSON.parse(disk.get([...disk.keys()].find(path => path.endsWith(`/skills/${sid}.json`)) ?? '') ?? '{}').calls
+  expect([calls('S1'), calls('S2')]).toEqual([['simplify'], ['docx']])
 })
 
 test('skill fold: off lists every skill as Claude Code does', async ($, on) => {
