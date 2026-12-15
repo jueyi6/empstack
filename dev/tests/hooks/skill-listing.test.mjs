@@ -14,25 +14,28 @@ const LISTING = listing(
 );
 const NAMES = new Set(["docx", "claude-api", "dataviz", "empstack:diagram", "simplify"]);
 
-// Every call waits a turn, so calls at once interleave as they do in the module.
+// Every call waits a turn, so calls at once interleave as they do in the module. Records are only replaced whole.
 const world = () => {
   const files = new Map();
+  const mtimes = new Map();
   const tick = () => new Promise((done) => setImmediate(done));
   return {
     files,
+    mtimes,
     read: async (path) => (await tick(), files.get(path)),
-    write: async (path, text) => (await tick(), void files.set(path, text)),
+    replace: async (path, text) => (await tick(), void files.set(path, text)),
     exists: async (path) => files.has(path),
     remove: async (path) => void files.delete(path),
-    list: async (dir) => [...files.keys()].filter((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes("/")).map((f) => ({ name: f.slice(dir.length + 1), mtime: 0 })),
+    list: async (dir) => [...files.keys()].filter((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes("/")).map((f) => ({ name: f.slice(dir.length + 1), mtime: mtimes.get(f) ?? 0 })),
   };
 };
+const HOUR = 60 * 60 * 1000;
 const DIR = "/state/repos/repo-1/skills";
 const record = (io, sid, at, calls = []) => io.files.set(`${DIR}/${sid}.json`, JSON.stringify({ at, calls }));
 const earlier = (io, calls = {}) => {
   for (let i = 0; i < SESSIONS; i++) record(io, `old-${i}`, 1000 + i, calls[i] ?? []);
 };
-const fold = (io, text = LISTING) => foldedListing(text, DIR, "now", io, { names: NAMES, own: "empstack" });
+const fold = (io, text = LISTING) => foldedListing(text, DIR, "now", io, { skills: NAMES, own: "empstack" });
 
 test("a skill folded keeps its `- name` line alone, its description's further lines with it, and every other line stays", () => {
   const folded = foldListing(LISTING, (name) => name === "docx" || name === "claude-api");
@@ -61,6 +64,12 @@ test("a name that starts more than one line never folds, so a line of a descript
   assert.equal(foldListing(text, (name) => name === "docx" || name === "pdf"), listing("- simplify: Review code. Before it:", "- docx: run first on Word files.", "- docx: Word documents.", "- pdf"));
 });
 
+test("a name that also starts a line of its own or under another prefix counts as said twice, so neither line folds", () => {
+  const text = listing("- pdf: PDF files. Before it:", "- dataviz: run it on the charts.", "- dataviz", "- simplify: Review code. Also:", "- docx: Word files first.", "- anthropic-skills:docx: Word documents.", "- xlsx: Sheets.");
+  const folded = foldListing(text, (name) => name !== "pdf" && name !== "simplify");
+  assert.equal(folded, text.replace("- xlsx: Sheets.", "- xlsx"));
+});
+
 test("what follows the entries after a blank line stays, even after a folded entry", () => {
   const text = LISTING + "\n\nA script loads one with `await tools.Skill({skill: \"name\"})`.";
   assert.equal(foldListing(text, (name) => name === "simplify"), text.replace("- simplify: Review the changed code.", "- simplify"));
@@ -81,15 +90,16 @@ test("a skill called in any of the last sessions keeps its description, by its l
   assert.equal(await fold(io), LISTING.replace("- simplify: Review the changed code.", "- simplify").replace("- claude-api: Reference for the Claude API.\nTRIGGER — read FIRST whenever the prompt names Claude.", "- claude-api"));
   const bare = world();
   earlier(bare, { 0: ["docx"], 1: ["simplify"] });
-  const named = new Set([...NAMES, "anthropic-skills:docx"]);
-  assert.equal(await foldedListing(listing("- anthropic-skills:docx: Word.", "- simplify: Review."), DIR, "now", bare, { names: named, own: "empstack" }), listing("- anthropic-skills:docx: Word.", "- simplify: Review."));
+  const synced = listing("- anthropic-skills:docx: Word.", "- anthropic-skills:pdf: PDF.", "- simplify: Review.");
+  const skills = new Set([...NAMES, "pdf"]);
+  assert.equal(await foldedListing(synced, DIR, "now", bare, { skills, own: "empstack" }), synced.replace("- anthropic-skills:pdf: PDF.", "- anthropic-skills:pdf"), "a synced skill, which the breakdown names bare");
 });
 
-test("only the newest sessions count, and a name the session's commands do not list never folds", async () => {
+test("only the newest sessions count, and a name that is no skill of the session never folds", async () => {
   const io = world();
   earlier(io);
   record(io, "oldest", 1, ["simplify", "docx"]);
-  const folded = await foldedListing(LISTING, DIR, "now", io, { names: new Set(["simplify"]), own: "empstack" });
+  const folded = await foldedListing(LISTING, DIR, "now", io, { skills: new Set(["simplify"]), own: "empstack" });
   assert.equal(folded, LISTING.replace("- simplify: Review the changed code.", "- simplify"));
 });
 
@@ -116,10 +126,21 @@ test("past the limit, records that cannot be read go first", async () => {
   const io = world();
   for (let i = 0; i < SESSIONS * 2; i++) record(io, `old-${i}`, 100 + i);
   io.files.set(`${DIR}/broken.json`, "{");
-  await recordSession(DIR, "new", io, 9999);
+  await recordSession(DIR, "new", io, 2 * HOUR);
   const left = [...io.files.keys()].map((f) => f.slice(DIR.length + 1));
   assert.equal(left.length, SESSIONS * 2);
   assert.ok(!left.includes("broken.json") && !left.includes("old-0.json") && left.includes("old-1.json") && left.includes("new.json"));
+});
+
+test("past the limit, a record changed in the last hour stays though it cannot be read, as another session may be writing it", async () => {
+  const io = world();
+  for (let i = 0; i < SESSIONS * 2; i++) record(io, `old-${i}`, 100 + i);
+  io.files.set(`${DIR}/busy.json`, "");
+  io.mtimes.set(`${DIR}/busy.json`, 2 * HOUR - 60_000);
+  await recordSession(DIR, "new", io, 2 * HOUR);
+  const left = [...io.files.keys()].map((f) => f.slice(DIR.length + 1));
+  assert.ok(left.includes("busy.json") && !left.includes("old-0.json") && left.includes("old-1.json") && left.includes("new.json"));
+  assert.equal(left.length, SESSIONS * 2 + 1);
 });
 
 test("a record that cannot be read counts as no session", async () => {

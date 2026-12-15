@@ -752,7 +752,7 @@ async function recordsOf($: EngineInterface) {
     const at = io($)
     const [cwd, env] = await Promise.all([$.session.cwd(), at.te.env()])
     const records = { dir: await skillsDir(cwd, at), sid, isRecorded: !isHeadless({ mode: 'auto' }, env) }
-    if (records.isRecorded) await recordSession(records.dir, sid, at)
+    if (records.isRecorded) await recordSession(records.dir, sid, at).catch(error => report($, 'skill records', error))
     return records
   })()
   skillRecords = { sid, found }
@@ -767,8 +767,10 @@ async function recordSkill($: EngineInterface, skill: string) {
 
 async function foldSkills($: EngineInterface, text: string) {
   if (started.skillFold === 'off') return text
-  const [{ dir, sid }, commands] = await Promise.all([recordsOf($), $.command.list()])
-  return foldedListing(text, dir, sid, io($), { names: new Set(commands.map(c => c.name)), own: $.plugin.name })
+  const [{ dir, sid }, usage] = await Promise.all([recordsOf($), $.session.usage({ breakdown: 'summary' })])
+  const skills = usage.context.breakdown?.skills?.skillFrontmatter
+  if (!skills) return text
+  return foldedListing(text, dir, sid, io($), { skills: new Set(skills.map(s => s.name)), own: $.plugin.name })
 }
 
 export const register: Register = (on, options) => {

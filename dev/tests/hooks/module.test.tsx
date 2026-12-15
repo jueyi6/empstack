@@ -2811,7 +2811,7 @@ for (const [platform, home, env] of [['linux', TE, {}], ['windows', '/Users/me/.
     expect([detached(runs), toasts, [...disk.keys()].filter(path => /\.(claim|tmp)$/.test(path))]).toEqual([[FOLD(home)], [], []])
   })
 
-for (const [busy, saved, logs] of [[3, 'p1', []], [Infinity, undefined, [/^after the answer: /]]] as const)
+for (const [busy, saved, logs] of [[3, 'p1', []], [Infinity, undefined, [/^after the answer: /, /^skill records: /]]] as const)
   test(`a session document another process holds open ${saved ? 'lands once it lets go' : 'for over a second is reported'}, and no copy of it is left`, async ($, on) => {
     const { disk, logged } = engine(on, { disk: tePin(), busy, logs: [...logs] })
     await $.session.start(START)
@@ -2884,13 +2884,16 @@ test("a pruned MCP server's instructions are held at the first request and come 
 
 const LISTING = 'The following skills are available for use with the Skill tool:\n\n- docx: Word documents.\n- empstack:diagram: Draw a flow.\n- simplify: Review code.'
 
+// The skills the listing counts, as the context breakdown names them; `review` is a command and no skill.
+const SKILLS = ['docx', 'empstack:diagram', 'simplify']
 const skillWorld = (on: Parameters<TestBody>[1], world: World = {}) => {
-  const { disk } = engine(on, { disk: {}, ...world })
-  on('command.list', () => ({ value: ['docx', 'empstack:diagram', 'simplify'].map(name => ({ name, description: '', source: 'plugin' })) }))
+  const skills = { totalSkills: 3, includedSkills: 3, tokens: 30, skillFrontmatter: SKILLS.map(name => ({ name, source: 'plugin', tokens: 10 })) }
+  const { disk } = engine(on, { disk: {}, breakdown: { skills }, ...world })
+  on('command.list', () => ({ value: [...SKILLS, 'review'].map(name => ({ name, description: '', source: 'plugin' })) }))
   on('prompt.attachment', (_, e) => ({ text: e.text }))
   return disk
 }
-const listing = ($: Parameters<TestBody>[0]) => $.prompt.attachment({ type: 'skill_listing', text: LISTING, origin: { kind: 'engine' } } as never)
+const listing = ($: Parameters<TestBody>[0], text = LISTING) => $.prompt.attachment({ type: 'skill_listing', text, origin: { kind: 'engine' } } as never)
 const earlierSessions = (disk: Map<string, string>, dir: string) => {
   for (let i = 0; i < 20; i++) disk.set(`${dir}/old-${i}.json`, JSON.stringify({ at: i, calls: i === 5 ? ['simplify'] : [] }))
 }
@@ -2918,6 +2921,30 @@ test('after /clear or a resume, a Skill call is recorded for the new conversatio
   await $.tool.call({ tool: 'Skill', skill: 'docx' } as never)
   const calls = (sid: string) => JSON.parse(disk.get([...disk.keys()].find(path => path.endsWith(`/skills/${sid}.json`)) ?? '') ?? '{}').calls
   expect([calls('S1'), calls('S2')]).toEqual([['simplify'], ['docx']])
+})
+
+test("a line of a skill's description that starts with a command's name is no entry, so the description stays whole", async ($, on) => {
+  const disk = skillWorld(on)
+  await $.session.start(START)
+  const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
+  earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
+  const text = LISTING.replace('- simplify: Review code.', '- simplify: Review code. Steps:\n- review: run it on the PR first.')
+  expect((await listing($, text)).text).toBe(text.replace('- docx: Word documents.', '- docx'))
+})
+
+test('a record that cannot be written leaves the listing folded', async ($, on) => {
+  let id = 'S1'
+  let isFailing = false
+  const unwritable = { test: (path: string) => isFailing && /[\\/]skills[\\/]/.test(path) }
+  const disk = skillWorld(on, { sessionId: () => id, unwritable, logs: [/skill records/] })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
+  earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
+  isFailing = true
+  id = 'S2'
+  await ended($, 'clear')
+  expect((await listing($)).text).toBe(LISTING.replace('- docx: Word documents.', '- docx'))
 })
 
 test('skill fold: off lists every skill as Claude Code does', async ($, on) => {
