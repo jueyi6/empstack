@@ -434,7 +434,7 @@ export function switchesOf(
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillFold', 'skill fold')],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
-    prune: [setting('adaptivePrune', 'adaptive prune'), setting('autoPrune', 'auto prune')],
+    prune: [setting('adaptivePrune', 'adaptive prune')],
     thisSession,
     autocompact,
     cache: ttl ? cacheRows(ttl, labels) : [],

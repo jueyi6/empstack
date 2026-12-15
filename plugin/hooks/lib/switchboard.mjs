@@ -12,6 +12,8 @@ const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
 // Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
+// Switches that are gone: a leftover line is ignored.
+const DROPPED_NAMES = new Set(["workflow", "auto prune"]);
 
 // empstack's own subagent type; spawned as `empstack:worker`.
 export const WORKER = "worker";
@@ -51,7 +53,6 @@ const SETTINGS = {
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill fold": { key: "skillFold", fallback: "on", options: ["on", "off"] },
   "adaptive prune": { key: "adaptivePrune", fallback: "off", options: ["on", "off"] },
-  "auto prune": { key: "autoPrune", fallback: "off", options: ["on", "off"] },
 };
 
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));
@@ -116,7 +117,7 @@ export function parseSwitches(text) {
       if (typeof value === "number") agentAutocompact.set(agent, value);
       else agentAutocompact.delete(agent);
       if (value === undefined) unreadable.set(name, raw.trim());
-    } else if (DROPPED_LINE.test(name) || name === "workflow") {
+    } else if (DROPPED_LINE.test(name) || DROPPED_NAMES.has(name)) {
     } else if (name === "mcp idle") {
       // No line, or a value that is neither a time nor off, leaves the desktop app alone.
       const setting = parseMcpIdle(raw);

@@ -23,7 +23,6 @@ export type Switchboard = {
   bugReview: 'on' | 'off'
   skillFold: 'on' | 'off'
   adaptivePrune: 'on' | 'off'
-  autoPrune: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>

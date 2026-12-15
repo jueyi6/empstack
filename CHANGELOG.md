@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- Auto prune, added in 0.15.51.13 behind a default-off switch, is gone. On 97 recorded auto-compactions of main conversations, cutting old tool results over 5,000 characters freed a median 6% of the context and never enough to skip the summary; on 195 of subagents, 14% and never enough. A leftover `auto prune:` line in the switchboard is ignored. Adaptive prune, where Claude names what to cut, stays.
+
 ### Changed
 
 - For maintainers: a release lands on its own. Once every check on a `release/<version>` PR from this repository passes, `.github/workflows/ship.yml` fast-forwards `main` to the PR's head and tags it `v<version>` (`release.mjs land`), or comments on the PR why it could not. `release.mjs pr` now brings the installed plugin to the release commit before it pushes. GitHub takes no workflow change from a workflow's token, so a release that changes `.github/workflows`, this one included, still ships with `release.mjs ship`.

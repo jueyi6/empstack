@@ -4,7 +4,6 @@ import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
 import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION, PRUNE_NOTE } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
-import { CUT_SIZE, KEPT_RESULTS } from '../../../plugin/hooks/lib/prune.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
 import { TIPS } from '../../../plugin/hooks/lib/tips.mjs'
 import { NODE_FLAGS, applyMcpIdle } from '../../../plugin/hooks/lib/mcp-idle.mjs'
@@ -777,7 +776,6 @@ const autocompactRows = (session: string, main: string[], agents = ['worker: [de
   ...COMPACTION,
   adaptive,
   'adaptive prune: on · [off]',
-  'auto prune: on · [off]',
   `this session: [${session}]`,
   '  sessions · built-in subagents',
   ...sizeRows(main),
@@ -831,7 +829,6 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
     'adaptive prune: on · [off]',
-    'auto prune: on · [off]',
     '이 세션: [1M]',
     '  세션 · 기본 서브에이전트',
     ...sizeRows(AUTO_KO),
@@ -971,7 +968,7 @@ test('at session start, a switchboard with no autocompact lines gets them from s
   expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' } })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(15, 29)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
+  expect((await switchRows(ui, 'Switches')).slice(15, 28)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
   await ui.unmount()
 })
 
@@ -1089,11 +1086,11 @@ test('this session\'s row uses the size it started with, and the size the comman
   // A settings change mid-session moves nothing until the next session.
   settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: [300k]')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [300k]')
   await ui.unmount()
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -1104,9 +1101,9 @@ test('this session\'s row follows a `once` size and goes back to the base when t
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '600k once' })
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: [600k]')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [600k]')
   await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -1391,53 +1388,6 @@ test('adaptive prune: a /clear drops a cut still waiting, so the next conversati
   await ended($, 'clear')
   await $.session.compact({ trigger: 'manual', messages: RAN })
   expect(sent.summarized).toEqual([RAN])
-})
-
-// An old big result, then enough newer calls that it is no longer among the newest results.
-const AGED: SessionMessage[] = [
-  { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'old', tool: 'Read', input: { file_path: '/src/big.ts' } }], handle: 'h-old' },
-  { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'old', text: 'x'.repeat(CUT_SIZE * 2), isError: false }], handle: 'r-old' },
-  ...Array.from({ length: KEPT_RESULTS }, (_, i): SessionMessage[] => [
-    { role: 'assistant', text: '', toolUses: [{ tool_use_id: `n${i}`, tool: 'Bash', input: { command: 'ls' } }], handle: `h${i}` },
-    { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: `n${i}`, text: 'a.ts', isError: false }], handle: `r${i}` },
-  ]).flat(),
-]
-const isCutOld = (messages: readonly SessionMessage[] | undefined) => messages?.[1]?.toolResults?.[0]?.text.startsWith('[empstack cut this 10,000-character result at auto-compaction.')
-
-test('auto prune: off, the default, an auto-compaction summarizes the transcript as it is', async ($, on) => {
-  const sent = adaptive(on)
-  await $.session.start(START)
-  await $.session.compact({ trigger: 'auto', messages: AGED })
-  expect(sent.summarized).toEqual([AGED])
-})
-
-test('auto prune: on, an auto-compaction that frees enough cuts the old big result and skips the summary', async ($, on) => {
-  const sent = adaptive(on, 'auto prune: on\n')
-  await $.session.start(START)
-  const result = await $.session.compact({ trigger: 'auto', messages: AGED })
-  expect(sent.compactions).toEqual([])
-  expect(isCutOld(result.messages)).toBe(true)
-  expect(result.messages?.slice(2)).toEqual(AGED.slice(2))
-})
-
-test('auto prune: on, a cut that leaves the chat over half the point still summarizes, from the cut transcript', async ($, on) => {
-  const sent = adaptive(on, 'auto prune: on\n')
-  sent.tokens = 900_000
-  await $.session.start(START)
-  await $.session.compact({ trigger: 'auto', messages: AGED })
-  expect(sent.compactions).toEqual([''])
-  expect(isCutOld(sent.summarized[0])).toBe(true)
-})
-
-test('auto prune: a subagent\'s auto-compaction, a manual, precompute or plugin one, or one with nothing to cut summarizes as it is', async ($, on) => {
-  const sent = adaptive(on, 'auto prune: on\n')
-  await $.session.start(START)
-  await $.session.compact({ trigger: 'auto', agentId: 'a1', messages: AGED })
-  await $.session.compact({ trigger: 'manual', messages: AGED })
-  await $.session.compact({ trigger: 'auto', messages: AGED.slice(2) })
-  await $.session.compact({ trigger: 'precompute', messages: AGED })
-  await $.session.compact({ trigger: 'plugin', messages: AGED })
-  expect(sent.summarized).toEqual([AGED, AGED, AGED.slice(2), AGED, AGED])
 })
 
 test('adaptive: Stop sends nothing back while a compaction is queued, and checks the plan again once it ran', async ($, on) => {
@@ -2631,12 +2581,12 @@ test("this session's size typed in the sidebar sets it as the command does, and 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await typeIn(ui, 'edit:this session', '400k')
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [400k]')
   await typeIn(ui, 'edit:this session', '90k')
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: <400k> set')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: <400k> set')
   expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
   await ui.input({ key: 'edit:this session', text: 'default' })
-  expect((await switchRows(ui, 'Switches'))[21]).toBe('this session: [300k]')
+  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [300k]')
   // This session's size is no switchboard line.
   expect(world.board()).not.toMatch(/400k/)
   await ui.unmount()
@@ -2713,7 +2663,6 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'switch/adaptive autocompact',
       'switch/adaptive prune',
       'switch/agent autocompact',
-      'switch/auto prune',
       'switch/autoCompactEnabled',
       'switch/autonomous scope',
       'switch/bug review',
@@ -2755,7 +2704,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'ui/transcripts',
       'ui/turn',
     ],
-    pressable: 56,
+    pressable: 54,
   })
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()
@@ -2890,7 +2839,6 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: [on] · off',
     'adaptive prune: on · [off]',
-    'auto prune: on · [off]',
     '이 세션: [310k]',
     '  세션 · 기본 서브에이전트',
     'haiku: [200k] (다음 세션)',

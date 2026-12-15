@@ -7,7 +7,7 @@ import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { register as events } from './events'
 import { CONTEXT_TOOL_DESCRIPTION, PRUNE_NOTE, windowOf } from './lib/compaction.mjs'
-import { cutAged, cutCalls, isEnough } from './lib/prune.mjs'
+import { cutCalls } from './lib/prune.mjs'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { isWorker, workerBrief, workerContract } from './lib/contract.mjs'
 import { syncHub, withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
@@ -989,9 +989,8 @@ export const register: Register = (on, options) => {
     const cuts = e.trigger === 'manual' && isMain(e) ? pruneOf() : undefined
     const adaptive = e.trigger === 'manual' && isMain(e) ? summaryOf() : undefined
     const instructions = withShape(e.instructions || adaptive)
-    const aged = e.trigger === 'auto' && isMain(e) && board.autoPrune === 'on' ? cutAged(e.messages) : undefined
-    const messages = cuts ? cutCalls(e.messages, cuts.entries).messages : (aged?.messages ?? e.messages)
-    const isWhole = cuts ? !cuts.isSummarized : aged !== undefined && aged.count > 0 && isEnough(await contextNow($).catch(() => undefined), aged.freed)
+    const messages = cuts ? cutCalls(e.messages, cuts.entries).messages : e.messages
+    const isWhole = cuts !== undefined && !cuts.isSummarized
     const result = isWhole ? { messages } : await next(instructions === e.instructions && messages === e.messages ? e : { ...e, instructions, messages })
     if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) {
       measured += 1

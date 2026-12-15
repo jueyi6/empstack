@@ -1,13 +1,6 @@
-// Tool results cut from the transcript at a compaction, the call and its place kept: the ones the model names through the context tool's prune (`adaptive prune: on`),
-// and old big ones at an auto-compaction (`auto prune: on`).
+// Tool results cut from the transcript at a compaction, the call and its place kept: the ones the model names through the context tool's prune (`adaptive prune: on`).
 // A session.compact hook hands back the messages; one rebuilt without the engine's handle loses its cache from there on, so only messages holding a cut result are rebuilt.
 import { CONTEXT_TOOL } from "./compaction.mjs";
-
-// A result over CUT_SIZE characters is cut unless it is among the KEPT_RESULTS newest. A subagent's report stays: running it again costs a whole agent.
-export const CUT_SIZE = 5000;
-export const KEPT_RESULTS = 10;
-const HEAD = 300;
-const REPORTS = new Set(["Agent", "Task"]);
 
 const text = (value) => (typeof value === "string" ? value.trim() : undefined);
 
@@ -58,20 +51,3 @@ export function cutCalls(messages, entries) {
   });
   return { messages: cut(messages, stubs), count: stubs.size };
 }
-
-export function cutAged(messages) {
-  const tools = new Map(messages.flatMap((m) => (m.role === "assistant" ? m.toolUses.map((u) => [u.tool_use_id, u.tool]) : [])));
-  const results = messages.flatMap((m) => (m.role === "user" ? (m.toolResults ?? []) : []));
-  const stubs = new Map();
-  let freed = 0;
-  for (const r of results.slice(0, Math.max(0, results.length - KEPT_RESULTS))) {
-    if (r.text.length <= CUT_SIZE || REPORTS.has(tools.get(r.tool_use_id))) continue;
-    const stub = `[empstack cut this ${r.text.length.toLocaleString("en-US")}-character result at auto-compaction. Run the call again if you need it. It began:\n${r.text.slice(0, HEAD).replace(/[\uD800-\uDBFF]$/, "")}]`;
-    stubs.set(r.tool_use_id, stub);
-    freed += r.text.length - stub.length;
-  }
-  return { messages: cut(messages, stubs), count: stubs.size, freed };
-}
-
-// At 4 characters a token, an estimate. At most half the point leaves room before the next auto-compaction.
-export const isEnough = (now, freed) => typeof now?.tokens === "number" && now.tokens - freed / 4 <= now.point / 2;
