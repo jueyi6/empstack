@@ -2829,7 +2829,7 @@ const DELTA = '# MCP Server Instructions\n\nThe following MCP servers have provi
 
 test("a pruned MCP server's instructions are held at the first request and come with the next prompt once its tools are back", async ($, on) => {
   const listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }]
-  engine(on, { settings: { permissions: { deny: ['mcp__probe__ping'] } }, listed })
+  engine(on, { settings: { permissions: { deny: ['mcp__probe__ping'] } }, listed, disk: {} })
   on('prompt.attachment', (_, e) => ({ text: e.text }))
   await $.session.start(START)
   const sent = await $.prompt.attachment({ type: 'mcp_instructions_delta', text: DELTA, origin: { kind: 'engine' } } as never)

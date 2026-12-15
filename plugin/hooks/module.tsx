@@ -705,7 +705,8 @@ export const register: Register = (on, options) => {
   on('prompt.attachment', async ($, e, next) => {
     const sent = await next(e)
     if (e.type !== 'mcp_instructions_delta' || typeof sent.text !== 'string') return sent
-    const text = await holdBack(sent.text, { session_id: await $.session.id() }, io($)).catch(error => {
+    const held = async () => holdBack(sent.text, { session_id: await $.session.id() }, io($))
+    const text = await held().catch(error => {
       report($, 'MCP instructions', error)
       return sent.text
     })

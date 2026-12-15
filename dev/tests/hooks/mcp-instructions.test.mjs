@@ -1,20 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handBack, holdBack } from "../../../plugin/hooks/lib/mcp-instructions.mjs";
+import { handBack, heldInstructions, holdBack } from "../../../plugin/hooks/lib/mcp-instructions.mjs";
 
 const HEAD = "# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:";
 const delta = (...blocks) => [HEAD, ...blocks].join("\n\n");
 
+// Every call waits a turn, so two hooks at once interleave as they do in the module.
 const world = ({ deny = [], tools = [] } = {}) => {
   const files = new Map();
+  const tick = () => new Promise((done) => setImmediate(done));
   return {
     tools,
     files,
     deniedTools: async () => deny,
     toolNames: async () => tools,
     stateRoot: async () => "/state",
-    read: async (path) => files.get(path),
-    write: async (path, text) => void files.set(path, text),
+    read: async (path) => (await tick(), files.get(path)),
+    write: async (path, text) => (await tick(), void files.set(path, text)),
+    exists: async (path) => [...files.keys()].some((f) => f === path || f.startsWith(`${path}/`)),
+    list: async (dir) => [...files.keys()].filter((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes("/")).map((f) => ({ name: f.slice(dir.length + 1) })),
+    claim: async (path) => (files.has(path) ? false : (files.set(path, ""), true)),
   };
 };
 const main = { session_id: "s1" };
@@ -61,4 +66,55 @@ test("once the server's tools are back, its instructions are handed over once in
 test("with nothing held, handing back reads no tool list", async () => {
   const io = { ...world(), toolNames: async () => assert.fail("no tool list needed") };
   assert.equal(await handBack(main, io), undefined);
+});
+
+test("two hooks at once hand the instructions to a conversation once, and neither loses the other's record", async () => {
+  const io = world({ deny: ["mcp__probe__ping"] });
+  await holdBack(delta("## probe\nCall ping first."), main, io);
+  io.tools.push("mcp__probe__ping");
+  const sub = { ...main, agent_id: "a1" };
+  const [first, second, other] = await Promise.all([handBack(main, io), handBack(main, io), handBack(sub, io)]);
+  assert.equal([first, second].filter(Boolean).length, 1);
+  assert.ok(other);
+  assert.equal(await handBack(main, io), undefined);
+  assert.equal(await handBack(sub, io), undefined);
+});
+
+test("holding a second server keeps the first, even when reads fail meanwhile", async () => {
+  const io = world({ deny: ["mcp__one__x", "mcp__two__x"] });
+  await holdBack(delta("## one\nFirst."), main, io);
+  await holdBack(delta("## two\nSecond."), main, { ...io, read: async () => "{not json" });
+  io.tools.push("mcp__one__x", "mcp__two__x");
+  const back = await handBack(main, io);
+  assert.match(back, /MCP server one[^]*First\./);
+  assert.match(back, /MCP server two[^]*Second\./);
+});
+
+test("a server held again after its tools came back is handed over again, since the conversation saw the stub again", async () => {
+  const io = world({ deny: ["mcp__probe__ping"] });
+  await holdBack(delta("## probe\nCall ping first."), main, io);
+  io.tools.push("mcp__probe__ping");
+  assert.ok(await handBack(main, io));
+  io.tools.pop();
+  await holdBack(delta("## probe\nCall ping first."), main, io);
+  io.tools.push("mcp__probe__ping");
+  assert.ok(await handBack(main, io));
+});
+
+test("names Claude Code spells with a double underscore, or with runs of underscores made one for claude.ai, are held too", async () => {
+  for (const [server, rule] of [["Acme Inc. Tools", "mcp__Acme_Inc__Tools__x"], ["claude.ai Foo (Bar)", "mcp__claude_ai_Foo_Bar__x"]]) {
+    const held = await holdBack(delta(`## ${server}\nUse it.`), main, world({ deny: [rule] }));
+    assert.match(held, /\(Held while/, server);
+  }
+});
+
+test("held instructions come back with a prompt, a ToolSearch or an MCP call, and not with another tool's call", async () => {
+  const io = world({ deny: ["mcp__probe__ping"] });
+  await holdBack(delta("## probe\nCall ping first."), main, io);
+  io.tools.push("mcp__probe__ping");
+  const at = (hook_event_name, tool_name, agent_id) => ({ ...main, hook_event_name, tool_name, agent_id });
+  assert.equal(await heldInstructions(at("PostToolUse", "Bash", "a1"), io), undefined);
+  assert.ok((await heldInstructions(at("PostToolUse", "ToolSearch", "a1"), io))?.context);
+  assert.ok((await heldInstructions(at("PostToolUseFailure", "mcp__probe__ping", "a2"), io))?.context);
+  assert.ok((await heldInstructions(at("UserPromptSubmit"), io))?.context);
 });
