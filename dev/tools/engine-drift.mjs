@@ -100,8 +100,10 @@ export function compare(pinned, now) {
   };
 }
 
-// What empstack's hooks defer or rewrite: plugin/hooks/tools.ts.
-export const touches = (key) => key.startsWith("tool:") && (defers(key.slice(5)) || key.slice(5) === "SendUserFile");
+// What empstack's hooks defer or rewrite: plugin/hooks/tools.ts, and module.tsx's prompt.attachment.
+const REWRITTEN = new Set(["attachment:skill_listing", "attachment:mcp_instructions_delta"]);
+export const touches = (key) =>
+  REWRITTEN.has(key.replace(/#\d+$/, "")) || (key.startsWith("tool:") && (defers(key.slice(5)) || key.slice(5) === "SendUserFile"));
 
 export function parseValidate(text) {
   const errors = [];

@@ -58,6 +58,10 @@ test("empstack's own touch points are marked", () => {
   assert.equal(touches("tool:SendUserFile"), true);
   assert.equal(touches("tool:Bash"), false);
   assert.equal(touches("section:memory"), false);
+  assert.equal(touches("attachment:skill_listing"), true);
+  assert.equal(touches("attachment:skill_listing#2"), true);
+  assert.equal(touches("attachment:mcp_instructions_delta"), true);
+  assert.equal(touches("attachment:todo_reminder"), false);
 });
 
 test("the validator's type errors come out per file, line numbers kept apart, paths from plugin/hooks", () => {
