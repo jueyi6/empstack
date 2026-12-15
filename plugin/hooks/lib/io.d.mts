@@ -35,7 +35,7 @@ export type Io = {
   isMac(): Promise<boolean>
   /** The days Claude Code keeps transcripts (cleanupPeriodDays) when the settings name them; only the module has it. */
   keptDays?(): Promise<number | undefined>
-  /** Whether the session owes the memory note (leanMemory over the agent setting and auto memory); only the module has it. */
+  /** Whether the session owes the memory note (slimMemory over the agent setting and auto memory); only the module has it. */
   memoryOn?(): Promise<boolean>
   /** The autoMemoryDirectory setting, with a leading ~ made the home folder; only the module has it. */
   memoryDirectory?(): Promise<string | undefined>

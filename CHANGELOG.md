@@ -11,6 +11,7 @@
 
 ### Changed
 
+- The main agent `empstack:lean` is now `empstack:slim`, a name that no longer reads like the Lean language statechart runs. Claude Code starts with its default prompt, without a warning, when `agent` names an agent that is not loaded, so an `"agent": "empstack:lean"` line in your settings now does that: run `/empstack:setup` again or change the line to `"empstack:slim"`.
 - The sidebar opens at session start by default (`sidebar: start`). A switchboard that sets `sidebar: empstack`, or the older `on`, still waits for the first skill or playbook.
 
 ## 0.15.51.12 (2026-12-15)

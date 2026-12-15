@@ -7,7 +7,7 @@ import {
 
 test("the main session's agent is the last agent setting its transcript records, none when it records none", () => {
   const line = (agentSetting) => JSON.stringify({ type: "agent-setting", agentSetting, sessionId: "s" });
-  assert.equal(mainAgent([line("empstack:lean"), '{"type":"user"}', line("other:agent")].join("\n")), "other:agent");
+  assert.equal(mainAgent([line("empstack:slim"), '{"type":"user"}', line("other:agent")].join("\n")), "other:agent");
   assert.equal(mainAgent('{"type":"user"}\n{"type":"assistant"}'), undefined);
 });
 

@@ -13,7 +13,7 @@ Every number in this README comes with how it was measured.
 | Prompt tokens of the first request in an empty folder | From a terminal | From the desktop app's shell |
 | --- | ---: | ---: |
 | Claude Code alone | 27,662 | 41,692 |
-| Claude Code with empstack and `empstack:lean` | 15,150 (45% less) | 16,409 (61% less) |
+| Claude Code with empstack and `empstack:slim` | 15,150 (45% less) | 16,409 (61% less) |
 
 This is what a request carries before your work starts, not the total cost of a task. Playbooks and subagents add tokens as they run.
 
@@ -26,7 +26,7 @@ Clone this repository, then run both lines from an empty folder and add up `inpu
 
 ```sh
 echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
-echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin --settings '{"agent":"empstack:lean"}'
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin --settings '{"agent":"empstack:slim"}'
 ```
 
 </details>
@@ -290,7 +290,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 The idea comes from [Freehand](https://arxiv.org/abs/2612.02442): give a capable model a shell and few rules, not a preset workflow. empstack keeps that base and adds a procedure only where a trigger says it pays.
 
-[`empstack:lean`](plugin/agents/lean.md) is a main agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. `/empstack:setup` offers it and, on yes, writes `"agent": "empstack:lean"` to `~/.claude/settings.json`; take the line out to get the default prompt back. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
+[`empstack:slim`](plugin/agents/slim.md) is a main agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. `/empstack:setup` offers it and, on yes, writes `"agent": "empstack:slim"` to `~/.claude/settings.json`; take the line out to get the default prompt back. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
 
 The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `diagram`, `adaptive-autocompact` and `sharpen` for requests made outside a task. The other 48 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (4,000 characters), each listed skill's description (150), each agent description (250), the session-start note (689) and the `adaptive-autocompact` tool's description (660).
 

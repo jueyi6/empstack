@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { isCompacting } from './compaction'
 import { configDir, languageFile, placesOf, report, stateRoot, switchesFile, teEnv, teHome } from './config'
-import { leanMemory } from './lib/entry.mjs'
+import { slimMemory } from './lib/entry.mjs'
 import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
 import { isAbsolute, under } from './lib/paths.mjs'
@@ -156,7 +156,7 @@ export function io($: EngineInterface): Io {
       const [agent, autoMemoryEnabled, env] = await Promise.all([read('agent'), read('autoMemoryEnabled'), read('env')])
       const set = (env as Record<string, unknown> | undefined)?.CLAUDE_CODE_DISABLE_AUTO_MEMORY
       const disableAutoMemory = set === undefined ? await $.env.get('CLAUDE_CODE_DISABLE_AUTO_MEMORY').catch(() => undefined) : String(set)
-      return leanMemory({ agent, autoMemoryEnabled, disableAutoMemory })
+      return slimMemory({ agent, autoMemoryEnabled, disableAutoMemory })
     },
     memoryDirectory: async () => {
       const dir = await $.settings.read({ key: 'autoMemoryDirectory' }).catch(() => undefined)

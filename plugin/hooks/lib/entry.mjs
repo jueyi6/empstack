@@ -9,7 +9,7 @@ import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs"
 export const NOTE =
   "empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, spawning agents, a PR or shipping, or an unattended run.";
 
-// empstack:lean's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
+// empstack:slim's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
 const memoryNote = (dir) =>
   ` Persistent memory: \`${dir}\`. Save what later sessions need and the repo does not record (who the user is, how they want you to work, project decisions, outside pointers): one file per fact with frontmatter \`name\`, \`description\`, \`metadata.type\` (user, feedback, project or reference), then a line \`- [Title](file.md) — hook\` in \`MEMORY.md\`. Update a file rather than add a duplicate, delete wrong ones, never save secrets.`;
 
@@ -42,8 +42,8 @@ async function memoryFolder(transcript, cwd, io) {
   return under(name && name.length <= 200 ? under(parent(own), name) : own, "memory");
 }
 
-export const leanMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
-  agent === "empstack:lean" && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
+export const slimMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
+  agent === "empstack:slim" && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
 
 const DEFAULTS = parseSwitches("");
 

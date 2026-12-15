@@ -1,5 +1,5 @@
 ---
-name: lean
+name: slim
 description: empstack's main agent. A short prompt and a small tool set; procedures come from the empstack skill when they pay.
 disallowedTools: [Glob, Grep]
 ---

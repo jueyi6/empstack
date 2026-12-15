@@ -9,7 +9,7 @@ With empstack installed, does a frontier model finish real bug fixes as often as
 ## Sides
 
 - **off**: Claude Code alone.
-- **on**: Claude Code with this checkout's plugin (`--plugin-dir`) and the line setup writes, `"agent": "empstack:lean"` (`--settings`), so the main session runs as `empstack:lean`.
+- **on**: Claude Code with this checkout's plugin (`--plugin-dir`) and the line setup writes, `"agent": "empstack:slim"` (`--settings`), so the main session runs as `empstack:slim`.
 
 Both sides run `claude -p --setting-sources project,local --strict-mcp-config --permission-mode bypassPermissions`. That means no user settings and no MCP servers. Each session gets its own empstack state folder, and empstack's language and switchboard files are absent, as on a fresh install. Before any task, each side runs one uncounted warm-up session, so neither side pays for writing its prompt into the cache on a counted task.
 

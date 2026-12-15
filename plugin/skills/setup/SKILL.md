@@ -79,15 +79,15 @@ Explain that a chat holds a limited amount of text, its context. At a set size, 
 
 ## Ask about the main agent
 
-Explain that every chat starts with Claude Code's system prompt, its standing instructions, about 11k characters long. empstack ships a shorter one, the agent `empstack:lean`: about 1.4k characters that keep Claude Code's safety and reporting rules. It leaves out the Glob and Grep tools, which `rg` in the shell covers. In one test, a chat's first request went from 23.0k to 18.5k tokens; it has not been compared with the default on whole tasks. The desktop app adds instructions of its own, which stay. Then ask **`main agent`: which instructions the main chat starts with.** The settings file is `~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`; its `agent` value is the current choice.
+Explain that every chat starts with Claude Code's system prompt, its standing instructions, about 11k characters long. empstack ships a shorter one, the agent `empstack:slim`: about 1.4k characters that keep Claude Code's safety and reporting rules. It leaves out the Glob and Grep tools, which `rg` in the shell covers. In one test, a chat's first request went from 23.0k to 18.5k tokens; it has not been compared with the default on whole tasks. The desktop app adds instructions of its own, which stay. Then ask **`main agent`: which instructions the main chat starts with.** The settings file is `~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`; its `agent` value is the current choice.
 
-- `empstack:lean`: fewer tokens on every request of every chat. Applies from the next chat.
+- `empstack:slim`: fewer tokens on every request of every chat. Applies from the next chat.
 - `default`: Claude Code's full system prompt.
 
 Write the answer to the settings file at once, keeping every other key as it is:
 
-- `empstack:lean`: set `"agent": "empstack:lean"`. If `agent` already names another agent, show it and replace it only on yes.
-- `default`: remove `agent` if it is `"empstack:lean"` or `""`, and leave any other value.
+- `empstack:slim`: set `"agent": "empstack:slim"`. If `agent` already names another agent, show it and replace it only on yes.
+- `default`: remove `agent` if it is `"empstack:slim"` or `""`, and leave any other value.
 
 With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt.
 

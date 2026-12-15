@@ -36,8 +36,8 @@
 // f  an MCP server in --mcp-config, wrapped as the mcp idle switch wraps one (node with
 //    NODE_FLAGS, plugin/mcp-proxy/proxy.mjs, then a bare command name the proxy finds through
 //    PATH and PATHEXT), answers a 15 MB tool result, and the result reaches the session.
-// g  the line setup writes, "agent": "empstack:lean", here in a --settings file, runs the main
-//    session as empstack:lean: the transcript of session a records that agent setting.
+// g  the line setup writes, "agent": "empstack:slim", here in a --settings file, runs the main
+//    session as empstack:slim: the transcript of session a records that agent setting.
 // --installed loads the copy that installed_plugins.json records for empstack@empstack
 // (the one /reload-plugins refreshes) with --plugin-dir, so it runs under the same
 // isolation. Loading it as installed would need --setting-sources user, which brings the
@@ -58,7 +58,7 @@ import { isMain } from "./measure.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
-// Live sessions have auto memory on, so the note carries the memory rules that empstack:lean's prompt leaves out.
+// Live sessions have auto memory on, so the note carries the memory rules that empstack:slim's prompt leaves out.
 export const NOTE_BUDGET = 1260;
 export const NOTE_GROWTH = 0.1;
 const SESSION_TIMEOUT_MS = 300_000;
@@ -353,7 +353,7 @@ function checkNote(run, base, ref) {
 function checkAgent(run) {
   if (failed(run)) return [false, failed(run)];
   const agent = mainAgent(transcriptOf(run.sessionId));
-  return [agent === "empstack:lean", agent ?? "Claude Code's default prompt"];
+  return [agent === "empstack:slim", agent ?? "Claude Code's default prompt"];
 }
 
 function checkHooks(runs) {
@@ -465,8 +465,8 @@ async function main() {
     }),
   );
 
-  const lean = join(scratch, "lean-settings.json");
-  writeFileSync(lean, JSON.stringify({ agent: "empstack:lean" }));
+  const slim = join(scratch, "slim-settings.json");
+  writeFileSync(slim, JSON.stringify({ agent: "empstack:slim" }));
 
   const before = snapshot(plugin);
   const [te, mcpRun, base, ...followRuns] = await Promise.all([
@@ -476,7 +476,7 @@ async function main() {
         "1. echo live-check-ok\n" +
         "2. node -e \"throw new Error('live-check')\"\n" +
         "The second one fails on purpose. Then reply with the one word: done.",
-      args: ["--tools", "Bash", "--allowedTools", "Bash", "--max-turns", "4", "--settings", lean],
+      args: ["--tools", "Bash", "--allowedTools", "Bash", "--max-turns", "4", "--settings", slim],
     }),
     session(ctx, "mcp", {
       prompt: `Call the tool mcp__fake__big once with bytes set to ${BIG_BYTES}. Then reply in one line with what came back: its content type and size, or the error text.`,
@@ -507,7 +507,7 @@ async function main() {
     ["d", "plugin folder unchanged", checkFolder(before, after)],
     ...follow.map((line, i) => ["e", `follow ${line.skill}`, checkFollow(line, followRuns[i])]),
     ["f", "MCP proxy, 15 MB result", checkMcp(mcpRun, calls)],
-    ["g", "setup's agent line runs the main session as empstack:lean", checkAgent(te)],
+    ["g", "setup's agent line runs the main session as empstack:slim", checkAgent(te)],
   ];
   for (const [id, title, [ok, evidence]] of results) console.log(`${ok ? "ok  " : "FAIL"} ${id} ${title}: ${evidence}`);
   const runs = [te, mcpRun, base, ...followRuns].filter(Boolean);

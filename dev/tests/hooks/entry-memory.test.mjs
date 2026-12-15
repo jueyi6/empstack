@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entry, leanMemory } from "../../../plugin/hooks/lib/entry.mjs";
+import { entry, slimMemory } from "../../../plugin/hooks/lib/entry.mjs";
 
 const io = (memoryOn) => ({
   read: async () => "",
@@ -10,7 +10,7 @@ const io = (memoryOn) => ({
   memoryOn: async () => memoryOn,
 });
 
-test("with auto memory on under empstack:lean, the session note names the memory folder next to the transcript and how to save", async () => {
+test("with auto memory on under empstack:slim, the session note names the memory folder next to the transcript and how to save", async () => {
   const { context } = await entry({ session_id: "s", transcript_path: "C:\\Users\\a\\.claude\\projects\\p\\s.jsonl" }, io(true));
   assert.match(context, /Persistent memory: `C:\\Users\\a\\.claude\\projects\\p\\memory`\./);
   assert.match(context, /MEMORY\.md/);
@@ -25,16 +25,16 @@ test("with auto memory off, or no transcript, the note says nothing about memory
   }
 });
 
-test("the memory note is owed only when the main session runs empstack:lean and auto memory is on", () => {
-  const lean = { agent: "empstack:lean" };
-  assert.equal(leanMemory(lean), true);
-  assert.equal(leanMemory({ ...lean, autoMemoryEnabled: true }), true);
-  assert.equal(leanMemory({}), false, "with no agent setting the session runs Claude Code's prompt, memory section included");
-  assert.equal(leanMemory({ agent: "" }), false);
-  assert.equal(leanMemory({ agent: "other:agent" }), false);
-  assert.equal(leanMemory({ ...lean, autoMemoryEnabled: false }), false);
-  for (const value of ["1", "true", "TRUE"]) assert.equal(leanMemory({ ...lean, disableAutoMemory: value }), false);
-  assert.equal(leanMemory({ ...lean, disableAutoMemory: "0" }), true);
+test("the memory note is owed only when the main session runs empstack:slim and auto memory is on", () => {
+  const slim = { agent: "empstack:slim" };
+  assert.equal(slimMemory(slim), true);
+  assert.equal(slimMemory({ ...slim, autoMemoryEnabled: true }), true);
+  assert.equal(slimMemory({}), false, "with no agent setting the session runs Claude Code's prompt, memory section included");
+  assert.equal(slimMemory({ agent: "" }), false);
+  assert.equal(slimMemory({ agent: "other:agent" }), false);
+  assert.equal(slimMemory({ ...slim, autoMemoryEnabled: false }), false);
+  for (const value of ["1", "true", "TRUE"]) assert.equal(slimMemory({ ...slim, disableAutoMemory: value }), false);
+  assert.equal(slimMemory({ ...slim, disableAutoMemory: "0" }), true);
 });
 
 // Files as Claude Code's io sees them; a path in `dirs` exists but reads as nothing, as a folder does.
