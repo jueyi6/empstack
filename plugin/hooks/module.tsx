@@ -25,8 +25,8 @@ import {
   tempDirsOf,
   wrappedNodes,
 } from './lib/mcp-idle.mjs'
-import { contextGroups, fillOf, hiddenTools, levelOf, sizeText } from './lib/context-card.mjs'
-import type { ContextGroup, ContextGroupName, Hidden, Tokens } from './lib/context-card.mjs'
+import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
+import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
@@ -122,11 +122,34 @@ let isAdaptive = false
 const unfolded = new Set<Fold>()
 // The context card's breakdown costs a local count (about 100 ms on 2.1.346), so it is read again only after the engine measures the session.
 let measured = 0
-let parts: { at: number; groups: ContextGroup[]; hidden: Hidden } | undefined
-const opened = new Set<ContextGroupName | 'parts' | 'hidden'>()
+let parts: { at: number; breakdown: unknown; hidden: Hidden } | undefined
+// Built-in tool names, read only while Detail is on and the breakdown lists none.
+let builtins: { at: number; names: SystemNames | undefined } | undefined
+// What each number held at the session's first reading, for `A → B`.
+let firstReading: Map<string, number> | undefined
+let opened = new Set<string>(DEFAULT_OPEN)
+let detail = false
+const announced = { path: '', offset: 0, carry: '', names: new Set<string>(), hidden: new Set<string>() }
+const CHUNK = 1024 * 1024
 const LEVEL = { low: DONE, half: NOW, near: FAILED }
-const GROUP_LABEL: Record<ContextGroupName, keyof typeof labels> = { messages: 'messages', systemPrompt: 'systemPrompt', tools: 'tools', mcp: 'mcp', skills: 'skills', plugins: 'plugins', agents: 'agentTypes', memory: 'memory' }
-const MAX_ITEMS = 12
+const LIGHT: Record<Light, { dot: string; color: string }> = { loaded: { dot: '🟡', color: NOW }, listed: { dot: '🔵', color: HEAD }, waiting: { dot: '⚪', color: 'inactive' } }
+const GROUP_LABEL: Record<GroupName, keyof typeof labels> = { skills: 'skills', plugins: 'plugins', mcp: 'mcp', agents: 'agentTypes', system: 'system', memory: 'memory' }
+const CUT_LABEL: Record<string, keyof typeof labels> = { messages: 'messages', system_prompt: 'systemPrompt', mcp_instructions: 'mcpInstructions' }
+
+// The transcript's deferred-tool announcements, read from where the last read stopped.
+async function builtinNames($: EngineInterface): Promise<SystemNames> {
+  const { transcriptPath } = await $.session.info()
+  const fresh = { offset: 0, carry: '', names: new Set<string>(), hidden: new Set<string>() }
+  if (announced.path !== transcriptPath) Object.assign(announced, { path: transcriptPath, ...fresh })
+  const { size } = await $.fs.stat(transcriptPath)
+  if (size < announced.offset) Object.assign(announced, fresh)
+  while (announced.offset < size) {
+    const chunk = await $.fs.read(transcriptPath, { offset: announced.offset, length: CHUNK })
+    announced.offset = Math.min(announced.offset + CHUNK, size)
+    announce(announced, chunk)
+  }
+  return systemNames(await $.tool.list(), announced)
+}
 
 // undefined when there is none, null when it is there and cannot be read, which is logged.
 async function textOf($: EngineInterface, path: string): Promise<string | undefined | null> {
@@ -800,6 +823,9 @@ export const register: Register = (on, options) => {
       Object.assign(seen, unseen())
       isReplayDue = true
       measured += 1
+      firstReading = undefined
+      builtins = undefined
+      announced.path = ''
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -987,8 +1013,15 @@ export const register: Register = (on, options) => {
     if (opened.has('parts') && parts?.at !== measured) {
       const at = measured
       const [usage, permissions] = await Promise.all([$.session.usage({ breakdown: 'summary' }), $.settings.read({ key: 'permissions' }).catch(() => undefined)]).catch(() => [undefined, undefined] as const)
-      if (usage) parts = { at, groups: contextGroups(usage.context.breakdown), hidden: hiddenTools((permissions as { deny?: unknown } | undefined)?.deny) }
+      if (usage) parts = { at, breakdown: usage.context.breakdown, hidden: hiddenTools((permissions as { deny?: unknown } | undefined)?.deny) }
     }
+    const listsBuiltins = (b: unknown) => typeof b === 'object' && b !== null && ('systemTools' in b || 'deferredBuiltinTools' in b)
+    if (opened.has('parts') && detail && parts !== undefined && !listsBuiltins(parts.breakdown) && builtins?.at !== measured) {
+      const at = measured
+      builtins = { at, names: await builtinNames($).catch(() => undefined) }
+    }
+    const reading = parts && readingOf(parts.breakdown, detail ? builtins?.names : undefined)
+    if (reading && firstReading === undefined) firstReading = startOf(reading)
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
@@ -1011,29 +1044,68 @@ export const register: Register = (on, options) => {
 
     const chips = MAIN_STAGES.map(stage => scoped(`stage/${stage}`, 0))
 
-    const fold = (key: ContextGroupName | 'parts' | 'hidden') => () => {
+    const fold = (key: string) => () => {
       if (!opened.delete(key)) opened.add(key)
       $.ui.invalidate('ui.render')
     }
-    const foldMark = (key: ContextGroupName | 'parts' | 'hidden') => (opened.has(key) ? '∨' : '>')
-    const lights = (group: ContextGroupName, tokens: Tokens) =>
-      [
-        tokens.loaded && `🟡 ${sizeText(tokens.loaded)}`,
-        tokens.listed && `🔵 ${sizeText(tokens.listed)}`,
-        tokens.deferred && `⚪ ${sizeText(tokens.deferred)}`,
-        tokens.plain && (group === 'mcp' ? `${labels.instructions} ${sizeText(tokens.plain)}` : sizeText(tokens.plain)),
-      ].filter(Boolean).join(' ')
-    // The head of a row that opens: a Button; a row with nothing under it lines up with one.
-    const opener = (key: ContextGroupName | 'hidden', text: string, hasItems: boolean) =>
-      hasItems ? pressed(<Button key={`ctx-${key}`} plain hover={{ underline: true }} onPress={fold(key)}><Text>{`${foldMark(key)} ${text}`}</Text></Button>) : <Text>{`  ${text}`}</Text>
-    const itemRows = (group: string, rows: { name: string; text: string }[]) => [
-      ...rows.slice(0, MAX_ITEMS).map((row, i) => (
-        <Box key={`ctx-item:${group}:${i}`} paddingLeft={4}>
-          <Text dimColor wrap="wrap">{`${row.name} ${row.text}`}</Text>
-        </Box>
-      )),
-      ...(rows.length > MAX_ITEMS ? [<Box key={`ctx-item:${group}:more`} paddingLeft={4}><Text dimColor>{`… +${rows.length - MAX_ITEMS}`}</Text></Box>] : []),
-    ]
+    const foldMark = (key: string) => (opened.has(key) ? '∨' : '>')
+    const press = (key: string, text: string, onPress: () => void) =>
+      pressed(
+        <Button key={key} plain hover={{ underline: true }} onPress={onPress}>
+          <Text>{text}</Text>
+        </Button>,
+      )
+    const opener = (key: string, text: string) => press(`ctx-${key}`, `${foldMark(key)} ${text}`, fold(key))
+    // A number in its light's color; one that moved since the first reading shows where it started, dim.
+    const number = (tokens: number, color: string, strike: boolean, was?: number, tail = '') =>
+      was === undefined ? (
+        <Text color={color} strikethrough={strike}>{`${sizeText(tokens)}${tail && `  ${tail}`}`}</Text>
+      ) : (
+        <Text color={color} strikethrough={strike}>
+          <Text dimColor>{`${sizeText(was)} → `}</Text>
+          {`${sizeText(tokens)}${tail && `  ${tail}`}`}
+        </Text>
+      )
+    const spread = (key: string, indent: number, left: unknown, right?: unknown) => (
+      <Box key={key} justifyContent="space-between" paddingLeft={indent}>
+        {left as never}
+        {right as never}
+      </Box>
+    )
+    const lineOf = (line: Line, i: number) => {
+      switch (line.kind) {
+        case 'cut':
+          return spread(
+            `ctx-row:cat:${line.key}`,
+            2,
+            <Text wrap="truncate-middle" dimColor={line.isDeferred}>{line.key in CUT_LABEL ? labels[CUT_LABEL[line.key] as keyof typeof labels] : line.name}</Text>,
+            number(line.tokens, line.key === 'messages' ? DONE : NOW, line.isDeferred, line.was, line.tail),
+          )
+        case 'light':
+          return spread(`ctx-row:${line.light}`, 2, opener(line.light, `${LIGHT[line.light].dot} ${labels[line.light]} ${line.count}`), number(line.tokens, LIGHT[line.light].color, line.light === 'waiting'))
+        case 'group':
+          return spread(`ctx-row:${line.light}/${line.group}`, 4, opener(`${line.light}/${line.group}`, `${labels[GROUP_LABEL[line.group]]} ${line.count}`), number(line.tokens, LIGHT[line.light].color, line.light === 'waiting'))
+        case 'item':
+          return spread(`ctx-item:${i}`, 6, <Text wrap="truncate-middle">{line.labelKey ? labels[line.labelKey] : line.label}</Text>, number(line.tokens, LIGHT[line.light].color, line.light === 'waiting', line.was))
+        case 'kid':
+          return spread(
+            `ctx-kid:${i}`,
+            10,
+            <Text wrap="truncate-middle" dimColor>{line.label}</Text>,
+            line.bare ? undefined : <Text dimColor strikethrough={!line.isLoaded}>{sizeText(line.tokens)}</Text>,
+          )
+        case 'more':
+          return (
+            <Box key={`ctx-more:${i}`} paddingLeft={line.under === 'kids' ? 10 : 6}>
+              <Text dimColor>{`… +${line.count}`}</Text>
+            </Box>
+          )
+        case 'hidden':
+          return tipped('ui/hidden', 4, spread('ctx-row:hidden', 2, opener('hidden', `${labels.hidden} ${line.count}${labels.unit}`)))
+        case 'hiddenItem':
+          return spread(`ctx-item:${i}`, 6, <Text wrap="truncate-middle">{line.name}</Text>, <Text dimColor>{line.count === 0 ? labels.wholeServer : String(line.count)}</Text>)
+      }
+    }
     const point = now && (compaction.isAutoOn && compaction.disabledBy === undefined ? now.point : now.max)
     const contextCard = now !== undefined && point !== undefined && (
       <Box key="ctx" flexDirection="column" marginBottom={1}>
@@ -1043,7 +1115,7 @@ export const register: Register = (on, options) => {
           <Box key="ctx-line:usage" flexDirection="row" flexWrap="wrap">
             <Text bold>{labels.context}</Text>
             <Text> </Text>
-            <Text>{`${now.tokens === undefined ? '—' : sizeText(now.tokens)} / ${sizeText(point)}`}</Text>
+            <Text>{now.tokens === undefined ? `— / ${sizeText(point)}` : `${sizeText(now.tokens)} / ${sizeText(point)} (${Math.round((100 * now.tokens) / point)}%)`}</Text>
             <Text> </Text>
             {pressed(
               <Button
@@ -1072,31 +1144,31 @@ export const register: Register = (on, options) => {
         {tipped(
           'ui/context parts',
           2,
-          <Box key="ctx-line:parts">
-            {pressed(
-              <Button key="ctx-parts" plain hover={{ underline: true }} onPress={fold('parts')}>
-                <Text>{`${foldMark('parts')} ${labels.parts}`}</Text>
-              </Button>,
-            )}
-          </Box>,
+          <Box key="ctx-line:parts">{opener('parts', labels.parts)}</Box>,
         )}
-        {opened.has('parts') &&
-          parts !== undefined && [
-            ...parts.groups.map(({ group, tokens, items }) => (
-              <Box key={`ctx-group:${group}`} flexDirection="column" paddingLeft={2}>
-                <Box key={`ctx-row:${group}`}>{opener(group, `${labels[GROUP_LABEL[group]]} ${lights(group, tokens)}`, items.length > 0)}</Box>
-                {opened.has(group) && itemRows(group, items.map(item => ({ name: item.name, text: lights(group, item.tokens) })))}
-              </Box>
-            )),
-            ...(parts.hidden.count > 0
-              ? [
-                  <Box key="ctx-group:hidden" flexDirection="column" paddingLeft={2}>
-                    {tipped('ui/hidden', 4, <Box key="ctx-row:hidden">{opener('hidden', `${labels.hidden} ${parts.hidden.count}${labels.unit}`, true)}</Box>)}
-                    {opened.has('hidden') && itemRows('hidden', parts.hidden.items.map(item => ({ name: item.name, text: item.count === 0 ? labels.wholeServer : String(item.count) })))}
-                  </Box>,
-                ]
-              : []),
-          ]}
+        {opened.has('parts') && reading !== undefined && [
+          tipped(
+            'ui/context buttons',
+            4,
+            <Box key="ctx-line:buttons" flexDirection="row" flexWrap="wrap" paddingLeft={2}>
+              {press('ctx-expand', labels.expandAll, () => {
+                opened = new Set(EVERY_KEY)
+                $.ui.invalidate('ui.render')
+              })}
+              <Text> </Text>
+              {press('ctx-fold', labels.foldAll, () => {
+                opened = new Set(['parts'])
+                $.ui.invalidate('ui.render')
+              })}
+              <Text> </Text>
+              {press('ctx-detail', detail ? labels.detailOn : labels.detailOff, () => {
+                detail = !detail
+                $.ui.invalidate('ui.render')
+              })}
+            </Box>,
+          ),
+          ...linesOf({ reading, hidden: parts?.hidden, start: firstReading, opened, detail, point }).map(lineOf),
+        ]}
       </Box>
     )
 

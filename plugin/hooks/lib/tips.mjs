@@ -103,6 +103,7 @@ export const TIPS = {
 
     'ui/context': 'Tokens this session uses, against where it auto-compacts. Compact compacts the conversation now.',
     'ui/context parts': 'What the context holds: 🟡 whole definitions, 🔵 names and descriptions, ⚪ only once fetched.',
+    'ui/context buttons': 'Expand all opens every light and group, Fold all closes them, Detail lists each server\'s tools, each plugin\'s skills and the built-in tools.',
     'ui/hidden': 'Tools a deny rule keeps out of this session, tool pruning\'s among them.',
     'ui/steps': 'The playbook steps for this task, as the task list shows them.',
     'ui/flow': 'Playbooks passed through so far, and the next one.',
@@ -229,6 +230,7 @@ export const TIPS = {
 
     'ui/context': '이 세션이 쓰는 토큰과 자동 압축 지점. 압축 버튼은 지금 대화를 압축함',
     'ui/context parts': '컨텍스트 구성: 🟡 정의 전체, 🔵 이름과 설명만, ⚪ 불러온 뒤에만 들어감',
+    'ui/context buttons': '펼침은 모든 신호등과 묶음을 열고 접음은 닫음. 상세는 서버별 도구, 플러그인별 스킬, 기본 도구 이름을 보여줌',
     'ui/hidden': 'deny 규칙으로 이 세션에서 빠진 도구(도구 정리가 뺀 것 포함)',
     'ui/steps': '이 작업의 플레이북 단계를 할 일 목록처럼 보여줌',
     'ui/flow': '지금까지 거친 플레이북과 다음 플레이북',

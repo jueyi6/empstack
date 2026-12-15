@@ -3306,8 +3306,17 @@ test('session start waits for no playbook read, and a playbook read meanwhile st
   expect(opened).toEqual([{ id: 'empstack', title: `empstack v${VERSION}`, placement: 'widget' }])
 })
 
+// A row's parts joined by a space: a label on the left, its number on the right.
 const cardTexts = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }) =>
-  (await ui.findAll({ type: 'Box' })).filter(box => /^ctx(-line|-row|-item):/.test(box.key ?? '')).map(box => box.children.map(child => flat(child, false)).join('').trim())
+  (await ui.findAll({ type: 'Box' }))
+    .filter(box => /^ctx-(line|row|item|kid|more):/.test(box.key ?? ''))
+    .map(box => box.children.map(child => flat(child, false)).join(' ').replace(/\s+/g, ' ').trim())
+// The number at a row's right: its text, theme color and strikethrough.
+const numberOf = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }, which: string | ((box: FoundElement) => boolean)) => {
+  const box = (await ui.findAll({ type: 'Box' })).find(typeof which === 'string' ? found => found.key === which : which)
+  const last = box?.children.at(-1) as FoundElement | undefined
+  return [box?.props.justifyContent, flat(last, false).replace(/\s+/g, ' '), last?.props.color, last?.props.strikethrough ?? false]
+}
 
 test('the sidebar opens on a context card: tokens against the autocompact point, colored by how near it is, and a compact button', async ($, on) => {
   const used = { tokens: 55_300 }
@@ -3323,7 +3332,7 @@ test('the sidebar opens on a context card: tokens against the autocompact point,
   // On top, above the playbook the session is in.
   expect(texts.indexOf('컨텍스트')).toBeLessThan(texts.indexOf('아직 playbook 없음'))
   expect(texts.indexOf('컨텍스트')).toBeGreaterThan(-1)
-  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k 압축', '> 구성'])
+  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k (6%) 압축', '> 구성'])
   // A bar of Boxes under the line, as wide as the card: the fill on a subtle track.
   const bar = async () => {
     const boxes = await ui.findAll({ type: 'Box' })
@@ -3333,7 +3342,7 @@ test('the sidebar opens on a context card: tokens against the autocompact point,
   expect(await bar()).toEqual(['100%', 'subtle', '6%', 'success'])
   used.tokens = 800_000
   await $.session.measure({ context: { tokens: 800_000, window: 1_000_000, percent: 80 }, rateLimits: [], changed: ['context'] })
-  expect([(await cardTexts(ui))[0], await bar()]).toEqual(['컨텍스트 800k / 967k 압축', ['100%', 'subtle', '83%', 'error']])
+  expect([(await cardTexts(ui))[0], await bar()]).toEqual(['컨텍스트 800k / 967k (83%) 압축', ['100%', 'subtle', '83%', 'error']])
   // The same compaction /compact makes, so it takes the handoff shape.
   await ui.press({ key: 'compact' })
   expect(compactions.map(text => text?.endsWith(SUMMARY_SHAPE))).toEqual([true])
@@ -3352,7 +3361,7 @@ test('in the desktop app the compact button runs /compact, and a refusal comes b
   })
   await $.session.start({ ...START, isInteractive: false })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await cardTexts(ui))[0]).toBe('Context 50k / 967k Compact')
+  expect((await cardTexts(ui))[0]).toBe('Context 50k / 967k (5%) Compact')
   await ui.press({ key: 'compact' })
   refuse.isOn = true
   await ui.press({ key: 'compact' })
@@ -3360,10 +3369,12 @@ test('in the desktop app the compact button runs /compact, and a refusal comes b
   await ui.unmount()
 })
 
-test('the folded breakdown shows each group in the traffic light colors and the tools a deny rule hides, read once per measure', async ($, on) => {
-  const cat = (id: string, tokens: number, kind = 'used') => ({ id, name: id, tokens, color: '', isDeferred: kind === 'deferred', kind })
+const cat = (id: string, tokens: number, kind = 'used') => ({ id, name: id, tokens, color: '', isDeferred: kind === 'deferred', kind })
+const delta = (added: string[]) => JSON.stringify({ type: 'attachment', attachment: { type: 'deferred_tools_delta', addedNames: added } })
+
+test('the folded breakdown is the traffic light: categories, then lights by group with counts and totals right-aligned in each light color, then hidden tools', async ($, on) => {
   const breakdown = {
-    categories: [cat('system_prompt', 3730), cat('system_tools', 8380), cat('mcp_tools', 367), cat('mcp_instructions', 1378), cat('mcp_tools_deferred', 22798, 'deferred'), cat('messages', 5469)],
+    categories: [cat('system_prompt', 3730), cat('system_tools', 8380), cat('system_tools_deferred', 500, 'deferred'), cat('mcp_tools', 367), cat('mcp_instructions', 1378), cat('mcp_tools_deferred', 22798, 'deferred'), cat('messages', 5469)],
     mcpTools: [
       { name: 'mcp__docs__create', serverName: 'docs', tokens: 246, isLoaded: false },
       { name: 'mcp__empstack__adaptive-autocompact', serverName: 'empstack', tokens: 367, isLoaded: true },
@@ -3371,21 +3382,47 @@ test('the folded breakdown shows each group in the traffic light colors and the 
     agents: [],
     memoryFiles: [],
   }
-  const world = engine(on, { language: '{"language":"한국어"}', breakdown, settings: { permissions: { deny: ['mcp__probe__ping', 'mcp__probe__echo', 'WebFetch', 'Bash(rm:*)'] } } })
+  const listed = [
+    { name: 'Bash', description: 'Run a command.', mcp: false },
+    { name: 'WebFetch', description: 'Fetch a page.', mcp: false },
+    { name: 'mcp__docs__create', description: 'Create.', mcp: true },
+  ]
+  const world = engine(on, { language: '{"language":"한국어"}', breakdown, listed, disk: { '/t.jsonl': `${delta(['WebFetch'])}\n` }, settings: { permissions: { deny: ['mcp__probe__ping', 'mcp__probe__echo', 'WebFetch', 'Bash(rm:*)'] } } })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'ctx-parts' })
   expect((await cardTexts(ui)).slice(1)).toEqual([
     '∨ 구성',
-    '메시지 5.5k',
-    '시스템 프롬프트 3.7k',
-    '기본 도구 🟡 8.4k',
-    '> MCP 🟡 367 ⚪ 22.8k 안내문 1.4k',
+    '펼침 접음 상세 끔',
+    '메시지 5.5k 0.6%',
+    '시스템 프롬프트 3.7k 0.4%',
+    'MCP 서버 지침 1.4k 0.1%',
+    '∨ 🟡 로드됨 2 8.7k',
+    '∨ MCP 1 367',
+    'empstack 367',
+    '∨ 시스템 1 8.4k',
+    '시스템 도구 8.4k',
+    '> 🔵 목록만 0 0',
+    '> ⚪ 지연 로드 2 746',
     '> 숨김 3개',
   ])
-  await ui.press({ key: 'ctx-mcp' })
-  await ui.press({ key: 'ctx-hidden' })
-  expect((await cardTexts(ui)).slice(5)).toEqual(['∨ MCP 🟡 367 ⚪ 22.8k 안내문 1.4k', 'empstack 🟡 367', 'docs ⚪ 246', '∨ 숨김 3개', 'probe 2', 'WebFetch 1'])
+  expect(await numberOf(ui, 'ctx-row:cat:messages')).toEqual(['space-between', '5.5k 0.6%', 'success', false])
+  expect(await numberOf(ui, 'ctx-row:loaded')).toEqual(['space-between', '8.7k', 'warning', false])
+  expect(await numberOf(ui, 'ctx-row:waiting')).toEqual(['space-between', '746', 'inactive', true])
+  await ui.press({ key: 'ctx-expand' })
+  expect((await cardTexts(ui)).slice(-10)).toEqual(['시스템 도구 8.4k', '∨ 🔵 목록만 0 0', '∨ ⚪ 지연 로드 2 746', '∨ MCP 1 246', 'docs 246', '∨ 시스템 1 500', '시스템 도구 (지연) 500', '∨ 숨김 3개', 'probe 2', 'WebFetch 1'])
+  // Built-in tool names are read from the transcript only once detail is on, and the breakdown is not read again for them.
+  const transcriptReads = () => world.touched.filter(path => path === '/t.jsonl').length
+  const before = transcriptReads()
+  await ui.press({ key: 'ctx-detail' })
+  const detailed = await cardTexts(ui)
+  expect(transcriptReads()).toBeGreaterThan(before)
+  expect(detailed.slice(2, 3)).toEqual(['펼침 접음 상세 켬'])
+  expect(detailed.slice(8, 13)).toEqual(['empstack 367', 'adaptive-autocompact 367', '∨ 시스템 1 8.4k', '시스템 도구 8.4k', 'Bash'])
+  expect(detailed.slice(-8, -3)).toEqual(['docs 246', 'create 246', '∨ 시스템 1 500', '시스템 도구 (지연) 500', 'WebFetch'])
+  expect(await numberOf(ui, box => box.key?.startsWith('ctx-kid:') === true && flat(box, false).startsWith('create'))).toEqual(['space-between', '246', undefined, true])
+  await ui.press({ key: 'ctx-fold' })
+  expect((await cardTexts(ui)).slice(1)).toEqual(['∨ 구성', '펼침 접음 상세 켬', '메시지 5.5k 0.6%', '시스템 프롬프트 3.7k 0.4%', 'MCP 서버 지침 1.4k 0.1%', '> 🟡 로드됨 2 8.7k', '> 🔵 목록만 0 0', '> ⚪ 지연 로드 2 746', '> 숨김 3개'])
   // A redraw reads the breakdown again only after the engine measured the session.
   expect(world.breakdowns).toEqual(['summary'])
   await $.session.measure({ context: { tokens: 60_000, window: 1_000_000, percent: 6 }, rateLimits: [], changed: ['context'] })
@@ -3394,16 +3431,33 @@ test('the folded breakdown shows each group in the traffic light colors and the 
   await ui.unmount()
 })
 
+test('a number that moved since the session first read the breakdown shows where it started, until /clear starts over', async ($, on) => {
+  const messages = cat('messages', 5469)
+  const breakdown = { categories: [messages, cat('memory_files', 300)], mcpTools: [], agents: [], memoryFiles: [{ path: '/a/CLAUDE.md', type: 'User', tokens: 300 }] }
+  engine(on, { language: '{"language":"English"}', breakdown })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'ctx-parts' })
+  expect((await cardTexts(ui))[3]).toBe('Messages 5.5k 0.6%')
+  messages.tokens = 9000
+  await $.session.measure({ context: { tokens: 60_000, window: 1_000_000, percent: 6 }, rateLimits: [], changed: ['context'] })
+  expect((await cardTexts(ui))[3]).toBe('Messages 5.5k → 9k 0.9%')
+  const arrow = (await ui.findAll({ type: 'Box' })).find(box => box.key === 'ctx-row:cat:messages')?.children.at(-1) as FoundElement
+  expect((arrow.children[0] as FoundElement).props.dimColor).toBe(true)
+  await ended($, 'clear')
+  expect((await cardTexts(ui))[3]).toBe('Messages 9k 0.9%')
+  await ui.unmount()
+})
+
 test('an open breakdown is read again after a measure that moved the context or a compaction, and not for rate limits alone', async ($, on) => {
-  const cat = (id: string, tokens: number) => ({ id, name: id, tokens, color: '', isDeferred: false, kind: 'used' })
   const breakdown = { categories: [cat('messages', 10), cat('memory_files', 9)], mcpTools: [], agents: [], memoryFiles: [{ path: '/a/CLAUDE.md', type: 'User', tokens: 5 }, { path: '/b/CLAUDE.md', type: 'Project', tokens: 4 }] }
   const world = engine(on, { breakdown })
   on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'ctx-parts' })
-  await ui.press({ key: 'ctx-memory' })
-  expect((await cardTexts(ui)).slice(-2)).toEqual(['a/CLAUDE.md 🟡 5', 'b/CLAUDE.md 🟡 4'])
+  expect((await cardTexts(ui)).slice(-4, -2)).toEqual(['a/CLAUDE.md 5', 'b/CLAUDE.md 4'])
   const context = { tokens: 60_000, window: 1_000_000, percent: 6 }
   await $.session.measure({ context, rateLimits: [], changed: ['rateLimits'] })
   await cardTexts(ui)
