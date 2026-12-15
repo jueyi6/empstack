@@ -274,7 +274,9 @@ function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['
 // A /clear or a resume in the running process ends the conversation with no session.start; the next prompt replays the one that took its place.
 let isReplayDue = false
 
-const listContextTool = ($: EngineInterface) =>
+// Claude Code refuses a plugin's tool in a session with no built-in tools (--tools "").
+const listContextTool = async ($: EngineInterface) =>
+  (await $.tool.list()).some(tool => !tool.mcp) &&
   $.tool.register({
     name: 'adaptive-autocompact',
     description: CONTEXT_TOOL_DESCRIPTION,

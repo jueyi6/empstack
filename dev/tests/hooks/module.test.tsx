@@ -114,6 +114,8 @@ type World = {
   logs?: RegExp[]
   // Reads of these paths answer only once `until` settles, as a slow disk would.
   held?: { paths: RegExp; until: Promise<unknown> }
+  // The tools the session lists. With no built-in one (--tools ""), Claude Code refuses a plugin's tool.
+  listed?: { name: string; description: string; mcp: boolean }[]
 }
 
 const VERSION = '9.8.7'
@@ -156,6 +158,7 @@ const engine = (
     beneath = () => ({}),
     logs = [],
     held: holding,
+    listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }],
   }: World = {},
 ) => {
   const disk = new Map(Object.entries(diskFiles ?? {}))
@@ -374,7 +377,9 @@ const engine = (
   })
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, isInteractive } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('tool.list', () => ({ value: listed }))
   on('tool.register', (_, e) => {
+    if (!listed.some(tool => !tool.mcp)) throw new Error(`$.tool.register: "${e.name}" refused: this session has no built-in tools (--tools ""), so it takes none from plugins`)
     tools.push({ name: e.name, description: e.description, inputSchema: e.inputSchema })
     return { value: { tool: `mcp__empstack__${e.name}` } }
   })
@@ -1203,6 +1208,12 @@ test('adaptive autocompact is on by default: a switchboard with no such line lis
   const sent = adaptive(on, 'mode: solo\n')
   await $.session.start(START)
   expect(sent.tools.map(tool => tool.name)).toEqual(['adaptive-autocompact'])
+})
+
+test('a session with no built-in tools (--tools "") lists no context tool, and its start logs no error', async ($, on) => {
+  const { tools } = engine(on, { listed: [{ name: 'mcp__fake__big', description: 'Big.', mcp: true }] })
+  await $.session.start(START)
+  expect(tools).toEqual([])
 })
 
 test('adaptive: session start lists the context tool, whose description says when to compact, with inputs compact, next, autocompact, once and raise', async ($, on) => {
