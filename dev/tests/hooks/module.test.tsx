@@ -600,6 +600,62 @@ test("a subagent's row shows its tokens, what it started with and worked through
   expect(await drawn()).toEqual(['Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  work 30.7k  output 3k  tools 3', '     Read ×2  Grep ×1'])
 })
 
+test('a claude -p run from Bash or PowerShell shows in its own card while it runs and once it ends, its answer untouched; one sent to the background ends as its notification is queued', async ($, on) => {
+  const { clock, invalidations } = engine(on, { language: '{"language":"English"}' })
+  const answers: Promise<unknown>[] = []
+  on('tool.run', { tool: ['Bash', 'PowerShell'] }, () => answers.shift() as never)
+  await $.session.start(START)
+  const drawn = async (pattern: RegExp) => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const rows = [(await ui.find({ type: 'Text', text: /^claude -p \d/ }))?.text, shown(await ui.find({ type: 'Text', text: pattern }))]
+    await ui.unmount()
+    return rows
+  }
+  const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5)
+
+  answers.push(Promise.resolve({ result: { stdout: '', stderr: '', interrupted: false } }))
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'b0', command: 'git status', description: 'Status' } as never)
+  expect((await drawn(/Status/))[0]).toBeUndefined()
+
+  let finish: (out: unknown) => void = () => undefined
+  answers.push(new Promise(done => (finish = done)))
+  const start = clock.now()
+  const running = $.tool.run({ tool: 'Bash', tool_use_id: 'b1', command: 'claude -p "Reply OK" --model haiku --effort low', description: 'Haiku probe' } as never)
+  await clock.settle()
+  const [head, row] = await drawn(/haiku low/)
+  expect(head).toBe('claude -p 1 · running 1')
+  expect(row?.text).toMatch(new RegExp(`^ {2}[◜◝◞◟] haiku low · ${hhmm(start)} · 0s$`))
+  expect(row?.marks).toEqual(['warning', 'warning'])
+  await clock.advance(65_000)
+  expect((await drawn(/haiku low/))[1]?.text).toMatch(/ · 1m 05s$/)
+  expect((await drawn(/Haiku probe/))[1]?.text).toBe('     Haiku probe')
+  finish({ result: { stdout: 'OK', stderr: '', interrupted: false } })
+  expect(await running).toMatchObject({ result: { stdout: 'OK', stderr: '', interrupted: false } })
+  await clock.advance(1_000)
+  const ticks = invalidations()
+  await clock.advance(30_000)
+  expect(invalidations()).toBe(ticks)
+  expect(await drawn(/haiku low/)).toEqual(['claude -p 1', { text: `  ✓ haiku low · ${hhmm(start)} · 1m 05s`, marks: ['success', undefined] }])
+
+  const later = clock.now()
+  answers.push(Promise.resolve({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg7' } }))
+  await $.tool.run({ tool: 'PowerShell', tool_use_id: 'p1', command: "claude -p 'Review it' --model sonnet --effort high", description: 'Sonnet review', run_in_background: true } as never)
+  await clock.advance(120_000)
+  expect((await drawn(/sonnet high/))[0]).toBe('claude -p 2 · running 1')
+  const notice = '<task-notification>\n<task-id>bg7</task-id>\n<tool-use-id>p1</tool-use-id>\n<output-file>C:\\t\\bg7.output</output-file>\n<status>failed</status>\n<summary>Background command "Sonnet review" failed with exit code 1</summary>\n</task-notification>'
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'text', text: notice }] }, door: 'queue', origin: { kind: 'task-notification' }, uuid: 'q1' } as never)
+  const failed = ['claude -p 2', { text: `  ✗ sonnet high · ${hhmm(later)} · 2m 00s`, marks: ['error', undefined] }]
+  expect(await drawn(/sonnet high/)).toEqual(failed)
+  await clock.advance(9_000)
+  await $.prompt.submit({ text: notice, wait: false, origin: { kind: 'task-notification' } } as never)
+  expect(await drawn(/sonnet high/)).toEqual(failed)
+
+  answers.push(Promise.resolve({ isError: true, result: 'Exit code 1', text: 'Exit code 1' }))
+  const last = clock.now()
+  expect(await $.tool.run({ tool: 'Bash', tool_use_id: 'b2', command: 'claude -p x --model opus --effort xhigh', description: 'Opus check' } as never)).toMatchObject({ isError: true, text: 'Exit code 1' })
+  expect((await drawn(/opus xhigh/))[1]).toEqual({ text: `  ✗ opus xhigh · ${hhmm(last)} · 0s`, marks: ['error', undefined] })
+})
+
 test('a sidebar drawn before the session loaded, or before a subagent reports, draws again by itself', async ($, on) => {
   engine(on, { language: '{"language":"English"}', switches: 'mode: swarm\n' })
   on('agent.report', (_, e) => ({ text: e.text }))

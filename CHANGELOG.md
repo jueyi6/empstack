@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The sidebar lists the `claude -p` runs this session starts from Bash or PowerShell, its subagents' included, in the foreground or the background: the model and effort of each call, its start time, a mark for running, done, failed or stopped, the time it took, and the call's description. A background run ends when its task's notification is queued, which is when the task ends. A run that a script starts (`node run.mjs` spawning claude) does not show, nor does one from before the sidebar loaded. Nothing is added to the model's context.
+
+### Fixed
+
+- Once the last subagent ended, the sidebar's half-second timer kept running and threw an error at every tick. It now stops.
+
 ## 0.15.51.13 (2026-12-15)
 
 ### Added
