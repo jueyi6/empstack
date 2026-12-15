@@ -3366,3 +3366,26 @@ test('the folded breakdown shows each group in the traffic light colors and the 
   expect(world.breakdowns).toEqual(['summary', 'summary'])
   await ui.unmount()
 })
+
+test('an open breakdown is read again after a measure that moved the context or a compaction, and not for rate limits alone', async ($, on) => {
+  const cat = (id: string, tokens: number) => ({ id, name: id, tokens, color: '', isDeferred: false, kind: 'used' })
+  const breakdown = { categories: [cat('messages', 10), cat('memory_files', 9)], mcpTools: [], agents: [], memoryFiles: [{ path: '/a/CLAUDE.md', type: 'User', tokens: 5 }, { path: '/b/CLAUDE.md', type: 'Project', tokens: 4 }] }
+  const world = engine(on, { breakdown })
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'ctx-parts' })
+  await ui.press({ key: 'ctx-memory' })
+  expect((await cardTexts(ui)).slice(-2)).toEqual(['a/CLAUDE.md 🟡 5', 'b/CLAUDE.md 🟡 4'])
+  const context = { tokens: 60_000, window: 1_000_000, percent: 6 }
+  await $.session.measure({ context, rateLimits: [], changed: ['rateLimits'] })
+  await cardTexts(ui)
+  expect(world.breakdowns).toEqual(['summary'])
+  await $.session.measure({ context, rateLimits: [], changed: ['context'] })
+  await cardTexts(ui)
+  expect(world.breakdowns).toEqual(['summary', 'summary'])
+  await ui.press({ key: 'compact' })
+  await cardTexts(ui)
+  expect(world.breakdowns).toEqual(['summary', 'summary', 'summary'])
+  await ui.unmount()
+})

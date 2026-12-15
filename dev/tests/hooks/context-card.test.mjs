@@ -113,3 +113,42 @@ test("sizes read like the size line, and the bar fills toward the autocompact po
   // Green until half, when a checkpoint is due; yellow until the size line nears the point; red past it.
   assert.deepEqual([100_000, 150_000, 220_000, undefined].map((tokens) => levelOf(tokens, 287_000)), ["low", "half", "near", "low"]);
 });
+
+test("files that share a name show their folder, and a colon in a skill of the person's own is no plugin", () => {
+  const groups = contextGroups({
+    categories: [cat("memory_files", 500), cat("skills", 30)],
+    memoryFiles: [
+      { path: "C:\\Users\\a\\.claude\\CLAUDE.md", type: "User", tokens: 400 },
+      { path: "/repo/CLAUDE.md", type: "Project", tokens: 100 },
+      { path: "/repo/.claude/rules/style.md", type: "Project", tokens: 0 },
+    ],
+    skills: { totalSkills: 1, includedSkills: 1, tokens: 30, skillFrontmatter: [{ name: "frontend:build", source: "projectSettings", tokens: 30 }] },
+  });
+  assert.deepEqual(groups.find((g) => g.group === "memory").items.map((item) => item.name), [".claude/CLAUDE.md", "repo/CLAUDE.md", "style.md"]);
+  assert.deepEqual(groups.find((g) => g.group === "skills").items.map((item) => item.name), ["frontend:build"]);
+  assert.equal(groups.find((g) => g.group === "plugins"), undefined);
+});
+
+test("a breakdown from an engine that sends no row ids is read by the rows' names, and an empty skill list keeps the category", () => {
+  const named = (name, tokens, kind = "used") => ({ name, tokens, color: "", isDeferred: kind === "deferred", kind });
+  const groups = contextGroups({
+    categories: [named("Messages", 10), named("System tools", 20), named("MCP tools (deferred)", 30, "deferred"), named("Skills", 40)],
+    skills: { totalSkills: 0, includedSkills: 0, tokens: 40, skillFrontmatter: [] },
+  });
+  assert.deepEqual(groups.map(({ group, tokens }) => [group, tokens]), [
+    ["messages", { plain: 10 }],
+    ["tools", { loaded: 20 }],
+    ["mcp", { deferred: 30 }],
+    ["skills", { listed: 40 }],
+  ]);
+});
+
+test("a whole server denied stays whole whatever order its tools' rules come in, and mcp__srv__* is that too", () => {
+  for (const deny of [["mcp__srv", "mcp__srv__a"], ["mcp__srv__a", "mcp__srv"], ["mcp__srv__*", "mcp__srv__a"]])
+    assert.deepEqual(hiddenTools(deny).items, [{ name: "srv", count: 0 }], JSON.stringify(deny));
+  assert.deepEqual(hiddenTools(["mcp__", "mcp__srv__"]).items, [{ name: "srv", count: 0 }]);
+});
+
+test("a size just under the next unit rounds into it", () => {
+  assert.deepEqual([999.6, 99_960, 999_999].map(sizeText), ["1k", "100k", "1M"]);
+});

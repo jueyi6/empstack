@@ -792,6 +792,7 @@ export const register: Register = (on, options) => {
     if (e.reason === 'clear' || e.reason === 'resume') {
       Object.assign(seen, unseen())
       isReplayDue = true
+      measured += 1
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -828,17 +829,21 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // Every compaction of the main conversation that stands gets the handoff shape after its instructions; a PreCompact hook's output would show in the /compact row. A precompute installs nothing.
   on('session.measure', ($, e, next) => {
+    if (!e.changed.includes('context')) return next(e)
     measured += 1
     return redrawn($, next(e))
   })
 
+  // Every compaction of the main conversation that stands gets the handoff shape after its instructions; a PreCompact hook's output would show in the /compact row. A precompute installs nothing.
   on('session.compact', async ($, e, next) => {
     const adaptive = e.trigger === 'manual' && isMain(e) ? summaryOf() : undefined
     const instructions = withShape(e.instructions || adaptive)
     const result = await next(instructions === e.instructions ? e : { ...e, instructions })
-    if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) redrawn($, await compacted($))
+    if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) {
+      measured += 1
+      redrawn($, await compacted($))
+    }
     return result
   })
 
@@ -1015,8 +1020,8 @@ export const register: Register = (on, options) => {
     const opener = (key: ContextGroupName | 'hidden', text: string, hasItems: boolean) =>
       hasItems ? pressed(<Button key={`ctx-${key}`} plain hover={{ underline: true }} onPress={fold(key)}><Text>{`${foldMark(key)} ${text}`}</Text></Button>) : <Text>{`  ${text}`}</Text>
     const itemRows = (group: string, rows: { name: string; text: string }[]) => [
-      ...rows.slice(0, MAX_ITEMS).map(row => (
-        <Box key={`ctx-item:${group}:${row.name}`} paddingLeft={4}>
+      ...rows.slice(0, MAX_ITEMS).map((row, i) => (
+        <Box key={`ctx-item:${group}:${i}`} paddingLeft={4}>
           <Text dimColor wrap="wrap">{`${row.name} ${row.text}`}</Text>
         </Box>
       )),
@@ -1040,7 +1045,16 @@ export const register: Register = (on, options) => {
                 key="compact"
                 plain
                 hover={{ underline: true }}
-                onPress={() => compactNow($).catch(error => $.ui.toast(`${labels.notCompacted} ${error instanceof Error ? error.message : String(error)}`))}
+                onPress={() =>
+                  // The engine may not pass a plugin's own compaction through that plugin's session.compact hook.
+                  compactNow($).then(
+                    () => {
+                      measured += 1
+                      $.ui.invalidate('ui.render')
+                    },
+                    error => $.ui.toast(`${labels.notCompacted} ${error instanceof Error ? error.message : String(error)}`),
+                  )
+                }
               >
                 <Text color={HEAD}>{labels.compact}</Text>
               </Button>,
