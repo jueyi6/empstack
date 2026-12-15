@@ -3,7 +3,7 @@
  "recorded": "2026-12-15",
  "entrypoints": {
   "cli": {
-   "tokens": 27628,
+   "tokens": 27626,
    "items": {
     "section:pronouns": {
      "chars": 357,
@@ -43,7 +43,7 @@
     },
     "attachment:environment": {
      "chars": 906,
-     "hash": "2db1ac42a381d702"
+     "hash": "23fc765e453317f8"
     },
     "attachment:model": {
      "chars": 126,
@@ -75,7 +75,7 @@
     },
     "attachment:session_context": {
      "chars": 882,
-     "hash": "4cde60786a3843da"
+     "hash": "bdb2fefb4bc58a69"
     },
     "attachment:date": {
      "chars": 27,
@@ -83,19 +83,41 @@
     },
     "attachment:remote_session_change": {
      "chars": 544,
-     "hash": "b015736e12373da7"
+     "hash": "b55198fb37a26b44"
     },
-    "tool:Agent": {
-     "chars": 3225,
-     "hash": "86695ee118a2d0a0"
+    "tool:CronCreate": {
+     "chars": 2835,
+     "hash": "4e31b0b4a1ce7bff",
+     "deferred": true
     },
-    "tool:Bash": {
-     "chars": 2864,
-     "hash": "d356fd5bb6f45000"
+    "tool:CronDelete": {
+     "chars": 100,
+     "hash": "8e4b55fe3c7699a7",
+     "deferred": true
+    },
+    "tool:CronList": {
+     "chars": 60,
+     "hash": "e828588f12f74bbc",
+     "deferred": true
+    },
+    "tool:DesignSync": {
+     "chars": 5836,
+     "hash": "916b229ea40dec2a",
+     "deferred": true
     },
     "tool:Edit": {
      "chars": 360,
      "hash": "0ad33018dbc5c61d"
+    },
+    "tool:EnterWorktree": {
+     "chars": 3220,
+     "hash": "6e2930159e8f19d4",
+     "deferred": true
+    },
+    "tool:ExitWorktree": {
+     "chars": 2201,
+     "hash": "10b0edaab0dfe905",
+     "deferred": true
     },
     "tool:Glob": {
      "chars": 154,
@@ -109,13 +131,34 @@
      "chars": 1433,
      "hash": "7dfa1d45ffa271b4"
     },
-    "tool:PowerShell": {
-     "chars": 9006,
-     "hash": "a2d8366cee058fd2"
+    "tool:McpTaskCheck": {
+     "chars": 302,
+     "hash": "9e9b309332a4469c",
+     "deferred": true
+    },
+    "tool:Monitor": {
+     "chars": 6357,
+     "hash": "0aed0beb0ec238a7",
+     "deferred": true
+    },
+    "tool:NotebookEdit": {
+     "chars": 619,
+     "hash": "88008ce01b870819",
+     "deferred": true
+    },
+    "tool:PushNotification": {
+     "chars": 1362,
+     "hash": "fbfbfe6d3a26f461",
+     "deferred": true
     },
     "tool:Read": {
      "chars": 911,
      "hash": "3ab997ce1e622914"
+    },
+    "tool:RemoteTrigger": {
+     "chars": 5443,
+     "hash": "352bddfe90a980ff",
+     "deferred": true
     },
     "tool:ReportFindings": {
      "chars": 574,
@@ -125,26 +168,53 @@
      "chars": 3148,
      "hash": "e2e4a195aee80d32"
     },
-    "tool:Skill": {
-     "chars": 1417,
-     "hash": "53b0d6f60330715e"
+    "tool:SendMessage": {
+     "chars": 5660,
+     "hash": "832edf30a23d01ea",
+     "deferred": true
+    },
+    "tool:TaskStop": {
+     "chars": 364,
+     "hash": "8435701ab3677d82",
+     "deferred": true
     },
     "tool:ToolSearch": {
      "chars": 952,
      "hash": "33234b32fd1089ab"
     },
+    "tool:WebSearch": {
+     "chars": 334,
+     "hash": "034ffd576127b39f",
+     "deferred": true
+    },
     "tool:Workflow": {
      "chars": 3458,
      "hash": "f67034f2da13159a"
+    },
+    "tool:Write": {
+     "chars": 240,
+     "hash": "d36b2456da418dfd"
+    },
+    "tool:Agent": {
+     "chars": 3225,
+     "hash": "86695ee118a2d0a0"
+    },
+    "tool:Skill": {
+     "chars": 1417,
+     "hash": "53b0d6f60330715e"
+    },
+    "tool:PowerShell": {
+     "chars": 9006,
+     "hash": "a2d8366cee058fd2"
+    },
+    "tool:Bash": {
+     "chars": 2864,
+     "hash": "d356fd5bb6f45000"
     },
     "tool:DeferredToolPlaceholder": {
      "chars": 83,
      "hash": "39b0a1408a410d7f",
      "deferred": true
-    },
-    "tool:Write": {
-     "chars": 240,
-     "hash": "d36b2456da418dfd"
     },
     "tool:advisor": {
      "chars": 0,
@@ -158,7 +228,7 @@
    }
   },
   "claude-desktop": {
-   "tokens": 43170,
+   "tokens": 43168,
    "items": {
     "section:pronouns": {
      "chars": 357,
@@ -198,7 +268,7 @@
     },
     "attachment:environment": {
      "chars": 1715,
-     "hash": "c05b5fd58e9816af"
+     "hash": "2630b55d62a2547f"
     },
     "attachment:model": {
      "chars": 126,
@@ -230,7 +300,7 @@
     },
     "attachment:session_context": {
      "chars": 882,
-     "hash": "4cde60786a3843da"
+     "hash": "bdb2fefb4bc58a69"
     },
     "attachment:date": {
      "chars": 27,
@@ -238,23 +308,55 @@
     },
     "attachment:remote_session_change": {
      "chars": 544,
-     "hash": "b015736e12373da7"
-    },
-    "tool:Agent": {
-     "chars": 3047,
-     "hash": "296ee2d3382e7fff"
+     "hash": "b55198fb37a26b44"
     },
     "tool:Artifact": {
      "chars": 22456,
-     "hash": "95c76f72ccda0da4"
+     "hash": "7bdda952860a5a03"
     },
-    "tool:Bash": {
-     "chars": 2792,
-     "hash": "c82ea6a6c3e127bc"
+    "tool:ArtifactComments": {
+     "chars": 5773,
+     "hash": "ca08d4757d4e08bb",
+     "deferred": true
+    },
+    "tool:ArtifactData": {
+     "chars": 4168,
+     "hash": "d65a9ae1a8ff3fb4",
+     "deferred": true
+    },
+    "tool:CronCreate": {
+     "chars": 2835,
+     "hash": "4e31b0b4a1ce7bff",
+     "deferred": true
+    },
+    "tool:CronDelete": {
+     "chars": 100,
+     "hash": "8e4b55fe3c7699a7",
+     "deferred": true
+    },
+    "tool:CronList": {
+     "chars": 60,
+     "hash": "e828588f12f74bbc",
+     "deferred": true
+    },
+    "tool:DesignSync": {
+     "chars": 5940,
+     "hash": "9fbdd299a4989b04",
+     "deferred": true
     },
     "tool:Edit": {
      "chars": 360,
      "hash": "0ad33018dbc5c61d"
+    },
+    "tool:EnterWorktree": {
+     "chars": 3220,
+     "hash": "6e2930159e8f19d4",
+     "deferred": true
+    },
+    "tool:ExitWorktree": {
+     "chars": 2201,
+     "hash": "10b0edaab0dfe905",
+     "deferred": true
     },
     "tool:Glob": {
      "chars": 154,
@@ -268,13 +370,44 @@
      "chars": 1433,
      "hash": "7dfa1d45ffa271b4"
     },
-    "tool:PowerShell": {
-     "chars": 8803,
-     "hash": "7f605920f6c4370b"
+    "tool:ListPlugins": {
+     "chars": 507,
+     "hash": "593d94d54eaf6fee",
+     "deferred": true
+    },
+    "tool:ListSkills": {
+     "chars": 311,
+     "hash": "da275edb150a4cf6",
+     "deferred": true
+    },
+    "tool:McpTaskCheck": {
+     "chars": 302,
+     "hash": "9e9b309332a4469c",
+     "deferred": true
+    },
+    "tool:Monitor": {
+     "chars": 6357,
+     "hash": "0aed0beb0ec238a7",
+     "deferred": true
+    },
+    "tool:NotebookEdit": {
+     "chars": 619,
+     "hash": "88008ce01b870819",
+     "deferred": true
+    },
+    "tool:PushNotification": {
+     "chars": 1362,
+     "hash": "fbfbfe6d3a26f461",
+     "deferred": true
     },
     "tool:Read": {
      "chars": 911,
      "hash": "3ab997ce1e622914"
+    },
+    "tool:RemoteTrigger": {
+     "chars": 5443,
+     "hash": "352bddfe90a980ff",
+     "deferred": true
     },
     "tool:ReportFindings": {
      "chars": 574,
@@ -284,34 +417,76 @@
      "chars": 3148,
      "hash": "e2e4a195aee80d32"
     },
+    "tool:SearchPlugins": {
+     "chars": 705,
+     "hash": "84a3a432255147c3",
+     "deferred": true
+    },
+    "tool:SearchSkills": {
+     "chars": 635,
+     "hash": "7b4e14f3b94efe0b",
+     "deferred": true
+    },
+    "tool:SendMessage": {
+     "chars": 5660,
+     "hash": "832edf30a23d01ea",
+     "deferred": true
+    },
     "tool:SendUserFile": {
      "chars": 1920,
      "hash": "de0add485a9ee6bf"
     },
-    "tool:Skill": {
-     "chars": 1417,
-     "hash": "53b0d6f60330715e"
+    "tool:SuggestPluginInstall": {
+     "chars": 387,
+     "hash": "3696535f005b28eb",
+     "deferred": true
     },
     "tool:SuggestSkills": {
      "chars": 953,
      "hash": "83dc5519a194c13b"
     },
+    "tool:TaskStop": {
+     "chars": 364,
+     "hash": "8435701ab3677d82",
+     "deferred": true
+    },
     "tool:ToolSearch": {
      "chars": 952,
      "hash": "33234b32fd1089ab"
+    },
+    "tool:WebSearch": {
+     "chars": 334,
+     "hash": "034ffd576127b39f",
+     "deferred": true
     },
     "tool:Workflow": {
      "chars": 3458,
      "hash": "f67034f2da13159a"
     },
+    "tool:Write": {
+     "chars": 240,
+     "hash": "d36b2456da418dfd"
+    },
+    "tool:Agent": {
+     "chars": 3047,
+     "hash": "296ee2d3382e7fff"
+    },
+    "tool:Skill": {
+     "chars": 1417,
+     "hash": "53b0d6f60330715e"
+    },
+    "tool:PowerShell": {
+     "chars": 8803,
+     "hash": "7f605920f6c4370b"
+    },
+    "tool:Bash": {
+     "chars": 2792,
+     "hash": "c82ea6a6c3e127bc"
+    },
     "tool:DeferredToolPlaceholder": {
      "chars": 83,
      "hash": "39b0a1408a410d7f",
      "deferred": true
-    },
-    "tool:Write": {
-     "chars": 240,
-     "hash": "d36b2456da418dfd"
     },
     "tool:advisor": {
      "chars": 0,

@@ -3,6 +3,8 @@
 # Judged on 2.1.346: timers exist at runtime though the declarations lack them; the rest are narrowing
 # artifacts of the engine's strict options or missing .d.mts files, none reachable at runtime, except
 # pretool.ts, whose context beside a deny the engine drops (measured). Delete a line when its error is fixed.
+# The pretool.ts line is the validator's truncated message: a change in the declarations changes its
+# `[+N chars]` and flags it again.
 io.ts TS7016 Could not find a declaration file for module './lib/entry.mjs'. 'plugin/hooks/lib/entry.mjs' implicitly has an 'any' type.
 io.ts TS2304 Cannot find name 'setTimeout'.
 io.ts TS2304 Cannot find name 'setTimeout'.
