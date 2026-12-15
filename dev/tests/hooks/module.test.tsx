@@ -343,7 +343,8 @@ const engine = (
     changed.set(slashed(e.path), Date.now())
     if (diskFiles) disk.set(slashed(e.path), e.text)
     const name = inConfig(e.path)
-    writes.push(name)
+    // A record of the session's skill calls is no settings write.
+    if (!/\/repos\/[^/]+\/skills\//.test(slashed(e.path))) writes.push(name)
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }
@@ -731,6 +732,7 @@ const SETTINGS = [
   'bulk reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
+  'skill fold: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
 const OFF = 'adaptive autocompact: on · [off]'
@@ -789,6 +791,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'bulk reads: [on] · off',
     'file collisions: [on] · off',
     'bug review: [on] · off',
+    'skill fold: [on] · off',
     'autocompact',
     'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',
@@ -878,7 +881,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   edit('sidebar: off\nadaptive autocompact: on\nmode: solo\nfeature: opus high 150k\n')
   await $.prompt.submit(typed('hi'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(1, 18)).toEqual([
+  expect((await switchRows(ui, 'Switches')).slice(1, 19)).toEqual([
     'sidebar: start · empstack · [off] (next session)',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
@@ -892,7 +895,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   edit('sidebar: on\nadaptive autocompact: off\n')
   await $.prompt.submit(typed('again'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(1, 18)).toEqual([...SETTINGS, 'autocompact', ...COMPACTION, OFF])
+  expect((await switchRows(ui, 'Switches')).slice(1, 19)).toEqual([...SETTINGS, 'autocompact', ...COMPACTION, OFF])
   await ui.unmount()
 })
 
@@ -902,7 +905,7 @@ test('the next-session hint is in the sidebar\'s language', async ($, on) => {
   edit('adaptive autocompact: off\n')
   await $.prompt.submit(typed('hi'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, '스위치'))[17]).toBe('adaptive autocompact: on · [off] (다음 세션)')
+  expect((await switchRows(ui, '스위치'))[18]).toBe('adaptive autocompact: on · [off] (다음 세션)')
   await ui.unmount()
 })
 
@@ -932,7 +935,7 @@ test('at session start, a switchboard with no autocompact lines gets them from s
   expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' } })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(14, 26)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
+  expect((await switchRows(ui, 'Switches')).slice(15, 27)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
   await ui.unmount()
 })
 
@@ -1050,11 +1053,11 @@ test('this session\'s row uses the size it started with, and the size the comman
   // A settings change mid-session moves nothing until the next session.
   settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: [300k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [300k]')
   await ui.unmount()
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -1065,9 +1068,9 @@ test('this session\'s row follows a `once` size and goes back to the base when t
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '600k once' })
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: [600k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [600k]')
   await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -2200,7 +2203,7 @@ test('a press on an option writes that line, its comment kept, and the sidebar s
   expect(world.board().split('\n')[6]).toBe('nested subagents: on')
   await ui.press({ key: 'set:adaptive autocompact:on' })
   const rows = await switchRows(ui, 'Switches')
-  expect(rows.slice(2, 18)).toEqual([
+  expect(rows.slice(2, 19)).toEqual([
     'subagent delegation',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: on · [off]',
@@ -2213,6 +2216,7 @@ test('a press on an option writes that line, its comment kept, and the sidebar s
     'bulk reads: [on] · off',
     'file collisions: [on] · off',
     'bug review: [on] · off',
+    'skill fold: [on] · off',
     'autocompact',
     ...COMPACTION,
     'adaptive autocompact: [on] · off (next session)',
@@ -2442,12 +2446,12 @@ test("this session's size typed in the sidebar sets it as the command does, and 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await typeIn(ui, 'edit:this session', '400k')
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
   await typeIn(ui, 'edit:this session', '90k')
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: <400k> set')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: <400k> set')
   expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
   await ui.input({ key: 'edit:this session', text: 'default' })
-  expect((await switchRows(ui, 'Switches'))[18]).toBe('this session: [300k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [300k]')
   // This session's size is no switchboard line.
   expect(world.board()).not.toMatch(/400k/)
   await ui.unmount()
@@ -2540,6 +2544,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'switch/prose check',
       'switch/serial reads',
       'switch/sidebar',
+      'switch/skill fold',
       'switch/subagent approval',
       'switch/this session',
       'switch/transcripts',
@@ -2562,7 +2567,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'ui/transcripts',
       'ui/turn',
     ],
-    pressable: 50,
+    pressable: 52,
   })
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()
@@ -2691,6 +2696,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'bulk reads: [on] · off',
     'file collisions: [on] · off',
     'bug review: [on] · off',
+    'skill fold: [on] · off',
     'autocompact',
     'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',
@@ -2872,6 +2878,47 @@ test("a pruned MCP server's instructions are held at the first request and come 
   listed.push({ name: 'mcp__probe__ping', description: 'Ping.', mcp: true })
   const back = await $.classic.UserPromptSubmit({ ...AT, prompt: 'again' } as never)
   expect(back.additionalContext).toContainEqual('[empstack] Instructions of the MCP server probe, held while its tools were pruned:\n\nCall ping first.')
+})
+
+const LISTING = 'The following skills are available for use with the Skill tool:\n\n- docx: Word documents.\n- empstack:diagram: Draw a flow.\n- simplify: Review code.'
+
+const skillWorld = (on: Parameters<TestBody>[1], world: World = {}) => {
+  const { disk } = engine(on, { disk: {}, ...world })
+  on('command.list', () => ({ value: ['docx', 'empstack:diagram', 'simplify'].map(name => ({ name, description: '', source: 'plugin' })) }))
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  return disk
+}
+const listing = ($: Parameters<TestBody>[0]) => $.prompt.attachment({ type: 'skill_listing', text: LISTING, origin: { kind: 'engine' } } as never)
+const earlierSessions = (disk: Map<string, string>, dir: string) => {
+  for (let i = 0; i < 20; i++) disk.set(`${dir}/old-${i}.json`, JSON.stringify({ at: i, calls: i === 5 ? ['simplify'] : [] }))
+}
+
+test("the main conversation's and a subagent's Skill calls are recorded for the repository, and once 20 earlier sessions are, a skill none called is listed by its name", async ($, on) => {
+  const disk = skillWorld(on)
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Skill', skill: 'simplify' } as never)
+  await $.tool.call({ tool: 'Skill', skill: 'docx', agentId: 'a1' } as never)
+  const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
+  expect(JSON.parse(disk.get(mine) ?? '{}')).toEqual({ at: expect.any(Number), calls: ['simplify', 'docx'] })
+  expect((await listing($)).text).toBe(LISTING)
+  earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
+  expect((await listing($)).text).toBe(LISTING.replace('- docx: Word documents.', '- docx'))
+})
+
+test('skill fold: off lists every skill as Claude Code does', async ($, on) => {
+  const disk = skillWorld(on, { switches: 'skill fold: off\n' })
+  await $.session.start(START)
+  const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
+  expect(mine).not.toBe('')
+  earlierSessions(disk, mine.slice(0, -'/S1.json'.length))
+  expect((await listing($)).text).toBe(LISTING)
+})
+
+test('a headless run records no session and no call', async ($, on) => {
+  const disk = skillWorld(on, { env: { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Skill', skill: 'simplify' } as never)
+  expect([...disk.keys()].filter(path => path.includes('/skills/'))).toEqual([])
 })
 
 test('auto memory turned off in the environment leaves the memory rules out of the session note', async ($, on) => {

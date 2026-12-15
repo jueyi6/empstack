@@ -16,6 +16,7 @@ const BOARD = [
   "bulk reads: off",
   "file collisions: off",
   "bug review: off",
+  "skill fold: off",
   "",
   "default: auto",
   "bug-fix: sonnet high      # bug-fix playbook",
@@ -36,13 +37,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "empstack", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "empstack", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", bulkReads: "off", fileCollisions: "off", bugReview: "off" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", bulkReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -51,9 +52,9 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\n");
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
-  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["bulk reads", "many"], ["file collisions", "never"], ["bug review", "sometimes"]]));
+  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["bulk reads", "many"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"]]));
 });
 
 test("switch values: pinned, model only, inherit, a panel list, and rejected values as auto", () => {
@@ -231,6 +232,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     bulkReads: ["on", "off"],
     fileCollisions: ["on", "off"],
     bugReview: ["on", "off"],
+    skillFold: ["on", "off"],
   });
   const defaults = parseSwitches("");
   for (const [key, options] of Object.entries(SETTING_OPTIONS)) assert.ok(options.includes(defaults[key]), key);

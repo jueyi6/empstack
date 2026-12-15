@@ -121,6 +121,7 @@ serial reads: on              # off: no note when an agent's last 3 messages eac
 bulk reads: on                # off: no note when the lead's reads in one request pass 100k characters
 file collisions: on           # off: no warning when an agent edits a file another running subagent edited
 bug review: on                # off: no bug hunt by a fresh subagent before a request that added 20+ lines of code ends
+skill fold: on                # off: list every skill's description, even ones this repository's last 20 sessions never called
 sidebar: empstack             # start: opens at session start; off: only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json

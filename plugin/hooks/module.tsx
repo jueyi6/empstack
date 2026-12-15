@@ -28,6 +28,8 @@ import {
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
+import { foldedListing, recordCall, recordSession, skillsDir } from './lib/skill-listing.mjs'
+import { isHeadless } from './lib/te/config.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { withShape } from './lib/summary.mjs'
@@ -739,22 +741,59 @@ const show = ($: EngineInterface, key: () => string | undefined, fromMain: boole
   } catch {}
 }
 
+// The repository's skill records, found once a session. A headless run is no session of the person's: it reads them and records nothing.
+let skillRecords: Promise<{ dir: string; sid: string; isRecorded: boolean }> | undefined
+function recordsOf($: EngineInterface) {
+  const found = (skillRecords ??= (async () => {
+    const at = io($)
+    const [sid, cwd, env] = await Promise.all([$.session.id(), $.session.cwd(), at.te.env()])
+    return { dir: await skillsDir(cwd, at), sid, isRecorded: !isHeadless({ mode: 'auto' }, env) }
+  })())
+  found.catch(() => skillRecords === found && (skillRecords = undefined))
+  return found
+}
+
+async function recordStart($: EngineInterface) {
+  skillRecords = undefined
+  const { dir, sid, isRecorded } = await recordsOf($)
+  if (isRecorded) await recordSession(dir, sid, io($))
+}
+
+async function recordSkill($: EngineInterface, skill: string) {
+  const { dir, sid, isRecorded } = await recordsOf($)
+  if (isRecorded) await recordCall(dir, sid, io($), skill)
+}
+
+async function foldSkills($: EngineInterface, text: string) {
+  if (started.skillFold === 'off') return text
+  const [{ dir, sid }, commands] = await Promise.all([recordsOf($), $.command.list()])
+  return foldedListing(text, dir, sid, io($), { names: new Set(commands.map(c => c.name)), own: $.plugin.name })
+}
+
 export const register: Register = (on, options) => {
   tools(on, options)
 
   on('prompt.attachment', async ($, e, next) => {
     const sent = await next(e)
-    if (e.type !== 'mcp_instructions_delta' || typeof sent.text !== 'string') return sent
-    const held = async () => holdBack(sent.text, { session_id: await $.session.id() }, io($))
-    const text = await held().catch(error => {
-      report($, 'MCP instructions', error)
-      return sent.text
+    const text = sent.text
+    if (typeof text !== 'string') return sent
+    const change =
+      e.type === 'skill_listing'
+        ? { where: 'skill listing', work: () => foldSkills($, text) }
+        : e.type === 'mcp_instructions_delta'
+          ? { where: 'MCP instructions', work: async () => holdBack(text, { session_id: await $.session.id() }, io($)) }
+          : undefined
+    if (!change) return sent
+    const changed = await change.work().catch(error => {
+      report($, change.where, error)
+      return text
     })
-    return text === sent.text ? sent : { ...sent, text }
+    return changed === text ? sent : { ...sent, text: changed }
   })
 
   on('session.start', async ($, e, next) => {
     await start($).catch(error => report($, 'session start', error))
+    await recordStart($).catch(error => report($, 'skill records', error))
     refusals.clear()
     newTurnCopies()
     await registerCopies($).catch(() => undefined)
@@ -791,11 +830,12 @@ export const register: Register = (on, options) => {
   })
 
   // skill.prompt does not say whose call it serves, so a subagent's is stopped here.
-  on('tool.call', { tool: 'Skill' }, async ($, e, next) =>
-    !isMain(e) && skillKey(e.skill, $.plugin.name) === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`
-      ? { deny: 'Only the main conversation moves where it auto-compacts.' }
-      : next(e),
-  )
+  on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
+    if (!isMain(e) && skillKey(e.skill, $.plugin.name) === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`)
+      return { deny: 'Only the main conversation moves where it auto-compacts.' }
+    await recordSkill($, e.skill).catch(error => report($, 'skill records', error))
+    return next(e)
+  })
 
   on('tool.call', { tool: ['Read'] }, async ($, e, next) => {
     const key = e.tool === 'Read' ? readKey(e.file_path, $.plugin.root) : undefined
