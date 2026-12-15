@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- For maintainers: a release lands on its own. Once every check on a `release/<version>` PR from this repository passes, `.github/workflows/ship.yml` fast-forwards `main` to the PR's head and tags it `v<version>` (`release.mjs land`), or comments on the PR why it could not. `release.mjs pr` now brings the installed plugin to the release commit before it pushes. GitHub takes no workflow change from a workflow's token, so a release that changes `.github/workflows`, this one included, still ships with `release.mjs ship`.
+
 ## 0.15.51.13 (2026-12-15)
 
 ### Added

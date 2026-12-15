@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, checksOf, installedShas, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
+import { blockers, checksOf, installedShas, landBlockers, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
+import { readFileSync } from "node:fs";
 
 test("the next version adds to empstack's own number, or starts at pstack's after a port", () => {
   assert.equal(nextVersion("0.15.51.12", "0.15.51"), "0.15.51.13");
@@ -79,4 +80,29 @@ test("a tag on GitHub names its commit, peeled when the tag is annotated", () =>
   assert.equal(taggedCommit("d4ca2e3\trefs/tags/v2.40.0\n73876f4\trefs/tags/v2.40.0^{}\n"), "73876f4");
   assert.equal(taggedCommit("e297345\trefs/tags/v2.0.0\n"), "e297345");
   assert.equal(taggedCommit(""), "");
+});
+
+test("the ship workflow lands a release branch named for its version, unless the release changes a workflow", () => {
+  const green = [{ __typename: "CheckRun", name: "ubuntu", status: "COMPLETED", conclusion: "SUCCESS" }];
+  const view = { url: "u", state: "OPEN", headRefOid: "abc1234567", statusCheckRollup: green };
+  const release = { version: "1.2.3", branch: "release/1.2.3", workflows: [] };
+  assert.deepEqual(landBlockers(release, view, "abc1234567"), []);
+  assert.deepEqual(landBlockers({ ...release, branch: "release/1.2.4" }, view, "abc1234567"), ["release/1.2.4 is not release/1.2.3"]);
+  assert.deepEqual(landBlockers({ ...release, workflows: [".github/workflows/check.yml"] }, view, "abc1234567"), [
+    "the release changes .github/workflows/check.yml, which the workflow's token may not push; run node dev/tools/release.mjs ship",
+  ]);
+  assert.deepEqual(landBlockers(release, { ...view, state: "MERGED" }, "abc1234567"), ["the PR is merged"]);
+});
+
+test("the ship workflow runs only after this repository's own release PR passed its checks", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/ship.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const guards = [
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.event == 'pull_request'",
+    "startsWith(github.event.workflow_run.head_branch, 'release/')",
+    "github.event.workflow_run.head_repository.full_name == github.repository",
+  ];
+  assert.ok(yml.includes(`    if: >-\n      ${guards.join(" &&\n      ")}\n`));
+  // The code that pushes main is main's own, never the PR's.
+  assert.doesNotMatch(yml, /^\s*ref:/m);
 });

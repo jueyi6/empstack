@@ -348,7 +348,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tests/` | 훅 테스트와 MCP 프록시 테스트 |
 | `dev/tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 파일과 커밋을 보여 주는 읽기 전용 도구 |
 | `dev/tools/check.mjs` | 검사, 크기 상한, 훅 테스트 |
-| `dev/tools/release.mjs` | 릴리스 세 단계: `check.mjs` 통과 뒤 버전 커밋, 세 OS에서 검사하는 PR, 관리자 승인 뒤 `main` 빨리감기와 `v<버전>` 태그. 끝나면 설치된 플러그인까지 한 커밋인지 확인 |
+| `dev/tools/release.mjs` | 릴리스 세 단계: `check.mjs` 통과 뒤 버전 커밋, 설치된 플러그인을 그 커밋으로 올리고 세 OS에서 검사하는 PR, 검사가 통과하면 `.github/workflows/ship.yml`이 `main` 빨리감기와 `v<버전>` 태그. 워크플로를 바꾸는 릴리스는 `ship`으로 직접 내보냄 |
 | `dev/tools/hooks-typecheck.mjs` | `plugin/hooks/*.ts`, `*.tsx`를 `claude-code` 스텁(`dev/types/`)으로 타입 검사. claude 실행 파일이 없는 CI에서도 돈다 |
 | `dev/tools/engine-drift.mjs` | Claude Code도 원본으로 봄. `dev/ENGINE.json`에 기록한 뒤 엔진에서 바뀐 것: 실세션이 보내는 도구, 프롬프트 섹션, 첨부물을 하나씩 비교해 empstack 훅이 건드리는 것에 표시하고, 엔진 자체 선언으로 타입 검사한 오류 중 `dev/types/engine-known-errors.txt`에 없는 것을 보여 줌. `--write`는 엔진을 기록 |
 | `dev/tools/playbook-graph.mjs` | `dev/tools/check.mjs`의 경로 검사. 진입 스킬의 단계에서 각 플레이북의 **Next:** 줄을 따라 모든 경로를 확인 |

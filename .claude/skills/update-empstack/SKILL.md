@@ -100,6 +100,6 @@ empstack is a hand-merged and reshaped copy of three upstreams, pinned in `dev/U
 3. Add a `## <version> (<date>)` entry to `CHANGELOG.md` with a few short lines under `Added`, `Changed`, `Fixed` or `Removed`. Say what changed for the user, not how. For a port, one line names the pstack version.
 4. Write the ledger into that entry under `### From upstream`, one short line per block, in words a user knows: `<the change> → <the skill or playbook it landed in>`, or `<the change>: not taken, <why>`.
 5. Commit.
-6. `node dev/tools/release.mjs pr` opens the PR to `main`. Once its checks pass, and only on the user's yes, `node dev/tools/release.mjs ship` fast-forwards `main`. Claude Code updates the plugin only when `version` in `plugin/.claude-plugin/plugin.json` changes, so a push that keeps the version reaches new installs only.
+6. Only on the user's yes, `node dev/tools/release.mjs pr` brings the installed plugin to the release commit and opens the PR to `main`. Once its checks pass, `.github/workflows/ship.yml` fast-forwards `main` and tags it; a release that changes `.github/workflows` takes `node dev/tools/release.mjs ship` instead. Claude Code updates the plugin only when `version` in `plugin/.claude-plugin/plugin.json` changes, so a push that keeps the version reaches new installs only.
 7. Once the release is installed, run `node dev/tools/live-check.mjs --installed`. It runs the same checks on the installed copy.
 8. Report to the user: upstream versions before and after, what changed for them, the token change, and what was not taken and why.
