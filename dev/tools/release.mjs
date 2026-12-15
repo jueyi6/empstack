@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+// empstack's release, from main with a clean tree: local checks, then a PR whose
+// CI on three OSes gates main, then a fast-forward. It never force-pushes.
+//   node dev/tools/release.mjs prepare [<version>] [--trailer <line>]...
+//       moves CHANGELOG.md's "## Unreleased" under the version (the next one by default)
+//       and today's date, sets it in plugin.json, runs check.mjs and commits
+//       "chore(release): <version>". A failed check puts both files back.
+//   node dev/tools/release.mjs pr [--body-file <path>]
+//       pushes HEAD, which must be the commit that set the version, to release/<version> and opens a PR to main,
+//       or names the one open. The body defaults to the version's CHANGELOG section.
+//   node dev/tools/release.mjs ship
+//       for when every check on that PR has passed and the user has said yes: brings the
+//       installed plugin to HEAD, fast-forwards GitHub's main to HEAD, then confirms that
+//       local main, origin/main, GitHub's main and the installed copy are all HEAD.
+// Needs git, a signed-in gh, and claude on PATH.
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { isMain, root } from "./measure.mjs";
+import { claudeSync } from "./routing/lib.mjs";
+
+const MANIFEST = "plugin/.claude-plugin/plugin.json";
+const CHANGELOG = "CHANGELOG.md";
+const MARKETPLACE = "empstack";
+const PLUGIN = `empstack@${MARKETPLACE}`;
+const PASSED = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+
+// pstack's version after a port, then <pstack>.1, .2 for releases of empstack's own changes.
+export function nextVersion(current, pstack) {
+  if (current === pstack) return `${pstack}.1`;
+  if (current.startsWith(`${pstack}.`)) return `${pstack}.${Number(current.slice(pstack.length + 1)) + 1}`;
+  return pstack;
+}
+
+export function stampChangelog(text, version, date) {
+  if (text.includes(`\n## ${version} (`)) throw new Error(`CHANGELOG.md already has "## ${version}"`);
+  const m = /^## Unreleased[ \t]*\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text);
+  if (!m) throw new Error('CHANGELOG.md has no "## Unreleased" entry');
+  if (!m[1].trim()) throw new Error('the "## Unreleased" entry in CHANGELOG.md is empty');
+  return `${text.slice(0, m.index)}## ${version} (${date})${text.slice(m.index + "## Unreleased".length)}`;
+}
+
+export function setVersion(manifest, version) {
+  const re = /("version"\s*:\s*)"[^"]*"/;
+  if (!re.test(manifest)) throw new Error(`${MANIFEST} has no "version"`);
+  return manifest.replace(re, `$1"${version}"`);
+}
+
+export function notesOf(changelog, version) {
+  const start = changelog.indexOf(`\n## ${version} (`);
+  if (start < 0) return "";
+  const body = changelog.slice(changelog.indexOf("\n", start + 1) + 1);
+  const end = body.search(/^## /m);
+  return (end < 0 ? body : body.slice(0, end)).trim();
+}
+
+export const repoOf = (url) => /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/.exec(url.trim())?.[1] ?? null;
+
+// `rollup` is gh's statusCheckRollup: check runs and commit statuses.
+export function checksOf(rollup) {
+  const waiting = [];
+  const failed = [];
+  for (const c of rollup) {
+    const status = c.__typename === "StatusContext";
+    const done = status ? !["PENDING", "EXPECTED"].includes(c.state) : c.status === "COMPLETED";
+    if (!done) waiting.push(c.name ?? c.context);
+    else if (!PASSED.has(status ? c.state : c.conclusion)) failed.push(c.name ?? c.context);
+  }
+  if (!rollup.length) waiting.push("no check has started");
+  return { waiting, failed };
+}
+
+// What keeps main from moving to `sha`, from gh pr view's url, state, headRefOid and statusCheckRollup.
+export function blockers(view, sha) {
+  const { failed, waiting } = checksOf(view.statusCheckRollup ?? []);
+  return [
+    ...(view.state === "OPEN" ? [] : [`the PR is ${String(view.state).toLowerCase()}`]),
+    ...(view.headRefOid === sha ? [] : [`the PR's head is ${String(view.headRefOid).slice(0, 7)}, not HEAD ${sha.slice(0, 7)}`]),
+    ...failed.map((n) => `${n} failed`),
+    ...waiting.map((n) => `${n} waiting`),
+  ];
+}
+
+export const installedShas = (installed, id) => (installed.plugins?.[id] ?? []).map((e) => e.gitCommitSha);
+
+function stop(message) {
+  console.error(`release: ${message}`);
+  process.exit(1);
+}
+
+function run(file, args, options = {}) {
+  const r = spawnSync(file, args, { cwd: root, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 26, ...options });
+  if (r.error || r.status !== 0) stop(`${file} ${args.join(" ")} failed: ${(r.stderr || r.error?.message || "").trim()}`);
+  return (r.stdout ?? "").trim();
+}
+
+function claude(args, after = "") {
+  const r = claudeSync(args, { cwd: root, encoding: "utf8" });
+  if (r.status !== 0) stop(`claude ${args.join(" ")} failed: ${(r.stderr || r.stdout || r.error?.message || "").trim()}${after}`);
+}
+
+const read = (path) => readFileSync(join(root, path), "utf8");
+const today = () => {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+};
+const same = (shas, sha) => shas.length > 0 && shas.every((s) => s === sha);
+const installed = () => installedShas(JSON.parse(readFileSync(join(claudeDir(), "plugins", "installed_plugins.json"), "utf8")), PLUGIN);
+
+function onMain() {
+  if (run("git", ["status", "--porcelain"])) stop("the working tree has changes; commit or stash them first");
+  const branch = run("git", ["branch", "--show-current"]);
+  if (branch !== "main") stop(`HEAD is on ${branch || "no branch"}; a release runs from main`);
+}
+
+// HEAD sets the version, so nothing came after the release commit (prepare's, or a port's), and GitHub's main is below it.
+function release() {
+  onMain();
+  const version = JSON.parse(read(MANIFEST)).version;
+  if (JSON.parse(run("git", ["show", `HEAD~1:${MANIFEST}`])).version === version) stop(`HEAD does not set a new version in ${MANIFEST}; run "prepare" after the last change`);
+  run("git", ["fetch", "origin"]);
+  if (spawnSync("git", ["merge-base", "--is-ancestor", "origin/main", "HEAD"], { cwd: root }).status !== 0)
+    stop("origin/main has commits HEAD lacks; take them in under the release commit and prepare again");
+  const repo = repoOf(run("git", ["remote", "get-url", "origin"]));
+  if (!repo) stop("origin is not a GitHub repository");
+  return { version, repo, branch: `release/${version}`, sha: run("git", ["rev-parse", "HEAD"]) };
+}
+
+function prepare(asked, trailers) {
+  onMain();
+  const manifest = read(MANIFEST);
+  const changelog = read(CHANGELOG);
+  const current = JSON.parse(manifest).version;
+  const version = asked ?? nextVersion(current, JSON.parse(read("dev/UPSTREAM.json")).pstack.version);
+  if (version === current) stop(`${MANIFEST} is already at ${version}`);
+  let stamped;
+  try {
+    stamped = [setVersion(manifest, version), stampChangelog(changelog, version, today())];
+  } catch (e) {
+    stop(e.message);
+  }
+  const write = ([m, c]) => {
+    writeFileSync(join(root, MANIFEST), m);
+    writeFileSync(join(root, CHANGELOG), c);
+  };
+  write(stamped);
+  if (spawnSync(process.execPath, [join(root, "dev", "tools", "check.mjs")], { cwd: root, stdio: "inherit" }).status !== 0) {
+    write([manifest, changelog]);
+    stop(`check.mjs failed; ${MANIFEST} and ${CHANGELOG} are back as they were`);
+  }
+  const commit = spawnSync("git", ["commit", "-m", `chore(release): ${version}`, ...trailers.flatMap((t) => ["--trailer", t]), "--", MANIFEST, CHANGELOG], { cwd: root, encoding: "utf8" });
+  if (commit.status !== 0) {
+    write([manifest, changelog]);
+    stop(`git commit failed, and both files are back as they were: ${(commit.stderr || commit.stdout || "").trim()}`);
+  }
+  console.log(`committed chore(release): ${version}. Next: node dev/tools/release.mjs pr`);
+}
+
+function pr(bodyFile) {
+  const { version, repo, branch, sha } = release();
+  run("git", ["push", "origin", `${sha}:refs/heads/${branch}`]);
+  const open = run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "url", "--jq", ".[0].url"]);
+  if (open) return console.log(`pushed ${sha.slice(0, 7)} to ${branch}; its PR is open: ${open}`);
+  const body = `Release ${version}. Merge by fast-forwarding main to ${sha.slice(0, 12)} once the checks pass (\`node dev/tools/release.mjs ship\`); no squash or rebase merge.\n\n${notesOf(read(CHANGELOG), version)}\n`;
+  const url = run("gh", ["pr", "create", "--repo", repo, "--base", "main", "--head", branch, "--title", `Release ${version}`, "--body-file", bodyFile ? resolve(bodyFile) : "-"], bodyFile ? {} : { input: body });
+  console.log(url);
+}
+
+function ship() {
+  const { version, repo, branch, sha } = release();
+  const view = JSON.parse(run("gh", ["pr", "view", branch, "--repo", repo, "--json", "url,state,headRefOid,statusCheckRollup"]));
+  const problems = blockers(view, sha);
+  if (problems.length) stop(`${view.url}: ${problems.join(", ")}`);
+
+  claude(["plugin", "marketplace", "update", MARKETPLACE]);
+  claude(["plugin", "update", PLUGIN]);
+  // Claude Code reinstalls only for a new version; a new commit under the same one takes a reinstall that keeps the data folder.
+  if (!same(installed(), sha)) {
+    claude(["plugin", "uninstall", PLUGIN, "--keep-data"]);
+    claude(["plugin", "install", PLUGIN], `. ${PLUGIN} is uninstalled now, its data kept; claude plugin install ${PLUGIN} puts it back`);
+  }
+  const shas = installed();
+  if (!same(shas, sha)) stop(`the installed ${PLUGIN} is at ${shas.join(", ") || "nothing"}, not HEAD ${sha}; main is not pushed`);
+
+  run("git", ["push", "origin", `${sha}:refs/heads/main`]);
+  run("git", ["fetch", "origin"]);
+  const ends = {
+    "local main": run("git", ["rev-parse", "refs/heads/main"]),
+    "origin/main": run("git", ["rev-parse", "refs/remotes/origin/main"]),
+    "GitHub main": run("gh", ["api", `repos/${repo}/commits/main`, "--jq", ".sha"]),
+    installed: same(installed(), sha) ? sha : installed().join(" ") || "nothing",
+  };
+  for (const [name, value] of Object.entries(ends)) console.log(`${name.padEnd(12)} ${value}`);
+  if (Object.values(ends).some((v) => v !== sha)) stop(`not all of them are HEAD ${sha}`);
+  console.log(`released ${version} at ${sha.slice(0, 7)}`);
+}
+
+if (isMain(import.meta.url)) {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { trailer: { type: "string", multiple: true, default: [] }, "body-file": { type: "string" } } });
+  const [step, version] = positionals;
+  if (step === "prepare") prepare(version, values.trailer);
+  else if (step === "pr") pr(values["body-file"]);
+  else if (step === "ship") ship();
+  else {
+    console.error("usage: node dev/tools/release.mjs prepare [<version>] [--trailer <line>]... | pr [--body-file <path>] | ship");
+    process.exit(2);
+  }
+}

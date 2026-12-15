@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { blockers, checksOf, installedShas, nextVersion, notesOf, repoOf, setVersion, stampChangelog } from "./release.mjs";
+
+test("the next version adds to empstack's own number, or starts at pstack's after a port", () => {
+  assert.equal(nextVersion("0.15.51.12", "0.15.51"), "0.15.51.13");
+  assert.equal(nextVersion("0.15.51", "0.15.51"), "0.15.51.1");
+  assert.equal(nextVersion("0.15.51.12", "0.15.52"), "0.15.52");
+});
+
+test("the release takes the Unreleased entry under its version and date", () => {
+  const text = "# Changelog\n\n## Unreleased\n\n### Fixed\n\n- a fix\n\n## 0.1.1 (2026-01-01)\n\n- old\n";
+  assert.equal(stampChangelog(text, "0.1.2", "2026-12-15"), "# Changelog\n\n## 0.1.2 (2026-12-15)\n\n### Fixed\n\n- a fix\n\n## 0.1.1 (2026-01-01)\n\n- old\n");
+  assert.throws(() => stampChangelog("# Changelog\n\n## 0.1.1 (2026-01-01)\n\n- old\n", "0.1.2", "d"), /no "## Unreleased"/);
+  assert.throws(() => stampChangelog("# Changelog\n\n## Unreleased\n\n## 0.1.1 (2026-01-01)\n", "0.1.2", "d"), /empty/);
+  assert.throws(() => stampChangelog(text, "0.1.1", "d"), /already/);
+  const crlf = text.replace(/\n/g, "\r\n");
+  assert.equal(stampChangelog(crlf, "0.1.2", "2026-12-15"), stampChangelog(text, "0.1.2", "2026-12-15").replace(/\n/g, "\r\n"));
+  assert.throws(() => stampChangelog("# Changelog\r\n\r\n## Unreleased\r\n\r\n## 0.1.1 (d)\r\n", "0.1.2", "d"), /empty/);
+  assert.equal(stampChangelog("# Changelog\n\n## Unreleased\n\n- first\n", "0.1.0", "d"), "# Changelog\n\n## 0.1.0 (d)\n\n- first\n", "Unreleased as the only entry");
+  assert.throws(() => stampChangelog("# Changelog\n\n## Unreleased\n\n", "0.1.0", "d"), /empty/);
+});
+
+test("only the manifest's version changes", () => {
+  const manifest = '{\n  "name": "empstack",\n  "version": "0.15.51.12",\n  "keywords": ["version"]\n}\n';
+  assert.equal(setVersion(manifest, "0.15.51.13"), manifest.replace("0.15.51.12", "0.15.51.13"));
+  assert.throws(() => setVersion('{ "name": "x" }', "1"), /no "version"/);
+});
+
+test("a version's notes are its CHANGELOG section, up to the next version", () => {
+  const text = "# Changelog\n\n## 0.1.2 (2026-12-15)\n\n### Fixed\n\n- a fix\n\n## 0.1.1 (2026-01-01)\n\n- old\n";
+  assert.equal(notesOf(text, "0.1.2"), "### Fixed\n\n- a fix");
+  assert.equal(notesOf(text, "0.1.1"), "- old");
+  assert.equal(notesOf(text, "0.1"), "");
+});
+
+test("the GitHub repository comes from an https or ssh remote", () => {
+  assert.equal(repoOf("https://github.com/jueyi6/empstack.git"), "jueyi6/empstack");
+  assert.equal(repoOf("https://github.com/jueyi6/empstack\n"), "jueyi6/empstack");
+  assert.equal(repoOf("git@github.com:jueyi6/empstack.git"), "jueyi6/empstack");
+  assert.equal(repoOf("C:/repos/empstack"), null);
+});
+
+test("checks that have not finished wait, and finished ones fail unless they passed or were skipped", () => {
+  const run = (name, status, conclusion) => ({ __typename: "CheckRun", name, status, conclusion });
+  const green = [run("ubuntu", "COMPLETED", "SUCCESS"), run("lint", "COMPLETED", "SKIPPED"), { __typename: "StatusContext", context: "ci/x", state: "SUCCESS" }];
+  assert.deepEqual(checksOf(green), { waiting: [], failed: [] });
+  assert.deepEqual(checksOf([]), { waiting: ["no check has started"], failed: [] });
+  assert.deepEqual(checksOf([...green, run("macos", "IN_PROGRESS", ""), run("windows", "COMPLETED", "FAILURE"), { __typename: "StatusContext", context: "ci/y", state: "PENDING" }]), {
+    waiting: ["macos", "ci/y"],
+    failed: ["windows"],
+  });
+  for (const conclusion of ["CANCELLED", "STALE", "TIMED_OUT", "ACTION_REQUIRED"]) assert.deepEqual(checksOf([run("x", "COMPLETED", conclusion)]).failed, ["x"]);
+  assert.deepEqual(checksOf([{ __typename: "StatusContext", context: "ci/z", state: "ERROR" }]).failed, ["ci/z"]);
+});
+
+test("main moves only for the open PR whose head is HEAD and whose checks all passed", () => {
+  const green = [{ __typename: "CheckRun", name: "ubuntu", status: "COMPLETED", conclusion: "SUCCESS" }];
+  const view = { url: "u", state: "OPEN", headRefOid: "abc1234567", statusCheckRollup: green };
+  assert.deepEqual(blockers(view, "abc1234567"), []);
+  assert.deepEqual(blockers({ ...view, state: "CLOSED" }, "abc1234567"), ["the PR is closed"]);
+  assert.deepEqual(blockers({ ...view, headRefOid: "def7654321" }, "abc1234567"), ["the PR's head is def7654, not HEAD abc1234"]);
+  assert.deepEqual(blockers({ ...view, statusCheckRollup: [] }, "abc1234567"), ["no check has started waiting"]);
+});
+
+test("every installed copy of the plugin is read, any scope", () => {
+  const installed = { version: 2, plugins: { "empstack@empstack": [{ scope: "user", gitCommitSha: "a" }, { scope: "project", gitCommitSha: "b" }], "x@y": [{ gitCommitSha: "c" }] } };
+  assert.deepEqual(installedShas(installed, "empstack@empstack"), ["a", "b"]);
+  assert.deepEqual(installedShas(installed, "nope@none"), []);
+});

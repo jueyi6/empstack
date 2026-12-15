@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- For maintainers: `node dev/tools/release.mjs` runs a release in three steps. `prepare` dates the `## Unreleased` entry, sets the next version, runs `check.mjs` and commits. `pr` pushes that commit to `release/<version>` and opens a PR to `main`. `ship`, once the PR's checks pass, brings the installed plugin to the same commit, fast-forwards `main`, and confirms that local `main`, GitHub's `main` and the installed copy match. It never force-pushes.
+
 ## 0.15.51.12 (2026-12-15)
 
 ### Changed
