@@ -27,11 +27,12 @@ Rules common to all three:
 
   * `toolprune: auto` (the default) writes the file once a proposal forms and the repository's
     sessions have been idle for `toolprune_quiet_minutes` (`fold.apply_pending`), and the next
-    session start says so; with `toolprune: propose` only the person's approval (`te toolprune
-    apply`) does. empstack: on Claude Code 2.1.335 a change reaches a RUNNING session at its next
-    request, a lifted rule as well as a new one; Codex 0.163.0 and Copilot 1.0.102 keep the
-    tools a session started with until it is resumed (docs/PLUGIN.md §3). A session that sends
-    the new tools re-writes its whole history to the prompt cache -- hence the wait.
+    session's model is told which tools are out; with `toolprune: propose` only the person's
+    approval (`te toolprune apply`) does. empstack: on Claude Code 2.1.335 a change reaches a
+    RUNNING session at its next request, a lifted rule as well as a new one; Codex 0.163.0 and
+    Copilot 1.0.102 keep the tools a session started with until it is resumed (docs/PLUGIN.md
+    §3). A session that sends the new tools re-writes its whole history to the prompt cache --
+    hence the wait.
   * The writer adds and removes exactly the entries it recorded adding (`untool_applied.json`,
     per settings file, since the clones of one repository share its state but not their
     settings); an entry the person wrote is never touched.

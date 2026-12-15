@@ -203,7 +203,7 @@ export async function sessionStart(input, io) {
     if (!cfg.shadow) answers.push(await start.withFacts(injection, session, seen, repo.label));
   }
   const here = await appliedIn(applied, repo.root, io);
-  if (cfg.toolprune !== "off" && !cfg.shadow) answers.push(cfg.toolprune === "auto" && start.pruned(here.removed, seen), start.proposed(here, untool, cfg.toolprune, seen));
+  if (cfg.toolprune !== "off" && !cfg.shadow) answers.push(start.proposed(here, untool, cfg.toolprune, seen));
   if (isFresh) {
     answers.push(start.prunedAtStart(here.removed));
     session.pruned_seen = here.removed;

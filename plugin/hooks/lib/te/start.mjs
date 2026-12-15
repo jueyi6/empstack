@@ -34,14 +34,6 @@ export const prunedAtStart = (removed) => ({ context: prunedLine(removed, "Tool 
 
 const PRUNE = "/empstack:te-toolprune";
 
-// What `auto` took out of this checkout's sessions from this one on.
-export function pruned(removed, seen) {
-  const mine = [...removed].sort();
-  if ((seen.untool_applied ?? "") === mine.join(",")) return;
-  seen.untool_applied = mine.join(",");
-  if (mine.length) return { notice: `TokenEconomizer removed ${mine.length} tool(s) this repository's sessions have not used lately (${few(mine)}). Review with \`${PRUNE}\`; \`${PRUNE} restore\` gives them back.` };
-}
-
 // A proposal the person has to apply: under `propose`, or when `auto` could not write the settings file.
 export function proposed({ removed, kept }, { proposal = [], auto_apply_refused } = {}, mode, seen) {
   const refused = mode === "auto" && auto_apply_refused;

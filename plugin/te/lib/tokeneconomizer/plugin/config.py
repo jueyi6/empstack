@@ -10,7 +10,7 @@ The defaults:
                                 "envfacts" alone makes no model call;
   * toolprune   = "auto"     -- a deny list is applied once the evidence forms it and the
                                 repository's sessions have been idle (toolprune_quiet_minutes),
-                                and announced once at the next session's start;
+                                and named to the next session's model;
                                 `toolprune restore` gives it back. "propose" only proposes it,
                                 and writes nothing to the agent's settings until the person
                                 runs `toolprune apply`;
