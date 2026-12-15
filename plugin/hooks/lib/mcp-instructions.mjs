@@ -13,6 +13,8 @@ const keysOf = (server) => {
   return [key, key.replace(/_+/g, "_").replace(/^_|_$/g, "")];
 };
 const hasTool = (server, names) => keysOf(server).some((key) => names.some((name) => name.startsWith(`mcp__${key}__`)));
+// A file name per server, apart from another that differs only in case, as Windows paths ignore case.
+const fileOf = (server) => `${keysOf(server)[0]}-${[...server].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 const isDenied = (server, deny) => keysOf(server).some((key) => deny.includes(`mcp__${key}`)) || hasTool(server, deny);
 
 // A block runs from its `## <server>` line to the next `## ` line, which may open another server's,
@@ -23,17 +25,21 @@ export async function holdBack(text, input, io) {
   const tools = await io.toolNames();
   // Each hold is new, so a conversation that saw the stub again gets the text again.
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const held = [];
   const blocks = text.split(/\n\n(?=## )/).map((block) => {
     const [, server, body] = /^## (.+)\n([^]*)$/.exec(block) ?? [];
-    if (server === undefined || !isDenied(server, deny) || hasTool(server, tools)) return block;
-    held.push({ server, body, id });
-    return `## ${server}\n${STUB}`;
+    return { block, server, body, isDenied: server !== undefined && isDenied(server, deny), isBack: server !== undefined && hasTool(server, tools) };
   });
-  if (!held.length) return text;
-  // One file per server, so no write loses another's.
-  await Promise.all(held.map((h) => saveFact(input, io, KIND, undefined, keysOf(h.server)[0], h)));
-  return blocks.join("\n\n");
+  // One file per server, so no write loses another's. A server whose record did not save keeps its text,
+  // and one sent whole again, its tools back, leaves a record with no text, which voids the earlier one.
+  const held = await Promise.all(
+    blocks.map(async ({ server, body, isDenied, isBack }) => {
+      if (!isDenied) return false;
+      const record = isBack ? { server, id } : { server, body, id };
+      return saveFact(input, io, KIND, undefined, fileOf(server), record).then(() => !isBack, () => false);
+    }),
+  );
+  if (!held.some(Boolean)) return text;
+  return blocks.map((b, i) => (held[i] ? `## ${b.server}\n${STUB}` : b.block)).join("\n\n");
 }
 
 // Each conversation, the main one or a subagent's, gets a server's instructions once its tools are listed;
@@ -46,7 +52,7 @@ export async function handBack(input, io) {
   const who = input.agent_id ?? "main";
   const due = [];
   for (const h of held)
-    if (hasTool(h.server, tools) && (await claim(input, io, KIND, `${keysOf(h.server)[0]}-${h.id}-${who}`))) due.push(h);
+    if (hasTool(h.server, tools) && (await claim(input, io, KIND, `${fileOf(h.server)}-${h.id}-${who}`))) due.push(h);
   if (!due.length) return undefined;
   return due.map((h) => `[empstack] Instructions of the MCP server ${h.server}, held while its tools were pruned:\n\n${h.body}`).join("\n\n");
 }

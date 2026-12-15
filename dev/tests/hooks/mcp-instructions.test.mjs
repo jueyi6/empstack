@@ -6,8 +6,9 @@ const HEAD = "# MCP Server Instructions\n\nThe following MCP servers have provid
 const delta = (...blocks) => [HEAD, ...blocks].join("\n\n");
 
 // Every call waits a turn, so two hooks at once interleave as they do in the module.
-const world = ({ deny = [], tools = [] } = {}) => {
-  const files = new Map();
+// foldCase: paths as Windows compares them.
+const world = ({ deny = [], tools = [], foldCase = false } = {}) => {
+  const files = foldCase ? new (class extends Map { get(k) { return super.get(k.toLowerCase()); } set(k, v) { return super.set(k.toLowerCase(), v); } has(k) { return super.has(k.toLowerCase()); } })() : new Map();
   const tick = () => new Promise((done) => setImmediate(done));
   return {
     tools,
@@ -117,4 +118,29 @@ test("held instructions come back with a prompt, a ToolSearch or an MCP call, an
   assert.ok((await heldInstructions(at("PostToolUse", "ToolSearch", "a1"), io))?.context);
   assert.ok((await heldInstructions(at("PostToolUseFailure", "mcp__probe__ping", "a2"), io))?.context);
   assert.ok((await heldInstructions(at("UserPromptSubmit"), io))?.context);
+});
+
+test("a server whose record could not be saved keeps its text, and the others are held", async () => {
+  const io = world({ deny: ["mcp__one__x", "mcp__two__x"] });
+  const write = io.write;
+  const held = await holdBack(delta("## one\nFirst.", "## two\nSecond."), main, { ...io, write: async (path, text) => (/two/.test(path) ? Promise.reject(new Error("EACCES")) : write(path, text)) });
+  assert.equal(held, delta("## one\n(Held while its tools are pruned; it comes back with them.)", "## two\nSecond."));
+});
+
+test("a server sent whole again, its tools back, is not handed over a second time", async () => {
+  const io = world({ deny: ["mcp__probe__ping"] });
+  await holdBack(delta("## probe\nCall ping first."), main, io);
+  io.tools.push("mcp__probe__ping");
+  const text = delta("## probe\nCall ping first.");
+  assert.equal(await holdBack(text, main, io), text);
+  assert.equal(await handBack(main, io), undefined);
+});
+
+test("two servers whose names differ only in case are both kept where paths ignore case", async () => {
+  const io = world({ deny: ["mcp__Docs__x", "mcp__docs__x"], foldCase: true });
+  await holdBack(delta("## Docs\nUpper.", "## docs\nLower."), main, io);
+  io.tools.push("mcp__Docs__x", "mcp__docs__x");
+  const back = await handBack(main, io);
+  assert.match(back, /Upper\./);
+  assert.match(back, /Lower\./);
 });
