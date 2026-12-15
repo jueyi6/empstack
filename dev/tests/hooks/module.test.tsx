@@ -1370,23 +1370,25 @@ test('adaptive prune: a prune that names no result, or does not read, is denied 
   expect(sent.commands).toEqual([])
 })
 
-test('adaptive prune: a headless cut whose /compact never ran is dropped at the person\'s next prompt, so a later /compact summarizes', async ($, on) => {
+test('adaptive prune: a prompt of the person\'s that runs before empstack\'s queued /compact leaves the cut for it', async ($, on) => {
   const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
   await ask($, { prune: CUT.prune })
   await $.turn.complete(answered('Done.'))
   await $.prompt.submit(typed('something else'))
+  expect((await $.session.compact({ trigger: 'manual', messages: RAN })).messages).toEqual([RAN[0], RAN[1], CUT_ROW, RAN[3], RAN[4]])
+  // The cut was for that compaction alone.
   await $.session.compact({ trigger: 'manual', messages: RAN })
-  expect(sent.compactions).toEqual([''])
-  expect(sent.summarized[0]).toEqual(RAN)
+  expect(sent.summarized).toEqual([RAN])
 })
 
-test('adaptive prune: a cut whose /compact never ran is dropped at the person\'s own /compact too, which summarizes', async ($, on) => {
+test('adaptive prune: a /clear drops a cut still waiting, so the next conversation\'s /compact summarizes', async ($, on) => {
   const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
   await ask($, { prune: CUT.prune })
   await $.turn.complete(answered('Done.'))
-  await $.prompt.submit({ ...typed('/compact'), command: { name: 'compact', args: '' } })
+  await ended($, 'clear')
   await $.session.compact({ trigger: 'manual', messages: RAN })
   expect(sent.summarized).toEqual([RAN])
 })

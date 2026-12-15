@@ -2,7 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { act, autocompact, begin, compactNow, compacted, contextNow, dropPrune, pruneOf, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import { act, autocompact, begin, compactNow, compacted, contextNow, pruneOf, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { register as events } from './events'
@@ -949,7 +949,6 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') dropPrune()
     if (isReplayDue) {
       isReplayDue = false
       await ready

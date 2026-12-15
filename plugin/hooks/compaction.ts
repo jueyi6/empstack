@@ -26,7 +26,7 @@ let isArmed = true
 let queued: { compact?: string; next?: string; prune?: Prune[] } | undefined
 export const isCompacting = () => queued !== undefined
 let keep: string | undefined
-// The results empstack's own coming compaction cuts, and whether a summary follows.
+// The results empstack's own coming compaction cuts, and whether a summary follows. A prompt the person sent at once can run before that /compact, so the cut waits for the next manual compaction.
 let pruning: { entries: Prune[]; isSummarized: boolean } | undefined
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
@@ -148,6 +148,7 @@ export async function compacted($: EngineInterface) {
 export async function restarted($: EngineInterface) {
   shown = undefined
   failure = undefined
+  pruning = undefined
   await compacted($)
 }
 
@@ -214,11 +215,6 @@ export function pruneOf() {
   const job = pruning
   pruning = undefined
   return job
-}
-
-// A person's prompt, their own /compact included, runs after a /compact queued before it, so a cut still waiting belongs to no compaction.
-export function dropPrune() {
-  pruning = undefined
 }
 
 const given = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
