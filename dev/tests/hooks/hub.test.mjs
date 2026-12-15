@@ -211,6 +211,16 @@ test("the sync renames the worker's size line from its old name, poteto-agent, o
   assert.equal(out.board.split("\n")[1], `${"worker autocompact: 150k".padEnd(32)}# mine`, "its comment column kept");
   assert.equal(syncHub({ board: out.board, settings: "{}", hub: out.hub ?? hubOf({}) }).board, undefined, "a second sync renames nothing");
   assert.equal(withLegacyLinesRenamed("worker autocompact: 200k\npoteto-agent autocompact: 150k\n"), "worker autocompact: 200k\n");
+  assert.equal(withLegacyLinesRenamed("`poteto-agent` autocompact: 150k\n"), "worker autocompact: 150k\n", "markup inside the old name");
+});
+
+test("a sidebar edit before any sync finds a line under its old name: a size rewrites it, default comments it out", () => {
+  const legacy = "poteto-agent autocompact: 150k  # mine\n";
+  const set = withLine(legacy, "worker autocompact", "200k");
+  assert.equal(set, "worker autocompact: 200k        # mine\n");
+  const off = withoutLine(legacy, "worker autocompact");
+  assert.deepEqual(parseSwitches(off).agentAutocompact, new Map());
+  assert.equal(withLine("pane: off\n", "sidebar", "empstack"), "sidebar: empstack\n");
 });
 
 test("the sync renames a legacy `side fixes: all` to `autonomous scope: nearby` in place, its comment column kept and template comment reworded, once", () => {

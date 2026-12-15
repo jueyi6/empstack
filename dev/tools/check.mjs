@@ -258,7 +258,7 @@ else {
 }
 
 const textFiles = [...walk(skillsDir), ...walk(join(pluginRoot, "agents")), ...walk(join(pluginRoot, "hooks"))].filter((f) =>
-  /\.(md|mjs|json)$/.test(f),
+  /\.(md|mjs|json|ts|tsx|mts)$/.test(f),
 );
 for (const file of textFiles) {
   const rel = relative(root, file).split(sep).join("/");

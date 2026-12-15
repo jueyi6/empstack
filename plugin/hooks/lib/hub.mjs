@@ -61,6 +61,9 @@ function nameOf(line) {
   return at < 0 ? undefined : switchName(body.slice(0, at));
 }
 
+// A line a sidebar edit takes as `key`'s, under its current name or an old one the sync has not renamed yet.
+const isLineOf = (n, key) => n !== undefined && (currentName(n) ?? n) === (currentName(key) ?? key);
+
 const commentAt = (line) => {
   const m = /(^|\s)(#.*)$/.exec(line);
   return m ? line.length - m[2].length : undefined;
@@ -104,7 +107,9 @@ export function withLegacyLinesRenamed(text) {
       const body = line.slice(0, line.length - cr.length).replace(/(^|\s)#.*$/, "");
       const value = currentValue(current ?? name, body.slice(body.indexOf(":") + 1));
       const old = new RegExp(`${name.split(" ").map(escaped).join("\\s+")}(?=[\`*\\s]*$)`, "i");
-      const renamed = current || value ? withValue(line, current ? head.replace(old, current) : head, value && ` ${value}`) : line;
+      // Markup inside an old name, such as backticks around its first word, leaves nothing to match: the head becomes the bare new name.
+      const newHead = current ? (old.test(head) ? head.replace(old, current) : current) : head;
+      const renamed = current || value ? withValue(line, newHead, value && ` ${value}`) : line;
       const comment = [...LEGACY_COMMENTS.keys()].find((c) => renamed.endsWith(c + cr));
       return [comment ? renamed.slice(0, renamed.length - comment.length - cr.length) + LEGACY_COMMENTS.get(comment) + cr : renamed];
     })
@@ -149,14 +154,14 @@ const uncommented = (line) => (/^#\s?/.test(line) ? line.replace(/^#\s?/, "") : 
 export function withLine(text, name, value) {
   const lines = text.split("\n");
   const key = switchName(name);
-  const at = lines.findLastIndex((line) => nameOf(line) === key);
+  const at = lines.findLastIndex((line) => isLineOf(nameOf(line), key));
   if (at >= 0) {
     lines[at] = withValue(lines[at], name, ` ${value}`);
     return lines.join("\n");
   }
   const off = lines.findIndex((line) => {
     const body = uncommented(line);
-    return body !== undefined && nameOf(body) === key;
+    return body !== undefined && isLineOf(nameOf(body), key);
   });
   if (off >= 0) {
     const line = lines[off];
@@ -195,7 +200,7 @@ export function withoutLine(text, name) {
   return text
     .split("\n")
     .map((line) => {
-      if (nameOf(line) !== switchName(name)) return line;
+      if (!isLineOf(nameOf(line), switchName(name))) return line;
       const cr = line.endsWith("\r") ? "\r" : "";
       const bare = line.slice(0, line.length - cr.length);
       const column = commentAt(bare);
