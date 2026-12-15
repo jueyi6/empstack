@@ -385,6 +385,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `dev/tools/fold-recovery.mjs` | 실제 대화 기록으로 fold가 접은 도구 출력을 모델이 다시 꺼내 본 빈도를 잼. 접힌 수, 일부·전체 복구 호출을 출력 크기별, 도구별로 |
 | `dev/tools/session-overhead.mjs` | 실제 대화 기록으로 empstack이 세션 동안 모델 앞에 놓는 글을 잼. 훅이 넣는 글과 모델이 지침 파일을 읽은 양 |
+| `dev/tools/subagent-routing.mjs` | 실제 대화 기록으로 서브에이전트 일이 어떻게 나뉘고 어느 모델로 가는지 잼. 스위치·모델·추론 강도마다 개수, 비용, 다시 한 비율 |
 | `dev/tools/bench-reach.mjs` | 긴 합성 대화 기록 하나로 마무리 점검 시간을 지금 트리와 git 리비전에서 재고, 둘의 답이 같은지 알려 주는 도구 |
 | `dev/tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
 | `.claude/skills/update-empstack/` | 관리자 절차서인 프로젝트 스킬. 이 저장소에서 연 세션에서만 켜지고 설치되지 않음 |
