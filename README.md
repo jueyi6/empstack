@@ -13,7 +13,7 @@ Every number in this README comes with how it was measured.
 | Prompt tokens of the first request in an empty folder | From a terminal | From the desktop app's shell |
 | --- | ---: | ---: |
 | Claude Code alone | 27,662 | 41,692 |
-| Claude Code with empstack | 15,150 (45% less) | 16,409 (61% less) |
+| Claude Code with empstack and `empstack:lean` | 15,150 (45% less) | 16,409 (61% less) |
 
 This is what a request carries before your work starts, not the total cost of a task. Playbooks and subagents add tokens as they run.
 
@@ -26,7 +26,7 @@ Clone this repository, then run both lines from an empty folder and add up `inpu
 
 ```sh
 echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
-echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin --settings '{"agent":"empstack:lean"}'
 ```
 
 </details>
@@ -43,7 +43,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 Once it is installed, Claude Code works this way.
 
 - **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 23 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
-- **Prompts stay small.** A short system prompt of empstack's own replaces Claude Code's default one, and tools few tasks call are listed by name only. Together they cut a request's starting prompt by 45% in the CLI and by 61% in a shell the desktop app opens (table above). [Small by design](#small-by-design) says how to get the default prompt back. The skill listing shows 6 of 54 skills, and the other 48 cost nothing until a step opens one.
+- **Prompts stay small.** A short system prompt of empstack's own, which `/empstack:setup` offers, replaces Claude Code's default one, and tools few tasks call are listed by name only. Together they cut a request's starting prompt by 45% in the CLI and by 61% in a shell the desktop app opens (table above). [Small by design](#small-by-design) says what it keeps. The skill listing shows 6 of 54 skills, and the other 48 cost nothing until a step opens one.
 - **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
 - **Adaptive autocompact.** With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-adaptive-autocompact 400k` sets where this session alone auto-compacts, `400k once` holds only until the next compaction, and `default` puts it back. Asking in words does the same.
@@ -61,7 +61,7 @@ Requires Claude Code 2.1.334 or newer, Node.js 22.18 or newer, and Python 3.10 o
 /plugin install empstack@empstack
 ```
 
-Then run `/empstack:setup` once. It checks Python and, when Python is missing, older than 3.10 or past end of life, offers to install the current stable release (`winget`, `brew` or your distribution's package), checks that Node.js is 22.18 or newer, and writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent. Skip it and every default applies.
+Then run `/empstack:setup` once. It checks Python and, when Python is missing, older than 3.10 or past end of life, offers to install the current stable release (`winget`, `brew` or your distribution's package), checks that Node.js is 22.18 or newer, writes the switchboard, `~/.claude/empstack/switches.md`, where you can pin the model and effort wherever empstack starts a subagent, and offers empstack's short main agent. Skip it and every default applies, with Claude Code's own system prompt.
 
 When you set `CLAUDE_CONFIG_DIR`, read each `~/.claude/` path in this README as that folder. empstack then keeps its files in `$CLAUDE_CONFIG_DIR/empstack/`.
 
@@ -192,7 +192,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`setup`](plugin/skills/setup/SKILL.md) | Checks Node and Python, and writes the switchboard where you pin each subagent's model and effort, choose how much gets delegated, and set autocompact sizes. | You |
+| [`setup`](plugin/skills/setup/SKILL.md) | Checks Node and Python, writes the switchboard where you pin each subagent's model and effort, choose how much gets delegated, and set autocompact sizes, and offers the short main agent. | You |
 | [`language`](plugin/skills/language/SKILL.md) | `/empstack:language <language>` sends replies that come back in English to be rewritten in your language, or `off` stops it. | You |
 
 ### TokenEconomizer
@@ -289,7 +289,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 The idea comes from [Freehand](https://arxiv.org/abs/2612.02442): give a capable model a shell and few rules, not a preset workflow. empstack keeps that base and adds a procedure only where a trigger says it pays.
 
-empstack's `plugin/settings.json` runs the main session as [`empstack:lean`](plugin/agents/lean.md), an agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. To get the default prompt back, put `"agent": ""` in `~/.claude/settings.json`; an `agent` you set yourself also wins over empstack's. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
+[`empstack:lean`](plugin/agents/lean.md) is a main agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. `/empstack:setup` offers it and, on yes, writes `"agent": "empstack:lean"` to `~/.claude/settings.json`; take the line out to get the default prompt back. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
 
 The model's skill listing shows six skills: the entry skill, plus `help`, `recall`, `diagram`, `adaptive-autocompact` and `sharpen` for requests made outside a task. The other 48 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (4,000 characters), each listed skill's description (150), each agent description (250), the session-start note (689) and the `adaptive-autocompact` tool's description (660).
 

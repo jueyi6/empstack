@@ -43,7 +43,7 @@ async function memoryFolder(transcript, cwd, io) {
 }
 
 export const leanMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
-  (agent === undefined || agent === "empstack:lean") && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
+  agent === "empstack:lean" && autoMemoryEnabled !== false && !["1", "true"].includes(String(disableAutoMemory ?? "").toLowerCase());
 
 const DEFAULTS = parseSwitches("");
 

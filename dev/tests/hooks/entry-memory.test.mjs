@@ -26,13 +26,15 @@ test("with auto memory off, or no transcript, the note says nothing about memory
 });
 
 test("the memory note is owed only when the main session runs empstack:lean and auto memory is on", () => {
-  assert.equal(leanMemory({}), true);
-  assert.equal(leanMemory({ agent: "empstack:lean", autoMemoryEnabled: true }), true);
-  assert.equal(leanMemory({ agent: "" }), false, "the person's own agent setting brings Claude Code's prompt back, memory section included");
+  const lean = { agent: "empstack:lean" };
+  assert.equal(leanMemory(lean), true);
+  assert.equal(leanMemory({ ...lean, autoMemoryEnabled: true }), true);
+  assert.equal(leanMemory({}), false, "with no agent setting the session runs Claude Code's prompt, memory section included");
+  assert.equal(leanMemory({ agent: "" }), false);
   assert.equal(leanMemory({ agent: "other:agent" }), false);
-  assert.equal(leanMemory({ autoMemoryEnabled: false }), false);
-  for (const value of ["1", "true", "TRUE"]) assert.equal(leanMemory({ disableAutoMemory: value }), false);
-  assert.equal(leanMemory({ disableAutoMemory: "0" }), true);
+  assert.equal(leanMemory({ ...lean, autoMemoryEnabled: false }), false);
+  for (const value of ["1", "true", "TRUE"]) assert.equal(leanMemory({ ...lean, disableAutoMemory: value }), false);
+  assert.equal(leanMemory({ ...lean, disableAutoMemory: "0" }), true);
 });
 
 // Files as Claude Code's io sees them; a path in `dirs` exists but reads as nothing, as a folder does.

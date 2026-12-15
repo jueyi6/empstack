@@ -36,8 +36,8 @@
 // f  an MCP server in --mcp-config, wrapped as the mcp idle switch wraps one (node with
 //    NODE_FLAGS, plugin/mcp-proxy/proxy.mjs, then a bare command name the proxy finds through
 //    PATH and PATHEXT), answers a 15 MB tool result, and the result reaches the session.
-// g  installing the plugin is enough to run the main session as empstack:lean: the transcript
-//    of session a records that agent setting.
+// g  the line setup writes, "agent": "empstack:lean", here in a --settings file, runs the main
+//    session as empstack:lean: the transcript of session a records that agent setting.
 // --installed loads the copy that installed_plugins.json records for empstack@empstack
 // (the one /reload-plugins refreshes) with --plugin-dir, so it runs under the same
 // isolation. Loading it as installed would need --setting-sources user, which brings the
@@ -465,6 +465,9 @@ async function main() {
     }),
   );
 
+  const lean = join(scratch, "lean-settings.json");
+  writeFileSync(lean, JSON.stringify({ agent: "empstack:lean" }));
+
   const before = snapshot(plugin);
   const [te, mcpRun, base, ...followRuns] = await Promise.all([
     session(ctx, "te", {
@@ -473,7 +476,7 @@ async function main() {
         "1. echo live-check-ok\n" +
         "2. node -e \"throw new Error('live-check')\"\n" +
         "The second one fails on purpose. Then reply with the one word: done.",
-      args: ["--tools", "Bash", "--allowedTools", "Bash", "--max-turns", "4"],
+      args: ["--tools", "Bash", "--allowedTools", "Bash", "--max-turns", "4", "--settings", lean],
     }),
     session(ctx, "mcp", {
       prompt: `Call the tool mcp__fake__big once with bytes set to ${BIG_BYTES}. Then reply in one line with what came back: its content type and size, or the error text.`,
@@ -504,7 +507,7 @@ async function main() {
     ["d", "plugin folder unchanged", checkFolder(before, after)],
     ...follow.map((line, i) => ["e", `follow ${line.skill}`, checkFollow(line, followRuns[i])]),
     ["f", "MCP proxy, 15 MB result", checkMcp(mcpRun, calls)],
-    ["g", "the main session runs empstack:lean", checkAgent(te)],
+    ["g", "setup's agent line runs the main session as empstack:lean", checkAgent(te)],
   ];
   for (const [id, title, [ok, evidence]] of results) console.log(`${ok ? "ok  " : "FAIL"} ${id} ${title}: ${evidence}`);
   const runs = [te, mcpRun, base, ...followRuns].filter(Boolean);

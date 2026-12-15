@@ -179,10 +179,12 @@ export function pick(spec, specFile, count, scratch, written) {
 
 function session(ctx, { cwd, dir, prompt, plugin, extra = [] }) {
   mkdirSync(dir, { recursive: true });
+  const lean = join(dir, "lean-settings.json");
+  if (plugin) writeFileSync(lean, JSON.stringify({ agent: "empstack:lean" }));
   const argv = [
     "-p", "--model", ctx.model, "--effort", ctx.effort, "--setting-sources", "project,local", "--strict-mcp-config",
     "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions",
-    ...(plugin ? ["--plugin-dir", plugin] : []), ...extra,
+    ...(plugin ? ["--plugin-dir", plugin, "--settings", lean] : []), ...extra,
   ];
   const env = {
     ...ctx.env,

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up empstack: check Python and Node, and choose how much goes to subagents and which models they run on.
+description: Set up empstack: check Python and Node, choose how much goes to subagents and which models they run on, and offer empstack's short main agent.
 disable-model-invocation: true
 ---
 
@@ -76,6 +76,20 @@ Explain that a chat holds a limited amount of text, its context. At a set size, 
 
 - `on`: when a request does not build on the chat so far, Claude compacts at once and carries on with the request. When a little unfinished work needs what is only in the chat, it moves this chat's autocompact point up to 25% past the set size, and the next compaction puts it back. Main chat only. Applies from the next chat.
 - `off`: Claude Code compacts at the autocompact point, as it always has.
+
+## Ask about the main agent
+
+Explain that every chat starts with Claude Code's system prompt, its standing instructions, about 11k characters long. empstack ships a shorter one, the agent `empstack:lean`: about 1.4k characters that keep Claude Code's safety and reporting rules. It leaves out the Glob and Grep tools, which `rg` in the shell covers. In one test, a chat's first request went from 23.0k to 18.5k tokens; it has not been compared with the default on whole tasks. The desktop app adds instructions of its own, which stay. Then ask **`main agent`: which instructions the main chat starts with.** The settings file is `~/.claude/settings.json`, or `settings.json` under `CLAUDE_CONFIG_DIR`; its `agent` value is the current choice.
+
+- `empstack:lean`: fewer tokens on every request of every chat. Applies from the next chat.
+- `default`: Claude Code's full system prompt.
+
+Write the answer to the settings file at once, keeping every other key as it is:
+
+- `empstack:lean`: set `"agent": "empstack:lean"`. If `agent` already names another agent, show it and replace it only on yes.
+- `default`: remove `agent` if it is `"empstack:lean"` or `""`, and leave any other value.
+
+With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt.
 
 ## Ask about models
 
@@ -166,4 +180,4 @@ Offer an optional check: empstack can catch a reply that comes out mostly in Eng
 
 ## Finish
 
-Show what was set in one short table: the five settings, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar shows and edits every line, and that `/empstack:setup` changes it again at any time. A Python installed here applies to chats opened from now on. Questions about empstack go to `/empstack:help`.
+Show what was set in one short table: the five settings, the main agent, and "all automatic" or the pins, each with what it means in a few words. Say where the file is, that the sidebar shows and edits every line, and that `/empstack:setup` changes it again at any time. A Python installed here applies to chats opened from now on. Questions about empstack go to `/empstack:help`.

@@ -2782,26 +2782,33 @@ test('a session that ends is saved with its open turn closed before it is handed
 const starting = (source: string) => ({ ...AT, source }) as never
 const FACTS = '# Learned facts\n- tests run with `node --test`'
 
-const sessionNote = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], env: Record<string, string>) => {
-  engine(on, { env })
+// The line setup writes; without it the session runs Claude Code's prompt, memory section included.
+const LEAN = { agent: 'empstack:lean' }
+
+const sessionNote = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], env: Record<string, string>, settings: Record<string, unknown> = LEAN) => {
+  engine(on, { env, settings })
   await $.session.start(START)
   const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
   return additionalContext.join('\n')
 }
 
-test('with auto memory on by default, the session note carries the memory rules', async ($, on) => {
+test('under empstack:lean with auto memory on by default, the session note carries the memory rules', async ($, on) => {
   expect(await sessionNote($, on, {})).toMatch(/Persistent memory/)
 })
 
+test('with no agent setting, the session note leaves the memory rules to Claude Code', async ($, on) => {
+  expect(await sessionNote($, on, {}, {})).not.toMatch(/Persistent memory/)
+})
+
 test('an autoMemoryDirectory under ~ is named in the session note from the home folder', async ($, on) => {
-  engine(on, { settings: { autoMemoryDirectory: '~/notes/memory' } })
+  engine(on, { settings: { ...LEAN, autoMemoryDirectory: '~/notes/memory' } })
   await $.session.start(START)
   const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
   expect(additionalContext.join('\n')).toMatch(/Persistent memory: `\/home\/me\/notes\/memory`\./)
 })
 
 test('a refused read of CLAUDE_CODE_DISABLE_AUTO_MEMORY counts as unset, and the session note keeps its memory rules', async ($, on) => {
-  engine(on, { envRefusedOnce: ['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] })
+  engine(on, { settings: LEAN, envRefusedOnce: ['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] })
   await $.session.start(START)
   const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
   expect(additionalContext.join('\n')).toMatch(/^empstack is this user's engineering workflow\.[^]*Persistent memory/)

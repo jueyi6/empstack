@@ -13,7 +13,7 @@
 | 빈 폴더에서 보낸 첫 요청의 프롬프트 토큰 | 터미널 | 데스크톱 앱의 셸 |
 | --- | ---: | ---: |
 | Claude Code만 | 27,662 | 41,692 |
-| Claude Code + empstack | 15,150 (45% 적음) | 16,409 (61% 적음) |
+| Claude Code + empstack + `empstack:lean` | 15,150 (45% 적음) | 16,409 (61% 적음) |
 
 작업을 시작하기 전에 요청 하나에 실리는 양이고, 작업 전체 비용이 아닙니다. 플레이북과 서브에이전트는 도는 만큼 토큰을 씁니다.
 
@@ -26,7 +26,7 @@ Claude Code CLI 2.1.346, Haiku 5.5 low, 2026-12-14, 사용자 설정과 MCP 서�
 
 ```sh
 echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence
-echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin
+echo "Reply with the single word OK." | claude -p --model haiku --effort low --max-turns 1 --output-format json --setting-sources project,local --strict-mcp-config --no-session-persistence --plugin-dir /path/to/empstack/plugin --settings '{"agent":"empstack:lean"}'
 ```
 
 </details>
@@ -43,7 +43,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 설치하고 나면 Claude Code가 이렇게 일합니다.
 
 - **모든 작업에 플레이북이 붙습니다.** 진입 스킬이 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 23개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
-- **프롬프트가 작습니다.** Claude Code의 기본 시스템 프롬프트 대신 empstack의 짧은 프롬프트를 쓰고, 쓰는 작업이 드문 도구는 이름만 싣습니다. 둘을 합쳐 요청의 시작 프롬프트가 CLI에서 45%, 데스크톱 앱이 연 셸에서 61% 줄어듭니다(위 표). 기본 프롬프트로 되돌리는 법은 [작게 만든 이유](#작게-만든-이유)에 있습니다. 스킬 목록에는 54개 중 6개만 보이고, 나머지 48개는 단계에서 열 때까지 비용이 0입니다.
+- **프롬프트가 작습니다.** `/empstack:setup`이 권하는 empstack의 짧은 프롬프트가 Claude Code의 기본 시스템 프롬프트를 대신하고, 쓰는 작업이 드문 도구는 이름만 싣습니다. 둘을 합쳐 요청의 시작 프롬프트가 CLI에서 45%, 데스크톱 앱이 연 셸에서 61% 줄어듭니다(위 표). 무엇을 남겼는지는 [작게 만든 이유](#작게-만든-이유)에 있습니다. 스킬 목록에는 54개 중 6개만 보이고, 나머지 48개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
 - **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
@@ -61,7 +61,7 @@ Claude Code 2.1.334 이상, Node.js 22.18 이상, Python 3.10 이상이 필요�
 /plugin install empstack@empstack
 ```
 
-설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python 버전을 확인하고, 없거나 3.10보다 낮거나 지원이 끝난 버전이면 현재 안정 버전 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). Node.js가 22.18 이상인지도 확인합니다. 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. 건너뛰면 모든 기본값이 적용됩니다.
+설치한 뒤 `/empstack:setup`을 한 번 실행하세요. Python 버전을 확인하고, 없거나 3.10보다 낮거나 지원이 끝난 버전이면 현재 안정 버전 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지). Node.js가 22.18 이상인지도 확인합니다. 그리고 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다. empstack의 짧은 메인 에이전트도 권합니다. 건너뛰면 모든 기본값이 적용되고, 시스템 프롬프트는 Claude Code 기본 그대로입니다.
 
 `CLAUDE_CONFIG_DIR`를 설정했다면 이 문서의 `~/.claude/` 경로를 모두 그 폴더로 읽으세요. 그때 empstack은 파일을 `$CLAUDE_CONFIG_DIR/empstack/`에 둡니다.
 
@@ -192,7 +192,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`setup`](plugin/skills/setup/SKILL.md) | Node와 Python을 확인하고 스위치보드를 씁니다. 서브에이전트마다 모델과 추론 강도를 고정하고, 위임 정도와 자동 압축 크기를 정하는 곳입니다. | 사용자 |
+| [`setup`](plugin/skills/setup/SKILL.md) | Node와 Python을 확인하고 스위치보드를 씁니다. 서브에이전트마다 모델과 추론 강도를 고정하고, 위임 정도와 자동 압축 크기를 정하는 곳입니다. 짧은 메인 에이전트도 권합니다. | 사용자 |
 | [`language`](plugin/skills/language/SKILL.md) | `/empstack:language <언어>`로 영어로 나온 답을 그 언어로 다시 쓰게 하고, `off`로 끕니다. | 사용자 |
 
 ### TokenEconomizer
@@ -289,7 +289,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 이 방식은 [Freehand](https://arxiv.org/abs/2612.02442)에서 왔습니다. 강한 모델에게 정해 둔 작업 절차 대신 셸과 최소한의 규칙을 준다는 생각입니다. empstack은 이 바탕을 지키고, 트리거가 이득이라고 할 때만 절차를 더합니다.
 
-empstack의 `plugin/settings.json`은 메인 세션을 [`empstack:lean`](plugin/agents/lean.md)으로 돌립니다. Claude Code의 안전 규칙과 보고 규칙을 담은 1.4k자쯤의 에이전트로, 11k자쯤인 기본 시스템 프롬프트를 대신합니다. Glob과 Grep은 셸의 `rg`로 되므로 뺐습니다. 나머지 도구는 그대로이고, 지연 로딩된 도구는 ToolSearch로 불러옵니다. 자동 메모리가 켜져 있으면 세션 시작 안내가 에이전트에 없는 메모리 규칙을 덧붙입니다. 기본 프롬프트로 되돌리려면 `~/.claude/settings.json`에 `"agent": ""`를 넣습니다. 직접 정한 `agent`가 있으면 그것이 empstack 설정보다 앞섭니다. 데스크톱 앱 안의 세션은 재지 않았습니다. 앱은 프롬프트에 자체 안내를 덧붙이고, 플러그인 설정으로는 그것을 뺄 수 없습니다.
+[`empstack:lean`](plugin/agents/lean.md)은 Claude Code의 안전 규칙과 보고 규칙을 담은 1.4k자쯤의 메인 에이전트로, 11k자쯤인 기본 시스템 프롬프트를 대신합니다. `/empstack:setup`이 권하고, 승낙하면 `~/.claude/settings.json`에 `"agent": "empstack:lean"`을 씁니다. 그 줄을 빼면 기본 프롬프트로 돌아갑니다. Glob과 Grep은 셸의 `rg`로 되므로 뺐습니다. 나머지 도구는 그대로이고, 지연 로딩된 도구는 ToolSearch로 불러옵니다. 자동 메모리가 켜져 있으면 세션 시작 안내가 에이전트에 없는 메모리 규칙을 덧붙입니다. empstack을 끄거나 지우면 Claude Code는 그 줄을 건너뛰고 기본 프롬프트로 시작합니다. 데스크톱 앱 안의 세션은 재지 않았습니다. 앱은 프롬프트에 자체 안내를 덧붙이고, 플러그인 설정으로는 그것을 뺄 수 없습니다.
 
 모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `diagram`, `adaptive-autocompact`, `sharpen`입니다. 나머지 스킬과 명령 48개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 4,000자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 689자, `adaptive-autocompact` 도구 설명 660자입니다.
 

@@ -121,10 +121,10 @@ for (const name of agents) {
   if (length > AGENT_BUDGET) fail(file, `description ${length} chars, budget ${AGENT_BUDGET}`);
 }
 
-// plugin/settings.json's agent runs the main session; nothing routes to it.
-const settingsFile = join(pluginRoot, "settings.json");
-const mainAgent = JSON.parse(readFileSync(settingsFile, "utf8")).agent?.replace(/^empstack:/, "");
-if (!agents.includes(mainAgent)) fail(settingsFile, `agent ${mainAgent} has no plugin/agents/${mainAgent}.md`);
+// setup offers to write this agent as the person's main agent; nothing routes to it.
+const setupFile = join(skillsDir, "setup", "SKILL.md");
+const mainAgent = /"agent": "empstack:([\w-]+)"/.exec(readFileSync(setupFile, "utf8"))?.[1];
+if (!agents.includes(mainAgent)) fail(setupFile, mainAgent ? `agent ${mainAgent} has no plugin/agents/${mainAgent}.md` : 'no "agent": "empstack:<name>" line to write');
 
 // The routing benchmark asks for every skill and agent at least twice, so a
 // description change that confuses one shows up in dev/tools/routing/descriptions.mjs.
@@ -243,7 +243,6 @@ for (const [name, files] of Object.entries(SWITCHES)) {
     else if (!readFileSync(join(root, f), "utf8").includes(`Switch: ${name}`)) fail(join(root, f), `no \`Switch: ${name}\` line`);
 }
 
-const setupFile = join(skillsDir, "setup", "SKILL.md");
 const template = /```\r?\n(# empstack switchboard[\s\S]*?)```/.exec(readFileSync(setupFile, "utf8"))?.[1];
 if (!template) fail(setupFile, "switchboard template not found");
 else {
