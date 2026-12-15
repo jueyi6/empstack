@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, checksOf, installedShas, nextVersion, notesOf, repoOf, setVersion, stampChangelog } from "./release.mjs";
+import { blockers, checksOf, installedShas, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
 
 test("the next version adds to empstack's own number, or starts at pstack's after a port", () => {
   assert.equal(nextVersion("0.15.51.12", "0.15.51"), "0.15.51.13");
@@ -67,4 +67,16 @@ test("every installed copy of the plugin is read, any scope", () => {
   const installed = { version: 2, plugins: { "empstack@empstack": [{ scope: "user", gitCommitSha: "a" }, { scope: "project", gitCommitSha: "b" }], "x@y": [{ gitCommitSha: "c" }] } };
   assert.deepEqual(installedShas(installed, "empstack@empstack"), ["a", "b"]);
   assert.deepEqual(installedShas(installed, "nope@none"), []);
+});
+
+test("a release tag is made once and never moved", () => {
+  assert.equal(tagPlan("v1.0.0.1", "", "abc1234567"), "create");
+  assert.equal(tagPlan("v1.0.0.1", "abc1234567", "abc1234567"), "keep");
+  assert.throws(() => tagPlan("v1.0.0.1", "def7654321", "abc1234567"), /v1\.0\.0\.1 already points at def7654/);
+});
+
+test("a tag on GitHub names its commit, peeled when the tag is annotated", () => {
+  assert.equal(taggedCommit("d4ca2e3\trefs/tags/v2.40.0\n73876f4\trefs/tags/v2.40.0^{}\n"), "73876f4");
+  assert.equal(taggedCommit("e297345\trefs/tags/v2.0.0\n"), "e297345");
+  assert.equal(taggedCommit(""), "");
 });

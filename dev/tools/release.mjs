@@ -11,7 +11,8 @@
 //   node dev/tools/release.mjs ship
 //       for when every check on that PR has passed and the user has said yes: brings the
 //       installed plugin to HEAD, fast-forwards GitHub's main to HEAD, then confirms that
-//       local main, origin/main, GitHub's main and the installed copy are all HEAD.
+//       local main, origin/main, GitHub's main, the installed copy and the tag v<version>
+//       are all HEAD. The tag is plain git: `claude plugin tag` refuses a version of four numbers.
 // Needs git, a signed-in gh, and claude on PATH.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -81,6 +82,19 @@ export function blockers(view, sha) {
     ...failed.map((n) => `${n} failed`),
     ...waiting.map((n) => `${n} waiting`),
   ];
+}
+
+// `existing` is the commit the tag names now, "" when there is none.
+export function tagPlan(tag, existing, sha) {
+  if (!existing) return "create";
+  if (existing === sha) return "keep";
+  throw new Error(`tag ${tag} already points at ${existing.slice(0, 7)}, not HEAD ${sha.slice(0, 7)}`);
+}
+
+// From `git ls-remote origin refs/tags/<tag> refs/tags/<tag>^{}`: only an annotated tag has the ^{} line.
+export function taggedCommit(lsRemote) {
+  const lines = lsRemote.split("\n").filter(Boolean).map((l) => l.split(/\s+/));
+  return (lines.find(([, ref]) => ref.endsWith("^{}")) ?? lines[0])?.[0] ?? "";
 }
 
 export const installedShas = (installed, id) => (installed.plugins?.[id] ?? []).map((e) => e.gitCommitSha);
@@ -185,14 +199,23 @@ function ship() {
   if (!same(shas, sha)) stop(`the installed ${PLUGIN} is at ${shas.join(", ") || "nothing"}, not HEAD ${sha}; main is not pushed`);
 
   run("git", ["push", "origin", `${sha}:refs/heads/main`]);
+  const tag = `v${version}`;
+  const existing = spawnSync("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`], { cwd: root, encoding: "utf8" }).stdout.trim();
+  try {
+    if (tagPlan(tag, existing, sha) === "create") run("git", ["tag", "-a", tag, sha, "-m", `empstack ${version}`]);
+  } catch (e) {
+    stop(`${e.message}; main is pushed`);
+  }
+  run("git", ["push", "origin", `refs/tags/${tag}`]);
   run("git", ["fetch", "origin"]);
   const ends = {
     "local main": run("git", ["rev-parse", "refs/heads/main"]),
     "origin/main": run("git", ["rev-parse", "refs/remotes/origin/main"]),
     "GitHub main": run("gh", ["api", `repos/${repo}/commits/main`, "--jq", ".sha"]),
     installed: same(installed(), sha) ? sha : installed().join(" ") || "nothing",
+    [`tag ${tag}`]: taggedCommit(run("git", ["ls-remote", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`])),
   };
-  for (const [name, value] of Object.entries(ends)) console.log(`${name.padEnd(12)} ${value}`);
+  for (const [name, value] of Object.entries(ends)) console.log(`${name.padEnd(16)} ${value}`);
   if (Object.values(ends).some((v) => v !== sha)) stop(`not all of them are HEAD ${sha}`);
   console.log(`released ${version} at ${sha.slice(0, 7)}`);
 }
