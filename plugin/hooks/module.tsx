@@ -2,7 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { act, autocompact, begin, compacted, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import { act, autocompact, begin, compactNow, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { register as events } from './events'
@@ -25,6 +25,8 @@ import {
   tempDirsOf,
   wrappedNodes,
 } from './lib/mcp-idle.mjs'
+import { barOf, contextGroups, hiddenTools, levelOf, sizeText } from './lib/context-card.mjs'
+import type { ContextGroup, ContextGroupName, Hidden, Tokens } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
@@ -118,6 +120,13 @@ let started = board
 let isSidebarOn = true
 let isAdaptive = false
 const unfolded = new Set<Fold>()
+// The context card's breakdown costs a local count (about 100 ms on 2.1.346), so it is read again only after the engine measures the session.
+let measured = 0
+let parts: { at: number; groups: ContextGroup[]; hidden: Hidden } | undefined
+const opened = new Set<ContextGroupName | 'parts' | 'hidden'>()
+const LEVEL = { low: DONE, half: NOW, near: FAILED }
+const GROUP_LABEL: Record<ContextGroupName, keyof typeof labels> = { messages: 'messages', systemPrompt: 'systemPrompt', tools: 'tools', mcp: 'mcp', skills: 'skills', plugins: 'plugins', agents: 'agentTypes', memory: 'memory' }
+const MAX_ITEMS = 12
 
 // undefined when there is none, null when it is there and cannot be read, which is logged.
 async function textOf($: EngineInterface, path: string): Promise<string | undefined | null> {
@@ -820,6 +829,11 @@ export const register: Register = (on, options) => {
   })
 
   // Every compaction of the main conversation that stands gets the handoff shape after its instructions; a PreCompact hook's output would show in the /compact row. A precompute installs nothing.
+  on('session.measure', ($, e, next) => {
+    measured += 1
+    return redrawn($, next(e))
+  })
+
   on('session.compact', async ($, e, next) => {
     const adaptive = e.trigger === 'manual' && isMain(e) ? summaryOf() : undefined
     const instructions = withShape(e.instructions || adaptive)
@@ -957,7 +971,12 @@ export const register: Register = (on, options) => {
       if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
-    const [session] = await Promise.all([sessionAutocompact($).catch(() => undefined), ready])
+    const [session, now] = await Promise.all([sessionAutocompact($).catch(() => undefined), contextNow($).catch(() => undefined), ready])
+    if (opened.has('parts') && parts?.at !== measured) {
+      const at = measured
+      const [usage, permissions] = await Promise.all([$.session.usage({ breakdown: 'summary' }), $.settings.read({ key: 'permissions' }).catch(() => undefined)]).catch(() => [undefined, undefined] as const)
+      if (usage) parts = { at, groups: contextGroups(usage.context.breakdown), hidden: hiddenTools((permissions as { deny?: unknown } | undefined)?.deny) }
+    }
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
@@ -980,8 +999,88 @@ export const register: Register = (on, options) => {
 
     const chips = MAIN_STAGES.map(stage => scoped(`stage/${stage}`, 0))
 
+    const fold = (key: ContextGroupName | 'parts' | 'hidden') => () => {
+      if (!opened.delete(key)) opened.add(key)
+      $.ui.invalidate('ui.render')
+    }
+    const foldMark = (key: ContextGroupName | 'parts' | 'hidden') => (opened.has(key) ? '∨' : '>')
+    const lights = (group: ContextGroupName, tokens: Tokens) =>
+      [
+        tokens.loaded && `🟡 ${sizeText(tokens.loaded)}`,
+        tokens.listed && `🔵 ${sizeText(tokens.listed)}`,
+        tokens.deferred && `⚪ ${sizeText(tokens.deferred)}`,
+        tokens.plain && (group === 'mcp' ? `${labels.instructions} ${sizeText(tokens.plain)}` : sizeText(tokens.plain)),
+      ].filter(Boolean).join(' ')
+    // The head of a row that opens: a Button; a row with nothing under it lines up with one.
+    const opener = (key: ContextGroupName | 'hidden', text: string, hasItems: boolean) =>
+      hasItems ? pressed(<Button key={`ctx-${key}`} plain hover={{ underline: true }} onPress={fold(key)}><Text>{`${foldMark(key)} ${text}`}</Text></Button>) : <Text>{`  ${text}`}</Text>
+    const itemRows = (group: string, rows: { name: string; text: string }[]) => [
+      ...rows.slice(0, MAX_ITEMS).map(row => (
+        <Box key={`ctx-item:${group}:${row.name}`} paddingLeft={4}>
+          <Text dimColor wrap="wrap">{`${row.name} ${row.text}`}</Text>
+        </Box>
+      )),
+      ...(rows.length > MAX_ITEMS ? [<Box key={`ctx-item:${group}:more`} paddingLeft={4}><Text dimColor>{`… +${rows.length - MAX_ITEMS}`}</Text></Box>] : []),
+    ]
+    const point = now && (compaction.isAutoOn && compaction.disabledBy === undefined ? now.point : now.max)
+    const contextCard = now !== undefined && point !== undefined && (
+      <Box key="ctx" flexDirection="column" marginBottom={1}>
+        {tipped(
+          'ui/context',
+          0,
+          <Box key="ctx-line:usage" flexDirection="row" flexWrap="wrap">
+            <Text bold>{labels.context}</Text>
+            <Text> </Text>
+            <Text>{`${now.tokens === undefined ? '—' : sizeText(now.tokens)} / ${sizeText(point)}`}</Text>
+            <Text> </Text>
+            <Text color={LEVEL[levelOf(now.tokens, point)]}>{barOf(now.tokens, point)}</Text>
+            <Text> </Text>
+            {pressed(
+              <Button
+                key="compact"
+                plain
+                hover={{ underline: true }}
+                onPress={() => compactNow($).catch(error => $.ui.toast(`${labels.notCompacted} ${error instanceof Error ? error.message : String(error)}`))}
+              >
+                <Text color={HEAD}>{labels.compact}</Text>
+              </Button>,
+            )}
+          </Box>,
+        )}
+        {tipped(
+          'ui/context parts',
+          2,
+          <Box key="ctx-line:parts">
+            {pressed(
+              <Button key="ctx-parts" plain hover={{ underline: true }} onPress={fold('parts')}>
+                <Text>{`${foldMark('parts')} ${labels.parts}`}</Text>
+              </Button>,
+            )}
+          </Box>,
+        )}
+        {opened.has('parts') &&
+          parts !== undefined && [
+            ...parts.groups.map(({ group, tokens, items }) => (
+              <Box key={`ctx-group:${group}`} flexDirection="column" paddingLeft={2}>
+                <Box key={`ctx-row:${group}`}>{opener(group, `${labels[GROUP_LABEL[group]]} ${lights(group, tokens)}`, items.length > 0)}</Box>
+                {opened.has(group) && itemRows(group, items.map(item => ({ name: item.name, text: lights(group, item.tokens) })))}
+              </Box>
+            )),
+            ...(parts.hidden.count > 0
+              ? [
+                  <Box key="ctx-group:hidden" flexDirection="column" paddingLeft={2}>
+                    {tipped('ui/hidden', 4, <Box key="ctx-row:hidden">{opener('hidden', `${labels.hidden} ${parts.hidden.count}${labels.unit}`, true)}</Box>)}
+                    {opened.has('hidden') && itemRows('hidden', parts.hidden.items.map(item => ({ name: item.name, text: item.count === 0 ? labels.wholeServer : String(item.count) })))}
+                  </Box>,
+                ]
+              : []),
+          ]}
+      </Box>
+    )
+
     const pane = (
       <Box flexDirection="column">
+        {contextCard}
         {tipped(
           view.stage?.key,
           0,

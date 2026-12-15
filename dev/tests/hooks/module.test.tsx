@@ -116,6 +116,8 @@ type World = {
   held?: { paths: RegExp; until: Promise<unknown> }
   // The tools the session lists. With no built-in one (--tools ""), Claude Code refuses a plugin's tool.
   listed?: { name: string; description: string; mcp: boolean }[]
+  // What `$.session.usage({ breakdown })` answers under `context.breakdown`.
+  breakdown?: Record<string, unknown>
 }
 
 const VERSION = '9.8.7'
@@ -159,6 +161,7 @@ const engine = (
     logs = [],
     held: holding,
     listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }],
+    breakdown,
   }: World = {},
 ) => {
   const disk = new Map(Object.entries(diskFiles ?? {}))
@@ -169,6 +172,7 @@ const engine = (
   let active = 0
   let busiest = 0
   const toasts: string[] = []
+  const breakdowns: string[] = []
   const transcriptLines: string[] = []
   const calls: Record<string, unknown>[] = []
   const dialogs: { question: string; header: string; options: string[] }[] = []
@@ -363,7 +367,11 @@ const engine = (
     delete files[inConfig(e.path)]
     return { value: undefined }
   })
-  on('session.usage', () => ({ value: { startedAt: 0, context: { ...usage(), percent: 5 }, rateLimits: [] } }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('session.usage', (_, e) => {
+    if (e?.breakdown) breakdowns.push(e.breakdown)
+    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && breakdown && { breakdown }) }, rateLimits: [] } }
+  })
   on('fs.list', (_, e) => {
     touched.push(slashed(e.path))
     if (inside(e.path).length > 0) {
@@ -459,6 +467,7 @@ const engine = (
     toasts,
     transcriptLines,
     touched,
+    breakdowns,
   }
 }
 
@@ -2518,6 +2527,8 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'ui/autonomous',
       'ui/builtin sizes',
       'ui/checks',
+      'ui/context',
+      'ui/context parts',
       'ui/delegation',
       'ui/desktop',
       'ui/flow',
@@ -3271,4 +3282,87 @@ test('session start waits for no playbook read, and a playbook read meanwhile st
   land()
   await read
   expect(opened).toEqual([{ id: 'empstack', title: `empstack v${VERSION}`, placement: 'widget' }])
+})
+
+const cardTexts = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }) =>
+  (await ui.findAll({ type: 'Box' })).filter(box => /^ctx(-line|-row|-item):/.test(box.key ?? '')).map(box => box.children.map(child => flat(child, false)).join('').trim())
+
+test('the sidebar opens on a context card: tokens against the autocompact point, colored by how near it is, and a compact button', async ($, on) => {
+  const used = { tokens: 55_300 }
+  const world = engine(on, { language: '{"language":"한국어"}', usage: () => ({ tokens: used.tokens, window: 1_000_000 }) })
+  const compactions: (string | undefined)[] = []
+  on('session.compact', (_, e) => {
+    compactions.push(e.instructions)
+    return { messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
+  // On top, above the playbook the session is in.
+  expect(texts.indexOf('컨텍스트')).toBeLessThan(texts.indexOf('아직 playbook 없음'))
+  expect(texts.indexOf('컨텍스트')).toBeGreaterThan(-1)
+  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k ▰▱▱▱▱▱▱▱▱▱ 압축', '> 구성'])
+  const level = async () => (await ui.findAll({ type: 'Text' })).find(text => /^[▰▱]+$/.test(text.text))?.props.color
+  expect(await level()).toBe('success')
+  used.tokens = 800_000
+  await $.session.measure({ context: { tokens: 800_000, window: 1_000_000, percent: 80 }, rateLimits: [], changed: ['context'] })
+  expect([(await cardTexts(ui))[0], await level()]).toEqual(['컨텍스트 800k / 967k ▰▰▰▰▰▰▰▰▱▱ 압축', 'error'])
+  // The same compaction /compact makes, so it takes the handoff shape.
+  await ui.press({ key: 'compact' })
+  expect(compactions.map(text => text?.endsWith(SUMMARY_SHAPE))).toEqual([true])
+  expect([world.toasts, world.breakdowns]).toEqual([[], []])
+  await ui.unmount()
+})
+
+test('in the desktop app the compact button runs /compact, and a refusal comes back as a toast', async ($, on) => {
+  const world = engine(on, { isInteractive: false })
+  const commands: string[] = []
+  const refuse = { isOn: false }
+  on('command.run', { command: 'compact' }, (_, e) => {
+    if (refuse.isOn) throw new Error('nothing to compact')
+    commands.push(e.args ?? '')
+    return { value: { text: '' } }
+  })
+  await $.session.start({ ...START, isInteractive: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await cardTexts(ui))[0]).toBe('Context 50k / 967k ▰▱▱▱▱▱▱▱▱▱ Compact')
+  await ui.press({ key: 'compact' })
+  refuse.isOn = true
+  await ui.press({ key: 'compact' })
+  expect([commands.length, world.toasts.map(toast => toast.startsWith('Not compacted: '))]).toEqual([1, [true]])
+  await ui.unmount()
+})
+
+test('the folded breakdown shows each group in the traffic light colors and the tools a deny rule hides, read once per measure', async ($, on) => {
+  const cat = (id: string, tokens: number, kind = 'used') => ({ id, name: id, tokens, color: '', isDeferred: kind === 'deferred', kind })
+  const breakdown = {
+    categories: [cat('system_prompt', 3730), cat('system_tools', 8380), cat('mcp_tools', 367), cat('mcp_instructions', 1378), cat('mcp_tools_deferred', 22798, 'deferred'), cat('messages', 5469)],
+    mcpTools: [
+      { name: 'mcp__docs__create', serverName: 'docs', tokens: 246, isLoaded: false },
+      { name: 'mcp__empstack__adaptive-autocompact', serverName: 'empstack', tokens: 367, isLoaded: true },
+    ],
+    agents: [],
+    memoryFiles: [],
+  }
+  const world = engine(on, { language: '{"language":"한국어"}', breakdown, settings: { permissions: { deny: ['mcp__probe__ping', 'mcp__probe__echo', 'WebFetch', 'Bash(rm:*)'] } } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'ctx-parts' })
+  expect((await cardTexts(ui)).slice(1)).toEqual([
+    '∨ 구성',
+    '메시지 5.5k',
+    '시스템 프롬프트 3.7k',
+    '기본 도구 🟡 8.4k',
+    '> MCP 🟡 367 ⚪ 22.8k 안내문 1.4k',
+    '> 숨김 3개',
+  ])
+  await ui.press({ key: 'ctx-mcp' })
+  await ui.press({ key: 'ctx-hidden' })
+  expect((await cardTexts(ui)).slice(5)).toEqual(['∨ MCP 🟡 367 ⚪ 22.8k 안내문 1.4k', 'empstack 🟡 367', 'docs ⚪ 246', '∨ 숨김 3개', 'probe 2', 'WebFetch 1'])
+  // A redraw reads the breakdown again only after the engine measured the session.
+  expect(world.breakdowns).toEqual(['summary'])
+  await $.session.measure({ context: { tokens: 60_000, window: 1_000_000, percent: 6 }, rateLimits: [], changed: ['context'] })
+  await cardTexts(ui)
+  expect(world.breakdowns).toEqual(['summary', 'summary'])
+  await ui.unmount()
 })

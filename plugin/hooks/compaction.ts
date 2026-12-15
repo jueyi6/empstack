@@ -1,7 +1,7 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
 import { report } from './config'
-import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, onceNote, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
+import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
@@ -77,7 +77,20 @@ async function measure($: EngineInterface) {
   const [{ context }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
   const of = (env: string | undefined) => windowFrom(context.window, env, model, byModel, general)
   const based = of(base)
-  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window) }
+  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window), max: context.window }
+}
+
+// The sidebar's context card: where this session auto-compacts, and the model's window for when it never does.
+export async function contextNow($: EngineInterface) {
+  const { tokens, window, max } = await measure($)
+  return { tokens, point: pointOf(window), max }
+}
+
+// The sidebar's compact button: the compaction /compact makes, in the handoff shape.
+export async function compactNow($: EngineInterface) {
+  if (!(await $.session.info()).isInteractive) return void (await $.command.run({ command: 'compact' }))
+  const result = await $.session.compact({ instructions: withShape(undefined) })
+  if ('skip' in result) throw new Error(result.skip)
 }
 
 async function size($: EngineInterface, isStep: boolean): Promise<string | undefined> {

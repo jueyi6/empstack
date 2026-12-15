@@ -41,13 +41,14 @@ export function windowFrom(max, env, model, byModel, general) {
 // Claude Code auto-compacts this many tokens short of the compaction window
 // (measured on 2.1.332 at windows of 300k, 600k and 1M).
 const HEADROOM = 33_000;
+export const pointOf = (window) => window - HEADROOM;
 
 // Past this share of the compaction point the size line comes with every prompt; "If the work ahead needs this context" made every single-subject run raise the window.
-const NEAR = 0.75;
-export const isNear = (tokens, window) => tokens >= NEAR * (window - HEADROOM);
+export const NEAR = 0.75;
+export const isNear = (tokens, window) => tokens >= NEAR * pointOf(window);
 // At this share the size line carries the checkpoint note once per compaction cycle, early enough to write it before the summary has to carry everything.
-const HALF = 0.5;
-export const isHalf = (tokens, window) => tokens >= HALF * (window - HEADROOM);
+export const HALF = 0.5;
+export const isHalf = (tokens, window) => tokens >= HALF * pointOf(window);
 export const CHECKPOINT_NOTE = "Context is half full. Saving a checkpoint is recommended.";
 export const NEAR_NOTE = `Raise it (the raise argument of ${CONTEXT_TOOL}) only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact.`;
 
@@ -60,7 +61,7 @@ export const onceNote = (base) => `Until the next compaction, then back to ${k(b
 const k = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1_000)}k`);
 
 export function sizeNote(tokens, window) {
-  const near = `auto-compacts near ${k(window - HEADROOM)} (autocompact ${k(window)}).`;
+  const near = `auto-compacts near ${k(pointOf(window))} (autocompact ${k(window)}).`;
   return typeof tokens === "number" ? `empstack context: ${k(tokens)} tokens in use; ${near}` : `empstack context: ${near}`;
 }
 

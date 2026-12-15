@@ -8,6 +8,7 @@
 
 ### Added
 
+- **The sidebar opens on a Context card: the tokens in use against where the session auto-compacts, a bar that turns yellow at half and red near that point, and a Compact button that does what `/compact` does.** Claude Code's desktop app moved its own usage display under the message box. The card's folded Breakdown lists the context by group in a traffic light's colors (🟡 whole definitions, 🔵 names and descriptions, ⚪ loaded only once fetched), each group opening to its servers, plugins or files, and counts the tools a deny rule hides. It reads the breakdown only while open, once per turn (a local count of about 100 ms on Claude Code 2.1.346).
 - **An MCP server whose every tool tool pruning (or any deny rule) hides no longer sends its instructions with every request: they shrink to one line and come back with its tools.** Claude Code sends a server's instructions once a session, at the first request, and not again when a deny rule is lifted (measured, 2.1.346), so empstack keeps the held text in the session's state folder and hands it over with the next prompt, or with the ToolSearch or MCP call, once a tool of that server is listed again, once per conversation. A held block ends at the next `## ` line, so a heading inside a server's instructions, which could open another server's, stays as it was. In a real session the restored instructions reached the model and its tool call worked.
 
 ### Fixed

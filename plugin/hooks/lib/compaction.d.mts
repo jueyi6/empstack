@@ -8,6 +8,7 @@ export declare const NEAR_NOTE: string
 export declare const CHECKPOINT_NOTE: string
 export declare function isHalf(tokens: number, window: number): boolean
 export declare function isNear(tokens: number, window: number): boolean
+export declare function pointOf(window: number): number
 export declare function mostOf(base: number, max: number): number
 export declare function raiseNote(most: number, base: number): string
 export declare function windowFrom(max: number, env: string | undefined, model: string, byModel: unknown, general: unknown): number

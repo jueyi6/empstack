@@ -101,6 +101,9 @@ export const TIPS = {
     'switch/mcp idle': 'Desktop MCP servers start on first use and stop when idle: off, 30m, 60m, 2h; untouched leaves them.',
     'switch/mcp idle keep': 'Desktop MCP servers that stay always on despite mcp idle.',
 
+    'ui/context': 'Tokens this session uses, against where it auto-compacts. Compact does what /compact does.',
+    'ui/context parts': 'What the context holds: 🟡 whole definitions, 🔵 names and descriptions, ⚪ only once fetched.',
+    'ui/hidden': 'Tools a deny rule keeps out of this session, tool pruning\'s among them.',
     'ui/steps': 'The playbook steps for this task, as the task list shows them.',
     'ui/flow': 'Playbooks passed through so far, and the next one.',
     'ui/turn': 'The playbooks and skills this turn opened.',
@@ -224,6 +227,9 @@ export const TIPS = {
     'switch/mcp idle': '데스크톱 MCP 서버를 첫 호출에 켜고 놀면 끔: off, 30m, 60m, 2h. untouched는 안 건드림',
     'switch/mcp idle keep': 'mcp idle이어도 항상 켜 둘 데스크톱 MCP 서버',
 
+    'ui/context': '이 세션이 쓰는 토큰과 자동 압축 지점. 압축 버튼은 /compact와 같음',
+    'ui/context parts': '컨텍스트 구성: 🟡 정의 전체, 🔵 이름과 설명만, ⚪ 불러온 뒤에만 들어감',
+    'ui/hidden': 'deny 규칙으로 이 세션에서 빠진 도구(도구 정리가 뺀 것 포함)',
     'ui/steps': '이 작업의 플레이북 단계를 할 일 목록처럼 보여줌',
     'ui/flow': '지금까지 거친 플레이북과 다음 플레이북',
     'ui/turn': '이번 턴에 연 플레이북과 스킬',

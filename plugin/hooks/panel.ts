@@ -460,7 +460,9 @@ export type Labels = Record<
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
-  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize',
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize'
+  | 'context' | 'compact' | 'notCompacted' | 'parts' | 'instructions' | 'hidden' | 'unit' | 'wholeServer'
+  | 'messages' | 'systemPrompt' | 'tools' | 'mcp' | 'skills' | 'plugins' | 'agentTypes' | 'memory',
   string
 >
 
@@ -480,6 +482,8 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
+    context: 'Context', compact: 'Compact', notCompacted: 'Not compacted:', parts: 'Breakdown', instructions: 'instructions', hidden: 'Hidden', unit: '', wholeServer: 'all',
+    messages: 'Messages', systemPrompt: 'System prompt', tools: 'Built-in tools', mcp: 'MCP', skills: 'Skills', plugins: 'Plugins', agentTypes: 'Agents', memory: 'Memory',
   },
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', agents: '서브에이전트', running: '실행 중',
@@ -496,6 +500,8 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
+    context: '컨텍스트', compact: '압축', notCompacted: '압축 안 됨:', parts: '구성', instructions: '안내문', hidden: '숨김', unit: '개', wholeServer: '전체',
+    messages: '메시지', systemPrompt: '시스템 프롬프트', tools: '기본 도구', mcp: 'MCP', skills: '스킬', plugins: '플러그인', agentTypes: '에이전트', memory: '메모리',
   },
 }
 
