@@ -89,7 +89,6 @@ type World = {
   settingsFile?: string
   hubFile?: string
   usage?: () => { tokens: number; window: number }
-  isInteractive?: boolean
   isRegisterRefused?: boolean
   disk?: Record<string, string>
   run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | void
@@ -145,7 +144,6 @@ const engine = (
     settingsFile,
     hubFile,
     usage = () => ({ tokens: 50_000, window: 1_000_000 }),
-    isInteractive = true,
     isRegisterRefused = false,
     disk: diskFiles,
     run = () => undefined,
@@ -389,7 +387,8 @@ const engine = (
     const names = isPlaybooks ? ['bug-fix.md'] : FOLDERS
     return { value: names.map(name => ({ name, kind: isPlaybooks ? ('file' as const) : ('dir' as const), size: 0, mtimeMs: 0, isLink: false })) }
   })
-  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, isInteractive } }))
+  // As Claude Code answers it: only session.start's input says whether a person is at the prompt.
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.list', () => ({ value: listed }))
   on('tool.register', (_, e) => {
@@ -1369,7 +1368,7 @@ test('a copy the engine refuses leaves the spawn on worker', async ($, on) => {
 })
 
 const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
-  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, isInteractive: !isHeadless, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
+  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
   const sent = {
     root,
     tools,
@@ -1669,6 +1668,14 @@ test('adaptive: a headless session, which refuses $.session.compact, compacts th
   await $.session.compact({ trigger: 'manual', messages: SAID_HI })
   expect(sent.compactions).toEqual([KEPT, ''])
   expect(sent.prompts()).toEqual([['build the importer']])
+})
+
+test('adaptive: in the terminal the compaction goes through $.session.compact and runs no /compact', async ($, on) => {
+  const sent = adaptive(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect([sent.compactions, sent.commands, sent.prompts()]).toEqual([[KEPT], [], [['build the importer']]])
 })
 
 const NOT_COMPACTED = expect.stringMatching(/^empstack did not compact last turn: .+\. The conversation is as it was\.$/)

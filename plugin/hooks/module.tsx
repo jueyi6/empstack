@@ -421,7 +421,7 @@ const listContextTool = async ($: EngineInterface) =>
 let ready: Promise<void> = Promise.resolve()
 
 // Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
-const start = async ($: EngineInterface) => {
+const start = async ($: EngineInterface, isInteractive: boolean) => {
   const logged =
     <T,>(where: string, fallback: T) =>
     (error: unknown) => {
@@ -441,7 +441,7 @@ const start = async ($: EngineInterface) => {
     $.agent.list().catch(logged('agents', [])),
     readKeptDays($).catch(logged('days kept', false)),
     readCompaction($).catch(logged('compaction settings', false)),
-    begin($).catch(logged('compaction', undefined)),
+    begin($, isInteractive).catch(logged('compaction', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
@@ -938,7 +938,7 @@ export const register: Register = (on, options) => {
   })
 
   on('session.start', async ($, e, next) => {
-    await start($).catch(error => report($, 'session start', error))
+    await start($, e.isInteractive).catch(error => report($, 'session start', error))
     await recordsOf($).catch(error => report($, 'skill records', error))
     refusals.clear()
     newTurnCopies()

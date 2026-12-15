@@ -28,6 +28,8 @@ let keep: string | undefined
 let failure: string | undefined
 // The checkpoint note comes once per compaction cycle.
 let isCheckpointed = false
+// Only session.start's input says whether a person is at the prompt; $.session.info() does not. Unheard, /compact, which runs anywhere.
+let isInteractive = false
 
 async function record($: EngineInterface) {
   if (isRecorded) return
@@ -42,7 +44,8 @@ async function record($: EngineInterface) {
   isRecorded = true
 }
 
-export async function begin($: EngineInterface) {
+export async function begin($: EngineInterface, interactive: boolean) {
+  isInteractive = interactive
   await record($)
 }
 
@@ -174,7 +177,7 @@ export async function setSessionAutocompact($: EngineInterface, arg: string): Pr
 // The interactive CLI compacts through $.session.compact; a headless session (SDK, -p, desktop app) refuses that and uses /compact, which runs once idle, before `next`.
 // The desktop app shows that /compact as the person's message, so it goes bare and summaryOf hands the summarizer the instructions.
 async function compactWith($: EngineInterface, instructions: string) {
-  if (!(await $.session.info()).isInteractive) {
+  if (!isInteractive) {
     keep = instructions
     try {
       await $.command.run({ command: 'compact' })

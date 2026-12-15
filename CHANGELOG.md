@@ -52,6 +52,7 @@
 
 ### Fixed
 
+- **In the terminal, empstack's compaction (the `adaptive-autocompact` tool) no longer adds a `/compact` you did not type.** empstack asked `$.session.info()` whether a person is at the prompt, which it never says, so the interactive CLI took the headless path: a queued `/compact` whose command rows stay in the conversation, and a compaction a hook vetoes still sent the next request. It now takes that from the session start, and the terminal compacts through `$.session.compact`.
 - Once the last subagent ended, the sidebar's half-second timer kept running and threw an error at every tick. It now stops.
 - A switch pinned in the switchboard now sets the model of the agents a Claude Code workflow (the `Workflow` tool) starts. They make no Agent call, so the pin never reached them: they ran on the model the script named, or else the lead's. Their effort stays the script's: Claude Code 2.1.346 takes a model from the spawn hook but not an effort.
 
