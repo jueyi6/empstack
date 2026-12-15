@@ -10,11 +10,8 @@ export const sizeText = (n) => {
   return String(Math.round(n));
 };
 
-const CELLS = 10;
-export const barOf = (tokens, point) => {
-  const filled = Math.min(CELLS, Math.max(0, Math.round((CELLS * (tokens ?? 0)) / point)));
-  return "▰".repeat(filled) + "▱".repeat(CELLS - filled);
-};
+// How far the bar fills toward the point, as a Box width; the engine takes whole percentages.
+export const fillOf = (tokens, point) => `${Math.min(100, Math.max(0, Math.round((100 * (tokens ?? 0)) / point)))}%`;
 
 // The thresholds of the size line: a checkpoint is due at half, the raise note comes near the point.
 export const levelOf = (tokens, point) => (typeof tokens !== "number" ? "low" : tokens >= NEAR * point ? "near" : tokens >= HALF * point ? "half" : "low");

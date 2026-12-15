@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barOf, contextGroups, hiddenTools, levelOf, sizeText } from "../../../plugin/hooks/lib/context-card.mjs";
+import { contextGroups, fillOf, hiddenTools, levelOf, sizeText } from "../../../plugin/hooks/lib/context-card.mjs";
 
 // Trimmed from $.session.usage({ breakdown: "summary" }) on Claude Code 2.1.346.
 const cat = (id, tokens, kind = "used") => ({ id, name: id, tokens, color: "", isDeferred: kind === "deferred", kind });
@@ -107,9 +107,7 @@ test("tools denied by name are hidden, by server; a rule with a pattern hides no
 
 test("sizes read like the size line, and the bar fills toward the autocompact point", () => {
   assert.deepEqual([367, 5469, 55_300, 287_000, 1_000_000, 1_250_000].map(sizeText), ["367", "5.5k", "55.3k", "287k", "1M", "1.25M"]);
-  assert.equal(barOf(55_300, 287_000), "▰▰▱▱▱▱▱▱▱▱");
-  assert.equal(barOf(0, 287_000), "▱▱▱▱▱▱▱▱▱▱");
-  assert.equal(barOf(400_000, 287_000), "▰▰▰▰▰▰▰▰▰▰");
+  assert.deepEqual([55_300, 0, undefined, 400_000].map((tokens) => fillOf(tokens, 287_000)), ["19%", "0%", "0%", "100%"]);
   // Green until half, when a checkpoint is due; yellow until the size line nears the point; red past it.
   assert.deepEqual([100_000, 150_000, 220_000, undefined].map((tokens) => levelOf(tokens, 287_000)), ["low", "half", "near", "low"]);
 });

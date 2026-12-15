@@ -25,7 +25,7 @@ import {
   tempDirsOf,
   wrappedNodes,
 } from './lib/mcp-idle.mjs'
-import { barOf, contextGroups, hiddenTools, levelOf, sizeText } from './lib/context-card.mjs'
+import { contextGroups, fillOf, hiddenTools, levelOf, sizeText } from './lib/context-card.mjs'
 import type { ContextGroup, ContextGroupName, Hidden, Tokens } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
@@ -74,6 +74,7 @@ const DONE = 'success'
 const NOW = 'warning'
 const FAILED = 'error'
 const HEAD = 'suggestion'
+const TRACK = 'subtle'
 const VALUE = DONE
 const SIZE_WIDTH = { terminal: 5, other: 9 }
 const SUBMIT_WIDTH = 8
@@ -1044,8 +1045,6 @@ export const register: Register = (on, options) => {
             <Text> </Text>
             <Text>{`${now.tokens === undefined ? '—' : sizeText(now.tokens)} / ${sizeText(point)}`}</Text>
             <Text> </Text>
-            <Text color={LEVEL[levelOf(now.tokens, point)]}>{barOf(now.tokens, point)}</Text>
-            <Text> </Text>
             {pressed(
               <Button
                 key="compact"
@@ -1067,6 +1066,9 @@ export const register: Register = (on, options) => {
             )}
           </Box>,
         )}
+        <Box key="ctx-bar" width="100%" height={1} backgroundColor={TRACK}>
+          <Box key="ctx-bar:fill" width={fillOf(now.tokens, point)} height={1} backgroundColor={LEVEL[levelOf(now.tokens, point)]} />
+        </Box>
         {tipped(
           'ui/context parts',
           2,

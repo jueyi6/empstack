@@ -3323,12 +3323,17 @@ test('the sidebar opens on a context card: tokens against the autocompact point,
   // On top, above the playbook the session is in.
   expect(texts.indexOf('컨텍스트')).toBeLessThan(texts.indexOf('아직 playbook 없음'))
   expect(texts.indexOf('컨텍스트')).toBeGreaterThan(-1)
-  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k ▰▱▱▱▱▱▱▱▱▱ 압축', '> 구성'])
-  const level = async () => (await ui.findAll({ type: 'Text' })).find(text => /^[▰▱]+$/.test(text.text))?.props.color
-  expect(await level()).toBe('success')
+  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k 압축', '> 구성'])
+  // A bar of Boxes under the line, as wide as the card: the fill on a subtle track.
+  const bar = async () => {
+    const boxes = await ui.findAll({ type: 'Box' })
+    const [track, fill] = ['ctx-bar', 'ctx-bar:fill'].map(key => boxes.find(box => box.key === key)?.props)
+    return [track?.width, track?.backgroundColor, fill?.width, fill?.backgroundColor]
+  }
+  expect(await bar()).toEqual(['100%', 'subtle', '6%', 'success'])
   used.tokens = 800_000
   await $.session.measure({ context: { tokens: 800_000, window: 1_000_000, percent: 80 }, rateLimits: [], changed: ['context'] })
-  expect([(await cardTexts(ui))[0], await level()]).toEqual(['컨텍스트 800k / 967k ▰▰▰▰▰▰▰▰▱▱ 압축', 'error'])
+  expect([(await cardTexts(ui))[0], await bar()]).toEqual(['컨텍스트 800k / 967k 압축', ['100%', 'subtle', '83%', 'error']])
   // The same compaction /compact makes, so it takes the handoff shape.
   await ui.press({ key: 'compact' })
   expect(compactions.map(text => text?.endsWith(SUMMARY_SHAPE))).toEqual([true])
@@ -3347,7 +3352,7 @@ test('in the desktop app the compact button runs /compact, and a refusal comes b
   })
   await $.session.start({ ...START, isInteractive: false })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await cardTexts(ui))[0]).toBe('Context 50k / 967k ▰▱▱▱▱▱▱▱▱▱ Compact')
+  expect((await cardTexts(ui))[0]).toBe('Context 50k / 967k Compact')
   await ui.press({ key: 'compact' })
   refuse.isOn = true
   await ui.press({ key: 'compact' })
