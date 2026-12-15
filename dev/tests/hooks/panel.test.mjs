@@ -408,7 +408,7 @@ test("sidebar, adaptive autocompact and skill fold, read only at session start, 
   assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: [start] · empstack · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nskill fold: off\n"), started)), ["skill fold: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(now)), [], "with no start given, nothing waits");
-  assert.deepEqual(settingRows(switchesOf(now)).map((row) => row.name), ["sidebar", "mode", "subagent approval", "nested subagents", "autonomous scope", "prose check", "serial reads", "bulk reads", "file collisions", "bug review", "skill fold", "adaptive autocompact", "adaptive prune"], "sidebar comes first");
+  assert.deepEqual(settingRows(switchesOf(now)).map((row) => row.name), ["sidebar", "mode", "subagent approval", "nested subagents", "autonomous scope", "prose check", "serial reads", "bulk reads", "file collisions", "bug review", "skill fold", "adaptive autocompact", "adaptive prune", "auto prune"], "sidebar comes first");
   assert.deepEqual(marked(viewOf(catalog, unseen(), now, started, undefined, LABELS.Korean).switches), ["sidebar: start · [empstack] · off (다음 세션)"]);
   assert.deepEqual(marked(switchesOf(parseSwitches("pane: on\nadaptive autocompact: on\n"), started)), ["sidebar: start · [empstack] · off (next session)"], "a legacy pane line reads as sidebar");
 });

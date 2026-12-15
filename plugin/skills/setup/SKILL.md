@@ -125,6 +125,7 @@ skill fold: on                # off: list every skill's description, even ones t
 sidebar: start                # empstack: opens at the first skill or playbook; off: only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 adaptive prune: off           # on: Claude may also cut big tool results it no longer needs, the rest kept word for word
+auto prune: off               # on: at the autocompact point, old results over 5,000 characters are cut before any summary
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json
 sonnet autocompact: auto      # where a Sonnet session or subagent auto-compacts; kept in step with settings.json
 opus autocompact: auto        # where an Opus session or subagent auto-compacts; kept in step with settings.json
