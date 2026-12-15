@@ -45,6 +45,7 @@ export declare const SETTING_NAMES: string[]
 export declare function isAutocompactLine(name: string): boolean
 export declare function isAgentAutocompactLine(name: string): boolean
 export declare function isAgentTypeName(type: string): boolean
+export declare const WORKER: 'worker'
 export declare function agentSize(board: Switchboard, type: string, prompt: unknown): number | undefined
 export declare function autocompactValue(raw: string): AutocompactSize | undefined
 export declare function settingLines(text: string): string[]

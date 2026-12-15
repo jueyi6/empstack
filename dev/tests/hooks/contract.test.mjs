@@ -15,7 +15,7 @@ const files = (folder) => ({
 });
 const brief = (type, prompt, folder = "/p/skills/empstack") => workerBrief(type, prompt, files(folder));
 
-for (const agentType of ["empstack:poteto-agent", "empstack:poteto-agent-200k", "empstack:poteto-agent-1M", "empstack:poteto-agent-150500", "general-purpose", "Explore"]) {
+for (const agentType of ["empstack:worker", "empstack:worker-200k", "empstack:worker-1M", "empstack:worker-150500", "general-purpose", "Explore"]) {
   test(`SubagentStart(${agentType}) gets the worker contract`, () => {
     assert.equal(
       workerContract(agentType, pluginRoot),
@@ -33,7 +33,7 @@ test("the contract links the reference by absolute path under the plugin root, i
   assert.equal(workerContract("Explore", "C:\\x\\plugin").split("Full contract: ")[1], "C:\\x\\plugin\\skills\\empstack\\references\\worker-contract.md");
 });
 
-for (const agentType of ["empstack:comment-sicko", "empstack:poteto-agent-x", "empstack:reviewer-200k", "Plan", "", undefined]) {
+for (const agentType of ["empstack:comment-sicko", "empstack:worker-x", "empstack:reviewer-200k", "Plan", "", undefined]) {
   test(`SubagentStart(${JSON.stringify(agentType)}) gets nothing`, () => {
     assert.equal(workerContract(agentType, pluginRoot), undefined);
   });
@@ -46,7 +46,7 @@ test("a worker's brief opens with worker.md, its links made absolute, and ends w
   assert.doesNotMatch(out, /\]\(references\//);
   assert.ok(out.endsWith("\n\n---\n\nYour kickoff:\n\nGoal: fix it."));
   assert.doesNotMatch(out, /## (Answer a question|Review a change)/);
-  assert.match(brief("empstack:poteto-agent-200k", "Goal: x.", "C:\\p\\skills\\empstack"), /\]\(C:\\p\\skills\\empstack\\references\\subagents\.md\)/);
+  assert.match(brief("empstack:worker-200k", "Goal: x.", "C:\\p\\skills\\empstack"), /\]\(C:\\p\\skills\\empstack\\references\\subagents\.md\)/);
 });
 
 test("a question gets the Answer section, a check of someone else's change the Review section", () => {
@@ -54,7 +54,7 @@ test("a question gets the Answer section, a check of someone else's change the R
   assert.deepEqual(sections("Explore", "Where is X?"), ["Answer a question"]);
   for (const seat of ["explorer", "history reader", "record investigator", "feature reader", "artifact parser", "upstream reader"])
     assert.deepEqual(sections("general-purpose", `Goal: find X.\nSwitch: ${seat}\n`), ["Answer a question"], seat);
-  for (const seat of ["verifier", "trail reviewer"]) assert.deepEqual(sections("empstack:poteto-agent", `Goal: check it.\nSwitch: ${seat}`), ["Review a change"], seat);
+  for (const seat of ["verifier", "trail reviewer"]) assert.deepEqual(sections("empstack:worker", `Goal: check it.\nSwitch: ${seat}`), ["Review a change"], seat);
   assert.deepEqual(sections("general-purpose", "Goal: x.\nSwitch: interrogate reviewers 2"), []);
   assert.match(brief("general-purpose", "Switch: verifier"), /P1 means[\s\S]*CLAUDE_CONFIG_DIR[\s\S]*Your kickoff:\n\nSwitch: verifier$/);
 });
@@ -72,15 +72,15 @@ test("the old first line that sent a worker to worker.md is dropped, since the r
 
 test("an arena runner, a type that is no worker, and a brief already opened get nothing", () => {
   assert.equal(brief("general-purpose", "Task: build it.\nSwitch: arena runners 2"), undefined);
-  for (const type of ["Plan", "empstack:comment-sicko", "fork", "empstack:poteto-agent-x", undefined]) assert.equal(brief(type, "Goal: x."), undefined, String(type));
+  for (const type of ["Plan", "empstack:comment-sicko", "fork", "empstack:worker-x", undefined]) assert.equal(brief(type, "Goal: x."), undefined, String(type));
   const once = brief("general-purpose", "Goal: x.");
   assert.equal(brief("general-purpose", once), undefined);
   assert.ok(brief("general-purpose", "Goal: review the code that writes `[empstack worker rules]`.").startsWith("[empstack worker rules]"));
   assert.equal(brief("general-purpose", undefined), undefined);
 });
 
-test("a poteto worker is sent to worker.md, not to the lead's Principles list", () => {
-  const { prompt } = agentFile(readFileSync(join(pluginRoot, "agents", "poteto-agent.md"), "utf8"));
+test("a worker is sent to worker.md, not to the lead's Principles list", () => {
+  const { prompt } = agentFile(readFileSync(join(pluginRoot, "agents", "worker.md"), "utf8"));
   assert.match(prompt, /`worker\.md`/);
   assert.doesNotMatch(prompt, /Principles/);
 });

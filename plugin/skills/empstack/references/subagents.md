@@ -17,7 +17,7 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 
 **Spawning.** Give file paths, not pasted context. Never poll.
 
-- Inside a playbook step: `subagent_type: "empstack:poteto-agent"`. **interrogate** and **arena** name their own type.
+- Inside a playbook step: `subagent_type: "empstack:worker"`. **interrogate** and **arena** name their own type.
 - Read-only: a search goes to `Explore`, which reads excerpts. A review or audit that must read files whole goes to `general-purpose`. Either way, put "do not edit files" in the brief and run `git status` afterward.
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
 - Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so for work that depends on uncommitted changes, write them, untracked files included, to a patch the brief says to `git apply` and confirm with `git status`. Once you have what you need from a worktree, remove it with `git worktree remove` and delete its branch, unless it holds unmerged work you still need.
@@ -32,7 +32,7 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 
 **Switch line.** A brief that belongs to a spawn point a skill names carries a line of its own that reads `Switch: <name>`, or `Switch: <name> <seat>` for seat `<seat>` of a panel, counting from 1. A brief with no such line reads the `default` switch. Under `auto`, you pick `model` and `effort` for each call by your own judgment of the work. A panel seat follows `panels.md`.
 
-The person pins a switch in `~/.claude/empstack/switches.md` (under `CLAUDE_CONFIG_DIR` when that is set), the one place models are set. A hook then replaces the call's model, and its effort when the pin names one. Read that file before the delegation plan. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, your model for `general-purpose` and `empstack:poteto-agent`.
+The person pins a switch in `~/.claude/empstack/switches.md` (under `CLAUDE_CONFIG_DIR` when that is set), the one place models are set. A hook then replaces the call's model, and its effort when the pin names one. Read that file before the delegation plan. A pinned value is what runs, so put it in the plan and in any report of a subagent's model. A switch set to `inherit` drops `model` and `effort`, so the subagent runs on its type's default, your model for `general-purpose` and `empstack:worker`.
 
 If the Agent tool rejects a value, use the nearest effort it accepts for the same model, then another model it accepts, and say so. Leaving out `model` is no way out, since a hook refuses that under `auto` and puts a pin back. When a pinned value is rejected, tell the person their pin cannot run. **Arena** replaces the second step: a runner still rejected is dropped, keeping at least two, and a cross-judge still rejected is skipped.
 

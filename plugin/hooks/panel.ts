@@ -3,7 +3,7 @@ import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
-import { CLAUDE_CALLS, MODELS, SETTING_OPTIONS, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, MODELS, SETTING_OPTIONS, WORKER, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for the main chat on a subscription, 1h.
@@ -84,7 +84,7 @@ export type SwitchEdit =
   | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'retention' | 'idleMin'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
-export type Uncopied = { unreadable: readonly string[] } | { refused: string }
+export type Uncopied = { unreadable: readonly string[] } | { refused: string } | { sameName: true }
 export type SwitchesView = {
   sidebar: SwitchRow[]
   delegation: SwitchRow[]
@@ -112,7 +112,6 @@ export type View = {
   switches: SwitchesView
 }
 
-export const POTETO = 'poteto-agent'
 
 export const PLAYBOOKS = 'skills/empstack/playbooks'
 
@@ -301,7 +300,7 @@ export function switchesOf(
   session?: SessionAutocompact,
   labels: Labels = LABELS.English,
   isDesktopChanged = false,
-  agents: readonly string[] = [POTETO],
+  agents: readonly string[] = [WORKER],
   uncopied: ReadonlyMap<string, Uncopied> = new Map(),
   ttl?: CacheTtl,
   keptDays?: number,
@@ -345,7 +344,7 @@ export function switchesOf(
     const why = uncopied.get(type)
     const problem = !agents.some(agent => agent.toLowerCase() === type.toLowerCase())
       ? labels.noAgentFile
-      : why && ('refused' in why ? `${labels.refused} ${why.refused}` : `${labels.notCopied} ${why.unreadable.join(', ')}`)
+      : why && ('sameName' in why ? labels.sameName : 'refused' in why ? `${labels.refused} ${why.refused}` : `${labels.notCopied} ${why.unreadable.join(', ')}`)
     return {
       name: type,
       value,
@@ -422,7 +421,7 @@ export function viewOf(
   session?: SessionAutocompact,
   labels: Labels = LABELS.English,
   isDesktopChanged = false,
-  agentTypes: readonly string[] = [POTETO],
+  agentTypes: readonly string[] = [WORKER],
   uncopied: ReadonlyMap<string, Uncopied> = new Map(),
   ttl?: CacheTtl,
   keptDays?: number,
@@ -458,7 +457,7 @@ export type Labels = Record<
   | Group
   | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
-  | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'desktopName' | 'untouched' | 'restartDesktop'
+  | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize'
   | 'context' | 'compact' | 'notCompacted' | 'parts' | 'instructions' | 'hidden' | 'unit' | 'wholeServer'
@@ -473,7 +472,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
     delegationName: 'subagent delegation', autonomousName: 'autonomous runs', checksName: 'empstack checks', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
-    noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file',
+    noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
     cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'main cache not 1h',
@@ -491,7 +490,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',
     delegationName: '서브에이전트 위임', autonomousName: '무인 실행', checksName: 'empstack 점검', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
-    noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음',
+    noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',
     cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '메인 캐시 1h 아님',

@@ -205,6 +205,14 @@ test("the sync renames a legacy pane line to sidebar in place, its template comm
   assert.equal(withLegacyLinesRenamed("pane: on\r\nsidebar: off\r\n"), "sidebar: off\r\n");
 });
 
+test("the sync renames the worker's size line from its old name, poteto-agent, once; a worker line already there wins", () => {
+  const board = "mode: solo                    # a\npoteto-agent autocompact: 150k  # mine\nhaiku autocompact: auto       # b\n";
+  const out = syncHub({ board, settings: "{}", hub: hubOf({}) });
+  assert.equal(out.board.split("\n")[1], `${"worker autocompact: 150k".padEnd(32)}# mine`, "its comment column kept");
+  assert.equal(syncHub({ board: out.board, settings: "{}", hub: out.hub ?? hubOf({}) }).board, undefined, "a second sync renames nothing");
+  assert.equal(withLegacyLinesRenamed("worker autocompact: 200k\npoteto-agent autocompact: 150k\n"), "worker autocompact: 200k\n");
+});
+
 test("the sync renames a legacy `side fixes: all` to `autonomous scope: nearby` in place, its comment column kept and template comment reworded, once", () => {
   const board = `mode: solo                    # a\n${"side fixes: all".padEnd(30)}# all: an autonomous run also fixes what it finds off the goal\nhaiku autocompact: auto       # b\n`;
   const out = syncHub({ board, settings: "{}", hub: hubOf({}) });

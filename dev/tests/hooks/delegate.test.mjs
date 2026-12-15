@@ -208,7 +208,7 @@ test("by default a subagent may start agents only as an autopilot owner", async 
 test("a brief the hook opened with the worker rules is still read for its own Switch line", async () => {
   const skill = join(resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugin"), "skills", "empstack");
   const files = { folder: "/p/skills/empstack", worker: readFileSync(join(skill, "worker.md"), "utf8"), contract: readFileSync(join(skill, "references", "worker-contract.md"), "utf8") };
-  for (const type of ["empstack:poteto-agent", "Explore"]) {
+  for (const type of ["empstack:worker", "Explore"]) {
     assert.equal(await fromSubagent({ depth: 1, brief: workerBrief(type, "Goal: land PR 2.\nSwitch: autopilot owner\n", files) }), undefined, type);
     assert.match(await fromSubagent({ depth: 1, brief: workerBrief(type, "Goal: fix it.\nSwitch: verifier\n", files) }), /Only an autopilot owner/, type);
   }

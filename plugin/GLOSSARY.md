@@ -31,7 +31,7 @@ A **Subagent** that carries one whole unit of work, such as one PR, from build t
 _Avoid_: PR agent
 
 **Worker**:
-A **Subagent** that does one piece of a task: implement, verify, review, or explore. By default a worker starts no agents.
+A **Subagent** that does one piece of a task: implement, verify, review, or explore. By default a worker starts no agents. `empstack:worker` is empstack's agent type for one.
 _Avoid_: helper
 
 **Nested subagent**:
@@ -44,7 +44,7 @@ A **Subagent** that starts with the **Lead**'s whole conversation instead of a b
 ## Settings
 
 **Switch**:
-One named setting that decides the model and effort for the **Subagents** started at one place in empstack, and, when its value ends with a size such as `150k`, where those that run as `poteto-agent` auto-compact. The `claude -p` switch does it for the `claude` commands agents run in the shell.
+One named setting that decides the model and effort for the **Subagents** started at one place in empstack, and, when its value ends with a size such as `150k`, where those that run as `empstack:worker` auto-compact. The `claude -p` switch does it for the `claude` commands agents run in the shell.
 _Avoid_: role
 
 **Switchboard**:

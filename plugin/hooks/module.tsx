@@ -32,12 +32,11 @@ import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { withShape } from './lib/summary.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { CLAUDE_CALLS, agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, WORKER, agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { Model, Switchboard } from './lib/switchboard.mjs'
 import {
   LABELS,
   PLAYBOOKS,
-  POTETO,
   agentLine,
   IDLE_MIN_TOKENS,
   catalogOf,
@@ -338,7 +337,7 @@ const start = async ($: EngineInterface) => {
   $.ui.invalidate('ui.render')
 }
 
-// A subagent auto-compacts at its agent type's autoCompactWindow, which only lowers the size settings give it. So each size a seat names gets a copy of poteto-agent at that size,
+// A subagent auto-compacts at its agent type's autoCompactWindow, which only lowers the size settings give it. So each size a seat names gets a copy of worker at that size,
 // and each `<agent type> autocompact` line a copy of that type from its file; spawns run on the copy. Claude Code's own types have no file and keep the settings' size.
 const copyName = (type: string, size: number) => `${type}-${sizeName(size)}`
 // The engine dispatches a type only from the turn after it registers, so a copy registered mid-turn waits in `pending` for the next prompt.
@@ -350,10 +349,13 @@ const refusals = new Map<string, { type: string; reason: string }>()
 // One with an unreadable kept field is not copied, so its spawns keep the type.
 type AgentFile = { name: string; path: string; unreadable: string[] }
 let agentFiles = new Map<string, AgentFile>()
+// The person's own agent named worker: a size line names empstack's worker, so theirs is never copied.
+let isWorkerNamed = false
 
 async function findAgents($: EngineInterface) {
   const [dir, cwd] = await Promise.all([configDir($), $.session.cwd()])
   const found = new Map<string, AgentFile>()
+  let isNamed = false
   for (const folder of [dir && `${dir}/agents`, `${cwd}/.claude/agents`]) {
     if (!folder) continue
     const files = (await $.fs.list(folder).catch(() => [])).filter(file => file.kind === 'file' && file.name.endsWith('.md'))
@@ -363,25 +365,28 @@ async function findAgents($: EngineInterface) {
       if (text === undefined) continue
       const { fields, unreadable } = agentFile(text)
       const name = typeof fields.name === 'string' && fields.name ? fields.name : file.name.slice(0, -'.md'.length)
-      if (isAgentTypeName(name)) found.set(name.toLowerCase(), { name, path, unreadable })
+      if (name.toLowerCase() === WORKER) isNamed = true
+      else if (isAgentTypeName(name)) found.set(name.toLowerCase(), { name, path, unreadable })
     }
   }
   agentFiles = found
+  isWorkerNamed = isNamed
 }
 
-const agentTypes = () => [POTETO, ...[...agentFiles.values()].map(agent => agent.name).filter(name => name.toLowerCase() !== POTETO)]
+const agentTypes = () => [WORKER, ...[...agentFiles.values()].map(agent => agent.name)]
 const uncopied = () =>
   new Map<string, Uncopied>([
+    ...(isWorkerNamed ? [[WORKER, { sameName: true }] as const] : []),
     ...[...refusals.values()].map(({ type, reason }) => [type, { refused: reason }] as const),
     ...[...agentFiles.values()].flatMap(agent => (agent.unreadable.length > 0 ? [[agent.name, { unreadable: agent.unreadable }] as const] : [])),
   ])
 
 // The `claude -p` switch pins shell calls, which no copy serves.
 const wanted = ($: EngineInterface, read: Switchboard) => [
-  ...[...read.models].flatMap(([name, seats]) => (name === CLAUDE_CALLS ? [] : [seats].flat())).flatMap(seat => (seat.autocompact ? [[POTETO, seat.autocompact] as const] : [])),
+  ...[...read.models].flatMap(([name, seats]) => (name === CLAUDE_CALLS ? [] : [seats].flat())).flatMap(seat => (seat.autocompact ? [[WORKER, seat.autocompact] as const] : [])),
   ...read.agentAutocompact,
 ].flatMap(([type, size]) => {
-  const file = type === POTETO ? { name: POTETO, path: `${$.plugin.root}/agents/${POTETO}.md`, unreadable: [] } : agentFiles.get(type)
+  const file = type === WORKER ? { name: WORKER, path: `${$.plugin.root}/agents/${WORKER}.md`, unreadable: [] } : agentFiles.get(type)
   return file && file.unreadable.length === 0 ? [{ name: file.name, path: file.path, size, copy: copyName(file.name, size) }] : []
 })
 
@@ -395,6 +400,7 @@ async function registerCopies($: EngineInterface, isMidTurn = false) {
       (async () => {
         const { fields, prompt, unreadable } = agentFile(await $.fs.read(path))
         const found = agentFiles.get(name.toLowerCase())
+        const type = name === WORKER ? `${$.plugin.name}:${WORKER}` : name
         if (unreadable.length > 0) {
           if (found) found.unreadable = unreadable
           return
@@ -402,7 +408,7 @@ async function registerCopies($: EngineInterface, isMidTurn = false) {
         await $.agent.register({
           ...Object.fromEntries(Object.entries(fields).filter(([key]) => COPIED.includes(key))),
           name: copy,
-          description: `${name} that auto-compacts at ${sizeName(size)}. empstack picks it: spawn ${name}.`,
+          description: `${type} that auto-compacts at ${sizeName(size)}. empstack picks it: spawn ${type}.`,
           prompt,
           autoCompactWindow: size,
         })
@@ -421,7 +427,7 @@ function newTurnCopies() {
 }
 
 function onCopy(e: AgentSpawnInput, plugin: string): AgentSpawnInput {
-  const type = e.subagentType === `${plugin}:${POTETO}` ? POTETO : e.subagentType.includes(':') ? undefined : agentFiles.get(e.subagentType.toLowerCase())?.name
+  const type = e.subagentType === `${plugin}:${WORKER}` ? WORKER : e.subagentType.includes(':') ? undefined : agentFiles.get(e.subagentType.toLowerCase())?.name
   const size = type && agentSize(board, type, e.prompt)
   const copy = type && size !== undefined ? copyName(type, size) : undefined
   return copy !== undefined && copies.has(copy) ? { ...e, subagentType: `${plugin}:${copy}` } : e

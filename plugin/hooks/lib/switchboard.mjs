@@ -9,11 +9,19 @@ export { MODEL_IDS } from "./model-key.mjs";
 
 const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
-// Where an agent type's subagents auto-compact (`poteto-agent autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).
+// Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
 
-const RENAMED = { pane: "sidebar", approval: "subagent approval", "side fixes": "autonomous scope" };
+// empstack's own subagent type; spawned as `empstack:worker`.
+export const WORKER = "worker";
+
+const RENAMED = {
+  pane: "sidebar",
+  approval: "subagent approval",
+  "side fixes": "autonomous scope",
+  "poteto-agent autocompact": `${WORKER} autocompact`,
+};
 
 export function currentName(name) {
   if (Object.hasOwn(RENAMED, name)) return RENAMED[name];
@@ -132,9 +140,9 @@ export const isAgentAutocompactLine = (name) => !isAutocompactLine(name) && !Obj
 export const isAgentTypeName = (type) =>
   !type.includes(":") && switchName(type) === type.toLowerCase() && isAgentAutocompactLine(`${switchName(type)} autocompact`);
 
-// Where a subagent of `type` auto-compacts: for poteto-agent the size its seat names first, then its type's line.
+// Where a subagent of `type` auto-compacts: for worker the size its seat names first, then its type's line.
 export const agentSize = (board, type, prompt) =>
-  (type === "poteto-agent" ? valueFor(board.models, prompt).autocompact : undefined) ?? board.agentAutocompact.get(type.toLowerCase());
+  (type === WORKER ? valueFor(board.models, prompt).autocompact : undefined) ?? board.agentAutocompact.get(type.toLowerCase());
 
 export const sizeName = (tokens) =>
   tokens % 1_000_000 === 0 ? `${tokens / 1_000_000}M` : tokens % 1_000 === 0 ? `${tokens / 1_000}k` : String(tokens);

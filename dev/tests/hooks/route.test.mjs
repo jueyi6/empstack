@@ -25,7 +25,7 @@ function lab(board = BOARD) {
 const agentCall = (toolInput) => ({
   ...events.PreToolUse,
   tool_name: "Agent",
-  tool_input: { description: "Fix the bug", subagent_type: "empstack:poteto-agent", ...toolInput },
+  tool_input: { description: "Fix the bug", subagent_type: "empstack:worker", ...toolInput },
 });
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
@@ -47,7 +47,7 @@ test("a pinned switch replaces the call's model and effort and keeps the rest of
   const prompt = brief("Switch: bug-fix");
   assert.deepEqual(await route(env, { prompt, model: "opus", effort: "xhigh" }), {
     description: "Fix the bug",
-    subagent_type: "empstack:poteto-agent",
+    subagent_type: "empstack:worker",
     prompt,
     model: "sonnet",
     effort: "medium",
@@ -86,7 +86,7 @@ test("auto, an unknown switch and no Switch line leave the call as the lead wrot
 test("a seat's window leaves routing as it was: the model and effort still route, and auto with a window leaves the call alone", async () => {
   const { env } = lab("verifier: haiku 150k\nbug-fix: sonnet high 200k\nfeature: auto 150k\nhillclimb: inherit 150k\n");
   const verifier = await route(env, { prompt: brief("Switch: verifier"), model: "opus", effort: "low" });
-  assert.deepEqual([verifier.model, verifier.effort, verifier.subagent_type], ["haiku", "low", "empstack:poteto-agent"]);
+  assert.deepEqual([verifier.model, verifier.effort, verifier.subagent_type], ["haiku", "low", "empstack:worker"]);
   const fix = await route(env, { prompt: brief("Switch: bug-fix") });
   assert.deepEqual([fix.model, fix.effort], ["sonnet", "high"]);
   await untouched(env, { prompt: brief("Switch: feature"), model: "opus", effort: "high" });
@@ -181,7 +181,7 @@ const denial = async (env, cwd, toolInput) => {
 test("under auto, a spawn that names no model and would run on the lead's model is denied with facts, not advice", async () => {
   const { env, cwd } = agentsLab();
   const auto = brief("Switch: perf-issue");
-  for (const subagent_type of ["general-purpose", "Explore", "Plan", "claude", "empstack:poteto-agent", "heavy", "plain", undefined]) {
+  for (const subagent_type of ["general-purpose", "Explore", "Plan", "claude", "empstack:worker", "heavy", "plain", undefined]) {
     const reason = await denial(env, cwd, { prompt: auto, subagent_type });
     assert.match(reason ?? "", /would run on your own model and effort/, String(subagent_type));
     assert.match(reason, /`model` and `effort`/);

@@ -26,7 +26,7 @@ const WORKER = 'You are working for the operator.\n\n- Reports follow [reference
 const CONTRACT = '# Worker contract\n\n## Report\n\nStatus first.\n\n## Review a change\n\nRate each finding P1 to P3.\n'
 const SUBAGENTS = "# Subagents\n\n**Approval.** Before a task's first spawn, state a delegation plan.\n"
 const PROXY = '// the mcp idle proxy\n'
-const POTETO = '---\nname: poteto-agent\ndescription: Subagent for code.\n---\n\n# Poteto subagent\n\nRead worker.md first.\n'
+const WORKER_AGENT = '---\nname: worker\ndescription: Subagent for code.\n---\n\n# empstack worker\n\nRead worker.md first.\n'
 const PANE = {
   plugin: 'empstack',
   component: 'Pane',
@@ -54,7 +54,7 @@ const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
 const SAID_HI: SessionMessage[] = [{ role: 'user', text: 'hi', toolUses: [] }]
 
-const spawnOf = ($: Parameters<TestBody>[0], line: string, type = 'empstack:poteto-agent') =>
+const spawnOf = ($: Parameters<TestBody>[0], line: string, type = 'empstack:worker') =>
   $.agent.spawn({ ...SPAWN, subagentType: type, provider: { plugin: 'empstack', tier: 'user' }, prompt: `Read worker.md first.\n${line}\nTask: the rest.` })
 
 const ended = ($: Parameters<TestBody>[0], reason: 'clear' | 'resume' | 'other') => $.session.end({ reason, sessionId: 'S1', resume: { id: 'S1' } } as never)
@@ -262,7 +262,7 @@ const engine = (
   const PLUGIN_FILES: [RegExp, string][] = [
     [/[\\/]skills[\\/]empstack[\\/]SKILL\.md$/, ENTRY],
     [/[\\/]skills[\\/]empstack[\\/]playbooks[\\/]bug-fix\.md$/, BUG_FIX],
-    [/[\\/]agents[\\/]poteto-agent\.md$/, POTETO],
+    [/[\\/]agents[\\/]worker\.md$/, WORKER_AGENT],
     [/[\\/]skills[\\/]empstack[\\/]worker\.md$/, WORKER],
     [/[\\/]skills[\\/]empstack[\\/]references[\\/]worker-contract\.md$/, CONTRACT],
     [/[\\/]skills[\\/]empstack[\\/]references[\\/]subagents\.md$/, SUBAGENTS],
@@ -738,7 +738,7 @@ const sizeRows = (sizes: string[]) => ['haiku', 'sonnet', 'opus', 'fable'].map((
 const AUTO = ['[default]', '[default]', '[default]', '[default]']
 const AUTO_KO = ['[기본값]', '[기본값]', '[기본값]', '[기본값]']
 const COMPACTION = ['auto-compact: [on] · off', 'idle compaction: [on] · off [200k]']
-const autocompactRows = (session: string, main: string[], agents = ['poteto-agent: [default]'], adaptive = ADAPTIVE) => [
+const autocompactRows = (session: string, main: string[], agents = ['worker: [default]'], adaptive = ADAPTIVE) => [
   'autocompact',
   ...COMPACTION,
   adaptive,
@@ -797,7 +797,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  세션 · 기본 서브에이전트',
     ...sizeRows(AUTO_KO),
     '  서브에이전트 종류별',
-    'poteto-agent: [기본값]',
+    'worker: [기본값]',
     '프롬프트 캐시',
     '메인: 5m · [1h]',
     '서브에이전트: [5m] · 1h',
@@ -1071,24 +1071,24 @@ test('this session\'s row follows a `once` size and goes back to the base when t
   await ui.unmount()
 })
 
-test('a size on the claude -p switch registers no copy of poteto-agent, since no subagent runs on it', async ($, on) => {
+test('a size on the claude -p switch registers no copy of worker, since no subagent runs on it', async ($, on) => {
   const { registered } = engine(on, { language: '{"language":"English"}', switches: 'claude -p: haiku low 150k\nverifier: haiku 200k\n' })
   await $.session.start(START)
-  expect(registered.map(spec => spec.name)).toEqual(['poteto-agent-200k'])
+  expect(registered.map(spec => spec.name)).toEqual(['worker-200k'])
 })
 
-test('each window the switchboard names gets a copy of poteto-agent, and a poteto-agent spawn whose seat names one runs on it', async ($, on) => {
+test('each window the switchboard names gets a copy of worker, and a worker spawn whose seat names one runs on it', async ($, on) => {
   const { registered, types } = engine(on, {
     language: '{"language":"English"}',
     switches: 'verifier: haiku 150k\narena runners: opus high 200k, sonnet\nexplorer: auto 150k\nfeature: opus high\n',
   })
   await $.session.start(START)
   expect(registered.map(spec => [spec.name, spec.autoCompactWindow])).toEqual([
-    ['poteto-agent-150k', 150000],
-    ['poteto-agent-200k', 200000],
+    ['worker-150k', 150000],
+    ['worker-200k', 200000],
   ])
-  expect(registered[0]?.prompt).toBe('# Poteto subagent\n\nRead worker.md first.')
-  expect(registered[0]?.description).toMatch(/^poteto-agent that auto-compacts at 150k\. .*spawn poteto-agent\.$/)
+  expect(registered[0]?.prompt).toBe('# empstack worker\n\nRead worker.md first.')
+  expect(registered[0]?.description).toMatch(/^empstack:worker that auto-compacts at 150k\. .*spawn empstack:worker\.$/)
 
   await spawnOf($, 'Switch: verifier')
   await spawnOf($, 'Switch: arena runners 1')
@@ -1099,18 +1099,18 @@ test('each window the switchboard names gets a copy of poteto-agent, and a potet
   await spawnOf($, 'Switch: verifier', 'general-purpose')
   await spawnOf($, 'Switch: verifier', 'empstack:comment-sicko')
   expect(types).toEqual([
-    'empstack:poteto-agent-150k',
-    'empstack:poteto-agent-200k',
-    'empstack:poteto-agent',
-    'empstack:poteto-agent-150k',
-    'empstack:poteto-agent',
-    'empstack:poteto-agent',
+    'empstack:worker-150k',
+    'empstack:worker-200k',
+    'empstack:worker',
+    'empstack:worker-150k',
+    'empstack:worker',
+    'empstack:worker',
     'general-purpose',
     'empstack:comment-sicko',
   ])
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /^ {2}. verifier · empstack:poteto-agent-150k/ }))?.text).toBe('  ● verifier · empstack:poteto-agent-150k · opus-5-5')
+  expect((await ui.find({ type: 'Text', text: /^ {2}. verifier · empstack:worker-150k/ }))?.text).toBe('  ● verifier · empstack:worker-150k · opus-5-5')
   await ui.unmount()
 })
 
@@ -1124,8 +1124,8 @@ test('a window added mid-session gets its copy at the next prompt, once', async 
   await $.prompt.submit(typed('hi'))
   await spawnOf($, 'Switch: verifier')
   await $.prompt.submit(typed('again'))
-  expect(registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
-  expect(types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
+  expect(registered.map(spec => spec.name)).toEqual(['worker-150k'])
+  expect(types).toEqual(['empstack:worker', 'empstack:worker-150k'])
 })
 
 test('a prompt delivered into the running turn holds a new copy back until a prompt starts a turn', async ($, on) => {
@@ -1136,26 +1136,26 @@ test('a prompt delivered into the running turn holds a new copy back until a pro
   await spawnOf($, 'Switch: verifier')
   await $.prompt.submit(typed('next'))
   await spawnOf($, 'Switch: verifier')
-  expect(registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
-  expect(types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
+  expect(registered.map(spec => spec.name)).toEqual(['worker-150k'])
+  expect(types).toEqual(['empstack:worker', 'empstack:worker-150k'])
 })
 
 test('a copy the sidebar registers mid-turn stays held through a prompt delivered into that turn', async ($, on) => {
   const { types } = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await typeIn(ui, 'edit:poteto-agent autocompact', '150k')
+  await typeIn(ui, 'edit:worker autocompact', '150k')
   await ui.unmount()
   await $.prompt.submit({ ...typed('also check the docs'), turnId: 'turn-1' })
   await spawnOf($, 'Goal: same turn.')
-  expect(types).toEqual(['empstack:poteto-agent'])
+  expect(types).toEqual(['empstack:worker'])
 })
 
-test('a copy the engine refuses leaves the spawn on poteto-agent', async ($, on) => {
+test('a copy the engine refuses leaves the spawn on worker', async ($, on) => {
   const { registered, types } = engine(on, { switches: 'verifier: haiku 150k\n', isRegisterRefused: true })
   await $.session.start(START)
   await spawnOf($, 'Switch: verifier')
-  expect([registered, types]).toEqual([[], ['empstack:poteto-agent']])
+  expect([registered, types]).toEqual([[], ['empstack:worker']])
 })
 
 const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
@@ -1697,9 +1697,9 @@ test('a worker subagent starts with the worker contract after what the hooks ben
   const { root } = engine(on)
   on('classic.SubagentStart', (_, e) => ({ additionalContext: [`beneath ${e.agent_type}`] }))
   await $.session.start(START)
-  const worker = await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'empstack:poteto-agent-200k' })
+  const worker = await $.classic.SubagentStart({ agent_id: 'a1', agent_type: 'empstack:worker-200k' })
   const [beneath, contract] = worker.additionalContext ?? []
-  expect(beneath).toBe('beneath empstack:poteto-agent-200k')
+  expect(beneath).toBe('beneath empstack:worker-200k')
   expect(contract).toMatch(/^\[empstack worker contract\] Start your final report with a `Status: done\|partial\|blocked` line, then Result, Evidence and Open\. /)
   expect(contract?.split('Full contract: ')[1]?.replace(/\\/g, '/')).toBe(`${root().replace(/\\/g, '/')}/skills/empstack/references/worker-contract.md`)
   expect(await $.classic.SubagentStart({ agent_id: 'a2', agent_type: 'Plan' })).toEqual({ additionalContext: ['beneath Plan'] })
@@ -1901,7 +1901,7 @@ test('a worker file that cannot be read leaves the spawn as written, on the copy
   })
   await $.session.start(START)
   await spawnOf($, 'Switch: verifier')
-  expect(types.at(-1)).toBe('empstack:poteto-agent-150k')
+  expect(types.at(-1)).toBe('empstack:worker-150k')
   expect(prompts.at(-1)).toBe('Read worker.md first.\nSwitch: verifier\nTask: the rest.')
 })
 
@@ -1919,9 +1919,9 @@ test("approval on: a dialog closed unanswered waits for the person's typed yes",
 test("a pinned switch rewrites an Agent call's model and effort, and inherit drops both", async ($, on) => {
   const { calls } = engine(on, { switches: 'bug-fix: sonnet medium\nhillclimb: inherit\nperf-issue: auto\n' })
   await $.session.start(START)
-  const spawn = (prompt: string) => $.tool.call({ tool: 'Agent', prompt, description: 'Fix it', subagent_type: 'empstack:poteto-agent', model: 'opus', effort: 'xhigh' })
+  const spawn = (prompt: string) => $.tool.call({ tool: 'Agent', prompt, description: 'Fix it', subagent_type: 'empstack:worker', model: 'opus', effort: 'xhigh' })
   await spawn('Goal: fix it.\nSwitch: bug-fix')
-  expect(calls.at(-1)).toMatchObject({ tool: 'Agent', prompt: 'Goal: fix it.\nSwitch: bug-fix', description: 'Fix it', subagent_type: 'empstack:poteto-agent', model: 'sonnet', effort: 'medium' })
+  expect(calls.at(-1)).toMatchObject({ tool: 'Agent', prompt: 'Goal: fix it.\nSwitch: bug-fix', description: 'Fix it', subagent_type: 'empstack:worker', model: 'sonnet', effort: 'medium' })
   await spawn('Switch: hillclimb')
   expect(['model' in (calls.at(-1) ?? {}), 'effort' in (calls.at(-1) ?? {}), calls.at(-1)?.description]).toEqual([false, false, 'Fix it'])
   await spawn('Switch: perf-issue')
@@ -2250,12 +2250,12 @@ test('an agent type the person defined is listed by subagent type; a size typed 
   })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // Built-in types have no file, so only poteto-agent and the person's own are listed.
-  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['poteto-agent: [default]', 'AAA-agent: [default]'])
+  // Built-in types have no file, so only worker and the person's own are listed.
+  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['worker: [default]', 'AAA-agent: [default]'])
 
   await typeIn(ui, 'edit:AAA-agent autocompact', '120K')
   expect(world.board().split('\n').slice(5, 7)).toEqual(['fable autocompact: auto', 'AAA-agent autocompact: 120k'])
-  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['poteto-agent: [default]', 'AAA-agent: [120k]'])
+  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['worker: [default]', 'AAA-agent: [120k]'])
   expect(world.registered.map(spec => [spec.name, spec.autoCompactWindow, spec.prompt, (spec as { tools?: unknown; color?: unknown }).tools, 'color' in spec])).toEqual([
     ['AAA-agent-120k', 120_000, 'Review it.', ['Read', 'Grep'], false],
   ])
@@ -2265,8 +2265,8 @@ test('an agent type the person defined is listed by subagent type; a size typed 
   await $.agent.spawn({ ...SPAWN, subagentType: 'AAA-agent', prompt: 'Review.' })
   await $.agent.spawn({ ...SPAWN, prompt: 'Review.' })
 
-  // poteto-agent's line; a seat's own size still wins for it.
-  await typeIn(ui, 'edit:poteto-agent autocompact', '150k')
+  // worker's line; a seat's own size still wins for it.
+  await typeIn(ui, 'edit:worker autocompact', '150k')
   await typeIn(ui, 'edit:feature', 'opus high 200k')
   await spawnOf($, 'Switch: feature')
   await $.prompt.submit(typed('go'))
@@ -2276,11 +2276,11 @@ test('an agent type the person defined is listed by subagent type; a size typed 
     'AAA-agent',
     'empstack:AAA-agent-120k',
     'general-purpose',
-    'empstack:poteto-agent',
-    'empstack:poteto-agent-200k',
-    'empstack:poteto-agent-150k',
+    'empstack:worker',
+    'empstack:worker-200k',
+    'empstack:worker-150k',
   ])
-  expect(world.registered.map(spec => spec.name)).toEqual(['AAA-agent-120k', 'poteto-agent-150k', 'poteto-agent-200k'])
+  expect(world.registered.map(spec => spec.name)).toEqual(['AAA-agent-120k', 'worker-150k', 'worker-200k'])
 
   // Not a size: refused, the file kept. auto comments the line out, and spawns stay on the type.
   const before = world.board()
@@ -2289,17 +2289,39 @@ test('an agent type the person defined is listed by subagent type; a size typed 
   expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
   await ui.input({ key: 'edit:AAA-agent autocompact', text: 'auto' })
   expect(world.board().split('\n')[6]).toBe('# AAA-agent autocompact: 120k')
-  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['poteto-agent: [150k]', 'AAA-agent: [default]'])
+  expect(agentRows(await switchRows(ui, 'Switches'))).toEqual(['worker: [150k]', 'AAA-agent: [default]'])
   await $.agent.spawn({ ...SPAWN, subagentType: 'AAA-agent', prompt: 'Review.' })
   expect(world.types.at(-1)).toBe('AAA-agent')
   expect(await refusal(ui)).toEqual([])
   await ui.unmount()
 })
 
+test("the person's own agent named worker keeps its type and its size; worker's line and copies stay empstack's, and its row says so", async ($, on) => {
+  const MINE = '---\nname: worker\ndescription: Mine.\n---\n\nDo my work.\n'
+  const world = engine(on, { language: '{"language":"English"}', switches: 'worker autocompact: 150k\nverifier: haiku 200k\n', disk: { '/home/me/.claude/agents/worker.md': MINE } })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, subagentType: 'worker', prompt: 'Switch: verifier' })
+  await $.agent.spawn({ ...SPAWN, subagentType: 'worker', prompt: 'Mine.' })
+  await spawnOf($, 'Switch: verifier')
+  await spawnOf($, 'Goal: no switch line.')
+  expect(world.types).toEqual(['worker', 'worker', 'empstack:worker-200k', 'empstack:worker-150k'])
+  expect(world.registered.map(spec => [spec.name, spec.prompt])).toEqual([
+    ['worker-200k', '# empstack worker\n\nRead worker.md first.'],
+    ['worker-150k', '# empstack worker\n\nRead worker.md first.'],
+  ])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = await switchRows(ui, 'Switches')
+  expect(rows.slice(rows.indexOf('worker: [150k]'), rows.indexOf('worker: [150k]') + 2)).toEqual([
+    'worker: [150k]',
+    '    sizes empstack:worker, not your own agent named worker',
+  ])
+  await ui.unmount()
+})
+
 test('a copy the engine refuses is not tried again, nor its file read, until its size changes; its row says why', async ($, on) => {
   const world = engine(on, { language: '{"language":"English"}', switches: `${EDIT_BOARD}verifier: haiku 150k\n`, isRegisterRefused: true })
   await $.session.start(START)
-  const reads = () => world.touched.filter(path => path.endsWith('/agents/poteto-agent.md')).length
+  const reads = () => world.touched.filter(path => path.endsWith('/agents/worker.md')).length
   expect(reads()).toBe(1)
   for (const text of ['one', 'two', 'three']) await $.prompt.submit(typed(text))
   expect(reads()).toBe(1)
@@ -2323,7 +2345,7 @@ test('a copy the engine refuses is not tried again, nor its file read, until its
 
 test('a session start tries a refused copy again', async ($, on) => {
   const world = engine(on, { language: '{"language":"English"}', switches: `${EDIT_BOARD}verifier: haiku 150k\n`, isRegisterRefused: true })
-  const reads = () => world.touched.filter(path => path.endsWith('/agents/poteto-agent.md')).length
+  const reads = () => world.touched.filter(path => path.endsWith('/agents/worker.md')).length
   await $.session.start(START)
   await $.prompt.submit(typed('one'))
   expect(reads()).toBe(1)
@@ -2366,13 +2388,13 @@ test('a copy registered mid-turn from the sidebar takes spawns from the next pro
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await typeIn(ui, 'edit:poteto-agent autocompact', '150k')
-  expect(world.registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
+  await typeIn(ui, 'edit:worker autocompact', '150k')
+  expect(world.registered.map(spec => spec.name)).toEqual(['worker-150k'])
   await spawnOf($, 'Goal: mid-turn.')
   await $.prompt.submit(typed('next'))
   await spawnOf($, 'Goal: next turn.')
-  expect(world.types).toEqual(['empstack:poteto-agent', 'empstack:poteto-agent-150k'])
-  expect(world.registered.map(spec => spec.name)).toEqual(['poteto-agent-150k'])
+  expect(world.types).toEqual(['empstack:worker', 'empstack:worker-150k'])
+  expect(world.registered.map(spec => spec.name)).toEqual(['worker-150k'])
   await ui.unmount()
 })
 
@@ -2559,7 +2581,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
       'edit:sonnet autocompact',
       'edit:opus autocompact',
       'edit:fable autocompact',
-      'edit:poteto-agent autocompact',
+      'edit:worker autocompact',
       'edit:cleanupPeriodDays',
       'edit:default',
       'edit:claude -p',
@@ -2593,8 +2615,8 @@ test('a size or a switch rests as its value in green; a press opens it in a fiel
   await ui.press({ key: 'edit:haiku autocompact' })
   expect(await fields()).toEqual([['edit:haiku autocompact', '기본값', '적용']])
   // Another value moves the field there; the first rests again, unchanged.
-  await ui.press({ key: 'edit:poteto-agent autocompact' })
-  expect(await fields()).toEqual([['edit:poteto-agent autocompact', '기본값', '적용']])
+  await ui.press({ key: 'edit:worker autocompact' })
+  expect(await fields()).toEqual([['edit:worker autocompact', '기본값', '적용']])
   expect(await value('edit:haiku autocompact')).toEqual(['Button', '기본값', 'success', true])
   await ui.press({ key: 'edit:haiku autocompact' })
   await ui.input({ key: 'edit:haiku autocompact', text: '200k' })
@@ -2641,7 +2663,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'opus window: 310k',
     'fable window: auto',
     'haiku subagent autocompact: 150k',
-    'poteto-agent autocompact: 150k',
+    'worker autocompact: 150k',
     'reviewer autocompact: 120k',
     'broken autocompact: 130k',
     '',
@@ -2680,7 +2702,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'opus: <310k> 적용',
     'fable: [기본값]',
     '  서브에이전트 종류별',
-    'poteto-agent: [150k]',
+    'worker: [150k]',
     'AAA-agent: [기본값]',
     'broken: [130k]',
     '    크기 적용 안 됨, 읽을 수 없음: tools',
@@ -2712,7 +2734,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
   ])
   // The block-list type is copied with its tools; the broken one is not, and its spawns keep the type.
   const copied = world.registered.map(spec => [spec.name, (spec as { tools?: unknown }).tools])
-  expect(copied.filter(([name]) => name !== 'poteto-agent-150k')).toEqual([['reviewer-120k', ['Read', 'Bash(git log:*)']]])
+  expect(copied.filter(([name]) => name !== 'worker-150k')).toEqual([['reviewer-120k', ['Read', 'Bash(git log:*)']]])
   await $.agent.spawn({ ...SPAWN, subagentType: 'reviewer', prompt: 'Review.' })
   await $.agent.spawn({ ...SPAWN, subagentType: 'broken', prompt: 'Break.' })
   expect(world.types.slice(-2)).toEqual(['empstack:reviewer-120k', 'broken'])

@@ -111,28 +111,35 @@ test("an agent type's autocompact line reads a size, auto or no line as none, an
   const board = parseSwitches(
     [
       "haiku autocompact: 200k",
-      "poteto-agent autocompact: 150K   # empstack's subagents",
+      "worker autocompact: 150K   # empstack's subagents",
       "AAA-agent autocompact: 120k",
       "reviewer autocompact: auto",
       "explorer autocompact: 90k",
       "haiku subagent autocompact: 150k",
     ].join("\n"),
   );
-  assert.deepEqual(board.agentAutocompact, new Map([["poteto-agent", 150_000], ["aaa-agent", 120_000]]));
+  assert.deepEqual(board.agentAutocompact, new Map([["worker", 150_000], ["aaa-agent", 120_000]]));
   assert.deepEqual(board.autocompact, { haiku: 200_000 }, "it never sets a model's own size");
   assert.equal(board.unreadable.get("explorer autocompact"), "90k");
   assert.deepEqual([...board.models.keys()], [], "none is a switch; the dropped per-model line reads as nothing");
   assert.deepEqual(parseSwitches("aaa-agent autocompact: 150k\nAAA-agent autocompact: auto\n").agentAutocompact, new Map(), "a later auto puts it back");
 });
 
-test("a subagent's size: poteto-agent's seat's, else its type's line, whatever its case; else none", () => {
-  const board = parseSwitches("poteto-agent autocompact: 150k\nAAA-agent autocompact: 120k\nverifier: haiku 300k\nfeature: haiku high\n");
-  assert.equal(agentSize(board, "poteto-agent", brief("Switch: verifier")), 300_000, "a seat's size wins");
-  assert.equal(agentSize(board, "poteto-agent", brief("Switch: feature")), 150_000);
-  assert.equal(agentSize(board, "poteto-agent", brief("Goal: none.")), 150_000);
-  assert.equal(agentSize(board, "AAA-agent", brief("Switch: verifier")), 120_000, "a seat sizes poteto-agent only");
+test("the worker's old line, poteto-agent autocompact, still sizes it until a worker line says otherwise", () => {
+  assert.deepEqual(parseSwitches("poteto-agent autocompact: 150k\n").agentAutocompact, new Map([["worker", 150_000]]));
+  assert.deepEqual(parseSwitches("worker autocompact: 200k\npoteto-agent autocompact: 150k\n").agentAutocompact, new Map([["worker", 200_000]]));
+  assert.deepEqual(parseSwitches("poteto-agent autocompact: 150k\nworker autocompact: auto\n").agentAutocompact, new Map());
+  assert.equal(parseSwitches("poteto-agent autocompact: 90k\n").unreadable.get("worker autocompact"), "90k");
+});
+
+test("a subagent's size: worker's seat's, else its type's line, whatever its case; else none", () => {
+  const board = parseSwitches("worker autocompact: 150k\nAAA-agent autocompact: 120k\nverifier: haiku 300k\nfeature: haiku high\n");
+  assert.equal(agentSize(board, "worker", brief("Switch: verifier")), 300_000, "a seat's size wins");
+  assert.equal(agentSize(board, "worker", brief("Switch: feature")), 150_000);
+  assert.equal(agentSize(board, "worker", brief("Goal: none.")), 150_000);
+  assert.equal(agentSize(board, "AAA-agent", brief("Switch: verifier")), 120_000, "a seat sizes worker only");
   assert.equal(agentSize(board, "reviewer", brief("Switch: feature")), undefined);
-  assert.equal(agentSize(parseSwitches("verifier: haiku 300k\n"), "poteto-agent", brief("Switch: feature")), undefined);
+  assert.equal(agentSize(parseSwitches("verifier: haiku 300k\n"), "worker", brief("Switch: feature")), undefined);
 });
 
 test("a model's autocompact line reads a size or auto, never joins the model switches, and a bad value reads as no line", () => {
@@ -172,7 +179,7 @@ test("a line named like an Object property reads as a switch, not a crash", () =
 });
 
 test("an agent type gets a line only when its name fits one: one word, no colon or markup, not a model, not a setting", () => {
-  for (const type of ["reviewer", "Code-Reviewer", "c++", "a.b", "poteto-agent"]) assert.equal(isAgentTypeName(type), true, type);
+  for (const type of ["reviewer", "Code-Reviewer", "c++", "a.b", "worker"]) assert.equal(isAgentTypeName(type), true, type);
   for (const type of ["my agent", "plugin:agent", "x*y", "`x`", "haiku", "Opus", "", "adaptive", "Adaptive"]) assert.equal(isAgentTypeName(type), false, type);
 });
 

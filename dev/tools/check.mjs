@@ -51,6 +51,8 @@ const FORBIDDEN = [
   /\bgeneralPurpose\b/,
   /\bAskQuestion\b/,
   /\bpoteto-mode\b/,
+  // Renamed to worker; only the old size line it read is kept, in switchboard.mjs.
+  /\bpoteto-agent\b(?! autocompact")/,
   /\bsetup-pstack\b/,
   /\bpstack-models\b/,
   /\bempstack-models\b/,

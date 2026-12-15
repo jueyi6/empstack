@@ -5,6 +5,7 @@
 ### Changed
 
 - **empstack no longer sets the main agent itself: `/empstack:setup` offers `empstack:lean` and, on yes, writes `"agent": "empstack:lean"` to your `~/.claude/settings.json`.** Claude Code 2.1.323 deprecated a plugin's `agent` setting and warns about it at startup. After this update a session starts with Claude Code's default prompt until you run setup and say yes. With the line in place the first request is the same as before (16,356 tokens both ways, Haiku, Claude Code 2.1.346, from a shell the desktop app opened). With empstack turned off, Claude Code passes over the line: the request matched one with no `agent` setting. The session-start note's memory rules now come only with `empstack:lean`, and a leftover `"agent": ""` does nothing; setup's `default` answer removes it. Live check g and the task bench's `on` side pass the line with `--settings`.
+- **empstack's subagent is now `empstack:worker`, no longer `empstack:poteto-agent`.** The old name came from pstack, whose agent reads the whole entry skill; empstack's reads `worker.md` alone. A `poteto-agent autocompact` line in `switches.md` still sizes it and is renamed `worker autocompact` at the next session start. An agent of your own named `worker` keeps its type and its model's size: the `worker` line and the sized copies stay empstack's, and the sidebar's `worker` row says so.
 
 ### Added
 

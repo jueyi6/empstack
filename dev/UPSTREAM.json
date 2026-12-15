@@ -8,6 +8,7 @@
       "poteto-mode": "empstack",
       "poteto-help": "help",
       "setup-pstack": "setup",
+      "poteto-agent": "worker",
       "principle-exhaust-the-design-space": "empstack",
       "principle-guard-the-context-window": "empstack",
       "principle-never-block-on-the-human": "empstack",

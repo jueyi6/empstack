@@ -169,7 +169,7 @@ test("the view walks the task list, else the playbook's steps, with each subagen
   assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
 
   planned(seen, PLAN, { items: [{ content: "Trace", status: "completed" }, { content: "Write the code", status: "in_progress" }] });
-  spawned(seen, { id: "a1", prompt: "Switch: feature", description: "Write it", type: "empstack:poteto-agent", model: "claude-sonnet-5-5" });
+  spawned(seen, { id: "a1", prompt: "Switch: feature", description: "Write it", type: "empstack:worker", model: "claude-sonnet-5-5" });
   view = viewOf(catalog, seen);
   assert.deepEqual(view.steps.map((s) => [s.text, s.status, s.agents.map((a) => a.id)]), [["Trace", "completed", []], ["Write the code", "in_progress", ["a1"]]]);
   assert.deepEqual(view.agents.map((a) => a.id), ["a0"]);
@@ -179,7 +179,7 @@ test("a subagent stays under its step when TaskUpdate renames the step", () => {
   const seen = unseen();
   planned(seen, "TaskCreate", { subject: "Fix it", description: "" }, { result: { task: { id: "1", subject: "Fix it" } } });
   planned(seen, "TaskUpdate", { taskId: "1", status: "in_progress" });
-  spawned(seen, { id: "a1", prompt: "Switch: bug-fix", description: "Fix it", type: "empstack:poteto-agent", model: "claude-opus-5-5" });
+  spawned(seen, { id: "a1", prompt: "Switch: bug-fix", description: "Fix it", type: "empstack:worker", model: "claude-opus-5-5" });
   planned(seen, "TaskUpdate", { taskId: "1", subject: "Fix the parser" });
   const view = viewOf(catalog, seen);
   assert.deepEqual(view.steps.map((s) => [s.text, s.agents.map((a) => a.id)]), [["Fix the parser", ["a1"]]]);
@@ -188,14 +188,14 @@ test("a subagent stays under its step when TaskUpdate renames the step", () => {
 
 test("a subagent shows by the switch its brief names, running ones first", () => {
   const seen = unseen();
-  spawned(seen, { id: "a1", prompt: "Read worker.md first.\nGoal: fix it.\n  Switch: `Bug-Fix`.\n", description: "Fix the parser", type: "empstack:poteto-agent", model: "claude-sonnet-5-5" });
+  spawned(seen, { id: "a1", prompt: "Read worker.md first.\nGoal: fix it.\n  Switch: `Bug-Fix`.\n", description: "Fix the parser", type: "empstack:worker", model: "claude-sonnet-5-5" });
   spawned(seen, { id: "a2", prompt: "Look around.", description: "Find callers", type: "Explore", model: "claude-haiku-5-5" });
   assert.equal(listedEffort(seen, "a1", "high"), true);
   assert.equal(listedEffort(seen, "gone", "high"), false);
   reported(seen, "a1", "completed");
   const agents = viewOf(catalog, seen).agents;
   assert.deepEqual(agents.map((a) => [a.id, a.status]), [["a2", "running"], ["a1", "completed"]]);
-  assert.deepEqual(agents.map(agentLine), ["Find callers · Explore · haiku-5-5", "bug-fix · empstack:poteto-agent · sonnet-5-5 high"]);
+  assert.deepEqual(agents.map(agentLine), ["Find callers · Explore · haiku-5-5", "bug-fix · empstack:worker · sonnet-5-5 high"]);
 });
 
 test("the sidebar keeps the last 20 subagents, dropping finished ones first", () => {
@@ -275,7 +275,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   // Every model has a row; with this session's size not known yet, one with
   // no line is auto. A seat's own size shows on the seat's row.
   assert.deepEqual(autocompact.map(text), ["haiku: 200k", "sonnet: default", "opus: default", "fable: default"]);
-  assert.deepEqual(subagent.map(text), ["poteto-agent: default"]);
+  assert.deepEqual(subagent.map(text), ["worker: default"]);
   assert.deepEqual(autocompact[0].edit, { kind: "autocompact", line: "haiku autocompact", text: "200k" }, "a session size writes the model's line");
   // auto ones too; a value the Agent tool would reject reads as auto, marked unreadable.
   assert.deepEqual(models.map(text), [
@@ -342,10 +342,10 @@ test("this session's row shows its size alone, and a size that moved since it st
 });
 
 test("each agent type the module can copy has a row, then any other a line names, at its line's size, else default", () => {
-  const board = parseSwitches("poteto-agent autocompact: 150k\naaa-agent autocompact: 120k\nghost autocompact: 200k\nbroken autocompact: 90k\n");
-  const { subagent } = switchesOf(board, board, undefined, LABELS.Korean, false, ["poteto-agent", "AAA-agent", "reviewer"]);
+  const board = parseSwitches("worker autocompact: 150k\naaa-agent autocompact: 120k\nghost autocompact: 200k\nbroken autocompact: 90k\n");
+  const { subagent } = switchesOf(board, board, undefined, LABELS.Korean, false, ["worker", "AAA-agent", "reviewer"]);
   assert.deepEqual(subagent.map(text), [
-    "poteto-agent: 150k",
+    "worker: 150k",
     "AAA-agent: 120k",
     "reviewer: 기본값",
     "ghost: 200k",
@@ -355,13 +355,13 @@ test("each agent type the module can copy has a row, then any other a line names
   // A type a line names with no file of its own, a built-in or a typo, has no copy, so its size never applies.
   assert.deepEqual(subagent.map((row) => row.problem), [undefined, undefined, undefined, "크기 적용 안 됨, 에이전트 파일 없음", "크기 적용 안 됨, 에이전트 파일 없음"]);
   const builtin = parseSwitches("Explore autocompact: 200k\n");
-  assert.deepEqual(switchesOf(builtin, builtin).subagent.map((row) => [row.name, row.problem]), [["poteto-agent", undefined], ["explore", "size not applied, no agent file"]]);
+  assert.deepEqual(switchesOf(builtin, builtin).subagent.map((row) => [row.name, row.problem]), [["worker", undefined], ["explore", "size not applied, no agent file"]]);
   // The adaptive autocompact setting reads like `<type> autocompact` but is no agent type, even when its value does not read.
   const adaptive = parseSwitches("adaptive autocompact: 200k\n");
-  assert.deepEqual(switchesOf(adaptive, adaptive).subagent.map((row) => row.name), ["poteto-agent"]);
+  assert.deepEqual(switchesOf(adaptive, adaptive).subagent.map((row) => row.name), ["worker"]);
   // A type whose file has a field that does not read, or whose copy the engine refused, says why its size does not apply.
   const why = new Map([["reviewer", { unreadable: ["tools", "maxTurns"] }], ["AAA-agent", { refused: "bad tools" }]]);
-  const uncopied = switchesOf(board, board, undefined, LABELS.Korean, false, ["poteto-agent", "AAA-agent", "reviewer"], why).subagent;
+  const uncopied = switchesOf(board, board, undefined, LABELS.Korean, false, ["worker", "AAA-agent", "reviewer"], why).subagent;
   assert.deepEqual(uncopied.map((row) => row.problem), [
     undefined,
     "크기 적용 안 됨, 거부됨: bad tools",
@@ -403,6 +403,6 @@ test("the sidebar speaks the language empstack's settings name", () => {
 test("the prompt cache rows show Claude Code's time for the main chat and for subagents, and none before it is read", () => {
   const board = parseSwitches("");
   assert.deepEqual(switchesOf(board).cache, []);
-  const rows = switchesOf(board, board, undefined, LABELS.English, false, ["poteto-agent"], new Map(), { main: "5m", sub: "1h" }).cache;
+  const rows = switchesOf(board, board, undefined, LABELS.English, false, ["worker"], new Map(), { main: "5m", sub: "1h" }).cache;
   assert.deepEqual(rows.map((row) => [row.name, row.value]), [["main", "5m"], ["subagents", "1h"]]);
 });

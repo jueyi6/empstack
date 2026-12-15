@@ -1,8 +1,8 @@
 import { under } from "./paths.mjs";
 import { switchLine } from "./switch-line.mjs";
 
-const WORKERS = new Set(["empstack:poteto-agent", "general-purpose", "Explore"]);
-const COPY = /^empstack:poteto-agent-\d+[kM]?$/;
+const WORKERS = new Set(["empstack:worker", "general-purpose", "Explore"]);
+const COPY = /^empstack:worker-\d+[kM]?$/;
 export const isWorker = (agentType) => WORKERS.has(agentType) || COPY.test(agentType ?? "");
 
 export function workerContract(agentType, pluginRoot) {
