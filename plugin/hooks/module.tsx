@@ -25,6 +25,7 @@ import {
   tempDirsOf,
   wrappedNodes,
 } from './lib/mcp-idle.mjs'
+import { holdBack } from './lib/mcp-instructions.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { withShape } from './lib/summary.mjs'
@@ -700,6 +701,16 @@ const show = ($: EngineInterface, key: () => string | undefined, fromMain: boole
 
 export const register: Register = (on, options) => {
   tools(on, options)
+
+  on('prompt.attachment', async ($, e, next) => {
+    const sent = await next(e)
+    if (e.type !== 'mcp_instructions_delta' || typeof sent.text !== 'string') return sent
+    const text = await holdBack(sent.text, { session_id: await $.session.id() }, io($)).catch(error => {
+      report($, 'MCP instructions', error)
+      return sent.text
+    })
+    return text === sent.text ? sent : { ...sent, text }
+  })
 
   on('session.start', async ($, e, next) => {
     await start($).catch(error => report($, 'session start', error))

@@ -6,6 +6,10 @@
 
 - **empstack no longer sets the main agent itself: `/empstack:setup` offers `empstack:lean` and, on yes, writes `"agent": "empstack:lean"` to your `~/.claude/settings.json`.** Claude Code 2.1.323 deprecated a plugin's `agent` setting and warns about it at startup. After this update a session starts with Claude Code's default prompt until you run setup and say yes. With the line in place the first request is the same as before (16,356 tokens both ways, Haiku, Claude Code 2.1.346, from a shell the desktop app opened). With empstack turned off, Claude Code passes over the line: the request matched one with no `agent` setting. The session-start note's memory rules now come only with `empstack:lean`, and a leftover `"agent": ""` does nothing; setup's `default` answer removes it. Live check g and the task bench's `on` side pass the line with `--settings`.
 
+### Added
+
+- **An MCP server whose every tool tool pruning (or any deny rule) hides no longer sends its instructions with every request: they shrink to one line and come back with its tools.** Claude Code sends a server's instructions once a session, at the first request, and not again when a deny rule is lifted (measured, 2.1.346), so empstack keeps the held text in the session's state folder and hands it over with the next prompt, or with the ToolSearch or MCP call, once a tool of that server is listed again, once per conversation. A held block ends at the next `## ` line, so a heading inside a server's instructions, which could open another server's, stays as it was. In a real session the restored instructions reached the model and its tool call worked.
+
 ### Fixed
 
 - **A session started with no built-in tools (`--tools ""`) no longer logs an error at start.** Claude Code takes no plugin tool there, so empstack no longer offers its `adaptive-autocompact` tool in such a session. Check c of `dev/tools/live-check.mjs`, whose MCP session runs that way, passes again.

@@ -2825,6 +2825,22 @@ test('a refused read of CLAUDE_CODE_DISABLE_AUTO_MEMORY counts as unset, and the
   expect(additionalContext.join('\n')).toMatch(/^empstack is this user's engineering workflow\.[^]*Persistent memory/)
 })
 
+const DELTA = '# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n\n## probe\nCall ping first.'
+
+test("a pruned MCP server's instructions are held at the first request and come with the next prompt once its tools are back", async ($, on) => {
+  const listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }]
+  engine(on, { settings: { permissions: { deny: ['mcp__probe__ping'] } }, listed })
+  on('prompt.attachment', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  const sent = await $.prompt.attachment({ type: 'mcp_instructions_delta', text: DELTA, origin: { kind: 'engine' } } as never)
+  expect(sent.text).toBe(DELTA.replace('Call ping first.', '(Held while its tools are pruned; it comes back with them.)'))
+  const held = await $.classic.UserPromptSubmit({ ...AT, prompt: 'hi' } as never)
+  expect(held.additionalContext ?? []).not.toContainEqual(expect.stringMatching(/Call ping first/))
+  listed.push({ name: 'mcp__probe__ping', description: 'Ping.', mcp: true })
+  const back = await $.classic.UserPromptSubmit({ ...AT, prompt: 'again' } as never)
+  expect(back.additionalContext).toContainEqual('[empstack] Instructions of the MCP server probe, held while its tools were pruned:\n\nCall ping first.')
+})
+
 test('auto memory turned off in the environment leaves the memory rules out of the session note', async ($, on) => {
   expect(await sessionNote($, on, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' })).not.toMatch(/Persistent memory/)
 })

@@ -149,6 +149,7 @@ export function io($: EngineInterface): Io {
         },
         () => undefined,
       ),
+    toolNames: () => $.tool.list().then(tools => tools.map(tool => tool.name)),
     keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
     memoryOn: async () => {
       const read = (key: string) => $.settings.read({ key }).catch(() => undefined)

@@ -1,0 +1,64 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handBack, holdBack } from "../../../plugin/hooks/lib/mcp-instructions.mjs";
+
+const HEAD = "# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:";
+const delta = (...blocks) => [HEAD, ...blocks].join("\n\n");
+
+const world = ({ deny = [], tools = [] } = {}) => {
+  const files = new Map();
+  return {
+    tools,
+    files,
+    deniedTools: async () => deny,
+    toolNames: async () => tools,
+    stateRoot: async () => "/state",
+    read: async (path) => files.get(path),
+    write: async (path, text) => void files.set(path, text),
+  };
+};
+const main = { session_id: "s1" };
+
+test("a server whose every tool a deny rule hides keeps one line, and the rest of the delta stays as it was", async () => {
+  const io = world({ deny: ["mcp__claude_ai_Docs__read", "mcp__claude_ai_Docs__create", "Workflow"], tools: ["Bash", "mcp__probe__ping"] });
+  const text = delta("## claude.ai Docs\nMake a doc only when asked.", "## probe\nCall ping first.");
+  const held = await holdBack(text, main, io);
+  assert.equal(held, delta("## claude.ai Docs\n(Held while its tools are pruned; it comes back with them.)", "## probe\nCall ping first."));
+});
+
+test("a heading inside a held server's instructions is kept, since it may start another server's", async () => {
+  const io = world({ deny: ["mcp__github__list_issues"] });
+  const text = delta("## github\nUse list tools first.\n\n## Issues\nCheck issue types.", "## probe\nCall ping first.");
+  const held = await holdBack(text, main, io);
+  assert.equal(held, delta("## github\n(Held while its tools are pruned; it comes back with them.)", "## Issues\nCheck issue types.", "## probe\nCall ping first."));
+});
+
+test("nothing is held for a server with a tool still listed, deferred ones included, or with no deny rule, or when the deny rules cannot be read", async () => {
+  const text = delta("## probe\nCall ping first.", "## files\nRead resources with ReadMcpResourceTool.");
+  assert.equal(await holdBack(text, main, world({ deny: ["mcp__probe__ping"], tools: ["mcp__probe__echo"] })), text);
+  assert.equal(await holdBack(text, main, world({ deny: ["mcp__other__x"] })), text);
+  assert.equal(await holdBack(text, main, { ...world(), deniedTools: async () => undefined }), text);
+});
+
+test("a deny rule for the whole server holds it too", async () => {
+  for (const rule of ["mcp__probe", "mcp__probe__*"]) {
+    const held = await holdBack(delta("## probe\nCall ping first."), main, world({ deny: [rule] }));
+    assert.match(held, /## probe\n\(Held while/);
+  }
+});
+
+test("once the server's tools are back, its instructions are handed over once in each conversation that asks", async () => {
+  const io = world({ deny: ["mcp__probe__ping"] });
+  await holdBack(delta("## probe\nCall ping first.\nIt answers pong."), main, io);
+  assert.equal(await handBack(main, io), undefined, "its tools are still pruned");
+  io.tools.push("mcp__probe__ping");
+  const back = await handBack(main, io);
+  assert.equal(back, "[empstack] Instructions of the MCP server probe, held while its tools were pruned:\n\nCall ping first.\nIt answers pong.");
+  assert.equal(await handBack(main, io), undefined);
+  assert.equal(await handBack({ ...main, agent_id: "a1" }, io), back);
+});
+
+test("with nothing held, handing back reads no tool list", async () => {
+  const io = { ...world(), toolNames: async () => assert.fail("no tool list needed") };
+  assert.equal(await handBack(main, io), undefined);
+});
