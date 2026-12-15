@@ -36,7 +36,7 @@ import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { withShape } from './lib/summary.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { CLAUDE_CALLS, WORKER, agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, WORKER, agentSize, autocompactValue, isAgentTypeName, isSeat, parseSwitches, sizeName, valueFor } from './lib/switchboard.mjs'
 import type { Model, Switchboard } from './lib/switchboard.mjs'
 import {
   LABELS,
@@ -547,6 +547,17 @@ async function registerCopies($: EngineInterface, isMidTurn = false) {
 function newTurnCopies() {
   for (const copy of pending) copies.add(copy)
   pending.clear()
+}
+
+// A workflow's agents start with no Agent call for the Agent gate to pin, so their spawn takes the pin's model here.
+// Measured on Claude Code 2.1.346: a model set on the spawn holds, an effort does not.
+function pinned(e: AgentSpawnInput): AgentSpawnInput {
+  if (e.workflow === undefined) return e
+  const { model } = valueFor(board.models, e.prompt)
+  if (model === 'auto') return e
+  if (model !== 'inherit') return { ...e, model }
+  const { model: _, ...rest } = e
+  return rest
 }
 
 function onCopy(e: AgentSpawnInput, plugin: string): AgentSpawnInput {
@@ -1108,7 +1119,7 @@ export const register: Register = (on, options) => {
   })
 
   on('agent.spawn', async ($, e, next) => {
-    const copied = onCopy(e, $.plugin.name)
+    const copied = onCopy(pinned(e), $.plugin.name)
     const spawn = await withRules($, copied).catch(() => copied)
     const result = await next(spawn)
     const id = result.agentId

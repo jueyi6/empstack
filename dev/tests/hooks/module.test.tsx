@@ -202,6 +202,7 @@ const engine = (
   const registered: { name: string; description: string; prompt: string; autoCompactWindow?: number }[] = []
   const types: string[] = []
   const prompts: string[] = []
+  const models: (string | undefined)[] = []
   const configDir = vars.CLAUDE_CONFIG_DIR ?? `${platform === 'windows' ? vars.USERPROFILE : vars.HOME}/.claude`
   const envReads: string[] = []
   const refusedOnce = new Set(envRefusedOnce)
@@ -440,6 +441,7 @@ const engine = (
   on('agent.spawn', (_, e) => {
     types.push(e.subagentType)
     prompts.push(e.prompt)
+    models.push(e.model)
     return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
   })
   return {
@@ -448,6 +450,7 @@ const engine = (
     registered,
     types,
     prompts,
+    models,
     root: () => root,
     opens: () => opened.length,
     opened,
@@ -1307,6 +1310,18 @@ test('each window the switchboard names gets a copy of worker, and a worker spaw
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Text', text: /^ {2}. verifier · empstack:worker-150k/ }))?.text).toBe('  ◜ verifier · empstack:worker-150k · opus-5-5')
   await ui.unmount()
+})
+
+test("a workflow's agent runs on the model its switch pins; an Agent call's spawn is left to the Agent gate", async ($, on) => {
+  const { models } = engine(on, { switches: 'default: sonnet low\nverifier: inherit\nexplorer: auto\n' })
+  await $.session.start(START)
+  const WORKFLOW = { ...SPAWN, subagentType: 'workflow-subagent', workflow: { runId: 'wf_1', agentIndex: 1 } }
+  await $.agent.spawn({ ...WORKFLOW, prompt: 'Find it.' })
+  await $.agent.spawn({ ...WORKFLOW, prompt: 'Find it.', model: 'haiku' })
+  await $.agent.spawn({ ...WORKFLOW, prompt: 'Check it.\nSwitch: verifier', model: 'haiku' })
+  await $.agent.spawn({ ...WORKFLOW, prompt: 'Read it.\nSwitch: explorer', model: 'haiku' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Find it.', model: 'haiku' })
+  expect(models).toEqual(['sonnet', 'sonnet', undefined, 'haiku', 'haiku'])
 })
 
 test('a window added mid-session gets its copy at the next prompt, once', async ($, on) => {
