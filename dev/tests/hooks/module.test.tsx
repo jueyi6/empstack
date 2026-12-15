@@ -3374,7 +3374,7 @@ const delta = (added: string[]) => JSON.stringify({ type: 'attachment', attachme
 
 test('the folded breakdown is the traffic light: categories, then lights by group with counts and totals right-aligned in each light color, then hidden tools', async ($, on) => {
   const breakdown = {
-    categories: [cat('system_prompt', 3730), cat('system_tools', 8380), cat('system_tools_deferred', 500, 'deferred'), cat('mcp_tools', 367), cat('mcp_instructions', 1378), cat('mcp_tools_deferred', 22798, 'deferred'), cat('messages', 5469)],
+    categories: [cat('system_prompt', 3730), cat('system_tools', 8380), cat('system_tools_deferred', 500, 'deferred'), cat('mcp_tools', 367), cat('mcp_instructions', 1378), cat('mcp_tools_deferred', 246, 'deferred'), cat('messages', 5469)],
     mcpTools: [
       { name: 'mcp__docs__create', serverName: 'docs', tokens: 246, isLoaded: false },
       { name: 'mcp__empstack__adaptive-autocompact', serverName: 'empstack', tokens: 367, isLoaded: true },
@@ -3468,5 +3468,62 @@ test('an open breakdown is read again after a measure that moved the context or 
   await ui.press({ key: 'compact' })
   await cardTexts(ui)
   expect(world.breakdowns).toEqual(['summary', 'summary', 'summary'])
+  await ui.unmount()
+})
+
+test('a breakdown folded across /clear takes its start values from the new conversation, not the last reading of the old one', async ($, on) => {
+  const messages = cat('messages', 5469)
+  engine(on, { language: '{"language":"English"}', breakdown: { categories: [messages], mcpTools: [], agents: [], memoryFiles: [] } })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'ctx-parts' })
+  expect((await cardTexts(ui))[3]).toBe('Messages 5.5k 0.6%')
+  await ui.press({ key: 'ctx-parts' })
+  messages.tokens = 900
+  await ended($, 'clear')
+  await cardTexts(ui)
+  await ui.press({ key: 'ctx-parts' })
+  expect((await cardTexts(ui))[3]).toBe('Messages 900 0.1%')
+  await ui.unmount()
+})
+
+test('a worst-case breakdown, everything open with detail, stays well under the bound the engine draws a tree within', async ($, on) => {
+  const skillFrontmatter = Array.from({ length: 300 }, (_, i) => ({ name: `plugin-${i % 40}:a-skill-with-a-long-name-${i}`, source: 'plugin', pluginName: `plugin-${i % 40}`, tokens: 1234 }))
+  const mcpTools = Array.from({ length: 600 }, (_, i) => ({ name: `mcp__server-${i % 30}__a_tool_with_a_long_name_${i}`, serverName: `server-${i % 30}`, tokens: 1234, isLoaded: i % 2 === 0 }))
+  const agents = Array.from({ length: 100 }, (_, i) => ({ agentType: `plugin:an-agent-type-${i}`, source: 'plugin', tokens: 1234 }))
+  const memoryFiles = Array.from({ length: 50 }, (_, i) => ({ path: `/home/someone/projects/project-${i}/CLAUDE.md`, type: 'Project', tokens: 1234 }))
+  const breakdown = { categories: [cat('messages', 123_456), cat('system_prompt', 4567), cat('system_tools', 9876), cat('system_tools_deferred', 54_321, 'deferred')], skills: { skillFrontmatter }, mcpTools, agents, memoryFiles }
+  const listed = Array.from({ length: 40 }, (_, i) => ({ name: `BuiltinTool${i}`, description: '', mcp: false }))
+  const deny = Array.from({ length: 100 }, (_, i) => `mcp__denied-${i}__some_tool`)
+  engine(on, { language: '{"language":"English"}', breakdown, listed, disk: { '/t.jsonl': `${delta(listed.slice(20).map(tool => tool.name))}\n` }, settings: { permissions: { deny } } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  for (const key of ['ctx-parts', 'ctx-expand', 'ctx-detail']) await ui.press({ key })
+  const card = (await ui.findAll({ type: 'Box' })).find(box => box.key === 'ctx')
+  expect(JSON.stringify(card).length).toBeLessThan(50_000)
+  await ui.unmount()
+})
+
+test('renders that overlap read each part of the transcript once for built-in tool names', async ($, on) => {
+  let land = () => {}
+  const until = new Promise<void>(done => (land = done))
+  const breakdown = { categories: [cat('system_tools', 100)], mcpTools: [], agents: [], memoryFiles: [] }
+  const world = engine(on, { breakdown, disk: { '/t.jsonl': `${delta(['WebFetch'])}\n` }, held: { paths: /t\.jsonl$/, until } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'ctx-parts' })
+  const before = world.touched.filter(path => path === '/t.jsonl').length
+  const pressing = ui.press({ key: 'ctx-detail' })
+  await new Promise(done => setTimeout(done, 200))
+  const measuring = $.session.measure({ context: { tokens: 60_000, window: 1_000_000, percent: 6 }, rateLimits: [], changed: ['context'] })
+  const drawing = cardTexts(ui)
+  await new Promise(done => setTimeout(done, 200))
+  land()
+  await drawing
+  await Promise.all([pressing, measuring])
+  await cardTexts(ui)
+  // One stat and one read for the first render; the second finds nothing new to read.
+  expect(world.touched.filter(path => path === '/t.jsonl').length - before).toBe(3)
   await ui.unmount()
 })

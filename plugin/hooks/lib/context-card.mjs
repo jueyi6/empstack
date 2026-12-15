@@ -20,9 +20,10 @@ export const LIGHTS = ["loaded", "listed", "waiting"];
 export const GROUPS = ["skills", "plugins", "mcp", "agents", "system", "memory"];
 export const DEFAULT_OPEN = ["loaded", ...GROUPS.map((g) => `loaded/${g}`)];
 export const EVERY_KEY = ["parts", "hidden", ...LIGHTS, ...LIGHTS.flatMap((l) => GROUPS.map((g) => `${l}/${g}`))];
-// The engine drops a tree past its bounds and the app keeps the old drawing, so a heavy session's lists stop here.
-export const MAX_ITEMS = 150;
-export const MAX_KIDS = 50;
+// The engine drops a tree past 100,000 serialized characters and the app keeps the old drawing; the
+// rest of the sidebar takes about half. Items, kids and the notes on what was left out share MAX_ROWS.
+export const MAX_ROWS = 100;
+export const MAX_KIDS = 40;
 
 // A category's id, for a breakdown from an engine that sends only names.
 const IDS = {
@@ -39,6 +40,14 @@ const IDS = {
 };
 // What the lights show, so the categories above them leave it out and the two add up to the total.
 const IN_LIGHTS = new Set(["system_tools", "system_tools_deferred", "mcp_tools", "mcp_tools_deferred", "skills", "memory_files", "custom_agents"]);
+// A category's tokens its rows leave unaccounted for, shown as a row of their own: [category, groups that count, group, light].
+const LEFTOVER = [
+  ["skills", ["skills", "plugins"], "skills", "listed"],
+  ["mcp_tools", ["mcp"], "mcp", "loaded"],
+  ["mcp_tools_deferred", ["mcp"], "mcp", "waiting"],
+  ["custom_agents", ["agents"], "agents", "listed"],
+  ["memory_files", ["memory"], "memory", "loaded"],
+];
 const SYSTEM = [
   ["system_tools", "systemTools", "loaded"],
   ["system_tools_deferred", "systemToolsDeferred", "waiting"],
@@ -81,11 +90,16 @@ export function readingOf(b, names) {
   for (const [label, have] of servers) rows.push({ group: "mcp", label, tokens: have.tokens, kids: have.kids });
   for (const a of b.agents ?? []) rows.push({ group: "agents", label: a.agentType, tokens: { ...zero(), listed: a.tokens } });
   const memory = b.memoryFiles ?? [];
-  fileNames(memory.map((m) => m.path)).forEach((label, i) => rows.push({ group: "memory", label, tokens: { ...zero(), loaded: memory[i].tokens } }));
+  fileNames(memory.map((m) => m.path)).forEach((label, i) => rows.push({ group: "memory", label, id: memory[i].path, tokens: { ...zero(), loaded: memory[i].tokens } }));
+  const tokensOf = (key) => cuts.find((c) => c.key === key)?.tokens ?? 0;
+  for (const [key, groups, group, light] of LEFTOVER) {
+    const left = tokensOf(key) - rows.filter((r) => groups.includes(r.group)).reduce((n, r) => n + r.tokens[light], 0);
+    if (left > 0) rows.push({ group, label: "other", labelKey: "other", tokens: { ...zero(), [light]: left } });
+  }
   const listed = b.systemTools !== undefined || b.deferredBuiltinTools !== undefined;
   const builtins = [...(b.systemTools ?? []).map((t) => ({ ...t, isLoaded: true })), ...(b.deferredBuiltinTools ?? [])];
   for (const [key, labelKey, light] of SYSTEM) {
-    const tokens = cuts.find((c) => c.key === key)?.tokens ?? 0;
+    const tokens = tokensOf(key);
     if (tokens <= 0) continue;
     const isLoaded = light === "loaded";
     const kids = listed
@@ -93,15 +107,24 @@ export function readingOf(b, names) {
       : names?.[light]?.map((n) => bare(n, isLoaded));
     rows.push({ group: "system", label: labelKey, labelKey, tokens: { ...zero(), [light]: tokens }, ...(kids && { kids }) });
   }
+  // A label two rows share, such as an agent type from two sources, gets an id of its own for its start value.
+  const seen = new Map();
+  for (const r of rows) {
+    const id = `${r.group}:${r.id ?? r.label}`;
+    const n = (seen.get(id) ?? 0) + 1;
+    seen.set(id, n);
+    if (n > 1) r.id = `${r.id ?? r.label}#${n}`;
+  }
   return { cuts: cuts.filter((c) => !IN_LIGHTS.has(c.key)).sort((a, b) => b.tokens - a.tokens), rows };
 }
+const idOf = (r) => r.id ?? r.label;
 
 // What each number held at the session's first reading; undefined while the reading is empty.
 export function startOf({ cuts, rows }) {
   if (cuts.length === 0 && rows.length === 0) return undefined;
   return new Map([
     ...cuts.map((c) => [`cat:${c.key}`, c.tokens]),
-    ...rows.flatMap((r) => LIGHTS.filter((l) => r.tokens[l] > 0).map((l) => [`${l}/${r.group}:${r.label}`, r.tokens[l]])),
+    ...rows.flatMap((r) => LIGHTS.filter((l) => r.tokens[l] > 0).map((l) => [`${l}/${r.group}:${idOf(r)}`, r.tokens[l]])),
   ]);
 }
 
@@ -122,8 +145,17 @@ export function linesOf({ reading, hidden, start, opened, detail, point }) {
     isDeferred: c.kind === "deferred",
     tail: c.kind === "used" && point > 0 ? `${((100 * c.tokens) / point).toFixed(1)}%` : "",
   }));
-  let itemsLeft = MAX_ITEMS;
+  let rowsLeft = MAX_ROWS;
   let kidsLeft = MAX_KIDS;
+  // How many of `count` rows to draw, and whether a note on the rest fits after them.
+  const fit = (count, cap = Infinity) => {
+    let n = Math.min(count, cap, rowsLeft);
+    if (n < count && n === rowsLeft) n = Math.max(0, n - 1);
+    rowsLeft -= n;
+    const note = n < count && rowsLeft > 0;
+    if (note) rowsLeft -= 1;
+    return { n, note };
+  };
   for (const light of LIGHTS) {
     const items = reading.rows.filter((r) => r.tokens[light] > 0);
     const isOpen = opened.has(light);
@@ -135,27 +167,28 @@ export function linesOf({ reading, hidden, start, opened, detail, point }) {
       const isGroupOpen = opened.has(`${light}/${group}`);
       lines.push({ kind: "group", light, group, count: inGroup.length, tokens: inGroup.reduce((n, r) => n + r.tokens[light], 0), isOpen: isGroupOpen });
       if (!isGroupOpen) continue;
-      const shown = inGroup.slice(0, itemsLeft);
-      itemsLeft -= shown.length;
-      for (const r of shown) {
+      const shown = fit(inGroup.length);
+      for (const r of inGroup.slice(0, shown.n)) {
         const tokens = r.tokens[light];
-        lines.push({ kind: "item", light, group, label: r.label, ...(r.labelKey && { labelKey: r.labelKey }), tokens, was: wasOf(start, `${light}/${group}:${r.label}`, tokens) });
+        lines.push({ kind: "item", light, group, label: r.label, ...(r.labelKey && { labelKey: r.labelKey }), tokens, was: wasOf(start, `${light}/${group}:${idOf(r)}`, tokens) });
         if (!detail || !r.kids) continue;
-        const kids = r.kids.slice(0, kidsLeft);
-        kidsLeft -= kids.length;
-        lines.push(...kids.map((k) => ({ kind: "kid", light, ...k })));
-        if (kids.length < r.kids.length) lines.push({ kind: "more", under: "kids", count: r.kids.length - kids.length });
+        // A server split between lights lists under each light the tools that light holds.
+        const kids = light === "listed" ? r.kids : r.kids.filter((k) => k.isLoaded === (light === "loaded"));
+        const drawn = fit(kids.length, kidsLeft);
+        kidsLeft -= drawn.n;
+        lines.push(...kids.slice(0, drawn.n).map((k) => ({ kind: "kid", light, ...k })));
+        if (drawn.note) lines.push({ kind: "more", under: "kids", count: kids.length - drawn.n });
       }
-      if (shown.length < inGroup.length) lines.push({ kind: "more", under: "items", count: inGroup.length - shown.length });
+      if (shown.note) lines.push({ kind: "more", under: "items", count: inGroup.length - shown.n });
     }
   }
   if (hidden && hidden.count > 0) {
     const isOpen = opened.has("hidden");
     lines.push({ kind: "hidden", count: hidden.count, isOpen });
     if (isOpen) {
-      const shown = hidden.items.slice(0, itemsLeft);
-      lines.push(...shown.map((item) => ({ kind: "hiddenItem", ...item })));
-      if (shown.length < hidden.items.length) lines.push({ kind: "more", under: "items", count: hidden.items.length - shown.length });
+      const shown = fit(hidden.items.length);
+      lines.push(...hidden.items.slice(0, shown.n).map((item) => ({ kind: "hiddenItem", ...item })));
+      if (shown.note) lines.push({ kind: "more", under: "items", count: hidden.items.length - shown.n });
     }
   }
   return lines;

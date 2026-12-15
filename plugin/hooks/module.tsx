@@ -123,8 +123,9 @@ const unfolded = new Set<Fold>()
 // The context card's breakdown costs a local count (about 100 ms on 2.1.346), so it is read again only after the engine measures the session.
 let measured = 0
 let parts: { at: number; breakdown: unknown; hidden: Hidden } | undefined
-// Built-in tool names, read only while Detail is on and the breakdown lists none.
-let builtins: { at: number; names: SystemNames | undefined } | undefined
+// Built-in tool names, read only while Detail is on and the breakdown lists none. Each read waits for the
+// one before it, so overlapping renders never read the same part of the transcript twice.
+let builtins: { at: number; names: Promise<SystemNames | undefined> } | undefined
 // What each number held at the session's first reading, for `A → B`.
 let firstReading: Map<string, number> | undefined
 let opened = new Set<string>(DEFAULT_OPEN)
@@ -824,7 +825,7 @@ export const register: Register = (on, options) => {
       isReplayDue = true
       measured += 1
       firstReading = undefined
-      builtins = undefined
+      parts = undefined
       announced.path = ''
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
@@ -1016,12 +1017,15 @@ export const register: Register = (on, options) => {
       if (usage) parts = { at, breakdown: usage.context.breakdown, hidden: hiddenTools((permissions as { deny?: unknown } | undefined)?.deny) }
     }
     const listsBuiltins = (b: unknown) => typeof b === 'object' && b !== null && ('systemTools' in b || 'deferredBuiltinTools' in b)
-    if (opened.has('parts') && detail && parts !== undefined && !listsBuiltins(parts.breakdown) && builtins?.at !== measured) {
-      const at = measured
-      builtins = { at, names: await builtinNames($).catch(() => undefined) }
+    const isNamed = opened.has('parts') && detail && parts !== undefined && !listsBuiltins(parts.breakdown)
+    if (isNamed && builtins?.at !== measured) {
+      const last = builtins?.names ?? Promise.resolve(undefined)
+      builtins = { at: measured, names: last.then(() => builtinNames($)).catch(() => undefined) }
     }
-    const reading = parts && readingOf(parts.breakdown, detail ? builtins?.names : undefined)
-    if (reading && firstReading === undefined) firstReading = startOf(reading)
+    const builtinList = isNamed ? await builtins?.names : undefined
+    const reading = opened.has('parts') && parts ? readingOf(parts.breakdown, builtinList) : undefined
+    // Only a reading taken since the last measure seeds the start values, so one from before a /clear never does.
+    if (reading && firstReading === undefined && parts?.at === measured) firstReading = startOf(reading)
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))

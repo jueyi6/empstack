@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from "../../../plugin/hooks/lib/context-card.mjs";
+import { DEFAULT_OPEN, EVERY_KEY, MAX_KIDS, MAX_ROWS, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from "../../../plugin/hooks/lib/context-card.mjs";
 
 // Trimmed from $.session.usage({ breakdown: "summary" }) on Claude Code 2.1.346.
 const cat = (id, tokens, kind = "used") => ({ id, name: id, tokens, color: "", isDeferred: kind === "deferred", kind });
@@ -10,11 +10,11 @@ const BREAKDOWN = {
     cat("system_tools", 8380),
     cat("mcp_tools", 367),
     cat("mcp_instructions", 1378),
-    cat("mcp_tools_deferred", 22798, "deferred"),
+    cat("mcp_tools_deferred", 404, "deferred"),
     cat("system_tools_deferred", 50077, "deferred"),
     cat("custom_agents", 99),
     cat("memory_files", 1425),
-    cat("skills", 3711),
+    cat("skills", 719),
     cat("messages", 5469),
     cat("autocompact_buffer", 33000, "buffer"),
     cat("free_space", 142441, "free"),
@@ -61,8 +61,8 @@ test("a reading parts the breakdown as the traffic light does: categories outsid
     { group: "mcp", label: "empstack", tokens: lights(367, 0, 0), kids: [{ label: "adaptive-autocompact", tokens: 367, isLoaded: true }] },
     { group: "agents", label: "empstack:lean", tokens: lights(0, 39, 0) },
     { group: "agents", label: "empstack:comment-sicko", tokens: lights(0, 60, 0) },
-    { group: "memory", label: "CLAUDE.md", tokens: lights(248, 0, 0) },
-    { group: "memory", label: "pixelfx.md", tokens: lights(1177, 0, 0) },
+    { group: "memory", label: "CLAUDE.md", id: "C:\\Users\\a\\.claude\\CLAUDE.md", tokens: lights(248, 0, 0) },
+    { group: "memory", label: "pixelfx.md", id: "/home/a/.claude/rules/pixelfx.md", tokens: lights(1177, 0, 0) },
     // The engine gives built-in tools only as totals: one row each, named by a label key.
     { group: "system", label: "systemTools", labelKey: "systemTools", tokens: lights(8380, 0, 0) },
     { group: "system", label: "systemToolsDeferred", labelKey: "systemToolsDeferred", tokens: lights(0, 0, 50077) },
@@ -181,15 +181,61 @@ test("a number that moved since the first reading shows where it started, and on
   assert.equal(startOf({ cuts: [], rows: [] }), undefined);
 });
 
-test("item rows stop at 150 across the breakdown and kids at 50, each cut saying how many it left out", () => {
+test("items, kids and the notes that say how many were left out share one row budget, kids a smaller one", () => {
   const many = (n, prefix) => Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i}`, source: "userSettings", tokens: 1 }));
   const tools = Array.from({ length: 60 }, (_, i) => ({ name: `mcp__big__t${i}`, serverName: "big", tokens: 1, isLoaded: true }));
   const reading = readingOf({ categories: [], skills: { skillFrontmatter: many(160, "s") }, mcpTools: tools, agents: [], memoryFiles: [] });
   const lines = linesOf({ reading, hidden: hiddenTools(["WebFetch"]), opened: new Set(EVERY_KEY), detail: true, point: 100_000 });
-  assert.equal(lines.filter((l) => l.kind === "item").length, 150);
-  assert.equal(lines.filter((l) => l.kind === "kid").length, 50);
-  // The hidden list draws from the same budget.
-  assert.deepEqual(lines.filter((l) => l.kind === "more" || l.kind.startsWith("hidden")).map(show), ["      … +10", "    … +11", "v hidden 1", "    … +1"]);
+  const budgeted = lines.filter((l) => ["item", "kid", "more", "hiddenItem"].includes(l.kind));
+  assert.equal(budgeted.length, MAX_ROWS);
+  assert.equal(lines.filter((l) => l.kind === "kid").length, MAX_KIDS);
+  assert.deepEqual(lines.filter((l) => l.kind === "more").map(show), [`      … +${60 - MAX_KIDS}`, `    … +${160 - (MAX_ROWS - 1 - MAX_KIDS - 2)}`]);
+  // Past the budget a section shows its header alone; the header's count says what is there.
+  assert.deepEqual(lines.slice(-1).map(show), ["v hidden 1"]);
+});
+
+test("the worst case stays within the row budget whatever the lists hold", () => {
+  const skills = Array.from({ length: 300 }, (_, i) => ({ name: `p${i % 40}:s${i}`, source: "plugin", pluginName: `p${i % 40}`, tokens: 1 }));
+  const mcpTools = Array.from({ length: 600 }, (_, i) => ({ name: `mcp__m${i % 30}__t${i}`, serverName: `m${i % 30}`, tokens: 1, isLoaded: i % 2 === 0 }));
+  const agents = Array.from({ length: 100 }, (_, i) => ({ agentType: `a${i}`, tokens: 1 }));
+  const memoryFiles = Array.from({ length: 50 }, (_, i) => ({ path: `/r/${i}/CLAUDE.md`, tokens: 1 }));
+  const reading = readingOf({ categories: [cat("system_tools", 9), cat("system_tools_deferred", 9, "deferred")], skills: { skillFrontmatter: skills }, mcpTools, agents, memoryFiles }, { loaded: ["A", "B"], waiting: ["C"] });
+  const deny = Array.from({ length: 100 }, (_, i) => `Tool${i}`);
+  const lines = linesOf({ reading, hidden: hiddenTools(deny), opened: new Set(EVERY_KEY), detail: true, point: 100_000 });
+  assert.ok(lines.filter((l) => ["item", "kid", "more", "hiddenItem"].includes(l.kind)).length <= MAX_ROWS);
+  assert.ok(lines.length <= MAX_ROWS + 3 + 3 * 6 + 1);
+});
+
+test("a server split between lights shows under each light only the tools that light holds", () => {
+  const reading = readingOf({ categories: [], mcpTools: [
+    { name: "mcp__s__a", serverName: "s", tokens: 100, isLoaded: true },
+    { name: "mcp__s__b", serverName: "s", tokens: 200, isLoaded: false },
+  ] });
+  const lines = linesOf({ reading, opened: new Set(EVERY_KEY), detail: true, point: 100_000 }).map(show);
+  assert.deepEqual(lines.filter((l) => l.startsWith("    ")), ["    s 100", "      a 100", "    s 200", "      b 200 struck"]);
+});
+
+test("tokens a light's category holds beyond its listed rows show as a row of their own", () => {
+  const reading = readingOf({
+    categories: [cat("skills", 777), cat("custom_agents", 444), cat("memory_files", 30), cat("mcp_tools", 50), cat("mcp_tools_deferred", 70, "deferred")],
+    skills: { skillFrontmatter: [] },
+    agents: [],
+    memoryFiles: [{ path: "/a/CLAUDE.md", tokens: 10 }],
+    mcpTools: [{ name: "mcp__s__a", serverName: "s", tokens: 50, isLoaded: true }],
+  });
+  assert.deepEqual(reading.rows.filter((r) => r.labelKey === "other").map((r) => [r.group, r.tokens]), [
+    ["skills", lights(0, 777, 0)],
+    ["mcp", lights(0, 0, 70)],
+    ["agents", lights(0, 444, 0)],
+    ["memory", lights(20, 0, 0)],
+  ]);
+});
+
+test("rows that share a label keep start values of their own", () => {
+  const b = (t1, t2) => ({ categories: [], agents: [{ agentType: "x", source: "user", tokens: t1 }, { agentType: "x", source: "project", tokens: t2 }], memoryFiles: [{ path: "/a/b/c/CLAUDE.md", tokens: t1 }, { path: "/z/b/c/CLAUDE.md", tokens: t2 }] });
+  const start = startOf(readingOf(b(100, 5000)));
+  const lines = linesOf({ reading: readingOf(b(100, 5000)), start, opened: new Set(EVERY_KEY), detail: false, point: 100_000 }).map(show);
+  assert.deepEqual(lines.filter((l) => l.includes("->")), []);
 });
 
 test("tools denied by name are hidden, by server; a rule with a pattern hides no whole tool", () => {
@@ -231,7 +277,11 @@ test("a breakdown from an engine that sends no row ids is read by the rows' name
     { key: "messages", name: "Messages", tokens: 10, kind: "used" },
     { key: "Something new", name: "Something new", tokens: 5, kind: "used" },
   ]);
-  assert.deepEqual(reading.rows, [{ group: "system", label: "systemTools", labelKey: "systemTools", tokens: lights(20, 0, 0) }]);
+  assert.deepEqual(reading.rows, [
+    { group: "skills", label: "other", labelKey: "other", tokens: lights(0, 40, 0) },
+    { group: "mcp", label: "other", labelKey: "other", tokens: lights(0, 0, 30) },
+    { group: "system", label: "systemTools", labelKey: "systemTools", tokens: lights(20, 0, 0) },
+  ]);
 });
 
 test("a whole server denied stays whole whatever order its tools' rules come in, and mcp__srv__* is that too", () => {

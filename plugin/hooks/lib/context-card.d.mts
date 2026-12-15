@@ -2,7 +2,7 @@ export type Light = 'loaded' | 'listed' | 'waiting'
 export type GroupName = 'skills' | 'plugins' | 'mcp' | 'agents' | 'system' | 'memory'
 export type Kid = { label: string; tokens: number; isLoaded: boolean; bare?: true }
 export type Cut = { key: string; name: string; tokens: number; kind: 'used' | 'deferred' }
-export type Row = { group: GroupName; label: string; labelKey?: 'systemTools' | 'systemToolsDeferred'; tokens: Record<Light, number>; kids?: Kid[] }
+export type Row = { group: GroupName; label: string; id?: string; labelKey?: 'systemTools' | 'systemToolsDeferred' | 'other'; tokens: Record<Light, number>; kids?: Kid[] }
 export type Reading = { cuts: Cut[]; rows: Row[] }
 export type Hidden = { count: number; items: { name: string; count: number }[] }
 export type Announced = { carry: string; names: Set<string>; hidden: Set<string> }
@@ -20,7 +20,7 @@ export declare const LIGHTS: Light[]
 export declare const GROUPS: GroupName[]
 export declare const DEFAULT_OPEN: string[]
 export declare const EVERY_KEY: string[]
-export declare const MAX_ITEMS: number
+export declare const MAX_ROWS: number
 export declare const MAX_KIDS: number
 export declare function sizeText(n: number): string
 export declare function fillOf(tokens: number | undefined, point: number): string
