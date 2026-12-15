@@ -6,9 +6,13 @@ import { NEXT, nextLine } from "../../../plugin/hooks/lib/stages.mjs";
 import {
   LABELS,
   agentLine,
+  agentNumbers,
+  calledTool,
   catalogOf,
   labelsFor,
   listedEffort,
+  listedUsage,
+  measuredStart,
   newTurn,
   note,
   outlineOf,
@@ -196,6 +200,22 @@ test("a subagent shows by the switch its brief names, running ones first", () =>
   const agents = viewOf(catalog, seen).agents;
   assert.deepEqual(agents.map((a) => [a.id, a.status]), [["a2", "running"], ["a1", "completed"]]);
   assert.deepEqual(agents.map(agentLine), ["Find callers · Explore · haiku-5-5", "bug-fix · empstack:worker · sonnet-5-5 high"]);
+});
+
+test("a subagent's numbers: the engine's tokens and output, the start its first request measured, the work between, and its calls by tool", () => {
+  const seen = unseen();
+  spawned(seen, { id: "a1", prompt: "Switch: verifier", description: "Check it", type: "general-purpose", model: "claude-opus-5-5" });
+  const [fresh] = viewOf(catalog, seen).agents;
+  assert.deepEqual(agentNumbers(fresh), { tokens: 0, start: undefined, work: undefined, out: 0, calls: 0, tools: [] });
+  assert.equal(listedUsage(seen, "a1", { tokens: 41_200, out: 2_800 }), true);
+  assert.equal(listedUsage(seen, "a1", { tokens: 41_200, out: 2_800 }), false, "the same reading changes nothing");
+  assert.equal(listedUsage(seen, "gone", { tokens: 1, out: 1 }), false);
+  measuredStart(seen, "a1", 16_300);
+  for (const tool of ["Read", "Grep", "Bash", "Read"]) assert.equal(calledTool(seen, "a1", tool), true);
+  assert.equal(calledTool(seen, "gone", "Read"), false);
+  const [agent] = viewOf(catalog, seen).agents;
+  assert.deepEqual(agentNumbers(agent), { tokens: 41_200, start: 16_300, work: 22_100, out: 2_800, calls: 4, tools: [["Read", 2], ["Bash", 1], ["Grep", 1]] });
+  assert.equal(agentLine(agent), "verifier · opus-5-5", "general-purpose, the default type, goes unsaid");
 });
 
 test("the sidebar keeps the last 20 subagents, dropping finished ones first", () => {

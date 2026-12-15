@@ -48,7 +48,8 @@ export type Entry = { key: string; name: string; group: Group; outline?: Outline
 export type Catalog = Map<string, Entry>
 
 export type AgentStatus = 'running' | 'completed' | 'failed' | 'stopped'
-// `label` is the switch the brief names, else the description. `effort` comes later from the engine's agent list.
+// `label` is the switch the brief names, else the description. `effort`, `tokens` (its latest request's input and
+// all its output) and `out` come later from the engine's agent list; `start`, its first request's input, from its transcript.
 export type Agent = {
   id: string
   label: string
@@ -57,6 +58,10 @@ export type Agent = {
   effort: string | undefined
   status: AgentStatus
   step: string | undefined
+  tokens: number
+  out: number
+  start: number | undefined
+  calls: Record<string, number>
 }
 export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
 
@@ -221,7 +226,7 @@ export function spawned(seen: Seen, spawn: Spawn): void {
   const { id, type } = spawn
   const label = switchLine(spawn.prompt) || spawn.description
   const step = planSteps(seen).find(step => step.status === 'in_progress')?.text
-  seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step })
+  seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step, tokens: 0, out: 0, start: undefined, calls: {} })
   // Past the limit the oldest finished one goes, else the oldest.
   while (seen.agents.size > MAX_AGENTS) {
     const all = [...seen.agents.values()]
@@ -241,11 +246,36 @@ export function reported(seen: Seen, id: string, status: Exclude<AgentStatus, 'r
   if (agent) agent.status = status
 }
 
+export function listedUsage(seen: Seen, id: string, { tokens, out }: { tokens: number; out: number }): boolean {
+  const agent = seen.agents.get(id)
+  if (!agent || (agent.tokens === tokens && agent.out === out)) return false
+  Object.assign(agent, { tokens, out })
+  return true
+}
+
+export function measuredStart(seen: Seen, id: string, start: number): void {
+  const agent = seen.agents.get(id)
+  if (agent) agent.start = start
+}
+
+export function calledTool(seen: Seen, id: string, tool: string): boolean {
+  const agent = seen.agents.get(id)
+  if (agent) agent.calls[tool] = (agent.calls[tool] ?? 0) + 1
+  return agent !== undefined
+}
+
+// `work`: what its context grew by past its start, its output aside.
+export function agentNumbers(agent: Agent) {
+  const tools = Object.entries(agent.calls).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  const work = agent.start === undefined ? undefined : Math.max(0, agent.tokens - agent.out - agent.start)
+  return { tokens: agent.tokens, start: agent.start, work, out: agent.out, calls: tools.reduce((n, [, count]) => n + count, 0), tools }
+}
+
 export const agentLine = (agent: Agent): string =>
-  [agent.label, agent.type, agent.effort ? `${agent.model} ${agent.effort}` : agent.model].filter(Boolean).join(' · ')
+  [agent.label, agent.type !== 'general-purpose' && agent.type, agent.effort ? `${agent.model} ${agent.effort}` : agent.model].filter(Boolean).join(' · ')
 
 export type Use = { tool: string; input: Record<string, unknown>; result?: unknown; isError?: true; agentId?: string }
-export type Listed = { status: AgentStatus; model?: string; effort?: string }
+export type Listed = { status: AgentStatus; model?: string; effort?: string; tokens?: number; out?: number }
 
 const stringOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -268,6 +298,7 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
         const type = stringOf(input.subagent_type) || 'general-purpose'
         spawned(seen, { id: agentId, prompt: stringOf(input.prompt), description: stringOf(input.description), type, model: listed?.model ?? stringOf(input.model) })
         if (listed?.effort !== undefined) listedEffort(seen, agentId, listed.effort)
+        if (listed?.tokens !== undefined) listedUsage(seen, agentId, { tokens: listed.tokens, out: listed.out ?? 0 })
         const status = listed?.status ?? (use.isError ? 'failed' : 'completed')
         if (status !== 'running') reported(seen, agentId, status)
       }
@@ -455,7 +486,7 @@ export function viewOf(
 
 export type Labels = Record<
   | Group
-  | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'all' | 'none' | 'opened'
+  | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'all' | 'none' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
@@ -469,6 +500,7 @@ export type Labels = Record<
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', agents: 'Subagents', running: 'running',
+    agentStart: 'start', agentWork: 'work', agentOut: 'output', agentTools: 'tools',
     all: 'All playbooks and skills', none: 'none yet', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
@@ -489,6 +521,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   },
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', agents: '서브에이전트', running: '실행 중',
+    agentStart: '시작', agentWork: '작업', agentOut: '출력', agentTools: '도구',
     all: '전체 목록', none: '아직 없음', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',

@@ -1,4 +1,4 @@
-import { expect, test as kitTest } from 'claude-code/testing'
+import { expect, mock, test as kitTest } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
@@ -218,6 +218,8 @@ const engine = (
   })
   on('session.messages', () => ({ value: history() }))
   on('agent.list', () => ({ value: agents() }))
+  // The sidebar's timers run only as far as a test moves this clock.
+  const clock = mock.clock(on)
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   // Claude Code re-reads settings.json once it changes, so a read follows the file.
   const userSettings = () => {
@@ -441,6 +443,7 @@ const engine = (
     return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
   })
   return {
+    clock,
     dialogs,
     registered,
     types,
@@ -529,7 +532,7 @@ test('the task list is the steps, with a subagent under the step it started in',
   expect(await row(/Reproduce it$/)).toEqual({ text: ' ✓ Reproduce it', marks: ['success', undefined] })
   expect(await row(/Fix it$/)).toEqual({ text: ' ● Fix it', marks: ['warning', 'warning'] })
   expect(await row(/Verify it$/)).toEqual({ text: ' ○ Verify it', marks: [undefined, undefined] })
-  expect(await row(/bug-fix ·/)).toEqual({ text: '     ● bug-fix · general-purpose · opus-5-5', marks: ['warning', 'warning'] })
+  expect(await row(/bug-fix ·/)).toEqual({ text: '     ◜ bug-fix · opus-5-5', marks: ['warning', 'warning'] })
   await ui.unmount()
 })
 
@@ -556,7 +559,7 @@ test('a subagent with no task list shows by its switch while it runs, and with a
 
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(shown(await ui.find({ type: 'Text', text: /verifier/ }))).toEqual({
-    text: '  ● verifier · general-purpose · opus-5-5 xhigh',
+    text: '  ◜ verifier · opus-5-5 xhigh',
     marks: ['warning', 'warning'],
   })
   await ui.unmount()
@@ -564,10 +567,36 @@ test('a subagent with no task list shows by its switch while it runs, and with a
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(shown(await ui.find({ type: 'Text', text: /verifier/ }))).toEqual({
-    text: '  ✓ verifier · general-purpose · opus-5-5 xhigh',
+    text: '  ✓ verifier · opus-5-5 xhigh',
     marks: ['success', undefined],
   })
   await ui.unmount()
+})
+
+test("a subagent's row shows its tokens, what it started with and worked through, its output and its calls by tool, read again while it runs and once it reports", async ($, on) => {
+  const first = '{"type":"assistant","message":{"usage":{"input_tokens":3,"cache_creation_input_tokens":12000,"cache_read_input_tokens":4297,"output_tokens":9}}}\n'
+  let listed: unknown[] = [{ id: 'a1', status: 'running', effort: 'medium', tokenCount: 0 }]
+  const { clock } = engine(on, { language: '{"language":"English"}', agents: () => listed as AgentInfo[], disk: { '/t/subagents/agent-a1.jsonl': first } })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: verifier\n' })
+  for (const call of [{ tool: 'Read', file_path: '/repo/a.ts' }, { tool: 'Grep', pattern: 'x' }, { tool: 'Read', file_path: '/repo/b.ts' }]) await $.tool.call({ ...call, agentId: 'a1' } as never)
+  await $.tool.call({ tool: 'Grep', pattern: 'main' } as never)
+  listed = [{ id: 'a1', status: 'running', effort: 'medium', tokenCount: 41_200, usage: [{ output_tokens: 2_800 }] }]
+  await clock.advance(2_500)
+  const drawn = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
+    const rows = [await text(/^Subagents/), await text(/verifier/), await text(/^ +start /), await text(/×/)]
+    await ui.unmount()
+    return rows
+  }
+  const running = await drawn()
+  expect(running[1]).toMatch(/^ {2}[◜◝◞◟] verifier · opus-5-5 medium {2}41\.2k$/)
+  expect([running[0], running[2], running[3]]).toEqual(['Subagents 1 · 41.2k · running 1', '     start 16.3k  work 22.1k  output 2.8k  tools 3', '     Read ×2  Grep ×1'])
+  listed = [{ id: 'a1', status: 'completed', effort: 'medium', tokenCount: 50_000, usage: [{ output_tokens: 3_000 }] }]
+  await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+  expect(await drawn()).toEqual(['Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  work 30.7k  output 3k  tools 3', '     Read ×2  Grep ×1'])
 })
 
 test('a sidebar drawn before the session loaded, or before a subagent reports, draws again by itself', async ($, on) => {
@@ -579,9 +608,9 @@ test('a sidebar drawn before the session loaded, or before a subagent reports, d
   await $.session.start(START)
   expect(await mode()).toBe('mode: solo · focused · balanced · [swarm]')
   await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: verifier\n' })
-  expect(await verifier()).toBe('  ● verifier · general-purpose · opus-5-5')
+  expect(await verifier()).toBe('  ◜ verifier · opus-5-5')
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
-  expect(await verifier()).toBe('  ✓ verifier · general-purpose · opus-5-5')
+  expect(await verifier()).toBe('  ✓ verifier · opus-5-5')
   await ui.unmount()
 })
 
@@ -647,7 +676,7 @@ test('a module that starts fresh shows the conversation so far', async ($, on) =
   const row = async (pattern: RegExp) => shown(await ui.find({ type: 'Text', text: pattern }))
   expect((await ui.find({ type: 'Text', text: /^Build · / }))?.text).toBe('Build · Bug fix')
   expect(await row(/Reproduce it$/)).toEqual({ text: ' ✓ Reproduce it', marks: ['success', undefined] })
-  expect(await row(/bug-fix ·/)).toEqual({ text: '     ✓ bug-fix · general-purpose · opus-5-5 xhigh', marks: ['success', undefined] })
+  expect(await row(/bug-fix ·/)).toEqual({ text: '     ✓ bug-fix · opus-5-5 xhigh', marks: ['success', undefined] })
   expect((await ui.find({ type: 'Text', text: /^This turn/ }))?.text).toBe('This turn  none yet')
   await ui.unmount()
 })
@@ -1115,7 +1144,7 @@ test('each window the switchboard names gets a copy of worker, and a worker spaw
   ])
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /^ {2}. verifier · empstack:worker-150k/ }))?.text).toBe('  ● verifier · empstack:worker-150k · opus-5-5')
+  expect((await ui.find({ type: 'Text', text: /^ {2}. verifier · empstack:worker-150k/ }))?.text).toBe('  ◜ verifier · empstack:worker-150k · opus-5-5')
   await ui.unmount()
 })
 
@@ -2551,6 +2580,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'switch/this session',
       'switch/transcripts',
       'ui/agent sizes',
+      'ui/agents',
       'ui/all',
       'ui/autocompact',
       'ui/autonomous',

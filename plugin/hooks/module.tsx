@@ -40,11 +40,15 @@ import {
   LABELS,
   PLAYBOOKS,
   agentLine,
+  agentNumbers,
+  calledTool,
   IDLE_MIN_TOKENS,
   catalogOf,
   compactionOf,
   labelsFor,
   listedEffort,
+  listedUsage,
+  measuredStart,
   newTurn,
   note,
   planned,
@@ -298,13 +302,76 @@ const open = async ($: EngineInterface, placement?: 'widget') => {
   await $.ui.open({ id: PANE, title: version ? `empstack v${version}` : 'empstack', ...(placement && { placement }) })
 }
 
+const outOf = (agent: AgentInfo) => (agent.usage ?? []).reduce((n, u) => n + u.output_tokens, 0)
+
 function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['session']['messages']>>, agents: AgentInfo[]) {
   try {
-    const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString() }]))
+    const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString(), tokens: agent.tokenCount, out: outOf(agent) }]))
     replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
+    turning($)
   } catch (error) {
     report($, 'replay', error)
   }
+}
+
+// While a subagent runs its mark turns every half second and the engine's agent list is read every 2 s. Its
+// first request's input, in its own transcript, is what it started with.
+const SPIN = ['◜', '◝', '◞', '◟']
+const START_READ = 1024 * 1024
+const START_TRIES = 8
+let frame = 0
+let stopTurning: (() => void) | undefined
+const startTries = new Map<string, number>()
+const listedOnce = new Set<string>()
+const isRunning = () => [...seen.agents.values()].some(agent => agent.status === 'running')
+
+async function firstRequestOf($: EngineInterface, id: string) {
+  const { transcriptPath } = await $.session.info()
+  const path = `${transcriptPath.replace(/\.jsonl$/, '')}/subagents/agent-${id}.jsonl`
+  const { size } = await $.fs.stat(path)
+  const head = await $.fs.read(path, { offset: 0, length: Math.min(size, START_READ) })
+  const usage = /"input_tokens":(\d+),"cache_creation_input_tokens":(\d+),"cache_read_input_tokens":(\d+)/.exec(head)
+  return usage ? Number(usage[1]) + Number(usage[2]) + Number(usage[3]) : undefined
+}
+
+// An agent the list held once and no longer holds has ended, though no report came.
+async function readAgents($: EngineInterface) {
+  const list = await $.agent.list()
+  const ids = new Set(list.map(agent => agent.id))
+  for (const agent of seen.agents.values()) if (agent.status === 'running' && listedOnce.has(agent.id) && !ids.has(agent.id)) reported(seen, agent.id, 'completed')
+  for (const agent of list) {
+    const mine = seen.agents.get(agent.id)
+    if (!mine) continue
+    listedOnce.add(agent.id)
+    const tokens = agent.tokenCount ?? 0
+    listedUsage(seen, agent.id, { tokens, out: outOf(agent) })
+    if (agent.effort !== undefined) listedEffort(seen, agent.id, String(agent.effort))
+    const status = LISTED[agent.status]
+    if (mine.status === 'running' && (status === 'completed' || status === 'failed' || status === 'stopped')) reported(seen, agent.id, status)
+    const tries = startTries.get(agent.id) ?? 0
+    if (mine.start !== undefined || tokens === 0 || tries >= START_TRIES) continue
+    startTries.set(agent.id, tries + 1)
+    const start = await firstRequestOf($, agent.id).catch(() => undefined)
+    if (start !== undefined) measuredStart(seen, agent.id, start)
+  }
+}
+
+function turning($: EngineInterface) {
+  if (stopTurning || !isRunning()) return
+  try {
+    stopTurning = $.clock.every(500, () => {
+      frame += 1
+      void (frame % 4 === 0 ? readAgents($) : Promise.resolve())
+        .catch(() => undefined)
+        .then(() => {
+          if (!isRunning()) {
+            stopTurning?.()
+            stopTurning = undefined
+          }
+          $.ui.invalidate('ui.render')
+        })
+    })
+  } catch {}
 }
 
 // A /clear or a resume in the running process ends the conversation with no session.start; the next prompt replays the one that took its place.
@@ -859,7 +926,7 @@ export const register: Register = (on, options) => {
     return isAdaptive && doneSteps() > done ? withSize($, result) : result
   })
 
-  pretool(on)
+  pretool(on, e => e.agentId !== undefined && calledTool(seen, e.agentId, e.tool))
   events(on)
 
   on('session.end', async ($, e, next) => {
@@ -933,12 +1000,9 @@ export const register: Register = (on, options) => {
     try {
       spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model })
       $.ui.invalidate('ui.render')
-      void $.agent
-        .list()
-        .then(list => {
-          const effort = list.find(agent => agent.id === id)?.effort
-          if (effort !== undefined && listedEffort(seen, id, String(effort))) $.ui.invalidate('ui.render')
-        })
+      turning($)
+      void readAgents($)
+        .then(() => $.ui.invalidate('ui.render'))
         .catch(() => undefined)
     } catch {}
     return result
@@ -946,6 +1010,7 @@ export const register: Register = (on, options) => {
 
   on('agent.report', async ($, e, next) => {
     reported(seen, e.agentId, e.status)
+    await readAgents($).catch(() => undefined)
     $.ui.invalidate('ui.render')
     return next(e)
   })
@@ -1084,10 +1149,33 @@ export const register: Register = (on, options) => {
         <Text color={color === NOW ? NOW : undefined} dimColor={dim}>{text}</Text>
       </Text>
     )
-    const agentRow = (agent: Agent, indent: string) => row(indent, STATUS[agent.status], agentLine(agent), agent.status !== 'running')
+    const agentRow = (agent: Agent, indent: string) => {
+      const { tokens, start, work, out, calls, tools } = agentNumbers(agent)
+      const mark = agent.status === 'running' ? { mark: `${SPIN[frame % SPIN.length]} `, color: NOW } : STATUS[agent.status]
+      const numbers = [
+        start !== undefined && { text: `${labels.agentStart} ${sizeText(start)}`, color: NOW },
+        work !== undefined && { text: `${labels.agentWork} ${sizeText(work)}`, color: DONE },
+        out > 0 && { text: `${labels.agentOut} ${sizeText(out)}`, color: DONE },
+        calls > 0 && { text: `${labels.agentTools} ${calls}`, color: DONE },
+      ].filter(part => part !== false)
+      return (
+        <Box flexDirection="column">
+          {row(indent, mark, `${agentLine(agent)}${tokens > 0 ? `  ${sizeText(tokens)}` : ''}`, agent.status !== 'running')}
+          {numbers.length > 0 && (
+            <Text wrap="wrap">
+              {`${indent}   `}
+              {numbers.map((part, i) => <Text color={part.color}>{`${i > 0 ? '  ' : ''}${part.text}`}</Text>)}
+            </Text>
+          )}
+          {tools.length > 0 && <Text wrap="wrap" dimColor>{`${indent}   ${tools.slice(0, 8).map(([tool, count]) => `${tool} ×${count}`).join('  ')}`}</Text>}
+        </Box>
+      )
+    }
     const current = view.stage?.group
     const last = view.flow.length - 1
-    const running = view.agents.filter(agent => agent.status === 'running').length
+    const everyAgent = [...view.steps.flatMap(step => step.agents), ...view.agents]
+    const running = everyAgent.filter(agent => agent.status === 'running').length
+    const agentTokens = everyAgent.reduce((n, agent) => n + agent.tokens, 0)
 
     const chips = MAIN_STAGES.map(stage => scoped(`stage/${stage}`, 0))
 
@@ -1267,9 +1355,13 @@ export const register: Register = (on, options) => {
             )}
           {tipped('ui/turn', 0, <Text wrap="wrap" color={NOW}>{`${labels.turn}  ${names(view.active)}`}</Text>)}
         </Box>
-        {view.agents.length > 0 && (
+        {everyAgent.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            {tipped('ui/agents', 2, <Text bold>{`${labels.agents} ${view.agents.length}${running > 0 ? ` · ${labels.running} ${running}` : ''}`}</Text>)}
+            {tipped(
+              'ui/agents',
+              2,
+              <Text bold>{`${labels.agents} ${everyAgent.length}${agentTokens > 0 ? ` · ${sizeText(agentTokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`}</Text>,
+            )}
             {view.agents.map(agent => agentRow(agent, '  '))}
           </Box>
         )}
