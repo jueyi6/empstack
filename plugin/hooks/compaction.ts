@@ -3,8 +3,6 @@ import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 import { report } from './config'
 import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
-import { matching, prunesOf } from './lib/prune.mjs'
-import type { Prune } from './lib/prune.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
 
@@ -23,11 +21,9 @@ let general: unknown
 // One adaptive compaction per request, so a Lead that asks again in the turn its
 // own compaction started cannot loop. A task notification is no request.
 let isArmed = true
-let queued: { compact?: string; next?: string; prune?: Prune[] } | undefined
+let queued: { compact: string; next?: string } | undefined
 export const isCompacting = () => queued !== undefined
 let keep: string | undefined
-// The results empstack's own coming compaction cuts, and whether a summary follows. A prompt the person sent at once can run before that /compact, so the cut waits for the next manual compaction.
-let pruning: { entries: Prune[]; isSummarized: boolean } | undefined
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
 // Beside a prompt the size line returns only once the window changes or the chat nears where it compacts.
@@ -148,7 +144,6 @@ export async function compacted($: EngineInterface) {
 export async function restarted($: EngineInterface) {
   shown = undefined
   failure = undefined
-  pruning = undefined
   await compacted($)
 }
 
@@ -190,9 +185,8 @@ export async function setSessionAutocompact($: EngineInterface, arg: string): Pr
 
 // The interactive CLI compacts through $.session.compact; a headless session (SDK, -p, desktop app) refuses that and uses /compact, which runs once idle, before `next`.
 // The desktop app shows that /compact as the person's message, so it goes bare and summaryOf hands the summarizer the instructions.
-// A cut goes through /compact everywhere: a plugin's own $.session.compact skips the plugin's session.compact hook, which makes the cut.
-async function compactWith($: EngineInterface, instructions: string | undefined) {
-  if (pruning || !(await $.session.info()).isInteractive) {
+async function compactWith($: EngineInterface, instructions: string) {
+  if (!(await $.session.info()).isInteractive) {
     keep = instructions
     try {
       await $.command.run({ command: 'compact' })
@@ -211,37 +205,21 @@ export function summaryOf(): string | undefined {
   return text
 }
 
-export function pruneOf() {
-  const job = pruning
-  pruning = undefined
-  return job
-}
-
 const given = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
 
-export type Request = { compact?: unknown; next?: unknown; autocompact?: unknown; once?: unknown; raise?: unknown; prune?: unknown }
+export type Request = { compact?: unknown; next?: unknown; autocompact?: unknown; once?: unknown; raise?: unknown }
 
-export async function request($: EngineInterface, e: Request, canPrune = false) {
+export async function request($: EngineInterface, e: Request) {
   const compact = given(e.compact)
   const asked = given(e.autocompact)
   const raised = given(e.raise)
   const window = asked === undefined ? undefined : windowOf(asked)
   const raiseTo = raised === undefined ? undefined : windowOf(raised)
   const isOnce = e.once === true || e.once === 'true'
-  const entries = prunesOf(e.prune)
   if (asked !== undefined && window === undefined) return { deny: 'autocompact takes a size such as 400k, at least 100k, or default.' }
   if (raised !== undefined && raiseTo === undefined) return { deny: 'raise takes a size such as 400k, at least 100k, or default.' }
   if (isOnce && window === undefined) return { deny: 'once goes with autocompact.' }
-  if (entries !== undefined && !canPrune) return { deny: 'prune is off in this session: adaptive prune: on in the switchboard turns it on from the next session.' }
-  if (entries === null) return { deny: "prune takes a list of { call, keep }: call is text from a tool call's input, keep an optional note to leave in its place." }
-  if (!compact && window === undefined && raiseTo === undefined && !entries) return { deny: `Give compact${canPrune ? ', prune' : ''}, autocompact or raise.` }
-  let count = 0
-  if (entries) {
-    const found = matching(await $.session.messages(), entries)
-    const missing = entries.filter((_, i) => found[i].length === 0).map(entry => entry.call)
-    if (missing.length > 0) return { deny: `No tool result matches ${missing.join(', ')}: call is text from the call's input, such as its command or path. Nothing changed.` }
-    count = new Set(found.flat()).size
-  }
+  if (!compact && window === undefined && raiseTo === undefined) return { deny: 'Give compact, autocompact or raise.' }
   const said: string[] = []
   if (window !== undefined) said.push(await setPoint($, window, isOnce))
   if (raiseTo !== undefined) {
@@ -252,12 +230,11 @@ export async function request($: EngineInterface, e: Request, canPrune = false) 
       said.push(sizeNote(now.tokens, now.window))
     }
   }
-  if ((compact || entries) && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
-  else if (compact || entries) {
+  if (compact && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
+  else if (compact) {
     isArmed = false
-    queued = { compact, next: given(e.next), ...(entries && { prune: entries }) }
-    const cuts = entries ? `cuts ${count} result${count === 1 ? '' : 's'}${compact ? ' and compacts' : ''}` : 'compacts'
-    said.push(`empstack ${cuts} as this turn ends. End it now in one line.`)
+    queued = { compact, next: given(e.next) }
+    said.push('empstack compacts as this turn ends. End it now in one line.')
   }
   return { result: said.join(' ') }
 }
@@ -280,10 +257,8 @@ export async function act($: EngineInterface, isAnswered: boolean) {
     isCheckpointed = false
     let isCompacted: boolean
     try {
-      if (job.prune) pruning = { entries: job.prune, isSummarized: job.compact !== undefined }
-      isCompacted = await compactWith($, job.compact === undefined ? undefined : without(job.compact, job.next))
+      isCompacted = await compactWith($, without(job.compact, job.next))
     } catch (error) {
-      pruning = undefined
       report($, 'adaptive compaction', error)
       failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
       isCompacted = true

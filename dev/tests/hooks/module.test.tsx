@@ -2,7 +2,7 @@ import { expect, mock, test as kitTest } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
-import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION, PRUNE_NOTE } from '../../../plugin/hooks/lib/compaction.mjs'
+import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
 import { TIPS } from '../../../plugin/hooks/lib/tips.mjs'
@@ -775,7 +775,6 @@ const autocompactRows = (session: string, main: string[], agents = ['worker: [de
   'autocompact',
   ...COMPACTION,
   adaptive,
-  'adaptive prune: on · [off]',
   `this session: [${session}]`,
   '  sessions · built-in subagents',
   ...sizeRows(main),
@@ -828,7 +827,6 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
-    'adaptive prune: on · [off]',
     '이 세션: [1M]',
     '  세션 · 기본 서브에이전트',
     ...sizeRows(AUTO_KO),
@@ -968,7 +966,7 @@ test('at session start, a switchboard with no autocompact lines gets them from s
   expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' } })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(15, 28)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
+  expect((await switchRows(ui, 'Switches')).slice(15, 27)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
   await ui.unmount()
 })
 
@@ -1086,11 +1084,11 @@ test('this session\'s row uses the size it started with, and the size the comman
   // A settings change mid-session moves nothing until the next session.
   settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [300k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [300k]')
   await ui.unmount()
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -1101,9 +1099,9 @@ test('this session\'s row follows a `once` size and goes back to the base when t
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '600k once' })
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [600k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [600k]')
   await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -1194,15 +1192,14 @@ test('a copy the engine refuses leaves the spawn on worker', async ($, on) => {
   expect([registered, types]).toEqual([[], ['empstack:worker']])
 })
 
-const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>, history?: () => SessionMessage[]) => {
-  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, isInteractive: !isHeadless, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs, history })
+const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
+  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, isInteractive: !isHeadless, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
   const sent = {
     root,
     tools,
     logged,
     tokens: 120_000,
     compactions: [] as string[],
-    summarized: [] as (readonly SessionMessage[])[],
     veto: undefined as string | undefined,
     fail: undefined as string | undefined,
     commands: [] as string[],
@@ -1218,7 +1215,6 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
     // Every summary ends with the handoff shape; what came before it is recorded.
     const [given, rest] = (e.instructions ?? '').split(SUMMARY_SHAPE)
     sent.compactions.push(rest === '' ? given.trimEnd() : `no handoff shape: ${e.instructions}`)
-    sent.summarized.push(e.messages)
     return { messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }
   })
   on('command.run', { command: 'compact' }, (_, e) => {
@@ -1231,7 +1227,7 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
 }
 const answered = (answer: string, agentId?: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer', ...(agentId && { agentId }) }) as const
 const CONTEXT = 'mcp__empstack__adaptive-autocompact'
-type Asked = { compact?: string; next?: string; autocompact?: string; once?: boolean; raise?: string; prune?: unknown }
+type Asked = { compact?: string; next?: string; autocompact?: string; once?: boolean; raise?: string }
 const ask = ($: Parameters<TestBody>[0], input: Asked, agentId?: string) =>
   $.tool.run({ tool: CONTEXT, tool_use_id: 'c1', ...input, ...(agentId && { agentId }) } as never) as Promise<{ result?: unknown; deny?: string }>
 const KEEP = { compact: 'keep the API design', next: 'build the importer' }
@@ -1288,106 +1284,6 @@ test('adaptive: a size the tool cannot read, once with no autocompact, or a call
   await $.turn.complete(answered('Done.'))
   expect(sent.env).toEqual([])
   expect(sent.compactions).toEqual([])
-})
-
-// A Bash call whose big result the model may cut, then a small one.
-const RAN: SessionMessage[] = [
-  { role: 'user', text: 'run it', toolUses: [] },
-  { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'b1', tool: 'Bash', input: { command: 'node big.mjs' } }], handle: 'h1' },
-  { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'b1', text: 'word '.repeat(2000), isError: false }], handle: 'h2' },
-  { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'b2', tool: 'Bash', input: { command: 'ls' } }], handle: 'h3' },
-  { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'b2', text: 'a.ts', isError: false }], handle: 'h4' },
-]
-const CUT = { prune: [{ call: 'big.mjs', keep: 'it printed 2,000 words' }], next: 'go on' }
-const CUT_ROW = { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'b1', text: '[Result cut at your request. Your note: it printed 2,000 words]', isError: false }] }
-const CUT_QUEUED = 'empstack cuts 1 result as this turn ends. End it now in one line.'
-const PRUNING = 'adaptive autocompact: on\nadaptive prune: on\n'
-
-test('adaptive prune: on, the context tool takes prune and says so; off, the default, it has neither', async ($, on) => {
-  const sent = adaptive(on, PRUNING)
-  await $.session.start(START)
-  expect(sent.tools[0]?.description).toBe(`${CONTEXT_TOOL_DESCRIPTION} ${PRUNE_NOTE}`)
-  expect((sent.tools[0]?.inputSchema as { properties: Record<string, unknown> }).properties.prune).toEqual({
-    type: 'array',
-    items: { type: 'object', properties: { call: { type: 'string' }, keep: { type: 'string' } }, required: ['call'] },
-  })
-})
-
-test('adaptive prune: off, a prune is denied and nothing is queued', async ($, on) => {
-  const sent = adaptive(on, undefined, {}, false, [], undefined, () => RAN)
-  await $.session.start(START)
-  expect(await ask($, CUT)).toEqual({ deny: 'prune is off in this session: adaptive prune: on in the switchboard turns it on from the next session.' })
-  await $.turn.complete(answered('Done.'))
-  expect([sent.compactions, sent.commands, sent.prompts()]).toEqual([[], [], []])
-})
-
-test('adaptive prune: a prune alone cuts the named result as the turn ends, the rest kept with no summary, then sends the next request', async ($, on) => {
-  const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
-  expect(await ask($, CUT)).toEqual({ result: CUT_QUEUED })
-  await $.turn.complete(answered('Done.'))
-  expect(sent.commands).toEqual([''])
-  const result = await $.session.compact({ trigger: 'manual', messages: RAN })
-  expect(result.messages).toEqual([RAN[0], RAN[1], CUT_ROW, RAN[3], RAN[4]])
-  expect(sent.compactions).toEqual([])
-  expect(sent.prompts()).toEqual([['go on']])
-  // The cut was for that compaction alone: the person's /compact after it summarizes.
-  await $.session.compact({ trigger: 'manual', messages: RAN })
-  expect(sent.compactions).toEqual([''])
-})
-
-test('adaptive prune: in the terminal too the cut goes through /compact, since empstack\'s own $.session.compact skips its own hook', async ($, on) => {
-  const sent = adaptive(on, PRUNING, {}, false, [], undefined, () => RAN)
-  await $.session.start(START)
-  expect(await ask($, CUT)).toEqual({ result: CUT_QUEUED })
-  await $.turn.complete(answered('Done.'))
-  expect(sent.commands).toEqual([''])
-  expect((await $.session.compact({ trigger: 'manual', messages: RAN })).messages).toEqual([RAN[0], RAN[1], CUT_ROW, RAN[3], RAN[4]])
-  expect(sent.compactions).toEqual([])
-  expect(sent.prompts()).toEqual([['go on']])
-})
-
-test('adaptive prune: with compact too, the summarizer reads the conversation with the result cut', async ($, on) => {
-  const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
-  expect(await ask($, { ...KEEP, prune: CUT.prune })).toEqual({ result: 'empstack cuts 1 result and compacts as this turn ends. End it now in one line.' })
-  await $.turn.complete(answered('Done.'))
-  await $.session.compact({ trigger: 'manual', messages: RAN })
-  expect(sent.compactions).toEqual([KEPT])
-  expect(sent.summarized[0]?.[2]).toEqual(CUT_ROW)
-})
-
-test('adaptive prune: a prune that names no result, or does not read, is denied and queues nothing; with no request at all the hint names prune', async ($, on) => {
-  const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
-  expect(await ask($, { prune: [{ call: 'big.mjs' }, { call: 'nothing.mjs' }] })).toEqual({ deny: 'No tool result matches nothing.mjs: call is text from the call\'s input, such as its command or path. Nothing changed.' })
-  expect(await ask($, { prune: 'big.mjs' })).toEqual({ deny: 'prune takes a list of { call, keep }: call is text from a tool call\'s input, keep an optional note to leave in its place.' })
-  expect(await ask($, { next: 'go on' })).toEqual({ deny: 'Give compact, prune, autocompact or raise.' })
-  await $.turn.complete(answered('Done.'))
-  expect(sent.commands).toEqual([])
-})
-
-test('adaptive prune: a prompt of the person\'s that runs before empstack\'s queued /compact leaves the cut for it', async ($, on) => {
-  const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
-  await ask($, { prune: CUT.prune })
-  await $.turn.complete(answered('Done.'))
-  await $.prompt.submit(typed('something else'))
-  expect((await $.session.compact({ trigger: 'manual', messages: RAN })).messages).toEqual([RAN[0], RAN[1], CUT_ROW, RAN[3], RAN[4]])
-  // The cut was for that compaction alone.
-  await $.session.compact({ trigger: 'manual', messages: RAN })
-  expect(sent.summarized).toEqual([RAN])
-})
-
-test('adaptive prune: a /clear drops a cut still waiting, so the next conversation\'s /compact summarizes', async ($, on) => {
-  const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
-  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
-  await ask($, { prune: CUT.prune })
-  await $.turn.complete(answered('Done.'))
-  await ended($, 'clear')
-  await $.session.compact({ trigger: 'manual', messages: RAN })
-  expect(sent.summarized).toEqual([RAN])
 })
 
 test('adaptive: Stop sends nothing back while a compaction is queued, and checks the plan again once it ran', async ($, on) => {
@@ -2581,12 +2477,12 @@ test("this session's size typed in the sidebar sets it as the command does, and 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await typeIn(ui, 'edit:this session', '400k')
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [400k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
   await typeIn(ui, 'edit:this session', '90k')
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: <400k> set')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: <400k> set')
   expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
   await ui.input({ key: 'edit:this session', text: 'default' })
-  expect((await switchRows(ui, 'Switches'))[20]).toBe('this session: [300k]')
+  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [300k]')
   // This session's size is no switchboard line.
   expect(world.board()).not.toMatch(/400k/)
   await ui.unmount()
@@ -2661,7 +2557,6 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'stage/Ship',
       'stage/Wayfind',
       'switch/adaptive autocompact',
-      'switch/adaptive prune',
       'switch/agent autocompact',
       'switch/autoCompactEnabled',
       'switch/autonomous scope',
@@ -2704,7 +2599,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'ui/transcripts',
       'ui/turn',
     ],
-    pressable: 54,
+    pressable: 52,
   })
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()
@@ -2838,7 +2733,6 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: [on] · off',
-    'adaptive prune: on · [off]',
     '이 세션: [310k]',
     '  세션 · 기본 서브에이전트',
     'haiku: [200k] (다음 세션)',

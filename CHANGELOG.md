@@ -4,7 +4,7 @@
 
 ### Removed
 
-- Auto prune, added in 0.15.51.13 behind a default-off switch, is gone. On 97 recorded auto-compactions of main conversations, cutting old tool results over 5,000 characters freed a median 6% of the context and never enough to skip the summary; on 195 of subagents, 14% and never enough. A leftover `auto prune:` line in the switchboard is ignored. Adaptive prune, where Claude names what to cut, stays.
+- Auto prune and adaptive prune, both added in 0.15.51.13 behind default-off switches, are gone, and the adaptive-autocompact tool no longer takes `prune`. On 97 recorded auto-compactions of main conversations, auto prune's cut of old tool results over 5,000 characters freed a median 6% of the context and never enough to skip the summary; on 195 of subagents, 14% and never enough. Adaptive prune cut results deep in the conversation, and the prompt cache is written again from the first changed message on: in a desktop-app test, the request after cutting a 123k-token conversation read 18k tokens from cache and wrote 55k, about 20 requests of savings to earn back. A leftover `auto prune:` or `adaptive prune:` line in the switchboard is ignored.
 
 ### Changed
 

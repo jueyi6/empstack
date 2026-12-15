@@ -13,7 +13,7 @@ const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
 // Switches that are gone: a leftover line is ignored.
-const DROPPED_NAMES = new Set(["workflow", "auto prune"]);
+const DROPPED_NAMES = new Set(["workflow", "auto prune", "adaptive prune"]);
 
 // empstack's own subagent type; spawned as `empstack:worker`.
 export const WORKER = "worker";
@@ -52,7 +52,6 @@ const SETTINGS = {
   "file collisions": { key: "fileCollisions", fallback: "on", options: ["on", "off"] },
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill fold": { key: "skillFold", fallback: "on", options: ["on", "off"] },
-  "adaptive prune": { key: "adaptivePrune", fallback: "off", options: ["on", "off"] },
 };
 
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));

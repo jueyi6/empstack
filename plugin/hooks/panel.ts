@@ -97,7 +97,6 @@ export type SwitchesView = {
   checks: SwitchRow[]
   compaction: SwitchRow[]
   adaptive: SwitchRow
-  prune: SwitchRow[]
   thisSession: SwitchRow | undefined
   autocompact: SwitchRow[]
   cache: SwitchRow[]
@@ -309,7 +308,7 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
 }
 
 const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
-const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillFold', 'adaptivePrune']
+const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillFold']
 
 const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
 const seatsText = (value: SwitchValue | SwitchValue[]): string => (Array.isArray(value) ? value : [value]).map(seatText).join(', ')
@@ -434,7 +433,6 @@ export function switchesOf(
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillFold', 'skill fold')],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
-    prune: [setting('adaptivePrune', 'adaptive prune')],
     thisSession,
     autocompact,
     cache: ttl ? cacheRows(ttl, labels) : [],
