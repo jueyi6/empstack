@@ -329,7 +329,7 @@ test("a setting, seat or mcp idle value that does not read shows as written, wit
   const board = parseSwitches("mode: turbo\nsidebar: hidden\nfeature: opus 높게\ndefault: sonnet hi\nmcp idle: soon\n");
   const view = switchesOf(board, board, undefined, LABELS.Korean);
   assert.deepEqual(settingRows(view).filter((row) => row.unreadable !== undefined).map(text), [
-    "sidebar: hidden → empstack (읽을 수 없음)",
+    "sidebar: hidden → start (읽을 수 없음)",
     "mode: turbo → balanced (읽을 수 없음)",
   ]);
   assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "claude -p: auto", "feature: opus 높게 → auto (읽을 수 없음)"]);
@@ -405,7 +405,7 @@ test("sidebar, adaptive autocompact and skill fold, read only at session start, 
   const now = parseSwitches("sidebar: on\nadaptive autocompact: on\nmode: swarm\n");
   const marked = (view) => settingRows(view).filter((row) => row.hint).map(text);
   assert.deepEqual(marked(switchesOf(now, started)), ["sidebar: start · [empstack] · off (next session)"], "mode applies at once, and adaptive autocompact did not change");
-  assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: start · [empstack] · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
+  assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: [start] · empstack · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nskill fold: off\n"), started)), ["skill fold: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(now)), [], "with no start given, nothing waits");
   assert.deepEqual(settingRows(switchesOf(now)).map((row) => row.name), ["sidebar", "mode", "subagent approval", "nested subagents", "autonomous scope", "prose check", "serial reads", "bulk reads", "file collisions", "bug review", "skill fold", "adaptive autocompact"], "sidebar comes first");

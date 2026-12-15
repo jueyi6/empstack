@@ -717,7 +717,7 @@ test('a skill of the catalog opens the sidebar and shows in this turn, its text 
 })
 
 test('a Read the sidebar cannot place still runs', async ($, on) => {
-  const { calls, opens } = engine(on)
+  const { calls, opens } = engine(on, { switches: 'sidebar: empstack\n' })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Read', file_path: 'C:\\elsewhere\\notes.md' })).deny).toBeUndefined()
   expect(calls.map(call => call.tool)).toEqual(['Read'])
@@ -859,7 +859,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', ...SETTINGS, ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', 'claude -p: [auto]', ...DESKTOP])
+  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', 'sidebar: [start] · empstack · off', ...SETTINGS.slice(1), ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', 'claude -p: [auto]', ...DESKTOP])
   await ui.unmount()
 
   const [reads, redraws] = [boardReads(), invalidations()]
@@ -876,7 +876,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await switchRows(ui, 'Switches')).toEqual([
     'Switches',
-    'sidebar: start · [empstack] · off',
+    'sidebar: [start] · empstack · off',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
     ...SETTINGS.slice(3),
@@ -2715,7 +2715,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
   await ui.press({ key: 'edit:opus autocompact' })
   expect(await switchRows(ui, '스위치')).toEqual([
     '스위치',
-    'sidebar: start · [empstack] · off',
+    'sidebar: [start] · empstack · off',
     '서브에이전트 위임',
     'mode: solo · focused · [balanced] · swarm',
     'subagent approval: [on] · off',

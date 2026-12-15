@@ -37,7 +37,7 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "empstack", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
@@ -265,8 +265,8 @@ test("mcp idle: a time or off, absent or unreadable leaves the desktop app alone
   assert.equal(models.size, 0, "neither line is a model seat");
 });
 
-test("sidebar takes start, empstack or off, and an older on reads as empstack", () => {
+test("sidebar takes start, empstack or off, an older on reads as empstack, and no line opens it at session start", () => {
   assert.equal(parseSwitches("sidebar: start\n").sidebar, "start");
   assert.equal(parseSwitches("sidebar: on\n").sidebar, "empstack");
-  assert.equal(parseSwitches("").sidebar, "empstack");
+  assert.equal(parseSwitches("").sidebar, "start");
 });
