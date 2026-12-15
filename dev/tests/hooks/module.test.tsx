@@ -1381,6 +1381,16 @@ test('adaptive prune: a headless cut whose /compact never ran is dropped at the 
   expect(sent.summarized[0]).toEqual(RAN)
 })
 
+test('adaptive prune: a cut whose /compact never ran is dropped at the person\'s own /compact too, which summarizes', async ($, on) => {
+  const sent = adaptive(on, PRUNING, {}, true, [], undefined, () => RAN)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  await ask($, { prune: CUT.prune })
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ ...typed('/compact'), command: { name: 'compact', args: '' } })
+  await $.session.compact({ trigger: 'manual', messages: RAN })
+  expect(sent.summarized).toEqual([RAN])
+})
+
 // An old big result, then enough newer calls that it is no longer among the newest results.
 const AGED: SessionMessage[] = [
   { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'old', tool: 'Read', input: { file_path: '/src/big.ts' } }], handle: 'h-old' },
@@ -1417,13 +1427,15 @@ test('auto prune: on, a cut that leaves the chat over half the point still summa
   expect(isCutOld(sent.summarized[0])).toBe(true)
 })
 
-test('auto prune: a subagent\'s auto-compaction, a manual one, or one with nothing to cut summarizes as it is', async ($, on) => {
+test('auto prune: a subagent\'s auto-compaction, a manual, precompute or plugin one, or one with nothing to cut summarizes as it is', async ($, on) => {
   const sent = adaptive(on, 'auto prune: on\n')
   await $.session.start(START)
   await $.session.compact({ trigger: 'auto', agentId: 'a1', messages: AGED })
   await $.session.compact({ trigger: 'manual', messages: AGED })
   await $.session.compact({ trigger: 'auto', messages: AGED.slice(2) })
-  expect(sent.summarized).toEqual([AGED, AGED, AGED.slice(2)])
+  await $.session.compact({ trigger: 'precompute', messages: AGED })
+  await $.session.compact({ trigger: 'plugin', messages: AGED })
+  expect(sent.summarized).toEqual([AGED, AGED, AGED.slice(2), AGED, AGED])
 })
 
 test('adaptive: Stop sends nothing back while a compaction is queued, and checks the plan again once it ran', async ($, on) => {

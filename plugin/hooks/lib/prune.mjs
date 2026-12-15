@@ -11,9 +11,9 @@ const REPORTS = new Set(["Agent", "Task"]);
 
 const text = (value) => (typeof value === "string" ? value.trim() : undefined);
 
-// A list of { call, keep? }, or that list as JSON text; undefined for none, null for one that does not read.
+// A list of { call, keep? }, or that list as JSON text; undefined for none (null and an empty list included), null for one that does not read.
 export function prunesOf(raw) {
-  if (raw === undefined) return undefined;
+  if (raw === undefined || raw === null) return undefined;
   let list = raw;
   if (typeof raw === "string") {
     try {
@@ -22,7 +22,8 @@ export function prunesOf(raw) {
       return null;
     }
   }
-  if (!Array.isArray(list) || list.length === 0) return null;
+  if (Array.isArray(list) && list.length === 0) return undefined;
+  if (!Array.isArray(list)) return null;
   const entries = list.map((item) => {
     const call = text(item?.call);
     const keep = item?.keep === undefined ? undefined : text(item.keep);
@@ -65,7 +66,7 @@ export function cutAged(messages) {
   let freed = 0;
   for (const r of results.slice(0, Math.max(0, results.length - KEPT_RESULTS))) {
     if (r.text.length <= CUT_SIZE || REPORTS.has(tools.get(r.tool_use_id))) continue;
-    const stub = `[empstack cut this ${r.text.length.toLocaleString("en-US")}-character result at auto-compaction. Run the call again if you need it. It began:\n${r.text.slice(0, HEAD)}]`;
+    const stub = `[empstack cut this ${r.text.length.toLocaleString("en-US")}-character result at auto-compaction. Run the call again if you need it. It began:\n${r.text.slice(0, HEAD).replace(/[\uD800-\uDBFF]$/, "")}]`;
     stubs.set(r.tool_use_id, stub);
     freed += r.text.length - stub.length;
   }

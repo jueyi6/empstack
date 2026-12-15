@@ -216,7 +216,7 @@ export function pruneOf() {
   return job
 }
 
-// A person's prompt runs after a /compact queued before it, so a cut still waiting belongs to no compaction.
+// A person's prompt, their own /compact included, runs after a /compact queued before it, so a cut still waiting belongs to no compaction.
 export function dropPrune() {
   pruning = undefined
 }

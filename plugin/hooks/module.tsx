@@ -949,7 +949,7 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    if (!e.command && e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') dropPrune()
+    if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') dropPrune()
     if (isReplayDue) {
       isReplayDue = false
       await ready

@@ -7,11 +7,11 @@ const call = (id, tool, input) => ({ role: "assistant", text: "", toolUses: [{ t
 const answer = (id, text, extra = {}) => ({ role: "user", text: "", toolUses: [], toolResults: [{ tool_use_id: id, text, isError: false, ...extra }], handle: `r-${id}` });
 const BIG = "w".repeat(CUT_SIZE + 1);
 
-test("prune reads a list of { call, keep? }, also as JSON text; anything else is refused, and no prune is none", () => {
+test("prune reads a list of { call, keep? }, also as JSON text; anything else is refused, and no prune, null or an empty list is none", () => {
   assert.deepEqual(prunesOf([{ call: "big.mjs" }, { call: " src/a.ts ", keep: " exports run " }]), [{ call: "big.mjs" }, { call: "src/a.ts", keep: "exports run" }]);
   assert.deepEqual(prunesOf('[{"call":"big.mjs"}]'), [{ call: "big.mjs" }]);
-  assert.equal(prunesOf(undefined), undefined);
-  for (const bad of ["big.mjs", [], [{ call: "" }], [{ keep: "x" }], [{ call: "a", keep: 3 }], [7], "[oops"]) assert.equal(prunesOf(bad), null, JSON.stringify(bad));
+  for (const none of [undefined, null, [], "[]"]) assert.equal(prunesOf(none), undefined, JSON.stringify(none));
+  for (const bad of ["big.mjs", [{ call: "" }], [{ keep: "x" }], [{ call: "a", keep: 3 }], [7], "[oops"]) assert.equal(prunesOf(bad), null, JSON.stringify(bad));
 });
 
 test("an entry matches the calls with its text in any string of their input, nested ones too, and never the context tool's own call", () => {
@@ -61,6 +61,14 @@ test("at auto-compaction, results over the size are cut but the newest ones stay
   assert.equal(freed, CUT_SIZE + 1 - text.length);
   assert.equal(out[3], messages[3]);
   assert.equal(out.at(-1), messages.at(-1));
+});
+
+test("a cut's start never ends inside a character made of two UTF-16 units, which the API refuses", () => {
+  const messages = [call("a", "Bash", { command: "big" }), answer("a", `${"a".repeat(299)}😀${"x".repeat(CUT_SIZE)}`)];
+  for (let i = 0; i < KEPT_RESULTS; i += 1) messages.push(call(`n${i}`, "Bash", { command: "ls" }), answer(`n${i}`, "ok"));
+  const text = cutAged(messages).messages[1].toolResults[0].text;
+  assert.doesNotMatch(text, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  assert.match(text, /\na{299}\]$/);
 });
 
 test("at auto-compaction a subagent's report is never cut: running it again costs a whole agent", () => {
