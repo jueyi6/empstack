@@ -5,6 +5,7 @@
 ### Added
 
 - For maintainers: `node dev/tools/release.mjs` runs a release in three steps. `prepare` dates the `## Unreleased` entry, sets the next version, runs `check.mjs` and commits. `pr` pushes that commit to `release/<version>` and opens a PR to `main`. `ship`, once the PR's checks pass, brings the installed plugin to the same commit, fast-forwards `main`, tags it `v<version>`, and confirms that local `main`, GitHub's `main`, the tag and the installed copy match. It never force-pushes. No GitHub Release is made: Claude Code installs from `main`, and its docs give Releases no part in that.
+- For maintainers: `node dev/tools/engine-drift.mjs` treats Claude Code as an upstream. It runs one CLI and one desktop-entrypoint session with a probe plugin, lists each tool, prompt section and attachment that changed since `dev/ENGINE.json` recorded the engine, marks the ones empstack's hooks defer, rewrite or hold, and type-checks `plugin/hooks` against the engine's own declarations through `claude plugin validate`. On Claude Code 2.1.346 three runs recorded the same items, and its only findings were the two `isInteractive` errors in `compaction.ts`.
 
 ## 0.15.51.12 (2026-12-15)
 

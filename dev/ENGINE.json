@@ -1,0 +1,328 @@
+{
+ "version": "2.1.346",
+ "recorded": "2026-12-15",
+ "entrypoints": {
+  "cli": {
+   "tokens": 27628,
+   "items": {
+    "section:pronouns": {
+     "chars": 357,
+     "hash": "3fcd2b200896a716"
+    },
+    "section:action_caution": {
+     "chars": 520,
+     "hash": "9724415357935973"
+    },
+    "section:user_privacy": {
+     "chars": 424,
+     "hash": "90ca9026ba395caa"
+    },
+    "section:session_guidance": {
+     "chars": 662,
+     "hash": "0937acefc6d6d7d1"
+    },
+    "section:env_info_simple": {
+     "chars": 749,
+     "hash": "089da3d3ec30cbda"
+    },
+    "section:context_management": {
+     "chars": 280,
+     "hash": "9856a95edb9c2bdb"
+    },
+    "section:heron_brook": {
+     "chars": 2790,
+     "hash": "c16ef3a0e06b3d97"
+    },
+    "section:memory": {
+     "chars": 2489,
+     "hash": "b558c96cff137a09"
+    },
+    "section:env_info_model": {
+     "chars": 126,
+     "hash": "effe6934f727b2d1"
+    },
+    "attachment:environment": {
+     "chars": 906,
+     "hash": "2db1ac42a381d702"
+    },
+    "attachment:model": {
+     "chars": 126,
+     "hash": "effe6934f727b2d1"
+    },
+    "attachment:deferred_tools_delta": {
+     "chars": 594,
+     "hash": "209323b5d286596d"
+    },
+    "attachment:agent_listing_delta": {
+     "chars": 3707,
+     "hash": "8aa857f0e8b6e31d"
+    },
+    "attachment:skill_listing": {
+     "chars": 7779,
+     "hash": "10229cf9c02564ec"
+    },
+    "attachment:total_tokens_reminder": {
+     "chars": 49,
+     "hash": "2b7db5539346e950"
+    },
+    "attachment:budget_usd": {
+     "chars": 35,
+     "hash": "1aa88b32f7864642"
+    },
+    "attachment:instructions": {
+     "chars": 4125,
+     "hash": "f3b1b73916f265a2"
+    },
+    "attachment:session_context": {
+     "chars": 882,
+     "hash": "4cde60786a3843da"
+    },
+    "attachment:date": {
+     "chars": 27,
+     "hash": "ed06636ecc86fbd0"
+    },
+    "attachment:remote_session_change": {
+     "chars": 544,
+     "hash": "b015736e12373da7"
+    },
+    "tool:Agent": {
+     "chars": 3225,
+     "hash": "86695ee118a2d0a0"
+    },
+    "tool:Bash": {
+     "chars": 2864,
+     "hash": "d356fd5bb6f45000"
+    },
+    "tool:Edit": {
+     "chars": 360,
+     "hash": "0ad33018dbc5c61d"
+    },
+    "tool:Glob": {
+     "chars": 154,
+     "hash": "96bfd545f23fe32f"
+    },
+    "tool:Grep": {
+     "chars": 477,
+     "hash": "283d747e9f9d716c"
+    },
+    "tool:ListAgents": {
+     "chars": 1433,
+     "hash": "7dfa1d45ffa271b4"
+    },
+    "tool:PowerShell": {
+     "chars": 9006,
+     "hash": "a2d8366cee058fd2"
+    },
+    "tool:Read": {
+     "chars": 911,
+     "hash": "3ab997ce1e622914"
+    },
+    "tool:ReportFindings": {
+     "chars": 574,
+     "hash": "123bf325dcafb215"
+    },
+    "tool:ScheduleWakeup": {
+     "chars": 3148,
+     "hash": "e2e4a195aee80d32"
+    },
+    "tool:Skill": {
+     "chars": 1417,
+     "hash": "53b0d6f60330715e"
+    },
+    "tool:ToolSearch": {
+     "chars": 952,
+     "hash": "33234b32fd1089ab"
+    },
+    "tool:Workflow": {
+     "chars": 3458,
+     "hash": "f67034f2da13159a"
+    },
+    "tool:DeferredToolPlaceholder": {
+     "chars": 83,
+     "hash": "39b0a1408a410d7f",
+     "deferred": true
+    },
+    "tool:Write": {
+     "chars": 240,
+     "hash": "d36b2456da418dfd"
+    },
+    "tool:advisor": {
+     "chars": 0,
+     "hash": "a062dd4952b935e4",
+     "deferred": true
+    },
+    "system:rest": {
+     "chars": 2579,
+     "hash": "1f2809fdfe6b14a2"
+    }
+   }
+  },
+  "claude-desktop": {
+   "tokens": 43170,
+   "items": {
+    "section:pronouns": {
+     "chars": 357,
+     "hash": "3fcd2b200896a716"
+    },
+    "section:action_caution": {
+     "chars": 520,
+     "hash": "9724415357935973"
+    },
+    "section:user_privacy": {
+     "chars": 424,
+     "hash": "90ca9026ba395caa"
+    },
+    "section:session_guidance": {
+     "chars": 662,
+     "hash": "0937acefc6d6d7d1"
+    },
+    "section:env_info_simple": {
+     "chars": 620,
+     "hash": "6d75b23a27edf379"
+    },
+    "section:context_management": {
+     "chars": 280,
+     "hash": "9856a95edb9c2bdb"
+    },
+    "section:heron_brook": {
+     "chars": 2790,
+     "hash": "c16ef3a0e06b3d97"
+    },
+    "section:memory": {
+     "chars": 2500,
+     "hash": "b558c96cff137a09"
+    },
+    "section:env_info_model": {
+     "chars": 126,
+     "hash": "effe6934f727b2d1"
+    },
+    "attachment:environment": {
+     "chars": 1715,
+     "hash": "c05b5fd58e9816af"
+    },
+    "attachment:model": {
+     "chars": 126,
+     "hash": "effe6934f727b2d1"
+    },
+    "attachment:deferred_tools_delta": {
+     "chars": 695,
+     "hash": "18d4bdb326d0e15f"
+    },
+    "attachment:agent_listing_delta": {
+     "chars": 4780,
+     "hash": "cef0edb54fec5c1d"
+    },
+    "attachment:skill_listing": {
+     "chars": 9721,
+     "hash": "7e78e8b85df5f0e3"
+    },
+    "attachment:total_tokens_reminder": {
+     "chars": 49,
+     "hash": "2b7db5539346e950"
+    },
+    "attachment:budget_usd": {
+     "chars": 35,
+     "hash": "1aa88b32f7864642"
+    },
+    "attachment:instructions": {
+     "chars": 4125,
+     "hash": "f3b1b73916f265a2"
+    },
+    "attachment:session_context": {
+     "chars": 882,
+     "hash": "4cde60786a3843da"
+    },
+    "attachment:date": {
+     "chars": 27,
+     "hash": "ed06636ecc86fbd0"
+    },
+    "attachment:remote_session_change": {
+     "chars": 544,
+     "hash": "b015736e12373da7"
+    },
+    "tool:Agent": {
+     "chars": 3047,
+     "hash": "296ee2d3382e7fff"
+    },
+    "tool:Artifact": {
+     "chars": 22456,
+     "hash": "95c76f72ccda0da4"
+    },
+    "tool:Bash": {
+     "chars": 2792,
+     "hash": "c82ea6a6c3e127bc"
+    },
+    "tool:Edit": {
+     "chars": 360,
+     "hash": "0ad33018dbc5c61d"
+    },
+    "tool:Glob": {
+     "chars": 154,
+     "hash": "96bfd545f23fe32f"
+    },
+    "tool:Grep": {
+     "chars": 477,
+     "hash": "283d747e9f9d716c"
+    },
+    "tool:ListAgents": {
+     "chars": 1433,
+     "hash": "7dfa1d45ffa271b4"
+    },
+    "tool:PowerShell": {
+     "chars": 8803,
+     "hash": "7f605920f6c4370b"
+    },
+    "tool:Read": {
+     "chars": 911,
+     "hash": "3ab997ce1e622914"
+    },
+    "tool:ReportFindings": {
+     "chars": 574,
+     "hash": "123bf325dcafb215"
+    },
+    "tool:ScheduleWakeup": {
+     "chars": 3148,
+     "hash": "e2e4a195aee80d32"
+    },
+    "tool:SendUserFile": {
+     "chars": 1920,
+     "hash": "de0add485a9ee6bf"
+    },
+    "tool:Skill": {
+     "chars": 1417,
+     "hash": "53b0d6f60330715e"
+    },
+    "tool:SuggestSkills": {
+     "chars": 953,
+     "hash": "83dc5519a194c13b"
+    },
+    "tool:ToolSearch": {
+     "chars": 952,
+     "hash": "33234b32fd1089ab"
+    },
+    "tool:Workflow": {
+     "chars": 3458,
+     "hash": "f67034f2da13159a"
+    },
+    "tool:DeferredToolPlaceholder": {
+     "chars": 83,
+     "hash": "39b0a1408a410d7f",
+     "deferred": true
+    },
+    "tool:Write": {
+     "chars": 240,
+     "hash": "d36b2456da418dfd"
+    },
+    "tool:advisor": {
+     "chars": 0,
+     "hash": "a062dd4952b935e4",
+     "deferred": true
+    },
+    "system:rest": {
+     "chars": 3546,
+     "hash": "7e04b40db1c7bc35"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,84 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { compare, findings, itemsOf, normalize, parseValidate, touches } from "./engine-drift.mjs";
+
+const run = "C:\\Users\\me\\AppData\\Local\\Temp\\drift-1\\cli\\work";
+
+test("a run's own paths, ids and dates do not count as a change", () => {
+  const a = normalize(`cwd ${run} or ${run.replace(/\\/g, "/")} session 0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7 on 2026-12-15`, [run]);
+  assert.equal(a, "cwd <path> or <path> session <id> on <date>");
+  assert.equal(normalize("Scratchpad directory: C:\\T\\claude\\s\\889101358736\\scratchpad, 2.1.346, 200000 tokens", ["C:\\T"]), "Scratchpad directory: <path>\\claude\\s\\<n>\\scratchpad, 2.1.346, 200000 tokens");
+});
+
+test("items: sections and attachments by name, tools by description and schema, and the system text no section has", () => {
+  const shape = {
+    system: [{ text: "You are Claude Code." }, { text: "# Memory\nkeep notes\n\nTail text." }],
+    tools: [
+      { name: "Bash", description: "Run a command.", input_schema: { type: "object" } },
+      { name: "Monitor", description: "Watch.", input_schema: { type: "object" }, defer_loading: true },
+    ],
+  };
+  const items = itemsOf({ sections: [{ name: "memory", text: "# Memory\nkeep notes" }], attachments: [{ type: "skill_listing", text: "- a: b" }], shape }, []);
+  assert.deepEqual(Object.keys(items).sort(), ["attachment:skill_listing", "section:memory", "system:rest", "tool:Bash", "tool:Monitor"]);
+  assert.equal(items["tool:Bash"].chars, "Run a command.".length);
+  assert.equal(items["tool:Monitor"].deferred, true);
+  assert.equal(items["tool:Bash"].deferred, undefined);
+  assert.equal(items["system:rest"].chars, "You are Claude Code.\n\n\nTail text.".length);
+  const schema = itemsOf({ sections: [], attachments: [], shape: { system: [], tools: [{ ...shape.tools[0], input_schema: { type: "object", required: ["x"] } }] } }, []);
+  assert.notEqual(schema["tool:Bash"].hash, items["tool:Bash"].hash);
+});
+
+test("compare names what was added, removed and changed", () => {
+  const pinned = { "tool:A": { chars: 1, hash: "a" }, "tool:B": { chars: 1, hash: "b" }, "tool:C": { chars: 1, hash: "c" } };
+  const now = { "tool:A": { chars: 1, hash: "a" }, "tool:B": { chars: 2, hash: "b2" }, "tool:D": { chars: 1, hash: "d" } };
+  assert.deepEqual(compare(pinned, now), { added: ["tool:D"], removed: ["tool:C"], changed: ["tool:B"] });
+  assert.deepEqual(compare(pinned, { ...now, "tool:B": { chars: 1, hash: "b", deferred: true } }).changed, ["tool:B"]);
+});
+
+test("empstack's own touch points are marked", () => {
+  assert.equal(touches("tool:Artifact"), true);
+  assert.equal(touches("tool:SendUserFile"), true);
+  assert.equal(touches("attachment:mcp_instructions_delta"), true);
+  assert.equal(touches("tool:Bash"), false);
+  assert.equal(touches("section:memory"), false);
+});
+
+test("the validator's type errors come out per file, line numbers kept apart", () => {
+  const text = [
+    "Validating hooks: C:\\x\\plugin\\hooks\\hooks.json",
+    "",
+    "  ❯ ./module.tsx hooks: tool.describe{tool=?}",
+    "",
+    "Validating hooks: C:\\x\\plugin\\hooks\\compaction.ts",
+    "",
+    "⚠ Found 1 warning:",
+    "",
+    "  ❯ line 91, column 33: error TS2339: Property 'isInteractive' does not exist on type 'SessionInfo'.",
+    "",
+    "Validating hooks: /x/plugin/hooks/io.ts",
+    "",
+    "  ❯ line 67, column 33: error TS2304: Cannot find name 'setTimeout'.",
+    "  ❯ line 5, column 28: error TS7016: Could not find a declaration file for module './lib/entry.mjs'. 'C:/Users/me/src/plugin/hooks/lib/entry.mjs' implicitly has an 'any' type.",
+    "  ❯ line 6, column 28: error TS7016: Could not find a declaration file for module './lib/a.mjs'. '/home/me/src/plugin/hooks/lib/a.mjs' implicitly has an 'any' type.",
+  ].join("\r\n");
+  assert.deepEqual(parseValidate(text), [
+    { file: "compaction.ts", line: 91, code: "TS2339", message: "Property 'isInteractive' does not exist on type 'SessionInfo'." },
+    { file: "io.ts", line: 67, code: "TS2304", message: "Cannot find name 'setTimeout'." },
+    { file: "io.ts", line: 5, code: "TS7016", message: "Could not find a declaration file for module './lib/entry.mjs'. 'plugin/hooks/lib/entry.mjs' implicitly has an 'any' type." },
+    { file: "io.ts", line: 6, code: "TS7016", message: "Could not find a declaration file for module './lib/a.mjs'. 'plugin/hooks/lib/a.mjs' implicitly has an 'any' type." },
+  ]);
+});
+
+test("findings: a new version, each changed item with empstack's marked, and type errors the known list does not excuse", () => {
+  const pin = { version: "2.1.346", entrypoints: { cli: { tokens: 100, items: { "tool:Bash": { chars: 10, hash: "a" }, "tool:Artifact": { chars: 5, hash: "b" } } } } };
+  const now = { version: "2.1.350", entrypoints: { cli: { tokens: 120, items: { "tool:Bash": { chars: 10, hash: "a" }, "tool:Artifact": { chars: 7, hash: "c" } } } } };
+  const errors = [{ file: "io.ts", line: 67, code: "TS2304", message: "Cannot find name 'setTimeout'." }, { file: "compaction.ts", line: 91, code: "TS2339", message: "gone" }];
+  const lines = findings(pin, now, errors, ["io.ts TS2304 Cannot find name 'setTimeout'."]);
+  assert.deepEqual(lines, [
+    "version: 2.1.346 → 2.1.350",
+    "cli changed: tool:Artifact 5 → 7 chars  ← empstack",
+    "types: compaction.ts:91 TS2339 gone",
+  ]);
+  assert.deepEqual(findings(pin, { ...pin }, [], []), []);
+  assert.deepEqual(findings(undefined, now, [], []), ["no record: run with --write once to start one"]);
+});

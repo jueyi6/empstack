@@ -16,6 +16,7 @@ empstack is a hand-merged and reshaped copy of three upstreams, pinned in `dev/U
 2. Run `node dev/tools/upstream.mjs`. For each upstream it prints the changed files empstack tracks, with their status, and the upstream commit messages since the pin.
    - "Up to date" for all → report that and stop.
    - "new upstream skill, not taken" → a Matt skill outside `take` in `dev/UPSTREAM.json`. Read it like the other changes.
+   - Claude Code is an upstream too. When `claude --version` differs from `version` in `dev/ENGINE.json`, run `node dev/tools/engine-drift.mjs`. Port each finding (`← empstack` marks text empstack's hooks touch) and fix each type error, then record the engine with `--write`.
 3. Save a token baseline before touching anything: `node dev/tools/token-report.mjs --save before`.
 
 ## Summarize each change
@@ -89,7 +90,7 @@ empstack is a hand-merged and reshaped copy of three upstreams, pinned in `dev/U
 | `plugin/hooks/` | `node dev/tools/hook-bench.mjs --base HEAD`, then `node dev/tools/live-check.mjs --base HEAD` |
 | `plugin/te/` | `node dev/tools/te-drift.mjs --test`, `node dev/tools/hook-bench.mjs --base HEAD`, `node dev/tools/live-check.mjs` |
 | The MCP proxy | `node dev/tools/live-check.mjs` (its check f) |
-| Claude Code itself, since the last port | `node dev/tools/tool-cost.mjs`, `node dev/tools/live-check.mjs`. A tool it lists as loaded in full that few tasks call goes into `DEFER` in `plugin/hooks/tools.ts`, and the token counts there are refreshed |
+| Claude Code itself, since the last port | `node dev/tools/engine-drift.mjs`, `node dev/tools/tool-cost.mjs`, `node dev/tools/live-check.mjs`. A tool it lists as loaded in full that few tasks call goes into `DEFER` in `plugin/hooks/tools.ts`, and the token counts there are refreshed |
 
 ## Release
 

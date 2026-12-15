@@ -321,6 +321,7 @@ Its hooks cost little time. Measured inside Claude Code 2.1.346 on Windows 11 (h
 | `dev/tools/check.mjs` | Lint, size budgets and the tests. |
 | `dev/tools/release.mjs` | A release in three steps: the version commit after `check.mjs`, a PR whose checks run on three OSes, and on the maintainer's yes a fast-forward of `main` tagged `v<version>`, checked to end on one commit with the installed plugin. |
 | `dev/tools/hooks-typecheck.mjs` | Type-checks `plugin/hooks/*.ts` and `*.tsx` against a stub of `claude-code` (`dev/types/`), which CI can run without a claude binary. |
+| `dev/tools/engine-drift.mjs` | Claude Code as an upstream: what changed in the engine since `dev/ENGINE.json` recorded it. It compares each tool, prompt section and attachment a real session sends, marking the ones empstack's hooks touch, and lists the type errors against the engine's own declarations that `dev/types/engine-known-errors.txt` does not excuse. `--write` records the engine. |
 | `dev/tools/playbook-graph.mjs` | The routing checks in `dev/tools/check.mjs`. They follow every path from the entry skill's stages through each playbook's **Next:** line. |
 | `dev/tools/tool-cost.mjs` | What each tool's schema costs per request, and what `plugin/hooks/tools.ts` saves. |
 | `dev/tools/te-patterns.py` | Writes `plugin/hooks/lib/te/patterns.mjs`, the regular expressions of TokenEconomizer's loop guard, from its Python, spelled so JavaScript matches the same text. `--check` exits 1 when the file is out of date. |
