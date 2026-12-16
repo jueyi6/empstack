@@ -170,9 +170,9 @@ function agentsLab(board = BOARD) {
   return { env: { ...env, CLAUDE_CONFIG_DIR: home }, cwd: project };
 }
 
-const spawnIn = (cwd, toolInput) => ({ ...agentCall(toolInput), cwd });
-const denial = async (env, cwd, toolInput) => {
-  const r = await runPreToolUse(spawnIn(cwd, toolInput), env);
+const spawnIn = (cwd, toolInput, extra) => ({ ...agentCall(toolInput), cwd, ...extra });
+const denial = async (env, cwd, toolInput, extra) => {
+  const r = await runPreToolUse(spawnIn(cwd, toolInput, extra), env);
   assert.equal(r.code, 0);
   const out = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : {};
   return out.permissionDecision === "deny" ? out.permissionDecisionReason : undefined;
@@ -211,6 +211,31 @@ test("under auto, a spawn that names its model but no effort is denied with fact
   assert.match(reason ?? "", /names `model` but no `effort`/);
   assert.doesNotMatch(reason, /\b(low|medium|high|xhigh|max)\b/, "the hook never suggests an effort");
   assert.equal(await denial(env, cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "Explore", model: "haiku", effort: "low" }), undefined);
+});
+
+test("under auto, a subagent that checks work is denied a model weaker than the main one", async () => {
+  const { env, cwd } = agentsLab();
+  const reviewer = (line, model, lead) => denial(env, cwd, { prompt: brief(line), subagent_type: "general-purpose", model, effort: "high" }, lead && { model: lead });
+  for (const [line, model, lead] of [
+    ["Switch: verifier", "sonnet", "claude-opus-5-5[1m]"],
+    ["Switch: interrogate reviewers 2", "haiku", "opus"],
+    ["Switch: arena cross-judge", "claude-opus-5-5", "claude-fable-5-2"],
+    ["Switch: trail reviewer", "sonnet", "Opus 5.5"],
+  ]) {
+    const reason = await reviewer(line, model, lead);
+    assert.match(reason ?? "", /checks work/, line);
+    assert.match(reason, new RegExp(`${model.replace(/[[\]]/g, "\\$&")}.*${lead.replace(/[[\]]/g, "\\$&")}`), line);
+  }
+  for (const [line, model, lead] of [
+    ["Switch: verifier", "opus", "claude-opus-5-5"],
+    ["Switch: verifier", "fable", "claude-opus-5-5"],
+    ["Switch: verifier", "sonnet", "claude-sonnet-5-5"],
+    ["Switch: verifier", "sonnet", undefined],
+    ["Switch: perf-issue", "haiku", "claude-opus-5-5"],
+  ])
+    assert.equal(await reviewer(line, model, lead), undefined, `${line} ${model} under ${lead}`);
+  const pinned = agentsLab(`${BOARD}verifier: sonnet\n`);
+  assert.equal(await denial(pinned.env, pinned.cwd, { prompt: brief("Switch: verifier"), subagent_type: "general-purpose", model: "opus", effort: "high" }, { model: "opus" }), undefined, "a pin is the person's choice");
 });
 
 test("with no switchboard every switch reads as auto, so an unnamed-model spawn is denied there too", async () => {

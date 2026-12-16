@@ -9,6 +9,8 @@
 
 ### Changed
 
+- A subagent that checks work (`verifier`, `interrogate reviewers`, `arena cross-judge`, `trail reviewer`) at `auto` is refused a model weaker than the main conversation's. A weaker reviewer's false alarms get filtered out, but the bugs it misses nobody catches. A pinned switch still runs as pinned.
+- The send-back for a request of 100 or more lines that never ran `simplify` now asks for one `verifier` covering all its angles, in place of one subagent per angle, so the diff is read once.
 - For maintainers: a release lands on its own. Once every check on a `release/<version>` PR from this repository passes, `.github/workflows/ship.yml` fast-forwards `main` to the PR's head and tags it `v<version>` (`release.mjs land`), or comments on the PR why it could not. `release.mjs pr` now brings the installed plugin to the release commit before it pushes. GitHub takes no workflow change from a workflow's token, so a release that changes `.github/workflows`, this one included, still ships with `release.mjs ship`.
 
 ### Removed

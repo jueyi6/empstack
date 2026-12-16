@@ -71,7 +71,7 @@ const ranSimplify = (lines) =>
 
 function simplify(input, transcripts, n) {
   if (n < SIMPLIFY_LINES || /\bsimplify\b/i.test(String(input.last_assistant_message ?? "")) || transcripts.some(ranSimplify)) return undefined;
-  return `This request added ${n} lines of code and never ran the \`simplify\` skill. Run it on the diff now, or say in one line why it is not needed.`;
+  return `This request added ${n} lines of code and never ran the \`simplify\` skill. Run it on the diff now with one subagent that covers all its angles, in place of one per angle, its brief carrying \`Switch: verifier\`; or say in one line why it is not needed.`;
 }
 
 // Measured 2026-12-13 on 15 commits that brought in 20 bugs found later: a fresh reviewer with this brief found 13.5, one asked only for bugs found 9.

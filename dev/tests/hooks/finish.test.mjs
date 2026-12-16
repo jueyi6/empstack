@@ -290,7 +290,7 @@ const ran = (use, { error, original } = {}) => [
 ];
 const write = (file, n, outcome) => ran(call("Write", { file_path: file, content: code(n) }), outcome);
 const launched = (agentId) => ({ type: "user", toolUseResult: { status: "async_launched", agentId }, message: { content: [{ type: "tool_result", tool_use_id: "x", content: "launched" }] } });
-const SIMPLIFY = /^\[empstack finish check\]\n\nThis request added 120 lines of code and never ran the `simplify` skill\. Run it on the diff now, or say in one line why it is not needed\.$/;
+const SIMPLIFY = /^\[empstack finish check\]\n\nThis request added 120 lines of code and never ran the `simplify` skill\. Run it on the diff now with one subagent that covers all its angles, in place of one per angle, its brief carrying `Switch: verifier`; or say in one line why it is not needed\.$/;
 const switches = (text) => {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-switches-")), "switches.md");
   writeFileSync(file, text);

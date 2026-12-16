@@ -7,8 +7,9 @@ import { preToolUse } from './lib/pretool.mjs'
 const RESERVED = new Set(['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent'])
 
 async function check($: EngineInterface, e: ToolCallInput) {
-  const [session_id, cwd, info] = await Promise.all([$.session.id(), $.session.cwd(), $.session.info()])
+  const [session_id, cwd, info, model] = await Promise.all([$.session.id(), $.session.cwd(), $.session.info(), $.session.model().catch(() => undefined)])
   const input = {
+    model,
     tool_name: e.tool,
     tool_input: Object.fromEntries(Object.entries(e).filter(([key]) => !RESERVED.has(key))),
     tool_use_id: e.tool_use_id,

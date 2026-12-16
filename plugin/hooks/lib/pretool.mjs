@@ -5,7 +5,7 @@ import { readLanguage } from "./language-names.mjs";
 import { okDoc } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
 import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
-import { modelKey } from "./model-key.mjs";
+import { modelKey, modelTier } from "./model-key.mjs";
 import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
@@ -263,6 +263,16 @@ async function inheritsModel(type, cwd, io) {
   return INHERITING.has(type) || undefined;
 }
 
+const REVIEWS = new Set(["verifier", "interrogate reviewers", "arena cross-judge", "trail reviewer"]);
+
+// A weaker reviewer's false alarms get filtered out; the bugs it misses nobody catches.
+function weakReviewer(lead, toolInput) {
+  const name = switchLine(toolInput.prompt)?.replace(/ \d+$/, "");
+  const [own, main] = [modelTier(toolInput.model), modelTier(lead)];
+  if (!REVIEWS.has(name) || own === undefined || main === undefined || own >= main) return;
+  return `[empstack] This \`Switch: ${name}\` subagent checks work, so it runs on a model at least as strong as the main one: \`${toolInput.model}\` is weaker than \`${lead}\`.`;
+}
+
 // `inherit` drops model and effort; `auto` leaves the call as written, except that a switchboard's
 // `auto` refuses a spawn that names no model and would run on the caller's. A seat's autocompact size is the hooks module's.
 async function route(input, io, picked = false) {
@@ -273,6 +283,8 @@ async function route(input, io, picked = false) {
     // Measured on 2.1.346: with no `effort` the spawn takes the caller's on the caller's model and the model's own default on another.
     if (toolInput.model && !toolInput.effort && !picked && toolInput.subagent_type !== "fork")
       return { deny: `[empstack] This Agent call names \`model\` but no \`effort\`, so the subagent runs at your effort if \`model\` is yours and at that model's default if not. Name \`effort\` too.` };
+    const weak = weakReviewer(input.model, toolInput);
+    if (weak) return { deny: weak };
     if (toolInput.model || !(await inheritsModel(toolInput.subagent_type, input.cwd, io))) return;
     return {
       deny: `[empstack] This Agent call names no \`model\`, so the ${toolInput.subagent_type ?? "general-purpose"} subagent would run on your own model and effort. Name \`model\` and \`effort\` on each spawn.`,

@@ -5,6 +5,14 @@ export const MODEL_IDS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5
 // opusplan is Sonnet outside plan mode. "best" depends on the account and provider, so it names no model here.
 const ALIASES = { ...MODEL_IDS, opusplan: MODEL_IDS.sonnet };
 
+const TIERS = [/\bhaiku\b/, /\bsonnet\b/, /\bopus\b/, /\b(fable|mythos)\b/];
+
+// A model's rank for comparing strength across families, undefined for a name that names none.
+export function modelTier(name) {
+  const at = TIERS.findIndex((family) => family.test(modelKey(String(name ?? ""))));
+  return at < 0 ? undefined : at;
+}
+
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // The canonical model a modelSettings key or model name stands for: case, [1m] and an alias aside, a dated, Bedrock or Vertex spelling is the model itself.
