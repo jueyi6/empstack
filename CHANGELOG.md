@@ -4,6 +4,7 @@
 
 ### Added
 
+- Tool output fold, on by default (`tool output fold: off` turns it off): a tool result of 2,000 characters or more, other than a file read or an error, reaches the model as a short note naming a saved copy, and its full text goes along once in a system message the API clears at the next user message, so later requests carry only the note. Once a session the lead's first long, mostly repeating Bash output ends with a line suggesting to save such output to a file. Only on models that take system messages inside the conversation; a 400 to a changed request that the unchanged one passes sends requests as they came until Claude Code restarts. On Sonnet 5.5, three long-output benchmark tasks cost 37 to 76% less per task (7 runs).
 - The sidebar lists the `claude -p` runs this session starts from Bash or PowerShell, its subagents' included, in the foreground or the background: the model and effort of each call, its start time, a mark for running, done, failed or stopped, the time it took, and the call's description. A background run ends when its task's notification is queued, which is when the task ends. A run that a script starts (`node run.mjs` spawning claude) does not show, nor does one from before the sidebar loaded. Nothing is added to the model's context.
 
 ### Changed

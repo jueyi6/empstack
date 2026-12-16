@@ -1,0 +1,244 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BETA, MIN, NOTE_MIN, fresh, isMessages, logShaped, noteOf, readsSaved, stub, supports, tracker, withBeta } from "../../../plugin/hooks/lib/tool-output-fold.mjs";
+
+const DIR = "C:/u/.claude/projects/p/S1/tool-results";
+const big = (i) => Array.from({ length: 120 }, (_, j) => (j === 50 ? `FATAL case ${i}` : `INFO worker ${j} tick ${i * j}`)).join("\n");
+const mark = { type: "ephemeral", ttl: "1h" };
+const stubText = (block) => (typeof block.content === "string" ? block.content : block.content[0].text);
+const call = (id, name = "Bash") => ({ role: "assistant", content: [{ type: "tool_use", id, name, input: {} }] });
+const result = (id, content) => ({ role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] });
+
+// What the hook does to each request: save the new results, then stub every stubbed one.
+function send(body, stubbed, saves) {
+  for (const { id, text } of fresh(body, { stubbed })) {
+    saves.push(id);
+    stubbed.add(id);
+  }
+  return stub(body, DIR, stubbed);
+}
+
+// Claude Code resends the whole history each request (no message threads): eight tool rounds, a Read among them.
+const history = [{ role: "user", content: [{ type: "text", text: "Work the queue." }] }];
+const sent = [];
+const stubbed = new Set();
+const saves = [];
+for (let s = 1; s <= 8; s++) {
+  history.push({ role: "assistant", content: [{ type: "thinking", thinking: "", signature: `sig${s}` }, { type: "tool_use", id: `toolu_${s}`, name: s % 4 === 3 ? "Read" : "Bash", input: {} }] });
+  history.push(result(`toolu_${s}`, s % 4 === 2 ? "ok" : [{ type: "text", text: big(s) }]));
+  const body = structuredClone({ model: "claude-sonnet-5-5", messages: history });
+  body.messages.at(-1).content.at(-1).cache_control = mark;
+  send(body, stubbed, saves);
+  sent.push(JSON.parse(JSON.stringify(body)));
+}
+const bare = (x) => JSON.stringify(x, (k, v) => (k === "cache_control" ? undefined : v));
+
+test("every request starts with the bytes of the one before", () => {
+  for (let i = 0; i + 1 < sent.length; i++) {
+    const n = sent[i].messages.length;
+    assert.equal(bare(sent[i + 1].messages.slice(0, n)), bare(sent[i].messages));
+  }
+});
+
+test("a long result other than Read is a stub from its first send; a short one and a Read stay whole", () => {
+  const blocks = sent.at(-1).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
+  const of = (id) => stubText(blocks.find((b) => b.tool_use_id === id));
+  assert.match(of("toolu_1"), /^\[120 lines, \d+ chars, first line: "INFO worker 0 tick 0"\. Shown to you in full once/);
+  assert.ok(of("toolu_1").includes(`saved copy at ${DIR}/empstack-fold-toolu_1.txt rather than recall it`));
+  assert.equal(of("toolu_2"), "ok");
+  assert.equal(of("toolu_3"), big(3));
+  assert.deepEqual(saves, ["toolu_1", "toolu_4", "toolu_5", "toolu_8"]);
+});
+
+test("the full text rides once, in a clear_at system message right after its user message", () => {
+  const m = sent.at(-1).messages;
+  const at = m.findIndex((x) => x.role === "system" && x.content.includes("toolu_1"));
+  assert.equal(m[at - 1].role, "user");
+  assert.equal(m[at + 1].role, "assistant");
+  assert.equal(m[at].clear_at, "next_user_message");
+  assert.ok(m[at].content.includes(`<tool-output>\n${big(1)}\n</tool-output>`));
+  assert.equal(m.at(-1).role, "system");
+  assert.equal(m.filter((x) => x.role === "system").length, 4);
+});
+
+test("the stub keeps the engine's cache mark, and the system message carries none", () => {
+  const u = sent[3].messages.findLast((x) => x.role === "user");
+  assert.deepEqual(u.content[0].cache_control, mark);
+  assert.equal("cache_control" in sent[3].messages.at(-1), false);
+  const inner = { messages: [call("toolu_i"), result("toolu_i", [{ type: "text", text: big(9), cache_control: mark }])] };
+  stub(inner, DIR, new Set(["toolu_i"]));
+  assert.deepEqual(inner.messages[1].content[0].content[0].cache_control, mark);
+});
+
+test("only the last user message brings new results: one sent before stays whole", () => {
+  const body = { messages: [call("toolu_a"), result("toolu_a", big(1)), call("toolu_b"), result("toolu_b", big(2))] };
+  assert.deepEqual(fresh(body, { stubbed: new Set() }).map((r) => r.id), ["toolu_b"]);
+});
+
+test("the full text goes after the system messages Claude Code put after the results, and nowhere a user message follows", () => {
+  const notice = { role: "system", content: [{ type: "text", text: "The following deferred tools are now available" }] };
+  const body = { messages: [call("toolu_a"), result("toolu_a", big(1)), notice] };
+  assert.deepEqual(fresh(body, { stubbed: new Set() }).map((r) => r.id), ["toolu_a"]);
+  assert.deepEqual(stub(body, DIR, new Set(["toolu_a"])), ["toolu_a"]);
+  assert.deepEqual(body.messages.map((m) => m.role), ["assistant", "user", "system", "system"]);
+  assert.equal(body.messages[2], notice);
+  const replay = { messages: [call("toolu_a"), result("toolu_a", big(1)), notice, { role: "user", content: "next" }] };
+  assert.deepEqual(stub(replay, DIR, new Set(["toolu_a"])), []);
+});
+
+test("a preview of an output Claude Code saved itself stays whole", () => {
+  const preview = `<persisted-output>\nOutput too large (97.7KB). Full output saved to: ${DIR}/toolu_p.txt\n\nPreview (first 2KB):\n${"x".repeat(2100)}\n</persisted-output>`;
+  assert.deepEqual(fresh({ messages: [call("toolu_p"), result("toolu_p", preview)] }, { stubbed: new Set() }), []);
+});
+
+test("an error result, a short one and a read-back of a saved copy stay whole", () => {
+  const body = {
+    messages: [
+      { role: "assistant", content: ["toolu_e", "toolu_s", "toolu_x"].map((id) => ({ type: "tool_use", id, name: "Bash", input: {} })) },
+      {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: "toolu_e", content: big(1), is_error: true },
+          { type: "tool_result", tool_use_id: "toolu_s", content: "x".repeat(MIN - 1) },
+          { type: "tool_result", tool_use_id: "toolu_x", content: big(2) },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(fresh(body, { stubbed: new Set(), isExempt: (id) => id === "toolu_x" }), []);
+});
+
+test("under message threads a result comes without its call: a seen name decides, and one never seen stays whole", () => {
+  const long = Array.from({ length: 300 }, (_, i) => `line ${i} ERROR maybe`).join("\n");
+  const numbered = Array.from({ length: 300 }, (_, i) => `${i + 1}\tconst x${i} = ${i}`).join("\n");
+  const body = { messages: [{ role: "user", content: [
+    { type: "tool_result", tool_use_id: "toolu_t1", content: long },
+    { type: "tool_result", tool_use_id: "toolu_t2", content: numbered },
+    { type: "tool_result", tool_use_id: "toolu_t3", content: long },
+  ] }] };
+  const seen = new Map([["toolu_t1", "Bash"], ["toolu_t2", "Bash"], ["toolu_t3", "Read"]]);
+  assert.deepEqual(fresh(body, { stubbed: new Set(), seen }).map((r) => r.id), ["toolu_t1", "toolu_t2"]);
+  assert.deepEqual(fresh(body, { stubbed: new Set() }), []);
+});
+
+test("a result stubbed once stays a stub when a later replay names it as Read", () => {
+  const long = Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n");
+  const replay = { messages: [call("toolu_t1", "Read"), result("toolu_t1", long)] };
+  assert.deepEqual(stub(replay, DIR, new Set(["toolu_t1"])), ["toolu_t1"]);
+});
+
+test("the save-then-view note stays in the stub, out of the one-turn tool data", () => {
+  const out = Array.from({ length: 200 }, (_, i) => `2026-12-16 INFO svc request ${i} ok`).join("\n");
+  const noted = `${out}\n${noteOf(out)}`;
+  const body = { messages: [call("toolu_w"), result("toolu_w", noted)] };
+  const stubbed = new Set();
+  const [{ text }] = fresh(body, { stubbed });
+  assert.equal(text, out);
+  stubbed.add("toolu_w");
+  stub(body, DIR, stubbed);
+  assert.ok(body.messages[1].content[0].content.endsWith(noteOf(out)));
+  assert.equal(body.messages[2].content.includes("[This output was ~"), false);
+});
+
+test("the note stays in the stub when stderr follows it", () => {
+  const out = Array.from({ length: 200 }, (_, i) => `2026-12-16 INFO svc request ${i} ok`).join("\n");
+  const body = { messages: [call("toolu_w"), result("toolu_w", `${out}\n${noteOf(out)}\nwarning: disk almost full`)] };
+  stub(body, DIR, new Set(["toolu_w"]));
+  assert.ok(body.messages[1].content[0].content.endsWith(noteOf(out)));
+  assert.equal(body.messages[2].content.includes("[This output was ~"), false);
+  assert.ok(body.messages[2].content.includes("warning: disk almost full"));
+});
+
+test("the note goes on log-shaped output only, and counts its patterns", () => {
+  const log = Array.from({ length: 300 }, (_, i) => `2026-12-16T10:00:${i % 60}Z INFO worker ${i} done`).join("\n");
+  const words = ["the", "refund", "Ana", "wrote", "after", "trip", "audit", "Bo", "asked", "whether", "hotel", "invoice", "Cy", "moved", "flight", "later"];
+  const prose = Array.from({ length: 300 }, (_, i) => [0, 1, 2, 3, 4].map((k) => words[(i * 7 + k * 5 + i * k) % words.length]).join(" ")).join("\n");
+  assert.ok(log.length >= NOTE_MIN && logShaped(log));
+  assert.equal(logShaped(prose), false);
+  assert.match(noteOf(log), /^\[This output was ~\d+\.\dk tokens, and it stays in every later request\. 300 of its 300 lines follow 1 repeating patterns\./);
+});
+
+test("models that take system messages in messages[], and none else", () => {
+  for (const m of ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-4-8"]) assert.ok(supports(m), m);
+  for (const m of ["claude-sonnet-5", "claude-haiku-4-5", "claude-sonnet-4-6", undefined]) assert.equal(supports(m), false, m);
+});
+
+test("withBeta adds the clear_at beta once and keeps the header's spelling", () => {
+  assert.deepEqual(withBeta({ "Anthropic-Beta": "a,b" }, BETA), { "Anthropic-Beta": `a,b,${BETA}` });
+  assert.deepEqual(withBeta({ "anthropic-beta": `a,${BETA}` }, BETA), { "anthropic-beta": `a,${BETA}` });
+  assert.deepEqual(withBeta(undefined, BETA), { "anthropic-beta": BETA });
+});
+
+test("a call that reads a saved copy, by any path spelling, is a read-back", () => {
+  assert.ok(readsSaved({ command: "grep -n FATAL /c/u/.claude/projects/p/S1/tool-results/empstack-fold-toolu_1.txt" }));
+  assert.ok(readsSaved({ command: '"C:\\\\u\\\\S1\\\\tool-results\\\\empstack-fold-toolu_1.txt"' }));
+  assert.ok(readsSaved({ command: "cd tool-results && sed -n 1,20p empstack-fold-toolu_1.txt" }));
+  assert.equal(readsSaved({ command: "grep -n FATAL tool-results/toolu_1.txt" }), false);
+});
+
+// The hook's state for one loaded module.
+const LOG = Array.from({ length: 300 }, (_, i) => `2026-12-16T10:00:${i % 60}Z INFO worker ${i} done`).join("\n");
+const roundOf = (id, { name = "Bash", input = {} } = {}) => ({
+  model: "claude-sonnet-5-5",
+  messages: [{ role: "user", content: "Run it." }, { role: "assistant", content: [{ type: "tool_use", id, name, input }] }, result(id, big(1))],
+});
+
+test("off saves nothing new, but a result stubbed before, found by its saved copy, stays a stub", () => {
+  const t = tracker();
+  t.seed(["empstack-fold-toolu_old.txt", "toolu_spill.txt", "bb0jtfhav.txt"]);
+  const fresh_ = roundOf("toolu_new");
+  assert.deepEqual(t.toSave(fresh_, false), []);
+  assert.equal(t.shape(fresh_, DIR), false);
+  const old = roundOf("toolu_old");
+  assert.equal(t.shape(old, DIR), true);
+  assert.equal(old.messages.at(-1).role, "system");
+  assert.equal(t.shape(roundOf("toolu_spill"), DIR), false);
+});
+
+test("a result is stubbed only once its copy is saved", () => {
+  const t = tracker();
+  const body = roundOf("toolu_r1");
+  assert.deepEqual(t.toSave(body, true).map((r) => r.id), ["toolu_r1"]);
+  assert.equal(t.shape(structuredClone(body), DIR), false);
+  t.saved("toolu_r1");
+  assert.equal(t.shape(body, DIR), true);
+});
+
+test("a call that read a saved copy back, and one seen as Read under message threads, are not saved", () => {
+  const t = tracker();
+  const input = { command: `grep -n worker ${DIR}/empstack-fold-toolu_r1.txt` };
+  t.saw({ tool: "Bash", tool_use_id: "toolu_g", ...input });
+  assert.deepEqual(t.toSave(roundOf("toolu_g", { input }), true), []);
+  t.saw({ tool: "Read", tool_use_id: "toolu_t" });
+  assert.deepEqual(t.toSave({ messages: [result("toolu_t", big(2))] }, true), []);
+});
+
+test("the lead's first long log-shaped Bash output gets the note, once; a subagent's, a short one and one with tool output fold off do not", () => {
+  const t = tracker();
+  assert.equal(t.noted({ tool: "Bash" }, LOG, false), undefined);
+  assert.equal(t.noted({ tool: "Bash", agentId: "a1" }, LOG, true), undefined);
+  assert.equal(t.noted({ tool: "Bash" }, "ok", true), undefined);
+  assert.match(t.noted({ tool: "Bash" }, LOG, true), /\n\[This output was ~[\d.]+k tokens/);
+  assert.equal(t.noted({ tool: "Bash" }, LOG, true), undefined);
+  const huge = Array.from({ length: 2000 }, (_, i) => `2026-12-16T10:00:00Z INFO worker ${i} done`).join("\n");
+  assert.equal(tracker().noted({ tool: "Bash" }, huge, true), undefined);
+});
+
+test("a first refusal stops new stubs and keeps old ones; a second sends requests as they came", () => {
+  const t = tracker();
+  t.saved("toolu_old");
+  t.refused();
+  assert.equal(t.isBroken(), false);
+  assert.deepEqual(t.toSave(roundOf("toolu_new"), true), []);
+  assert.equal(t.shape(roundOf("toolu_old"), DIR), true);
+  t.refused();
+  assert.equal(t.isBroken(), true);
+});
+
+test("only a POST to a messages endpoint is a request to shape", () => {
+  const post = { method: "POST", body: "{}" };
+  assert.ok(isMessages("https://api.anthropic.com/v1/messages", post));
+  assert.ok(isMessages("http://127.0.0.1:8080/anthropic/v1/messages?beta=true", post));
+  assert.equal(isMessages("https://api.anthropic.com/v1/messages/count_tokens", post), false);
+  assert.equal(isMessages("https://api.anthropic.com/v1/messages", { method: "GET" }), false);
+});

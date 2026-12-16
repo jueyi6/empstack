@@ -828,6 +828,7 @@ const SETTINGS = [
   'file collisions: [on] · off',
   'bug review: [on] · off',
   'skill fold: [on] · off',
+  'tool output fold: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
 const OFF = 'adaptive autocompact: on · [off]'
@@ -887,6 +888,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'file collisions: [on] · off',
     'bug review: [on] · off',
     'skill fold: [on] · off',
+    'tool output fold: [on] · off',
     'autocompact',
     'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',
@@ -2634,6 +2636,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'switch/skill fold',
       'switch/subagent approval',
       'switch/this session',
+      'switch/tool output fold',
       'switch/transcripts',
       'ui/agent sizes',
       'ui/agents',
@@ -2786,6 +2789,7 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
     'file collisions: [on] · off',
     'bug review: [on] · off',
     'skill fold: [on] · off',
+    'tool output fold: [on] · off',
     'autocompact',
     'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',

@@ -52,6 +52,7 @@ const SETTINGS = {
   "file collisions": { key: "fileCollisions", fallback: "on", options: ["on", "off"] },
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill fold": { key: "skillFold", fallback: "on", options: ["on", "off"] },
+  "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
 };
 
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));

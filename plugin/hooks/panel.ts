@@ -483,7 +483,7 @@ export function switchesOf(
     sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillFold', 'skill fold')],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillFold', 'skill fold'), setting('toolOutputFold', 'tool output fold')],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,

@@ -71,6 +71,7 @@ import { io } from './io'
 import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
+import { register as toolOutputFold, saw, withNote } from './tool-output-fold'
 import { register as tools } from './tools'
 
 const PANE = 'empstack'
@@ -948,7 +949,15 @@ export const register: Register = (on, options) => {
     return isAdaptive && doneSteps() > done ? withSize($, result) : result
   })
 
-  pretool(on, e => e.agentId !== undefined && calledTool(seen, e.agentId, e.tool))
+  pretool(
+    on,
+    e => {
+      saw(e)
+      if (e.agentId !== undefined) calledTool(seen, e.agentId, e.tool)
+    },
+    (e, out) => withNote(e, out, board.toolOutputFold !== 'off'),
+  )
+  toolOutputFold(on, () => board.toolOutputFold !== 'off')
 
   // A shell call that starts `claude` is a row from when it runs to its answer or, sent to the background, to its task's notification.
   on('tool.run', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {

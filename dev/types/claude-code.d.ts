@@ -16,6 +16,8 @@ declare module 'claude-code' {
   export type ToolCallInput = any
   export type AgentInfo = any
   export type AgentSpawnInput = any
+  export type ToolCallResult = any
+  export type HttpInit = any
 }
 
 declare function h(type: any, props?: any, ...children: any[]): any

@@ -1,4 +1,4 @@
-import type { EngineInterface, Register, ToolCallInput } from 'claude-code'
+import type { EngineInterface, Register, ToolCallInput, ToolCallResult } from 'claude-code'
 
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
@@ -21,13 +21,17 @@ async function check($: EngineInterface, e: ToolCallInput) {
 }
 
 // The engine takes one hook of a module for every tool, so `passed` sees each call this one lets through.
-export const register = (on: Parameters<Register>[0], passed: (e: ToolCallInput) => void = () => undefined) => {
+export const register = (
+  on: Parameters<Register>[0],
+  passed: (e: ToolCallInput) => void = () => undefined,
+  answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
+) => {
   on('tool.call', async ($, e, next) => {
     const result = await check($, e).catch(() => ({}) as Awaited<ReturnType<typeof preToolUse>>)
     if (result.deny !== undefined) return { deny: result.deny }
     passed(e)
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))
-    const out = await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput))
+    const out = answered(e, await next(result.updatedInput === undefined ? e : ({ ...Object.fromEntries(reserved), ...result.updatedInput } as ToolCallInput)))
     return result.context ? { ...out, context: [...(out.context ?? []), result.context] } : out
   })
 }
