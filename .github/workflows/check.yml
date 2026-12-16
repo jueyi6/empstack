@@ -43,6 +43,20 @@ jobs:
           node-version: 22.18.0
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+  # A new user's install, with the released Claude Code and no API key.
+  install-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: node dev/tools/install-smoke.mjs
   # Every tracked script with a sh or bash shebang, outside upstream's plugin/te/.
   # SC2016 is left out: it flags the JavaScript the scripts pass to node -e in
   # single quotes on purpose.
