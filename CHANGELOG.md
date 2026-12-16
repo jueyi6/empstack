@@ -9,12 +9,14 @@
 
 ### Changed
 
+- The sidebar's steps, subagents and `claude -p` runs fold under a header you press. A list longer than five starts folded, and folded it keeps its counts and only the step in progress or what is still running.
 - A subagent that checks work (`verifier`, `interrogate reviewers`, `arena cross-judge`, `trail reviewer`) at `auto` is refused a model weaker than the main conversation's. A weaker reviewer's false alarms get filtered out, but the bugs it misses nobody catches. A pinned switch still runs as pinned.
 - The send-back for a request of 100 or more lines that never ran `simplify` now asks for one `verifier` covering all its angles, in place of one subagent per angle, so the diff is read once.
 - For maintainers: a release lands on its own. Once every check on a `release/<version>` PR from this repository passes, `.github/workflows/ship.yml` fast-forwards `main` to the PR's head and tags it `v<version>` (`release.mjs land`), or comments on the PR why it could not. `release.mjs pr` now brings the installed plugin to the release commit before it pushes. GitHub takes no workflow change from a workflow's token, so a release that changes `.github/workflows`, this one included, still ships with `release.mjs ship`.
 
 ### Removed
 
+- The sidebar's Context card no longer has a `Compact` button; `/compact` does the same.
 - The notice "TokenEconomizer removed N tool(s) this repository's sessions have not used lately" is gone. It asked nothing of the person, since the model is told which tools are out and gets them back with ToolSearch, and it came again whenever an MCP server's tool count changed. The sidebar's `Hidden` still counts them, and `toolprune: propose` still says when a list waits for `/empstack:te-toolprune apply`.
 - Auto prune and adaptive prune, both added in 0.15.51.13 behind default-off switches, are gone, and the adaptive-autocompact tool no longer takes `prune`. On 97 recorded auto-compactions of main conversations, auto prune's cut of old tool results over 5,000 characters freed a median 6% of the context and never enough to skip the summary; on 195 of subagents, 14% and never enough. Adaptive prune cut results deep in the conversation, and the prompt cache is written again from the first changed message on: in a desktop-app test, the request after cutting a 123k-token conversation read 18k tokens from cache and wrote 55k, about 20 requests of savings to earn back. A leftover `auto prune:` or `adaptive prune:` line in the switchboard is ignored.
 

@@ -10,6 +10,7 @@ import {
   answered,
   calledTool,
   catalogOf,
+  isFolded,
   labelsFor,
   listedEffort,
   listedUsage,
@@ -40,6 +41,13 @@ const catalog = catalogOf(readFileSync(join(root, "skills", "empstack", "SKILL.m
 const groupOf = (view, key) => view.groups.find((g) => g.entries.some((x) => x.entry.key === key))?.group;
 const PLAN = "mcp__ccd_turn__update_plan";
 const steps = (seen) => viewOf(catalog, seen).steps.map((s) => [s.text, s.status]);
+
+test("a list longer than five starts folded, and a press holds against its length", () => {
+  assert.deepEqual(
+    [[undefined, 5], [undefined, 6], [false, 30], [true, 1]].map(([choice, count]) => isFolded(choice, count)),
+    [false, true, false, true],
+  );
+});
 
 test("the sidebar lists every playbook under its stage by its title, and every skill once", () => {
   const view = viewOf(catalog, unseen());

@@ -587,16 +587,16 @@ test("a subagent's row shows its tokens, what it started with and worked through
   const drawn = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
     const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
-    const rows = [await text(/^Subagents/), await text(/verifier/), await text(/^ +start /), await text(/×/)]
+    const rows = [await text(/^. Subagents/), await text(/verifier/), await text(/^ +start /), await text(/×/)]
     await ui.unmount()
     return rows
   }
   const running = await drawn()
   expect(running[1]).toMatch(/^ {2}[◜◝◞◟] verifier · opus-5-5 medium {2}41\.2k$/)
-  expect([running[0], running[2], running[3]]).toEqual(['Subagents 1 · 41.2k · running 1', '     start 16.3k  work 22.1k  output 2.8k  tools 3', '     Read ×2  Grep ×1'])
+  expect([running[0], running[2], running[3]]).toEqual(['∨ Subagents 1 · 41.2k · running 1', '     start 16.3k  work 22.1k  output 2.8k  tools 3', '     Read ×2  Grep ×1'])
   listed = [{ id: 'a1', status: 'completed', effort: 'medium', tokenCount: 50_000, usage: [{ output_tokens: 3_000 }] }]
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
-  expect(await drawn()).toEqual(['Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  work 30.7k  output 3k  tools 3', '     Read ×2  Grep ×1'])
+  expect(await drawn()).toEqual(['∨ Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  work 30.7k  output 3k  tools 3', '     Read ×2  Grep ×1'])
 })
 
 test('a claude -p run from Bash or PowerShell shows in its own card while it runs and once it ends, its answer untouched; one sent to the background ends as its notification is queued', async ($, on) => {
@@ -606,7 +606,7 @@ test('a claude -p run from Bash or PowerShell shows in its own card while it run
   await $.session.start(START)
   const drawn = async (pattern: RegExp) => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const rows = [(await ui.find({ type: 'Text', text: /^claude -p \d/ }))?.text, shown(await ui.find({ type: 'Text', text: pattern }))]
+    const rows = [(await ui.find({ type: 'Text', text: /^. claude -p \d/ }))?.text, shown(await ui.find({ type: 'Text', text: pattern }))]
     await ui.unmount()
     return rows
   }
@@ -622,7 +622,7 @@ test('a claude -p run from Bash or PowerShell shows in its own card while it run
   const running = $.tool.run({ tool: 'Bash', tool_use_id: 'b1', command: 'claude -p "Reply OK" --model haiku --effort low', description: 'Haiku probe' } as never)
   await clock.settle()
   const [head, row] = await drawn(/haiku low/)
-  expect(head).toBe('claude -p 1 · running 1')
+  expect(head).toBe('∨ claude -p 1 · running 1')
   expect(row?.text).toMatch(new RegExp(`^ {2}[◜◝◞◟] haiku low · ${hhmm(start)} · 0s$`))
   expect(row?.marks).toEqual(['warning', 'warning'])
   await clock.advance(65_000)
@@ -634,16 +634,16 @@ test('a claude -p run from Bash or PowerShell shows in its own card while it run
   const ticks = invalidations()
   await clock.advance(30_000)
   expect(invalidations()).toBe(ticks)
-  expect(await drawn(/haiku low/)).toEqual(['claude -p 1', { text: `  ✓ haiku low · ${hhmm(start)} · 1m 05s`, marks: ['success', undefined] }])
+  expect(await drawn(/haiku low/)).toEqual(['∨ claude -p 1', { text: `  ✓ haiku low · ${hhmm(start)} · 1m 05s`, marks: ['success', undefined] }])
 
   const later = clock.now()
   answers.push(Promise.resolve({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg7' } }))
   await $.tool.run({ tool: 'PowerShell', tool_use_id: 'p1', command: "claude -p 'Review it' --model sonnet --effort high", description: 'Sonnet review', run_in_background: true } as never)
   await clock.advance(120_000)
-  expect((await drawn(/sonnet high/))[0]).toBe('claude -p 2 · running 1')
+  expect((await drawn(/sonnet high/))[0]).toBe('∨ claude -p 2 · running 1')
   const notice = '<task-notification>\n<task-id>bg7</task-id>\n<tool-use-id>p1</tool-use-id>\n<output-file>C:\\t\\bg7.output</output-file>\n<status>failed</status>\n<summary>Background command "Sonnet review" failed with exit code 1</summary>\n</task-notification>'
   await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'text', text: notice }] }, door: 'queue', origin: { kind: 'task-notification' }, uuid: 'q1' } as never)
-  const failed = ['claude -p 2', { text: `  ✗ sonnet high · ${hhmm(later)} · 2m 00s`, marks: ['error', undefined] }]
+  const failed = ['∨ claude -p 2', { text: `  ✗ sonnet high · ${hhmm(later)} · 2m 00s`, marks: ['error', undefined] }]
   expect(await drawn(/sonnet high/)).toEqual(failed)
   await clock.advance(9_000)
   await $.prompt.submit({ text: notice, wait: false, origin: { kind: 'task-notification' } } as never)
@@ -653,6 +653,94 @@ test('a claude -p run from Bash or PowerShell shows in its own card while it run
   const last = clock.now()
   expect(await $.tool.run({ tool: 'Bash', tool_use_id: 'b2', command: 'claude -p x --model opus --effort xhigh', description: 'Opus check' } as never)).toMatchObject({ isError: true, text: 'Exit code 1' })
   expect((await drawn(/opus xhigh/))[1]).toEqual({ text: `  ✗ opus xhigh · ${hhmm(last)} · 0s`, marks: ['error', undefined] })
+})
+
+// A list's header and the rows under it that the pattern finds, by the digit each row names.
+const listed = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }, head: RegExp, rows: RegExp) => {
+  const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+  return { head: texts.find(text => head.test(text)), rows: texts.flatMap(text => rows.exec(text)?.[1] ?? []) }
+}
+
+test('a long subagent list starts folded to its running rows, and its header unfolds and folds it on every surface', async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  for (let i = 1; i <= 7; i++) await $.agent.spawn({ ...SPAWN, tool_use_id: `t${i}`, prompt: `Read worker.md first.\nSwitch: worker${i}\n` })
+  for (let i = 1; i <= 6; i++) await $.agent.report({ agentId: `a${i}`, subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+  const folded = { head: '> Subagents 7 · running 1', rows: ['7'] }
+  const open = { head: '∨ Subagents 7 · running 1', rows: ['7', '6', '5', '4', '3', '2', '1'] }
+
+  let shows = folded
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const agents = () => listed(ui, /Subagents \d/, /^ {2}\S+ worker(\d) · /)
+    expect(await agents()).toEqual(shows)
+    await ui.press({ key: 'fold-agents' })
+    shows = shows === folded ? open : folded
+    expect(await agents()).toEqual(shows)
+    await ui.unmount()
+  }
+})
+
+test('a long claude -p list starts folded to the run still going, and its header unfolds it', async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  const answers: Promise<unknown>[] = []
+  on('tool.run', { tool: ['Bash', 'PowerShell'] }, () => answers.shift() as never)
+  await $.session.start(START)
+  for (let i = 1; i <= 6; i++) {
+    answers.push(Promise.resolve({ result: { stdout: 'OK', stderr: '', interrupted: false } }))
+    await $.tool.run({ tool: 'Bash', tool_use_id: `b${i}`, command: 'claude -p x --model haiku --effort low', description: `Probe ${i}` } as never)
+  }
+  answers.push(new Promise(() => undefined))
+  void $.tool.run({ tool: 'Bash', tool_use_id: 'b7', command: 'claude -p x --model haiku --effort low', description: 'Probe 7' } as never).catch(() => undefined)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const runs = () => listed(ui, /claude -p \d/, /^ {5}Probe (\d)$/)
+  expect(await runs()).toEqual({ head: '> claude -p 7 · running 1', rows: ['7'] })
+  await ui.press({ key: 'fold-runs' })
+  expect(await runs()).toEqual({ head: '∨ claude -p 7 · running 1', rows: ['7', '6', '5', '4', '3', '2', '1'] })
+  await ui.unmount()
+})
+
+test('a long task list starts folded to the step in progress and any step whose subagent still runs, its header unfolds it, and subagents all under steps get no fold of their own', async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  const plan = (at: number) =>
+    $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [1, 2, 3, 4, 5, 6, 7].map(i => ({ content: `Step ${i}`, status: i < at ? 'completed' : i === at ? 'in_progress' : 'pending' })) })
+  await plan(3)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: worker1\n' })
+  await plan(4)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const steps = () => listed(ui, /Steps \d/, /^ \S Step (\d)$/)
+  // Step 3 is done, but the subagent it started still runs.
+  expect(await steps()).toEqual({ head: '> Steps 3/7', rows: ['3', '4'] })
+  expect((await ui.findAll({ type: 'Button' })).map(button => button.key)).not.toContain('fold-agents')
+  expect((await listed(ui, /Subagents \d/, /^$/)).head).toBe('Subagents 1 · running 1')
+  await ui.press({ key: 'fold-steps' })
+  expect(await steps()).toEqual({ head: '∨ Steps 3/7', rows: ['1', '2', '3', '4', '5', '6', '7'] })
+  await ui.unmount()
+})
+
+test('a short list starts unfolded, and a press folds away its finished rows until pressed again, across redraws', async ($, on) => {
+  engine(on, { language: '{"language":"한국어"}' })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  for (let i = 1; i <= 2; i++) await $.agent.spawn({ ...SPAWN, tool_use_id: `t${i}`, prompt: `Read worker.md first.\nSwitch: worker${i}\n` })
+  await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+  const agents = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const shows = await listed(ui, /서브에이전트 \d/, /^ {2}\S+ worker(\d) · /)
+    return { ui, shows }
+  }
+
+  let { ui, shows } = await agents()
+  expect(shows).toEqual({ head: '∨ 서브에이전트 2 · 실행 중 1', rows: ['2', '1'] })
+  await ui.press({ key: 'fold-agents' })
+  await ui.unmount()
+  ;({ ui, shows } = await agents())
+  expect(shows).toEqual({ head: '> 서브에이전트 2 · 실행 중 1', rows: ['2'] })
+  await ui.unmount()
 })
 
 test('a sidebar drawn before the session loaded, or before a subagent reports, draws again by itself', async ($, on) => {
@@ -3498,21 +3586,17 @@ const numberOf = async (ui: { findAll: (query: { type: string }) => Promise<Foun
   return [box?.props.justifyContent, flat(last, false).replace(/\s+/g, ' '), last?.props.color, last?.props.strikethrough ?? false]
 }
 
-test('the sidebar opens on a context card: tokens against the autocompact point, colored by how near it is, and a compact button', async ($, on) => {
+test('the sidebar opens on a context card: tokens against the autocompact point, colored by how near it is, with no compact button', async ($, on) => {
   const used = { tokens: 55_300 }
   const world = engine(on, { language: '{"language":"한국어"}', usage: () => ({ tokens: used.tokens, window: 1_000_000 }) })
-  const compactions: (string | undefined)[] = []
-  on('session.compact', (_, e) => {
-    compactions.push(e.instructions)
-    return { messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }
-  })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const texts = (await ui.findAll({ type: 'Text' })).map(text => text.text)
   // On top, above the playbook the session is in.
   expect(texts.indexOf('컨텍스트')).toBeLessThan(texts.indexOf('아직 playbook 없음'))
   expect(texts.indexOf('컨텍스트')).toBeGreaterThan(-1)
-  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k (6%) 압축', '> 구성'])
+  expect(await cardTexts(ui)).toEqual(['컨텍스트 55.3k / 967k (6%)', '> 구성'])
+  expect((await ui.findAll({ type: 'Button' })).map(button => button.key)).not.toContain('compact')
   // A bar of Boxes under the line, as wide as the card: the fill on a subtle track.
   const bar = async () => {
     const boxes = await ui.findAll({ type: 'Box' })
@@ -3522,30 +3606,8 @@ test('the sidebar opens on a context card: tokens against the autocompact point,
   expect(await bar()).toEqual(['100%', 'subtle', '6%', 'success'])
   used.tokens = 800_000
   await $.session.measure({ context: { tokens: 800_000, window: 1_000_000, percent: 80 }, rateLimits: [], changed: ['context'] })
-  expect([(await cardTexts(ui))[0], await bar()]).toEqual(['컨텍스트 800k / 967k (83%) 압축', ['100%', 'subtle', '83%', 'error']])
-  // The same compaction /compact makes, so it takes the handoff shape.
-  await ui.press({ key: 'compact' })
-  expect(compactions.map(text => text?.endsWith(SUMMARY_SHAPE))).toEqual([true])
+  expect([(await cardTexts(ui))[0], await bar()]).toEqual(['컨텍스트 800k / 967k (83%)', ['100%', 'subtle', '83%', 'error']])
   expect([world.toasts, world.breakdowns]).toEqual([[], []])
-  await ui.unmount()
-})
-
-test('in the desktop app the compact button runs /compact, and a refusal comes back as a toast', async ($, on) => {
-  const world = engine(on, { isInteractive: false })
-  const commands: string[] = []
-  const refuse = { isOn: false }
-  on('command.run', { command: 'compact' }, (_, e) => {
-    if (refuse.isOn) throw new Error('nothing to compact')
-    commands.push(e.args ?? '')
-    return { value: { text: '' } }
-  })
-  await $.session.start({ ...START, isInteractive: false })
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await cardTexts(ui))[0]).toBe('Context 50k / 967k (5%) Compact')
-  await ui.press({ key: 'compact' })
-  refuse.isOn = true
-  await ui.press({ key: 'compact' })
-  expect([commands.length, world.toasts.map(toast => toast.startsWith('Not compacted: '))]).toEqual([1, [true]])
   await ui.unmount()
 })
 
@@ -3630,10 +3692,9 @@ test('a number that moved since the session first read the breakdown shows where
   await ui.unmount()
 })
 
-test('an open breakdown is read again after a measure that moved the context or a compaction, and not for rate limits alone', async ($, on) => {
+test('an open breakdown is read again after a measure that moved the context, and not for rate limits alone', async ($, on) => {
   const breakdown = { categories: [cat('messages', 10), cat('memory_files', 9)], mcpTools: [], agents: [], memoryFiles: [{ path: '/a/CLAUDE.md', type: 'User', tokens: 5 }, { path: '/b/CLAUDE.md', type: 'Project', tokens: 4 }] }
   const world = engine(on, { breakdown })
-  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'ctx-parts' })
@@ -3645,9 +3706,6 @@ test('an open breakdown is read again after a measure that moved the context or 
   await $.session.measure({ context, rateLimits: [], changed: ['context'] })
   await cardTexts(ui)
   expect(world.breakdowns).toEqual(['summary', 'summary'])
-  await ui.press({ key: 'compact' })
-  await cardTexts(ui)
-  expect(world.breakdowns).toEqual(['summary', 'summary', 'summary'])
   await ui.unmount()
 })
 

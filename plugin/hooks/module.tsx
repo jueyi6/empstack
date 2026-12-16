@@ -2,7 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { act, autocompact, begin, compactNow, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import { act, autocompact, begin, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { register as events } from './events'
@@ -59,6 +59,7 @@ import {
   readKey,
   replay,
   reported,
+  isFolded,
   runLine,
   skillKey,
   spawned,
@@ -66,7 +67,7 @@ import {
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
+import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, List, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
 import { io } from './io'
 import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
@@ -132,6 +133,7 @@ let started = board
 let isSidebarOn = true
 let isAdaptive = false
 const unfolded = new Set<Fold>()
+const folds = new Map<List, boolean>()
 // The context card's breakdown costs a local count (about 100 ms on 2.1.346), so it is read again only after the engine measures the session.
 let measured = 0
 let parts: { at: number; breakdown: unknown; hidden: Hidden } | undefined
@@ -1242,6 +1244,24 @@ export const register: Register = (on, options) => {
     const running = everyAgent.filter(agent => agent.status === 'running').length
     const agentTokens = everyAgent.reduce((n, agent) => n + agent.tokens, 0)
     const runningRuns = view.runs.filter(run => run.status === 'running').length
+    const agentsText = `${labels.agents} ${everyAgent.length}${agentTokens > 0 ? ` · ${sizeText(agentTokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`
+    const folded = (list: List, count: number) => isFolded(folds.get(list), count)
+    const header = (list: List, count: number, text: string) => (
+      <Button
+        key={`fold-${list}`}
+        plain
+        hover={{ underline: true }}
+        onPress={() => {
+          folds.set(list, !folded(list, count))
+          $.ui.invalidate('ui.render')
+        }}
+      >
+        <Text bold>{`${folded(list, count) ? '>' : '∨'} ${text}`}</Text>
+      </Button>
+    )
+    const isStepsFolded = folded('steps', view.steps.length)
+    const doneSteps = view.steps.filter(step => step.status === 'completed').length
+    const isTaskList = view.steps.some(step => step.status !== undefined)
 
     const chips = MAIN_STAGES.map(stage => scoped(`stage/${stage}`, 0))
 
@@ -1317,26 +1337,6 @@ export const register: Register = (on, options) => {
             <Text bold>{labels.context}</Text>
             <Text> </Text>
             <Text>{now.tokens === undefined ? `— / ${sizeText(point)}` : `${sizeText(now.tokens)} / ${sizeText(point)} (${Math.round((100 * now.tokens) / point)}%)`}</Text>
-            <Text> </Text>
-            {pressed(
-              <Button
-                key="compact"
-                plain
-                hover={{ underline: true }}
-                onPress={() =>
-                  // The engine may not pass a plugin's own compaction through that plugin's session.compact hook.
-                  compactNow($).then(
-                    () => {
-                      measured += 1
-                      $.ui.invalidate('ui.render')
-                    },
-                    error => $.ui.toast(`${labels.notCompacted} ${error instanceof Error ? error.message : String(error)}`),
-                  )
-                }
-              >
-                <Text color={HEAD}>{labels.compact}</Text>
-              </Button>,
-            )}
           </Box>,
         )}
         <Box key="ctx-bar" width="100%" height={1} backgroundColor={TRACK}>
@@ -1393,16 +1393,15 @@ export const register: Register = (on, options) => {
         {chips.map(chip => chip.card)}
         {view.steps.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            {tipped(
-              'ui/steps',
-              2,
-              view.steps.map(step => (
+            {tipped('ui/steps', 2, header('steps', view.steps.length, `${labels.steps} ${isTaskList ? `${doneSteps}/` : ''}${view.steps.length}`))}
+            {view.steps
+              .filter(step => !isStepsFolded || step.status === 'in_progress' || step.agents.some(agent => agent.status === 'running'))
+              .map(step => (
                 <Box flexDirection="column">
                   {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
                   {step.agents.map(agent => agentRow(agent, '     '))}
                 </Box>
-              )),
-            )}
+              ))}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
@@ -1426,15 +1425,16 @@ export const register: Register = (on, options) => {
             {tipped(
               'ui/agents',
               2,
-              <Text bold>{`${labels.agents} ${everyAgent.length}${agentTokens > 0 ? ` · ${sizeText(agentTokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`}</Text>,
+              // Subagents all under steps fold with the steps.
+              view.agents.length > 0 ? header('agents', view.agents.length, agentsText) : <Text bold>{agentsText}</Text>,
             )}
-            {view.agents.map(agent => agentRow(agent, '  '))}
+            {view.agents.filter(agent => !folded('agents', view.agents.length) || agent.status === 'running').map(agent => agentRow(agent, '  '))}
           </Box>
         )}
         {view.runs.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            {tipped('ui/runs', 2, <Text bold>{`claude -p ${view.runs.length}${runningRuns > 0 ? ` · ${labels.running} ${runningRuns}` : ''}`}</Text>)}
-            {view.runs.map(run => (
+            {tipped('ui/runs', 2, header('runs', view.runs.length, `claude -p ${view.runs.length}${runningRuns > 0 ? ` · ${labels.running} ${runningRuns}` : ''}`))}
+            {view.runs.filter(run => !folded('runs', view.runs.length) || run.status === 'running').map(run => (
               <Box flexDirection="column">
                 {row('  ', markOf(run.status), runLine(run, clockNow, labels), run.status !== 'running')}
                 {run.description !== '' && <Text wrap="truncate" dimColor>{`     ${run.description}`}</Text>}

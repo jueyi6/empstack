@@ -125,6 +125,7 @@ export const PLAYBOOKS = 'skills/empstack/playbooks'
 
 const MAX_AGENTS = 20
 const MAX_RUNS = 20
+const FOLD_AT = 5
 const MAX_FLOW = 6
 const MAX_STEP = 80
 
@@ -192,6 +193,10 @@ export function readKey(path: string, root: string): string | undefined {
 
 export const skillKey = (skill: string, plugin: string): string | undefined =>
   skill.startsWith(`${plugin}:`) ? `skill/${skill.slice(plugin.length + 1)}` : undefined
+
+export type List = 'steps' | 'agents' | 'runs'
+// Until pressed, a list folds once it grows past FOLD_AT.
+export const isFolded = (choice: boolean | undefined, count: number) => choice ?? count > FOLD_AT
 
 export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map(), runs: new Map() })
 
@@ -541,12 +546,12 @@ export function viewOf(
 
 export type Labels = Record<
   | Group
-  | 'noStage' | 'turn' | 'flow' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'all' | 'none' | 'opened'
+  | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'all' | 'none' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize'
-  | 'context' | 'compact' | 'notCompacted' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
+  | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
   | 'skills' | 'plugins' | 'mcp' | 'agentTypes' | 'system' | 'memory' | 'systemTools' | 'systemToolsDeferred' | 'other',
   string
@@ -554,7 +559,7 @@ export type Labels = Record<
 
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
-    noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', agents: 'Subagents', running: 'running',
+    noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
     agentStart: 'start', agentWork: 'work', agentOut: 'output', agentTools: 'tools',
     all: 'All playbooks and skills', none: 'none yet', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
@@ -569,13 +574,13 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
-    context: 'Context', compact: 'Compact', notCompacted: 'Not compacted:', parts: 'Breakdown', hidden: 'Hidden', unit: '', wholeServer: 'all',
+    context: 'Context', parts: 'Breakdown', hidden: 'Hidden', unit: '', wholeServer: 'all',
     expandAll: 'Expand all', foldAll: 'Fold all', detailOn: 'Detail on', detailOff: 'Detail off',
     loaded: 'Loaded', listed: 'Listed', waiting: 'Deferred', messages: 'Messages', systemPrompt: 'System prompt', mcpInstructions: 'MCP server instructions',
     skills: 'Skills', plugins: 'Plugins', mcp: 'MCP', agentTypes: 'Agents', system: 'System', memory: 'Memory', systemTools: 'System tools', systemToolsDeferred: 'System tools (deferred)', other: 'Other',
   },
   Korean: {
-    noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', agents: '서브에이전트', running: '실행 중',
+    noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
     agentStart: '시작', agentWork: '작업', agentOut: '출력', agentTools: '도구',
     all: '전체 목록', none: '아직 없음', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
@@ -590,7 +595,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
-    context: '컨텍스트', compact: '압축', notCompacted: '압축 안 됨:', parts: '구성', hidden: '숨김', unit: '개', wholeServer: '전체',
+    context: '컨텍스트', parts: '구성', hidden: '숨김', unit: '개', wholeServer: '전체',
     expandAll: '펼침', foldAll: '접음', detailOn: '상세 켬', detailOff: '상세 끔',
     loaded: '로드됨', listed: '목록만', waiting: '지연 로드', messages: '메시지', systemPrompt: '시스템 프롬프트', mcpInstructions: 'MCP 서버 지침',
     skills: '스킬', plugins: '플러그인', mcp: 'MCP', agentTypes: '에이전트', system: '시스템', memory: '메모리', systemTools: '시스템 도구', systemToolsDeferred: '시스템 도구 (지연)', other: '기타',

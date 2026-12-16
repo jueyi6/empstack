@@ -86,13 +86,6 @@ export async function contextNow($: EngineInterface) {
   return { tokens, point: pointOf(window), max }
 }
 
-// The sidebar's compact button: the compaction /compact makes, in the handoff shape.
-export async function compactNow($: EngineInterface) {
-  if (!(await $.session.info()).isInteractive) return void (await $.command.run({ command: 'compact' }))
-  const result = await $.session.compact({ instructions: withShape(undefined) })
-  if ('skip' in result) throw new Error(result.skip)
-}
-
 async function size($: EngineInterface, isStep: boolean): Promise<string | undefined> {
   try {
     const { tokens, window, base, most } = await measure($)
