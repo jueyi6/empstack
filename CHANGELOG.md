@@ -22,6 +22,12 @@
 
 - Once the last subagent ended, the sidebar's half-second timer kept running and threw an error at every tick. It now stops.
 
+### From upstream
+
+- pstack 0.15.51 and Claude Code 2.1.346: nothing new.
+- Matt Pocock's skills: the setup skill renames a legacy `CONTEXT.md` only when it is a glossary: not taken, `setup-tracker` has no such rename.
+- TokenEconomizer: a feedback ask that continues a finished turn once so the person rates TokenEconomizer for its maintainers' form: not taken, empstack users did not choose TokenEconomizer and the ask costs a turn. Finding the package after a Grok Build install: not taken, empstack runs only in Claude Code.
+
 ## 0.15.51.13 (2026-12-15)
 
 ### Added
