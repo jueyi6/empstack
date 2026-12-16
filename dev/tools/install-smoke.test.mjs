@@ -1,10 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listedPlugin, missingFiles } from "./install-smoke.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { entryProblems, filesUnder, listedPlugin, trackedPluginFiles } from "./install-smoke.mjs";
 
-test("missingFiles names tracked files the install left out", () => {
-  assert.deepEqual(missingFiles(["a.md", "hooks/module.tsx", "te/x.py"], ["a.md", "te/x.py", "node_modules/y.js"]), ["hooks/module.tsx"]);
-  assert.deepEqual(missingFiles(["a.md"], ["a.md"]), []);
+const want = { id: "empstack@empstack", version: "1.2.3" };
+const good = { enabled: true, version: "1.2.3", installPath: "/x" };
+
+test("entryProblems passes an enabled install at the version with every tracked file", () => {
+  assert.deepEqual(entryProblems(good, { ...want, tracked: ["a.md"], files: ["a.md", "node_modules/y.js"] }), []);
+});
+
+test("entryProblems names each way an install falls short", () => {
+  const p = (entry, tracked = ["a.md", "hooks/module.tsx"], files = ["a.md"]) => entryProblems(entry, { ...want, tracked, files }).join("\n");
+  assert.match(p(undefined), /does not show empstack@empstack/);
+  assert.match(p({ ...good, enabled: false }), /not enabled/);
+  assert.match(p({ ...good, version: "1.2.2" }), /installed at 1\.2\.2, plugin\.json says 1\.2\.3/);
+  assert.match(p({ ...good, installPath: undefined }, ["a.md"], undefined), /no installPath/);
+  assert.match(p(good, []), /git ls-files plugin listed nothing/);
+  assert.match(p(good), /1 tracked file\(s\) missing[\s\S]*hooks\/module\.tsx/);
+});
+
+test("trackedPluginFiles reads ls-files -z output, Hangul and spaces as they are", () => {
+  assert.deepEqual(trackedPluginFiles("plugin/a.md\0plugin/스킬 폴더/b.md\0"), ["a.md", "스킬 폴더/b.md"]);
+  assert.deepEqual(trackedPluginFiles(""), []);
+});
+
+test("filesUnder lists nested files with forward slashes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "install-smoke-test-"));
+  try {
+    mkdirSync(join(dir, "hooks", "lib"), { recursive: true });
+    writeFileSync(join(dir, "a.md"), "");
+    writeFileSync(join(dir, "hooks", "lib", "b.mjs"), "");
+    assert.deepEqual(filesUnder(dir).sort(), ["a.md", "hooks/lib/b.mjs"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("listedPlugin finds the plugin by id in claude plugin list --json", () => {
