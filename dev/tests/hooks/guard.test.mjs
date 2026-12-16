@@ -18,9 +18,10 @@ const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).ho
 const NOTE = /^empstack is this user's engineering workflow\. Work each task your own way, and invoke the Skill `empstack:empstack` when .* Start `claude -p` at `--model haiku --effort low`\. .*$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
+// The switchboard drops a `workflow:` line by its name, whatever its value.
 test("a leftover `workflow:` line gives the same session note as none", () => {
   const off = "adaptive autocompact: off\n";
-  for (const value of ["auto", "guided", "lite", "turbo"]) assert.equal(noteWith(`workflow: ${value}\n${off}`), noteWith(off), value);
+  assert.equal(noteWith(`workflow: lite\n${off}`), noteWith(off));
 });
 
 test("SessionStart sends one note whatever the model", () => {

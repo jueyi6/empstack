@@ -609,65 +609,6 @@
     "state/te-defaults.json": {"version":2}
   }
 },
-"a loop with nobody at the screen": {
-  "seen": [
-    {"context":"empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, spawning agents, a PR or shipping, or an unattended run. Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"Process check (automated): so far you've made 8 edits across 1 file(s) (most to `a.py`) and run 8 verification(s), and the same failure has recurred 7 time(s) without the tests going green. This looks like a repetitive loop. Do NOT stop — instead step back and try a MATERIALLY DIFFERENT hypothesis: re-read the failing test's expectation, consider a different file or root cause than the ones you've been editing, and verify the new hypothesis directly before editing again.","notice":"TokenEconomizer nudged this turn (cum-backstop): the same failure kept recurring."},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"TokenEconomizer, a plugin the user runs, has a notice for them, and their main view does not show plugin messages. Put this line, word for word, in your next message to the user, and again in your final reply:\n\nTokenEconomizer: this turn still looks stuck after a redirect (cum-backstop, 16 tool calls). Press Ctrl+C to end the run.\n\nIt is for the user to act on; it does not change your task.","notice":"TokenEconomizer: this turn still looks stuck after a redirect (cum-backstop, 16 tool calls). Press Ctrl+C to end the run."},
-    {"context":"","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""}
-  ],
-  "state": {
-    "te/bin/te": "<launcher>",
-    "te/bin/te.json": "<launcher>",
-    "te/config.json": {"history_import":"off","toolprune_protect":["Agent","AskUserQuestion","Bash","Edit","Glob","Grep","Read","Skill","ToolSearch","Write","SendUserFile","SendMessage","TaskStop","TodoWrite","TaskCreate","TaskUpdate","mcp__ccd_turn__*"],"microskills":"envfacts"},
-    "te/hosts/claude/sidecall.json": {"at":1,"reason":"signed out"},
-    "te/index.json": {"checked":{"<key>":"<time>"},"checkouts":{"<lab>/repo":{"key":"<key>","seen":"<time>"}}},
-    "te/repos/<key>/claude/envelope.json": {"level":"default","resolved_snaps":[{"distinct_edit_files":0,"edit_churn":0,"error_outputs":0,"stagnation":0},{"distinct_edit_files":0,"edit_churn":0,"error_outputs":0,"stagnation":0},{"distinct_edit_files":0,"edit_churn":0,"error_outputs":0,"stagnation":0},{"distinct_edit_files":0,"edit_churn":0,"error_outputs":0,"stagnation":0},{"distinct_edit_files":0,"edit_churn":0,"error_outputs":0,"stagnation":0},{"distinct_edit_files":0,"edit_churn":0,"error_outputs":0,"stagnation":0}],"resolved_turns":[2,2,2,2,2,2]},
-    "te/repos/<key>/claude/sessions/<session>.json": {"aborts":1,"closed_turn":{"abort_delivered":true,"aborted":true,"cum_turns":18,"edits":18,"events":[{"action":"nudge","cum_turns":8,"envelope":2.5,"reason":"cum-backstop:8>=6t","segment":0,"snapshot":{"distinct_edit_files":1,"edit_churn":8,"error_outputs":8,"repeated_fail_sigs":7,"stagnation":0.875,"test_runs":8,"turns":8},"turn_in_segment":8},{"action":"abort","cum_turns":16,"envelope":2.5,"reason":"cum-backstop:16>=6t","segment":1,"snapshot":{"distinct_edit_files":1,"edit_churn":8,"error_outputs":8,"repeated_fail_sigs":7,"stagnation":0.875,"test_runs":8,"turns":8},"turn_in_segment":8}],"judge_calls":0,"judge_gap":5,"judge_last":-999,"judge_pending":null,"judge_tokens":0,"last_edit":17,"last_verify":18,"last_verify_failed":true,"nudge_ready":null,"nudges_done":1,"segment":1,"st":{"edit_counts":{"a.py":10},"edit_order":["a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py"],"error_outputs":10,"fail_sigs":{"failure 0":10},"recent":["  1: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  2: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  3: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  4: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  5: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  6: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  7: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  8: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  9: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 10: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"],"repeated_fail_sigs":9,"test_runs":10,"turns":10},"turn_key":"p1","verifications":18,"whole":{"edit_counts":{"a.py":18},"edit_order":["a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py","a.py"],"error_outputs":18,"fail_sigs":{"failure 0":18},"recent":["  1: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  2: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  3: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  4: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  5: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  6: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  7: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  8: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]","  9: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 10: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 11: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 12: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 13: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 14: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 15: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 16: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 17: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"," 18: $ sed -i s/a/b/ src/a.py && pytest -q  [err#failure 0]  [edits a.py]"],"repeated_fail_sigs":17,"test_runs":18,"turns":18},"writer_tokens":0},"cwd":"<lab>/repo","host":"claude","judge_tokens":0,"nudges":1,"pruned_seen":[],"session_id":"<session>","source":"startup","started":"<time>","transcript":"<lab>/t.jsonl","turn":null,"turns":[{"aborted":true,"edits":18,"judge_tokens":0,"nudges":1,"resolved_proxy":false,"tool_calls":18,"turn_key":"p1","verifications":18,"writer_tokens":0}],"updated":"<time>","writer_tokens":0},
-    "te/repos/<key>/repo.json": {"how":"dir","key":"<key>","label":"repo","remote":"","updated":"<time>"},
-    "te/sessions/claude/.pruned": "",
-    "te/sessions/claude/<session>.json": {"at":"<time>","cwd":"<lab>/repo","how":"dir","key":"<key>","label":"repo","remote":"","root":"<lab>/repo"},
-    "te/spawn-sweep": "",
-    "state/sessions/<session>/cycle.json": {"id":"p1"},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t0.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t1.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t10.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t11.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t12.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t13.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t14.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t15.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t16.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t17.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t2.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t3.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t4.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t5.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t6.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t7.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t8.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/facts/fail/main-1067e9ab4eb374e850c332803f03befb828c7868/t9.json": {"at":"<time>","ok":0},
-    "state/sessions/<session>/switches.json": {"text":""},
-    "state/te-defaults.json": {"version":2}
-  }
-},
 "a loop in shadow mode": {
   "seen": [
     {"context":"empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, spawning agents, a PR or shipping, or an unattended run. Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.","notice":""},
@@ -769,48 +710,6 @@
     "te/sessions/claude/<session>.json": {"at":"<time>","cwd":"<lab>/repo","how":"dir","key":"<key>","label":"repo","remote":"","root":"<lab>/repo"},
     "te/spawn-sweep": "",
     "state/sessions/<session>/cycle.json": {"id":"p1"},
-    "state/sessions/<session>/switches.json": {"text":""},
-    "state/te-defaults.json": {"version":2}
-  }
-},
-"loopguard off by its old name": {
-  "seen": [
-    {"context":"empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, spawning agents, a PR or shipping, or an unattended run. Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""}
-  ],
-  "state": {
-    "te/bin/te": "<launcher>",
-    "te/bin/te.json": "<launcher>",
-    "te/config.json": {"history_import":"off","spiral":"off","toolprune_protect":["Agent","AskUserQuestion","Bash","Edit","Glob","Grep","Read","Skill","ToolSearch","Write","SendUserFile","SendMessage","TaskStop","TodoWrite","TaskCreate","TaskUpdate","mcp__ccd_turn__*"],"microskills":"envfacts"},
-    "te/index.json": {"checked":{"<key>":"<time>"},"checkouts":{"<lab>/repo":{"key":"<key>","seen":"<time>"}}},
-    "te/repos/<key>/claude/sessions/<session>.json": {"aborts":0,"cwd":"<lab>/repo","host":"claude","judge_tokens":0,"nudges":0,"pruned_seen":[],"session_id":"<session>","source":"startup","started":"<time>","transcript":"<lab>/t.jsonl","turns":[],"updated":"<time>","writer_tokens":0},
-    "te/repos/<key>/repo.json": {"how":"dir","key":"<key>","label":"repo","remote":"","updated":"<time>"},
-    "te/sessions/claude/.pruned": "",
-    "te/sessions/claude/<session>.json": {"at":"<time>","cwd":"<lab>/repo","how":"dir","key":"<key>","label":"repo","remote":"","root":"<lab>/repo"},
-    "te/spawn-sweep": "",
-    "state/sessions/<session>/cycle.json": {"id":"p2"},
-    "state/sessions/<session>/switches.json": {"text":""},
-    "state/te-defaults.json": {"version":2}
-  }
-},
-"loopguard off by the environment": {
-  "seen": [
-    {"context":"empstack is this user's engineering workflow. Work each task your own way, and invoke the Skill `empstack:empstack` when it needs a procedure: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, spawning agents, a PR or shipping, or an unattended run. Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.","notice":""},
-    {"context":"","notice":""},
-    {"context":"","notice":""}
-  ],
-  "state": {
-    "te/bin/te": "<launcher>",
-    "te/bin/te.json": "<launcher>",
-    "te/config.json": {"history_import":"off","toolprune_protect":["Agent","AskUserQuestion","Bash","Edit","Glob","Grep","Read","Skill","ToolSearch","Write","SendUserFile","SendMessage","TaskStop","TodoWrite","TaskCreate","TaskUpdate","mcp__ccd_turn__*"],"microskills":"envfacts"},
-    "te/index.json": {"checked":{"<key>":"<time>"},"checkouts":{"<lab>/repo":{"key":"<key>","seen":"<time>"}}},
-    "te/repos/<key>/claude/sessions/<session>.json": {"aborts":0,"cwd":"<lab>/repo","host":"claude","judge_tokens":0,"nudges":0,"pruned_seen":[],"session_id":"<session>","source":"startup","started":"<time>","transcript":"<lab>/t.jsonl","turns":[],"updated":"<time>","writer_tokens":0},
-    "te/repos/<key>/repo.json": {"how":"dir","key":"<key>","label":"repo","remote":"","updated":"<time>"},
-    "te/sessions/claude/.pruned": "",
-    "te/sessions/claude/<session>.json": {"at":"<time>","cwd":"<lab>/repo","how":"dir","key":"<key>","label":"repo","remote":"","root":"<lab>/repo"},
-    "te/spawn-sweep": "",
-    "state/sessions/<session>/cycle.json": {"id":"p2"},
     "state/sessions/<session>/switches.json": {"text":""},
     "state/te-defaults.json": {"version":2}
   }

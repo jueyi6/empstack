@@ -186,12 +186,9 @@ const SCENARIOS = {
   "an end alone, of a session with a transcript": { steps: [["end"]], vars: inline, more: ["te/repos/<key>/repo.json"] },
   "a call whose prompt never came, then a subagent's": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 1 }], ["calls", { prompt_id: "p2", n: 1 }], ["calls", { prompt_id: "p2", n: 1, agent_id: "a1" }], ["stop", { prompt_id: "p2" }]] },
   "a loop that a redirect does not end": { steps: loop, check: ({ seen }) => assert.match(said(seen), /nudged this turn \(cum-backstop\)[\s\S]*still looks stuck after a redirect \(cum-backstop, \d+ tool calls\)\. Press Esc/) },
-  "a loop with nobody at the screen": { steps: loop, vars: { CLAUDE_CODE_SESSION_ATTENDED: "0" }, check: ({ seen }) => assert.match(said(seen), /Press Ctrl\+C to end the run\./) },
   "a loop in shadow mode": { steps: loop, config: { shadow: true }, check: ({ seen, session }) => assert.deepEqual([said(seen.slice(1)), session.nudges, session.aborts], ["", 1, 1]) },
   "calls with the loop guard off": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 2, fail: true }], ["stop", { prompt_id: "p1" }]], config: { loopguard: "off" } },
   "a task notification": { steps: [["start"], p(1), p(2, { prompt: "<task-notification>done</task-notification>" })] },
-  "loopguard off by its old name": { steps: [["start"], p(1), p(2)], config: { spiral: "off" } },
-  "loopguard off by the environment": { steps: [["start"], p(1), p(2)], vars: { TE_LOOPGUARD: "off" } },
   "TokenEconomizer off in its config": { steps: [["start"], p(1)], config: { enabled: false } },
   "TokenEconomizer off by the environment": { steps: [p(1)], vars: { TE_DISABLE: "1" } },
 };

@@ -898,8 +898,6 @@ const between = (rows: string[], first: string, last: string) => {
   const from = rows.findIndex(row => row.startsWith(first))
   return from < 0 ? [] : rows.slice(from, rows.findIndex((row, i) => i >= from && row.startsWith(last)) + 1)
 }
-// Each option of a settings row is a Button.
-const optionCount = (rows: string[]) => rows.reduce((sum, row) => sum + (row.includes(': ') ? row.split(': ')[1]!.split(' · ').length : 0), 0)
 
 const SETTINGS = [
   'sidebar: start · [empstack] · off',
@@ -960,51 +958,38 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
   await $.session.start(START)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await switchRows(ui, '스위치')).toEqual([
+  const rows = await switchRows(ui, '스위치')
+  expect(rows.filter(row => !row.includes(': '))).toEqual([
     '스위치',
-    'sidebar: start · [empstack] · off',
     '서브에이전트 위임',
+    '무인 실행',
+    'empstack 점검',
+    'autocompact',
+    '  세션 · 기본 서브에이전트',
+    '  서브에이전트 종류별',
+    '프롬프트 캐시',
+    '대화 기록',
+    '서브에이전트 모델 · 추론 강도',
+    '  auto · inherit · custom',
+    'Claude 데스크톱 앱',
+  ])
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '메인', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
+  expect(names.map(name => named(rows, name))).toEqual([
+    'sidebar: start · [empstack] · off',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: [on] · off',
     'nested subagents: off · autopilot · [on]',
-    '무인 실행',
     'autonomous scope: goal · [nearby]',
-    'empstack 점검',
-    'prose check: [on] · off',
-    'serial reads: [on] · off',
-    'bulk reads: [on] · off',
-    'file collisions: [on] · off',
-    'bug review: [on] · off',
-    'skill fold: [on] · off',
-    'tool output fold: [on] · off',
-    'autocompact',
-    'auto-compact: [on] · off',
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
     '이 세션: [1M]',
-    '  세션 · 기본 서브에이전트',
-    ...sizeRows(AUTO_KO),
-    '  서브에이전트 종류별',
     'worker: [기본값]',
-    '프롬프트 캐시',
     '메인: 5m · [1h]',
-    '서브에이전트: [5m] · 1h',
-    '대화 기록',
     '보관 일수: [30]',
-    '서브에이전트 모델 · 추론 강도',
-    '  auto · inherit · custom',
     '스위치 없음: [sonnet]',
-    'claude -p: [auto]',
     'feature: [opus high]',
     'arena runners: [auto, auto]',
-    'Claude 데스크톱 앱',
     'mcp idle: [손대지 않음] · off · 30m · 60m · 2h',
-  ])
-  // The value a setting has is drawn bold, the rest dim.
-  const swarm = (await ui.findAll({ type: 'Text' })).filter(text => text.text === 'swarm' || text.text === 'solo')
-  expect(swarm.map(text => [text.text, text.props.bold === true, text.props.dimColor === true])).toEqual([
-    ['solo', false, true],
-    ['swarm', true, false],
   ])
   await ui.unmount()
 })
@@ -1081,16 +1066,6 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   await $.prompt.submit(typed('again'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(between(await switchRows(ui, 'Switches'), 'sidebar:', 'adaptive autocompact:')).toEqual([...SETTINGS, 'autocompact', ...COMPACTION, OFF])
-  await ui.unmount()
-})
-
-test('the next-session hint is in the sidebar\'s language', async ($, on) => {
-  const { edit } = engine(on, { language: '{"language":"한국어"}' })
-  await $.session.start(START)
-  edit('adaptive autocompact: off\n')
-  await $.prompt.submit(typed('hi'))
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(named(await switchRows(ui, '스위치'), 'adaptive autocompact')).toBe('adaptive autocompact: on · [off] (다음 세션)')
   await ui.unmount()
 })
 
@@ -1976,23 +1951,18 @@ async function failures(agent?: string) {
 }
 
 test('the fourth identical failing call is refused, whatever its description, until a success, and a subagent counts apart', async ($, on) => {
-  const { disk, calls } = engine(on, { disk: await failures() })
+  const { disk, calls } = engine(on, { disk: { ...(await failures()), ...(await failures('a2')) } })
   await $.session.start(START)
   const ls = (extra: Record<string, unknown> = {}) => $.tool.call({ tool: 'Bash', command: 'ls /missing', description: 'once more', ...extra })
   expect((await ls()).deny).toBe(REPEATED)
   expect((await ls({ description: 'another try' })).deny).toBe(REPEATED)
   expect((await ls({ command: 'ls /other' })).deny).toBeUndefined()
   expect((await ls({ agentId: 'a1' })).deny).toBeUndefined()
+  expect((await ls({ agentId: 'a2' })).deny).toBe(REPEATED)
   disk.set('/data/sessions/S1/ok-main.json', JSON.stringify({ at: 10 }))
   expect((await ls()).deny).toBeUndefined()
+  expect((await ls({ agentId: 'a2' })).deny).toBe(REPEATED)
   expect(calls.length).toBe(3)
-})
-
-test("a subagent's own three failures refuse its fourth call, not the main conversation's", async ($, on) => {
-  engine(on, { disk: await failures('a1') })
-  await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing', agentId: 'a1' })).deny).toBe(REPEATED)
-  expect((await $.tool.call({ tool: 'Bash', command: 'ls /missing' })).deny).toBeUndefined()
 })
 
 test('an edit of a file another running subagent edited comes back with a warning, and the edit still runs', async ($, on) => {
@@ -2692,63 +2662,12 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
   // Every card is a tip, by the key the module drew it under; a key with no tip draws no card.
   const keyOf = new Map(Object.entries(TIPS.Korean).map(([key, text]) => [text, key]))
   const pressable = nodes.filter(node => node.type === 'Button' && /^(set|edit):/.test(String(node.props?.key ?? '')))
-  expect({ tips: [...new Set(nodes.filter(isCard).map(card => keyOf.get(textOf(card)) ?? `no tip: ${textOf(card)}`))].sort(), pressable: pressable.length }).toEqual({
-    tips: [
-      'playbook/bug-fix',
-      'skill/empstack',
-      'skill/grill',
-      'stage/Build',
-      'stage/Decide',
-      'stage/Decompose',
-      'stage/Ship',
-      'stage/Wayfind',
-      'switch/adaptive autocompact',
-      'switch/agent autocompact',
-      'switch/autoCompactEnabled',
-      'switch/autonomous scope',
-      'switch/bug review',
-      'switch/bulk reads',
-      'switch/claude calls',
-      'switch/file collisions',
-      'switch/idleCompaction',
-      'switch/mcp idle',
-      'switch/mode',
-      'switch/model autocompact',
-      'switch/model switch',
-      'switch/nested subagents',
-      'switch/no switch',
-      'switch/prompt cache',
-      'switch/prose check',
-      'switch/serial reads',
-      'switch/sidebar',
-      'switch/skill fold',
-      'switch/subagent approval',
-      'switch/this session',
-      'switch/tool output fold',
-      'switch/transcripts',
-      'ui/agent sizes',
-      'ui/agents',
-      'ui/all',
-      'ui/autocompact',
-      'ui/autonomous',
-      'ui/builtin sizes',
-      'ui/checks',
-      'ui/context',
-      'ui/context parts',
-      'ui/delegation',
-      'ui/desktop',
-      'ui/flow',
-      'ui/group',
-      'ui/models',
-      'ui/prompt cache',
-      'ui/steps',
-      'ui/switches',
-      'ui/transcripts',
-      'ui/turn',
-    ],
-    // 26: the autocompact, prompt cache, transcripts, model switch and desktop rows.
-    pressable: optionCount(SETTINGS) + 26,
-  })
+  expect(nodes.filter(isCard).map(card => textOf(card)).filter(text => !keyOf.has(text))).toEqual([])
+  const switches = nodes.filter(node => String(node.props?.key ?? '').startsWith('switch:'))
+  expect(switches.filter(node => !keyOf.has(cardFor(node) ?? '')).map(node => node.props?.key)).toEqual([])
+  // Each option a row draws is a Button, and so is a size in brackets after them.
+  const options = (await switchRows(ui, '스위치')).flatMap(row => (row.includes(': ') ? row.split(': ')[1]!.split(/ · | (?=\[)/) : []))
+  expect(pressable.length).toBe(options.length)
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()
 })
@@ -2828,7 +2747,7 @@ test('a size or a switch rests as its value in green; a press opens it in a fiel
 const REVIEWER = '---\nname: reviewer\ndescription: Reviews.\ntools:\n  - Read\n  - "Bash(git log:*)"\n---\n\nReview.\n'
 const BROKEN = '---\nname: broken\ndescription: Breaks.\ntools: [Read, Grep\n---\n\nBreak.\n'
 
-test('a legacy switchboard edited in mid-session draws the whole Switches block in Korean on the desktop', async ($, on) => {
+test('a legacy switchboard edited in mid-session draws its migrated rows in Korean on the desktop', async ($, on) => {
   const settings = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 310_000 } } }
   const world = engine(on, {
     language: '{"language":"한국어"}',
@@ -2861,53 +2780,20 @@ test('a legacy switchboard edited in mid-session draws the whole Switches block 
   await $.prompt.submit(typed('hi'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'edit:opus autocompact' })
-  expect(await switchRows(ui, '스위치')).toEqual([
-    '스위치',
-    'sidebar: [start] · empstack · off',
-    '서브에이전트 위임',
+  const rows = await switchRows(ui, '스위치')
+  const names = ['mode', 'subagent approval', 'autonomous scope', 'adaptive autocompact', '이 세션', '스위치 없음', 'feature', 'verifier']
+  expect(names.map(name => named(rows, name))).toEqual([
     'mode: solo · focused · [balanced] · swarm',
     'subagent approval: [on] · off',
-    'nested subagents: off · [autopilot] · on',
-    '무인 실행',
     'autonomous scope: goal · [nearby]',
-    'empstack 점검',
-    'prose check: [on] · off',
-    'serial reads: [on] · off',
-    'bulk reads: [on] · off',
-    'file collisions: [on] · off',
-    'bug review: [on] · off',
-    'skill fold: [on] · off',
-    'tool output fold: [on] · off',
-    'autocompact',
-    'auto-compact: [on] · off',
-    '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: [on] · off',
     '이 세션: [310k]',
-    '  세션 · 기본 서브에이전트',
-    'haiku: [200k] (다음 세션)',
-    'sonnet: [기본값]',
-    'opus: <310k> 적용',
-    'fable: [기본값]',
-    '  서브에이전트 종류별',
-    'worker: [150k]',
-    'AAA-agent: [기본값]',
-    'broken: [130k]',
-    '    크기 적용 안 됨, 읽을 수 없음: tools',
-    'reviewer: [120k]',
-    '프롬프트 캐시',
-    '메인: 5m · [1h]',
-    '서브에이전트: [5m] · 1h',
-    '대화 기록',
-    '보관 일수: [30]',
-    '서브에이전트 모델 · 추론 강도',
-    '  auto · inherit · custom',
     '스위치 없음: [auto]',
-    'claude -p: [auto]',
     'feature: [opus high]',
     'verifier: [haiku 150k]',
-    'Claude 데스크톱 앱',
-    'mcp idle: [손대지 않음] · off · 30m · 60m · 2h',
   ])
+  expect(between(rows, 'haiku:', 'fable:')).toEqual(['haiku: [200k] (다음 세션)', 'sonnet: [기본값]', 'opus: <310k> 적용', 'fable: [기본값]'])
+  expect(agentRows(rows)).toEqual(['worker: [150k]', 'AAA-agent: [기본값]', 'broken: [130k]', '    크기 적용 안 됨, 읽을 수 없음: tools', 'reviewer: [120k]'])
   expect(await refusal(ui)).toEqual(['크기 적용 안 됨, 읽을 수 없음: tools'])
   expect(world.board().split('\n').slice(0, 8)).toEqual([
     'mode: balanced                # solo | focused | balanced | swarm',

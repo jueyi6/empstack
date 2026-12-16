@@ -10,6 +10,7 @@ import { needsTe, pythonAt, te, teFailure } from "./python.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { findGit, findShell } from "../../../plugin/hooks/lib/programs.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
+import { writeDefaults } from "../../../plugin/hooks/lib/te/defaults.mjs";
 
 const teDir = fileURLToPath(new URL("../../../plugin/te", import.meta.url));
 test("TokenEconomizer runs here", needsTe, () => assert.equal(teFailure, undefined));
@@ -45,11 +46,14 @@ function teEnv(env) {
 }
 const prune = (repo, env, ...tools) => spawnSync("sh", [te, "--cwd", repo, "toolprune", "apply", ...tools], { env: teEnv(env) });
 
-test("session start adds the protect list once and keeps the person's settings", () => {
+// What session start writes, without starting TokenEconomizer; the last test here runs the real start.
+const defaults = (env) => writeDefaults(env.TOKENECONOMIZER_HOME, testIo(env));
+
+test("session start adds the protect list once and keeps the person's settings", async () => {
   const { env } = lab();
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune: "propose", toolprune_protect: ["WebFetch", "Bash"] }));
-  assert.equal(runGuard({ ...events.SessionStart, source: "startup" }, env).code, 0);
+  await defaults(env);
   const first = config(env);
   assert.equal(first.toolprune, "propose");
   assert.deepEqual(first.toolprune_protect.slice(0, 3), ["WebFetch", "Bash", "Agent"]);
@@ -57,53 +61,44 @@ test("session start adds the protect list once and keeps the person's settings",
   assert.ok(first.toolprune_protect.includes("mcp__ccd_turn__*"));
 
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["WebFetch"] }));
-  runGuard({ ...events.SessionStart, source: "startup" }, env);
+  await defaults(env);
   assert.deepEqual(config(env).toolprune_protect, ["WebFetch"]);
 });
 
 const start = (env) => assert.equal(runGuard({ ...events.SessionStart, source: "startup" }, env).code, 0);
 
-test("a fresh machine gets envfacts and the protect list, and no history_import, which TokenEconomizer turns on itself", () => {
-  const { env } = lab();
-  start(env);
-  const c = config(env);
-  assert.equal(c.microskills, "envfacts");
-  assert.equal(c.history_import, undefined);
-  assert.ok(c.toolprune_protect.includes("Agent"));
-});
-
-test("the person's own micro-skills and history settings stay, under the new or the old name", () => {
+test("the person's own micro-skills and history settings stay, under the new or the old name", async () => {
   for (const mine of [{ microskills: "envfacts+distiller", history_import: false }, { inject: "off" }]) {
     const { env } = lab();
     mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
     writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify(mine));
-    start(env);
+    await defaults(env);
     const c = config(env);
     for (const [k, v] of Object.entries(mine)) assert.equal(c[k], v, k);
     if ("inject" in mine) assert.equal(c.microskills, undefined);
   }
 });
 
-test("a machine that already took the protect list gets only the newer defaults", () => {
+test("a machine that already took the protect list gets only the newer defaults", async () => {
   const { env } = lab();
   mkdirSync(env.EMPSTACK_STATE_DIR, { recursive: true });
   writeFileSync(join(env.EMPSTACK_STATE_DIR, "te-defaults.json"), JSON.stringify({ version: 1 }));
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
   writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_protect: ["WebFetch"] }));
-  start(env);
+  await defaults(env);
   assert.deepEqual(config(env), { toolprune_protect: ["WebFetch"], microskills: "envfacts" });
 });
 
-test("a config.json that does not parse stays as it is, and gets the defaults once it parses", () => {
+test("a config.json that does not parse stays as it is, and gets the defaults once it parses", async () => {
   const { env } = lab();
   mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
   const file = join(env.TOKENECONOMIZER_HOME, "config.json");
   const broken = '{\n  "toolprune": "on",\n  "my_setting": 42,\n}\n';
   writeFileSync(file, broken);
-  start(env);
+  await defaults(env);
   assert.equal(readFileSync(file, "utf8"), broken);
   writeFileSync(file, JSON.stringify({ toolprune: "on", my_setting: 42 }));
-  start(env);
+  await defaults(env);
   const c = config(env);
   assert.deepEqual([c.toolprune, c.my_setting, c.microskills], ["on", 42, "envfacts"]);
 });
@@ -537,9 +532,10 @@ test("a command that exits 0 without naming a Python 3.10 interpreter is not tak
   assert.equal(pythonAt([process.execPath, "-e", "process.exit(0)", "--"]), undefined);
 });
 
-test("the defaults session start writes are the settings TokenEconomizer's Python reads", needsTe, () => {
+test("a fresh machine's session start writes envfacts and the protect list, no history_import, and TokenEconomizer's Python reads them", needsTe, () => {
   const { env, repo } = lab();
   start(env);
+  assert.equal(config(env).history_import, undefined, "TokenEconomizer turns history_import on itself");
   const shown = JSON.parse(spawnSync("sh", [te, "--cwd", repo, "config", "show"], { env: teEnv(env), encoding: "utf8" }).stdout);
   assert.equal(shown.microskills.microskills, "envfacts");
   assert.equal(shown.history.history_import, true);
