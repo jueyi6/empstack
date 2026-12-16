@@ -804,6 +804,14 @@ const switchRows = async (ui: { findAll: (query: { type: string }) => Promise<Fo
     }),
   ]
 }
+// Rows are found by name, so a switch added above them moves nothing a test reads.
+const named = (rows: string[], name: string) => rows.find(row => row.startsWith(`${name}:`))
+const between = (rows: string[], first: string, last: string) => {
+  const from = rows.findIndex(row => row.startsWith(first))
+  return from < 0 ? [] : rows.slice(from, rows.findIndex((row, i) => i >= from && row.startsWith(last)) + 1)
+}
+// Each option of a settings row is a Button.
+const optionCount = (rows: string[]) => rows.reduce((sum, row) => sum + (row.includes(': ') ? row.split(': ')[1]!.split(' · ').length : 0), 0)
 
 const SETTINGS = [
   'sidebar: start · [empstack] · off',
@@ -925,7 +933,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   edit('mode: solo\nbug-fix: sonnet\narena runners: sonnet, opus high\nverifier: inherit\n')
   // A drawing does not read the file; the next prompt does.
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).at(-4)).toBe('no switch: [auto]')
+  expect(named(await switchRows(ui, 'Switches'), 'no switch')).toBe('no switch: [auto]')
   await ui.unmount()
   await $.prompt.submit(typed('again'))
   expect([boardReads() - reads, invalidations() - redraws]).toEqual([2, 1])
@@ -968,7 +976,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   edit('sidebar: off\nadaptive autocompact: on\nmode: solo\nfeature: opus high 150k\n')
   await $.prompt.submit(typed('hi'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(1, 19)).toEqual([
+  expect(between(await switchRows(ui, 'Switches'), 'sidebar:', 'adaptive autocompact:')).toEqual([
     'sidebar: start · empstack · [off] (next session)',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
@@ -982,7 +990,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   edit('sidebar: on\nadaptive autocompact: off\n')
   await $.prompt.submit(typed('again'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(1, 19)).toEqual([...SETTINGS, 'autocompact', ...COMPACTION, OFF])
+  expect(between(await switchRows(ui, 'Switches'), 'sidebar:', 'adaptive autocompact:')).toEqual([...SETTINGS, 'autocompact', ...COMPACTION, OFF])
   await ui.unmount()
 })
 
@@ -992,7 +1000,7 @@ test('the next-session hint is in the sidebar\'s language', async ($, on) => {
   edit('adaptive autocompact: off\n')
   await $.prompt.submit(typed('hi'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, '스위치'))[18]).toBe('adaptive autocompact: on · [off] (다음 세션)')
+  expect(named(await switchRows(ui, '스위치'), 'adaptive autocompact')).toBe('adaptive autocompact: on · [off] (다음 세션)')
   await ui.unmount()
 })
 
@@ -1022,7 +1030,7 @@ test('at session start, a switchboard with no autocompact lines gets them from s
   expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' } })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(15, 27)).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
+  expect(between(await switchRows(ui, 'Switches'), 'autocompact', 'worker:')).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
   await ui.unmount()
 })
 
@@ -1140,11 +1148,11 @@ test('this session\'s row uses the size it started with, and the size the comman
   // A settings change mid-session moves nothing until the next session.
   settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [300k]')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: [300k]')
   await ui.unmount()
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -1155,9 +1163,9 @@ test('this session\'s row follows a `once` size and goes back to the base when t
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '400k' })
   await $.command.run({ command: 'empstack-adaptive-autocompact', args: '600k once' })
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [600k]')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: [600k]')
   await $.session.compact({ trigger: 'auto', messages: SAID_HI })
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: [400k]')
   await ui.unmount()
 })
 
@@ -2198,7 +2206,7 @@ test('a skill or playbook that fails to read costs only the list: the switchboar
   expect(logged).toEqual([expect.stringMatching(/^session start: skills and playbooks: /)])
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = await switchRows(ui, '스위치')
-  expect(rows.slice(2, 4)).toEqual(['서브에이전트 위임', 'mode: [solo] · focused · balanced · swarm'])
+  expect(between(rows, '서브에이전트 위임', 'mode:')).toEqual(['서브에이전트 위임', 'mode: [solo] · focused · balanced · swarm'])
   expect(rows.filter(row => /^(haiku|sonnet|opus|fable):/.test(row)).length).toBe(4)
   await ui.unmount()
 })
@@ -2290,20 +2298,12 @@ test('a press on an option writes that line, its comment kept, and the sidebar s
   expect(world.board().split('\n')[6]).toBe('nested subagents: on')
   await ui.press({ key: 'set:adaptive autocompact:on' })
   const rows = await switchRows(ui, 'Switches')
-  expect(rows.slice(2, 19)).toEqual([
+  expect(between(rows, 'subagent delegation', 'adaptive autocompact:')).toEqual([
     'subagent delegation',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: on · [off]',
     'nested subagents: off · autopilot · [on]',
-    'autonomous runs',
-    'autonomous scope: [goal] · nearby',
-    'empstack checks',
-    'prose check: [on] · off',
-    'serial reads: [on] · off',
-    'bulk reads: [on] · off',
-    'file collisions: [on] · off',
-    'bug review: [on] · off',
-    'skill fold: [on] · off',
+    ...SETTINGS.slice(5),
     'autocompact',
     ...COMPACTION,
     'adaptive autocompact: [on] · off (next session)',
@@ -2533,12 +2533,12 @@ test("this session's size typed in the sidebar sets it as the command does, and 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await typeIn(ui, 'edit:this session', '400k')
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [400k]')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: [400k]')
   await typeIn(ui, 'edit:this session', '90k')
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: <400k> set')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: <400k> set')
   expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
   await ui.input({ key: 'edit:this session', text: 'default' })
-  expect((await switchRows(ui, 'Switches'))[19]).toBe('this session: [300k]')
+  expect(named(await switchRows(ui, 'Switches'), 'this session')).toBe('this session: [300k]')
   // This session's size is no switchboard line.
   expect(world.board()).not.toMatch(/400k/)
   await ui.unmount()
@@ -2655,7 +2655,8 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
       'ui/transcripts',
       'ui/turn',
     ],
-    pressable: 52,
+    // 26: the autocompact, prompt cache, transcripts, model switch and desktop rows.
+    pressable: optionCount(SETTINGS) + 26,
   })
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()
