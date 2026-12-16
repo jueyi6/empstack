@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { sections } from "../../plugin/hooks/lib/prompt-trim.mjs";
 import { isMain } from "./measure.mjs";
 
 export const tokens = (text) => {
@@ -22,33 +23,19 @@ export const tokens = (text) => {
 const systemText = (system) =>
   typeof system === "string" ? [system] : (system ?? []).map((b) => (typeof b === "string" ? b : (b.text ?? "")));
 
-// Splits one system block at lines that open a markdown heading or a top-level <tag> block.
-export function sections(text) {
-  const out = [];
-  let title = "(start)";
-  let lines = [];
-  const flush = () => {
-    const body = lines.join("\n");
-    if (body.trim()) out.push({ title, text: body });
-  };
-  for (const line of text.split("\n")) {
-    const heading = /^#{1,3} (.+)/.exec(line)?.[1] ?? /^<([a-z_][\w-]*)[\s>]/i.exec(line)?.[1];
-    if (heading && lines.some((l) => l.trim())) {
-      flush();
-      lines = [];
-    }
-    if (heading) title = heading;
-    lines.push(line);
-  }
-  flush();
-  return out;
-}
+// Each system section with its row id, `system <block>.<section> <title>`; a blank one is no row but keeps its number.
+export const systemRows = (system) =>
+  systemText(system).flatMap((block, b) =>
+    sections(block)
+      .map((s, i) => ({ id: `system ${b + 1}.${i + 1} ${s.title}`, text: s.text }))
+      .filter((r) => r.text.trim()),
+  );
+
+export const isSubagent = (capture) => JSON.stringify(capture.system ?? "").includes("cc_is_subagent=true");
 
 export function rowsOf(capture) {
   const rows = [];
-  systemText(capture.system).forEach((block, b) =>
-    sections(block).forEach((s, i) => rows.push({ id: `system ${b + 1}.${i + 1} ${s.title}`, kind: "system", text: s.text })),
-  );
+  for (const r of systemRows(capture.system)) rows.push({ ...r, kind: "system" });
   for (const tool of capture.tools ?? []) {
     const text = `${tool.description ?? ""}\n\n${JSON.stringify(tool.input_schema ?? {}, null, 1)}`;
     rows.push({ id: `tool ${tool.name}`, kind: tool.name?.startsWith("mcp__") ? "mcp tool" : "tool", text });
@@ -57,6 +44,9 @@ export function rowsOf(capture) {
 }
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// A subagent capture takes a draft named for the subagent first.
+export const draftFor = (drafts, capture, id) => (isSubagent(capture) && drafts.get(`subagent ${id}`)) || drafts.get(id);
 
 const draftText = (d) => (typeof d === "string" ? d : [d.description, ...Object.entries(d.params ?? {}).map(([k, v]) => `${k}: ${v}`)].join("\n\n"));
 
@@ -74,8 +64,7 @@ export function html(captures, drafts = new Map()) {
     const rows = rowsOf(capture);
     const sum = (kind) => rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.tokens, 0);
     const total = rows.reduce((n, r) => n + r.tokens, 0);
-    const isSubagent = JSON.stringify(capture.system ?? "").includes("cc_is_subagent=true");
-    const items = rows.map((r) => rowHtml(r, (isSubagent && drafts.get(`subagent ${r.id}`)) || drafts.get(r.id))).join("\n");
+    const items = rows.map((r) => rowHtml(r, draftFor(drafts, capture, r.id))).join("\n");
     return `<h2>${esc(name)} — ${esc(capture.model ?? "")}</h2><p>≈${total.toLocaleString()} tokens: system ${sum("system").toLocaleString()}, tools ${sum("tool").toLocaleString()}, MCP tools ${sum("mcp tool").toLocaleString()} (${(capture.tools ?? []).length} tools)</p>${items}`;
   });
   return `<!doctype html><meta charset="utf-8"><title>Request report</title>

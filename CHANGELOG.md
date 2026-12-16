@@ -5,6 +5,7 @@
 ### Added (dev)
 
 - `dev/probes/request-capture`, a plugin to install only while capturing, saves the system prompt and tool list of each distinct model request, as the API receives them, to `<project>/.request-captures/`. `dev/tools/request-report.mjs` turns those files into one HTML page of system sections and tools sorted by estimated tokens, with their full text and checkboxes to pick cuts.
+- `dev/tools/trim-table.mjs` builds `plugin/hooks/lib/prompt-trim-table.json`, prompt trim's table, from reviewed captures and the drafts picked for them (`.request-captures/review/` and its `drafts/`). The system prompt splitter it shares with the report is now lossless: its sections joined with newlines give the block back byte for byte.
 
 ### Removed
 
@@ -16,6 +17,7 @@
 
 ### Added
 
+- Prompt trim, off by default (`prompt trim: on` turns it on from the next session; the sidebar has it under empstack checks): system prompt sections, tool descriptions and parameter descriptions whose text matches empstack's table go to the model as condensed versions, and anything else goes as is. The table, drafted from the desktop app 2.1.345's main and subagent requests, holds a sha256 of each original and its replacement. A trimmed request the API refuses with 400 is sent again as it came, and if that one goes through, so is every later one.
 - The sidebar's `claude -p` runs show tokens, as its subagents do: each row the run's latest request (input, cache reads and writes, output), the runs header their total. empstack adds `--session-id <new id>` at the end of a `claude -p` call in Bash or PowerShell that names no session (after the last option, so a `Bash(claude -p:*)` permission rule still matches), then reads that session's transcript every 2 seconds while the run goes and once when it ends. A call that names its session with `--session-id` or `--resume` is left as it is and read by that id; a loop, `xargs`, `--continue`, `--no-session-persistence` or two calls in one command are left as they are and show no tokens, since a second start of one session id fails.
 - The sidebar's `skill fold` switch has a number field beside it: how many recent sessions it looks back over before folding a skill nobody called (`skill fold sessions: N` in the switchboard, 1 to 200, 20 by default). Records kept per repository grow to twice that count. A new count takes effect at the next session.
 - CI installs the plugin as a new user does on Linux, Windows and macOS: `dev/tools/install-smoke.mjs` clones HEAD, adds it as a marketplace and installs it into an empty config folder under a path with a space and Hangul, then checks the plugin is enabled at plugin.json's version, every tracked file under `plugin/` reached the installed copy, and `claude plugin validate` passes on the marketplace and the installed copy. No API key is needed, so the hooks module itself does not run there.

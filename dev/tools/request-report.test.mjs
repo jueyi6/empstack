@@ -1,12 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { html, rowsOf, sections, tokens } from "./request-report.mjs";
-
-test("sections split at headings and top-level tags, keeping text before the first", () => {
-  const got = sections("intro\n# Tone\nbe brief\n<env>\ncwd: x\n</env>\n## Git\nno force");
-  assert.deepEqual(got.map((s) => s.title), ["(start)", "Tone", "env", "Git"]);
-  assert.equal(got[1].text, "# Tone\nbe brief");
-});
+import { html, rowsOf, tokens } from "./request-report.mjs";
 
 test("rowsOf gives system sections and tools, largest first, MCP tools apart", () => {
   const rows = rowsOf({

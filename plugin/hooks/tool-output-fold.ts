@@ -1,7 +1,7 @@
-import type { EngineInterface, HttpInit, Register, ToolCallInput, ToolCallResult } from 'claude-code'
+import type { EngineInterface, HttpInit, ToolCallInput, ToolCallResult } from 'claude-code'
 
 import { report } from './config'
-import { BETA, isMessages, savedPath, supports, tracker, withBeta } from './lib/tool-output-fold.mjs'
+import { BETA, savedPath, supports, tracker, withBeta } from './lib/tool-output-fold.mjs'
 
 const reading = tracker()
 // Every request waits for its folder's listing; a failed one is tried again.
@@ -48,22 +48,23 @@ export function withNote(e: ToolCallInput, out: ToolCallResult, isOn: boolean): 
   return stdout === undefined ? out : ({ ...out, result: { ...result, stdout } } as ToolCallResult)
 }
 
-export const register = (on: Parameters<Register>[0], isOn: () => boolean) => {
-  on('http.fetch', async ($, e, next) => {
-    if (reading.isBroken() || next.origin?.plugin !== 'engine' || !isMessages(e.url, e.init)) return next(e)
-    const init = await shaped($, e.init!, isOn()).catch(error => {
-      report($, 'tool output fold', error)
-      return undefined
-    })
-    if (init === undefined) return next(e)
-    const got = await next({ ...e, init })
-    if ('deny' in got || got.value.status !== 400) return got
-    // A 400 the request as it came also gets is not this one's.
-    const again = await next(e)
-    if (!('deny' in again) && again.value.status !== 400) {
-      reading.refused()
-      report($, 'tool output fold', new Error(`${e.url} refused a changed request with 400; requests go as they came from now on`))
-    }
-    return again
+export type Fetch = { url: string; init?: HttpInit }
+
+// An engine /v1/messages request.
+export async function folded($: EngineInterface, e: Fetch, isOn: boolean, send: (e: Fetch) => Promise<any>) {
+  if (reading.isBroken()) return send(e)
+  const init = await shaped($, e.init!, isOn).catch(error => {
+    report($, 'tool output fold', error)
+    return undefined
   })
+  if (init === undefined) return send(e)
+  const got = await send({ ...e, init })
+  if ('deny' in got || got.value.status !== 400) return got
+  // A 400 the request as it came also gets is not this one's.
+  const again = await send(e)
+  if (!('deny' in again) && again.value.status !== 400) {
+    reading.refused()
+    report($, 'tool output fold', new Error(`${e.url} refused a changed request with 400; requests go as they came from now on`))
+  }
+  return again
 }
