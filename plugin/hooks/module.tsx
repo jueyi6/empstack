@@ -28,7 +28,8 @@ import {
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
-import { modelCalls } from './lib/model-calls.mjs'
+import { modelCalls, runSession, withSessionId } from './lib/model-calls.mjs'
+import { runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
 import { foldedListing, recordCall, recordSession, skillsDir } from './lib/skill-listing.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
@@ -365,12 +366,29 @@ async function readAgents($: EngineInterface) {
   }
 }
 
+// A run's tokens, from its transcript in the projects folder of the session's folder: every 2 s while it runs, and once when it ends, then also in
+// every projects folder, for a command that changed folder first.
+const readEnded = new Set<string>()
+async function readRuns($: EngineInterface) {
+  const runs = [...seen.runs.values()].filter(run => run.session !== undefined && !readEnded.has(run.id))
+  if (runs.length === 0) return
+  const [{ transcriptPath }, cwd] = await Promise.all([$.session.info(), $.session.cwd()])
+  const projects = transcriptPath.split(/[\\/]/).slice(0, -2).join('/')
+  for (const run of runs) {
+    const ended = run.status !== 'running'
+    if (ended) readEnded.add(run.id)
+    const path = await runTranscript(io($), projects, cwd, run.session!, ended)
+    const tokens = path === undefined ? undefined : await transcriptTokens(io($), path)
+    if (tokens !== undefined) run.tokens = tokens
+  }
+}
+
 function turning($: EngineInterface) {
   if (ticker || !isRunning()) return
   try {
     ticker = $.clock.every(500, () => {
       frame += 1
-      void (frame % 4 === 0 && isAgentRunning() ? readAgents($) : Promise.resolve())
+      void (frame % 4 === 0 ? Promise.all([isAgentRunning() ? readAgents($) : undefined, readRuns($)]) : Promise.resolve())
         .catch(() => undefined)
         .then(() => {
           if (!isRunning()) {
@@ -557,7 +575,9 @@ const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined
 
 // A background task's notification ends the run that started it.
 async function heard($: EngineInterface, text: string) {
-  if (text.includes('<task-notification>') && notified(seen, text, await $.clock.now().catch(() => Date.now()))) $.ui.invalidate('ui.render')
+  if (!text.includes('<task-notification>') || !notified(seen, text, await $.clock.now().catch(() => Date.now()))) return
+  await readRuns($).catch(() => undefined)
+  $.ui.invalidate('ui.render')
 }
 
 const textOfRow = (content: unknown) =>
@@ -569,6 +589,18 @@ const claudeCalls = (tool: string, command: unknown) => {
   } catch {
     return []
   }
+}
+
+// A `claude -p` with no session of its own is given one, so its run can read its tokens from that session's transcript.
+const withSession = (tool: string, command: unknown) => {
+  try {
+    return withSessionId(tool, command, (globalThis as unknown as { crypto: { randomUUID(): string } }).crypto.randomUUID())
+  } catch {}
+}
+const sessionOf = (tool: string, command: unknown) => {
+  try {
+    return runSession(tool, command)
+  } catch {}
 }
 
 // At session start, each desktop config the `mcp idle` switch rewrote, and the note for the first prompt asking for a desktop app restart.
@@ -981,7 +1013,7 @@ export const register: Register = (on, options) => {
       } catch {}
     }
     const start = await now()
-    noted(() => ranClaude(seen, { id, calls, description: e.description ?? '', start }))
+    noted(() => ranClaude(seen, { id, calls, description: e.description ?? '', start, session: sessionOf(e.tool, e.command) }))
     turning($)
     const out = await next(e).catch(async (error: unknown) => {
       const at = await now()
@@ -990,7 +1022,13 @@ export const register: Register = (on, options) => {
     })
     const at = await now()
     noted(() => answered(seen, id, out, at))
+    await readRuns($).then(() => $.ui.invalidate('ui.render')).catch(() => undefined)
     return out
+  })
+
+  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+    const command = withSession(e.tool, e.command)
+    return next(command === undefined ? e : { ...e, command })
   })
 
   // The queue holds a task's notification from the moment the task ends, a subagent's too; a prompt carries it only once the call running then ends.
@@ -1250,6 +1288,7 @@ export const register: Register = (on, options) => {
     const running = everyAgent.filter(agent => agent.status === 'running').length
     const agentTokens = everyAgent.reduce((n, agent) => n + agent.tokens, 0)
     const runningRuns = view.runs.filter(run => run.status === 'running').length
+    const runTokens = view.runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0)
     const agentsText = `${labels.agents} ${everyAgent.length}${agentTokens > 0 ? ` · ${sizeText(agentTokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`
     const folded = (list: List, count: number) => isFolded(folds.get(list), count)
     const header = (list: List, count: number, text: string) => (
@@ -1439,10 +1478,10 @@ export const register: Register = (on, options) => {
         )}
         {view.runs.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            {tipped('ui/runs', 2, header('runs', view.runs.length, `claude -p ${view.runs.length}${runningRuns > 0 ? ` · ${labels.running} ${runningRuns}` : ''}`))}
+            {tipped('ui/runs', 2, header('runs', view.runs.length, `claude -p ${view.runs.length}${runTokens > 0 ? ` · ${sizeText(runTokens)}` : ''}${runningRuns > 0 ? ` · ${labels.running} ${runningRuns}` : ''}`))}
             {view.runs.filter(run => !folded('runs', view.runs.length) || run.status === 'running').map(run => (
               <Box flexDirection="column">
-                {row('  ', markOf(run.status), runLine(run, clockNow, labels), run.status !== 'running')}
+                {row('  ', markOf(run.status), `${runLine(run, clockNow, labels)}${(run.tokens ?? 0) > 0 ? `  ${sizeText(run.tokens!)}` : ''}`, run.status !== 'running')}
                 {run.description !== '' && <Text wrap="truncate" dimColor>{`     ${run.description}`}</Text>}
               </Box>
             ))}

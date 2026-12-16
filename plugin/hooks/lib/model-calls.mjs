@@ -40,8 +40,8 @@ export const PICK_MODEL =
 // True for a model named outright that is not a Haiku. In place of a variable or substitution the parser gives `$name`, nothing or the next flag.
 export const isAboveHaiku = (model) => !/^$|^-|\$|haiku/i.test(model);
 
-// The model calls a Bash or PowerShell call starts with the `claude` CLI, each with the model and effort it names.
-export function modelCalls(tool, command) {
+// The words after `claude` of each model call a Bash or PowerShell call starts, up to a `--`.
+function claudeCalls(tool, command) {
   if ((tool !== "Bash" && tool !== "PowerShell") || typeof command !== "string" || !/claude/i.test(command)) return [];
   const calls = [];
   for (const [program, ...words] of commandsIn(command, tool === "PowerShell")) {
@@ -50,7 +50,55 @@ export function modelCalls(tool, command) {
     const args = end < 0 ? words : words.slice(0, end);
     const flagged = words[0].startsWith("-");
     if (PROMPT.test(words[0]) || (flagged && (args.some((a) => STARTS.test(a)) || PROMPT.test(promptAfterFlags(args) ?? "x"))))
-      calls.push({ model: valueOf(args, "--model"), effort: valueOf(args, "--effort") });
+      calls.push({ args, words });
   }
   return calls;
+}
+
+// The model calls a Bash or PowerShell call starts with the `claude` CLI, each with the model and effort it names.
+export const modelCalls = (tool, command) =>
+  claudeCalls(tool, command).map(({ args }) => ({ model: valueOf(args, "--model"), effort: valueOf(args, "--effort") }));
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The session the one model call of a command writes: its `--session-id`, or the one `--resume` goes on with unless `--fork-session` starts another.
+export function runSession(tool, command) {
+  const calls = claudeCalls(tool, command);
+  if (calls.length !== 1) return;
+  const [{ args }] = calls;
+  const id = valueOf(args, "--session-id") ?? (args.includes("--fork-session") ? undefined : (valueOf(args, "--resume") ?? valueOf(args, "-r")));
+  return id !== undefined && UUID.test(id) ? id.toLowerCase() : undefined;
+}
+
+// Flags that pick or drop the session, and short flag groups that may hold `-c` or `-r`.
+const PICKS_SESSION = /^(--session-id|--resume|--continue|--fork-session|--no-session-persistence)(=|$)|^-[a-z]*[cr][a-z]*$/;
+const LOOP = /\b(for|foreach|while|until|xargs|parallel|watch)\b|ForEach-Object|%\s*\{|\.\.\s*[\d$(]|-exec/i;
+const unquoted = (text) => text.replace(/'[^']*'|"(?:\\.|`.|[^"\\`])*"/g, "''");
+// A loop would start the call more than once, and a second start of one session id fails. A script another command runs, such as `bash -c '...'`, is looked into too.
+const repeats = (tool, command) =>
+  LOOP.test(unquoted(command)) ||
+  [...commandsIn(command, tool === "PowerShell")].some(
+    ([program, ...words]) => !CLAUDE.test(programOf(program)) && words.some((word) => word !== command && /claude/i.test(word) && repeats("Bash", word)),
+  );
+const MAX_TRIES = 400;
+
+// The command with `--session-id <id>` after the last word of its one model call, which keeps a `claude -p` permission rule matching, or undefined where
+// the call names its session, may run more than once, or takes no word after its options. Each place is tried and kept only if the parse confirms it.
+export function withSessionId(tool, command, id) {
+  const calls = claudeCalls(tool, command);
+  if (calls.length !== 1 || !UUID.test(id)) return;
+  const [{ args, words }] = calls;
+  if (args.length !== words.length || args.some((a) => PICKS_SESSION.test(a)) || repeats(tool, command)) return;
+  const want = [...words, "--session-id", id].join("\0");
+  const count = [...commandsIn(command, tool === "PowerShell")].length;
+  let tries = 0;
+  for (let at = command.search(/claude/i) + 1; at <= command.length && tries < MAX_TRIES; at++) {
+    if (/\s/.test(command[at - 1]) || (at < command.length && !/[\s;|&)}"'`]/.test(command[at]))) continue;
+    tries++;
+    const next = `${command.slice(0, at)} --session-id ${id}${command.slice(at)}`;
+    try {
+      const after = claudeCalls(tool, next);
+      if (after.length === 1 && after[0].words.join("\0") === want && [...commandsIn(next, tool === "PowerShell")].length === count) return next;
+    } catch {}
+  }
 }

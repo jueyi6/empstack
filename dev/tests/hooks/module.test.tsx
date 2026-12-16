@@ -655,6 +655,38 @@ test('a claude -p run from Bash or PowerShell shows in its own card while it run
   expect((await drawn(/opus xhigh/))[1]).toEqual({ text: `  ✗ opus xhigh · ${hhmm(last)} · 0s`, marks: ['error', undefined] })
 })
 
+test("a claude -p run is given a session id, and its row and the header show the tokens of that session's last request", async ($, on) => {
+  const { disk } = engine(on, { language: '{"language":"English"}' })
+  const usage = (input: number, output: number) =>
+    `${JSON.stringify({ type: 'assistant', message: { model: 'claude-haiku-4-5', usage: { input_tokens: 3, cache_read_input_tokens: input, cache_creation_input_tokens: 0, output_tokens: output } } })}\n`
+  // What each child writes to its transcript, the last line of the first still being written.
+  const child: Record<string, string> = { b1: usage(9_000, 1_000) + usage(12_000, 397).slice(0, 30), p1: usage(9_000, 1_000) + usage(30_000, 397) }
+  const ran: string[] = []
+  on('tool.run', { tool: ['Bash', 'PowerShell'] }, (_, e) => {
+    ran.push(e.command)
+    const id = /--session-id ([0-9a-f-]{36})/.exec(e.command)?.[1]
+    if (id !== undefined) disk.set(`/-repo-src/${id}.jsonl`, child[e.tool_use_id] ?? '')
+    return { result: { text: 'OK' } } as never
+  })
+  await $.session.start(START)
+
+  await $.tool.call({ tool: 'Bash', tool_use_id: 'b1', command: 'claude -p "Reply OK" --model haiku --effort low', description: 'Haiku probe' } as never)
+  await $.tool.call({ tool: 'PowerShell', tool_use_id: 'p1', command: 'powershell -NoProfile -Command "claude -p hi --model sonnet --effort low"', description: 'Sonnet' } as never)
+  await $.tool.call({ tool: 'Bash', tool_use_id: 'b2', command: 'for f in a b; do claude -p "$f" --model haiku --effort low; done', description: 'Loop' } as never)
+  const id = /[0-9a-f-]{36}/
+  expect(ran.map(command => command.replace(id, 'ID'))).toEqual([
+    'claude -p "Reply OK" --model haiku --effort low --session-id ID',
+    'powershell -NoProfile -Command "claude -p hi --model sonnet --effort low --session-id ID"',
+    'for f in a b; do claude -p "$f" --model haiku --effort low; done',
+  ])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+  await ui.unmount()
+  expect(texts.find(text => /claude -p \d/.test(text))).toBe('∨ claude -p 3 · 40.4k')
+  expect(texts.filter(text => /^  . .* · \d\d:\d\d · /.test(text)).map(text => text.replace(/ · \d\d:\d\d · \S+/, ''))).toEqual(['  ✓ haiku low', '  ✓ sonnet low  30.4k', '  ✓ haiku low  10k'])
+})
+
 // A list's header and the rows under it that the pattern finds, by the digit each row names.
 const listed = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }, head: RegExp, rows: RegExp) => {
   const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')

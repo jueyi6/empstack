@@ -65,7 +65,18 @@ export type Agent = {
 }
 export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
 // A Bash or PowerShell call that starts `claude`, by its tool_use_id. `task` is its background task once it has one; `end` comes with the call's answer or, for a task, its notification.
-export type Run = { id: string; calls: { model?: string; effort?: string }[]; description: string; start: number; end: number | undefined; status: AgentStatus; task: string | undefined }
+// `session` is the session id the run writes its transcript under, when the command names or was given one; `tokens` is read from that transcript.
+export type Run = {
+  id: string
+  calls: { model?: string; effort?: string }[]
+  description: string
+  start: number
+  end: number | undefined
+  status: AgentStatus
+  task: string | undefined
+  session?: string
+  tokens?: number
+}
 
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
 export type Step = { text: string; status: StepStatus }
@@ -248,7 +259,7 @@ function capped(map: Map<string, { id: string; status: AgentStatus }>, max: numb
   }
 }
 
-export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start'>): void {
+export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start' | 'session'>): void {
   seen.runs.set(run.id, { ...run, end: undefined, status: 'running', task: undefined })
   capped(seen.runs, MAX_RUNS)
 }
