@@ -39,6 +39,11 @@ test("filesUnder lists nested files with forward slashes", () => {
   }
 });
 
+test("entryProblems names an installPath it could not read", () => {
+  const files = filesUnder(join(tmpdir(), "install-smoke-no-such-dir"));
+  assert.match(entryProblems(good, { ...want, tracked: ["a.md"], files }).join("\n"), /could not read the installed copy at \/x: ENOENT/);
+});
+
 test("listedPlugin finds the plugin by id in claude plugin list --json", () => {
   const json = JSON.stringify([{ id: "other@x", enabled: true }, { id: "empstack@empstack", version: "1.2.3", enabled: true }]);
   assert.equal(listedPlugin(json, "empstack@empstack").version, "1.2.3");

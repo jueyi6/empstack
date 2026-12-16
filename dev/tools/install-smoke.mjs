@@ -33,13 +33,18 @@ export function trackedPluginFiles(lsFilesZ) {
   return lsFilesZ.split("\0").filter(Boolean).map((f) => f.slice("plugin/".length));
 }
 
+// The files under dir, or the error code when dir cannot be read.
 export function filesUnder(dir) {
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((d) => d.isFile())
-    .map((d) => relative(dir, join(d.parentPath, d.name)).split(sep).join("/"));
+  try {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => relative(dir, join(d.parentPath, d.name)).split(sep).join("/"));
+  } catch (e) {
+    return { error: e.code ?? e.message };
+  }
 }
 
-// `files` is what filesUnder found at entry.installPath.
+// `files` is what filesUnder gave for entry.installPath.
 export function entryProblems(entry, { id, version, tracked, files }) {
   if (!entry) return [`claude plugin list does not show ${id}`];
   const problems = [];
@@ -47,7 +52,8 @@ export function entryProblems(entry, { id, version, tracked, files }) {
   if (entry.version !== version) problems.push(`${id} installed at ${entry.version}, plugin.json says ${version}`);
   if (!entry.installPath) problems.push(`claude plugin list gives no installPath for ${id}`);
   if (!tracked.length) problems.push("git ls-files plugin listed nothing");
-  if (files) {
+  if (files?.error) problems.push(`could not read the installed copy at ${entry.installPath}: ${files.error}`);
+  else if (files) {
     const have = new Set(files);
     const missing = tracked.filter((f) => !have.has(f));
     if (missing.length) problems.push(`${missing.length} tracked file(s) missing from the installed copy:\n${missing.slice(0, 20).join("\n")}`);
@@ -88,7 +94,7 @@ function main() {
       const tracked = ls.status === 0 ? trackedPluginFiles(ls.stdout) : [];
       const files = entry?.installPath ? filesUnder(entry.installPath) : undefined;
       problems.push(...entryProblems(entry, { id, version, tracked, files }));
-      if (files) {
+      if (Array.isArray(files)) {
         run("claude plugin validate <installed copy>", ["plugin", "validate", entry.installPath]);
         console.log(`installed copy: ${tracked.length} tracked files, ${files.length} files`);
       }
