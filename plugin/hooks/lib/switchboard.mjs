@@ -1,5 +1,6 @@
 import { windowOf } from "./compaction.mjs";
 import { mcpIdleName, parseKeep, parseMcpIdle } from "./mcp-idle.mjs";
+import { SESSIONS } from "./skill-listing.mjs";
 import { switchLine, switchName } from "./switch-line.mjs";
 
 export const MODELS = ["haiku", "sonnet", "opus", "fable"];
@@ -87,6 +88,7 @@ export function parseSwitches(text) {
   const agentAutocompact = new Map();
   let mcpIdle;
   let mcpIdleKeep = [];
+  let skillFoldSessions = SESSIONS;
   const unreadable = new Map();
   const lines = settingLines(text).map((line) => {
     const at = line.indexOf(":");
@@ -124,13 +126,17 @@ export function parseSwitches(text) {
       mcpIdle = setting ? mcpIdleName(setting) : undefined;
       if (!setting) unreadable.set(name, raw.trim());
     } else if (name === "mcp idle keep") mcpIdleKeep = parseKeep(raw);
-    else {
+    else if (name === "skill fold sessions") {
+      const n = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : 0;
+      skillFoldSessions = n >= 1 && n <= 200 ? n : SESSIONS;
+      if (skillFoldSessions !== n) unreadable.set(name, raw.trim());
+    } else {
       const seats = raw.split(",");
       models.set(name, seats.length > 1 ? seats.map(parseSeat) : parseSeat(raw));
       if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
     }
   }
-  return { ...out, models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable };
+  return { ...out, models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable };
 }
 
 export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");

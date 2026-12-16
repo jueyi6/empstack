@@ -660,7 +660,7 @@ async function syncDesktop($: EngineInterface, read: Switchboard) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction' | 'idleMin'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction' | 'idleMin' | 'foldSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction'
@@ -751,6 +751,12 @@ async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): P
     return undefined
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
+  if (edit.kind === 'foldSessions') {
+    const count = /^\d+$/.test(typed) ? Number(typed) : 0
+    if (count < 1 || count > 200) return labels.badCount
+    await editBoard($, text => withLine(text, edit.line, String(count)))
+    return undefined
+  }
   if (edit.kind === 'idleMin') {
     const size = windowOf(raw)
     if (size === undefined) return labels.badSize
@@ -844,7 +850,7 @@ async function recordsOf($: EngineInterface) {
     const at = io($)
     const [cwd, env] = await Promise.all([$.session.cwd(), at.te.env()])
     const records = { dir: await skillsDir(cwd, at), sid, isRecorded: !isHeadless({ mode: 'auto' }, env) }
-    if (records.isRecorded) await recordSession(records.dir, sid, at).catch(error => report($, 'skill records', error))
+    if (records.isRecorded) await recordSession(records.dir, sid, at, Date.now(), started.skillFoldSessions).catch(error => report($, 'skill records', error))
     return records
   })()
   skillRecords = { sid, found }
@@ -862,7 +868,7 @@ async function foldSkills($: EngineInterface, text: string) {
   const [{ dir, sid }, usage] = await Promise.all([recordsOf($), $.session.usage({ breakdown: 'summary' })])
   const skills = usage.context.breakdown?.skills?.skillFrontmatter
   if (!skills) return text
-  return foldedListing(text, dir, sid, io($), { skills: new Set(skills.map(s => s.name)), own: $.plugin.name })
+  return foldedListing(text, dir, sid, io($), { skills: new Set(skills.map(s => s.name)), own: $.plugin.name, sessions: started.skillFoldSessions })
 }
 
 export const register: Register = (on, options) => {
@@ -1127,7 +1133,7 @@ export const register: Register = (on, options) => {
       return { on: { scope }, card: card(tips[key] ?? '', indent, { scope, display: 'flex' }) }
     }
     const pressed = (button: unknown) => <Box key={`press${keys++}`}>{button as never}</Box>
-    const field = (edit: Exclude<SwitchEdit, { kind: 'option' }>, isUnreadable: boolean) => {
+    const field = (edit: Extract<SwitchEdit, { text: string }>, isUnreadable: boolean) => {
       const key = fieldKey(edit)
       drawn.add(key)
       if (editing !== key)

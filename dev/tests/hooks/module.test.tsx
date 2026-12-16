@@ -913,7 +913,7 @@ const SETTINGS = [
   'bulk reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
-  'skill fold: [on] · off',
+  'skill fold: [on] · off [20]',
   'tool output fold: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
@@ -2679,6 +2679,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.findAll({ type: 'Input' })).toEqual([])
     expect((await ui.findAll({ type: 'Button' })).flatMap(button => ((button.key ?? '').startsWith('edit:') ? [button.key] : []))).toEqual([
+      'edit:skill fold sessions',
       'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS',
       'edit:this session',
       'edit:haiku autocompact',

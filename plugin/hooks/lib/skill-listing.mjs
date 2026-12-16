@@ -5,7 +5,7 @@ import { segment } from "./layout.mjs";
 import { identity } from "./te/repo.mjs";
 
 export const SESSIONS = 20;
-const KEPT = SESSIONS * 2;
+const kept = (sessions) => Math.max(SESSIONS, sessions) * 2;
 const HEAD = "The following skills are available for use with the Skill tool:\n\n";
 const NAME = "[^\\s:]+(?::[^\\s:]+)*";
 const ENTRY = new RegExp(`^- (${NAME}): `);
@@ -63,15 +63,15 @@ function queued(path, work) {
   return done;
 }
 
-export async function recordSession(dir, sid, io, now = Date.now()) {
+export async function recordSession(dir, sid, io, now = Date.now(), sessions = SESSIONS) {
   const path = fileOf(dir, sid);
   await queued(path, async () => {
     if (!(await io.exists(path))) await io.replace(path, JSON.stringify({ at: now, calls: [] }));
   });
   const all = (await io.list(dir)).filter(({ name }) => name.endsWith(".json"));
-  if (all.length <= KEPT) return;
+  if (all.length <= kept(sessions)) return;
   // One that cannot be read may be another session's, caught mid-write.
-  const old = (await records(dir, io)).filter(({ record, mtime }) => record || now - mtime > HOUR).slice(KEPT);
+  const old = (await records(dir, io)).filter(({ record, mtime }) => record || now - mtime > HOUR).slice(kept(sessions));
   await Promise.all(old.map(({ name }) => io.remove(`${dir}/${name}`)));
 }
 
@@ -88,10 +88,10 @@ export function recordCall(dir, sid, io, skill, now = Date.now()) {
 
 // `skills`: the names the session's context breakdown gives its skills, so no line of a description is taken for
 // an entry unless it starts with a skill's name. It names a synced skill without the prefix the listing gives it.
-export async function foldedListing(text, dir, sid, io, { skills, own }) {
+export async function foldedListing(text, dir, sid, io, { skills, own, sessions = SESSIONS }) {
   const mine = `${segment(sid)}.json`;
-  const last = (await records(dir, io)).filter(({ name, record }) => record && name !== mine).slice(0, SESSIONS);
-  if (last.length < SESSIONS) return text;
+  const last = (await records(dir, io)).filter(({ name, record }) => record && name !== mine).slice(0, sessions);
+  if (last.length < sessions) return text;
   const called = last.flatMap(({ record }) => record.calls.map(String));
   const isCalled = (name) => called.some((c) => c === name || name.endsWith(`:${c}`) || c.endsWith(`:${name}`));
   const isSkill = (name) => skills.has(name) || skills.has(bare(name));

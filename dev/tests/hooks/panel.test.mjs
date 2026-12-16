@@ -500,3 +500,11 @@ test("past 20 runs the oldest ended one goes, else the oldest", () => {
   assert.equal(ids.length, 20);
   assert.deepEqual(["r0", "r5"].filter((id) => ids.includes(id)), []);
 });
+
+test("skill fold carries its session count as a number field, and a changed count waits for the next session", () => {
+  const fold = (board, started) => switchesOf(parseSwitches(board), started && parseSwitches(started)).checks.find((r) => r.name === "skill fold");
+  assert.deepEqual(fold("skill fold sessions: 8").extra, { value: "8", edit: { kind: "foldSessions", line: "skill fold sessions", text: "8" } });
+  assert.equal(fold("").extra.value, "20");
+  assert.equal(fold("skill fold sessions: 8", "").hint, LABELS.English.nextSession);
+  assert.equal(fold("skill fold sessions: 8").hint, undefined);
+});

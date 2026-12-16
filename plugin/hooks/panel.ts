@@ -84,11 +84,11 @@ export type SwitchRow = {
   unreadable?: string
   problem?: string
   edit?: SwitchEdit
-  extra?: { value: string; edit?: { kind: 'idleMin'; line: string; text: string } }
+  extra?: { value: string; edit?: { kind: 'idleMin' | 'foldSessions'; line: string; text: string } }
 }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'retention' | 'idleMin'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
 export type Uncopied = { unreadable: readonly string[] } | { refused: string } | { sameName: true }
@@ -399,6 +399,17 @@ export function switchesOf(
     const raw = board.unreadable.get(name)
     return raw === undefined ? {} : { unreadable: raw, hint: labels.unreadable }
   }
+  const skillFold = (): SwitchRow => {
+    const row = setting('skillFold', 'skill fold')
+    const count = String(board.skillFoldSessions)
+    const isChanged = board.skillFoldSessions !== started.skillFoldSessions
+    return {
+      ...row,
+      extra: { value: count, edit: { kind: 'foldSessions', line: 'skill fold sessions', text: count } },
+      ...(isChanged && !row.hint ? { hint: labels.nextSession } : {}),
+      ...(board.unreadable.has('skill fold sessions') && !row.hint ? { hint: labels.unreadable } : {}),
+    }
+  }
   const setting = (key: SettingKey, name: string): SwitchRow => ({
     name,
     value: board[key],
@@ -488,7 +499,7 @@ export function switchesOf(
     sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillFold', 'skill fold'), setting('toolOutputFold', 'tool output fold')],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('bulkReads', 'bulk reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold')],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
@@ -550,7 +561,7 @@ export type Labels = Record<
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
-  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badAutocompact' | 'badSeat' | 'defaultSize'
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
   | 'skills' | 'plugins' | 'mcp' | 'agentTypes' | 'system' | 'memory' | 'systemTools' | 'systemToolsDeferred' | 'other',
@@ -570,7 +581,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'main cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
-    set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
+    set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
@@ -591,7 +602,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '메인 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
-    set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
+    set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',

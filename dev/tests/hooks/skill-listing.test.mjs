@@ -149,3 +149,18 @@ test("a record that cannot be read counts as no session", async () => {
   io.files.set(`${DIR}/old-0.json`, "{");
   assert.equal(await fold(io), LISTING);
 });
+
+test("a session count set lower folds after that many earlier sessions", async () => {
+  const io = world();
+  for (let i = 0; i < 5; i++) record(io, `old-${i}`, 1000 + i);
+  const folded = (sessions) => foldedListing(LISTING, DIR, "now", io, { skills: NAMES, own: "empstack", sessions });
+  assert.equal(await folded(undefined), LISTING);
+  assert.notEqual(await folded(5), LISTING);
+});
+
+test("a session count set higher keeps twice that many records", async () => {
+  const io = world();
+  for (let i = 0; i < SESSIONS * 3; i++) record(io, `old-${i}`, 100 + i);
+  await recordSession(DIR, "new", io, 9999, SESSIONS + 10);
+  assert.equal(io.files.size, (SESSIONS + 10) * 2);
+});

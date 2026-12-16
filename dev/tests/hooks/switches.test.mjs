@@ -43,9 +43,9 @@ const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilo
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches(BOARD);
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
   assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", bulkReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off" });
-  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, unreadable: none2, ...defaults } = parseSwitches("");
+  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
   assert.deepEqual(defaults, DEFAULTS);
@@ -53,7 +53,7 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\n");
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
   assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["bulk reads", "many"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"]]));
 });
@@ -271,4 +271,14 @@ test("sidebar takes start, empstack or off, an older on reads as empstack, and n
   assert.equal(parseSwitches("sidebar: start\n").sidebar, "start");
   assert.equal(parseSwitches("sidebar: on\n").sidebar, "empstack");
   assert.equal(parseSwitches("").sidebar, "start");
+});
+
+test("skill fold sessions reads a whole number from 1 to 200, else stays 20 and is named unreadable", () => {
+  assert.equal(parseSwitches("").skillFoldSessions, 20);
+  assert.equal(parseSwitches("skill fold sessions: 5").skillFoldSessions, 5);
+  for (const bad of ["0", "201", "2.5", "ten"]) {
+    const read = parseSwitches(`skill fold sessions: ${bad}`);
+    assert.equal(read.skillFoldSessions, 20, bad);
+    assert.equal(read.unreadable.get("skill fold sessions")?.trim(), bad);
+  }
 });
