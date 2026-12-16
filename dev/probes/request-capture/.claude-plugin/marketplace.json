@@ -1,0 +1,5 @@
+{
+  "name": "request-capture",
+  "owner": { "name": "jueyi6" },
+  "plugins": [{ "name": "request-capture", "source": "./", "description": "Dev probe for dev/tools/request-report.mjs." }]
+}

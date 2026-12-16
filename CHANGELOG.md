@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added (dev)
+
+- `dev/probes/request-capture`, a plugin to install only while capturing, saves the system prompt and tool list of each distinct model request, as the API receives them, to `<project>/.request-captures/`. `dev/tools/request-report.mjs` turns those files into one HTML page of system sections and tools sorted by estimated tokens, with their full text and checkboxes to pick cuts.
+
 ### Removed
 
 - The `bulk reads` check is gone. It counted every read-only output toward 100k characters and told the lead those outputs stay until compaction, but `tool output fold` now folds large non-Read outputs after one turn, and what stays (file reads the lead goes on to edit) is no work to hand to an agent. Its effect was never measured. A leftover `bulk reads:` line in the switchboard is ignored.

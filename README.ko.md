@@ -359,6 +359,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/engine-bench.mjs` | Claude Code 안에서 empstack 훅이 드는 시간. empstack 있는 Haiku 실세션과 없는 실세션을 디버그 로그와 대화 기록으로 훅 모듈 이벤트마다, 도구 호출 앞뒤로 잼. `--base <ref>`는 반대편에 그 커밋의 empstack을 돌려, 변경 전후를 같은 기계 상태에서 비교함 |
 | `dev/tools/live-check.mjs` | Haiku 낮은 추론 강도의 실세션 검사. 호스트의 PATH와 임시 홈으로 TokenEconomizer, 세션 시작 글, 훅 오류, 플러그인 폴더에 쓴 파일, 스킬 따르기, MCP 프록시를 확인 |
 | `dev/tools/install-smoke.mjs` | 새 사용자처럼 API 키 없이 빈 설정 폴더에 HEAD 클론을 `claude plugin marketplace add`와 `install`로 설치하고, 플러그인이 제 버전으로 켜졌는지, 빠진 추적 파일이 없는지, `claude plugin validate`가 통과하는지 확인. CI가 모든 OS에서 돌림 |
+| `dev/tools/request-report.mjs` | `dev/probes/request-capture` 플러그인이 저장한 것(API가 받는 그대로의 요청별 시스템 프롬프트와 도구 목록)을 HTML 한 장으로 만듦. 시스템 섹션과 도구를 추정 토큰 순으로 늘어놓고, 펼치면 원문이 보이며, 체크한 항목을 복사할 수 있음 |
 | `dev/tools/task-bench.mjs` | 다른 프로젝트의 실제 버그 수정을 Claude Code만으로, 그리고 empstack을 켜고 돌려, 그 수정 커밋의 테스트로 채점함. 과제 고르기, 양쪽 실행, 결과 판정을 실행 전에 `dev/tools/task-bench.md`에 정해 둔 규칙대로 함 |
 | `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
 | `dev/tools/session-overhead.mjs` | 실제 대화 기록으로 empstack이 세션 동안 모델 앞에 놓는 글을 잼. 훅이 넣는 글과 모델이 지침 파일을 읽은 양 |

@@ -1,0 +1,5 @@
+{
+  "name": "request-capture",
+  "version": "0.1.0",
+  "description": "Dev probe: saves the system prompt and tool list of each distinct model request to <project>/.request-captures/."
+}
