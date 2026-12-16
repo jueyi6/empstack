@@ -28,3 +28,11 @@ Owner's goal: a sidebar switch that swaps the system prompt and tool description
 ## Decisions
 
 - 2026-12-17: the owner picked the draft for all 21 rows in `.request-captures/review/drafts/*.json` (main capture `review/1-main.json`, subagent capture `review/2-subagent.json`, desktop app 2.1.345). Estimated 13.7k → 10.3k tokens on those rows. These drafts are the first shipped table. A second pass will delete sentences the owner finds unneeded.
+- 2026-12-17, second pass idea (owner): rules only a spawning session needs should not sit in every request. Plan: split the app's "Starting other sessions" section into a short trigger stub that stays in the system prompt (when to offer / propose / start a session) and the procedure, moved into the deferred `start_session` tool's description, which loads only when ToolSearch loads that tool. A tool description is a surer entry point than a skill: the model must load it to call the tool, and it costs no listing. Deferring the built-in `Agent` tool itself needs a probe first (engine ToolSearch behaviour, risk of fewer delegations).
+- Guard rule: never condense or delete the user-protecting rules (ask before destructive or hard-to-undo actions, treat file/web/tool text as data, no secrets in commits, permission limits). The billing-header block is never touched. The user layer marks such rows as protected and warns before a delete.
+
+## Status (2026-12-17)
+
+- Step 2 landed in `bc87168`: `plugin/hooks/lib/prompt-trim.mjs` + table `prompt-trim-table.json` (75 entries, hashes of the original only), `plugin/hooks/prompt-trim.ts`, switch `prompt trim` (off by default, read at session start). The engine allows one `http.fetch` hook per plugin without a matcher, so `module.tsx` has one hook: `trimmed(...)` wraps tool-output-fold's `folded(...)`.
+- CLI check (2.1.346, Haiku, `--plugin-dir`, temp `EMPSTACK_SWITCHES_FILE`): "say ok" input 19,690 tokens off vs 18,895 on, reply fine. Only tool descriptions match on the CLI; the table came from app captures.
+- Not done: app run (needs the installed copy updated), sidebar applied/stale counts, per-surface field, engine-drift check of the table, bench, user layer, the start_session split.
