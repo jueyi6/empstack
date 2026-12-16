@@ -300,7 +300,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual(sidebar.map(text), ["sidebar: start · empstack · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: off · [autopilot] · on"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
-  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "bulk reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off"]);
+  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off"]);
   assert.equal(text(adaptive), "adaptive autocompact: [on] · off");
   assert.deepEqual([...delegation, ...autonomous, ...checks, adaptive].filter((row) => row.edit.line !== row.name).map((row) => row.name), [], "each row edits its own line");
   assert.deepEqual(delegation[0].options, SETTING_OPTIONS.mode, "the options come from the parser's own lists");

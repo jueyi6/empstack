@@ -196,31 +196,10 @@ async function serialReads(input, io) {
   };
 }
 
-// Read output per request, kept in memory like `runs`. Past BULK characters the lead hears once per context that its reads stay until compaction.
-// 100k: 3.4% of requests with reads in 603 local transcripts. An image or PDF read counts nothing: its base64 is no measure of its tokens.
-const BULK = 100_000;
-const bulk = new Map();
-
-async function bulkReads(input, io) {
-  if (input.agent_id || !isReadOnly(input.tool_name, input.tool_input)) return;
-  if (input.tool_name === "Read" && input.tool_response?.type !== "text") return;
-  const key = `${input.transcript_path}\0${input.prompt_id}`;
-  const before = bulk.get(key) ?? 0;
-  const total = before + JSON.stringify(input.tool_response ?? "").length;
-  keep(bulk, key, total);
-  if (before >= BULK || total < BULK) return;
-  const switches = await readSwitches(io);
-  if (switches.bulkReads === "off" || switches.mode === "solo") return;
-  if (!(await claim(input, io, "bulk-reads-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
-  return {
-    context: `[empstack] Reads in this request have returned ~${Math.round(total / 1000)}k characters, which stay in context until compaction. Hand the reads still ahead to an Explore or general-purpose agent that returns only its answer.`,
-  };
-}
-
 const sameFile = async (input) => recordEdit(input);
 
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, bulkReads, sameFile },
+  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile },
   PostToolUseFailure: { repeat, language, serialReads },
 };
 

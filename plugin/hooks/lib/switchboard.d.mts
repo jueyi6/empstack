@@ -18,7 +18,6 @@ export type Switchboard = {
   adaptiveAutocompact: 'on' | 'off'
   proseCheck: 'on' | 'off'
   serialReads: 'on' | 'off'
-  bulkReads: 'on' | 'off'
   fileCollisions: 'on' | 'off'
   bugReview: 'on' | 'off'
   skillFold: 'on' | 'off'

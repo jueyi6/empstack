@@ -910,7 +910,6 @@ const SETTINGS = [
   'empstack checks',
   'prose check: [on] · off',
   'serial reads: [on] · off',
-  'bulk reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
   'skill fold: [on] · off [20]',

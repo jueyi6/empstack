@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Removed
+
+- The `bulk reads` check is gone. It counted every read-only output toward 100k characters and told the lead those outputs stay until compaction, but `tool output fold` now folds large non-Read outputs after one turn, and what stays (file reads the lead goes on to edit) is no work to hand to an agent. Its effect was never measured. A leftover `bulk reads:` line in the switchboard is ignored.
+
+### Changed
+
+- Sidebar tips: `this session` now says its auto-compact point applies ahead of the others, and `idle compaction` lists every condition it needs: the switch on, no DISABLE_COMPACT or DISABLE_AUTO_COMPACT, auto-compact on, a 1h main prompt cache, 54 minutes with no messages, and context at or above the number beside it.
+
 ### Added
 
 - The sidebar's `skill fold` switch has a number field beside it: how many recent sessions it looks back over before folding a skill nobody called (`skill fold sessions: N` in the switchboard, 1 to 200, 20 by default). Records kept per repository grow to twice that count. A new count takes effect at the next session.

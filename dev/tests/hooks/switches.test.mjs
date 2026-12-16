@@ -13,7 +13,6 @@ const BOARD = [
   "adaptive autocompact: on",
   "prose check: off",
   "serial reads: off",
-  "bulk reads: off",
   "file collisions: off",
   "bug review: off",
   "skill fold: off",
@@ -38,13 +37,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", bulkReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", bulkReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -53,9 +52,9 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nbulk reads: many\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\n");
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
-  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["bulk reads", "many"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"]]));
+  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"]]));
 });
 
 test("switch values: pinned, model only, inherit, a panel list, and rejected values as auto", () => {
@@ -230,7 +229,6 @@ test("each setting lists every value it takes, its fallback among them", () => {
     adaptiveAutocompact: ["on", "off"],
     proseCheck: ["on", "off"],
     serialReads: ["on", "off"],
-    bulkReads: ["on", "off"],
     fileCollisions: ["on", "off"],
     bugReview: ["on", "off"],
     skillFold: ["on", "off"],
@@ -281,4 +279,10 @@ test("skill fold sessions reads a whole number from 1 to 200, else stays 20 and 
     assert.equal(read.skillFoldSessions, 20, bad);
     assert.equal(read.unreadable.get("skill fold sessions")?.trim(), bad);
   }
+});
+
+test("a leftover bulk reads line is ignored, as the switch is gone", () => {
+  const read = parseSwitches("bulk reads: off\n");
+  assert.equal("bulkReads" in read, false);
+  assert.equal(read.unreadable.has("bulk reads"), false);
 });
