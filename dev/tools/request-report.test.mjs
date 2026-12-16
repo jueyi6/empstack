@@ -22,8 +22,25 @@ test("tokens counts ASCII at four characters and other characters one each", () 
   assert.equal(tokens("한국어"), 3);
 });
 
-test("html escapes text and shows a checkbox per row", () => {
+test("html escapes text and gives each row a choice", () => {
   const page = html([{ name: "c.json", capture: { model: "m", system: "<b>&", tools: [] } }]);
   assert.match(page, /&lt;b&gt;&amp;/);
-  assert.match(page, /type="checkbox" value="system 1.1 b"/);
+  assert.match(page, /<select data-id="system 1.1 b"><option value="original">/);
+});
+
+test("a row with a draft offers it first and shows its translation, what it drops and its size", () => {
+  const draft = { id: "tool Read", tokensBefore: 20, tokensAfter: 3, ko: "읽기", draft: { description: "Reads.", params: { path: "file" } }, draftKo: "읽음", dropped: ["예시"] };
+  const page = html([{ name: "c.json", capture: { tools: [{ name: "Read", description: "x".repeat(80) }] } }], new Map([["tool Read", draft]]));
+  assert.match(page, /<select data-id="tool Read"><option value="draft">/);
+  assert.match(page, /20 → <b>3<\/b>/);
+  assert.match(page, /<li>예시<\/li>/);
+  assert.match(page, /Reads\.\n\npath: file/);
+});
+
+test("a subagent capture takes a draft named for the subagent first", () => {
+  const d = (ko) => ({ tokensBefore: 2, tokensAfter: 1, ko, draft: "x", draftKo: "x", dropped: [] });
+  const drafts = new Map([["system 1.1 (start)", d("메인")], ["subagent system 1.1 (start)", d("서브")]]);
+  const sub = html([{ name: "s", capture: { system: [{ text: "cc_is_subagent=true" }], tools: [] } }], drafts);
+  assert.match(sub, /서브/);
+  assert.doesNotMatch(sub, /메인/);
 });

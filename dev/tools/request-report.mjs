@@ -4,9 +4,10 @@
 //   node dev/tools/request-report.mjs <captures folder> [--out report.html]
 //
 // The system prompt is split at markdown headings and top-level <tags>; each tool is one row. Rows
-// sort by size, open to their full text, and carry a checkbox; "Copy picks" copies the checked ids.
+// sort by size, open to their full text, and carry a choice; "Copy choices" copies them as JSON.
+// Drafts in <captures>/drafts/*.json ({id, tokensAfter, ko, draft, draftKo, dropped}) show beside their row.
 // Tokens are estimated at 4 characters each for ASCII and 1 per other character.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { isMain } from "./measure.mjs";
@@ -57,19 +58,29 @@ export function rowsOf(capture) {
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-export function html(captures) {
+const draftText = (d) => (typeof d === "string" ? d : [d.description, ...Object.entries(d.params ?? {}).map(([k, v]) => `${k}: ${v}`)].join("\n\n"));
+
+function rowHtml(r, d) {
+  const choice = `<select data-id="${esc(r.id)}">${d ? '<option value="draft">축약안</option>' : ""}<option value="original">원문 유지</option><option value="delete">삭제</option></select>`;
+  const after = d ? ` (축약 대상 ${d.tokensBefore.toLocaleString()} → <b>${d.tokensAfter.toLocaleString()}</b>)` : "";
+  const body = d
+    ? `<h4>원문 번역</h4><pre>${esc(d.ko)}</pre><h4>축약안 번역</h4><pre>${esc(d.draftKo)}</pre><h4>빠지는 것</h4><ul>${(d.dropped ?? []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul><h4>축약안 (모델이 읽는 영어)</h4><pre>${esc(draftText(d.draft))}</pre><h4>원문</h4><pre>${esc(r.text)}</pre>`
+    : `<pre>${esc(r.text)}</pre>`;
+  return `<details><summary>${choice} <b>${r.tokens.toLocaleString()}</b>${after} <i>${r.kind}</i> ${esc(r.id)}</summary>${body}</details>`;
+}
+
+export function html(captures, drafts = new Map()) {
   const parts = captures.map(({ name, capture }) => {
     const rows = rowsOf(capture);
     const sum = (kind) => rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.tokens, 0);
     const total = rows.reduce((n, r) => n + r.tokens, 0);
-    const items = rows
-      .map((r) => `<details><summary><input type="checkbox" value="${esc(r.id)}"> <b>${r.tokens.toLocaleString()}</b> <i>${r.kind}</i> ${esc(r.id)}</summary><pre>${esc(r.text)}</pre></details>`)
-      .join("\n");
+    const isSubagent = JSON.stringify(capture.system ?? "").includes("cc_is_subagent=true");
+    const items = rows.map((r) => rowHtml(r, (isSubagent && drafts.get(`subagent ${r.id}`)) || drafts.get(r.id))).join("\n");
     return `<h2>${esc(name)} — ${esc(capture.model ?? "")}</h2><p>≈${total.toLocaleString()} tokens: system ${sum("system").toLocaleString()}, tools ${sum("tool").toLocaleString()}, MCP tools ${sum("mcp tool").toLocaleString()} (${(capture.tools ?? []).length} tools)</p>${items}`;
   });
   return `<!doctype html><meta charset="utf-8"><title>Request report</title>
-<style>body{font:14px system-ui;margin:2em;max-width:1100px}details{border-bottom:1px solid #ddd;padding:4px 0}summary{cursor:pointer}pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;font-size:12px}i{color:#888;margin:0 6px}#bar{position:sticky;top:0;background:#fff;padding:6px 0}</style>
-<div id="bar"><button onclick="navigator.clipboard.writeText([...document.querySelectorAll('input:checked')].map(i=>i.value).join('\\n')).then(()=>this.textContent='Copied')">Copy picks</button></div>
+<style>body{font:14px system-ui;margin:2em;max-width:1100px}h4{margin:8px 0 2px}details{border-bottom:1px solid #ddd;padding:4px 0}summary{cursor:pointer}pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;font-size:12px}i{color:#888;margin:0 6px}#bar{position:sticky;top:0;background:#fff;padding:6px 0}</style>
+<div id="bar"><button onclick="navigator.clipboard.writeText(JSON.stringify(Object.fromEntries([...document.querySelectorAll('select')].map(s=>[s.dataset.id,s.value])),null,1)).then(()=>this.textContent='Copied')">Copy choices</button></div>
 ${parts.join("\n")}`;
 }
 
@@ -81,8 +92,14 @@ function main() {
     .filter((f) => f.endsWith(".json"))
     .sort()
     .map((name) => ({ name, capture: JSON.parse(readFileSync(join(dir, name), "utf8")) }));
+  const draftDir = join(dir, "drafts");
+  const drafts = new Map(
+    existsSync(draftDir)
+      ? readdirSync(draftDir).filter((f) => f.endsWith(".json")).flatMap((f) => JSON.parse(readFileSync(join(draftDir, f), "utf8")).map((d) => [d.id, d]))
+      : [],
+  );
   const out = values.out ?? join(dir, "report.html");
-  writeFileSync(out, html(captures));
+  writeFileSync(out, html(captures, drafts));
   console.log(`${captures.length} capture(s) -> ${out}`);
 }
 
