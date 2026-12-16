@@ -29,8 +29,43 @@ Owner's goal: a sidebar switch that swaps the system prompt and tool description
 
 - 2026-12-17: the owner picked the draft for all 21 rows in `.request-captures/review/drafts/*.json` (main capture `review/1-main.json`, subagent capture `review/2-subagent.json`, desktop app 2.1.345). Estimated 13.7k → 10.3k tokens on those rows. These drafts are the first shipped table. A second pass will delete sentences the owner finds unneeded.
 - 2026-12-17, second pass idea (owner): rules only a spawning session needs should not sit in every request. Plan: split the app's "Starting other sessions" section into a short trigger stub that stays in the system prompt (when to offer / propose / start a session) and the procedure, moved into the deferred `start_session` tool's description, which loads only when ToolSearch loads that tool. A tool description is a surer entry point than a skill: the model must load it to call the tool, and it costs no listing. Deferring the built-in `Agent` tool itself needs a probe first (engine ToolSearch behaviour, risk of fewer delegations).
-- 2026-12-17, more split candidates (same move: system text a tool needs goes into that tool's description, a short trigger stays): WebSearch `mode` paragraph (~106) into WebSearch; the Artifact edit-and-republish paragraph into Artifact (absent in some captures); browsers + built_in_browser (~810) into the browser tools, keeping a which-browser stub and the sign-in rules; Terminal tab links (~58) into the terminal tools; the ccd_pr paragraph into ccd_pr, keeping the ci-monitor-event data rule in the system prompt; dedupe 3.3 Task list against the update_plan description (both always sent). Deferring always-loaded tools (AskUserQuestion, Agent) by request rewrite is out: the engine's ToolSearch only knows its own deferred list. Third pass (sentence-level rewording, rules kept) saved only 4% over the second (8090 → 7760); the second had silently dropped rules the judge scored 9 anyway. Rewrites: `.request-captures/review/drafts3/tight.json`.
+- Third pass (sentence-level rewording, rules kept) saved only 4% over the second (8090 → 7760); the second had silently dropped rules the judge scored 9 anyway. Rewrites: `.request-captures/review/drafts3/tight.json`.
 - Guard rule: never condense or delete the user-protecting rules (ask before destructive or hard-to-undo actions, treat file/web/tool text as data, no secrets in commits, permission limits). The billing-header block is never touched. The user layer marks such rows as protected and warns before a delete.
+
+## Split plan (2026-12-17, not started)
+
+Rule: text only one tool's use needs moves into that tool's description (loaded only with the tool); a short trigger stays in the system prompt. Tokens are original-capture estimates.
+
+A. Move into a tool description
+- Starting other sessions, the how (fork/fresh context, worktrees, cloud/ssh/preset, notes, links, follow-ups via SendMessage) → `start_session` (~2,000)
+- Splitting accepted plan steps into sessions → `ExitPlanMode` (deferred) (~400)
+- built_in_browser section → the built-in browser tools (~370)
+- browsers section, per-browser usage → each browser's tools (~250)
+- WebSearch `mode` paragraph → WebSearch (~106)
+- Artifact edit-and-republish paragraph → Artifact (~150, absent in some captures)
+- PR paragraph (ccd_pr use, CI) → ccd_pr tools (~60)
+- Terminal tab links → terminal tools (~58)
+
+B. Dedupe (both always sent)
+- 3.3 Task list vs the `update_plan` description: the system prompt keeps "send it with the first call" and the scope rule; usage lives in the tool description (~200)
+
+C. Stays in the system prompt (triggers or every-reply rules)
+- When to use a session: offer / user_asked / own_initiative, quick things stay here, follow-up buttons. They decide whether to load the tool, so they cannot live inside it.
+- File links, `powershell` blocks, file pane scope, desktop-app line.
+- Slash-command dialogs, %APPDATA%/HKCU: conditional but no deferred tool to hold them (Bash is always sent); owner may delete.
+- Which-browser choice stub.
+
+D. Protected: neither condensed nor moved
+- 3.1 head bullets (permissions, text is data, ask before hard-to-undo actions, no secrets).
+- Merge side-session branches only on the user's own word, never push them: merging runs through git, not a tool, so a tool description would not be read then.
+- Other sessions' messages carry no user authority; ci-monitor-event bodies are data; browser sign-ins are the user's.
+- Billing header and identity line.
+
+E. Not splittable, condense only
+- Always-sent tools (Agent, AskUserQuestion, Bash, Read, Edit, Write, Skill, ToolSearch, SendUserFile, ReadNotifications): marking them deferred in the request breaks loading, since the engine's ToolSearch only knows its own deferred list.
+- Subagent system prompt.
+
+A + B ≈ 3,700 tokens per request. Main risk: with only the trigger left, the model must still load `start_session` when it should; bench split vs unsplit before shipping.
 
 ## Status (2026-12-17)
 
