@@ -1,12 +1,25 @@
 import type { EngineInterface, HttpInit } from 'claude-code'
 
 import { overlayRulesFile, report } from './config'
+import type { OverlayHealth } from './panel'
 import { type Rule, type Table, applyRules, overlay, parseRules, sendOverlaid } from './lib/prompt-overlay.mjs'
 import type { Fetch } from './tool-output-fold'
 
 let table: Promise<Table | undefined> | undefined
 let rules: Promise<Rule[]> | undefined
 let isRefused = false
+let fullest: { size: number; saved: number } | undefined
+
+// Under this many tokens off the session's fullest request, the table barely matches this Claude Code (it saves about
+// 1.4k in a terminal and 2.8k in the desktop app where it matches).
+const WEAK_BELOW = 500
+
+// For the sidebar, while the switch is on: a 400 stopped the overlay, or the table barely matches; undefined while it works.
+export const overlayHealth = (): OverlayHealth | undefined =>
+  isRefused ? 'refused' : fullest && fullest.saved < WEAK_BELOW ? 'weak' : undefined
+
+// About four characters to a token.
+const tokens = (body: any) => JSON.stringify([body.system ?? '', body.tools ?? []]).length / 4
 
 // A new session (clear, resume) reads the person's rules again.
 export function forgetRules() {
@@ -40,7 +53,10 @@ function rulesOf($: EngineInterface) {
 
 async function overlaidInit($: EngineInterface, init: HttpInit) {
   const [loaded, own] = await Promise.all([tableOf($), rulesOf($)])
-  const got = await overlay(JSON.parse(init.body as string), loaded)
+  const original = JSON.parse(init.body as string)
+  const got = await overlay(original, loaded)
+  const size = tokens(original)
+  if (size > (fullest?.size ?? -1)) fullest = { size, saved: size - tokens(got.body) }
   const ruled = own.length > 0 ? applyRules(got.body, own) : { body: got.body, applied: 0 }
   return got.applied + ruled.applied > 0 ? { ...init, body: JSON.stringify(ruled.body) } : undefined
 }
