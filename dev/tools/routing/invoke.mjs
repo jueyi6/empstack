@@ -4,8 +4,9 @@
 // Runs each case and records the first Skill call. Only the LISTED skills in
 // dev/tools/check.mjs start this way, and empstack:empstack starts on the
 // tasks plugin/hooks/lib/entry.mjs's NOTE names.
-//   node dev/tools/routing/invoke.mjs [--runs N]
-// --runs is 2 by default. A session costs about $0.05 with sonnet. Needs a
+//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N]
+// --runs is 2 by default, and so is --turns, the main agent's turns per
+// session. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,8 +15,9 @@ import { parseArgs } from "node:util";
 import { count } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 
-const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" } } });
+const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" } } });
 const RUNS = count("runs", opts.runs);
+const TURNS = count("turns", opts.turns);
 const ENTRY = "empstack:empstack";
 // `trigger` quotes the task in entry.mjs's NOTE that makes `expect` right.
 const CASES = [
@@ -54,7 +56,7 @@ const settingsDir = mkdtempSync(join(tmpdir(), "empstack-invoke-"));
 const settings = join(settingsDir, "settings.json");
 writeFileSync(settings, JSON.stringify({ agent: "empstack:slim" }));
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--settings", settings, "--strict-mcp-config", "--plugin-dir", pluginRoot,
-  "--max-turns", "2", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
+  "--max-turns", String(TURNS), "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
 // The first skill the session starts, or an error when it never finished, so
 // a failed session does not count as one that started none. With no skill,

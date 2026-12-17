@@ -25,6 +25,11 @@ process.stdin.on("end", () => {
     process.exit(2);
   }
   if (mode === "hang") return setInterval(() => {}, 1000);
+  if (mode === "turns") {
+    const turns = argv[argv.indexOf("--max-turns") + 1];
+    const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "turns-" + turns } }] } }, { type: "result", total_cost_usd: 0 }];
+    return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
+  }
   if (mode === "subagent-skill") {
     const events = [
       { type: "assistant", message: { content: [{ type: "tool_use", name: "Agent", input: {} }] }, parent_tool_use_id: null },
@@ -104,4 +109,10 @@ test("invoke.mjs records the main agent's first skill, not one a subagent starts
   assert.match(run.stdout, /^MISS bug-en: expected empstack:empstack .*got none \(Agent\)$/m, run.stdout + run.stderr);
   assert.match(run.stdout, /^ok\s+small-en:/m);
   assert.deepEqual(left, []);
+});
+
+test("invoke.mjs gives each session the --turns it is run with, 2 when none", () => {
+  const run = (...turns) => spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", ...turns], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "turns" } }).stdout;
+  assert.match(run("--turns", "4"), /^MISS control-en: expected none, got turns-4$/m);
+  assert.match(run(), /^MISS control-en: expected none, got turns-2$/m);
 });
