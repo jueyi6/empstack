@@ -23,6 +23,7 @@
 
 ### Changed
 
+- The slim agent's prompt opens with checking the result, keeps text short in one line and says a denied call is not retried as is. These were overlay patches on slim; they now live in `plugin/agents/slim.md`, and the overlay table drops them (146 → 143 patches).
 - `principle-test-behavior-not-implementation`: a script written to run tests prints its verdict, one line on a pass and each failure with its cause on a fail, with the whole output in a log.
 - Adaptive autocompact's size line is now a meter, `ctx 120k/267k` (tokens in use / where the chat auto-compacts), beside every prompt instead of only the first, a size change or past 75%. The tool's and the skill's results keep the full line.
 - `empstack:slim` says to cut long search output with `head`, not any long output.

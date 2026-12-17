@@ -3,27 +3,6 @@
   {
    "at": "system",
    "lines": [
-    "f18bfd7bfed30f8678aaf2610baff6a29cb26d8f41099ebad80a3c0827615455"
-   ],
-   "to": "Check the result on the real deliverable before you call it done."
-  },
-  {
-   "at": "system",
-   "lines": [
-    "ed0f213d26a3c17da82201d0cf91c61c6b701f3f633fb7400f34a95035870066"
-   ],
-   "to": "- Keep your text outside tool calls short."
-  },
-  {
-   "at": "system",
-   "lines": [
-    "f15f3235b34198a87a3c30a171d31ff4a423d6d57474778b1a0795e8d7c7a4ed"
-   ],
-   "to": "- Don't retry a denied tool call as is: the user declined it, or the denial says what to change."
-  },
-  {
-   "at": "system",
-   "lines": [
     "3e1e6d1bfb8af2002ca4eb53ee13f693f2d0303b9cfd3e9694b8dd8172dd3ed1"
    ],
    "to": "- Ask before actions that are hard to undo or reach outside this machine: deleting data, force-pushing, deploying, sending messages, publishing. Look at a target before deleting or overwriting it.",
