@@ -15,7 +15,7 @@ function sessionStartWith(board, model) {
   return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
-const NOTE = /^empstack is this user's engineering workflow\. How you work is your choice, and for these tasks the Skill `empstack:empstack` is the better one: .* Start `claude -p` at `--model haiku --effort low`\. .*$/;
+const NOTE = /^empstack is this user's engineering workflow\. How you work is your choice, but for these tasks the user wants the Skill `empstack:empstack` opened first, however small the code looks: .* Start `claude -p` at `--model haiku --effort low`\. .*$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
 // The switchboard drops a `workflow:` line by its name, whatever its value.
