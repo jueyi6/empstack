@@ -8,6 +8,7 @@
 
 ### Changed
 
+- For maintainers: the module test fails if a Read, Bash, Grep or Edit call starts a process, beyond the one TokenEconomizer upkeep a session starts, so the hooks stay in the engine on the path every tool call takes.
 - Public bench plan: no pair is dropped for looping or running long, since dropping them after the fact is how a subset gets a cheaper interval; runs that cost 3× their pair are reported per side.
 - Public bench plan: each on run records how often each empstack mechanism fired (folds, hook notes, refusals), and the runner copies the session transcript and `tool-results` folder out, so a stop can name which mechanism to improve.
 - System prompt overlay: in the desktop app, the rule for splitting an accepted plan's steps into sessions moves into `ExitPlanMode`'s description, read once that tool loads. Captured app main requests lose 2,614 more characters (about 650 tokens) until then, and the system prompt stays the same before and after the load, so the cache holds.

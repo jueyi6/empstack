@@ -3723,3 +3723,20 @@ test('renders that overlap read each part of the transcript once for built-in to
   expect(world.touched.filter(path => path === '/t.jsonl').length - before).toBe(3)
   await ui.unmount()
 })
+
+// The hooks run in the engine so that a tool call starts no process; one that did would add a process start to every call.
+// TokenEconomizer's upkeep starts once a session, detached, on an event after the session starts.
+test('tool calls start no process but the one session upkeep', async ($, on) => {
+  const { runs } = engine(on)
+  await $.session.start(START)
+  await $.classic.UserPromptSubmit({ ...AT, prompt: 'Fix the failing test.' } as never)
+  for (let i = 0; i < 3; i++) {
+    await $.tool.call({ tool: 'Read', file_path: '/repo/src/a.ts' })
+    await $.tool.call({ tool: 'Bash', command: 'npm test' })
+    await $.tool.call({ tool: 'Grep', pattern: 'TODO', path: '/repo/src' })
+    await $.tool.call({ tool: 'Edit', file_path: '/repo/src/a.ts', old_string: 'a', new_string: 'b' })
+    await $.tool.call({ tool: 'Bash', command: 'cat README.md' })
+  }
+  expect(runs.filter(argv => !argv.includes('upkeep'))).toEqual([])
+  expect(runs.length).toBeLessThanOrEqual(1)
+})
