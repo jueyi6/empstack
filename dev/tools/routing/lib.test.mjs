@@ -31,6 +31,12 @@ process.stdin.on("end", () => {
     const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: seen } }] } }, { type: "result", total_cost_usd: 0 }];
     return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
   }
+  if (mode === "append") {
+    const at = argv.indexOf("--append-system-prompt-file");
+    const seen = at >= 0 ? readFileSync(argv[at + 1], "utf8").trim() : "no-append";
+    const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: seen } }] } }, { type: "result", total_cost_usd: 0 }];
+    return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
+  }
   if (mode === "turns") {
     const turns = argv[argv.indexOf("--max-turns") + 1];
     const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "turns-" + turns } }] } }, { type: "result", total_cost_usd: 0 }];
@@ -163,4 +169,17 @@ test("a run whose repository cannot be seeded leaves no temporary folder", { ski
 test("invoke.mjs --only runs just the cases whose id it matches", () => {
   const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^(control-en|small-ko)$"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "turns" } });
   assert.deepEqual(run.stdout.match(/^(ok  |MISS) [^:]+/gm), ["MISS small-ko", "MISS control-en"], run.stdout + run.stderr);
+});
+
+test("invoke.mjs appends the --app-prompt file to each session, and warns when there is none", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-app-prompt-"));
+  writeFileSync(join(dir, "app guidance.txt"), "APP\n");
+  const run = (...extra) => spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^control-en$", ...extra], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "append" } }).stdout;
+  const withFile = run("--app-prompt", join(dir, "app guidance.txt"));
+  const without = run();
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(withFile, /^MISS control-en: expected none, got APP$/m, withFile);
+  assert.doesNotMatch(withFile, /no --app-prompt/);
+  assert.match(without, /^MISS control-en: expected none, got no-append$/m);
+  assert.match(without, /^no --app-prompt: /m);
 });

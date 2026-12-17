@@ -5,7 +5,12 @@
 // Runs each case and records the first Skill call. Only the LISTED skills in
 // dev/tools/check.mjs start this way, and empstack:empstack starts on the
 // tasks plugin/hooks/lib/entry.mjs's NOTE names.
-//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N] [--only REGEX]
+//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N] [--only REGEX] [--app-prompt FILE]
+// --app-prompt appends a file to each session's system prompt: the desktop app's
+// own guidance, taken from an app session's api-request-shape. Without it the
+// sessions skip about 18k characters the app adds, and in the desktop app the
+// entry skill starts far less often than here. The app's text is not in this
+// repository, so keep the file outside it.
 // --runs is 2 by default, and so is --turns, the main agent's turns per
 // session. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
@@ -17,7 +22,7 @@ import { count } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 import { seedRepo } from "./repo.mjs";
 
-const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" }, only: { type: "string", default: "" } } });
+const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" }, only: { type: "string", default: "" }, "app-prompt": { type: "string" } } });
 const RUNS = count("runs", opts.runs);
 const TURNS = count("turns", opts.turns);
 const ENTRY = "empstack:empstack";
@@ -82,6 +87,7 @@ try {
 const copyRepo = (cwd) => cpSync(repo, cwd, { recursive: true });
 writeFileSync(settings, JSON.stringify({ agent: "empstack:slim" }));
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--settings", settings, "--strict-mcp-config", "--plugin-dir", pluginRoot,
+  ...(opts["app-prompt"] ? ["--append-system-prompt-file", opts["app-prompt"]] : []),
   "--max-turns", String(TURNS), "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
 // The first skill the session starts, or an error when it never finished, so
@@ -114,6 +120,7 @@ async function once(prompt) {
 const shown = (r) => r.error ?? (r.skill === "none" && r.first ? `none (${r.first})` : r.skill);
 
 const all = [];
+if (!opts["app-prompt"]) console.log("no --app-prompt: these sessions lack the desktop app's guidance, so skills start more often than in the app");
 const ONLY = new RegExp(opts.only);
 for (const { id, expect, trigger, prompt } of CASES.filter((c) => ONLY.test(c.id))) {
   const got = await Promise.all(Array.from({ length: RUNS }, () => once(prompt)));
