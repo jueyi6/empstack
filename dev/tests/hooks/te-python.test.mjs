@@ -102,6 +102,16 @@ test("restores that overlap each lift their own tool and leave no temporary file
   }
 });
 
+test("a built-in tool is protected only after a session still listed it under its deny rule", needsPython, () => {
+  const r = py(`
+import json
+from tokeneconomizer.plugin.fold import deny_ignored
+print(json.dumps(sorted(deny_ignored(["CronList"], {"CronCreate", "NotebookEdit", "mcp__x__y"}, ["NotebookEdit", "mcp__x__y", "Workflow"]))))
+`);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(JSON.parse(r.stdout), ["CronList", "NotebookEdit"]);
+});
+
 test("a deny list write that fails leaves no temporary file and no record of the rule", needsPython, () => {
   const { dir, repo } = lab();
   const state = join(dir, "state");

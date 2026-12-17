@@ -7,9 +7,11 @@ session start, and the unit of removal is whatever that file can express:
   * Claude Code -- a TOOL. A bare-name `permissions.deny` rule removes the tool from the
     session's tool list, not merely refusing the call. Verified on 2.1.286: three deny rules
     took a session from 30 tools to 27, the same list `--disallowed-tools` produced, and the
-    same rules in a project's `.claude/settings.local.json` took it to 23. empstack: not every tool; on
-    2.1.330 a built-in deferred tool (ListPlugins, CronCreate) stays listed under such a rule
-    and only its call is refused, so `fold` protects a non-MCP tool a session lists.
+    same rules in a project's `.claude/settings.local.json` took it to 23. empstack: on
+    2.1.330 a built-in deferred tool (ListPlugins, CronCreate) stayed listed under such a rule
+    and only its call was refused; on 2.1.346 and 2.1.347 (desktop entrypoint) the rule takes
+    CronCreate, NotebookEdit, DesignSync and the like out too. `fold` protects a tool only once a
+    session still lists it under its rule.
   * Codex -- a CAPABILITY package (`toolprune.codex`), written as config toggles into the
     project's `.codex/config.toml`. Verified on 0.153.1 with `codex debug prompt-input`: the
     collaboration, goals and image toggles take effect from a project-local file -- but ONLY in

@@ -156,6 +156,11 @@ def enough_evidence(sessions, prompts, cfg, high_risk=False):
             or sessions >= cfg.toolprune_sessions * k)
 
 
+def deny_ignored(previous, deferred, applied):
+    """empstack: the built-in tools a deny rule did not take out of the session's deferred listing."""
+    return set(previous) | {t for t in deferred if t in set(applied) and not t.startswith("mcp__")}
+
+
 def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=None,
                     prompts=None, imported=False):
     """Tool pruning's evidence: the sessions a tool went unused (`ToolingStage`'s streaks) and
@@ -174,11 +179,12 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     from tokeneconomizer.config import ToolingConfig
     from tokeneconomizer.toolprune import ToolingStage
     st = ctx.store.read("untool.json") or {}
-    # empstack: Claude Code keeps a built-in deferred tool listed under a deny rule (see
-    # denylist), so the rule saves nothing: a non-MCP tool a session listed is protected.
-    listed = set(st.get("listed_builtins") or [])
+    # empstack: Claude Code 2.1.330 kept some built-in deferred tools listed under a deny rule
+    # (see denylist), so the rule saved nothing; one a session still lists under its rule is protected.
+    listed = set(st.get("deny_ignored") or [])
     if host == "claude" and transcript:
-        listed |= {t for t in trace.claude_deferred_tools(transcript) if not t.startswith("mcp__")}
+        listed = deny_ignored(listed, trace.claude_deferred_tools(transcript),
+                              denylist.applied_for(ctx.store, ctx.repo.root, ctx.host.name))
         adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
                               catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))
     # The stage proposes tools unused for the session floor; `enough_evidence` decides among
@@ -268,7 +274,7 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     if restored:
         doc["restored_protected"] = restored
     if listed:      # empstack: kept, so a session that lists fewer does not propose them again
-        doc["listed_builtins"] = sorted(listed)
+        doc["deny_ignored"] = sorted(listed)
     ctx.store.write("untool.json", doc)
     return {"proposal": doc["proposal"], "pending": bool(doc.get("auto_pending")),
             "restored": restored}
