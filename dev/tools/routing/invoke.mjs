@@ -57,10 +57,12 @@ const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--setting
   "--max-turns", "2", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
 // The first skill the session starts, or an error when it never finished, so
-// a failed session does not count as one that started none.
+// a failed session does not count as one that started none. With no skill,
+// `first` is the tool it reached for instead.
 async function once(prompt) {
   const { code, out, err } = await claude(ARGS, prompt);
   let skill = "none";
+  let first;
   let cost;
   for (const line of out.split("\n")) {
     let event;
@@ -71,18 +73,24 @@ async function once(prompt) {
     }
     if (event.type === "result") cost = event.total_cost_usd ?? 0;
     if (event.parent_tool_use_id) continue; // a subagent's call, not the main agent's choice
-    for (const c of event.message?.content ?? []) if (c.type === "tool_use" && c.name === "Skill" && skill === "none") skill = c.input?.skill ?? "?";
+    for (const c of event.message?.content ?? []) {
+      if (c.type !== "tool_use") continue;
+      first ??= c.name;
+      if (c.name === "Skill" && skill === "none") skill = c.input?.skill ?? "?";
+    }
   }
   if (cost === undefined) return { error: `claude exit ${code} with no result: ${err.trim().slice(0, 300)}`, cost: 0 };
-  return { skill, cost };
+  return { skill, first, cost };
 }
+
+const shown = (r) => r.error ?? (r.skill === "none" && r.first ? `none (${r.first})` : r.skill);
 
 const all = [];
 for (const { id, expect, trigger, prompt } of CASES) {
   const got = await Promise.all(Array.from({ length: RUNS }, () => once(prompt)));
   all.push(...got.map((r) => ({ ...r, ok: r.skill === expect })));
   const ok = got.every((r) => r.skill === expect);
-  console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expect}${trigger ? ` (${trigger})` : ""}, got ${got.map((r) => r.skill ?? r.error).join(", ")}`);
+  console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expect}${trigger ? ` (${trigger})` : ""}, got ${got.map(shown).join(", ")}`);
 }
 console.log(`${all.filter((r) => r.ok).length} of ${all.length} as expected, ${all.filter((r) => r.error).length} failed, ${MODEL}, ${dollars(all)}`);
 rmSync(settingsDir, { recursive: true, force: true });

@@ -101,7 +101,7 @@ test("invoke.mjs records the main agent's first skill, not one a subagent starts
   const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env });
   const left = readdirSync(temp);
   rmSync(temp, { recursive: true, force: true });
-  assert.match(run.stdout, /^MISS bug-en: expected empstack:empstack .*got none$/m, run.stdout + run.stderr);
+  assert.match(run.stdout, /^MISS bug-en: expected empstack:empstack .*got none \(Agent\)$/m, run.stdout + run.stderr);
   assert.match(run.stdout, /^ok\s+small-en:/m);
   assert.deepEqual(left, []);
 });
