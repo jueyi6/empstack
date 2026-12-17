@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `CLAUDE.md` holds the repo's commit rules (one commit per change; a behavior change sees its new test fail first), which lived only in one machine's agent memory.
+
 ### Changed
 
 - System prompt overlay: in the desktop app, the rule for splitting an accepted plan's steps into sessions moves into `ExitPlanMode`'s description, read once that tool loads. Captured app main requests lose 2,614 more characters (about 650 tokens) until then, and the system prompt stays the same before and after the load, so the cache holds.
