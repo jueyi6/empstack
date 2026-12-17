@@ -23,4 +23,4 @@ Rules live in `~/.claude/empstack/prompt-overlay.md` (`EMPSTACK_OVERLAY_FILE` ov
    ````
 
    An empty replace block deletes. To add, repeat the found text in the replace with the addition. Use a longer fence (```` or ~~~) when the text holds ```. Lines outside `find:`/`replace:` blocks are notes.
-3. If the switch is off, ask whether to turn it on. Tell the person the rule applies from the next session, and that the sidebar's overlay row shows `yours applied/total` there: a rule that never counts did not match, usually because the text differs on that surface (desktop app or terminal).
+3. If the switch is off, ask whether to turn it on. Tell the person the rule applies from the next session. A rule that seems to do nothing did not match, usually because the text differs on that surface (desktop app or terminal).

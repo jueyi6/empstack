@@ -18,8 +18,7 @@
 ### Added
 
 - A `start_session` call with no `model` is refused once with a nudge toward a cheaper model for mechanical work; the same call sent again starts the session on the caller's model.
-- Your own system prompt overlay rules: `~/.claude/empstack/prompt-overlay.md` holds find-and-replace rules (a `find:` fence, then a `replace:` fence) laid over the system prompt and tool descriptions after empstack's table, read once per session; `/empstack:prompt-overlay` writes them. The sidebar row adds `yours applied/total`, and a rule the file gets wrong is reported, not applied.
-- The sidebar's `system prompt overlay` row shows how many of the table's patches matched, as `102/143`: the session's fullest request against the whole table.
+- Your own system prompt overlay rules: `~/.claude/empstack/prompt-overlay.md` holds find-and-replace rules (a `find:` fence, then a `replace:` fence) laid over the system prompt and tool descriptions after empstack's table, read once per session; `/empstack:prompt-overlay` writes them. A rule the file gets wrong is reported, not applied.
 - Test runs keep their whole output and real exit code behind a filter. A SessionStart command, the plugin's only one because only a command can write the environment script, makes the session's shell source `hooks/test-runs.sh` (one shell running builtins: +28 ms per session start in hook-bench on Windows). Its functions wrap `node --test`, `npm test`, `pytest`, `bun test`, `go test`, `cargo test` and `npx vitest`/`jest`, also under `timeout`, so they write their output to a file and then print it: a `| head`, `| tail` or `| grep` after them no longer stops the run or hides its exit code. After the call the model gets the real exit code and counts, and for a failure the failing tests from the file, without Node's own stack frames. In 2400 test runs from past sessions, 91% were piped into such a filter; of the 403 that failed, the filter hid the exit code in all and the failure itself in 47%.
 
 ### Removed
@@ -28,7 +27,6 @@
 
 ### Changed
 
-- The sidebar's system prompt overlay row shows about how many tokens each request saves (`≈ −2.8k tokens/request`) instead of matched patches out of the table's (`101/149`), which never reach the total, and `off (request refused)` after a 400 turned it off.
 - The system prompt overlay is on by default; `system prompt overlay: off` turns it off from the next session. Replayed real sessions showed no behaviour change beyond noise, and a 400 still sends the request unchanged. The setup switchboard template lists it.
 - The system prompt overlay moves the desktop app's how-to for starting other sessions (context, worktrees, cloud and remote targets, session links, cloud notes; about 3,000 characters) out of the system prompt into the `start_session` tool's description, where the tool is loaded; the when-to rules stay. Replayed on 14 real moments before a session was started, loading the tool went 17/56 → 14/56, within chance (p = 0.67). The table builder takes `moveTo` in a line review.
 - The system prompt overlay table also matches desktop app 2.1.347, whose Glob, Grep `glob` and `output_mode`, and Read wording changed: 149 patches, the 2.1.345 ones kept. On a 2.1.347 capture it applies 100 patches to the main request and 98 to a subagent's (was 99 and 92); 2.1.345 output is unchanged.

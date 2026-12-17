@@ -510,16 +510,7 @@ test("skill fold carries its session count as a number field, and a changed coun
   assert.equal(fold("skill fold sessions: 8").hint, undefined);
 });
 
-test("the system prompt overlay row shows the tokens it saves per request, or that a refused request turned it off, only while it is on", () => {
-  const on = parseSwitches("system prompt overlay: on\n");
-  const row = (board, count, labels) => switchesOf(board, board, undefined, labels, undefined, undefined, undefined, undefined, undefined, undefined, count).checks.find((r) => r.name === "system prompt overlay");
-  assert.deepEqual(row(on, { saved: 2870 }).extra, { value: "≈ −2.9k tokens/request" });
-  assert.deepEqual(row(on, { saved: 640 }).extra, { value: "≈ −640 tokens/request" });
-  assert.deepEqual(row(on, { saved: -300 }).extra, { value: "≈ +300 tokens/request" }, "rules that add text");
-  assert.deepEqual(row(on, { saved: 2870, mine: { applied: 1, total: 2 } }).extra, { value: "≈ −2.9k tokens/request · yours 1/2" }, "the person's own rules");
-  assert.deepEqual(row(on, { saved: 2870, mine: { applied: 1, total: 2 } }, LABELS.Korean).extra, { value: "≈ −2.9k 토큰/요청 · 내 규칙 1/2" });
-  assert.deepEqual(row(on, { refused: true }).extra, { value: "off (request refused)" });
-  assert.deepEqual(row(on, { refused: true }, LABELS.Korean).extra, { value: "꺼짐(요청 거부됨)" });
-  assert.equal(row(on, undefined).extra, undefined, "no request yet");
-  assert.equal(row(parseSwitches("system prompt overlay: off\n"), { saved: 2870 }).extra, undefined);
+test("the system prompt overlay row shows only on and off", () => {
+  const row = switchesOf(parseSwitches("system prompt overlay: on\n")).checks.find((r) => r.name === "system prompt overlay");
+  assert.equal(row.extra, undefined);
 });
