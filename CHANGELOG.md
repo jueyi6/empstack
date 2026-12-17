@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Public bench plan: each on run records how often each empstack mechanism fired (folds, hook notes, refusals), and the runner copies the session transcript and `tool-results` folder out, so a stop can name which mechanism to improve.
 - System prompt overlay: in the desktop app, the rule for splitting an accepted plan's steps into sessions moves into `ExitPlanMode`'s description, read once that tool loads. Captured app main requests lose 2,614 more characters (about 650 tokens) until then, and the system prompt stays the same before and after the load, so the cache holds.
 - System prompt overlay: in the desktop app, how to edit and republish a published artifact moves into `Artifact`'s description. The 2.1.347 main capture loses 674 more characters until that tool loads; the system prompt stays the same before and after.
 
