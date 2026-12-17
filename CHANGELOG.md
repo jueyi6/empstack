@@ -27,6 +27,7 @@
 
 ### Changed
 
+- The system prompt overlay table also matches desktop app 2.1.347, whose Glob, Grep `glob` and `output_mode`, and Read wording changed: 149 patches, the 2.1.345 ones kept. On a 2.1.347 capture it applies 100 patches to the main request and 98 to a subagent's (was 99 and 92); 2.1.345 output is unchanged.
 - README: the system prompt overlay's savings, measured: 9,033 → 7,590 tokens of system prompt and tools in a terminal (cache reads, Haiku, Claude Code 2.1.346), 55,538 → 46,903 characters on a captured app request.
 - The slim agent's prompt opens with checking the result, keeps text short in one line and says a denied call is not retried as is. These were overlay patches on slim; they now live in `plugin/agents/slim.md`, and the overlay table drops them (146 → 143 patches).
 - `principle-test-behavior-not-implementation`: a script written to run tests prints its verdict, one line on a pass and each failure with its cause on a fail, with the whole output in a log.

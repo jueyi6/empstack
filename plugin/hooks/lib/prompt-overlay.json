@@ -1085,6 +1085,57 @@
     "60502136e243f933ab84b2195199dae4d712e19337571b7fbcbebdd31bbfeb88"
    ],
    "to": "Your full report for your caller."
+  },
+  {
+   "at": "tool Glob",
+   "lines": [
+    "816ec05d0922dd68df94d0a8a0a823da0fa7ef00e2bea2474a1e1b9991868bef"
+   ],
+   "to": "Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\". Returns matching file paths sorted by modification time, oldest first."
+  },
+  {
+   "at": "tool Grep glob",
+   "lines": [
+    "34d4aa75b3d40b3952381105d728b73eb1fdf69866002e11a95f115f4e4b822f"
+   ],
+   "to": "Glob filter, e.g. \"*.js\", \"*.{ts,tsx}\" (rg --glob). Spaces, and commas outside braces, separate patterns: write ? for one in a name."
+  },
+  {
+   "at": "tool Grep output_mode",
+   "lines": [
+    "700f88ad8f98ee98a6f859acf748b244f24e08eecf951724dda803d02028d53f"
+   ],
+   "to": "\"content\": matching lines (supports -A/-B/-C, -n); \"files_with_matches\": file paths; \"count\": matching lines per file, or matches if a multiline pattern can match a line break. All support head_limit. Default \"files_with_matches\"."
+  },
+  {
+   "at": "tool Grep",
+   "lines": [
+    "501b45fa5d48405964a283bc1a7033caf3698c78aed28176363ecaef3d46ffa7"
+   ],
+   "to": null,
+   "if": [
+    "34d4aa75b3d40b3952381105d728b73eb1fdf69866002e11a95f115f4e4b822f"
+   ]
+  },
+  {
+   "at": "tool Grep",
+   "lines": [
+    "41fdb5e196cd8a770cf0b6a6cc8cc08f7c8bbc76e4bc9017d67143b423fb03d6"
+   ],
+   "to": null,
+   "if": [
+    "700f88ad8f98ee98a6f859acf748b244f24e08eecf951724dda803d02028d53f"
+   ]
+  },
+  {
+   "at": "tool Read pages",
+   "lines": [
+    "98c222c16a72134ad8d238eebe78703f02ac48fd31ede8f0f83912016fbe61b7"
+   ],
+   "to": "Page range for PDF files (e.g., \"1-5\", \"3\", \"10-20\").",
+   "if": [
+    "dbb58bb1e8fe472e2b356859070dc43dbff88182c958c08e6c00947b2cb5e6b9"
+   ]
   }
  ]
 }
