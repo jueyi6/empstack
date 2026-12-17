@@ -2084,7 +2084,7 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
   expect((await spawn()).deny).toBeUndefined()
   expect(dialogs).toEqual([{ question: 'Start subagents for this request?\nFirst: general-purpose (opus high): x', header: 'Subagents', options: ['As planned', 'All on Sonnet', 'All on Haiku', 'No subagents'] }])
   expect(calls.filter(c => c.tool === 'Agent').map(c => c.model)).toEqual(['sonnet', 'sonnet'])
-  const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt })
+  const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt, model: 'claude-haiku-5-5' })
   expect((await session('Goal: check every path.')).deny).toBeUndefined()
   expect(calls.filter(c => c.tool === 'mcp__ccd_session__start_session').map(c => [c.title, c.prompt])).toEqual([
     ['Check', expect.stringMatching(/^Nobody may be watching this session\.[^\n]*\n\nGoal: check every path\.$/)],

@@ -239,10 +239,10 @@ test("sessions outside empstack, and a subagent with no meta file, are left alon
   assert.equal(await spawn(session, { extra: { agent_id: "a1" } }), undefined);
 });
 
-test("a session the lead starts gets its brief opened by one line on choosing alone, and is never refused", async () => {
+test("a session the lead starts gets its brief opened by one line on choosing alone, and is never refused for its brief (a missing model: session-model.test.mjs)", async () => {
   const start = (lines, tool_input) => spawn(lines, { extra: { tool_name: "mcp__ccd_session__start_session", tool_input } });
   const lead = [prompt("fix it"), entry()];
-  const bare = { title: "Check paths", initiation: "own_initiative", prompt: "Goal: check every path." };
+  const bare = { title: "Check paths", initiation: "own_initiative", prompt: "Goal: check every path.", model: "claude-haiku-5-5" };
   const out = await start(lead, bare);
   assert.equal(out.permissionDecision, undefined);
   assert.deepEqual({ ...out.updatedInput, prompt: bare.prompt }, bare);

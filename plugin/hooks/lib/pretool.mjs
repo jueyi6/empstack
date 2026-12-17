@@ -2,6 +2,7 @@
 import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
 import { readLanguage } from "./language-names.mjs";
+import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
 import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
@@ -346,6 +347,18 @@ async function delegateAndRoute(input, io) {
 }
 
 // A check that fails is skipped; the first deny wins, in this order.
-const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sameFile };
+// A session started with no `model` runs on the starting session's model, however small its job. There is no value that
+// says "inherit", so the first such call is refused and the same call sent again goes through.
+const START_SESSION = "mcp__ccd_session__start_session";
+async function sessionModel(input, io) {
+  const i = input.tool_input ?? {};
+  if (input.tool_name !== START_SESSION || i.model !== undefined || i.proposal_id !== undefined || i.initiation === "offer" || i.context === "fork") return;
+  if (!(await claim(input, io, "start-session-model", (await sha256(JSON.stringify(i))).slice(0, 16)))) return;
+  return {
+    deny: "[empstack] This session names no `model`, so it would run on yours, however small its job. Pass a cheaper `model` (and `effort`) for mechanical, read-only or capture work; to keep yours, send the same call again.",
+  };
+}
+
+const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
 
 export const preToolUse = async (input, io) => merge(await runChecks(CHECKS, "PreToolUse", input, io));
