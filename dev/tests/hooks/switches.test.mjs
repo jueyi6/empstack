@@ -17,7 +17,7 @@ const BOARD = [
   "bug review: off",
   "skill fold: off",
   "tool output fold: off",
-  "prompt trim: on",
+  "system prompt overlay: on",
   "",
   "default: auto",
   "bug-fix: sonnet high      # bug-fix playbook",
@@ -38,13 +38,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", promptTrim: "off" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", promptOverlay: "off" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", promptTrim: "on" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", promptOverlay: "on" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -53,9 +53,9 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\nprompt trim: maybe\n");
+  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\nsystem prompt overlay: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
-  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"], ["prompt trim", "maybe"]]));
+  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"], ["system prompt overlay", "maybe"]]));
 });
 
 test("switch values: pinned, model only, inherit, a panel list, and rejected values as auto", () => {
@@ -234,7 +234,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     bugReview: ["on", "off"],
     skillFold: ["on", "off"],
     toolOutputFold: ["on", "off"],
-    promptTrim: ["on", "off"],
+    promptOverlay: ["on", "off"],
   });
   const defaults = parseSwitches("");
   for (const [key, options] of Object.entries(SETTING_OPTIONS)) assert.ok(options.includes(defaults[key]), key);

@@ -5,5 +5,5 @@ export declare function sections(text: string): { title: string; text: string }[
 export declare function sha256(text: string): Promise<string>
 export declare function slotsOf(body: object): Slot[]
 export declare function matches(lines: string[], hashes: string[], patches: Patch[], present: Set<string>): { start: number; end: number; patch: Patch }[]
-export declare function trim<T extends object>(body: T, table: Table | undefined): Promise<{ body: T; applied: number }>
-export declare function sendTrimmed<R extends object, Q>(send: (request: Q) => Promise<R>, original: Q, trimmed: Q, refused: () => void): Promise<R>
+export declare function overlay<T extends object>(body: T, table: Table | undefined): Promise<{ body: T; applied: number }>
+export declare function sendOverlaid<R extends object, Q>(send: (request: Q) => Promise<R>, original: Q, overlaid: Q, refused: () => void): Promise<R>

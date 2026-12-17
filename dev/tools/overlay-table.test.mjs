@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { trim } from "../../plugin/hooks/lib/prompt-trim.mjs";
-import { tableOf } from "./trim-table.mjs";
+import { overlay } from "../../plugin/hooks/lib/prompt-overlay.mjs";
+import { tableOf } from "./overlay-table.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -49,15 +49,15 @@ test("the table holds one patch per original text, naming its lines by sha256, l
   for (const original of ["how to start", "Subagent base", "long question", "label shown", "Searches file"]) assert.doesNotMatch(shipped, new RegExp(original));
 });
 
-test("trimming a capture with its table gives the drafts, and the same text in another tool may get its own", async () => {
+test("overlaying a capture with its table gives the drafts, and the same text in another tool may get its own", async () => {
   const table = tableOf(captures, drafts);
-  const got = (await trim(main, table)).body;
+  const got = (await overlay(main, table)).body;
   assert.equal(got.system[1].text, "Base prompt.\n# Sessions\nstart one");
   assert.equal(got.tools[0].input_schema.properties.questions.items.properties.options.items.properties.label.description, "Label.");
-  assert.equal((await trim(subagent, table)).body.system[1].text, "Sub base.");
+  assert.equal((await overlay(subagent, table)).body.system[1].text, "Sub base.");
   const both = { ...subagent, tools: [{ name: "Find", description: "Searches file contents." }, { name: "Grep", description: "Searches file contents." }] };
   const own = tableOf([both], [{ id: "tool Find", draft: { description: "Finds." } }, { id: "tool Grep", draft: { description: "Greps." } }]);
-  assert.deepEqual((await trim(both, own)).body.tools.map((t) => t.description), ["Finds.", "Greps."]);
+  assert.deepEqual((await overlay(both, own)).body.tools.map((t) => t.description), ["Finds.", "Greps."]);
 });
 
 test("a draft that names no row, a param path that leads nowhere, two replacements for one text in one place, or a billing header draft stop the build", () => {

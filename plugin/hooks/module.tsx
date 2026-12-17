@@ -74,7 +74,7 @@ import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
 import { folded, saw, withNote } from './tool-output-fold'
-import { trimmed } from './prompt-trim'
+import { overlaid } from './prompt-overlay'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { register as tools } from './tools'
 
@@ -999,10 +999,10 @@ export const register: Register = (on, options) => {
     },
     (e, out) => withNote(e, out, board.toolOutputFold !== 'off'),
   )
-  // The engine takes one http.fetch hook without a matcher, so prompt trim and tool output fold share it.
+  // The engine takes one http.fetch hook without a matcher, so system prompt overlay and tool output fold share it.
   on('http.fetch', async ($, e, next) => {
     if (next.origin?.plugin !== 'engine' || !isMessages(e.url, e.init)) return next(e)
-    return trimmed($, e, started.promptTrim === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))
+    return overlaid($, e, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))
   })
 
   // A shell call that starts `claude` is a row from when it runs to its answer or, sent to the background, to its task's notification.

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Builds the prompt trim table from reviewed captures and the drafts picked for them.
+// Builds the system prompt overlay table from reviewed captures and the drafts picked for them.
 //
-//   node dev/tools/trim-table.mjs [<review folder>] [--out <table.json>]
+//   node dev/tools/overlay-table.mjs [<review folder>] [--out <table.json>]
 //
 // The folder (default .request-captures/review) holds captures (*.json, as dev/probes/request-capture saves them) and
 // drafts/*.json ({id, draft}, ids as dev/tools/request-report.mjs names rows). A system draft is the section's new text;
 // a tool draft is {description, params: {"dotted.path": text}}, the path naming properties with array levels skipped.
-// Each draft becomes a patch over its original's lines, named by sha256 (see plugin/hooks/lib/prompt-trim.mjs).
+// Each draft becomes a patch over its original's lines, named by sha256 (see plugin/hooks/lib/prompt-overlay.mjs).
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -86,7 +86,7 @@ const jsonFiles = (dir) =>
 function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" } } });
   const dir = positionals[0] ?? ".request-captures/review";
-  const out = values.out ?? "plugin/hooks/lib/prompt-trim-table.json";
+  const out = values.out ?? "plugin/hooks/lib/prompt-overlay.json";
   const table = tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
   const text = `${JSON.stringify(table, null, 1)}\n`;
   writeFileSync(out, text);

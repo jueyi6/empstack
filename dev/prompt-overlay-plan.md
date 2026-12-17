@@ -1,4 +1,4 @@
-# Prompt trim: plan
+# System prompt overlay: plan
 
 Owner's goal: a sidebar switch that swaps the system prompt and tool descriptions for empstack's condensed versions, and back. Installers can also make their own condensed versions the same way the owner did.
 
@@ -11,12 +11,12 @@ Owner's goal: a sidebar switch that swaps the system prompt and tool description
 ## Design
 
 1. Shipped table: per row, a hash of the original text (system section or tool description / param description), the condensed text, and the surface (app, CLI). No original text is shipped.
-2. Switch `prompt trim: on|off` (default off), read once at session start and held for the session (like `skill fold`), so a toggle never breaks an open session's cache; the sidebar marks a change as next-session. The rewrite must be deterministic per request. On: each request, every system section and tool description whose hash matches a table row is replaced; anything else goes as is. Dynamic sections (env, cwd, dates, MCP instructions, skill listing) are never candidates.
+2. Switch `system prompt overlay: on|off` (default off), read once at session start and held for the session (like `skill fold`), so a toggle never breaks an open session's cache; the sidebar marks a change as next-session. The rewrite must be deterministic per request. On: each request, every system section and tool description whose hash matches a table row is replaced; anything else goes as is. Dynamic sections (env, cwd, dates, MCP instructions, skill listing) are never candidates.
 3. A 400 after a rewrite retries the original request, as `tool-output-fold.ts` does.
 4. Sidebar shows applied/known counts and tokens saved; rows whose hash no longer matches are reported as stale.
 5. Release check: `engine-drift` flags table rows whose original changed, so they are redrafted.
 6. User layer: `~/.claude/empstack/trims.json` from the user's own capture, drafts and choices, over the shipped table. Packaged as a skill once 1-5 work.
-7. Before README claims savings: task-bench original vs trimmed.
+7. Before README claims savings: task-bench original vs overlaid.
 
 ## Order
 
@@ -26,6 +26,7 @@ Owner's goal: a sidebar switch that swaps the system prompt and tool description
 4. User layer and skill.
 
 ## Decisions
+- 2026-12-17, renamed from "prompt trim" (owner): a patch can lengthen or change text as well as cut it, so the name says what it does, not empstack's use; "system" keeps it from reading as the user's prompt; "overlay" says it lies over an untouched original. A patch stays the unit; shortening is what empstack's own patches do.
 
 - 2026-12-17: the owner picked the draft for all 21 rows in `.request-captures/review/drafts/*.json` (main capture `review/1-main.json`, subagent capture `review/2-subagent.json`, desktop app 2.1.345). Estimated 13.7k → 10.3k tokens on those rows. These drafts are the first shipped table. A second pass will delete sentences the owner finds unneeded.
 - 2026-12-17, second pass idea (owner): rules only a spawning session needs should not sit in every request. Plan: split the app's "Starting other sessions" section into a short trigger stub that stays in the system prompt (when to offer / propose / start a session) and the procedure, moved into the deferred `start_session` tool's description, which loads only when ToolSearch loads that tool. A tool description is a surer entry point than a skill: the model must load it to call the tool, and it costs no listing. Deferring the built-in `Agent` tool itself needs a probe first (engine ToolSearch behaviour, risk of fewer delegations).
@@ -48,7 +49,7 @@ Cases and their answers:
 - Billing header and messages are never touched; user text (CLAUDE.md) lives in messages.
 - Engine wording drift: patches stop matching; to be shown by an applied/total count in the sidebar.
 
-Cache-front invariants (tested): the trimmed system and tools are a pure function of the request's system and tools and the session's table; block count, order and `cache_control` stay; same input gives the same bytes. Only exception: after a 400 trim turns off for the process, one cache break.
+Cache-front invariants (tested): the overlaid system and tools are a pure function of the request's system and tools and the session's table; block count, order and `cache_control` stay; same input gives the same bytes. Only exception: after a 400 trim turns off for the process, one cache break.
 
 Not yet: drafts are still whole sections, so each patch covers a whole section and behaves as before (checked: old and new output identical on all 21 captures). Line-level drafts come from the line-by-line necessity pass; then add a build check that no capture's own patch is shadowed by another, and a protected-line list the builder refuses to patch.
 
@@ -89,7 +90,7 @@ A + B ≈ 3,700 tokens per request. Main risk: with only the trigger left, the m
 
 ## Status (2026-12-17)
 
-- Step 2 landed in `bc87168`: `plugin/hooks/lib/prompt-trim.mjs` + table `prompt-trim-table.json` (75 entries, hashes of the original only), `plugin/hooks/prompt-trim.ts`, switch `prompt trim` (off by default, read at session start). The engine allows one `http.fetch` hook per plugin without a matcher, so `module.tsx` has one hook: `trimmed(...)` wraps tool-output-fold's `folded(...)`.
+- Step 2 landed in `bc87168`: `plugin/hooks/lib/prompt-overlay.mjs` + table `prompt-overlay.json` (75 entries, hashes of the original only), `plugin/hooks/prompt-overlay.ts`, switch `system prompt overlay` (off by default, read at session start). The engine allows one `http.fetch` hook per plugin without a matcher, so `module.tsx` has one hook: `trimmed(...)` wraps tool-output-fold's `folded(...)`.
 - CLI check (2.1.346, Haiku, `--plugin-dir`, temp `EMPSTACK_SWITCHES_FILE`): "say ok" input 19,690 tokens off vs 18,895 on, reply fine. Only tool descriptions match on the CLI; the table came from app captures.
 - Not done: app run (needs the installed copy updated), sidebar applied/stale counts, per-surface field, engine-drift check of the table, bench, user layer, the start_session split.
 - Bench design notes: fix a behaviour contract first (tool choice and order, asking before risky actions, language and format, forbidden actions) and score on it; replay real session requests with trim on and off rather than synthetic tasks; when procedure moves into a deferred tool's description, test that the model still loads that tool when it should.

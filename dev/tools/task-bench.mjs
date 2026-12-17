@@ -71,6 +71,7 @@ export function judge(rows) {
     n, missing, mixed, pass, cost,
     turns: direction((r) => r.turns),
     tokens: direction((r) => total(r.tokens)),
+    context: direction((r) => r.context?.last),
     readme: !missing.length && !mixed.length && n >= MIN_TASKS && cost.call === "on lower" && call !== "off",
   };
 }
@@ -284,7 +285,7 @@ export function rowOf(task, arm, s, g, meta) {
   return {
     task: task.id, arm, sha: task.sha, ...meta, session: s.sessionId,
     exit: s.code, result: done, pass: g.pass, cost: s.result?.total_cost_usd ?? s.cost, turns: s.apiCalls,
-    seconds: s.seconds, tokens: tokensOf(s.result),
+    seconds: s.seconds, tokens: tokensOf(s.result), context: s.context,
     err: done ? undefined : String(s.result?.result ?? s.err.trim()).slice(-300), at: new Date().toISOString(),
   };
 }
@@ -319,15 +320,15 @@ function report(file) {
   const rows = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   const j = judge(rows);
   const last = new Map(rows.map((r) => [`${r.task} ${r.arm}`, r]));
-  console.log("task | on: pass cost turns tokens | off: pass cost turns tokens");
+  console.log("task | on: pass cost turns tokens context-at-end | off: pass cost turns tokens context-at-end");
   for (const t of [...new Set(rows.map((r) => r.task))].sort()) {
-    const cell = (r) => (r?.result ? `${r.pass ? "pass" : "fail"} $${r.cost.toFixed(2)} ${r.turns} ${Math.round(total(r.tokens) / 1000)}k` : "no result");
+    const cell = (r) => (r?.result ? `${r.pass ? "pass" : "fail"} $${r.cost.toFixed(2)} ${r.turns} ${Math.round(total(r.tokens) / 1000)}k ${r.context ? `${Math.round(r.context.last / 1000)}k` : "-"}` : "no result");
     console.log(`${t} | ${cell(last.get(`${t} on`))} | ${cell(last.get(`${t} off`))}`);
   }
   const sum = (arm) => [...last.values()].filter((r) => r.arm === arm && r.result).reduce((s, r) => s + r.cost, 0);
   console.log(`\n${j.n} paired tasks; cost on $${sum("on").toFixed(2)}, off $${sum("off").toFixed(2)}`);
   console.log(`pass: on ${j.pass.on}, off ${j.pass.off}; one-sided ${j.pass.onOnly}:${j.pass.offOnly} -> ${j.pass.call}`);
-  for (const k of ["cost", "turns", "tokens"]) console.log(`${k}: on lower in ${j[k].onLower}, higher in ${j[k].onHigher} -> ${j[k].call}`);
+  for (const k of ["cost", "turns", "tokens", "context"]) console.log(`${k}: on lower in ${j[k].onLower}, higher in ${j[k].onHigher} -> ${j[k].call}`);
   if (j.missing.length) console.log(`rerun first: ${j.missing.join(", ")}`);
   if (j.mixed.length) console.log(`mixed setups, judge each apart: ${j.mixed.join("; ")}`);
   const why = [

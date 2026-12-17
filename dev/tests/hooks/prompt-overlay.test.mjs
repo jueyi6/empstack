@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { sections, sendTrimmed, trim } from "../../../plugin/hooks/lib/prompt-trim.mjs";
+import { sections, overlay, sendOverlaid } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -54,9 +54,9 @@ const body = () => ({
 const patch = (at, text, to, more = {}) => ({ at, lines: text.split("\n").map(hash), to, ...more });
 const table = (...patches) => ({ patches });
 
-test("trim rewrites the runs of lines the table knows in system blocks, tool descriptions and param descriptions", async () => {
+test("overlay rewrites the runs of lines the table knows in system blocks, tool descriptions and param descriptions", async () => {
   const input = body();
-  const got = await trim(
+  const got = await overlay(
     input,
     table(
       patch("system", "# Tone\nbe brief and kind", "# Tone\nbrief"),
@@ -82,7 +82,7 @@ test("trim rewrites the runs of lines the table knows in system blocks, tool des
 });
 
 test("the billing header block is never rewritten, even when a patch names it", async () => {
-  const got = await trim(body(), table(patch("system", BILLING, "x")));
+  const got = await overlay(body(), table(patch("system", BILLING, "x")));
   assert.equal(got.applied, 0);
   assert.equal(got.body.system[0].text, BILLING);
 });
@@ -90,7 +90,7 @@ test("the billing header block is never rewritten, even when a patch names it", 
 test("a line that differs from the patch's (a setting or engine change) goes as is, and other patches still apply", async () => {
   const input = body();
   input.system[1].text = block.replace("never force push", "never force push to main");
-  const got = await trim(input, table(patch("system", "# Git\nnever force push", "# Git\nno force"), patch("system", "You are Claude.", "Claude.")));
+  const got = await overlay(input, table(patch("system", "# Git\nnever force push", "# Git\nno force"), patch("system", "You are Claude.", "Claude.")));
   assert.equal(got.applied, 1);
   assert.equal(got.body.system[1].text, "Claude.\n# Tone\nbe brief and kind\n# Git\nnever force push to main");
 });
@@ -98,7 +98,7 @@ test("a line that differs from the patch's (a setting or engine change) goes as 
 test("a patch applies to its whole run of lines or not at all", async () => {
   const input = body();
   input.system[1].text = "You are Claude.\n# Tone\nnew line\nbe brief and kind\n# Git\nnever force push";
-  const got = await trim(input, table(patch("system", "# Tone\nbe brief and kind", "# Tone\nbrief")));
+  const got = await overlay(input, table(patch("system", "# Tone\nbe brief and kind", "# Tone\nbrief")));
   assert.equal(got.applied, 0);
   assert.equal(got.body.system[1].text, input.system[1].text);
 });
@@ -107,35 +107,35 @@ test("a patch with `before` applies only after that line, past blank lines; an e
   const after = (line) => ({ before: line === "" ? "" : hash(line) });
   const text = (t) => ({ ...body(), system: [{ type: "text", text: t }] });
   const p = (b) => table(patch("system", "be brief", "brief", b));
-  assert.equal((await trim(text("# Tone\n\nbe brief"), p(after("# Tone")))).body.system[0].text, "# Tone\n\nbrief");
-  assert.equal((await trim(text("# Style\nbe brief"), p(after("# Tone")))).applied, 0);
-  assert.equal((await trim(text("\nbe brief"), p(after("")))).body.system[0].text, "\nbrief");
-  assert.equal((await trim(text("# Tone\nbe brief"), p(after("")))).applied, 0);
+  assert.equal((await overlay(text("# Tone\n\nbe brief"), p(after("# Tone")))).body.system[0].text, "# Tone\n\nbrief");
+  assert.equal((await overlay(text("# Style\nbe brief"), p(after("# Tone")))).applied, 0);
+  assert.equal((await overlay(text("\nbe brief"), p(after("")))).body.system[0].text, "\nbrief");
+  assert.equal((await overlay(text("# Tone\nbe brief"), p(after("")))).applied, 0);
 });
 
 test("a patch with `if` applies only when every line it names is somewhere in the request's system or tools", async () => {
   const p = (line) => table(patch("system", "# Git\nnever force push", null, { if: [hash(line)] }));
-  assert.equal((await trim(body(), p("Asks the user a long question."))).body.system[1].text, "You are Claude.\n# Tone\nbe brief and kind");
-  assert.equal((await trim(body(), p("a line nowhere"))).applied, 0);
+  assert.equal((await overlay(body(), p("Asks the user a long question."))).body.system[1].text, "You are Claude.\n# Tone\nbe brief and kind");
+  assert.equal((await overlay(body(), p("a line nowhere"))).applied, 0);
 });
 
 test("a null `to` deletes the lines", async () => {
-  const got = await trim(body(), table(patch("system", "# Tone\nbe brief and kind", null)));
+  const got = await overlay(body(), table(patch("system", "# Tone\nbe brief and kind", null)));
   assert.equal(got.body.system[1].text, "You are Claude.\n# Git\nnever force push");
 });
 
 test("where two patches overlap, the earlier one in the table wins", async () => {
   const a = patch("system", "be brief and kind\n# Git", "A");
   const b = patch("system", "# Git\nnever force push", "B");
-  assert.equal((await trim(body(), table(a, b))).body.system[1].text, "You are Claude.\n# Tone\nA\nnever force push");
-  assert.equal((await trim(body(), table(b, a))).body.system[1].text, "You are Claude.\n# Tone\nbe brief and kind\nB");
+  assert.equal((await overlay(body(), table(a, b))).body.system[1].text, "You are Claude.\n# Tone\nA\nnever force push");
+  assert.equal((await overlay(body(), table(b, a))).body.system[1].text, "You are Claude.\n# Tone\nbe brief and kind\nB");
 });
 
 test("a patch is scoped to its place: the same text in another tool, a param or the system prompt is untouched", async () => {
   const input = body();
   input.tools.push({ name: "Other", description: "Asks the user a long question.", input_schema: { type: "object", properties: { q: { type: "string", description: "Asks the user a long question." } } } });
   input.system[1].text += "\nAsks the user a long question.";
-  const got = await trim(input, table(patch("tool Ask", "Asks the user a long question.", "Asks.")));
+  const got = await overlay(input, table(patch("tool Ask", "Asks the user a long question.", "Asks.")));
   assert.equal(got.applied, 1);
   assert.equal(got.body.tools[2].description, "Asks the user a long question.");
   assert.equal(got.body.tools[2].input_schema.properties.q.description, "Asks the user a long question.");
@@ -144,56 +144,56 @@ test("a patch is scoped to its place: the same text in another tool, a param or 
 
 test("a `move` patch takes its lines into the named tool's description when that tool is in the request, else uses `to` in place", async () => {
   const move = patch("system", "# Git\nnever force push", "# Git\nno force", { move: { tool: "Ask", text: "Git: no force." } });
-  const moved = await trim(body(), table(move));
+  const moved = await overlay(body(), table(move));
   assert.equal(moved.body.system[1].text, "You are Claude.\n# Tone\nbe brief and kind");
   assert.equal(moved.body.tools[0].description, "Asks the user a long question.\n\nGit: no force.");
   const input = body();
   input.tools = input.tools.filter((t) => t.name !== "Ask");
-  const stayed = await trim(input, table(move));
+  const stayed = await overlay(input, table(move));
   assert.equal(stayed.body.system[1].text, "You are Claude.\n# Tone\nbe brief and kind\n# Git\nno force");
 });
 
-test("the trimmed system and tools depend only on the request's system and tools, byte for byte", async () => {
+test("the overlaid system and tools depend only on the request's system and tools, byte for byte", async () => {
   const t = table(patch("system", "# Tone\nbe brief and kind", "# Tone\nbrief"), patch("tool Ask", "Asks the user a long question.", "Asks."));
-  const once = await trim(body(), t);
-  const twice = await trim(body(), t);
+  const once = await overlay(body(), t);
+  const twice = await overlay(body(), t);
   const longer = body();
   longer.messages.push({ role: "assistant", content: "hello" }, { role: "user", content: "more" });
-  const later = await trim(longer, t);
+  const later = await overlay(longer, t);
   assert.equal(JSON.stringify(once.body), JSON.stringify(twice.body));
   assert.equal(JSON.stringify([later.body.system, later.body.tools]), JSON.stringify([once.body.system, once.body.tools]));
 });
 
 test("an empty or missing table changes nothing", async () => {
   for (const t of [undefined, { patches: [] }]) {
-    const got = await trim(body(), t);
+    const got = await overlay(body(), t);
     assert.equal(got.applied, 0);
     assert.equal(JSON.stringify(got.body), JSON.stringify(body()));
   }
 });
 
-test("a system prompt sent as one string is trimmed the same way", async () => {
-  const got = await trim({ ...body(), system: block }, table(patch("system", "# Tone\nbe brief and kind", "# Tone\nbrief")));
+test("a system prompt sent as one string is overlaid the same way", async () => {
+  const got = await overlay({ ...body(), system: block }, table(patch("system", "# Tone\nbe brief and kind", "# Tone\nbrief")));
   assert.equal(got.body.system, "You are Claude.\n# Tone\nbrief\n# Git\nnever force push");
 });
 
 const reply = (status) => ({ value: { status } });
 
-test("sendTrimmed sends the trimmed request, and after a 400 the original once, refusing only when the original goes through", async () => {
+test("sendOverlaid sends the overlaid request, and after a 400 the original once, refusing only when the original goes through", async () => {
   const run = async (statuses) => {
     const sent = [];
     const refusals = [];
-    const got = await sendTrimmed(
+    const got = await sendOverlaid(
       async (req) => (sent.push(req), reply(statuses[sent.length - 1])),
       "original",
-      "trimmed",
+      "overlaid",
       () => refusals.push(1),
     );
     return { sent, refused: refusals.length, status: got.value.status };
   };
-  assert.deepEqual(await run([200]), { sent: ["trimmed"], refused: 0, status: 200 });
-  assert.deepEqual(await run([400, 200]), { sent: ["trimmed", "original"], refused: 1, status: 200 });
-  assert.deepEqual(await run([400, 400]), { sent: ["trimmed", "original"], refused: 0, status: 400 }, "a 400 the original also gets is not the trim's");
+  assert.deepEqual(await run([200]), { sent: ["overlaid"], refused: 0, status: 200 });
+  assert.deepEqual(await run([400, 200]), { sent: ["overlaid", "original"], refused: 1, status: 200 });
+  assert.deepEqual(await run([400, 400]), { sent: ["overlaid", "original"], refused: 0, status: 400 }, "a 400 the original also gets is not the overlay's");
   const denied = { deny: "no" };
-  assert.equal(await sendTrimmed(async () => denied, "original", "trimmed", () => assert.fail()), denied);
+  assert.equal(await sendOverlaid(async () => denied, "original", "overlaid", () => assert.fail()), denied);
 });

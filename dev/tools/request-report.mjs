@@ -10,7 +10,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { sections } from "../../plugin/hooks/lib/prompt-trim.mjs";
+import { sections } from "../../plugin/hooks/lib/prompt-overlay.mjs";
 import { isMain } from "./measure.mjs";
 
 export const tokens = (text) => {

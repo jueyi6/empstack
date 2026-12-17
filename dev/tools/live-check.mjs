@@ -94,8 +94,9 @@ export const joinPath = (machine, user, env) =>
 const jsonLines = (text) => String(text).split("\n").flatMap((line) => json(line) ?? []);
 
 export function parseStream(text) {
-  const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined, apiCalls: 0 };
-  const messages = new Set();
+  const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined, apiCalls: 0, context: { last: 0, peak: 0 } };
+  // Prompt tokens of each main-session API call, by response id, in call order.
+  const messages = new Map();
   for (const e of jsonLines(text)) {
     run.sessionId ??= e.session_id;
     if (e.type === "system" && e.subtype === "init") {
@@ -106,7 +107,9 @@ export function parseStream(text) {
       run.hooks.push({ event: e.hook_event, name: e.hook_name, exitCode: e.exit_code, outcome: e.outcome, stdout: e.stdout ?? e.output ?? "", stderr: e.stderr ?? "" });
     if (e.type === "assistant") {
       // A response streams one event per content block, each with the response's id; a subagent's carry its parent tool call.
-      if (!e.parent_tool_use_id && e.message?.id) messages.add(e.message.id);
+      const u = e.message?.usage;
+      if (!e.parent_tool_use_id && e.message?.id)
+        messages.set(e.message.id, (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0));
       for (const b of e.message?.content ?? []) if (b.type === "tool_use") run.calls.push({ id: b.id, name: b.name, input: b.input ?? {} });
     }
     if (e.type === "user" && Array.isArray(e.message?.content))
@@ -122,6 +125,9 @@ export function parseStream(text) {
     }
   }
   run.apiCalls = messages.size;
+  // What the session carried at its end and at its fullest: the main context a tool output fold shrinks.
+  const prompts = [...messages.values()];
+  run.context = { last: prompts.at(-1) ?? 0, peak: Math.max(0, ...prompts) };
   return run;
 }
 

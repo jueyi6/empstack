@@ -175,3 +175,18 @@ test("turns are the session's API calls, as num_turns also counts the message a 
   const s = { ...parseStream(stream), code: 0, seconds: 1, err: "" };
   assert.equal(rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: true }, {}).turns, 3);
 });
+
+test("context is the main session's prompt tokens at its last and its fullest API call", () => {
+  const line = (e) => JSON.stringify(e);
+  const usage = (input, write, read) => ({ input_tokens: input, cache_creation_input_tokens: write, cache_read_input_tokens: read });
+  const assistant = (id, u, parent = null) => line({ type: "assistant", parent_tool_use_id: parent, message: { id, usage: u, content: [{ type: "text", text: "x" }] } });
+  const stream = [
+    assistant("m1", usage(10, 900, 0)),
+    assistant("m2", usage(5, 4000, 900)),
+    assistant("m9", usage(1, 0, 99000), "u2"),
+    assistant("m3", usage(2, 300, 1500)),
+    line({ type: "result", is_error: false, num_turns: 3, total_cost_usd: 0.1, modelUsage: {} }),
+  ].join("\n");
+  const s = { ...parseStream(stream), code: 0, seconds: 1, err: "" };
+  assert.deepEqual(rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: true }, {}).context, { last: 1802, peak: 4905 });
+});

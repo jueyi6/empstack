@@ -1,8 +1,8 @@
-// Prompt trim: each patch in the table (prompt-trim-table.json, built by dev/tools/trim-table.mjs) rewrites one run of
+// System prompt overlay: each patch in the table (prompt-overlay.json, built by dev/tools/overlay-table.mjs) rewrites one run of
 // lines in a system block, a tool description or a param description. A patch names its lines by sha256, holds no
 // original text, and applies only where the live text has the whole run, so a line a setting or the engine changes goes
 // as is while the other patches still apply. The output depends only on the request's system and tools and the table,
-// so a trimmed request keeps every cache hit the original would get.
+// so a overlaid request keeps every cache hit the original would get.
 
 const BILLING = "x-anthropic-billing-header:";
 
@@ -100,7 +100,7 @@ const hashOf = async (line) => {
 // A copy of a parsed /v1/messages body with the table's patches applied; `applied` counts the runs rewritten. Messages
 // are shared with the input, not copied. A patch whose `move.tool` is in the request leaves the system prompt and adds
 // `move.text` to that tool's description; otherwise its `to` stands in place (null deletes the lines).
-export async function trim(body, table) {
+export async function overlay(body, table) {
   const patches = Array.isArray(table?.patches) ? table.patches : [];
   const out = { ...body, system: structuredClone(body.system), tools: structuredClone(body.tools) };
   if (body.system === undefined) delete out.system;
@@ -142,9 +142,9 @@ export async function trim(body, table) {
 
 const isRefusal = (got) => !("deny" in got) && got.value?.status === 400;
 
-// Sends the trimmed request; after a 400 sends the original once, and calls `refused` when only the trimmed one got it.
-export async function sendTrimmed(send, original, trimmed, refused) {
-  const got = await send(trimmed);
+// Sends the overlaid request; after a 400 sends the original once, and calls `refused` when only the overlaid one got it.
+export async function sendOverlaid(send, original, overlaid, refused) {
+  const got = await send(overlaid);
   if (!isRefusal(got)) return got;
   const again = await send(original);
   if (!isRefusal(again) && !("deny" in again)) refused();
