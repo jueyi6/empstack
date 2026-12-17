@@ -12,7 +12,7 @@
 // --save/--compare keep this tree's numbers under os.tmpdir()/empstack-bench
 // and hold them to the same rule. Exits 1 too when the run left a new
 // untracked or ignored file (a __pycache__, say) in this checkout.
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -66,7 +66,9 @@ async function runner(tree, c, scratch) {
   const { handle } = await load("plugin/hooks/lib/events.mjs");
   if (c.kind === "module") {
     const fn = c.event === "PreToolUse" ? preToolUse : (handle ?? (c.event.startsWith("PostToolUse") ? postToolUse : undefined));
-    if (!testIo || !fn || hookCommands(join(tree, "plugin")).some((h) => h.event === c.event)) return;
+    // A tree from before the module ran each event as a command; one with the module runs both.
+    const modules = existsSync(join(tree, "plugin/hooks/hooks.json")) && JSON.parse(readFileSync(join(tree, "plugin/hooks/hooks.json"), "utf8")).modules?.length;
+    if (!testIo || !fn || (!modules && hookCommands(join(tree, "plugin")).some((h) => h.event === c.event))) return;
     const io = testIo(env);
     // The module starts it in the background.
     io.te = { ...io.te, start: async () => {} };

@@ -4,6 +4,7 @@
 
 ### Added (dev)
 
+- `dev/tools/hook-bench.mjs` times the hooks module on an event that also has a command, instead of taking the command for a module that moved.
 - `dev/tools/fold-recovery.mjs` counts, from real transcripts, how often the model reads back a tool output the fold took out, partly or whole, by output size and by tool.
 - `dev/tools/task-bench.mjs probe` asks the run's model for each fix with no tools and no code; `run` leaves out a task whose answer holds half or more of the fix's added lines, and refuses a task with no probe on its model. Each run also records its context: the prompt tokens of the main session's last and largest API call.
 - `dev/probes/request-capture`, a plugin to install only while capturing, saves the system prompt and tool list of each distinct model request, as the API receives them, to `<project>/.request-captures/`. `dev/tools/request-report.mjs` turns those files into one HTML page of system sections and tools sorted by estimated tokens, with their full text and checkboxes to pick cuts.
