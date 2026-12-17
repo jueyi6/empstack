@@ -12,6 +12,7 @@ import { recordEdit } from "./same-file.mjs";
 import { NO_RUN, callMessage, isPlanTool, isReadOnly, nextRun } from "./serial-reads.mjs";
 import { claim, facts, hasFacts, readDoc, saveDoc, saveFact } from "./session.mjs";
 import { readSwitches } from "./switchboard.mjs";
+import { testRuns } from "./test-runs.mjs";
 
 const isFailure = (input) => input.hook_event_name === "PostToolUseFailure";
 // When the agent's context was last compacted.
@@ -199,8 +200,8 @@ async function serialReads(input, io) {
 const sameFile = async (input) => recordEdit(input);
 
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile },
-  PostToolUseFailure: { repeat, language, serialReads },
+  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile, testRuns },
+  PostToolUseFailure: { repeat, language, serialReads, testRuns },
 };
 
 export const postToolUse = async (input, io) => merge(await runChecks(CHECKS[input.hook_event_name] ?? {}, input.hook_event_name, input, io));

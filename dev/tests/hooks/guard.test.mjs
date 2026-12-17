@@ -106,8 +106,15 @@ test("a check that fails at SessionStart is reported, and the others still answe
   assert.deepEqual(reports, [["TokenEconomizer's defaults", true], ["SessionStart te", true]]);
 });
 
-// Each command is a process the person waits for.
-test("hooks.json registers the hooks module and no command", () => {
+// Each command is a process the person waits for. The one exception is the environment script,
+// which only a SessionStart command can write: one shell running builtins, once per start.
+test("hooks.json registers the hooks module and only the environment script command", () => {
   const hooksJson = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8"));
-  assert.deepEqual(hooksJson, { modules: ["./module.tsx"] });
+  assert.deepEqual(Object.keys(hooksJson).sort(), ["hooks", "modules"]);
+  assert.deepEqual(hooksJson.modules, ["./module.tsx"]);
+  assert.deepEqual(Object.keys(hooksJson.hooks), ["SessionStart"]);
+  const [command, ...others] = hooksJson.hooks.SessionStart.flatMap((m) => m.hooks);
+  assert.equal(others.length, 0);
+  assert.match(command.command, /CLAUDE_ENV_FILE/);
+  assert.doesNotMatch(command.command, /(?:^|[;&|(]\s*)(?:sh|bash|cat|sed|mkdir|find|node|python)\s/, "builtins only, no process past the hook's own shell");
 });

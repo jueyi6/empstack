@@ -84,6 +84,8 @@ export async function prune(keepId, io, now = Date.now()) {
   await io.write(marker, "");
   const kept = await keepMs(io);
   await pruneOld(under(root, "sessions"), now, io, kept, segment(keepId));
+  // A test run's output is read in the session that made it.
+  await pruneOld(under(root, "test-runs"), now, io, 2 * DAY_MS, keepId);
   for (const { name } of await io.list(under(root, "digests"))) {
     const dir = under(root, "digests", name);
     // A resumed session's digest is the one its next compaction adds to.
