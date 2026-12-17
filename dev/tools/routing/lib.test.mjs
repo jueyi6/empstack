@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +25,12 @@ process.stdin.on("end", () => {
     process.exit(2);
   }
   if (mode === "hang") return setInterval(() => {}, 1000);
+  if (mode === "cwd") {
+    let seen = "empty";
+    try { seen = readFileSync(".git/HEAD", "utf8").trim() + " " + readFileSync("services/billing/webhook.js", "utf8").includes("webhook"); } catch {}
+    const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: seen } }] } }, { type: "result", total_cost_usd: 0 }];
+    return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
+  }
   if (mode === "turns") {
     const turns = argv[argv.indexOf("--max-turns") + 1];
     const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "turns-" + turns } }] } }, { type: "result", total_cost_usd: 0 }];
@@ -57,7 +63,10 @@ else {
 // would start paid sessions, can be found. Windows names the key Path.
 const pathKey = Object.keys(process.env).find((k) => /^path$/i.test(k)) ?? "PATH";
 const systemDirs = process.platform === "win32" ? [join(process.env.SystemRoot ?? "C:\\Windows", "System32")] : ["/usr/bin", "/bin"];
-process.env[pathKey] = [bin, ...systemDirs].join(delimiter);
+// invoke.mjs seeds a git repository, so git's own folder joins them when it holds no claude.
+const gitDir = process.platform === "win32" ? spawnSync("where", ["git"], { encoding: "utf8", windowsHide: true }).stdout.split(/\r?\n/)[0] : "";
+const gitDirs = gitDir && !existsSync(join(dirname(gitDir), "claude.exe")) && !existsSync(join(dirname(gitDir), "claude.cmd")) ? [dirname(gitDir)] : [];
+process.env[pathKey] = [bin, ...systemDirs, ...gitDirs].join(delimiter);
 
 const { claude, judge } = await import("./lib.mjs");
 
@@ -115,4 +124,9 @@ test("invoke.mjs gives each session the --turns it is run with, 2 when none", ()
   const run = (...turns) => spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", ...turns], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "turns" } }).stdout;
   assert.match(run("--turns", "4"), /^MISS control-en: expected none, got turns-4$/m);
   assert.match(run(), /^MISS control-en: expected none, got turns-2$/m);
+});
+
+test("invoke.mjs starts each session in a shop repository on a feature branch", () => {
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "cwd" } });
+  assert.match(run.stdout, /^MISS control-en: expected none, got ref: refs\/heads\/feature\/coupons true$/m, run.stdout + run.stderr);
 });

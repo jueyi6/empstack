@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Do real Claude Code sessions, with this checkout as the only plugin and
-// empstack:slim as the main agent, start the skill a plain request calls for?
+// empstack:slim as the main agent, in repo.mjs's shop repository, start the
+// skill a plain request calls for?
 // Runs each case and records the first Skill call. Only the LISTED skills in
 // dev/tools/check.mjs start this way, and empstack:empstack starts on the
 // tasks plugin/hooks/lib/entry.mjs's NOTE names.
@@ -8,12 +9,13 @@
 // --runs is 2 by default, and so is --turns, the main agent's turns per
 // session. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { count } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
+import { seedRepo } from "./repo.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" } } });
 const RUNS = count("runs", opts.runs);
@@ -54,6 +56,10 @@ const CASES = [
 // The user's main agent; --setting-sources leaves out user settings, so it comes from a file.
 const settingsDir = mkdtempSync(join(tmpdir(), "empstack-invoke-"));
 const settings = join(settingsDir, "settings.json");
+const repo = join(settingsDir, "repo");
+mkdirSync(repo);
+seedRepo(repo);
+const copyRepo = (cwd) => cpSync(repo, cwd, { recursive: true });
 writeFileSync(settings, JSON.stringify({ agent: "empstack:slim" }));
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--settings", settings, "--strict-mcp-config", "--plugin-dir", pluginRoot,
   "--max-turns", String(TURNS), "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
@@ -62,7 +68,7 @@ const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--setting
 // a failed session does not count as one that started none. With no skill,
 // `first` is the tool it reached for instead.
 async function once(prompt) {
-  const { code, out, err } = await claude(ARGS, prompt);
+  const { code, out, err } = await claude(ARGS, prompt, { prepare: copyRepo });
   let skill = "none";
   let first;
   let cost;
