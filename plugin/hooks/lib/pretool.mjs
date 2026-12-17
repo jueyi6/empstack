@@ -5,8 +5,7 @@ import { readLanguage } from "./language-names.mjs";
 import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
 import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, textOf, toolUses } from "./lines.mjs";
-import { PICK_MODEL, commandsIn, isAboveHaiku, modelCalls } from "./model-calls.mjs";
-import { programOf } from "./shell-commands.mjs";
+import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
 import { modelKey, modelTier } from "./model-key.mjs";
 import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
@@ -146,43 +145,6 @@ async function reference(input, session, io) {
   const path = inPlugin(io, REFERENCE);
   const text = await io.read(path);
   return text === undefined ? undefined : `${MARK} The spawn rules from ${path}, so you need not read it:\n\n${text.trim()}`;
-}
-
-// The entry skill opens by the model's judgment. The session-start note that lists when is hundreds of turns
-// behind a push, so the lead's first push or pull request in a session that never opened it is held once.
-// Spawns are not held: the entry skill has no spawn procedure, and the delegate check brings the spawn rules.
-const CUES = { ship: "a push or pull request" };
-
-// Each takes a value as the next word.
-const GIT_VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"]);
-const GH_VALUED = new Set(["-R", "--repo"]);
-const positional = (args, valued) => {
-  const words = [];
-  for (let i = 0; i < args.length; i++) {
-    if (valued.has(args[i])) i++;
-    else if (!args[i].startsWith("-")) words.push(args[i]);
-  }
-  return words;
-};
-const isShip = ([program = "", ...args]) => {
-  const name = programOf(program);
-  if (name === "git") return positional(args, GIT_VALUED)[0] === "push";
-  const [group, verb] = name === "gh" ? positional(args, GH_VALUED) : [];
-  return group === "pr" && (verb === "create" || verb === "merge");
-};
-
-const cueKind = ({ tool_name: tool, tool_input: i }) => {
-  if ((tool === "Bash" || tool === "PowerShell") && typeof i?.command === "string" && [...commandsIn(i.command, tool === "PowerShell")].some(isShip)) return "ship";
-};
-
-// After the other checks and only when none refused: a lead fixes one reason of a two-reason
-// refusal and sends the call again, so a cue riding on another refusal is spent unread.
-async function entryCue(input, io) {
-  const kind = !input.agent_id && cueKind(input);
-  // With no transcript to read, whether the session opened it is unknown.
-  if (!kind || !input.transcript_path || !(await io.exists(input.transcript_path))) return;
-  if ((await scan(input.transcript_path, io)).entry !== false || !(await claim(input, io, "entry-cue", kind))) return;
-  return `[empstack] Not run: this session has not opened the Skill \`empstack:empstack\`, which has the procedure for ${CUES[kind]}. Invoke it first if the work needs that procedure; if not, send the same call again.`;
 }
 
 // Whether the session invoked the empstack entry skill.
@@ -410,8 +372,5 @@ async function sessionModel(input, io) {
 const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
 
 export async function preToolUse(input, io) {
-  const merged = merge(await runChecks(CHECKS, "PreToolUse", input, io));
-  if (merged.deny) return merged;
-  const cue = await entryCue(input, io).catch((error) => void io.report("PreToolUse entryCue", error));
-  return cue ? { ...merged, deny: cue } : merged;
+  return merge(await runChecks(CHECKS, "PreToolUse", input, io));
 }
