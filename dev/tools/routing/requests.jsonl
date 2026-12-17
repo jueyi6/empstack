@@ -118,3 +118,5 @@
 {"id":"r152","lang":"en","expected":"skill:adaptive-autocompact","text":"For this chat only, let it run to about 450k before it auto-compacts. Leave my other sessions alone."}
 {"id":"r153","lang":"ko","expected":"skill:no-prose","text":"이 저장소의 CLAUDE.md랑 .claude/rules, 스킬 문서들이 너무 길어졌어. 코드나 린트로 강제할 수 있는 규칙은 그쪽으로 옮기고, 남은 글은 그게 정말 도움이 되는지 블라인드로 비교 실험해서 효과 없는 건 지워줘."}
 {"id":"r154","lang":"en","expected":"skill:no-prose","text":"Our agent docs have sprawled: AGENTS.md, CLAUDE.md, a pile of rules and skills. Turn whatever can be checked into lints or tests, then run a blind with-and-without comparison on what's left and delete the text that doesn't earn its place."}
+{"id":"r155","lang":"ko","expected":"skill:prompt-overlay","text":"네 시스템 프롬프트에서 브라우저 고르는 문단은 나한텐 필요 없으니까 다음 세션부터 빼줘."}
+{"id":"r156","lang":"en","expected":"skill:prompt-overlay","text":"Make your system prompt say that every commit message must be in Korean, for all my future sessions."}
