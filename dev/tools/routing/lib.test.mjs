@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,4 +78,11 @@ test("invoke.mjs counts a failed session as failed, not as a session that starte
   assert.doesNotMatch(run.stdout, /^ok\s+control-en/m);
   assert.match(run.stdout, /claude exit 2 with no result: not signed in/);
   assert.match(run.stdout, /\b0 of (\d+) as expected, \1 failed/);
+});
+
+test("every invoke.mjs entry case quotes a task the session-start note names", async () => {
+  const { NOTE } = await import("../../../plugin/hooks/lib/entry.mjs");
+  const triggers = [...readFileSync(join(here, "invoke.mjs"), "utf8").matchAll(/trigger: "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(triggers.length > 0);
+  assert.deepEqual(triggers.filter((t) => !NOTE.includes(t)), []);
 });

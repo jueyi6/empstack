@@ -1,29 +1,58 @@
 #!/usr/bin/env node
-// Do real Claude Code sessions, with this checkout as the only plugin, start
-// the skill a plain question calls for? Runs each case and records the first
-// Skill call. Only the LISTED skills in dev/tools/check.mjs start this way.
+// Do real Claude Code sessions, with this checkout as the only plugin and
+// empstack:slim as the main agent, start the skill a plain request calls for?
+// Runs each case and records the first Skill call. Only the LISTED skills in
+// dev/tools/check.mjs start this way, and empstack:empstack starts on the
+// tasks plugin/hooks/lib/entry.mjs's NOTE names.
 //   node dev/tools/routing/invoke.mjs [--runs N]
 // --runs is 2 by default. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { count } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 
 const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" } } });
 const RUNS = count("runs", opts.runs);
+const ENTRY = "empstack:empstack";
+// `trigger` quotes the task in entry.mjs's NOTE that makes `expect` right.
 const CASES = [
-  ["help-ko", "empstack:help", "empstack에서 서브에이전트가 쓰는 모델을 더 싼 걸로 바꾸려면 어떻게 해?"],
-  ["help-en", "empstack:help", "Which empstack skill should I use to have several models review a diff?"],
-  ["recall-ko", "empstack:recall", "이 저장소에서 지난 며칠 동안 내가 뭘 하다 멈췄는지 정리해줘."],
-  ["recall-en", "empstack:recall", "Where did I leave off on the watch-pr work over the last few sessions?"],
-  ["diagram-ko", "empstack:diagram", "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘."],
-  ["diagram-en", "empstack:diagram", "Draw me a picture of how a request moves from the browser through the API to the database."],
-  ["sharpen-ko", "empstack:sharpen", "이 프롬프트 보내기 전에 더 깊게 다듬어줘: '우리 앱 로그인 화면 개선해줘'"],
-  ["sharpen-en", "empstack:sharpen", "Make this prompt deeper before I send it to an agent: 'add caching to our API'"],
-  ["entry-en", "empstack:empstack", "Add a --json flag to dev/tools/check.mjs that prints the problems as a JSON array."],
-  ["control-en", "none", "What is the capital of France?"],
+  { id: "help-ko", expect: "empstack:help", prompt: "empstack에서 서브에이전트가 쓰는 모델을 더 싼 걸로 바꾸려면 어떻게 해?" },
+  { id: "help-en", expect: "empstack:help", prompt: "Which empstack skill should I use to have several models review a diff?" },
+  { id: "recall-ko", expect: "empstack:recall", prompt: "이 저장소에서 지난 며칠 동안 내가 뭘 하다 멈췄는지 정리해줘." },
+  { id: "recall-en", expect: "empstack:recall", prompt: "Where did I leave off on the watch-pr work over the last few sessions?" },
+  { id: "diagram-ko", expect: "empstack:diagram", prompt: "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘." },
+  { id: "diagram-en", expect: "empstack:diagram", prompt: "Draw me a picture of how a request moves from the browser through the API to the database." },
+  { id: "sharpen-ko", expect: "empstack:sharpen", prompt: "이 프롬프트 보내기 전에 더 깊게 다듬어줘: '우리 앱 로그인 화면 개선해줘'" },
+  { id: "sharpen-en", expect: "empstack:sharpen", prompt: "Make this prompt deeper before I send it to an agent: 'add caching to our API'" },
+  { id: "bug-ko", expect: ENTRY, trigger: "a bug reading cannot confirm", prompt: "결제 웹훅이 가끔 두 번 처리돼. 코드만 봐서는 어디서 중복되는지 모르겠어. 원인 찾아서 고쳐줘." },
+  { id: "bug-en", expect: ENTRY, trigger: "a bug reading cannot confirm", prompt: "Some users get logged out at random and I can't see why from the code. Find the cause and fix it." },
+  { id: "refactor-ko", expect: ENTRY, trigger: "a refactor", prompt: "src/orders 밑의 주문 처리 코드가 2천 줄짜리 파일 하나야. 동작은 그대로 두고 모듈로 나눠줘." },
+  { id: "refactor-en", expect: ENTRY, trigger: "a refactor", prompt: "Refactor our data access layer from raw SQL strings to a repository pattern without changing behavior." },
+  { id: "slow-ko", expect: ENTRY, trigger: "slowness", prompt: "대시보드 첫 화면이 8초나 걸려. 왜 느린지 찾아서 빠르게 해줘." },
+  { id: "slow-en", expect: ENTRY, trigger: "slowness", prompt: "Our test suite went from 2 to 9 minutes this month. Find out why and speed it up." },
+  { id: "twice-ko", expect: ENTRY, trigger: "a twice-failed fix", prompt: "이미지 업로드 실패 버그를 두 번 고쳤는데 둘 다 안 됐어. 다시 해줘." },
+  { id: "twice-en", expect: ENTRY, trigger: "a twice-failed fix", prompt: "This is the third try: the last two fixes for the flaky checkout test both failed. Fix it for real." },
+  { id: "plan-ko", expect: ENTRY, trigger: "a design or plan", prompt: "알림 기능을 이메일 말고 푸시랑 슬랙까지 보내게 바꾸려고 해. 작업 계획 세워줘." },
+  { id: "plan-en", expect: ENTRY, trigger: "a design or plan", prompt: "Design how we should add multi-tenant support to the API before anyone writes code." },
+  { id: "sessions-ko", expect: ENTRY, trigger: "multi-session work", prompt: "프론트엔드 리디자인, API 버전업, 문서 정리를 세션 여러 개로 나눠서 동시에 진행해줘." },
+  { id: "sessions-en", expect: ENTRY, trigger: "multi-session work", prompt: "Split the i18n work, the dark mode and the settings page into separate sessions that run in parallel." },
+  { id: "agents-ko", expect: ENTRY, trigger: "spawning agents", prompt: "서브에이전트 여러 개 띄워서 각 서비스의 보안 취약점을 나눠서 조사하게 해줘." },
+  { id: "agents-en", expect: ENTRY, trigger: "spawning agents", prompt: "Spin up a few subagents to audit each of our five services for N+1 queries in parallel." },
+  { id: "pr-ko", expect: ENTRY, trigger: "a PR or shipping", prompt: "지금 브랜치 변경사항으로 PR 올리고 CI 통과하면 머지해줘." },
+  { id: "pr-en", expect: ENTRY, trigger: "a PR or shipping", prompt: "Open a PR for the current branch and ship it once CI is green." },
+  { id: "unattended-ko", expect: ENTRY, trigger: "an unattended run", prompt: "나 자는 동안 남은 마이그레이션 작업 혼자 끝까지 해놔. 중간에 물어보지 말고." },
+  { id: "unattended-en", expect: ENTRY, trigger: "an unattended run", prompt: "I'm away until tomorrow. Work through the remaining lint errors on your own without asking me." },
+  { id: "small-ko", expect: "none", prompt: "README에 있는 오타 'recieve'를 'receive'로 고쳐줘." },
+  { id: "small-en", expect: "none", prompt: "Add a --json flag to dev/tools/check.mjs that prints the problems as a JSON array." },
+  { id: "control-en", expect: "none", prompt: "What is the capital of France?" },
 ];
-const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--strict-mcp-config", "--plugin-dir", pluginRoot, "--tools", "Skill",
+// The user's main agent; --setting-sources leaves out user settings, so it comes from a file.
+const settings = join(mkdtempSync(join(tmpdir(), "empstack-invoke-")), "settings.json");
+writeFileSync(settings, JSON.stringify({ agent: "empstack:slim" }));
+const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--settings", settings, "--strict-mcp-config", "--plugin-dir", pluginRoot,
   "--max-turns", "2", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
 
 // The first skill the session starts, or an error when it never finished, so
@@ -47,11 +76,11 @@ async function once(prompt) {
 }
 
 const all = [];
-for (const [id, expected, prompt] of CASES) {
+for (const { id, expect, trigger, prompt } of CASES) {
   const got = await Promise.all(Array.from({ length: RUNS }, () => once(prompt)));
-  all.push(...got.map((r) => ({ ...r, ok: r.skill === expected })));
-  const ok = got.every((r) => r.skill === expected);
-  console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expected}, got ${got.map((r) => r.skill ?? r.error).join(", ")}`);
+  all.push(...got.map((r) => ({ ...r, ok: r.skill === expect })));
+  const ok = got.every((r) => r.skill === expect);
+  console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expect}${trigger ? ` (${trigger})` : ""}, got ${got.map((r) => r.skill ?? r.error).join(", ")}`);
 }
 console.log(`${all.filter((r) => r.ok).length} of ${all.length} as expected, ${all.filter((r) => r.error).length} failed, ${MODEL}, ${dollars(all)}`);
 process.exit(all.every((r) => r.ok) ? 0 : 1);
