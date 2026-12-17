@@ -44,7 +44,7 @@ test("the table holds one patch per original text, naming its lines by sha256, l
     { at: "tool Ask questions.options.label", lines: lines("The label shown."), to: "Label." },
     { at: "tool Grep", lines: lines("Searches file contents."), to: "Greps." },
   ]);
-  assert.deepEqual(table.captured, ["claude-desktop 2.1.345.647"]);
+  assert.deepEqual(table.captured, ["claude-desktop 2.1.345"], "the version without its build");
   const shipped = JSON.stringify(table);
   for (const original of ["how to start", "Subagent base", "long question", "label shown", "Searches file"]) assert.doesNotMatch(shipped, new RegExp(original));
 });

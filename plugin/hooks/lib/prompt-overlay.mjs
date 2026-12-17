@@ -6,6 +6,13 @@
 
 const BILLING = "x-anthropic-billing-header:";
 
+// A request's system prompt and tools in tokens, at about four characters to a token.
+export const promptTokens = (body) => JSON.stringify([body.system ?? "", body.tools ?? []]).length / 4;
+
+// Under this many tokens off a session's largest request, the table barely matches that Claude Code and setup (where it
+// matches it takes about 0.9k-1.4k off in a terminal and 2.8k in the desktop app): the sidebar and the release check warn.
+export const WEAK_BELOW = 500;
+
 // Splits one system block at lines that open a markdown heading or a top-level <tag> block. The segments' texts joined
 // with "\n" give the block back byte for byte.
 export function sections(text) {

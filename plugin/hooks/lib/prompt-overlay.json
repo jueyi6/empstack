@@ -1668,5 +1668,9 @@
     "8bc8d41f1fcb137dba4caf46cd37c3d6e9ad696426746a98e69ac440b71cfba7"
    ]
   }
+ ],
+ "captured": [
+  "claude-desktop 2.1.345",
+  "claude-desktop 2.1.347"
  ]
 }

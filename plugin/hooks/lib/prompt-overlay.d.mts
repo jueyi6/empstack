@@ -1,6 +1,8 @@
 export type Patch = { at: string; lines: string[]; to: string | null; around?: string[]; if?: string[]; move?: { tool: string; text: string } }
 export type Table = { captured?: string[]; patches: Patch[] }
 export type Slot = { at: string; text: string; set: (text: string) => void }
+export declare function promptTokens(body: object): number
+export declare const WEAK_BELOW: number
 export declare function sections(text: string): { title: string; text: string }[]
 export declare function sha256(text: string): Promise<string>
 export declare function slotsOf(body: object): Slot[]

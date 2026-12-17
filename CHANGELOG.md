@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Entry cue: in a session that never opened `empstack:empstack`, the lead's first Agent spawn and its first `git push` / `gh pr create|merge` are refused once with a pointer to the skill; the same call sent again goes through. The cue joins other refusals, so a call refused for something else does not use it up, and a `cat` of the skill's SKILL.md counts as opening it.
+- `dev/tools/overlay-drift.mjs`, run by `release.mjs prepare`: sends one `claude -p` request (overlay off) to a server on 127.0.0.1 that keeps it, then prints how many tokens the shipped table takes off this machine's Claude Code and which Claude Code the table was reviewed on (`captured` in the table, now without the build suffix), with a warning under 500. It never stops a release.
+
+### Changed
+
+- A system prompt overlay patch applies only where the two non-blank lines on each side of its line read as they did in review (`around` in the table, recorded from the reviewed captures by `overlay-table.mjs --lines … --capture …`). Before, a line matched anywhere, so in a newer or customised Claude Code a shortened line could sit beside reworded text no review read. Output on the reviewed captures is unchanged; over 2.1.345 → 2.1.347 the check would have kept 97% (main) and 95% (subagent) of what the 2.1.345 patches saved.
+- The sidebar's system prompt overlay row shows only on and off, with a yellow warning while the switch is on but the overlay is not working: `stopped: request refused` after a 400, or `barely applies here` when the session's largest request lost under 500 tokens. The matched-patch count (`102/143`) and the own-rules count (`yours 2/3`) are gone; a count that never reaches its total told nobody whether the overlay worked.
+- The system prompt overlay is on by default; `system prompt overlay: off` turns it off from the next session. Replayed real sessions showed no behaviour change beyond noise, and a 400 still sends the request unchanged. The setup switchboard template lists it.
+- The system prompt overlay moves the desktop app's how-to for starting other sessions (context, worktrees, cloud and remote targets, session links, cloud notes; about 3,000 characters) out of the system prompt into the `start_session` tool's description, where the tool is loaded; the when-to rules stay. Replayed on 14 real moments before a session was started, loading the tool went 17/56 → 14/56, within chance (p = 0.67). The table builder takes `moveTo` in a line review.
+- Sidebar: `empstack checks` is now `empstack specials`, and `idle compaction` is `idle summary`, since Claude Code writes a summary while idle and compacts nothing. Every hover tip is rewritten short and plain.
+
 ## 0.15.51.14 (2026-12-17)
 
 ### Added (dev)
@@ -18,7 +33,8 @@
 ### Added
 
 - A `start_session` call with no `model` is refused once with a nudge toward a cheaper model for mechanical work; the same call sent again starts the session on the caller's model.
-- Your own system prompt overlay rules: `~/.claude/empstack/prompt-overlay.md` holds find-and-replace rules (a `find:` fence, then a `replace:` fence) laid over the system prompt and tool descriptions after empstack's table, read once per session; `/empstack:prompt-overlay` writes them. A rule the file gets wrong is reported, not applied.
+- Your own system prompt overlay rules: `~/.claude/empstack/prompt-overlay.md` holds find-and-replace rules (a `find:` fence, then a `replace:` fence) laid over the system prompt and tool descriptions after empstack's table, read once per session; `/empstack:prompt-overlay` writes them. The sidebar row adds `yours applied/total`, and a rule the file gets wrong is reported, not applied.
+- The sidebar's `system prompt overlay` row shows how many of the table's patches matched, as `102/143`: the session's fullest request against the whole table.
 - Test runs keep their whole output and real exit code behind a filter. A SessionStart command, the plugin's only one because only a command can write the environment script, makes the session's shell source `hooks/test-runs.sh` (one shell running builtins: +28 ms per session start in hook-bench on Windows). Its functions wrap `node --test`, `npm test`, `pytest`, `bun test`, `go test`, `cargo test` and `npx vitest`/`jest`, also under `timeout`, so they write their output to a file and then print it: a `| head`, `| tail` or `| grep` after them no longer stops the run or hides its exit code. After the call the model gets the real exit code and counts, and for a failure the failing tests from the file, without Node's own stack frames. In 2400 test runs from past sessions, 91% were piped into such a filter; of the 403 that failed, the filter hid the exit code in all and the failure itself in 47%.
 
 ### Removed
@@ -27,10 +43,6 @@
 
 ### Changed
 
-- A system prompt overlay patch applies only where the two non-blank lines on each side of its line read as they did in review (`around` in the table, recorded from the reviewed captures by `overlay-table.mjs --lines … --capture …`). Before, a line matched anywhere, so in a newer or customised Claude Code a shortened line could sit beside reworded text no review read. Output on the reviewed captures is unchanged; over 2.1.345 → 2.1.347 the check would have kept 97% (main) and 95% (subagent) of what the 2.1.345 patches saved.
-- The sidebar's system prompt overlay row warns, in yellow, when the switch is on but the overlay is not working: `stopped: request refused` after a 400, or `barely applies here` when the session's largest request lost under 500 tokens.
-- The system prompt overlay is on by default; `system prompt overlay: off` turns it off from the next session. Replayed real sessions showed no behaviour change beyond noise, and a 400 still sends the request unchanged. The setup switchboard template lists it.
-- The system prompt overlay moves the desktop app's how-to for starting other sessions (context, worktrees, cloud and remote targets, session links, cloud notes; about 3,000 characters) out of the system prompt into the `start_session` tool's description, where the tool is loaded; the when-to rules stay. Replayed on 14 real moments before a session was started, loading the tool went 17/56 → 14/56, within chance (p = 0.67). The table builder takes `moveTo` in a line review.
 - The system prompt overlay table also matches desktop app 2.1.347, whose Glob, Grep `glob` and `output_mode`, and Read wording changed: 149 patches, the 2.1.345 ones kept. On a 2.1.347 capture it applies 100 patches to the main request and 98 to a subagent's (was 99 and 92); 2.1.345 output is unchanged.
 - README: the system prompt overlay's savings, measured: 9,033 → 7,590 tokens of system prompt and tools in a terminal (cache reads, Haiku, Claude Code 2.1.346), 55,538 → 46,903 characters on a captured app request.
 - The slim agent's prompt opens with checking the result, keeps text short in one line and says a denied call is not retried as is. These were overlay patches on slim; they now live in `plugin/agents/slim.md`, and the overlay table drops them (146 → 143 patches).

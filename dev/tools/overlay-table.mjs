@@ -53,9 +53,9 @@ function pairsOf(capture, drafts) {
   return pairs;
 }
 
-const surfaceOf = (capture) => {
+export const surfaceOf = (capture) => {
   const header = JSON.stringify(capture.system ?? "");
-  const version = /cc_version=([\w.-]+)/.exec(header)?.[1];
+  const version = /cc_version=(\d+\.\d+\.\d+)/.exec(header)?.[1];
   return version && `${/cc_entrypoint=([\w-]+)/.exec(header)?.[1] ?? "unknown"} ${version}`;
 };
 
@@ -107,8 +107,9 @@ export function linesTable(units, tags, owned = new Set()) {
   return { patches };
 }
 
-// Each patch with `around`: its surroundings in the reviewed captures, so the overlay applies it only among the neighbours
-// it was reviewed with. A patch no capture has could never apply, and stops the build.
+// The table with each patch's `around`, its surroundings in the reviewed captures, so the overlay applies it only among
+// the neighbours it was reviewed with; and `captured`, those requests' Claude Code. A patch no capture has could never
+// apply, and stops the build.
 export async function withContexts(table, captures) {
   const around = new Map(table.patches.map((p) => [p, new Set()]));
   for (const capture of captures)
@@ -123,7 +124,7 @@ export async function withContexts(table, captures) {
     }
   const missing = table.patches.filter((p) => !around.get(p).size);
   if (missing.length) throw new Error(`patches no capture has: ${missing.map((p) => `${p.at} ${JSON.stringify(p.to)?.slice(0, 60)}`).join("; ")}`);
-  return { ...table, patches: table.patches.map((p) => ({ ...p, around: [...around.get(p)].sort() })) };
+  return { ...table, captured: [...new Set(captures.map(surfaceOf).filter(Boolean))].sort(), patches: table.patches.map((p) => ({ ...p, around: [...around.get(p)].sort() })) };
 }
 
 // Indexes of the patches that apply to none of the requests: their original lines were reworded or are gone, so the

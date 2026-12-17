@@ -4,7 +4,8 @@
 //   node dev/tools/release.mjs prepare [<version>] [--trailer <line>]...
 //       moves CHANGELOG.md's "## Unreleased" under the version (the next one by default)
 //       and today's date, sets it in plugin.json, runs check.mjs and commits
-//       "chore(release): <version>". A failed check puts both files back.
+//       "chore(release): <version>". A failed check puts both files back. Before the commit it prints what the
+//       system prompt overlay's table takes off this machine's Claude Code (dev/tools/overlay-drift.mjs); that only warns.
 //   node dev/tools/release.mjs pr [--body-file <path>]
 //       brings the installed plugin to HEAD, which must be the commit that set the version, pushes it to
 //       release/<version> and opens a PR to main, or names the one open. The body defaults to the version's
@@ -176,6 +177,7 @@ function prepare(asked, trailers) {
     write([manifest, changelog]);
     stop(`check.mjs failed; ${MANIFEST} and ${CHANGELOG} are back as they were`);
   }
+  spawnSync(process.execPath, [join(root, "dev", "tools", "overlay-drift.mjs")], { cwd: root, stdio: "inherit" });
   const commit = spawnSync("git", ["commit", "-m", `chore(release): ${version}`, ...trailers.flatMap((t) => ["--trailer", t]), "--", MANIFEST, CHANGELOG], { cwd: root, encoding: "utf8" });
   if (commit.status !== 0) {
     write([manifest, changelog]);
