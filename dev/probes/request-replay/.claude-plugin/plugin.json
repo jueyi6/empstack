@@ -1,0 +1,5 @@
+{
+  "name": "request-replay",
+  "version": "0.1.0",
+  "description": "Dev probe: sends main-thread model requests with the system prompt and tools from <cwd>/.request-replay.json."
+}
