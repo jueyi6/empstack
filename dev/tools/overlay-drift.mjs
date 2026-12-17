@@ -36,8 +36,8 @@ async function captureCli() {
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const dir = mkdtempSync(join(tmpdir(), "overlay-drift-"));
-  writeFileSync(join(dir, "switches.md"), "system prompt overlay: off\n");
-  const env = { ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`, ANTHROPIC_API_KEY: "sk-capture", CLAUDE_CODE_MAX_RETRIES: "0", EMPSTACK_SWITCHES_FILE: join(dir, "switches.md") };
+  writeFileSync(join(dir, "overlay-off.md"), "system prompt overlay: off\n");
+  const env = { ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`, ANTHROPIC_API_KEY: "sk-capture", CLAUDE_CODE_MAX_RETRIES: "0", EMPSTACK_SWITCHES_FILE: join(dir, "overlay-off.md") };
   const kept = Object.fromEntries(Object.keys(env).concat("CLAUDE_CODE_ENTRYPOINT").map((k) => [k, process.env[k]]));
   Object.assign(process.env, env);
   delete process.env.CLAUDE_CODE_ENTRYPOINT;
