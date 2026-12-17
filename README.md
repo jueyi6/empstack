@@ -38,6 +38,23 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 
 > **Early version.** CI runs the tests on Ubuntu, Windows and macOS. Real use so far is on one Windows PC, and not every skill has been checked there. Please report anything odd as an issue.
 
+## What saves tokens
+
+- **slim agent.** A shorter system prompt and fewer tools. The first request is 45% smaller in a terminal and 61% smaller in the app's shell (table above).
+- **Tool pruning.** Tools this repository has not used lately are left out. Calling one brings it back.
+- **Deferred tools.** Rarely used tools ship as names only.
+- **Skill fold.** Unused skills lose their descriptions. Listing 8,440 → 958 characters, first request 19,377 → 16,747 tokens (Haiku session with only the built-in and empstack skills).
+- **Repository facts.** Failures repeated across sessions are flagged up front in under 150 tokens.
+- **Tool output fold.** A long output enters the conversation once; after that the agent greps the saved copy. On three long-output tasks, 7 Sonnet 5.5 runs each against runs without it, cost per task fell 76%, 37% and 76%; scores were 113–114 of 114 and 105–106 of 106.
+- **Repeat reads.** Rereading an unchanged file returns one line instead of the content.
+- **Serial reads.** Reads sent one at a time get a nudge to batch them.
+- **Adaptive autocompact.** Every prompt carries a meter such as `ctx 66k/317k` (in use / compaction point), and the model picks when to compact.
+- **Loop guard.** A call that failed three times with the same input is refused outright. On long turns a judge model catches loops.
+- **Model routing.** Each subagent gets its model and effort.
+- **`claude -p` in the shell.** Blocked unless it names a model and effort.
+
+Details: [What runs on its own](#what-runs-on-its-own).
+
 ## What you get
 
 Once it is installed, Claude Code works this way.
