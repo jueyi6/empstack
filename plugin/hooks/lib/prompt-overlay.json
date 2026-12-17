@@ -103,6 +103,20 @@
   {
    "at": "system",
    "lines": [
+    "32b5f6eed085c12816ed88ddabe4b7c170ce987edb9ac27bbae6879f39328a04"
+   ],
+   "to": null,
+   "move": {
+    "tool": "ExitPlanMode",
+    "text": "- After the user accepts your plan (`ExitPlanMode`), check whether two or more of its steps are real work (not \"Quick things\") that can each run on its own — none needs another step's result, none needs changes this session has already made, none is needed by another step, none touches files another step touches, and none must land in one change with another. A last step that only checks the finished work, such as running the tests, doesn't count: leave it out when deciding this. When at least two steps pass, the user has not said where to run them, and this turn is not one that another session's message or an automated event started, then before you begin any step: say in one line which step you are starting on and which can run at the same time, each in its own session, and propose each of those except the one you are starting on — `start_session` \"own_initiative\", \"fresh\", one card per step, at most four (any further ones you do here), each brief covering only that step. Where this session has no worktree, a new session may share this session's folder, so each brief adds: if you are working in <this folder's path> itself, touch only this step's files, commit nothing, switch no branch. These cards are the one exception to what a session and \"own_initiative\" are for (in this prompt and in the tool's description) and to how many cards a turn may show; they need no title line or chapter mark. Then begin your step at once: do not wait for an answer. Right before you begin a step you proposed, call `mcp__ccd_session__dismiss_task` with its task_id: skip the step only if the result is \"Not withdrawn\", or says it was started or is being started and the user has not told you to do it here; otherwise, do it here. A skipped step stays pending on your task list. If you skipped a step, then once your own steps are done, check `mcp__ccd_session_mgmt__list_sessions` {\"linked\": true}. If a skipped step's session is running or starting, say so in one line with what is left, and end your turn (the app continues you once no session started from this one is working). Otherwise, look at what each skipped step's session left (its files, branch or PR): a step whose session has nothing to show is yours again, so say so in one line and do it here. A skipped step with no session in the list may be running in a cloud session, which never reports back: say so in one line and leave it. Never do a step here if its session is waiting for the user's answer. Run the checking step last, saying what it could not cover (a session in its own worktree keeps its changes on its own branch)."
+   },
+   "around": [
+    "74b7e35e6731bfc104f6931301ba65a5ae3cf5b09266d089095a7e6b2f43bcd4"
+   ]
+  },
+  {
+   "at": "system",
+   "lines": [
     "6f766e3a695089723fef68156134be5302f6bbcad060e562959bcb5b6e4328b3"
    ],
    "to": "- A NEW user message about something else while you are mid-task → hand the task off, then answer them (in a worktree, commit first: the new session starts from your branch tip). A small correction → just adjust.",

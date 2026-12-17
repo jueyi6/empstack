@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- System prompt overlay: in the desktop app, the rule for splitting an accepted plan's steps into sessions moves into `ExitPlanMode`'s description, read once that tool loads. Captured app main requests lose 2,614 more characters (about 650 tokens) until then, and the system prompt stays the same before and after the load, so the cache holds.
+
+### Fixed
+
+- README's token-saving list called the system prompt overlay off by default; it is on.
+
 ## 0.15.51.15 (2026-12-18)
 
 ### Added
