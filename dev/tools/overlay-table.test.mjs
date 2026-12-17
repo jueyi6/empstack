@@ -124,3 +124,12 @@ test("stale lists the patches that apply to none of the given requests, by index
   assert.deepEqual(await stale(table, [request]), [1, 2]);
   assert.deepEqual(await stale(table, [request, { ...request, system: [...request.system, { type: "text", text: "Not in this request." }] }]), [1]);
 });
+
+test("a line review's moveTo takes the line out of the system prompt into that tool's description, as proposed or unchanged", () => {
+  const units = [{ n: 0, at: "system", text: "How to start one." }, { n: 1, at: "system", text: "A long how-to line." }];
+  const tags = [{ n: 0, sentences: [{ text: "How to start one.", tag: "steer" }], proposed: "How to start one.", moveTo: "Start" }, { n: 1, sentences: [{ text: "A long how-to line.", tag: "why" }], proposed: "Short how-to.", moveTo: "Start" }];
+  assert.deepEqual(linesTable(units, tags).patches, [
+    { at: "system", lines: [hash("How to start one.")], to: null, move: { tool: "Start", text: "How to start one." } },
+    { at: "system", lines: [hash("A long how-to line.")], to: null, move: { tool: "Start", text: "Short how-to." } },
+  ]);
+});

@@ -85,12 +85,13 @@ export function tableOf(captures, drafts) {
 // one patch per line whose proposed text differs (null deletes it). A line that loses a sentence tagged dup applies only
 // where the line covering it is in the request. empstack's own tools are changed at their source, not here, and so are
 // the lines of its agents (owned) unless a covering line makes the patch conditional. Refused: a patch on the billing
-// header, and one that loses a guard sentence the review did not sign off as reworded.
+// header, and one that loses a guard sentence the review did not sign off as reworded. `moveTo: <tool>` takes a system line
+// out into that tool's description (its proposed text), where the tool is in the request; the plan's split rows.
 export function linesTable(units, tags, owned = new Set()) {
   const patches = [];
   for (const u of units) {
     const t = tags[u.n];
-    if (!t || t.proposed === u.text || u.at.startsWith("tool mcp__empstack__")) continue;
+    if (!t || (t.proposed === u.text && !t.moveTo) || u.at.startsWith("tool mcp__empstack__")) continue;
     const refuse = (why) => {
       throw new Error(`#${u.n} ${why}: ${u.text.slice(0, 80)}`);
     };
@@ -99,7 +100,8 @@ export function linesTable(units, tags, owned = new Set()) {
     if (lost) refuse(`loses the guard sentence "${lost.text.trim()}"`);
     const covers = [...new Set(t.sentences.filter((s) => s.tag === "dup" && s.covers !== undefined && !(t.proposed ?? "").includes(s.text.trim())).map((s) => hash(units[s.covers].text)))];
     if (owned.has(u.text) && !covers.length) refuse("is empstack's own text in plugin/agents; change it there");
-    patches.push({ at: u.at, lines: [hash(u.text)], to: t.proposed, ...(covers.length ? { if: covers } : {}) });
+    if (t.moveTo && (u.at !== "system" || typeof t.proposed !== "string")) refuse("moves a line that is not a kept system line");
+    patches.push({ at: u.at, lines: [hash(u.text)], to: t.moveTo ? null : t.proposed, ...(covers.length ? { if: covers } : {}), ...(t.moveTo ? { move: { tool: t.moveTo, text: t.proposed } } : {}) });
   }
   return { patches };
 }
