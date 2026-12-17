@@ -80,17 +80,34 @@ export function tableOf(captures, drafts) {
 
 // From a line review (units.json: {n, at, text} per original line; tags.json: {n, sentences: [{tag, covers?}], proposed}),
 // one patch per line whose proposed text differs (null deletes it). A line that loses a sentence tagged dup applies only
-// where the line covering it is in the request. empstack's own tools are changed at their source, not here.
-export function linesTable(units, tags) {
+// where the line covering it is in the request. empstack's own tools are changed at their source, not here, and so are
+// the lines of its agents (owned) unless a covering line makes the patch conditional. Refused: a patch on the billing
+// header, and one that loses a guard sentence the review did not sign off as reworded.
+export function linesTable(units, tags, owned = new Set()) {
   const patches = [];
   for (const u of units) {
     const t = tags[u.n];
     if (!t || t.proposed === u.text || u.at.startsWith("tool mcp__empstack__")) continue;
+    const refuse = (why) => {
+      throw new Error(`#${u.n} ${why}: ${u.text.slice(0, 80)}`);
+    };
+    if (u.text.startsWith("x-anthropic-billing-header")) refuse("patches the billing header");
+    const lost = t.sentences.find((s) => s.tag === "guard" && !s.reworded && !(t.proposed ?? "").includes(s.text.trim()));
+    if (lost) refuse(`loses the guard sentence "${lost.text.trim()}"`);
     const covers = [...new Set(t.sentences.filter((s) => s.tag === "dup" && s.covers !== undefined && !(t.proposed ?? "").includes(s.text.trim())).map((s) => hash(units[s.covers].text)))];
+    if (owned.has(u.text) && !covers.length) refuse("is empstack's own text in plugin/agents; change it there");
     patches.push({ at: u.at, lines: [hash(u.text)], to: t.proposed, ...(covers.length ? { if: covers } : {}) });
   }
   return { patches };
 }
+
+// Every line of empstack's agent prompts, the text the overlay leaves to plugin/agents.
+const agentLines = () =>
+  new Set(
+    readdirSync("plugin/agents")
+      .filter((f) => f.endsWith(".md"))
+      .flatMap((f) => readFileSync(join("plugin/agents", f), "utf8").split(/\r?\n/)),
+  );
 
 const jsonFiles = (dir) =>
   readdirSync(dir)
@@ -103,7 +120,7 @@ function main() {
   const dir = positionals[0] ?? ".request-captures/review";
   const out = values.out ?? "plugin/hooks/lib/prompt-overlay.json";
   const read = (name) => JSON.parse(readFileSync(join(values.lines ?? "", name), "utf8"));
-  const table = values.lines ? linesTable(read("units.json"), read("tags.json")) : tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
+  const table = values.lines ? linesTable(read("units.json"), read("tags.json"), agentLines()) : tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
   const text = `${JSON.stringify(table, null, 1)}\n`;
   writeFileSync(out, text);
   console.log(`${table.patches.length} patches, ${Buffer.byteLength(text)} bytes -> ${out}`);

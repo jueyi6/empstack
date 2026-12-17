@@ -89,3 +89,25 @@ test("a line review gives one patch per changed line, a dup cut needing its cove
     { at: "system", lines: [hash("Gone.")], to: null },
   ]);
 });
+
+test("a line review is refused where it drops a guard sentence not signed off as reworded", () => {
+  const units = [{ n: 0, at: "system", text: "Why it is so. Never do harm." }];
+  const tags = (guard) => [{ n: 0, sentences: [{ text: "Why it is so. ", tag: "why" }, { text: "Never do harm.", ...guard }], proposed: "Do no harm." }];
+  assert.throws(() => linesTable(units, tags({ tag: "guard" })), /#0 .*guard.*Never do harm/);
+  assert.deepEqual(linesTable(units, tags({ tag: "guard", reworded: true })).patches, [{ at: "system", lines: [hash("Why it is so. Never do harm.")], to: "Do no harm." }]);
+});
+
+test("a line review is refused where it patches empstack's own agent text with no covering line, or the billing header", () => {
+  const units = [
+    { n: 0, at: "system", text: "Our agent line. Long why." },
+    { n: 1, at: "tool Bash", text: "Said elsewhere." },
+    { n: 2, at: "system", text: "x-anthropic-billing-header: cc_version=1; cch=0;" },
+  ];
+  const owned = new Set(["Our agent line. Long why."]);
+  const cut = (n, sentences) => ({ n, sentences, proposed: null });
+  assert.throws(() => linesTable(units, [cut(0, [{ text: "Our agent line. Long why.", tag: "why" }])], owned), /#0 .*plugin\/agents/);
+  assert.deepEqual(linesTable(units, [cut(0, [{ text: "Our agent line. Long why.", tag: "dup", covers: 1 }])], owned).patches, [
+    { at: "system", lines: [hash("Our agent line. Long why.")], to: null, if: [hash("Said elsewhere.")] },
+  ]);
+  assert.throws(() => linesTable(units, [undefined, undefined, cut(2, [{ text: units[2].text, tag: "machine" }])]), /#2 .*billing/);
+});
