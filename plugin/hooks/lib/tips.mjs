@@ -246,7 +246,7 @@ export const TIPS = {
     'ui/runs': '셸의 `claude -p` 실행: 모델, 강도, 상태, 시간, 토큰. 접으면 실행 중인 것만',
     'ui/all': '모든 플레이북과 스킬, 이 세션에서 쓴 횟수',
     'ui/group': '플레이북·스킬 목록의 한 그룹',
-    'ui/switches': '내 설정 파일: ~/.claude/empstack/switches.md',
+    'ui/switches': '내 설정 파일: ~/.claude/empstack/switches.md.',
     'ui/delegation': '서브에이전트에 맡기는 양과 승인·중첩 규칙',
     'ui/autonomous': '긴 무인 실행이 목표 밖에서 고쳐도 되는 범위',
     'ui/checks': 'empstack이 작업 중에 붙이는 알림과 검사',
