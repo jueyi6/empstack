@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The slim agent asks, before a measured number or a difference between runs is reported, for what drove it in the run data, or for the cause to be called unknown. Replayed at a real point where Opus had reported a 36% cost gap with no analysis (Opus 5.5 high), it looked at the run data first in 4 of 6 replays against 0 of 12 without the line; at a second point, two models' equal cost called a coincidence, it changed nothing (0 of 4 each).
 - For maintainers: the module test fails if a Read, Bash, Grep or Edit call starts a process, beyond the one TokenEconomizer upkeep a session starts, so the hooks stay in the engine on the path every tool call takes.
 - Public bench plan: no pair is dropped for looping or running long, since dropping them after the fact is how a subset gets a cheaper interval; runs that cost 3× their pair are reported per side.
 - Public bench plan: each on run records how often each empstack mechanism fired (folds, hook notes, refusals), and the runner copies the session transcript and `tool-results` folder out, so a stop can name which mechanism to improve.
