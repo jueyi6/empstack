@@ -5,6 +5,7 @@
 // (A, A2, B, B2) to get a noise floor: agreement within an arm is what chance alone gives.
 //
 //   node dev/tools/shadow-replay.mjs points --out points.json [--count 50] [--max-tokens 25000] [--per-session 2] [--seed 7]
+//        [--next <regex>]   only points after which the session made a tool call ("name input") the regex matches
 //   node dev/tools/shadow-replay.mjs run --points points.json --out runs.jsonl [--capture <capture.json>] [--table <table.json>]
 //        [--arms A,A2,B,B2] [--parallel 8] [--model haiku] [--effort low] [--work <dir>]
 //   node dev/tools/shadow-replay.mjs compare runs.jsonl
@@ -38,11 +39,13 @@ export function isHuman(message) {
 }
 
 // Decision points of one transcript (its jsonl lines): one per human message in a desktop-app session whose history,
-// merged as API messages, fits under maxTokens and holds no image or tool_reference block.
+// merged as API messages, fits under maxTokens and holds no image or tool_reference block. `next` lists the tool calls
+// ("name input") the session made after it, up to the next human message.
 export function pointsFromLines(lines, { maxTokens = 25000, entrypoint = "claude-desktop" } = {}) {
   const msgs = [];
   const points = [];
   let ep = "";
+  let next = null;
   for (const line of lines) {
     let j;
     try { j = JSON.parse(line); } catch { continue; }
@@ -52,6 +55,8 @@ export function pointsFromLines(lines, { maxTokens = 25000, entrypoint = "claude
     const role = j.message.role;
     let content = typeof j.message.content === "string" ? [{ type: "text", text: j.message.content }] : j.message.content;
     if (!Array.isArray(content)) continue;
+    if (role === "user" && isHuman(j.message)) next = null;
+    if (role === "assistant") for (const b of content) if (b.type === "tool_use") next?.push(`${b.name} ${JSON.stringify(b.input)}`);
     content = content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking").map(({ cache_control, ...b }) => b);
     if (!content.length) continue;
     const prev = msgs[msgs.length - 1];
@@ -60,7 +65,7 @@ export function pointsFromLines(lines, { maxTokens = 25000, entrypoint = "claude
     if (role === "user" && isHuman(j.message) && ep === entrypoint) {
       const json = JSON.stringify(msgs);
       const size = tokens(json);
-      if (size < maxTokens && !/"type":"(image|tool_reference)"/.test(json)) points.push({ at: msgs.length, size, messages: structuredClone(msgs) });
+      if (size < maxTokens && !/"type":"(image|tool_reference)"/.test(json)) points.push({ at: msgs.length, size, messages: structuredClone(msgs), next: (next = []) });
     }
   }
   return points;
@@ -197,7 +202,7 @@ async function cmdPoints(v) {
       if (!f.endsWith(".jsonl")) continue;
       let text;
       try { text = readFileSync(join(base, d, f), "utf8"); } catch { continue; }
-      const ps = pointsFromLines(text.split("\n"), { maxTokens: Number(v["max-tokens"]) });
+      const ps = pointsFromLines(text.split("\n"), { maxTokens: Number(v["max-tokens"]) }).filter((p) => !v.next || p.next.some((c) => new RegExp(v.next).test(c)));
       if (ps.length) bySession.push([f, ps]);
     }
   }
@@ -249,7 +254,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     allowPositionals: true,
     options: {
       out: { type: "string" }, count: { type: "string", default: "50" }, "max-tokens": { type: "string", default: "25000" },
-      "per-session": { type: "string", default: "2" }, seed: { type: "string", default: "7" }, points: { type: "string" },
+      "per-session": { type: "string", default: "2" }, next: { type: "string" }, seed: { type: "string", default: "7" }, points: { type: "string" },
       capture: { type: "string", default: join(root, ".request-captures", "review", "1-main.json") },
       table: { type: "string", default: join(root, "plugin", "hooks", "lib", "prompt-overlay.json") },
       arms: { type: "string", default: "A,A2,B,B2" }, parallel: { type: "string", default: "8" },

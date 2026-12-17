@@ -96,3 +96,15 @@ test("buildArms leaves A as captured and lays the table over B", async () => {
   assert.equal(arms.B.system[0].text, "intro\nBe brief.");
   assert.equal(arms.applied, 1);
 });
+
+test("points: each keeps the tool calls that came after it, up to the next human message", () => {
+  const ps = pointsFromLines([
+    human("first question here"),
+    asst([{ type: "tool_use", id: "a", name: "ToolSearch", input: { query: "select:mcp__ccd_session__start_session" } }]),
+    line("user", "user", [{ type: "tool_result", tool_use_id: "a", content: "ok" }]),
+    asst([{ type: "tool_use", id: "b", name: "Read", input: { file_path: "x" } }]),
+    line("assistant", "assistant", [{ type: "tool_use", id: "c", name: "Bash", input: {} }], { isSidechain: true }),
+    human("second question here"),
+  ]);
+  assert.deepEqual(ps.map((p) => p.next), [['ToolSearch {"query":"select:mcp__ccd_session__start_session"}', 'Read {"file_path":"x"}'], []]);
+});
