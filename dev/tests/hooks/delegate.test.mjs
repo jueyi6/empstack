@@ -230,11 +230,14 @@ test("a typed /empstack:empstack starts empstack like the Skill call", async () 
   assert.match(await reason([typed], ON), REF);
   assert.match(await reason([typed, reference()], ON), /Spawn after the user's yes/);
   assert.match(await reason([typed, reference()], { ...ON, caller: { depth: 1, brief: "Goal: fix it." }, extra: { agent_id: "a1" } }), /Only an autopilot owner/);
-  assert.equal(await spawn([prompt("<command-name>/empstack:help</command-name>")]), undefined);
+  assert.match(await reason([prompt("<command-name>/empstack:help</command-name>")]), CUE);
 });
 
-test("sessions outside empstack, and a subagent with no meta file, are left alone", async () => {
-  assert.equal(await spawn([prompt("hi"), call("Read", { file_path: "/repo/README.md" })]), undefined);
+// The cue itself: entry-cue.test.mjs.
+const CUE = /has not opened the Skill `empstack:empstack`/;
+
+test("a lead outside empstack gets only the entry cue, and a subagent with no meta file is left alone", async () => {
+  assert.match(await reason([prompt("hi"), call("Read", { file_path: "/repo/README.md" })]), CUE);
   assert.equal(await spawn([prompt("hi")], { caller: { depth: 2, brief: "x" }, extra: { agent_id: "a1" } }), undefined);
   assert.equal(await spawn(session, { extra: { agent_id: "a1" } }), undefined);
 });

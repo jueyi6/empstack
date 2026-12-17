@@ -5,7 +5,8 @@ import { readLanguage } from "./language-names.mjs";
 import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
 import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
-import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
+import { PICK_MODEL, commandsIn, isAboveHaiku, modelCalls } from "./model-calls.mjs";
+import { programOf } from "./shell-commands.mjs";
 import { modelKey, modelTier } from "./model-key.mjs";
 import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
@@ -137,6 +138,36 @@ async function reference(input, session, io) {
   return text === undefined ? undefined : `${MARK} The spawn rules from ${path}, so you need not read it:\n\n${text.trim()}`;
 }
 
+// The entry skill opens by the model's judgment. The session-start note that lists when is hundreds of turns
+// behind a spawn or a push, so the lead's first one of each kind in a session that never opened it is held once.
+const CUES = { spawn: "spawning agents", ship: "a push or pull request" };
+async function entryCue(input, io, kind) {
+  // With no transcript to read, whether the session opened it is unknown.
+  if (!input.transcript_path || !(await io.exists(input.transcript_path)) || !(await claim(input, io, "entry-cue", kind))) return;
+  return {
+    deny: `[empstack] Not run: this session has not opened the Skill \`empstack:empstack\`, which has the procedure for ${CUES[kind]}. Invoke it first if the work needs that procedure; if not, send the same call again.`,
+  };
+}
+
+// `git -C dir push` and `git -c k=v push` too.
+function gitVerb(args) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "-C" || args[i] === "-c") i++;
+    else if (!args[i].startsWith("-")) return args[i];
+  }
+}
+const isShip = ([program = "", ...args]) => {
+  const name = programOf(program);
+  return (name === "git" && gitVerb(args) === "push") || (name === "gh" && args[0] === "pr" && (args[1] === "create" || args[1] === "merge"));
+};
+
+async function shipCue(input, io) {
+  const command = input.tool_input?.command;
+  if (input.agent_id || (input.tool_name !== "Bash" && input.tool_name !== "PowerShell") || typeof command !== "string") return;
+  if (![...commandsIn(command, input.tool_name === "PowerShell")].some(isShip)) return;
+  if (!(await scan(input.transcript_path, io)).entry) return entryCue(input, io, "ship");
+}
+
 // Whether the session invoked the empstack entry skill.
 export const isEmpstackSession = async (path, io) => (await scan(path, io)).entry;
 
@@ -182,7 +213,7 @@ async function delegate(input, io) {
     return denial && (await scan(input.transcript_path, io)).entry ? denial : undefined;
   }
   const session = await scan(input.transcript_path, io);
-  if (!session.entry) return;
+  if (!session.entry) return entryCue(input, io, "spawn");
   const [note, gate] = await Promise.all([reference(input, session, io), board.approval === "on" ? approve(input, session, io) : undefined]);
   return note ? { ...gate, context: note } : gate;
 }
@@ -359,6 +390,6 @@ async function sessionModel(input, io) {
   };
 }
 
-const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
+const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, shipCue, sessionModel, sameFile };
 
 export const preToolUse = async (input, io) => merge(await runChecks(CHECKS, "PreToolUse", input, io));

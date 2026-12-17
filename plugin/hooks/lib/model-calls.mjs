@@ -19,7 +19,7 @@ const POWERSHELL = /^(powershell|pwsh)$/;
 const FLAG_COMMAND = /^-(c|com(m(a(nd?)?)?)?)$/i;
 
 // Every command of a text, also those another command runs: find -exec, and the script given to powershell or pwsh -Command.
-function* commandsIn(text, powershell) {
+export function* commandsIn(text, powershell) {
   for (const argv of shellCommands(powershell ? fromPowerShell(text) : text)) {
     yield argv;
     if (programOf(argv[0]) === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* commandsOf(exec);
