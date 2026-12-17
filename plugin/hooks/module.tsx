@@ -1266,10 +1266,13 @@ export const register: Register = (on, options) => {
     }
     const builtinList = isNamed ? await builtins?.names : undefined
     // The engine counts the system prompt and tools as it built them; the overlay's change goes back where it was made.
-    const sent = opened.has('parts') && parts ? overlaidBreakdown(parts.breakdown, started.promptOverlay === 'on' ? overlayShrink() : undefined) : undefined
+    const shrink = started.promptOverlay === 'on' ? overlayShrink() : undefined
+    const sent = opened.has('parts') && parts ? overlaidBreakdown(parts.breakdown, shrink) : undefined
     const reading = sent ? readingOf(sent.breakdown, builtinList) : undefined
-    // Only a reading taken since the last measure seeds the start values, so one from before a /clear never does.
-    if (reading && firstReading === undefined && parts?.at === measured) firstReading = startOf(reading)
+    // Only a reading taken since the last measure seeds the start values, so one from before a /clear never does; while
+    // the overlay is on, only one taken once it has sent a system prompt.
+    const isSent = started.promptOverlay !== 'on' || shrink !== undefined || overlayHealth() === 'refused'
+    if (reading && firstReading === undefined && parts?.at === measured && isSent) firstReading = startOf(reading)
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth())
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
@@ -1348,15 +1351,15 @@ export const register: Register = (on, options) => {
         </Button>,
       )
     const opener = (key: string, text: string) => press(`ctx-${key}`, `${foldMark(key)} ${text}`, fold(key))
-    // A number in its light's color; one that moved since the first reading shows where it started, dim, and one the
-    // system prompt overlay changed says by how much.
+    // A number in its light's color, last so the column lines up; before it, dim, what the system prompt overlay changed
+    // and where a number that moved since the first reading started.
     const number = (tokens: number, color: string, strike: boolean, was?: number, tail = '', overlay?: number) => {
-      const by = overlay !== undefined && Math.abs(overlay) >= 1 ? `  overlay ${overlay < 0 ? '-' : '+'}${sizeText(Math.abs(overlay))}` : ''
+      const by = overlay !== undefined && Math.abs(overlay) >= 1 ? `overlay ${overlay < 0 ? '-' : '+'}${sizeText(Math.abs(overlay))}  ` : ''
       return (
         <Text color={color} strikethrough={strike}>
+          {by !== '' && <Text dimColor>{by}</Text>}
           {was !== undefined && <Text dimColor>{`${sizeText(was)} → `}</Text>}
           {`${sizeText(tokens)}${tail && `  ${tail}`}`}
-          {by && <Text dimColor>{by}</Text>}
         </Text>
       )
     }

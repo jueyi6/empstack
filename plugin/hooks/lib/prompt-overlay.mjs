@@ -20,6 +20,19 @@ export function shrinkOf(original, sent) {
   };
 }
 
+// What the sidebar keeps once `original` went out as `tabled` (the table alone) and `sent`. A thread's later requests carry
+// the billing header alone, so only one with system prompt text counts: `fullest` is the largest prompt and what the
+// table took off it, `main` the largest system prompt's shrink, the main thread's.
+export function seenOf(seen, original, tabled, sent) {
+  if (!slotsOf(original).some((s) => s.at === "system")) return seen;
+  const size = promptTokens(original);
+  const shrink = shrinkOf(original, sent);
+  return {
+    fullest: size > (seen.fullest?.size ?? -1) ? { size, saved: size - promptTokens(tabled) } : seen.fullest,
+    main: shrink.system[0] >= (seen.main?.system[0] ?? 0) ? shrink : seen.main,
+  };
+}
+
 // Under this many tokens off a session's largest request, the table barely matches that Claude Code and setup (where it
 // matches it takes about 0.9k-1.4k off in a terminal and 2.8k in the desktop app): the sidebar and the release check warn.
 export const WEAK_BELOW = 500;

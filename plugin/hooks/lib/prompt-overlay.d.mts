@@ -4,6 +4,8 @@ export type Slot = { at: string; text: string; set: (text: string) => void }
 export declare function promptTokens(body: object): number
 export type Shrink = { system: [number, number]; tools: Record<string, [number, number]> }
 export declare function shrinkOf(original: object, sent: object): Shrink
+export type Seen = { fullest?: { size: number; saved: number }; main?: Shrink }
+export declare function seenOf(seen: Seen, original: object, tabled: object, sent: object): Seen
 export declare const WEAK_BELOW: number
 export declare function sections(text: string): { title: string; text: string }[]
 export declare function sha256(text: string): Promise<string>

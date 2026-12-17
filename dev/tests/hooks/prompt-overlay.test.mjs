@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { applyRules, aroundOf, overlay, parseRules, sections, sendOverlaid, shrinkOf } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
+import { applyRules, aroundOf, overlay, parseRules, sections, seenOf, sendOverlaid, shrinkOf } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -243,4 +243,16 @@ test("shrinkOf gives the characters of the system prompt and of each tool, befor
   assert.deepEqual(got.tools.Bash, [JSON.stringify(before.tools[0]).length, JSON.stringify(after.tools[0]).length]);
   assert.equal(got.tools.Read[0], got.tools.Read[1]);
   assert.deepEqual(shrinkOf({}, {}), { system: [2, 2], tools: {} });
+});
+
+test("seenOf keeps the request that carried the system prompt, not a thread's later billing-only ones", () => {
+  const billing = { type: "text", text: "x-anthropic-billing-header: cc_version=2" };
+  const full = { system: [billing, { type: "text", text: "You are Claude Code. ".repeat(200) }], tools: [{ name: "Bash", description: "Run a command. ".repeat(50) }] };
+  const cut = { system: [billing, { type: "text", text: "You are Claude Code." }], tools: [{ name: "Bash", description: "Run a command." }] };
+  const later = { system: [billing], messages: [] };
+  const once = seenOf({}, full, cut, cut);
+  assert.ok(once.fullest.saved > 500);
+  assert.deepEqual(once.main, shrinkOf(full, cut));
+  assert.equal(seenOf(once, later, later, later), once);
+  assert.deepEqual(seenOf({}, later, later, later), {});
 });

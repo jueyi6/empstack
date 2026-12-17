@@ -3634,7 +3634,7 @@ test('the folded breakdown is the traffic light: categories, then lights by grou
 test('a number that moved since the session first read the breakdown shows where it started, until /clear starts over', async ($, on) => {
   const messages = cat('messages', 5469)
   const breakdown = { categories: [messages, cat('memory_files', 300)], mcpTools: [], agents: [], memoryFiles: [{ path: '/a/CLAUDE.md', type: 'User', tokens: 300 }] }
-  engine(on, { language: '{"language":"English"}', breakdown })
+  engine(on, { language: '{"language":"English"}', breakdown, switches: 'system prompt overlay: off\n' })
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
