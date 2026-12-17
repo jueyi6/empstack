@@ -1,4 +1,5 @@
 export declare const MIN: number
+export declare const PREFIX: string
 export declare const BETA: string
 export declare const NOTE_MIN: number
 export declare function supports(model: unknown): boolean

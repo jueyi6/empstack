@@ -7,48 +7,46 @@
 // or a bare cat. Each recovery is one more API call that re-reads the whole context,
 // so a size or tool whose folds are often recovered is folded too eagerly.
 //   node dev/tools/fold-recovery.mjs [--days 14] [--project <substring>] [--exclude <substring>] [--json]
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { PREFIX } from "../../plugin/hooks/lib/tool-output-fold.mjs";
 import { fmt, isMain, table } from "./measure.mjs";
 import { findTranscripts } from "./session-overhead.mjs";
 
-const PREFIX = "empstack-fold-";
+const COPY = new RegExp(`${PREFIX}([\\w-]+)\\.txt`, "g");
 export const BUCKETS = [2000, 4000, 8000, 16000];
 export const bucketOf = (chars) => {
   const i = BUCKETS.findLastIndex((b) => chars >= b);
   return i < 0 ? `<${BUCKETS[0] / 1000}k` : i === BUCKETS.length - 1 ? `${BUCKETS[i] / 1000}k+` : `${BUCKETS[i] / 1000}-${BUCKETS[i + 1] / 1000}k`;
 };
 
-// A whole read takes the copy as it is; anything that narrows it is partial.
+const WHOLE = /^\s*(cat|type|Get-Content)(\s+-\w+)*\s+("[^"]*"|'[^']*'|\S+)\s*$/;
 export function howRead(name, input) {
   if (name === "Read") return input?.offset || input?.limit ? "partial" : "whole";
-  const command = String(input?.command ?? "");
-  return /^\s*(cat|type|Get-Content)\s+\S+\s*$/.test(command) ? "whole" : "partial";
+  return WHOLE.test(String(input?.command ?? "")) ? "whole" : "partial";
 }
 
-// folded: id -> chars of its saved copy. lines: the session's transcript lines, parsed.
-// Returns each folded result's tool and every call that went back to a copy.
 export function recoveries(folded, lines) {
   const tools = new Map();
-  const calls = [];
+  const calls = new Map();
   for (const e of lines) {
     if (e?.type !== "assistant" || !Array.isArray(e.message?.content)) continue;
     for (const b of e.message.content) {
       if (b?.type !== "tool_use") continue;
       tools.set(b.id, b.name);
-      const input = JSON.stringify(b.input ?? {});
-      if (!input.includes(PREFIX)) continue;
-      for (const id of folded.keys())
-        if (id !== b.id && input.includes(`${PREFIX}${id}`)) calls.push({ id, by: b.name, how: howRead(b.name, b.input) });
+      for (const [, id] of JSON.stringify(b.input ?? {}).matchAll(COPY))
+        if (folded.has(id) && id !== b.id) calls.set(id, [...(calls.get(id) ?? []), { id, by: b.name, how: howRead(b.name, b.input) }]);
     }
   }
-  return [...folded].map(([id, chars]) => ({ id, chars, tool: tools.get(id) ?? "?", calls: calls.filter((c) => c.id === id) }));
+  return [...folded].map(([id, chars]) => ({ id, chars, tool: tools.get(id) ?? "?", calls: calls.get(id) ?? [] }));
 }
 
-const parse = (file) =>
-  readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap((l) => {
+// Only assistant lines carry tool calls; the rest hold the large results themselves.
+const toolLines = (file) =>
+  readFileSync(file, "utf8").split("\n").flatMap((l) => {
+    if (!l.includes('"tool_use"')) return [];
     try {
       return [JSON.parse(l)];
     } catch {
@@ -56,41 +54,49 @@ const parse = (file) =>
     }
   });
 
-// A session is its main transcript plus its subagents' (<session>/subagents/*.jsonl).
+// Subagents, workflow ones included, sit anywhere under <session>/subagents/.
 export function sessionsOf(found) {
   const sessions = new Map();
   for (const f of found) {
-    const dir = /[\\/]subagents[\\/]/.test(f.file) ? dirname(dirname(f.file)) : f.file.replace(/\.jsonl$/, "");
-    if (!sessions.has(dir)) sessions.set(dir, { dir, project: f.project, files: [] });
-    sessions.get(dir).files.push(f.file);
+    const dir = f.file.replace(/[\\/]subagents[\\/].*$/, "").replace(/\.jsonl$/, "");
+    if (!sessions.has(dir)) sessions.set(dir, { dir, project: f.project });
   }
   return [...sessions.values()];
 }
 
+// The date window picks sessions by any one file; a session is then read whole.
+export function filesOf(dir) {
+  const walk = (d) =>
+    (existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []).flatMap((e) =>
+      e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".jsonl") ? [join(d, e.name)] : [],
+    );
+  return [...(existsSync(`${dir}.jsonl`) ? [`${dir}.jsonl`] : []), ...walk(join(dir, "subagents"))];
+}
+
 function foldedIn(dir) {
   const folded = new Map();
-  let names = [];
-  try {
-    names = readdirSync(join(dir, "tool-results")).filter((n) => n.startsWith(PREFIX) && n.endsWith(".txt"));
-  } catch {}
-  for (const n of names) folded.set(basename(n, ".txt").slice(PREFIX.length), readFileSync(join(dir, "tool-results", n), "utf8").length);
+  const results = join(dir, "tool-results");
+  for (const n of existsSync(results) ? readdirSync(results) : []) {
+    const id = n.startsWith(PREFIX) && n.endsWith(".txt") && n.slice(PREFIX.length, -4);
+    if (id) folded.set(id, readFileSync(join(results, n), "utf8").length);
+  }
   return folded;
 }
 
+const zero = () => ({ folds: 0, recovered: 0, partial: 0, whole: 0 });
 export function summarize(folds) {
   const group = (key) => {
     const m = new Map();
     for (const f of folds) {
-      const k = key(f);
-      const g = m.get(k) ?? { folds: 0, recovered: 0, partial: 0, whole: 0 };
+      const g = m.get(key(f)) ?? zero();
       g.folds++;
       if (f.calls.length) g.recovered++;
       for (const c of f.calls) g[c.how]++;
-      m.set(k, g);
+      m.set(key(f), g);
     }
     return m;
   };
-  return { all: group(() => "all").get("all") ?? { folds: 0, recovered: 0, partial: 0, whole: 0 }, bySize: group((f) => bucketOf(f.chars)), byTool: group((f) => f.tool) };
+  return { all: group(() => "all").get("all") ?? zero(), bySize: group((f) => bucketOf(f.chars)), byTool: group((f) => f.tool) };
 }
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "-");
@@ -108,7 +114,7 @@ async function main() {
     const folded = foldedIn(s.dir);
     if (!folded.size) continue;
     sessions++;
-    for (const f of recoveries(folded, s.files.flatMap(parse))) folds.push({ ...f, session: basename(s.dir), project: s.project });
+    for (const f of recoveries(folded, filesOf(s.dir).flatMap(toolLines))) folds.push({ ...f, session: basename(s.dir), project: s.project });
   }
   if (values.json) return console.log(JSON.stringify(folds));
   const { all, bySize, byTool } = summarize(folds);

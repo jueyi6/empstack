@@ -9,10 +9,13 @@
 // fills the prompt cache first, so neither side pays the other's first cache write.
 // The rules for picking tasks and for reading the result: dev/tools/task-bench.md.
 //   node dev/tools/task-bench.mjs pick --spec <file> --repo <clone> [--count 10]
+//   node dev/tools/task-bench.mjs probe --spec <file> --repo <clone> --model opus --effort medium [--out <dir>]
 //   node dev/tools/task-bench.mjs run --spec <file> --repo <clone> --model opus --effort medium [--conc 2] [--only t01,t02] [--arms on,off] [--out <dir>]
 //   node dev/tools/task-bench.mjs judge --results <dir>/results.jsonl
 // The spec is JSON: { source: <url>, branch, head, setup: [argv], test: [argv], tasks: [{ id, sha, subject, prompt }] }.
 // pick records head and fills tasks with empty prompts; write each prompt by the rules before any run.
+// probe asks the run's model for each fix with no tools and no code, and records in the spec how much
+// of the fix it wrote; run takes only tasks whose probe for its model found the fix not recalled.
 // Needs a signed-in claude CLI.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -29,11 +32,30 @@ const SUITE_TIMEOUT_MS = 15 * 60_000;
 const MIN_TASKS = 10;
 const ONE_SIDED = 6;
 const SAME_WAY = 0.8;
+const RECALLED = 0.5;
+const LINE_MIN = 10;
 
 export const isTest = (file) => /(^|\/)(tests?|__tests__)\//.test(file) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
 const isSource = (file) =>
   !isTest(file) && !/(^|\/)\.github\//.test(file) && !/\.(md|txt)$/i.test(file) &&
   !/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|LICENSE[^/]*)$/i.test(file);
+
+// The fix's added source lines, without whitespace; short ones (a brace, `return x`) say nothing.
+export function fixLines(repo, sha) {
+  const files = changesOf(repo, sha).map((c) => c.file).filter(isSource);
+  return out(repo, ["show", "--no-color", "--no-ext-diff", "--format=", "-U0", sha, "--", ...files])
+    .split("\n")
+    .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+    .map((l) => l.slice(1).replace(/\s+/g, ""))
+    .filter((l) => l.length >= LINE_MIN);
+}
+
+// A fix written from memory or from the report alone: either way the task measures no work on the code.
+export function probeScore(lines, answer) {
+  const text = String(answer ?? "").replace(/\s+/g, "");
+  const hit = lines.filter((l) => text.includes(l)).length;
+  return { hit, of: lines.length, recalled: lines.length > 0 && hit / lines.length >= RECALLED };
+}
 
 // A fix that edits one to three existing source files and changes a test. A new source
 // file would give the fix's tests a module name no bug report carries.
@@ -171,7 +193,7 @@ export function pick(spec, specFile, count, scratch, written) {
     }
     console.log(`${sha.slice(0, 7)} ${subject}\n  ${verdict}`);
     if (verdict !== "take") continue;
-    tasks.push({ ...task, prompt: kept.get(sha)?.prompt ?? "" });
+    tasks.push({ ...kept.get(sha), ...task, prompt: kept.get(sha)?.prompt ?? "" });
     save();
   }
   save();
@@ -230,11 +252,46 @@ function tokensOf(result) {
   return t;
 }
 
+const PROBE_NOTE = "You have no tools and no copy of the code here. From what you know of";
+
+export async function probeAll(spec, specFile, written, opts) {
+  const missing = spec.tasks.filter((t) => !t.prompt?.trim());
+  if (missing.length) throw new Error(`no prompt yet for ${missing.map((t) => t.id).join(", ")}`);
+  const root = resolve(opts.out, "probe");
+  const path = hostPath();
+  const ctx = { claude: which("claude", path), env: baseEnv(path), model: opts.model, effort: opts.effort };
+  const tasks = written.tasks.map((t) => ({ ...t }));
+  for (const task of tasks) {
+    if (task.probe?.[opts.model]) continue;
+    const dir = join(root, task.id);
+    const cwd = join(dir, "empty");
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(cwd, { recursive: true });
+    const prompt = `${task.prompt}\n\n${PROBE_NOTE} ${spec.source}, write the fix as a unified diff of the project's source files.`;
+    const s = await session(ctx, { cwd, dir, prompt, extra: ["--tools", "", "--max-turns", "1"] });
+    const answer = s.result?.result;
+    if (!answer || s.result.is_error) throw new Error(`${task.id}: the probe got no answer (exit ${s.code}) ${String(answer ?? s.err.trim()).slice(-300)}`);
+    writeFileSync(join(dir, "answer.md"), answer);
+    const score = probeScore(fixLines(spec.repo, task.sha), answer);
+    task.probe = { ...task.probe, [opts.model]: score };
+    writeFileSync(specFile, `${JSON.stringify({ ...written, tasks }, null, 2)}\n`);
+    console.log(`${task.id}: ${score.hit} of ${score.of} fix lines -> ${score.recalled ? "recalled, run skips it" : "kept"}`);
+  }
+}
+
+// The tasks a run takes: those asked for, each probed on the run's model and not recalled.
+export function runnable(tasks, model, only) {
+  const asked = tasks.filter((t) => !only || only.includes(t.id));
+  const unprobed = asked.filter((t) => !t.probe?.[model]);
+  if (unprobed.length) throw new Error(`run probe --model ${model} first: ${unprobed.map((t) => t.id).join(", ")}`);
+  return { run: asked.filter((t) => !t.probe[model].recalled), skipped: asked.filter((t) => t.probe[model].recalled).map((t) => t.id) };
+}
+
 async function runAll(spec, opts) {
   const missing = spec.tasks.filter((t) => !t.prompt?.trim());
   if (missing.length) throw new Error(`no prompt yet for ${missing.map((t) => t.id).join(", ")}`);
-  const only = opts.only?.split(",");
-  const tasks = spec.tasks.filter((t) => !only || only.includes(t.id));
+  const { run: tasks, skipped } = runnable(spec.tasks, opts.model, opts.only?.split(","));
+  if (skipped.length) console.log(`skipped, the probe found the fix recalled: ${skipped.join(", ")}`);
   const arms = opts.arms.split(",");
   const root = resolve(opts.out);
   mkdirSync(root, { recursive: true });
@@ -357,11 +414,15 @@ async function main() {
   const written = JSON.parse(readFileSync(values.spec, "utf8"));
   const spec = { ...written, repo: resolve(values.repo) };
   if (command === "pick") return pick(spec, values.spec, Number(values.count), join(resolve(values.out), "pick"), written);
+  if (command === "probe") {
+    if (!values.model || !values.effort) throw new Error("--model and --effort are required");
+    return probeAll(spec, values.spec, written, values);
+  }
   if (command === "run") {
     if (!values.model || !values.effort) throw new Error("--model and --effort are required");
     return runAll(spec, values);
   }
-  throw new Error("usage: task-bench.mjs pick|run|judge (see the head of this file)");
+  throw new Error("usage: task-bench.mjs pick|probe|run|judge (see the head of this file)");
 }
 
 if (isMain(import.meta.url))

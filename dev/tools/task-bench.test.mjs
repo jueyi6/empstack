@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eligible, grade, judge, pick, pluginHash, pool, rowOf, snapshot, warmedUp } from "./task-bench.mjs";
+import { eligible, fixLines, grade, judge, pick, pluginHash, pool, probeAll, probeScore, rowOf, runnable, snapshot, warmedUp } from "./task-bench.mjs";
 import { parseStream } from "./live-check.mjs";
 
 const row = (task, arm, pass, cost, more = {}) => ({ task, arm, result: true, pass, cost, turns: 10, tokens: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1 }, ...more });
@@ -125,11 +125,12 @@ test("a starting copy holds the parent's own code under its package name, and gr
 test("pick records head and full shas, keeps written prompts, leaves the clone path out and its copies behind", () => {
   const { base, repo, sha, spec } = project();
   const file = join(base, "spec.json");
-  const written = { source: "fake", setup: spec.setup, test: spec.test, tasks: [{ id: "t01", sha, prompt: "keep me" }] };
+  const probe = { opus: { hit: 0, of: 1, recalled: false } };
+  const written = { source: "fake", setup: spec.setup, test: spec.test, tasks: [{ id: "t01", sha, prompt: "keep me", probe }] };
   writeFileSync(file, JSON.stringify(written));
   pick({ ...written, repo }, file, 10, join(base, "pick"), written);
   const out = JSON.parse(readFileSync(file, "utf8"));
-  assert.deepEqual([out.repo, out.head?.length, out.tasks.map((t) => [t.sha, t.prompt])], [undefined, 40, [[sha, "keep me"]]]);
+  assert.deepEqual([out.repo, out.head?.length, out.tasks.map((t) => [t.sha, t.prompt, t.probe])], [undefined, 40, [[sha, "keep me", probe]]]);
   assert.deepEqual(existsSync(join(base, "pick")) ? readdirSync(join(base, "pick")) : [], []);
   rmSync(base, { recursive: true, force: true });
 });
@@ -183,10 +184,70 @@ test("context is the main session's prompt tokens at its last and its fullest AP
   const stream = [
     assistant("m1", usage(10, 900, 0)),
     assistant("m2", usage(5, 4000, 900)),
+    assistant("m2", usage(5, 4000, 900)),
     assistant("m9", usage(1, 0, 99000), "u2"),
     assistant("m3", usage(2, 300, 1500)),
     line({ type: "result", is_error: false, num_turns: 3, total_cost_usd: 0.1, modelUsage: {} }),
   ].join("\n");
   const s = { ...parseStream(stream), code: 0, seconds: 1, err: "" };
   assert.deepEqual(rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: true }, {}).context, { last: 1802, peak: 4905 });
+});
+
+test("the probe scores a no-tools answer by the fix's added source lines it holds, whitespace aside", () => {
+  const { base, repo, sha } = project();
+  const lines = fixLines(repo, sha);
+  assert.deepEqual(lines, ["exports.f=()=>2;"], "test files and short lines are left out");
+  assert.deepEqual(probeScore(lines, "```diff\n-exports.f = () => 1;\n+exports.f = ()   => 2;\n```"), { hit: 1, of: 1, recalled: true });
+  assert.deepEqual(probeScore(lines, "+exports.f = () => 3;"), { hit: 0, of: 1, recalled: false });
+  assert.deepEqual(probeScore([], "anything"), { hit: 0, of: 0, recalled: false });
+  assert.equal(probeScore(["aaaaaaaaaa", "bbbbbbbbbb"], "aaaaaaaaaa").recalled, true, "half the lines is recalled");
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("a run takes only tasks probed on its model, and leaves out the recalled ones", () => {
+  const tasks = [
+    { id: "t01", probe: { opus: { recalled: false } } },
+    { id: "t02", probe: { opus: { recalled: true }, sonnet: { recalled: false } } },
+    { id: "t03", probe: { sonnet: { recalled: false } } },
+  ];
+  assert.throws(() => runnable(tasks, "opus"), /probe --model opus first: t03/);
+  assert.deepEqual(runnable(tasks, "opus", ["t01", "t02"]), { run: [tasks[0]], skipped: ["t02"] });
+  assert.deepEqual(runnable(tasks, "sonnet", ["t02", "t03"]).skipped, []);
+});
+
+// A repo whose one fix commit turns `before` into `after` in lib.js.
+function fixRepo(before, after) {
+  const base = mkdtempSync(join(tmpdir(), "task-bench-fix-"));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e", ...args], { cwd: base, encoding: "utf8" });
+  git("init", "-q");
+  for (const text of [before, after]) {
+    writeFileSync(join(base, "lib.js"), text);
+    git("add", "-A");
+    git("commit", "-qm", "c");
+  }
+  return { base, sha: git("rev-parse", "HEAD").trim() };
+}
+
+test("fix lines are what the fix wrote, not code it only re-indented or moved", () => {
+  const { base, sha } = fixRepo(
+    "function f(x) {\n  return compute(x, options);\n}\nconst moved = helperCall(1, 2);\n",
+    "const moved = helperCall(1, 2);\nfunction f(x) {\n  if (x != null) {\n    return compute(x, options);\n  }\n}\n++this.retries.count;\n",
+  );
+  assert.deepEqual(fixLines(base, sha), ["if(x!=null){", "++this.retries.count;"]);
+  rmSync(base, { recursive: true, force: true });
+});
+
+test("probe asks each unprobed task once and records its score in the spec", async () => {
+  const { base, sha } = fixRepo("exports.f = () => 1;\n", "exports.f = () => 2;\n");
+  const specFile = join(base, "spec.json");
+  const written = { source: "fake", tasks: [{ id: "t01", sha, prompt: "f is wrong" }, { id: "t02", sha, prompt: "again", probe: { opus: { hit: 0, of: 1, recalled: false } } }] };
+  writeFileSync(specFile, JSON.stringify(written));
+  const asked = [];
+  const ask = async (task, prompt) => (asked.push([task.id, prompt]), "+exports.f = () => 2;");
+  await probeAll({ ...written, repo: base }, specFile, written, { model: "opus", effort: "low", out: join(base, "out") }, ask);
+  assert.deepEqual(asked.map(([id]) => id), ["t01"]);
+  assert.match(asked[0][1], /^f is wrong\n\n.*no tools.*fake/s);
+  const saved = JSON.parse(readFileSync(specFile, "utf8"));
+  assert.deepEqual(saved.tasks.map((t) => t.probe.opus.recalled), [true, false]);
+  rmSync(base, { recursive: true, force: true });
 });

@@ -67,7 +67,7 @@ export function fresh(body, { stubbed, seen = new Map(), isExempt = () => false 
 }
 
 // Claude Code saves its own large outputs in the same folder as <id>.txt.
-const PREFIX = "empstack-fold-";
+export const PREFIX = "empstack-fold-";
 export const savedPath = (dir, id) => `${dir}/${PREFIX}${id}.txt`;
 
 function stubOf(text, path) {
