@@ -16,6 +16,7 @@ import { hooksTypecheck } from "./hooks-typecheck.mjs";
 import { scriptsTypecheck } from "./scripts-typecheck.mjs";
 import { moduleTest } from "./module-test.mjs";
 import { sandbox } from "./sandbox.mjs";
+import { quietRun } from "./quiet-run.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const pluginRoot = join(root, "plugin");
@@ -414,7 +415,8 @@ const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--
 // The tests run where code that leans on a default breaks: home, Claude config and
 // temp folders whose paths hold a space and non-ASCII letters, and git output settings a user may have turned on.
 const box = sandbox();
-const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : spawnSync(process.execPath, ["--test", ...tests], { stdio: "inherit", env: box.env });
+const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : quietRun("node --test", process.execPath, ["--test", ...tests], { env: box.env }, undefined, true);
+if (testRun.verdict) console.log(testRun.verdict);
 box.remove();
 if (testRun.status !== 0) problems.push("node --test failed");
 
@@ -430,6 +432,7 @@ if (scriptTypes.skipped) mustRun("scripts typecheck", scriptTypes.skipped, proce
 else if (scriptTypes.failed) problems.push(scriptTypes.failed);
 
 const moduleResult = moduleTest();
+if (moduleResult.verdict) console.log(moduleResult.verdict);
 if (moduleResult.skipped) {
   console.log(`skipped dev/tests/hooks/module.test.tsx: ${moduleResult.skipped}`);
   mustRun("module test", moduleResult.skipped, process.env.EMPSTACK_REQUIRE_MODULE_TEST === "1" && "EMPSTACK_REQUIRE_MODULE_TEST=1");

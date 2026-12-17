@@ -4,6 +4,7 @@
 
 ### Added (dev)
 
+- `dev/tools/check.mjs` prints a verdict for `node --test` and the module test instead of their whole output (1263 lines down to 3 on a pass): the counts, and for a failure each failure with its cause and the log's path (`dev/tools/quiet-run.mjs`).
 - `dev/tools/hook-bench.mjs` times the hooks module on an event that also has a command, instead of taking the command for a module that moved.
 - `dev/tools/fold-recovery.mjs` counts, from real transcripts, how often the model reads back a tool output the fold took out, partly or whole, by output size and by tool.
 - `dev/tools/task-bench.mjs probe` asks the run's model for each fix with no tools and no code; `run` leaves out a task whose answer holds half or more of the fix's added lines, and refuses a task with no probe on its model. Each run also records its context: the prompt tokens of the main session's last and largest API call.
@@ -22,6 +23,7 @@
 
 ### Changed
 
+- Adaptive autocompact's size line is now a meter, `ctx 120k/267k` (tokens in use / where the chat auto-compacts), beside every prompt instead of only the first, a size change or past 75%. The tool's and the skill's results keep the full line.
 - `empstack:slim` says to cut long search output with `head`, not any long output.
 - Sidebar tips: `this session` now says its auto-compact point applies ahead of the others, and `idle compaction` lists every condition it needs: the switch on, no DISABLE_COMPACT or DISABLE_AUTO_COMPACT, auto-compact on, a 1h main prompt cache, 54 minutes with no messages, and context at or above the number beside it.
 

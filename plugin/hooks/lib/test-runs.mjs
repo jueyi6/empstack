@@ -9,6 +9,12 @@ const RUNTIME_FRAME = /^\s*at (?:async )?.*\((?:node:|internal\/)|^\s*at (?:asyn
 
 const flat = (text) => text.replace(/\r\n/g, "\n").replace(/\s+$/, "");
 
+function last(text, patterns) {
+  let found = null;
+  for (const re of patterns) for (const m of text.matchAll(re)) if (found === null || m.index >= found.index) found = m;
+  return found === null ? null : Number(found[1]);
+}
+
 function sum(text, patterns) {
   let total = null;
   for (const re of patterns) for (const m of text.matchAll(re)) total = (total ?? 0) + Number(m[1]);
@@ -24,12 +30,16 @@ export function counts(text) {
     const n = (word) => Number(summary.match(new RegExp(`(\\d+) ${word}`))?.[1] ?? 0);
     return { pass: n("passed"), fail: n("failed") + n("errors?"), skip: n("skipped") };
   }
-  const fail = sum(text, [/^\s*(?:ℹ|#)\s*fail\s+(\d+)\s*$/gm, /^\s*(\d+)\s+fail\s*$/gm, /test result: \w+\. \d+ passed; (\d+) failed/g]);
+  const cargo = sum(text, [/test result: \w+\. \d+ passed; (\d+) failed/g]);
+  const tally = (node, bun, cargoRe) => (cargo !== null ? sum(text, [cargoRe]) ?? 0 : last(text, [node, bun]) ?? 0);
+  const fail = cargo ?? last(text, [/^\s*(?:ℹ|#)\s*fail\s+(\d+)\s*$/gm, /^\s*(\d+)\s+fail\s*$/gm]);
   if (fail === null) return null;
   return {
-    pass: sum(text, [/^\s*(?:ℹ|#)\s*pass\s+(\d+)\s*$/gm, /^\s*(\d+)\s+pass\s*$/gm, /test result: \w+\. (\d+) passed/g]) ?? 0,
+    pass: tally(/^\s*(?:ℹ|#)\s*pass\s+(\d+)\s*$/gm, /^\s*(\d+)\s+pass\s*$/gm, /test result: \w+\. (\d+) passed/g),
     fail,
-    skip: sum(text, [/^\s*(?:ℹ|#)\s*(?:skipped|todo)\s+(\d+)\s*$/gm, /^\s*(\d+)\s+(?:skip|todo)\s*$/gm, /test result: \w+\. \d+ passed; \d+ failed; (\d+) ignored/g]) ?? 0,
+    skip:
+      tally(/^\s*(?:ℹ|#)\s*skipped\s+(\d+)\s*$/gm, /^\s*(\d+)\s+skip\s*$/gm, /test result: \w+\. \d+ passed; \d+ failed; (\d+) ignored/g) +
+      (cargo !== null ? 0 : last(text, [/^\s*(?:ℹ|#)\s*todo\s+(\d+)\s*$/gm, /^\s*(\d+)\s+todo\s*$/gm]) ?? 0),
   };
 }
 

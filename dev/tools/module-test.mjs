@@ -3,9 +3,10 @@
 // CI has no claude, so it runs on a maintainer's machine.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { root } from "./measure.mjs";
 import { claudeSync } from "./routing/lib.mjs";
+import { verdict } from "./quiet-run.mjs";
 
 const pluginRoot = join(root, "plugin");
 export const TIMEOUT_MS = 10 * 60_000; // a run takes about two minutes
@@ -28,13 +29,16 @@ export function moduleTest({ env = process.env, timeout = TIMEOUT_MS } = {}) {
     // modules off, or the rollout flag could not be fetched yet, the command exits 1
     // with "hooks modules are turned off here", which says nothing about the module.
     // On Windows the timeout ends cmd.exe, which runs claude, and not claude itself: a hung claude is left running.
-    const run = claudeSync(["plugin", "test", copy], { env, timeout, stdio: ["inherit", "inherit", "pipe"], encoding: "utf8", maxBuffer: 1 << 26 });
-    process.stderr.write(run.stderr ?? "");
-    if (run.error?.code === "ETIMEDOUT") return { failed: `claude plugin test did not finish in ${timeout / 1000} s` };
-    if (run.status === 0) return {};
+    const run = claudeSync(["plugin", "test", copy], { env, timeout, stdio: ["inherit", "pipe", "pipe"], encoding: "utf8", maxBuffer: 1 << 26 });
+    const log = join(tmpdir(), "empstack-check", "module-test.log");
+    mkdirSync(dirname(log), { recursive: true });
+    const text = `${run.stdout ?? ""}\n${run.stderr ?? ""}`.replace(/\r\n/g, "\n").trim();
+    writeFileSync(log, text);
+    if (run.error?.code === "ETIMEDOUT") return { failed: `claude plugin test did not finish in ${timeout / 1000} s`, verdict: `✗ module test: did not finish\nwhole log: ${log}` };
+    if (run.status === 0) return { verdict: verdict("module test", 0, text, log) };
     if (/hooks modules are turned off here/.test(run.stderr ?? ""))
       return { skipped: "hooks modules are turned off here, or the rollout flag is not fetched yet (start claude once with network access and run again)" };
-    return { failed: "claude plugin test failed" };
+    return { failed: "claude plugin test failed", verdict: verdict("module test", run.status, text, log) };
   } finally {
     rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
