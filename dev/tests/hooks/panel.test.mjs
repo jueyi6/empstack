@@ -515,8 +515,8 @@ test("the system prompt overlay row shows only on and off, with a warning while 
   const row = (board, health, labels) => switchesOf(board, board, undefined, labels, undefined, undefined, undefined, undefined, undefined, undefined, health).checks.find((r) => r.name === "system prompt overlay");
   assert.equal(row(on, undefined).extra, undefined, "working, or no request yet");
   assert.deepEqual(row(on, "refused").extra, { value: "stopped: request refused", isWarning: true });
-  assert.deepEqual(row(on, "weak").extra, { value: "barely matches this Claude Code", isWarning: true });
+  assert.deepEqual(row(on, "weak").extra, { value: "barely applies here", isWarning: true });
   assert.deepEqual(row(on, "refused", LABELS.Korean).extra, { value: "멈춤(요청 거부됨)", isWarning: true });
-  assert.deepEqual(row(on, "weak", LABELS.Korean).extra, { value: "이 버전엔 거의 안 맞음", isWarning: true });
+  assert.deepEqual(row(on, "weak", LABELS.Korean).extra, { value: "여기선 거의 안 먹힘", isWarning: true });
   assert.equal(row(parseSwitches("system prompt overlay: off\n"), "weak").extra, undefined, "off says nothing more");
 });

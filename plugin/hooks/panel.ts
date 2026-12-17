@@ -87,7 +87,7 @@ export type Mark = 'active' | 'used' | 'idle'
 // `status` is undefined for a playbook step, which no task list tracks.
 export type StepView = { text: string; status: StepStatus | undefined; agents: Agent[] }
 // A Switches row: `name: value` plus a hint such as `(next session)`. `unreadable` is the value as the file writes it when it does not read; `value` is then what it counts as.
-// The system prompt overlay, on but not working: a 400 stopped it, or its table barely matches this Claude Code.
+// The system prompt overlay, on but not working: a 400 stopped it, or its table barely matches this Claude Code and setup.
 export type OverlayHealth = 'refused' | 'weak'
 
 export type SwitchRow = {
@@ -594,7 +594,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
     agentStart: 'start', agentWork: 'work', agentOut: 'output', agentTools: 'tools',
-    all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely matches this Claude Code', opened: 'empstack sidebar opened.',
+    all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
     delegationName: 'subagent delegation', autonomousName: 'autonomous runs', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
@@ -615,7 +615,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
     agentStart: '시작', agentWork: '작업', agentOut: '출력', agentTools: '도구',
-    all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '이 버전엔 거의 안 맞음', opened: 'empstack 사이드바를 열었음.',
+    all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',
     delegationName: '서브에이전트 위임', autonomousName: '무인 실행', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',

@@ -10,8 +10,8 @@ let rules: Promise<Rule[]> | undefined
 let isRefused = false
 let fullest: { size: number; saved: number } | undefined
 
-// Under this many tokens off the session's fullest request, the table barely matches this Claude Code (it saves about
-// 1.4k in a terminal and 2.8k in the desktop app where it matches).
+// Under this many tokens off the session's fullest request, the table barely matches this Claude Code and setup (where
+// it matches it saves about 0.9k-1.4k in a terminal and 2.8k in the desktop app).
 const WEAK_BELOW = 500
 
 // For the sidebar, while the switch is on: a 400 stopped the overlay, or the table barely matches; undefined while it works.
