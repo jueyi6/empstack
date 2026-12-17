@@ -82,14 +82,19 @@ const repeats = (tool, command) =>
   );
 const MAX_TRIES = 400;
 
-// The command with `--session-id <id>` after the last word of its one model call, which keeps a `claude -p` permission rule matching, or undefined where
+// A word the parser leaves of a redirection: `>`, `2>`, `>out`, `2>/dev/null`, `<`, `*>`. Quotes are gone, so a prompt like `">x"` counts too.
+const REDIRECT = /^(\d+|\*)?(>|<)/;
+
+// The command with `--session-id <id>` after the last word of its one model call before any redirection, which keeps a `claude -p` permission rule matching, or undefined where
 // the call names its session, may run more than once, or takes no word after its options. Each place is tried and kept only if the parse confirms it.
 export function withSessionId(tool, command, id) {
   const calls = claudeCalls(tool, command);
   if (calls.length !== 1 || !UUID.test(id)) return;
   const [{ args, words }] = calls;
   if (args.length !== words.length || args.some((a) => PICKS_SESSION.test(a)) || repeats(tool, command)) return;
-  const want = [...words, "--session-id", id].join("\0");
+  const redirect = words.findIndex((w) => REDIRECT.test(w));
+  const end = redirect < 0 ? words.length : redirect;
+  const want = [...words.slice(0, end), "--session-id", id, ...words.slice(end)].join("\0");
   const count = [...commandsIn(command, tool === "PowerShell")].length;
   let tries = 0;
   for (let at = command.search(/claude/i) + 1; at <= command.length && tries < MAX_TRIES; at++) {

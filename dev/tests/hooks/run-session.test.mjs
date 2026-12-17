@@ -16,6 +16,18 @@ test("a Bash claude -p gets --session-id after its last word, before what ends t
   assert.equal(given("C:/x/claude.exe -p hi"), `C:/x/claude.exe -p hi --session-id ${ID}`);
 });
 
+test("--session-id goes before the redirections of the call, never inside one", () => {
+  assert.equal(given('claude -p "hi" < /dev/null 2>&1 | node -e "x"'), `claude -p "hi" --session-id ${ID} < /dev/null 2>&1 | node -e "x"`);
+  assert.equal(given("claude -p hi 2>&1"), `claude -p hi --session-id ${ID} 2>&1`);
+  assert.equal(given("claude -p hi >out.txt"), `claude -p hi --session-id ${ID} >out.txt`);
+  assert.equal(given("claude -p hi 2>/dev/null"), `claude -p hi --session-id ${ID} 2>/dev/null`);
+  assert.equal(given("claude -p hi &>log"), `claude -p hi --session-id ${ID} &>log`);
+  assert.equal(given("claude -p hi > o; echo d"), `claude -p hi --session-id ${ID} > o; echo d`);
+  assert.equal(given("claude -p hi 2> err && echo ok"), `claude -p hi --session-id ${ID} 2> err && echo ok`);
+  assert.equal(given("claude -p hi 2>&1", "PowerShell"), `claude -p hi --session-id ${ID} 2>&1`);
+  assert.equal(given("claude -p hi *> log", "PowerShell"), `claude -p hi --session-id ${ID} *> log`);
+});
+
 test("a PowerShell claude -p gets --session-id, also inside powershell -Command", () => {
   const ps = (command) => given(command, "PowerShell");
   assert.equal(ps("$out = claude -p 'hi' --model haiku; $out"), `$out = claude -p 'hi' --model haiku --session-id ${ID}; $out`);
