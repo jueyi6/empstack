@@ -60,7 +60,7 @@ Details: [What runs on its own](#what-runs-on-its-own).
 
 Once it is installed, Claude Code works this way.
 
-- **Every task gets a playbook.** The entry skill names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 23 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
+- **A playbook for each stage.** When the model opens the entry skill, it names one of five stages (Wayfind, Decide, Decompose, Build, Ship) and opens the one of 23 playbooks that fits. Each playbook ends by naming the next. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
 - **Prompts stay small.** A short system prompt of empstack's own, which `/empstack:setup` offers, replaces Claude Code's default one, and tools few tasks call are listed by name only. Together they cut a request's starting prompt by 45% in the CLI and by 61% in a shell the desktop app opens (table above). [Small by design](#small-by-design) says what it keeps. The skill listing shows 6 of 55 skills, and the other 49 cost nothing until a step opens one.
 - **Each repository learns from its own sessions.** TokenEconomizer stops loading the tools a repository leaves unused over several sessions, and gives one back in the same session when the model searches for it. A failure that repeats across sessions becomes a fact told at session start, up to 4 facts and 150 tokens.
 - **Each subagent runs on the model its job needs.** At `auto`, the agent that starts a subagent picks the model and effort for that job. A switch you pin in `~/.claude/empstack/switches.md` overrides the pick.
@@ -141,7 +141,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`empstack`](plugin/skills/empstack/SKILL.md) | The workflow. Points a task to the playbook for its stage. The session-start note says when the model opens it, so you rarely type it. | Claude |
+| [`empstack`](plugin/skills/empstack/SKILL.md) | The workflow. Points a task to the playbook for its stage. The session-start note lists when it pays; opening it is the model's call, so type `/empstack:empstack <task>` to be sure. | Claude |
 | [`help`](plugin/skills/help/SKILL.md) | Answers questions about empstack, and which skill fits a job. | Claude |
 | [`adaptive-autocompact`](plugin/skills/adaptive-autocompact/SKILL.md) | Sets where this session alone auto-compacts when you ask in words ("compact this session at 350k"), or puts it back. Limited to now ("raise it to 500k for this task"), it holds until the next compaction. It has no `/empstack:` command; type `/empstack-adaptive-autocompact 400k`, `400k once` or `default` instead. | Claude |
 
