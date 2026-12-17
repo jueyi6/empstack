@@ -4,6 +4,8 @@
 // last user message, and one stubbed once is stubbed in every later request, byte for byte, so a replay matches what the
 // API saw and the thinking blocks after it stay bound.
 
+import { fromPowerShell, programOf, shellCommands } from "./shell-commands.mjs";
+
 export const MIN = 2000;
 export const BETA = "mid-conversation-system-clear-at-2026-08-21";
 // Models that take system messages inside `messages`; Claude Sonnet 5 does not.
@@ -53,10 +55,11 @@ export function fresh(body, { stubbed, seen = new Map(), isExempt = () => false 
   const names = callNames(messages);
   const out = [];
   for (const b of content) {
-    if (b?.type !== "tool_result" || b.is_error || stubbed.has(b.tool_use_id) || isExempt(b.tool_use_id)) continue;
+    if (b?.type !== "tool_result" || b.is_error || stubbed.has(b.tool_use_id)) continue;
     const raw = resultText(b);
     if (raw === null || raw.length < MIN) continue;
     const { text } = parts(raw);
+    if (isExempt(b.tool_use_id, text)) continue;
     // Claude Code saved this one itself and shows a preview naming its copy.
     if (text.startsWith("<persisted-output>")) continue;
     const name = names.get(b.tool_use_id) ?? seen.get(b.tool_use_id);
@@ -123,6 +126,20 @@ export function withBeta(headers, beta) {
 // A call that reads a saved copy back, by any path spelling.
 export const readsSaved = (input) => JSON.stringify(input ?? {}).includes(PREFIX);
 
+// A shell read of a file stays whole, as a Read does: a stub shows it for one request, and a model that reads several
+// files before answering has lost the first ones by then. A log read this way still folds.
+const READERS = new Set(["cat", "head", "tail", "nl", "less", "more", "bat", "type", "get-content", "gc"]);
+const MOVES = new Set(["cd", "pushd", "set-location", "sl"]);
+export function readsFile(input) {
+  const command = typeof input?.command === "string" ? input.command : "";
+  for (const argv of shellCommands(input?.tool === "PowerShell" ? fromPowerShell(command) : command)) {
+    const program = programOf(argv[0] ?? "");
+    if (MOVES.has(program)) continue;
+    return READERS.has(program) || (program === "sed" && !argv.some((a) => /^(-i|--in-place)/.test(a)));
+  }
+  return false;
+}
+
 // The save-then-view note: once per session, on the lead's first log-shaped Bash output of NOTE_MIN+ characters.
 export const NOTE_MIN = 6000;
 // Claude Code saves a longer Bash output to a file and shows a preview, which would drop the note.
@@ -178,6 +195,7 @@ export function tracker() {
   // Calls by id, for requests under message threads, which carry a result without its call.
   const seen = new Map();
   const readBack = new Set();
+  const fileReads = new Set();
   const stubbed = new Set();
   let refusals = 0;
   let isNoted = false;
@@ -186,13 +204,14 @@ export function tracker() {
       if (e.tool_use_id === undefined) return;
       seen.set(e.tool_use_id, e.tool);
       if (!UNTOUCHED.has(e.tool) && readsSaved(e)) readBack.add(e.tool_use_id);
+      if (!UNTOUCHED.has(e.tool) && readsFile(e)) fileReads.add(e.tool_use_id);
     },
     // After a reload or a resume a replayed history must be stubbed as it was sent: a saved copy marks a stubbed result.
     seed(names) {
       for (const name of names) if (name.startsWith(PREFIX) && name.endsWith(".txt")) stubbed.add(name.slice(PREFIX.length, -".txt".length));
     },
     toSave(body, isOn) {
-      return isOn && refusals === 0 ? fresh(body, { stubbed, seen, isExempt: (id) => readBack.has(id) }) : [];
+      return isOn && refusals === 0 ? fresh(body, { stubbed, seen, isExempt: (id, text) => readBack.has(id) || (fileReads.has(id) && !logShaped(text)) }) : [];
     },
     saved(id) {
       stubbed.add(id);

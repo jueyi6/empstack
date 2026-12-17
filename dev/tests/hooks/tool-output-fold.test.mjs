@@ -242,3 +242,22 @@ test("only a POST to a messages endpoint is a request to shape", () => {
   assert.equal(isMessages("https://api.anthropic.com/v1/messages/count_tokens", post), false);
   assert.equal(isMessages("https://api.anthropic.com/v1/messages", { method: "GET" }), false);
 });
+
+test("a shell read of a file stays whole, as a Read does, unless its output is log-shaped", () => {
+  const words = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega".split(" ");
+  const prose = Array.from({ length: 60 }, (_, i) => `${words[i % 24]} ${words[(i * 5 + 1) % 24]} ${words[(i * 7 + 2) % 24]} explains how the feature behaves when a reader needs it.`).join("\n");
+  assert.equal(logShaped(prose), false);
+  assert.equal(logShaped(big(1)), true);
+  const toSave = (tool, command, text) => {
+    const t = tracker();
+    t.saw({ tool, tool_use_id: "toolu_f", command });
+    return t.toSave({ messages: [call("toolu_f", tool), result("toolu_f", text)] }, true).length;
+  };
+  assert.equal(toSave("Bash", "cat docs/keep-warm.md", prose), 0);
+  assert.equal(toSave("Bash", `cd "/c/repo" && sed -n '240,470p' README.md | cut -c1-420`, prose), 0);
+  assert.equal(toSave("Bash", "head -300 src/app.ts", prose), 0);
+  assert.equal(toSave("PowerShell", "Get-Content docs\\notes.md", prose), 0);
+  assert.equal(toSave("Bash", "tail -200 build.log", big(1)), 1);
+  assert.equal(toSave("Bash", "npm test", prose), 1);
+  assert.equal(toSave("Bash", "sed -i 's/a/b/' x.md; git diff", prose), 1);
+});
