@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { overlay } from "../../plugin/hooks/lib/prompt-overlay.mjs";
-import { tableOf } from "./overlay-table.mjs";
+import { linesTable, tableOf } from "./overlay-table.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -66,4 +66,26 @@ test("a draft that names no row, a param path that leads nowhere, two replacemen
   const twice = [{ id: "tool Ask", draft: { description: "a" } }, { id: "subagent tool Ask", draft: { description: "b" } }];
   assert.throws(() => tableOf(captures, twice), /two replacements/);
   assert.throws(() => tableOf(captures, [{ id: "system 1.1 (start)", draft: "x" }]), /billing/);
+});
+
+test("a line review gives one patch per changed line, a dup cut needing its covering line, and skips empstack's own tools", () => {
+  const units = [
+    { n: 0, at: "system", text: "Keep it." },
+    { n: 1, at: "system", text: "Said twice. Long why." },
+    { n: 2, at: "tool Ask", text: "Asks the user." },
+    { n: 3, at: "tool mcp__empstack__x", text: "Ours." },
+    { n: 4, at: "system", text: "Gone." },
+  ];
+  const tags = [
+    { n: 0, sentences: [{ text: "Keep it.", tag: "guard" }], proposed: "Keep it." },
+    { n: 1, sentences: [{ text: "Said twice. ", tag: "dup", covers: 2 }, { text: "Long why.", tag: "why" }], proposed: null },
+    { n: 2, sentences: [{ text: "Asks the user.", tag: "machine" }], proposed: "Asks." },
+    { n: 3, sentences: [{ text: "Ours.", tag: "why" }], proposed: null },
+    { n: 4, sentences: [{ text: "Gone.", tag: "why" }], proposed: null },
+  ];
+  assert.deepEqual(linesTable(units, tags).patches, [
+    { at: "system", lines: [hash("Said twice. Long why.")], to: null, if: [hash("Asks the user.")] },
+    { at: "tool Ask", lines: [hash("Asks the user.")], to: "Asks." },
+    { at: "system", lines: [hash("Gone.")], to: null },
+  ]);
 });

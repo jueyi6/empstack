@@ -2,6 +2,7 @@
 // Builds the system prompt overlay table from reviewed captures and the drafts picked for them.
 //
 //   node dev/tools/overlay-table.mjs [<review folder>] [--out <table.json>]
+//   node dev/tools/overlay-table.mjs --lines <line review folder> [--out <table.json>]
 //
 // The folder (default .request-captures/review) holds captures (*.json, as dev/probes/request-capture saves them) and
 // drafts/*.json ({id, draft}, ids as dev/tools/request-report.mjs names rows). A system draft is the section's new text;
@@ -77,6 +78,20 @@ export function tableOf(captures, drafts) {
   };
 }
 
+// From a line review (units.json: {n, at, text} per original line; tags.json: {n, sentences: [{tag, covers?}], proposed}),
+// one patch per line whose proposed text differs (null deletes it). A line that loses a sentence tagged dup applies only
+// where the line covering it is in the request. empstack's own tools are changed at their source, not here.
+export function linesTable(units, tags) {
+  const patches = [];
+  for (const u of units) {
+    const t = tags[u.n];
+    if (!t || t.proposed === u.text || u.at.startsWith("tool mcp__empstack__")) continue;
+    const covers = [...new Set(t.sentences.filter((s) => s.tag === "dup" && s.covers !== undefined && !(t.proposed ?? "").includes(s.text.trim())).map((s) => hash(units[s.covers].text)))];
+    patches.push({ at: u.at, lines: [hash(u.text)], to: t.proposed, ...(covers.length ? { if: covers } : {}) });
+  }
+  return { patches };
+}
+
 const jsonFiles = (dir) =>
   readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
@@ -84,10 +99,11 @@ const jsonFiles = (dir) =>
     .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
 
 function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, lines: { type: "string" } } });
   const dir = positionals[0] ?? ".request-captures/review";
   const out = values.out ?? "plugin/hooks/lib/prompt-overlay.json";
-  const table = tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
+  const read = (name) => JSON.parse(readFileSync(join(values.lines ?? "", name), "utf8"));
+  const table = values.lines ? linesTable(read("units.json"), read("tags.json")) : tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
   const text = `${JSON.stringify(table, null, 1)}\n`;
   writeFileSync(out, text);
   console.log(`${table.patches.length} patches, ${Buffer.byteLength(text)} bytes -> ${out}`);
