@@ -97,6 +97,8 @@ export type SwitchRow = {
   edit?: SwitchEdit
   extra?: { value: string; edit?: { kind: 'idleMin' | 'foldSessions'; line: string; text: string } }
 }
+// Of the overlay table's patches (total), how many the session's fullest request matched (applied).
+export type OverlayCount = { applied: number; total: number }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
   | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
@@ -405,6 +407,7 @@ export function switchesOf(
   ttl?: CacheTtl,
   keptDays?: number,
   compaction?: Compaction,
+  overlay?: OverlayCount,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -421,6 +424,10 @@ export function switchesOf(
       ...(board.unreadable.has('skill fold sessions') && !row.hint ? { hint: labels.unreadable } : {}),
     }
   }
+  const overlayRow = (): SwitchRow => ({
+    ...setting('promptOverlay', 'system prompt overlay'),
+    ...(overlay && started.promptOverlay === 'on' ? { extra: { value: `${overlay.applied}/${overlay.total}` } } : {}),
+  })
   const setting = (key: SettingKey, name: string): SwitchRow => ({
     name,
     value: board[key],
@@ -510,7 +517,7 @@ export function switchesOf(
     sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), setting('promptOverlay', 'system prompt overlay')],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
@@ -537,6 +544,7 @@ export function viewOf(
   ttl?: CacheTtl,
   keptDays?: number,
   compaction?: Compaction,
+  overlay?: OverlayCount,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -562,7 +570,7 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay),
   }
 }
 

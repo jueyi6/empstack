@@ -509,3 +509,11 @@ test("skill fold carries its session count as a number field, and a changed coun
   assert.equal(fold("skill fold sessions: 8", "").hint, LABELS.English.nextSession);
   assert.equal(fold("skill fold sessions: 8").hint, undefined);
 });
+
+test("the system prompt overlay row shows how many of the table's patches this session's requests matched, only while it is on", () => {
+  const on = parseSwitches("system prompt overlay: on\n");
+  const row = (board, count) => switchesOf(board, board, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, count).checks.find((r) => r.name === "system prompt overlay");
+  assert.deepEqual(row(on, { applied: 102, total: 143 }).extra, { value: "102/143" });
+  assert.equal(row(on, undefined).extra, undefined, "no request yet");
+  assert.equal(row(parseSwitches("system prompt overlay: off\n"), { applied: 102, total: 143 }).extra, undefined);
+});

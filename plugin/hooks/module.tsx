@@ -74,7 +74,7 @@ import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
 import { folded, saw, withNote } from './tool-output-fold'
-import { overlaid } from './prompt-overlay'
+import { overlaid, overlayCount } from './prompt-overlay'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { register as tools } from './tools'
 
@@ -1261,7 +1261,7 @@ export const register: Register = (on, options) => {
     const reading = opened.has('parts') && parts ? readingOf(parts.breakdown, builtinList) : undefined
     // Only a reading taken since the last measure seeds the start values, so one from before a /clear never does.
     if (reading && firstReading === undefined && parts?.at === measured) firstReading = startOf(reading)
-    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction)
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayCount())
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {

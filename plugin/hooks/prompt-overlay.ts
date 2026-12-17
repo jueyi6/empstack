@@ -2,10 +2,15 @@ import type { EngineInterface, HttpInit } from 'claude-code'
 
 import { report } from './config'
 import { type Table, overlay, sendOverlaid } from './lib/prompt-overlay.mjs'
+import type { OverlayCount } from './panel'
 import type { Fetch } from './tool-output-fold'
 
 let table: Promise<Table | undefined> | undefined
 let isRefused = false
+let fullest: OverlayCount | undefined
+
+// For the sidebar: patches the session's fullest request matched, of the table's; none once a 400 turned the overlay off.
+export const overlayCount = () => (isRefused ? undefined : fullest)
 
 function tableOf($: EngineInterface) {
   table ??= $.fs
@@ -19,7 +24,9 @@ function tableOf($: EngineInterface) {
 }
 
 async function overlaidInit($: EngineInterface, init: HttpInit) {
-  const got = await overlay(JSON.parse(init.body as string), await tableOf($))
+  const loaded = await tableOf($)
+  const got = await overlay(JSON.parse(init.body as string), loaded)
+  if (loaded && got.applied > (fullest?.applied ?? -1)) fullest = { applied: got.applied, total: loaded.patches.length }
   return got.applied > 0 ? { ...init, body: JSON.stringify(got.body) } : undefined
 }
 
@@ -33,6 +40,6 @@ export async function overlaid($: EngineInterface, e: Fetch, isOn: boolean, send
   if (init === undefined) return send(e)
   return sendOverlaid(send, e, { ...e, init }, () => {
     isRefused = true
-    report($, 'system prompt overlay', new Error(`${e.url} refused a overlaid request with 400; requests go as they came from now on`))
+    report($, 'system prompt overlay', new Error(`${e.url} refused an overlaid request with 400; requests go as they came from now on`))
   })
 }

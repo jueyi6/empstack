@@ -16,6 +16,7 @@
 
 ### Added
 
+- The sidebar's `system prompt overlay` row shows how many of the table's patches matched, as `102/143`: the session's fullest request against the whole table.
 - Test runs keep their whole output and real exit code behind a filter. A SessionStart command, the plugin's only one because only a command can write the environment script, makes the session's shell source `hooks/test-runs.sh` (one shell running builtins: +28 ms per session start in hook-bench on Windows). Its functions wrap `node --test`, `npm test`, `pytest`, `bun test`, `go test`, `cargo test` and `npx vitest`/`jest`, also under `timeout`, so they write their output to a file and then print it: a `| head`, `| tail` or `| grep` after them no longer stops the run or hides its exit code. After the call the model gets the real exit code and counts, and for a failure the failing tests from the file, without Node's own stack frames. In 2400 test runs from past sessions, 91% were piped into such a filter; of the 403 that failed, the filter hid the exit code in all and the failure itself in 47%.
 
 ### Removed
