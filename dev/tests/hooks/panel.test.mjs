@@ -333,8 +333,8 @@ test("the Switches sub-headings, notes and the default row speak the sidebar's l
   assert.deepEqual(korean.models.map(text), ["스위치 없음: auto", "claude -p: auto"]);
   assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h"]);
   const headings = (labels) => [labels.delegationName, labels.autonomousName, labels.checksName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
-  assert.deepEqual(headings(LABELS.English), ["subagent delegation", "autonomous runs", "empstack checks", "autocompact", "sessions · built-in subagents", "by subagent type", "subagent model · effort", "Claude desktop app"]);
-  assert.deepEqual(headings(LABELS.Korean), ["서브에이전트 위임", "무인 실행", "empstack 점검", "autocompact", "세션 · 기본 서브에이전트", "서브에이전트 종류별", "서브에이전트 모델 · 추론 강도", "Claude 데스크톱 앱"]);
+  assert.deepEqual(headings(LABELS.English), ["subagent delegation", "autonomous runs", "empstack specials", "autocompact", "sessions · built-in subagents", "by subagent type", "subagent model · effort", "Claude desktop app"]);
+  assert.deepEqual(headings(LABELS.Korean), ["서브에이전트 위임", "무인 실행", "empstack specials", "autocompact", "세션 · 기본 서브에이전트", "서브에이전트 종류별", "서브에이전트 모델 · 추론 강도", "Claude 데스크톱 앱"]);
 });
 
 test("a setting, seat or mcp idle value that does not read shows as written, with what it counts as, marked unreadable", () => {

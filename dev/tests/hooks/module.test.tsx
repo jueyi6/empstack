@@ -941,7 +941,7 @@ const SETTINGS = [
   'nested subagents: off · [autopilot] · on',
   'autonomous runs',
   'autonomous scope: [goal] · nearby',
-  'empstack checks',
+  'empstack specials',
   'prose check: [on] · off',
   'serial reads: [on] · off',
   'file collisions: [on] · off',
@@ -955,7 +955,7 @@ const OFF = 'adaptive autocompact: on · [off]'
 const sizeRows = (sizes: string[]) => ['haiku', 'sonnet', 'opus', 'fable'].map((model, i) => `${model}: ${sizes[i]}`)
 const AUTO = ['[default]', '[default]', '[default]', '[default]']
 const AUTO_KO = ['[기본값]', '[기본값]', '[기본값]', '[기본값]']
-const COMPACTION = ['auto-compact: [on] · off', 'idle compaction: [on] · off [200k]']
+const COMPACTION = ['auto-compact: [on] · off', 'idle summary: [on] · off [200k]']
 const autocompactRows = (session: string, main: string[], agents = ['worker: [default]'], adaptive = ADAPTIVE) => [
   'autocompact',
   ...COMPACTION,
@@ -997,7 +997,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '스위치',
     '서브에이전트 위임',
     '무인 실행',
-    'empstack 점검',
+    'empstack specials',
     'autocompact',
     '  세션 · 기본 서브에이전트',
     '  서브에이전트 종류별',
@@ -1007,14 +1007,14 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  auto · inherit · custom',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '메인', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'autonomous scope', '유휴 요약', 'adaptive autocompact', '이 세션', 'worker', '메인', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: start · [empstack] · off',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: [on] · off',
     'nested subagents: off · autopilot · [on]',
     'autonomous scope: goal · [nearby]',
-    '유휴 압축: [on] · off [200k]',
+    '유휴 요약: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
     '이 세션: [1M]',
     'worker: [기본값]',
@@ -3380,20 +3380,20 @@ test('a press on auto-compact or idle compaction writes that key to settings.jso
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings: {}, usage: () => ({ tokens: 250_000, window: 1_000_000 }) })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const rows = async () => (await switchRows(ui, 'Switches')).filter(row => /^(auto-compact|idle compaction):/.test(row))
+  const rows = async () => (await switchRows(ui, 'Switches')).filter(row => /^(auto-compact|idle summary):/.test(row))
   const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
-  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle compaction: [on] · off [200k]'])
+  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle summary: [on] · off [200k]'])
   await ui.press({ key: 'set:autoCompactEnabled:off' })
   expect(file()).toEqual({ theme: 'dark', autoCompactEnabled: false })
-  expect(await rows()).toEqual(['auto-compact: on · [off]', 'idle compaction: [on] · off [200k] (inactive: auto-compact off)'])
+  expect(await rows()).toEqual(['auto-compact: on · [off]', 'idle summary: [on] · off [200k] (inactive: auto-compact off)'])
   await ui.press({ key: 'set:idleCompaction:off' })
   expect(file()).toEqual({ theme: 'dark', autoCompactEnabled: false, idleCompaction: false })
   // A switch that is off needs no reason beside it.
-  expect(await rows()).toEqual(['auto-compact: on · [off]', 'idle compaction: on · [off] [200k]'])
+  expect(await rows()).toEqual(['auto-compact: on · [off]', 'idle summary: on · [off] [200k]'])
   await ui.press({ key: 'set:autoCompactEnabled:on' })
   await ui.press({ key: 'set:idleCompaction:on' })
   expect(file()).toEqual({ theme: 'dark', autoCompactEnabled: true, idleCompaction: true })
-  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle compaction: [on] · off [200k]'])
+  expect(await rows()).toEqual(['auto-compact: [on] · off', 'idle summary: [on] · off [200k]'])
   expect([world.dialogs, world.toasts, await refusal(ui)]).toEqual([[], [], []])
   await ui.unmount()
 })
@@ -3405,7 +3405,7 @@ test('idle compaction that is on but cannot fire names the first gate Claude Cod
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle compaction:/.test(row))
+  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle summary:/.test(row))
   const cases: [Record<string, unknown>, number, string, string][] = [
     [{}, 250_000, '', '200k'],
     [{}, 199_400, '', '200k'],
@@ -3424,7 +3424,7 @@ test('idle compaction that is on but cannot fire names the first gate Claude Cod
     used.tokens = tokens
     await $.prompt.submit(typed('go'))
     await $.turn.complete(answered('Done.'))
-    expect([set, await idle()]).toEqual([set, [`idle compaction: [on] · off [${min}]${why}`]])
+    expect([set, await idle()]).toEqual([set, [`idle summary: [on] · off [${min}]${why}`]])
   }
   await ui.unmount()
 })
@@ -3433,8 +3433,8 @@ test('DISABLE_COMPACT from the shell keeps idle compaction from firing whatever 
   engine(on, { language: '{"language":"한국어"}', env: { DISABLE_COMPACT: '1' }, usage: () => ({ tokens: 250_000, window: 1_000_000 }) })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const rows = (await switchRows(ui, '스위치')).filter(row => /^(auto-compact|유휴 압축)/.test(row))
-  expect(rows).toEqual(['auto-compact: [on] · off', '유휴 압축: [on] · off [200k] (비활성: DISABLE_COMPACT)'])
+  const rows = (await switchRows(ui, '스위치')).filter(row => /^(auto-compact|유휴 요약)/.test(row))
+  expect(rows).toEqual(['auto-compact: [on] · off', '유휴 요약: [on] · off [200k] (비활성: DISABLE_COMPACT)'])
   await ui.unmount()
 })
 
@@ -3443,13 +3443,13 @@ test('the context idle compaction needs is typed as a size of 100k or more into 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const KEY = 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'
-  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle compaction:/.test(row))
+  const idle = async () => (await switchRows(ui, 'Switches')).filter(row => /^idle summary:/.test(row))
   const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
-  expect(await idle()).toEqual(['idle compaction: [on] · off [200k]'])
+  expect(await idle()).toEqual(['idle summary: [on] · off [200k]'])
   // Claude Code reads only digits there, so 300k goes in as 300000.
   await typeIn(ui, KEY, '300k')
   expect(file()).toEqual({ theme: 'dark', env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } })
-  expect(await idle()).toEqual(['idle compaction: [on] · off [300k]'])
+  expect(await idle()).toEqual(['idle summary: [on] · off [300k]'])
   await ui.press({ key: KEY })
   for (const bad of ['50k', 'soon']) {
     await ui.input({ key: KEY, text: bad })
@@ -3457,7 +3457,7 @@ test('the context idle compaction needs is typed as a size of 100k or more into 
   }
   await ui.input({ key: KEY, text: 'default' })
   expect(file()).toEqual({ theme: 'dark' })
-  expect(await idle()).toEqual(['idle compaction: [on] · off [200k]'])
+  expect(await idle()).toEqual(['idle summary: [on] · off [200k]'])
   await ui.unmount()
 })
 
@@ -3465,7 +3465,7 @@ test('a context floor set in the shell shows but cannot be edited here', async (
   engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '150000' } })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('idle compaction:'))).toBe('idle compaction: [on] · off [150k]')
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('idle summary:'))).toBe('idle summary: [on] · off [150k]')
   expect(await ui.find({ key: 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS' })).toBeUndefined()
   await ui.unmount()
 })
