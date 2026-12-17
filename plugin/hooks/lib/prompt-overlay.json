@@ -1681,6 +1681,20 @@
    "around": [
     "8bc8d41f1fcb137dba4caf46cd37c3d6e9ad696426746a98e69ac440b71cfba7"
    ]
+  },
+  {
+   "at": "system",
+   "lines": [
+    "a3e26a60b7fb5cd5ce107e95443772918add7de5920441404968aacbc2bba839"
+   ],
+   "to": null,
+   "move": {
+    "tool": "Artifact",
+    "text": "To make a small change to an artifact you already published with the Artifact tool in this conversation, use Edit, not a shell command, and publish the artifact again with the same file path in the same response: the Edit call(s) first, then the Artifact publish, with no Read and without waiting for the Edit result. Only if the file's text is not in this conversation, or you can't place the change exactly from it, read the file before editing it. The calls run in the order sent, so the publish sends the edited file; a publish sent in the same response as a failed Edit of that file is refused and leaves the artifact as it was, so correct the Edit and publish again."
+   },
+   "around": [
+    "445fcf2c2fc8ab5dabdd3ce0a7fe5b0c2336deae0b93295a34bf94eef3cae828"
+   ]
   }
  ],
  "captured": [
