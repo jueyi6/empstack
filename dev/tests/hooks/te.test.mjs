@@ -222,7 +222,7 @@ test("a session starts knowing which tools pruning left out, by MCP server, and 
 });
 
 function foldSession({ dir, env, repo }, id, listed) {
-  const at = "2026-12-01T05:00:00.000Z";
+  const at = new Date().toISOString(); // after the deny rule prune() just wrote
   const transcript = writeTranscript(join(dir, `${id}.jsonl`), [
     { type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, timestamp: at },
     { type: "user", promptId: "p1", uuid: "u1", timestamp: at, message: { role: "user", content: "what plugins do I have?" } },
