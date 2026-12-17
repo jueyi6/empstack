@@ -80,9 +80,19 @@ test("SKILL.md read through the shell opens empstack as the Read tool does", asy
   assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
 });
 
-test("a Skill call that fell out of the transcript's read tail still counts", async () => {
-  const { transcript, env } = session([prompt]);
-  await runPreToolUse(call(transcript, "Skill", { skill: "empstack:empstack" }), env);
+const boundary = { type: "system", subtype: "compact_boundary" };
+const carried = (name) => ({ type: "attachment", attachment: { type: "invoked_skills", skills: [{ name, path: `plugin:${name}`, content: "..." }] } });
+
+test("a skill Claude Code carried over a compaction counts, one it dropped does not", async () => {
+  const kept = session([prompt, boundary, carried("empstack:empstack"), prompt]);
+  assert.equal(denial((await runPreToolUse(call(kept.transcript, "Agent", spawn), kept.env)).stdout), undefined);
+  const dropped = session([prompt, opened, boundary, carried("other:skill"), prompt]);
+  assert.match(denial((await runPreToolUse(call(dropped.transcript, "Agent", spawn), dropped.env)).stdout) ?? "", /empstack:empstack/);
+});
+
+test("a read tail that reaches neither the start nor a compaction leaves the session unknown, so no cue", async () => {
+  const filler = { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "f", content: "x".repeat(17 * 1024 * 1024) }] } };
+  const { transcript, env } = session([prompt, filler, prompt]);
   assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
 });
 

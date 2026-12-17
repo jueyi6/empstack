@@ -4,7 +4,7 @@ import { agentKey, failKey } from "./identity.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
-import { agentFile, isBoundary, isPrompt, json, readLines, textOf, toolUses } from "./lines.mjs";
+import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, textOf, toolUses } from "./lines.mjs";
 import { PICK_MODEL, commandsIn, isAboveHaiku, modelCalls } from "./model-calls.mjs";
 import { programOf } from "./shell-commands.mjs";
 import { modelKey, modelTier } from "./model-key.mjs";
@@ -12,7 +12,7 @@ import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
-import { claim, facts, hasFacts, readDoc, saveDoc } from "./session.mjs";
+import { claim, facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
 import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, readSwitches, valueFor } from "./switchboard.mjs";
 
@@ -112,10 +112,18 @@ const relevant = (raw) =>
   raw.includes("subagents.md") ||
   (raw.includes('"type":"user"') && !raw.includes('"tool_result"'));
 
+// After a compaction Claude Code records the skills it carried over as an `invoked_skills` attachment.
+const carriesEntry = (line) =>
+  line.type === "attachment" && line.attachment?.type === "invoked_skills" && [line.attachment.skills].flat().some((s) => s?.name === "empstack:empstack");
+
+// `entry`: the entry skill is in the model's context, so only lines since the last compaction count. Undefined when
+// the read window reaches neither a compaction nor the transcript's start.
 async function scan(path, io) {
-  let entry = false, read = false, readOnce = false, approved = false, prompt, prompts = 0, boundaries = 0;
-  for (const line of await readLines(path, io, relevant)) {
-    if (isBoundary(line)) (read = false), boundaries++;
+  const window = (await io.readFrom(path, 0, TAIL_BYTES)) ?? { lines: [], end: 0 };
+  let entry = false, hasStart = window.end <= TAIL_BYTES, read = false, readOnce = false, approved = false, prompt, prompts = 0, boundaries = 0;
+  for (const line of parseJsonl(window.lines.join("\n"), relevant)) {
+    if (isBoundary(line)) (read = false), (entry = false), (hasStart = true), boundaries++;
+    else if (carriesEntry(line)) entry = true;
     else if (carries(line)) read = readOnce = true;
     else if (isPrompt(line)) {
       approved ||= readOnce;
@@ -129,7 +137,7 @@ async function scan(path, io) {
         if (isReference(use)) read = readOnce = true;
       }
   }
-  return { entry, read, approved, prompt, boundaries };
+  return { entry: entry || (hasStart ? false : undefined), read, approved, prompt, boundaries };
 }
 
 // Spawns sent together share one copy, claimed per compaction and prompt, so a copy that never arrived rides again at the next prompt.
@@ -167,18 +175,12 @@ const cueKind = ({ tool_name: tool, tool_input: i }) => {
   if ((tool === "Bash" || tool === "PowerShell") && typeof i?.command === "string" && [...commandsIn(i.command, tool === "PowerShell")].some(isShip)) return "ship";
 };
 
-// The transcript is read from its tail only, so a Skill call is also kept as it happens.
-const ENTERED = "entered";
-async function markEntry(input, io) {
-  if (!input.agent_id && isEntry({ name: input.tool_name, input: input.tool_input })) await saveDoc(input, io, ENTERED, { at: Date.now() });
-}
-
 // After the other checks, so a refusal of theirs carries the cue instead of using it up.
 async function entryCue(input, io) {
   const kind = !input.agent_id && cueKind(input);
   // With no transcript to read, whether the session opened it is unknown.
-  if (!kind || !input.transcript_path || !(await io.exists(input.transcript_path)) || (await readDoc(input, io, ENTERED))) return;
-  if (!(await claim(input, io, "entry-cue", kind)) || (await scan(input.transcript_path, io)).entry) return;
+  if (!kind || !input.transcript_path || !(await io.exists(input.transcript_path))) return;
+  if ((await scan(input.transcript_path, io)).entry !== false || !(await claim(input, io, "entry-cue", kind))) return;
   return `[empstack] Not run: this session has not opened the Skill \`empstack:empstack\`, which has the procedure for ${CUES[kind]}. Invoke it first if the work needs that procedure; if not, send the same call again.`;
 }
 
@@ -404,7 +406,7 @@ async function sessionModel(input, io) {
   };
 }
 
-const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile, markEntry };
+const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
 
 export async function preToolUse(input, io) {
   const merged = merge(await runChecks(CHECKS, "PreToolUse", input, io));

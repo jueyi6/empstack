@@ -77,19 +77,22 @@ test("approval on: the denial names the file that says what the plan holds", asy
   assert.match(readFileSync(named, "utf8"), /\*\*Approval\.\*\* Before a task's first spawn, state a delegation plan/);
 });
 
+// What Claude Code records after a compaction for a skill it carried over.
+const carried = { type: "attachment", attachment: { type: "invoked_skills", skills: [{ name: "empstack:empstack" }] } };
+
 test("approval on: a task notification or a compaction summary is not a yes", async () => {
   assert.match(await reason([entry(), reference(), notification], ON), /Spawn after the user's yes/);
-  assert.match(await reason([entry(), reference(), boundary, summary, reference()], ON), /Spawn after the user's yes/);
+  assert.match(await reason([entry(), reference(), boundary, carried, summary, reference()], ON), /Spawn after the user's yes/);
 });
 
 test("after a compaction the reference rides again, and an earlier yes still holds", async () => {
   const approved = [entry(), reference(), prompt("yes")];
-  const after = await spawn([...approved, boundary, summary], ON);
+  const after = await spawn([...approved, boundary, carried, summary], ON);
   assert.equal(after.permissionDecision, undefined);
   assert.match(after.additionalContext, REF);
-  assert.equal(await spawn([...approved, boundary, summary, reference()], ON), undefined);
-  assert.equal(await spawn([...approved, boundary, summary, handed], ON), undefined);
-  assert.match(await note([entry(), handed, boundary, summary]), REF);
+  assert.equal(await spawn([...approved, boundary, carried, summary, reference()], ON), undefined);
+  assert.equal(await spawn([...approved, boundary, carried, summary, handed], ON), undefined);
+  assert.match(await note([entry(), handed, boundary, carried, summary]), REF);
 });
 
 test("a shell command that reads the reference counts as reading it", async () => {
