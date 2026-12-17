@@ -12,7 +12,7 @@ import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
-import { claim, facts, hasFacts, readDoc } from "./session.mjs";
+import { claim, facts, hasFacts, readDoc, saveDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
 import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, readSwitches, valueFor } from "./switchboard.mjs";
 
@@ -86,9 +86,11 @@ async function repeat(input, io) {
 const nestedDenial = (why) => `[empstack] ${why} Do the work yourself, or report what is left to your lead.`;
 
 const slash = (path) => (typeof path === "string" ? path.replace(/\\/g, "/").toLowerCase() : "");
+const ENTRY_FILE = "skills/empstack/skill.md";
 const isEntry = (use) =>
   (use.name === "Skill" && use.input?.skill === "empstack:empstack") ||
-  (use.name === "Read" && slash(use.input?.file_path).endsWith("skills/empstack/skill.md"));
+  (use.name === "Read" && slash(use.input?.file_path).endsWith(ENTRY_FILE)) ||
+  ((use.name === "Bash" || use.name === "PowerShell") && slash(use.input?.command).includes(ENTRY_FILE));
 const REFERENCE = "skills/empstack/references/subagents.md";
 // Auto mode tells the model it may read files with cat in Bash, and SKILL.md names the file from its own folder, as after a cd there.
 const SHELL_REFERENCE = "references/subagents.md";
@@ -141,31 +143,43 @@ async function reference(input, session, io) {
 // The entry skill opens by the model's judgment. The session-start note that lists when is hundreds of turns
 // behind a spawn or a push, so the lead's first one of each kind in a session that never opened it is held once.
 const CUES = { spawn: "spawning agents", ship: "a push or pull request" };
-async function entryCue(input, io, kind) {
-  // With no transcript to read, whether the session opened it is unknown.
-  if (!input.transcript_path || !(await io.exists(input.transcript_path)) || !(await claim(input, io, "entry-cue", kind))) return;
-  return {
-    deny: `[empstack] Not run: this session has not opened the Skill \`empstack:empstack\`, which has the procedure for ${CUES[kind]}. Invoke it first if the work needs that procedure; if not, send the same call again.`,
-  };
-}
 
-// `git -C dir push` and `git -c k=v push` too.
-function gitVerb(args) {
+// Each takes a value as the next word.
+const GIT_VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"]);
+const GH_VALUED = new Set(["-R", "--repo"]);
+const positional = (args, valued) => {
+  const words = [];
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "-C" || args[i] === "-c") i++;
-    else if (!args[i].startsWith("-")) return args[i];
+    if (valued.has(args[i])) i++;
+    else if (!args[i].startsWith("-")) words.push(args[i]);
   }
-}
+  return words;
+};
 const isShip = ([program = "", ...args]) => {
   const name = programOf(program);
-  return (name === "git" && gitVerb(args) === "push") || (name === "gh" && args[0] === "pr" && (args[1] === "create" || args[1] === "merge"));
+  if (name === "git") return positional(args, GIT_VALUED)[0] === "push";
+  const [group, verb] = name === "gh" ? positional(args, GH_VALUED) : [];
+  return group === "pr" && (verb === "create" || verb === "merge");
 };
 
-async function shipCue(input, io) {
-  const command = input.tool_input?.command;
-  if (input.agent_id || (input.tool_name !== "Bash" && input.tool_name !== "PowerShell") || typeof command !== "string") return;
-  if (![...commandsIn(command, input.tool_name === "PowerShell")].some(isShip)) return;
-  if (!(await scan(input.transcript_path, io)).entry) return entryCue(input, io, "ship");
+const cueKind = ({ tool_name: tool, tool_input: i }) => {
+  if (tool === "Agent") return "spawn";
+  if ((tool === "Bash" || tool === "PowerShell") && typeof i?.command === "string" && [...commandsIn(i.command, tool === "PowerShell")].some(isShip)) return "ship";
+};
+
+// The transcript is read from its tail only, so a Skill call is also kept as it happens.
+const ENTERED = "entered";
+async function markEntry(input, io) {
+  if (!input.agent_id && isEntry({ name: input.tool_name, input: input.tool_input })) await saveDoc(input, io, ENTERED, { at: Date.now() });
+}
+
+// After the other checks, so a refusal of theirs carries the cue instead of using it up.
+async function entryCue(input, io) {
+  const kind = !input.agent_id && cueKind(input);
+  // With no transcript to read, whether the session opened it is unknown.
+  if (!kind || !input.transcript_path || !(await io.exists(input.transcript_path)) || (await readDoc(input, io, ENTERED))) return;
+  if (!(await claim(input, io, "entry-cue", kind)) || (await scan(input.transcript_path, io)).entry) return;
+  return `[empstack] Not run: this session has not opened the Skill \`empstack:empstack\`, which has the procedure for ${CUES[kind]}. Invoke it first if the work needs that procedure; if not, send the same call again.`;
 }
 
 // Whether the session invoked the empstack entry skill.
@@ -213,7 +227,7 @@ async function delegate(input, io) {
     return denial && (await scan(input.transcript_path, io)).entry ? denial : undefined;
   }
   const session = await scan(input.transcript_path, io);
-  if (!session.entry) return entryCue(input, io, "spawn");
+  if (!session.entry) return;
   const [note, gate] = await Promise.all([reference(input, session, io), board.approval === "on" ? approve(input, session, io) : undefined]);
   return note ? { ...gate, context: note } : gate;
 }
@@ -390,6 +404,10 @@ async function sessionModel(input, io) {
   };
 }
 
-const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, shipCue, sessionModel, sameFile };
+const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile, markEntry };
 
-export const preToolUse = async (input, io) => merge(await runChecks(CHECKS, "PreToolUse", input, io));
+export async function preToolUse(input, io) {
+  const merged = merge(await runChecks(CHECKS, "PreToolUse", input, io));
+  const cue = await entryCue(input, io).catch((error) => void io.report("PreToolUse entryCue", error));
+  return cue ? { ...merged, deny: [merged.deny, cue].filter(Boolean).join("\n\n") } : merged;
+}

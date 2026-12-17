@@ -57,3 +57,38 @@ test("the first push or pull request in a session that never opened empstack is 
   for (const command of ["git status", "gh pr view 3", "echo git push"])
     assert.equal(denial((await runPreToolUse(call(transcript, "Bash", { command }), env)).stdout), undefined, command);
 });
+
+test("other forms of a push or pull request are held too", async () => {
+  for (const command of ["git -C repo push", "git -c a=b push", "git --git-dir .git push", "git --work-tree w push", "gh pr merge 3", "gh pr -R o/r create", "gh --repo o/r pr create"]) {
+    const { transcript, env } = session([prompt]);
+    assert.match(denial((await runPreToolUse(call(transcript, "Bash", { command }), env)).stdout) ?? "", /empstack:empstack/, command);
+  }
+});
+
+test("no ship cue for a subagent, a session that opened empstack, or a session with no transcript", async () => {
+  const plain = session([prompt]);
+  assert.equal(denial((await runPreToolUse(call(plain.transcript, "Bash", { command: "git push" }, { agent_id: "a1" }), plain.env)).stdout), undefined);
+  const entered = session([prompt, opened]);
+  assert.equal(denial((await runPreToolUse(call(entered.transcript, "Bash", { command: "git push" }), entered.env)).stdout), undefined);
+  for (const transcript of [join(tmpdir(), "empstack-no-such-transcript.jsonl"), undefined])
+    assert.equal(denial((await runPreToolUse(call(transcript, "Bash", { command: "git push" }), plain.env)).stdout), undefined);
+});
+
+test("SKILL.md read through the shell opens empstack as the Read tool does", async () => {
+  const shell = { type: "assistant", message: { content: [{ type: "tool_use", id: "t2", name: "Bash", input: { command: 'cat "C:\\p\\skills\\empstack\\SKILL.md"' } }] } };
+  const { transcript, env } = session([prompt, shell]);
+  assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
+});
+
+test("a Skill call that fell out of the transcript's read tail still counts", async () => {
+  const { transcript, env } = session([prompt]);
+  await runPreToolUse(call(transcript, "Skill", { skill: "empstack:empstack" }), env);
+  assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
+});
+
+test("a cue rides on another check's refusal instead of being used up by it", async () => {
+  const { transcript, env } = session([prompt]);
+  const both = denial((await runPreToolUse(call(transcript, "Bash", { command: 'claude -p "hi" && git push' }), env)).stdout) ?? "";
+  assert.match(both, /--model/);
+  assert.match(both, /empstack:empstack/);
+});
