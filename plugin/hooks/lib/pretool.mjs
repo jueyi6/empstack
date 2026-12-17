@@ -175,7 +175,8 @@ const cueKind = ({ tool_name: tool, tool_input: i }) => {
   if ((tool === "Bash" || tool === "PowerShell") && typeof i?.command === "string" && [...commandsIn(i.command, tool === "PowerShell")].some(isShip)) return "ship";
 };
 
-// After the other checks, so a refusal of theirs carries the cue instead of using it up.
+// After the other checks and only when none refused: a lead fixes one reason of a two-reason
+// refusal and sends the call again, so a cue riding on another refusal is spent unread.
 async function entryCue(input, io) {
   const kind = !input.agent_id && cueKind(input);
   // With no transcript to read, whether the session opened it is unknown.
@@ -410,6 +411,7 @@ const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, s
 
 export async function preToolUse(input, io) {
   const merged = merge(await runChecks(CHECKS, "PreToolUse", input, io));
+  if (merged.deny) return merged;
   const cue = await entryCue(input, io).catch((error) => void io.report("PreToolUse entryCue", error));
-  return cue ? { ...merged, deny: [merged.deny, cue].filter(Boolean).join("\n\n") } : merged;
+  return cue ? { ...merged, deny: cue } : merged;
 }

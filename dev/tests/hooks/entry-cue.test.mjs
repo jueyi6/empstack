@@ -96,9 +96,13 @@ test("a read tail that reaches neither the start nor a compaction leaves the ses
   assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
 });
 
-test("a cue rides on another check's refusal instead of being used up by it", async () => {
+// A deny with two reasons gets one of them fixed: a measured opus lead fixed the
+// effort and sent the call again, and the cue riding along was spent unread.
+test("another check's refusal goes alone, and the fixed call gets the cue", async () => {
   const { transcript, env } = session([prompt]);
-  const both = denial((await runPreToolUse(call(transcript, "Bash", { command: 'claude -p "hi" && git push' }), env)).stdout) ?? "";
-  assert.match(both, /--model/);
-  assert.match(both, /empstack:empstack/);
+  const first = denial((await runPreToolUse(call(transcript, "Bash", { command: 'claude -p "hi" && git push' }), env)).stdout) ?? "";
+  assert.match(first, /--model/);
+  assert.doesNotMatch(first, /empstack:empstack/);
+  const fixed = denial((await runPreToolUse(call(transcript, "Bash", { command: 'claude -p --model haiku --effort low "hi" && git push' }), env)).stdout) ?? "";
+  assert.match(fixed, /empstack:empstack/);
 });
