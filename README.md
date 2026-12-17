@@ -89,7 +89,7 @@ It works in Claude Code only, not in Cursor or with other vendors' models.
 
 ## Use
 
-Ask for engineering work as usual. How to work is the model's choice, and a session-start note tells it the `empstack:empstack` skill is the better one for: a bug that reading the code cannot confirm, a refactor, slow code, a fix that failed twice, a design choice or a plan, work that spans sessions, spawning agents, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
+Ask for engineering work as usual. How to work is the model's choice, and a session-start note tells it the `empstack:empstack` skill is the better one for: a bug that reading the code cannot confirm, a refactor, slow code, a fix that failed twice, a design choice or a plan, work that spans sessions, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
 
 ![How a request moves: no procedure unless one is needed, then Wayfind, Decide and Decompose when they apply, then Build and Ship](assets/workflow.svg)
 

@@ -149,8 +149,9 @@ async function reference(input, session, io) {
 }
 
 // The entry skill opens by the model's judgment. The session-start note that lists when is hundreds of turns
-// behind a spawn or a push, so the lead's first one of each kind in a session that never opened it is held once.
-const CUES = { spawn: "spawning agents", ship: "a push or pull request" };
+// behind a push, so the lead's first push or pull request in a session that never opened it is held once.
+// Spawns are not held: the entry skill has no spawn procedure, and the delegate check brings the spawn rules.
+const CUES = { ship: "a push or pull request" };
 
 // Each takes a value as the next word.
 const GIT_VALUED = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"]);
@@ -171,7 +172,6 @@ const isShip = ([program = "", ...args]) => {
 };
 
 const cueKind = ({ tool_name: tool, tool_input: i }) => {
-  if (tool === "Agent") return "spawn";
   if ((tool === "Bash" || tool === "PowerShell") && typeof i?.command === "string" && [...commandsIn(i.command, tool === "PowerShell")].some(isShip)) return "ship";
 };
 

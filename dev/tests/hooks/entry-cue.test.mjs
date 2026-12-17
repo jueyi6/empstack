@@ -27,20 +27,10 @@ const call = (transcript, tool_name, tool_input, extra = {}) => ({
 const spawn = { subagent_type: "general-purpose", model: "haiku", effort: "low", description: "x", prompt: "do x" };
 const denial = (stdout) => (stdout ? JSON.parse(stdout).hookSpecificOutput?.permissionDecisionReason : undefined);
 
-test("a lead's first spawn in a session that never opened empstack is held once for the entry skill", async () => {
+// The entry skill has no spawn procedure; the spawn rules reach a lead from the delegate check.
+test("a lead's spawn in a session that never opened empstack is not held for the entry skill", async () => {
   const { transcript, env } = session([prompt]);
-  const first = denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout);
-  assert.match(first ?? "", /empstack:empstack/);
-  assert.match(first, /send the same call again/);
-  assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
-});
-
-test("a session that opened empstack, or a subagent's spawn, gets no entry cue", async () => {
-  const entered = session([prompt, opened]);
-  assert.equal(denial((await runPreToolUse(call(entered.transcript, "Agent", spawn), entered.env)).stdout), undefined);
-  const plain = session([prompt]);
-  const nested = denial((await runPreToolUse(call(plain.transcript, "Agent", spawn, { agent_id: "a1" }), plain.env)).stdout);
-  assert.doesNotMatch(nested ?? "", /empstack:empstack/);
+  assert.doesNotMatch(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout) ?? "", /empstack:empstack/);
 });
 
 test("the first push or pull request in a session that never opened empstack is held once", async () => {
@@ -77,7 +67,7 @@ test("no ship cue for a subagent, a session that opened empstack, or a session w
 test("SKILL.md read through the shell opens empstack as the Read tool does", async () => {
   const shell = { type: "assistant", message: { content: [{ type: "tool_use", id: "t2", name: "Bash", input: { command: 'cat "C:\\p\\skills\\empstack\\SKILL.md"' } }] } };
   const { transcript, env } = session([prompt, shell]);
-  assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
+  assert.equal(denial((await runPreToolUse(call(transcript, "Bash", { command: "git push" }), env)).stdout), undefined);
 });
 
 const boundary = { type: "system", subtype: "compact_boundary" };
@@ -85,15 +75,15 @@ const carried = (name) => ({ type: "attachment", attachment: { type: "invoked_sk
 
 test("a skill Claude Code carried over a compaction counts, one it dropped does not", async () => {
   const kept = session([prompt, boundary, carried("empstack:empstack"), prompt]);
-  assert.equal(denial((await runPreToolUse(call(kept.transcript, "Agent", spawn), kept.env)).stdout), undefined);
+  assert.equal(denial((await runPreToolUse(call(kept.transcript, "Bash", { command: "git push" }), kept.env)).stdout), undefined);
   const dropped = session([prompt, opened, boundary, carried("other:skill"), prompt]);
-  assert.match(denial((await runPreToolUse(call(dropped.transcript, "Agent", spawn), dropped.env)).stdout) ?? "", /empstack:empstack/);
+  assert.match(denial((await runPreToolUse(call(dropped.transcript, "Bash", { command: "git push" }), dropped.env)).stdout) ?? "", /empstack:empstack/);
 });
 
 test("a read tail that reaches neither the start nor a compaction leaves the session unknown, so no cue", async () => {
   const filler = { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "f", content: "x".repeat(17 * 1024 * 1024) }] } };
   const { transcript, env } = session([prompt, filler, prompt]);
-  assert.equal(denial((await runPreToolUse(call(transcript, "Agent", spawn), env)).stdout), undefined);
+  assert.equal(denial((await runPreToolUse(call(transcript, "Bash", { command: "git push" }), env)).stdout), undefined);
 });
 
 // A deny with two reasons gets one of them fixed: a measured opus lead fixed the
