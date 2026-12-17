@@ -4,6 +4,8 @@
 
 ### Added (dev)
 
+- `dev/tools/fold-recovery.mjs` counts, from real transcripts, how often the model reads back a tool output the fold took out, partly or whole, by output size and by tool.
+- `dev/tools/task-bench.mjs probe` asks the run's model for each fix with no tools and no code; `run` leaves out a task whose answer holds half or more of the fix's added lines, and refuses a task with no probe on its model. Each run also records its context: the prompt tokens of the main session's last and largest API call.
 - `dev/probes/request-capture`, a plugin to install only while capturing, saves the system prompt and tool list of each distinct model request, as the API receives them, to `<project>/.request-captures/`. `dev/tools/request-report.mjs` turns those files into one HTML page of system sections and tools sorted by estimated tokens, with their full text and checkboxes to pick cuts.
 - `dev/probes/request-replay`, loaded with `--plugin-dir` for `claude -p` runs, sends each main-thread request with the system prompt and tools from `<cwd>/.request-replay.json` (a capture), drops the first message's `<system-reminder>` blocks and opens it with the file's `prelude`, so a run sees an edited app prompt without the user's CLAUDE.md.
 - `dev/tools/overlay-table.mjs` builds `plugin/hooks/lib/prompt-overlay.json`, the system prompt overlay's patches, from reviewed captures and the drafts picked for them (`.request-captures/review/` and its `drafts/`). The system prompt splitter it shares with the report is now lossless: its sections joined with newlines give the block back byte for byte.

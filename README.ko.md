@@ -363,8 +363,9 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/request-report.mjs` | `dev/probes/request-capture` 플러그인이 저장한 것(API가 받는 그대로의 요청별 시스템 프롬프트와 도구 목록)을 HTML 한 장으로 만듦. 시스템 섹션과 도구를 추정 토큰 순으로 늘어놓고, 펼치면 원문이 보이며, 체크한 항목을 복사할 수 있음 |
 | `dev/probes/request-replay/` | `claude -p`에 `--plugin-dir`로 불러 씀. 메인 스레드 요청을 `<cwd>/.request-replay.json`(캡처, 고쳐도 됨)의 시스템 프롬프트와 도구로 보내고, 첫 메시지의 `<system-reminder>` 블록을 빼고 그 자리에 파일의 `prelude`를 넣음. 고친 앱 프롬프트에 모델이 어떻게 행동하는지 시험함 |
 | `dev/tools/overlay-table.mjs` | 검토한 캡처와 고른 축약안으로 시스템 프롬프트 오버레이의 패치 `plugin/hooks/lib/prompt-overlay.json`을 만듦. 패치마다 바꿀 줄을 sha256으로 가리킴 |
-| `dev/tools/task-bench.mjs` | 다른 프로젝트의 실제 버그 수정을 Claude Code만으로, 그리고 empstack을 켜고 돌려, 그 수정 커밋의 테스트로 채점함. 과제 고르기, 양쪽 실행, 결과 판정을 실행 전에 `dev/tools/task-bench.md`에 정해 둔 규칙대로 함 |
+| `dev/tools/task-bench.mjs` | 다른 프로젝트의 실제 버그 수정을 Claude Code만으로, 그리고 empstack을 켜고 돌려, 그 수정 커밋의 테스트로 채점함. 과제 고르기, 도구와 코드 없이도 모델이 수정을 써내는 과제 빼기, 양쪽 실행, 결과 판정을 실행 전에 `dev/tools/task-bench.md`에 정해 둔 규칙대로 함 |
 | `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
+| `dev/tools/fold-recovery.mjs` | 실제 대화 기록으로 fold가 접은 도구 출력을 모델이 다시 꺼내 본 빈도를 잼. 접힌 수, 일부·전체 복구 호출을 출력 크기별, 도구별로 |
 | `dev/tools/session-overhead.mjs` | 실제 대화 기록으로 empstack이 세션 동안 모델 앞에 놓는 글을 잼. 훅이 넣는 글과 모델이 지침 파일을 읽은 양 |
 | `dev/tools/bench-reach.mjs` | 긴 합성 대화 기록 하나로 마무리 점검 시간을 지금 트리와 git 리비전에서 재고, 둘의 답이 같은지 알려 주는 도구 |
 | `dev/tools/routing/` | 판정 모델로 스킬과 에이전트 설명, 진입 스킬의 단계, 실제 세션이 시작하는 목록 스킬과 먼저 여는 파일을 재는 벤치마크 |
