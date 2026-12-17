@@ -4,11 +4,11 @@
 
 ### Added
 
-- Entry cue: in a session that never opened `empstack:empstack`, the lead's first Agent spawn and its first `git push` / `gh pr create|merge` are refused once with a pointer to the skill; the same call sent again goes through. The cue joins other refusals, so a call refused for something else does not use it up, and a `cat` of the skill's SKILL.md counts as opening it.
 - `dev/tools/overlay-drift.mjs`, run by `release.mjs prepare`: sends one `claude -p` request (overlay off) to a server on 127.0.0.1 that keeps it, then prints how many tokens the shipped table takes off this machine's Claude Code and which Claude Code the table was reviewed on (`captured` in the table, now without the build suffix), with a warning under 500. It never stops a release.
 
 ### Changed
 
+- The session-start note says how to work is the model's choice and that `empstack:empstack` is the better one for its listed tasks, and it no longer lists spawning agents: the entry skill has no spawn procedure, and the spawn rules reach the lead from a hook at its first spawn. The README no longer says every task gets a playbook. Measured on Opus 5.5 under the desktop app's prompt, opening the entry skill changed no graded outcome on six task types, so nothing pushes a session into it.
 - A system prompt overlay patch applies only where the two non-blank lines on each side of its line read as they did in review (`around` in the table, recorded from the reviewed captures by `overlay-table.mjs --lines … --capture …`). Before, a line matched anywhere, so in a newer or customised Claude Code a shortened line could sit beside reworded text no review read. Output on the reviewed captures is unchanged; over 2.1.345 → 2.1.347 the check would have kept 97% (main) and 95% (subagent) of what the 2.1.345 patches saved.
 - The sidebar's system prompt overlay row shows only on and off, with a yellow warning while the switch is on but the overlay is not working: `stopped: request refused` after a 400, or `barely applies here` when the session's largest request lost under 500 tokens. The matched-patch count (`102/143`) and the own-rules count (`yours 2/3`) are gone; a count that never reaches its total told nobody whether the overlay worked.
 - The system prompt overlay is on by default; `system prompt overlay: off` turns it off from the next session. Replayed real sessions showed no behaviour change beyond noise, and a 400 still sends the request unchanged. The setup switchboard template lists it.
