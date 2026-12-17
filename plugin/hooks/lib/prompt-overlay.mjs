@@ -1,7 +1,7 @@
 // System prompt overlay: each patch in the table (prompt-overlay.json, built by dev/tools/overlay-table.mjs) rewrites one run of
 // lines in a system block, a tool description or a param description. A patch names its lines by sha256, holds no
-// original text, and applies only where the live text has the whole run, so a line a setting or the engine changes goes
-// as is while the other patches still apply. The output depends only on the request's system and tools and the table,
+// original text, and applies only where the live text has the whole run with the neighbours it was reviewed among, so a
+// line a setting or the engine changes, or one beside it, goes as is while the other patches still apply. The output depends only on the request's system and tools and the table,
 // so a overlaid request keeps every cache hit the original would get.
 
 const BILLING = "x-anthropic-billing-header:";
@@ -61,15 +61,23 @@ function paramSlots(node, path, at, slots) {
   for (const key of ["anyOf", "oneOf", "allOf"]) if (Array.isArray(node[key])) for (const child of node[key]) paramSlots(child, path, at, slots);
 }
 
-const previous = (lines, hashes, i) => {
-  for (let k = i - 1; k >= 0; k--) if (lines[k].trim()) return hashes[k];
-  return "";
-};
+// Non-blank lines on each side of a run that must read as they did in review.
+const CONTEXT = 2;
+
+// The hash of the run from `start` to `end` with up to CONTEXT non-blank lines on each side: one entry of `around`.
+export function aroundOf(lines, hashes, start, end) {
+  const side = (from, step) => {
+    const out = [];
+    for (let k = from; k >= 0 && k < lines.length && out.length < CONTEXT; k += step) if (lines[k].trim()) out.push(hashes[k]);
+    return out;
+  };
+  return sha256([...side(start - 1, -1).reverse(), ...hashes.slice(start, end), ...side(end, 1)].join(","));
+}
 
 // The runs of `lines` (with their `hashes`) that `patches` match, in line order, none overlapping: a patch matches
-// every run that has its lines in order, follows its `before` line (past blank lines; "" is the text's start) and
-// whose `if` lines are all in `present`; where runs overlap, the earlier patch wins.
-export function matches(lines, hashes, patches, present) {
+// every run that has its lines in order, whose surroundings are one of its `around` (when it has them) and whose
+// `if` lines are all in `present`; where runs overlap, the earlier patch wins.
+export async function matches(lines, hashes, patches, present) {
   const taken = new Array(lines.length).fill(false);
   const found = [];
   for (const patch of patches) {
@@ -77,7 +85,7 @@ export function matches(lines, hashes, patches, present) {
     if (!n || patch.if?.some((h) => !present.has(h))) continue;
     for (let i = 0; i + n <= lines.length; i++) {
       if (!patch.lines.every((h, k) => hashes[i + k] === h && !taken[i + k])) continue;
-      if (patch.before !== undefined && previous(lines, hashes, i) !== patch.before) continue;
+      if (patch.around && !patch.around.includes(await aroundOf(lines, hashes, i, i + n))) continue;
       taken.fill(true, i, i + n);
       found.push({ start: i, end: i + n, patch });
       i += n - 1;
@@ -119,10 +127,10 @@ export async function overlay(body, table) {
   for (const p of patches) byAt.set(p.at, [...(byAt.get(p.at) ?? []), p]);
   const added = new Map();
   let applied = 0;
-  slots.forEach((slot, n) => {
+  for (const [n, slot] of slots.entries()) {
     const { lines, hashes } = split[n];
-    const found = matches(lines, hashes, byAt.get(slot.at) ?? [], present);
-    if (!found.length) return;
+    const found = await matches(lines, hashes, byAt.get(slot.at) ?? [], present);
+    if (!found.length) continue;
     const kept = [];
     let i = 0;
     for (const { start, end, patch } of found) {
@@ -135,7 +143,7 @@ export async function overlay(body, table) {
     kept.push(...lines.slice(i));
     slot.set(kept.join("\n"));
     applied += found.length;
-  });
+  }
   for (const [tool, texts] of added) tool.description = [tool.description, ...texts].filter((t) => typeof t === "string").join("\n\n");
   return { body: out, applied };
 }

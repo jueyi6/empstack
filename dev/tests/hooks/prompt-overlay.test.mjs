@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { applyRules, overlay, parseRules, sections, sendOverlaid } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
+import { applyRules, aroundOf, overlay, parseRules, sections, sendOverlaid } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -103,14 +103,17 @@ test("a patch applies to its whole run of lines or not at all", async () => {
   assert.equal(got.body.system[1].text, input.system[1].text);
 });
 
-test("a patch with `before` applies only after that line, past blank lines; an empty `before` means the text's start", async () => {
-  const after = (line) => ({ before: line === "" ? "" : hash(line) });
-  const text = (t) => ({ ...body(), system: [{ type: "text", text: t }] });
-  const p = (b) => table(patch("system", "be brief", "brief", b));
-  assert.equal((await overlay(text("# Tone\n\nbe brief"), p(after("# Tone")))).body.system[0].text, "# Tone\n\nbrief");
-  assert.equal((await overlay(text("# Style\nbe brief"), p(after("# Tone")))).applied, 0);
-  assert.equal((await overlay(text("\nbe brief"), p(after("")))).body.system[0].text, "\nbrief");
-  assert.equal((await overlay(text("# Tone\nbe brief"), p(after("")))).applied, 0);
+test("a patch with `around` applies only where the two non-blank lines on each side are as reviewed", async () => {
+  const text = "a\nb\n\nc\nd\ne\nf\ng";
+  const lines = text.split("\n");
+  const patch = { at: "system", lines: [hash("d")], to: "D", around: [await aroundOf(lines, lines.map(hash), 4, 5)] };
+  const run = async (t) => (await overlay({ system: t }, { patches: [patch] })).body.system;
+  assert.equal(await run(text), "a\nb\n\nc\nD\ne\nf\ng");
+  assert.equal(await run(text.replace("b", "B")), text.replace("b", "B"), "the second line before was reworded");
+  assert.equal(await run(text.replace("f", "F")), text.replace("f", "F"), "the second line after was reworded");
+  assert.equal(await run(text.replace("a", "A")), "A\nb\n\nc\nD\ne\nf\ng", "the third line before is outside");
+  assert.equal(await run(text.replace("g", "G")), "a\nb\n\nc\nD\ne\nf\nG", "the third line after is outside");
+  assert.equal(await run(text.replace("c\nd", "c\n\nd")), "a\nb\n\nc\n\nD\ne\nf\ng", "blank lines do not count");
 });
 
 test("a patch with `if` applies only when every line it names is somewhere in the request's system or tools", async () => {

@@ -2,7 +2,8 @@
 // Builds the system prompt overlay table from reviewed captures and the drafts picked for them.
 //
 //   node dev/tools/overlay-table.mjs [<review folder>] [--out <table.json>]
-//   node dev/tools/overlay-table.mjs --lines <line review folder> [--out <table.json>]
+//   node dev/tools/overlay-table.mjs --lines <line review folder> --capture <capture.json>... [--out <table.json>]
+//     the captures (overlay off) are the requests the review read: each patch applies only among the neighbours it has there
 //   node dev/tools/overlay-table.mjs --stale <capture.json>... [--out <table.json>]
 //     lists the patches no capture matches; take the captures with the overlay off, or they hold its output
 //
@@ -14,7 +15,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { overlay } from "../../plugin/hooks/lib/prompt-overlay.mjs";
+import { aroundOf, overlay, slotsOf } from "../../plugin/hooks/lib/prompt-overlay.mjs";
 import { isMain } from "./measure.mjs";
 import { draftFor, systemRows } from "./request-report.mjs";
 
@@ -106,6 +107,25 @@ export function linesTable(units, tags, owned = new Set()) {
   return { patches };
 }
 
+// Each patch with `around`: its surroundings in the reviewed captures, so the overlay applies it only among the neighbours
+// it was reviewed with. A patch no capture has could never apply, and stops the build.
+export async function withContexts(table, captures) {
+  const around = new Map(table.patches.map((p) => [p, new Set()]));
+  for (const capture of captures)
+    for (const slot of slotsOf(structuredClone(capture))) {
+      const lines = slot.text.split("\n");
+      const hashes = lines.map(hash);
+      for (const p of table.patches) {
+        if (p.at !== slot.at) continue;
+        for (let i = 0; i + p.lines.length <= lines.length; i++)
+          if (p.lines.every((h, k) => hashes[i + k] === h)) around.get(p).add(await aroundOf(lines, hashes, i, i + p.lines.length));
+      }
+    }
+  const missing = table.patches.filter((p) => !around.get(p).size);
+  if (missing.length) throw new Error(`patches no capture has: ${missing.map((p) => `${p.at} ${JSON.stringify(p.to)?.slice(0, 60)}`).join("; ")}`);
+  return { ...table, patches: table.patches.map((p) => ({ ...p, around: [...around.get(p)].sort() })) };
+}
+
 // Indexes of the patches that apply to none of the requests: their original lines were reworded or are gone, so the
 // review redrafts them. Captures of each kind of request (main, subagent) are needed, since some patches fit only one.
 export async function stale(table, requests) {
@@ -133,7 +153,7 @@ const jsonFiles = (dir) =>
     .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
 
 async function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, lines: { type: "string" }, stale: { type: "boolean" } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, lines: { type: "string" }, capture: { type: "string", multiple: true }, stale: { type: "boolean" } } });
   const dir = positionals[0] ?? ".request-captures/review";
   const out = values.out ?? "plugin/hooks/lib/prompt-overlay.json";
   if (values.stale) {
@@ -144,7 +164,9 @@ async function main() {
     return;
   }
   const read = (name) => JSON.parse(readFileSync(join(values.lines ?? "", name), "utf8"));
-  const table = values.lines ? linesTable(read("units.json"), read("tags.json"), agentLines()) : tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
+  if (values.lines && !values.capture?.length) throw new Error("--lines needs the reviewed requests as --capture <capture.json>");
+  const captures = values.lines ? values.capture.map((f) => JSON.parse(readFileSync(f, "utf8"))) : jsonFiles(dir);
+  const table = await withContexts(values.lines ? linesTable(read("units.json"), read("tags.json"), agentLines()) : tableOf(captures, jsonFiles(join(dir, "drafts")).flat()), captures);
   const text = `${JSON.stringify(table, null, 1)}\n`;
   writeFileSync(out, text);
   console.log(`${table.patches.length} patches, ${Buffer.byteLength(text)} bytes -> ${out}`);

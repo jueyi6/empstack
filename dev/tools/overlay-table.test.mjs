@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { overlay } from "../../plugin/hooks/lib/prompt-overlay.mjs";
-import { linesTable, stale, tableOf } from "./overlay-table.mjs";
+import { linesTable, stale, tableOf, withContexts } from "./overlay-table.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -132,4 +132,13 @@ test("a line review's moveTo takes the line out of the system prompt into that t
     { at: "system", lines: [hash("How to start one.")], to: null, move: { tool: "Start", text: "How to start one." } },
     { at: "system", lines: [hash("A long how-to line.")], to: null, move: { tool: "Start", text: "Short how-to." } },
   ]);
+});
+
+test("withContexts records each patch's reviewed neighbours from the captures, and a patch no capture has stops the build", async () => {
+  const body = (text) => ({ system: [{ type: "text", text }] });
+  const got = await withContexts({ patches: [{ at: "system", lines: [hash("two")], to: "2" }] }, [body("one\ntwo\nthree"), body("one\ntwo\nthree")]);
+  assert.equal(got.patches[0].around.length, 1, "one entry per distinct context");
+  assert.equal((await overlay(body("one\ntwo\nthree"), got)).body.system[0].text, "one\n2\nthree");
+  assert.equal((await overlay(body("ONE\ntwo\nthree"), got)).applied, 0);
+  await assert.rejects(withContexts({ patches: [{ at: "system", lines: [hash("four")], to: "4" }] }, [body("one")]), /no capture has/);
 });
