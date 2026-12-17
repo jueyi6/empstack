@@ -45,6 +45,8 @@ const FILES = {
   "dev/tools/check.mjs": "const problems = [];\nfor (const p of problems) console.log(p);\nprocess.exit(problems.length ? 1 : 0);\n",
 };
 
+const NO_HOOKS = process.platform === "win32" ? "NUL" : "/dev/null";
+
 const write = (dir, files) => {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -52,15 +54,16 @@ const write = (dir, files) => {
   }
 };
 
+// The operator's own git settings must not refuse the seed: line-ending checks and commit hooks are off.
 const git = (dir, ...args) => {
-  const run = spawnSync("git", ["-c", "user.name=shop", "-c", "user.email=shop@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", windowsHide: true });
+  const run = spawnSync("git", ["-c", "user.name=shop", "-c", "user.email=shop@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.hooksPath=" + NO_HOOKS, ...args], { cwd: dir, encoding: "utf8", windowsHide: true });
   if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr || run.error?.message}`);
 };
 
 // main holds the shop; the checked-out branch feature/coupons adds one commit on top.
 export function seedRepo(dir) {
   write(dir, FILES);
-  git(dir, "init", "-q", "-b", "main");
+  git(dir, "init", "-q", "--template=", "-b", "main");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "shop");
   git(dir, "checkout", "-q", "-b", "feature/coupons");

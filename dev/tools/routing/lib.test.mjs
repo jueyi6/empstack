@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,4 +129,33 @@ test("invoke.mjs gives each session the --turns it is run with, 2 when none", ()
 test("invoke.mjs starts each session in a shop repository on a feature branch", () => {
   const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "cwd" } });
   assert.match(run.stdout, /^MISS control-en: expected none, got ref: refs\/heads\/feature\/coupons true$/m, run.stdout + run.stderr);
+});
+
+test("the shop repository is seeded under git settings that refuse CRLF changes or run a failing commit hook", async () => {
+  const { seedRepo } = await import("./repo.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "empstack-seed-"));
+  const hooks = join(dir, "hooks");
+  const repo = join(dir, "repo");
+  mkdirSync(hooks);
+  mkdirSync(repo);
+  writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(hooks, "pre-commit"), 0o755);
+  const saved = { ...process.env };
+  Object.assign(process.env, { GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "core.autocrlf", GIT_CONFIG_VALUE_0: "true", GIT_CONFIG_KEY_1: "core.safecrlf", GIT_CONFIG_VALUE_1: "true", GIT_CONFIG_KEY_2: "core.hooksPath", GIT_CONFIG_VALUE_2: hooks });
+  try {
+    seedRepo(repo);
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a run whose repository cannot be seeded leaves no temporary folder", { skip: process.platform !== "win32" && "only Windows keeps git out of the test PATH" }, () => {
+  const temp = mkdtempSync(join(tmpdir(), "empstack-invoke-test-"));
+  const env = { ...process.env, [pathKey]: [bin, ...systemDirs].join(delimiter), TMP: temp, TEMP: temp, TMPDIR: temp };
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env });
+  const left = readdirSync(temp);
+  rmSync(temp, { recursive: true, force: true });
+  assert.notEqual(run.status, 0);
+  assert.deepEqual(left, []);
 });

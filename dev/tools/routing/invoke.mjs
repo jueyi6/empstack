@@ -58,7 +58,12 @@ const settingsDir = mkdtempSync(join(tmpdir(), "empstack-invoke-"));
 const settings = join(settingsDir, "settings.json");
 const repo = join(settingsDir, "repo");
 mkdirSync(repo);
-seedRepo(repo);
+try {
+  seedRepo(repo);
+} catch (error) {
+  rmSync(settingsDir, { recursive: true, force: true });
+  throw error;
+}
 const copyRepo = (cwd) => cpSync(repo, cwd, { recursive: true });
 writeFileSync(settings, JSON.stringify({ agent: "empstack:slim" }));
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--settings", settings, "--strict-mcp-config", "--plugin-dir", pluginRoot,
