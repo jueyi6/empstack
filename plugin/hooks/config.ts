@@ -11,6 +11,7 @@ async function readPlaces($: EngineInterface) {
     ['CLAUDE_CONFIG_DIR', $.env.get('CLAUDE_CONFIG_DIR')],
     ['EMPSTACK_SWITCHES_FILE', $.env.get('EMPSTACK_SWITCHES_FILE')],
     ['EMPSTACK_LANGUAGE_FILE', $.env.get('EMPSTACK_LANGUAGE_FILE')],
+    ['EMPSTACK_OVERLAY_FILE', $.env.get('EMPSTACK_OVERLAY_FILE')],
     ['EMPSTACK_STATE_DIR', $.env.get('EMPSTACK_STATE_DIR')],
     ['TOKENECONOMIZER_HOME', $.env.get('TOKENECONOMIZER_HOME')],
     ['TE_DISABLE', $.env.get('TE_DISABLE')],
@@ -48,6 +49,11 @@ export async function configDir($: EngineInterface) {
 export async function switchesFile($: EngineInterface) {
   const { env, home } = await placesOf($)
   return paths.switchesFile(env, home)
+}
+
+export async function overlayRulesFile($: EngineInterface) {
+  const { env, home } = await placesOf($)
+  return paths.overlayRulesFile(env, home)
 }
 
 export async function languageFile($: EngineInterface) {

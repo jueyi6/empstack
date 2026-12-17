@@ -150,3 +150,56 @@ export async function sendOverlaid(send, original, overlaid, refused) {
   if (!isRefusal(again) && !("deny" in again)) refused();
   return again;
 }
+
+// The person's own rules (~/.claude/empstack/prompt-overlay.md): each is a line `find:` and a fenced block, then a line
+// `replace:` and a fenced block; an empty replace deletes. A fence closes on the same run of ``` or ~~~ that opened it,
+// so a longer fence holds text with ``` in it. Anything else in the file is the person's notes.
+export function parseRules(text) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const rules = [];
+  const errors = [];
+  let find;
+  for (let i = 0; i < lines.length; i++) {
+    const label = /^(find|replace):\s*$/i.exec(lines[i].trim())?.[1].toLowerCase();
+    if (!label) continue;
+    const fence = /^(`{3,}|~{3,})[^`~]*$/.exec(lines[i + 1] ?? "")?.[1];
+    const end = fence === undefined ? -1 : lines.findIndex((l, k) => k > i + 1 && l.trim() === fence);
+    if (end < 0) {
+      errors.push(`line ${i + 1}: "${label}:" needs a fenced block that closes`);
+      find = undefined;
+      continue;
+    }
+    const block = lines.slice(i + 2, end).join("\n");
+    i = end;
+    if (label === "find") {
+      if (find !== undefined) errors.push(`a find with no replace: ${JSON.stringify(find.slice(0, 60))}`);
+      find = block;
+      if (!block) errors.push(`line ${i + 1}: an empty find`), (find = undefined);
+    } else if (find === undefined) errors.push(`line ${i + 1}: a replace with no find before it`);
+    else rules.push({ find, replace: block }), (find = undefined);
+  }
+  if (find !== undefined) errors.push(`a find with no replace: ${JSON.stringify(find.slice(0, 60))}`);
+  return { rules, errors };
+}
+
+// The rules laid over a body (after the table): every occurrence of each find, in system blocks and tool texts, the
+// billing header aside. A pure function of the body and the rules, so caching holds as for the table. `applied` counts
+// the rules that matched.
+export function applyRules(body, rules) {
+  const out = { ...body, system: structuredClone(body.system), tools: structuredClone(body.tools) };
+  if (body.system === undefined) delete out.system;
+  if (body.tools === undefined) delete out.tools;
+  const slots = slotsOf(out);
+  let applied = 0;
+  for (const { find, replace } of rules) {
+    let hit = false;
+    for (const slot of slots)
+      if (slot.text.includes(find)) {
+        slot.text = slot.text.split(find).join(replace);
+        slot.set(slot.text);
+        hit = true;
+      }
+    if (hit) applied++;
+  }
+  return { body: out, applied };
+}

@@ -74,7 +74,7 @@ import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
 import { folded, saw, withNote } from './tool-output-fold'
-import { overlaid, overlayCount } from './prompt-overlay'
+import { forgetRules, overlaid, overlayCount } from './prompt-overlay'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { register as tools } from './tools'
 
@@ -1063,6 +1063,7 @@ export const register: Register = (on, options) => {
       firstReading = undefined
       parts = undefined
       announced.path = ''
+      forgetRules()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }

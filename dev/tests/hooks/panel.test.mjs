@@ -514,6 +514,7 @@ test("the system prompt overlay row shows how many of the table's patches this s
   const on = parseSwitches("system prompt overlay: on\n");
   const row = (board, count) => switchesOf(board, board, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, count).checks.find((r) => r.name === "system prompt overlay");
   assert.deepEqual(row(on, { applied: 102, total: 143 }).extra, { value: "102/143" });
+  assert.deepEqual(row(on, { applied: 102, total: 143, mine: { applied: 1, total: 2 } }).extra, { value: "102/143 · yours 1/2" }, "the person's own rules");
   assert.equal(row(on, undefined).extra, undefined, "no request yet");
   assert.equal(row(parseSwitches("system prompt overlay: off\n"), { applied: 102, total: 143 }).extra, undefined);
 });

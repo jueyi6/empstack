@@ -7,3 +7,6 @@ export declare function slotsOf(body: object): Slot[]
 export declare function matches(lines: string[], hashes: string[], patches: Patch[], present: Set<string>): { start: number; end: number; patch: Patch }[]
 export declare function overlay<T extends object>(body: T, table: Table | undefined): Promise<{ body: T; applied: number }>
 export declare function sendOverlaid<R extends object, Q>(send: (request: Q) => Promise<R>, original: Q, overlaid: Q, refused: () => void): Promise<R>
+export type Rule = { find: string; replace: string }
+export declare function parseRules(text: string): { rules: Rule[]; errors: string[] }
+export declare function applyRules<T extends object>(body: T, rules: Rule[]): { body: T; applied: number }

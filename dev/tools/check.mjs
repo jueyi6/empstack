@@ -31,7 +31,7 @@ const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded 
 const LISTED = new Set([ENTRY, "help", "recall", "diagram", "adaptive-autocompact", "sharpen"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
-  "setup", "language", "te-config", "te-toolprune", "te-repos",
+  "setup", "language", "prompt-overlay", "te-config", "te-toolprune", "te-repos",
   // They show state the person asked to see.
   "te-status", "te-microskills",
   // They rework something of the person's on request: the repo's agent-facing

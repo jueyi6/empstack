@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { sections, overlay, sendOverlaid } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
+import { applyRules, overlay, parseRules, sections, sendOverlaid } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -196,4 +196,38 @@ test("sendOverlaid sends the overlaid request, and after a 400 the original once
   assert.deepEqual(await run([400, 400]), { sent: ["overlaid", "original"], refused: 0, status: 400 }, "a 400 the original also gets is not the overlay's");
   const denied = { deny: "no" };
   assert.equal(await sendOverlaid(async () => denied, "original", "overlaid", () => assert.fail()), denied);
+});
+
+test("user rules: a find fence and a replace fence each; prose around them is ignored, an empty replace deletes", () => {
+  const text = [
+    "# My overlay", "", "Shorter shell advice.", "", "find:", "````", "Use ```bash``` blocks", "and quote paths.", "````",
+    "replace:", "```", "Quote paths.", "```", "", "find:", "~~~text", "Never guess.", "~~~", "replace:", "~~~", "~~~",
+  ].join("\n");
+  assert.deepEqual(parseRules(text), {
+    rules: [{ find: "Use ```bash``` blocks\nand quote paths.", replace: "Quote paths." }, { find: "Never guess.", replace: "" }],
+    errors: [],
+  });
+});
+
+test("user rules: a find with no replace, an empty find, a replace with no find, or an unclosed fence is reported, not applied", () => {
+  const { rules, errors } = parseRules(["find:", "```", "a", "```", "find:", "```", "```", "replace:", "```", "b", "```", "find:", "```", "c"].join("\n"));
+  assert.deepEqual(rules, []);
+  assert.equal(errors.length, 4);
+});
+
+test("user rules apply to system blocks and tool texts after the table, never to the billing header; applied counts the rules that matched", () => {
+  const body = {
+    system: [{ type: "text", text: "x-anthropic-billing-header: cc_version=1; Be brief." }, { type: "text", text: "Be brief. Be brief.", cache_control: { type: "ephemeral" } }],
+    tools: [{ name: "Bash", description: "Runs a command. Be brief.", input_schema: { type: "object", properties: { command: { type: "string", description: "Be brief." } } } }],
+    messages: [{ role: "user", content: "Be brief." }],
+  };
+  const got = applyRules(body, [{ find: "Be brief.", replace: "Short." }, { find: "absent", replace: "" }]);
+  assert.equal(got.applied, 1);
+  assert.equal(got.body.system[0].text, body.system[0].text);
+  assert.equal(got.body.system[1].text, "Short. Short.");
+  assert.deepEqual(got.body.system[1].cache_control, { type: "ephemeral" });
+  assert.equal(got.body.tools[0].description, "Runs a command. Short.");
+  assert.equal(got.body.tools[0].input_schema.properties.command.description, "Short.");
+  assert.equal(got.body.messages, body.messages);
+  assert.equal(body.system[1].text, "Be brief. Be brief.", "the input is not changed");
 });
