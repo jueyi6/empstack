@@ -22,6 +22,7 @@
 
 ### Changed
 
+- `empstack:slim` says to cut long search output with `head`, not any long output.
 - Sidebar tips: `this session` now says its auto-compact point applies ahead of the others, and `idle compaction` lists every condition it needs: the switch on, no DISABLE_COMPACT or DISABLE_AUTO_COMPACT, auto-compact on, a 1h main prompt cache, 54 minutes with no messages, and context at or above the number beside it.
 
 ### Added
