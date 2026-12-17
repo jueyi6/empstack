@@ -215,13 +215,15 @@ test("a run takes only tasks probed on its model, and leaves out the recalled on
   assert.deepEqual(runnable(tasks, "sonnet", ["t02", "t03"]).skipped, []);
 });
 
-// A repo whose one fix commit turns `before` into `after` in lib.js.
+// A repo whose one fix commit turns `before` into `after` in one file, its path long
+// enough that a file header read as a line would count.
 function fixRepo(before, after) {
   const base = mkdtempSync(join(tmpdir(), "task-bench-fix-"));
   const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e", ...args], { cwd: base, encoding: "utf8" });
   git("init", "-q");
+  mkdirSync(join(base, "src"));
   for (const text of [before, after]) {
-    writeFileSync(join(base, "lib.js"), text);
+    writeFileSync(join(base, "src", "library.js"), text);
     git("add", "-A");
     git("commit", "-qm", "c");
   }

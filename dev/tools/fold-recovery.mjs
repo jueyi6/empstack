@@ -34,7 +34,8 @@ export function recoveries(folded, lines) {
   for (const e of lines) {
     if (e?.type !== "assistant" || !Array.isArray(e.message?.content)) continue;
     for (const b of e.message.content) {
-      if (b?.type !== "tool_use") continue;
+      // A transcript can hold the same call twice.
+      if (b?.type !== "tool_use" || tools.has(b.id)) continue;
       tools.set(b.id, b.name);
       for (const [, id] of JSON.stringify(b.input ?? {}).matchAll(COPY))
         if (folded.has(id) && id !== b.id) calls.set(id, [...(calls.get(id) ?? []), { id, by: b.name, how: howRead(b.name, b.input) }]);
@@ -54,11 +55,13 @@ const toolLines = (file) =>
     }
   });
 
-// Subagents, workflow ones included, sit anywhere under <session>/subagents/.
+// A session is the folder after its project's: <project>/<session>.jsonl, and its subagents,
+// workflow ones included, anywhere under <project>/<session>/subagents/.
 export function sessionsOf(found) {
   const sessions = new Map();
   for (const f of found) {
-    const dir = f.file.replace(/[\\/]subagents[\\/].*$/, "").replace(/\.jsonl$/, "");
+    const project = f.project.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const dir = new RegExp(`^(.*[\\\\/]${project}[\\\\/][^\\\\/]+?)(\\.jsonl$|[\\\\/]subagents[\\\\/])`).exec(f.file)?.[1] ?? f.file.replace(/\.jsonl$/, "");
     if (!sessions.has(dir)) sessions.set(dir, { dir, project: f.project });
   }
   return [...sessions.values()];

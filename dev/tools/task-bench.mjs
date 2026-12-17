@@ -41,13 +41,19 @@ const isSource = (file) =>
   !/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|LICENSE[^/]*)$/i.test(file);
 
 // The fix's added source lines, without whitespace; short ones (a brace, `return x`) say nothing.
+// Lines the fix only re-indented (-w) or moved (also removed) are old code an answer may quote.
 export function fixLines(repo, sha) {
   const files = changesOf(repo, sha).map((c) => c.file).filter(isSource);
-  return out(repo, ["show", "--no-color", "--no-ext-diff", "--format=", "-U0", sha, "--", ...files])
-    .split("\n")
-    .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
-    .map((l) => l.slice(1).replace(/\s+/g, ""))
-    .filter((l) => l.length >= LINE_MIN);
+  const added = [];
+  const removed = new Set();
+  let hunk = false;
+  for (const l of out(repo, ["show", "--no-color", "--no-ext-diff", "-w", "--format=", "-U0", sha, "--", ...files]).split("\n")) {
+    if (l.startsWith("diff ")) hunk = false;
+    else if (l.startsWith("@@")) hunk = true;
+    else if (hunk && l[0] === "+") added.push(l.slice(1).replace(/\s+/g, ""));
+    else if (hunk && l[0] === "-") removed.add(l.slice(1).replace(/\s+/g, ""));
+  }
+  return added.filter((l) => l.length >= LINE_MIN && !removed.has(l));
 }
 
 // A fix written from memory or from the report alone: either way the task measures no work on the code.
@@ -193,7 +199,7 @@ export function pick(spec, specFile, count, scratch, written) {
     }
     console.log(`${sha.slice(0, 7)} ${subject}\n  ${verdict}`);
     if (verdict !== "take") continue;
-    tasks.push({ ...kept.get(sha), ...task, prompt: kept.get(sha)?.prompt ?? "" });
+    tasks.push({ prompt: "", ...kept.get(sha), ...task });
     save();
   }
   save();
@@ -254,23 +260,37 @@ function tokensOf(result) {
 
 const PROBE_NOTE = "You have no tools and no copy of the code here. From what you know of";
 
-export async function probeAll(spec, specFile, written, opts) {
+function needPrompts(spec) {
   const missing = spec.tasks.filter((t) => !t.prompt?.trim());
   if (missing.length) throw new Error(`no prompt yet for ${missing.map((t) => t.id).join(", ")}`);
-  const root = resolve(opts.out, "probe");
+}
+
+function ctxOf(opts) {
   const path = hostPath();
-  const ctx = { claude: which("claude", path), env: baseEnv(path), model: opts.model, effort: opts.effort };
+  return { claude: which("claude", path), env: baseEnv(path), model: opts.model, effort: opts.effort };
+}
+
+// One turn with no tools, in an empty folder: the answer can come only from the report and the model.
+const askClaude = (ctx) => async (task, prompt, dir) => {
+  const cwd = join(dir, "empty");
+  mkdirSync(cwd, { recursive: true });
+  const s = await session(ctx, { cwd, dir, prompt, extra: ["--tools", "", "--max-turns", "1"] });
+  const answer = s.result?.result;
+  if (!answer || s.result.is_error) throw new Error(`${task.id}: the probe got no answer (exit ${s.code}) ${String(answer ?? s.err.trim()).slice(-300)}`);
+  return answer;
+};
+
+export async function probeAll(spec, specFile, written, opts, ask = askClaude(ctxOf(opts))) {
+  needPrompts(spec);
+  const root = resolve(opts.out, "probe");
   const tasks = written.tasks.map((t) => ({ ...t }));
   for (const task of tasks) {
     if (task.probe?.[opts.model]) continue;
     const dir = join(root, task.id);
-    const cwd = join(dir, "empty");
     rmSync(dir, { recursive: true, force: true });
-    mkdirSync(cwd, { recursive: true });
+    mkdirSync(dir, { recursive: true });
     const prompt = `${task.prompt}\n\n${PROBE_NOTE} ${spec.source}, write the fix as a unified diff of the project's source files.`;
-    const s = await session(ctx, { cwd, dir, prompt, extra: ["--tools", "", "--max-turns", "1"] });
-    const answer = s.result?.result;
-    if (!answer || s.result.is_error) throw new Error(`${task.id}: the probe got no answer (exit ${s.code}) ${String(answer ?? s.err.trim()).slice(-300)}`);
+    const answer = await ask(task, prompt, dir);
     writeFileSync(join(dir, "answer.md"), answer);
     const score = probeScore(fixLines(spec.repo, task.sha), answer);
     task.probe = { ...task.probe, [opts.model]: score };
@@ -288,15 +308,13 @@ export function runnable(tasks, model, only) {
 }
 
 async function runAll(spec, opts) {
-  const missing = spec.tasks.filter((t) => !t.prompt?.trim());
-  if (missing.length) throw new Error(`no prompt yet for ${missing.map((t) => t.id).join(", ")}`);
+  needPrompts(spec);
   const { run: tasks, skipped } = runnable(spec.tasks, opts.model, opts.only?.split(","));
   if (skipped.length) console.log(`skipped, the probe found the fix recalled: ${skipped.join(", ")}`);
   const arms = opts.arms.split(",");
   const root = resolve(opts.out);
   mkdirSync(root, { recursive: true });
-  const path = hostPath();
-  const ctx = { claude: which("claude", path), env: baseEnv(path), model: opts.model, effort: opts.effort };
+  const ctx = ctxOf(opts);
   const copy = join(root, "plugin", "empstack");
   rmSync(copy, { recursive: true, force: true });
   const plugin = copyCheckout(copy);
@@ -414,15 +432,9 @@ async function main() {
   const written = JSON.parse(readFileSync(values.spec, "utf8"));
   const spec = { ...written, repo: resolve(values.repo) };
   if (command === "pick") return pick(spec, values.spec, Number(values.count), join(resolve(values.out), "pick"), written);
-  if (command === "probe") {
-    if (!values.model || !values.effort) throw new Error("--model and --effort are required");
-    return probeAll(spec, values.spec, written, values);
-  }
-  if (command === "run") {
-    if (!values.model || !values.effort) throw new Error("--model and --effort are required");
-    return runAll(spec, values);
-  }
-  throw new Error("usage: task-bench.mjs pick|probe|run|judge (see the head of this file)");
+  if (command !== "probe" && command !== "run") throw new Error("usage: task-bench.mjs pick|probe|run|judge (see the head of this file)");
+  if (!values.model || !values.effort) throw new Error("--model and --effort are required");
+  return command === "probe" ? probeAll(spec, values.spec, written, values) : runAll(spec, values);
 }
 
 if (isMain(import.meta.url))
