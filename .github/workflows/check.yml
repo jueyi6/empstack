@@ -17,6 +17,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         # The oldest Node empstack supports, and the one most people run.
         node: [22.18.0, 24]
+        # Hosted macOS arm64 runners run short: a second macOS job waited 15 minutes for one and was
+        # cancelled in four recent releases. Node 24 still runs on Linux and Windows.
+        exclude:
+          - os: macos-latest
+            node: 24
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

@@ -1,0 +1,35 @@
+name: rerun
+# A check job that no hosted runner picked up ends cancelled with no steps run ("not acquired by
+# Runner", macOS arm64 capacity), though nothing in the code failed. This reruns such a run, at most
+# twice; a run with any job that started and failed or was cancelled is left alone. A rerun that
+# passes completes the run again, so ship.yml lands it as before.
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+permissions:
+  actions: write
+  checks: read
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - run: |
+          set -eu
+          bad=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.conclusion) \([.steps[]?] | length)"')
+          echo "$bad"
+          [ -n "$bad" ] || exit 0
+          echo "$bad" | while read -r id conclusion steps; do
+            if [ "$conclusion $steps" != "cancelled 0" ] || ! gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired"; then
+              echo "job $id ($conclusion, $steps steps) did not just wait for a runner: no rerun"
+              exit 1
+            fi
+          done || exit 0
+          gh run rerun "$RUN" --failed || gh run rerun "$RUN"

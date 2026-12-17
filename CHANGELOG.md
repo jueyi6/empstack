@@ -8,6 +8,7 @@
 
 ### Changed
 
+- For maintainers: a release no longer waits on a macOS runner that never comes. In four recent releases the check job on macOS with Node 24 waited 15 minutes for a hosted runner ("not acquired by Runner", macOS arm64 capacity) and was cancelled until rerun by hand. CI drops that one cell (Node 24 still runs on Linux and Windows, macOS on Node 22.18.0), and a `rerun` workflow reruns a check run whose only trouble is a job no runner picked up, at most twice; a job that ran and failed is left alone.
 - The slim agent asks, before a measured number or a difference between runs is reported, for what drove it in the run data, or for the cause to be called unknown. Replayed at a real point where Opus had reported a 36% cost gap with no analysis (Opus 5.5 high), it looked at the run data first in 4 of 6 replays against 0 of 12 without the line; at a second point, two models' equal cost called a coincidence, it changed nothing (0 of 4 each).
 - For maintainers: the module test fails if a Read, Bash, Grep or Edit call starts a process, beyond the one TokenEconomizer upkeep a session starts, so the hooks stay in the engine on the path every tool call takes.
 - Public bench plan: no pair is dropped for looping or running long, since dropping them after the fact is how a subset gets a cheaper interval; runs that cost 3× their pair are reported per side.
