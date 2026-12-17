@@ -112,6 +112,19 @@ print(json.dumps(sorted(deny_ignored(["CronList"], {"CronCreate", "NotebookEdit"
   assert.deepEqual(JSON.parse(r.stdout), ["CronList", "NotebookEdit"]);
 });
 
+test("a session that began before the last deny rule was written cannot show the rule ignored", needsPython, () => {
+  // Claude Code does not take a denied tool out of a running session's listing.
+  const r = py(`
+import json
+from tokeneconomizer.plugin.fold import deny_ignored
+print(json.dumps([sorted(deny_ignored(["CronList"], {"NotebookEdit"}, ["NotebookEdit"], started=100, written=200)),
+                  sorted(deny_ignored([], {"NotebookEdit"}, ["NotebookEdit"], started=300, written=200)),
+                  sorted(deny_ignored([], {"NotebookEdit"}, ["NotebookEdit"], started=None, written=200))]))
+`);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(JSON.parse(r.stdout), [["CronList"], ["NotebookEdit"], []]);
+});
+
 test("a deny list write that fails leaves no temporary file and no record of the rule", needsPython, () => {
   const { dir, repo } = lab();
   const state = join(dir, "state");

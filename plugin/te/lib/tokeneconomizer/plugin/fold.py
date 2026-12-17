@@ -156,9 +156,26 @@ def enough_evidence(sessions, prompts, cfg, high_risk=False):
             or sessions >= cfg.toolprune_sessions * k)
 
 
-def deny_ignored(previous, deferred, applied):
-    """empstack: the built-in tools a deny rule did not take out of the session's deferred listing."""
+def deny_ignored(previous, deferred, applied, started=None, written=None):
+    """empstack: the built-in tools a deny rule did not take out of the session's deferred listing.
+
+    Claude Code does not take a denied tool out of a running session's listing, so a session
+    whose listing began (`started`) before the last rule was written (`written`) proves nothing."""
+    if written is not None and (started is None or started < written):
+        return set(previous)
     return set(previous) | {t for t in deferred if t in set(applied) and not t.startswith("mcp__")}
+
+
+def _listing_started(path):
+    """empstack: when the session's first deferred-tool listing was written, or None."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"deferred_tools_delta"' in line:
+                    return _timestamp(line)
+    except OSError:
+        return None
+    return None
 
 
 def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=None,
@@ -184,7 +201,9 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     listed = set(st.get("deny_ignored") or [])
     if host == "claude" and transcript:
         listed = deny_ignored(listed, trace.claude_deferred_tools(transcript),
-                              denylist.applied_for(ctx.store, ctx.repo.root, ctx.host.name))
+                              denylist.applied_for(ctx.store, ctx.repo.root, ctx.host.name),
+                              started=_listing_started(transcript),
+                              written=(ctx.store.read(denylist.APPLIED) or {}).get("updated"))
         adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
                               catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))
     # The stage proposes tools unused for the session floor; `enough_evidence` decides among
