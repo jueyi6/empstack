@@ -3,6 +3,7 @@ export declare const CONTEXT_TOOL_DESCRIPTION: string
 export declare function onceNote(base: number): string
 export declare function asksCompaction(line: unknown): boolean
 export declare function windowOf(raw: string): number | 'default' | undefined
+export declare function meterNote(tokens: number, window: number): string
 export declare function sizeNote(tokens: number | undefined, window: number): string
 export declare const NEAR_NOTE: string
 export declare const CHECKPOINT_NOTE: string

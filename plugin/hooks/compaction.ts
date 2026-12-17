@@ -1,7 +1,7 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
 import { report } from './config'
-import { CHECKPOINT_NOTE, isHalf, isNear, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
+import { CHECKPOINT_NOTE, isHalf, isNear, meterNote, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
@@ -26,8 +26,6 @@ export const isCompacting = () => queued !== undefined
 let keep: string | undefined
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
-// Beside a prompt the size line returns only once the window changes or the chat nears where it compacts.
-let shown: number | undefined
 // The checkpoint note comes once per compaction cycle.
 let isCheckpointed = false
 
@@ -65,12 +63,12 @@ export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<
   failure = undefined
   // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
-  const line = await size($, false)
+  const line = await size($)
   return line ? [...failed, line] : failed
 }
 
 export async function stepSize($: EngineInterface): Promise<string | undefined> {
-  return size($, true)
+  return size($)
 }
 
 async function measure($: EngineInterface) {
@@ -86,18 +84,16 @@ export async function contextNow($: EngineInterface) {
   return { tokens, point: pointOf(window), max }
 }
 
-async function size($: EngineInterface, isStep: boolean): Promise<string | undefined> {
+async function size($: EngineInterface): Promise<string | undefined> {
   try {
     const { tokens, window, base, most } = await measure($)
     if (typeof tokens !== 'number') return undefined
     const near = isNear(tokens, window)
     const due = !isCheckpointed && isHalf(tokens, window)
-    if (!isStep && shown === window && !near && !due) return undefined
-    shown = window
     if (due) isCheckpointed = true
     // Past the most it may raise to, nothing is left to decide.
-    const line = near && most > window ? `${sizeNote(tokens, window)} ${raiseNote(most, base)}` : sizeNote(tokens, window)
-    return due ? `${line} ${CHECKPOINT_NOTE}` : line
+    const line = near && most > window ? `${meterNote(tokens, window)}. ${raiseNote(most, base)}` : meterNote(tokens, window)
+    return due ? `${line}. ${CHECKPOINT_NOTE}` : line
   } catch {
     return undefined
   }
@@ -133,9 +129,8 @@ export async function compacted($: EngineInterface) {
   await setWindow($, base).catch(() => undefined)
 }
 
-// A /clear or a resume starts another conversation, which has not seen the size line yet.
+// A /clear or a resume starts another conversation.
 export async function restarted($: EngineInterface) {
-  shown = undefined
   failure = undefined
   await compacted($)
 }
@@ -246,7 +241,6 @@ export async function act($: EngineInterface, isAnswered: boolean) {
   queued = undefined
   try {
     if (!isAnswered) return
-    shown = undefined
     isCheckpointed = false
     let isCompacted: boolean
     try {

@@ -25,6 +25,7 @@ test("the source table is ordered and the first match wins", () => {
   assert.equal(classify("# repo operating manual (TokenEconomizer)"), "te-manual");
   assert.equal(classify("[empstack] Tool pruning: 3 tools"), "tool-pruning");
   assert.equal(classify("empstack context: 40%"), "meter");
+  assert.equal(classify("ctx 66k/317k"), "meter");
   assert.equal(classify("[empstack] the switches.md changed on disk"), "switches");
   assert.equal(classify("[empstack language] Reply in Korean"), "language");
   assert.equal(classify("[empstack finish check] open items"), "finish");

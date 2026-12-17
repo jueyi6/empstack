@@ -33,7 +33,7 @@ export const SOURCES = [
   ["session-note", /^empstack is this user's engineering workflow/],
   ["te-manual", /^# repo operating manual \(/], // TokenEconomizer, part of empstack
   ["tool-pruning", /^\[empstack\] Tool pruning/],
-  ["meter", /^empstack context:/],
+  ["meter", /^(empstack context:|ctx \d)/],
   ["switches", /^\[empstack\] .*switches\.md changed/],
   ["language", /^\[empstack language\]/],
   ["finish", /^\[empstack finish check\]/],

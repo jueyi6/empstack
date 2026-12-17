@@ -60,6 +60,9 @@ export const onceNote = (base) => `Until the next compaction, then back to ${k(b
 
 const k = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1_000)}k`);
 
+// The meter beside every prompt and finished step: tokens in use / where it auto-compacts.
+export const meterNote = (tokens, window) => `ctx ${k(tokens)}/${k(pointOf(window))}`;
+
 export function sizeNote(tokens, window) {
   const near = `auto-compacts near ${k(pointOf(window))} (autocompact ${k(window)}).`;
   return typeof tokens === "number" ? `empstack context: ${k(tokens)} tokens in use; ${near}` : `empstack context: ${near}`;
