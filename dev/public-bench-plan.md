@@ -42,6 +42,8 @@ A stop means empstack is improved first and the bench starts over. Earlier batch
 - **Cost**: on is cheaper in at least 20 of 30 pairs (Opus: 15 of 20), and the 95% bootstrap interval of the median paired log cost ratio lies below 0.
 - **Passes**: no claim if pairs that only off passed outnumber those only on passed by 4 or more (Opus: 3).
 - A run that ends on an error (crash, timeout of the harness, rate limit, sign-in failure) is rerun; nothing is judged until every pair has a result. A task timeout inside the task's own limit is a fail, not an error.
+- Beyond those reruns, no pair is dropped for how a run went. A run that loops or runs long counts at its cost: the median and the pair count already keep one extreme pair from deciding, and a side that loops more is part of what it costs. Dropping such pairs after seeing them is how Token Optimizer's Terminal-Bench subset got its interval below 0.
+- Thrash is reported, not judged: per side, the runs that cost 3× or more the other side of their pair.
 - Recorded per run: pass, cost, turns, tokens (input, cache write, cache read, output), context at the end and at its peak, seconds, plugin hash, Claude Code version.
 - Recorded per on run, how often each empstack mechanism fired: folds (`empstack-fold-*` files in the session's `tool-results` folder), hook notes (`hook_additional_context` attachments in the transcript, by their opening words) and refusals (tool results that open with `[empstack`). A pair is read on two levels: did the mechanism fire, and did the whole run's cost move. A stop names what to improve only through these counts; a run where nothing fired is evidence about the base cost, not about a mechanism.
 
