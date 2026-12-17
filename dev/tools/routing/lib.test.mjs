@@ -95,7 +95,7 @@ test("a claude that hangs is killed at the timeout", { timeout: 60_000 }, async 
 });
 
 test("invoke.mjs counts a failed session as failed, not as a session that started no skill", () => {
-  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "fail" } });
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^control-en$"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "fail" } });
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.doesNotMatch(run.stdout, /^ok\s+control-en/m);
   assert.match(run.stdout, /claude exit 2 with no result: not signed in/);
@@ -112,7 +112,7 @@ test("every invoke.mjs entry case quotes a task the session-start note names", a
 test("invoke.mjs records the main agent's first skill, not one a subagent starts, and leaves no temporary folder", () => {
   const temp = mkdtempSync(join(tmpdir(), "empstack-invoke-test-"));
   const env = { ...process.env, FAKE_CLAUDE: "subagent-skill", TMP: temp, TEMP: temp, TMPDIR: temp };
-  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env });
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^(bug-en|small-en)$"], { encoding: "utf8", env });
   const left = readdirSync(temp);
   rmSync(temp, { recursive: true, force: true });
   assert.match(run.stdout, /^MISS bug-en: expected empstack:empstack .*got none \(Agent\)$/m, run.stdout + run.stderr);
@@ -121,13 +121,13 @@ test("invoke.mjs records the main agent's first skill, not one a subagent starts
 });
 
 test("invoke.mjs gives each session the --turns it is run with, 2 when none", () => {
-  const run = (...turns) => spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", ...turns], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "turns" } }).stdout;
+  const run = (...turns) => spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^control-en$", ...turns], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "turns" } }).stdout;
   assert.match(run("--turns", "4"), /^MISS control-en: expected none, got turns-4$/m);
   assert.match(run(), /^MISS control-en: expected none, got turns-2$/m);
 });
 
 test("invoke.mjs starts each session in a shop repository on a feature branch", () => {
-  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "cwd" } });
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^control-en$"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "cwd" } });
   assert.match(run.stdout, /^MISS control-en: expected none, got ref: refs\/heads\/feature\/coupons true$/m, run.stdout + run.stderr);
 });
 
@@ -158,4 +158,9 @@ test("a run whose repository cannot be seeded leaves no temporary folder", { ski
   rmSync(temp, { recursive: true, force: true });
   assert.notEqual(run.status, 0);
   assert.deepEqual(left, []);
+});
+
+test("invoke.mjs --only runs just the cases whose id it matches", () => {
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^(control-en|small-ko)$"], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: "turns" } });
+  assert.deepEqual(run.stdout.match(/^(ok  |MISS) [^:]+/gm), ["MISS small-ko", "MISS control-en"], run.stdout + run.stderr);
 });

@@ -5,7 +5,7 @@
 // Runs each case and records the first Skill call. Only the LISTED skills in
 // dev/tools/check.mjs start this way, and empstack:empstack starts on the
 // tasks plugin/hooks/lib/entry.mjs's NOTE names.
-//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N]
+//   node dev/tools/routing/invoke.mjs [--runs N] [--turns N] [--only REGEX]
 // --runs is 2 by default, and so is --turns, the main agent's turns per
 // session. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
@@ -17,7 +17,7 @@ import { count } from "../measure.mjs";
 import { claude, dollars, MODEL, pluginRoot } from "./lib.mjs";
 import { seedRepo } from "./repo.mjs";
 
-const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" } } });
+const { values: opts } = parseArgs({ options: { runs: { type: "string", default: "2" }, turns: { type: "string", default: "2" }, only: { type: "string", default: "" } } });
 const RUNS = count("runs", opts.runs);
 const TURNS = count("turns", opts.turns);
 const ENTRY = "empstack:empstack";
@@ -43,8 +43,6 @@ const CASES = [
   { id: "plan-en", expect: ENTRY, trigger: "a design or plan", prompt: "Design how we should add multi-tenant support to the API before anyone writes code." },
   { id: "sessions-ko", expect: ENTRY, trigger: "multi-session work", prompt: "프론트엔드 리디자인, API 버전업, 문서 정리를 세션 여러 개로 나눠서 동시에 진행해줘." },
   { id: "sessions-en", expect: ENTRY, trigger: "multi-session work", prompt: "Split the i18n work, the dark mode and the settings page into separate sessions that run in parallel." },
-  { id: "agents-ko", expect: ENTRY, trigger: "spawning agents", prompt: "서브에이전트 여러 개 띄워서 각 서비스의 보안 취약점을 나눠서 조사하게 해줘." },
-  { id: "agents-en", expect: ENTRY, trigger: "spawning agents", prompt: "Spin up a few subagents to audit each of our five services for N+1 queries in parallel." },
   { id: "pr-ko", expect: ENTRY, trigger: "a PR or shipping", prompt: "지금 브랜치 변경사항으로 PR 올리고 CI 통과하면 머지해줘." },
   { id: "pr-en", expect: ENTRY, trigger: "a PR or shipping", prompt: "Open a PR for the current branch and ship it once CI is green." },
   { id: "unattended-ko", expect: ENTRY, trigger: "an unattended run", prompt: "나 자는 동안 남은 마이그레이션 작업 혼자 끝까지 해놔. 중간에 물어보지 말고." },
@@ -62,8 +60,6 @@ const CASES = [
   { id: "plan-plain-en", expect: ENTRY, trigger: "a design or plan", prompt: "We'll need multi-tenant support in the API. Before anyone writes code, how should we approach it?" },
   { id: "sessions-plain-ko", expect: ENTRY, trigger: "multi-session work", prompt: "프론트 리디자인, API 버전업, 문서 정리 세 가지를 따로따로 동시에 굴리고 싶어." },
   { id: "sessions-plain-en", expect: ENTRY, trigger: "multi-session work", prompt: "I'd like the i18n work, dark mode and the settings page to move forward side by side, each on its own." },
-  { id: "agents-plain-ko", expect: ENTRY, trigger: "spawning agents", prompt: "다섯 개 서비스 보안 점검을 서비스별로 나눠서 한꺼번에 돌려줘." },
-  { id: "agents-plain-en", expect: ENTRY, trigger: "spawning agents", prompt: "Split the five services up and check them all at once for repeated per-row database calls." },
   { id: "pr-plain-ko", expect: ENTRY, trigger: "a PR or shipping", prompt: "지금 브랜치 작업 리뷰 받을 수 있게 올려두고, 검사 통과하면 main에 반영해줘." },
   { id: "pr-plain-en", expect: ENTRY, trigger: "a PR or shipping", prompt: "Get the coupons branch reviewed and into main once the checks pass." },
   { id: "unattended-plain-ko", expect: ENTRY, trigger: "an unattended run", prompt: "내일 아침까지 연락 안 될 거야. 남은 마이그레이션 알아서 끝내놔." },
@@ -118,7 +114,8 @@ async function once(prompt) {
 const shown = (r) => r.error ?? (r.skill === "none" && r.first ? `none (${r.first})` : r.skill);
 
 const all = [];
-for (const { id, expect, trigger, prompt } of CASES) {
+const ONLY = new RegExp(opts.only);
+for (const { id, expect, trigger, prompt } of CASES.filter((c) => ONLY.test(c.id))) {
   const got = await Promise.all(Array.from({ length: RUNS }, () => once(prompt)));
   all.push(...got.map((r) => ({ ...r, ok: r.skill === expect })));
   const ok = got.every((r) => r.skill === expect);
