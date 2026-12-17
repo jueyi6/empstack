@@ -2,7 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { act, autocompact, begin, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
+import { act, autocompact, begin, carry, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
 import { register as events } from './events'
@@ -1084,6 +1084,8 @@ export const register: Register = (on, options) => {
       const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
       replayed($, rows, agents)
     }
+    const carried = isMain(e) ? carry($, e) : []
+    if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)
     const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false)])
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
@@ -1095,7 +1097,7 @@ export const register: Register = (on, options) => {
     if (desktop) desktopNote = ''
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [desktop, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const notes = [desktop, ...carried, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   })
 

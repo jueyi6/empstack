@@ -1394,6 +1394,8 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
     veto: undefined as string | undefined,
     fail: undefined as string | undefined,
     commands: [] as string[],
+    // What comes in while empstack's /compact runs.
+    meanwhile: undefined as (() => Promise<unknown>) | undefined,
     env: sets,
     envRefusal,
     prompts: () => submitted.filter(e => e.origin.kind === 'plugin').map(e => [e.text, ...(e.context ?? [])]),
@@ -1408,9 +1410,10 @@ const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact:
     sent.compactions.push(rest === '' ? given.trimEnd() : `no handoff shape: ${e.instructions}`)
     return { messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }
   })
-  on('command.run', { command: 'compact' }, (_, e) => {
+  on('command.run', { command: 'compact' }, async (_, e) => {
     if (sent.fail) throw new Error(sent.fail)
     sent.commands.push(e.args)
+    await sent.meanwhile?.()
     return { text: '' }
   })
   on('turn.complete', (_, e) => ({ text: e.answer }))
@@ -1686,6 +1689,49 @@ test('adaptive: a headless session, which refuses $.session.compact, compacts th
   expect(sent.prompts()).toEqual([['build the importer']])
 })
 
+// The app queues a prompt typed while /compact runs ahead of the request, which then lands after the Lead's answer to it, as if the person said it.
+test('adaptive: a prompt of the person\'s that comes in while empstack compacts takes the turn: the carried request goes with it as a note and is never sent after it', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  // The desktop app's own origin for what the person types.
+  sent.meanwhile = () => $.prompt.submit({ text: 'the sidebar looks off', wait: false, origin: { kind: 'human' } } as never)
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.prompts()).toEqual([])
+  expect(sent.contexts()).toEqual([['empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: build the importer', 'ctx 120k/967k']])
+  sent.meanwhile = undefined
+  await $.prompt.submit(typed('and then'))
+  expect(sent.contexts()[1]).toEqual(['ctx 120k/967k'])
+})
+
+test('adaptive: what comes in while empstack compacts from no person, or a slash command that may never reach the model, leaves the carried request to be sent', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  sent.meanwhile = async () => {
+    for (const kind of ['task-notification', 'peer', 'unclassified', 'scheduled-trigger']) await $.prompt.submit({ text: 'not the person', wait: false, origin: { kind } } as never)
+    await $.prompt.submit({ text: '/cost', wait: false, command: { name: 'cost', args: '' }, origin: { kind: 'composer' } } as never)
+  }
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.prompts()).toEqual([['build the importer']])
+  expect(sent.contexts().flat().filter(note => String(note).startsWith('empstack did not send'))).toEqual([])
+})
+
+test('adaptive: a request the person overtook stays unsent when, in their turn, the Lead compacts again before it comes in', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  // The first request waits in the queue behind the person's turn, whose end compacts again.
+  sent.meanwhile = async () => {
+    sent.meanwhile = undefined
+    await $.prompt.submit(typed('the sidebar looks off'))
+    await ask($, { compact: 'keep the sidebar', next: 'fix the sidebar' })
+    await $.turn.complete(answered('Done.'))
+  }
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.prompts()).toEqual([['fix the sidebar']])
+})
+
 test('adaptive: in the terminal the compaction goes through $.session.compact and runs no /compact', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -1745,6 +1791,9 @@ test('adaptive: a compaction a hook vetoes sends no next request, and a task not
   expect(await ask($, KEEP)).toEqual({ result: ONCE })
   await $.turn.complete(answered('Done.'))
   expect(sent.compactions).toEqual([])
+  // The request it never sent is no note on the person's next prompt.
+  await $.prompt.submit(typed('something else'))
+  expect(sent.contexts().flat().filter(note => String(note).startsWith('empstack did not send'))).toEqual([])
 })
 
 test('/empstack-adaptive-autocompact shows this session\'s window, sets it, and puts back the one it started with, adaptive autocompact on or off', async ($, on) => {

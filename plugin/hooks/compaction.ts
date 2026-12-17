@@ -24,6 +24,12 @@ let isArmed = true
 let queued: { compact: string; next?: string } | undefined
 export const isCompacting = () => queued !== undefined
 let keep: string | undefined
+// The requests act() carries on, each from its compaction's start until its own prompt comes in. A prompt the person
+// types while /compact runs is queued ahead of it, so the request would land after the Lead's answer, read as the person's.
+// The person's turn can compact again while one still waits in the queue.
+const carried: { text: string; isOvertaken: boolean }[] = []
+// Typed in the terminal, sent through Remote Control, an SDK host, or the desktop app (`human`, 2.1.347).
+const PERSON = new Set(['composer', 'bridge', 'sdk', 'human'])
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
 // The checkpoint note comes once per compaction cycle.
@@ -57,6 +63,21 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
     isSessionOnly: typeof windowOf(current ?? '') === 'number',
     autocompact: autocompactIn({ modelSettings: byModel }),
   }
+}
+
+// The person's prompt that comes first takes the turn: the request goes with it as a note, and its own prompt is dropped.
+export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string } | string[] {
+  if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) {
+    const at = carried.findIndex(entry => entry.text === e.text)
+    if (at < 0) return []
+    const [{ isOvertaken }] = carried.splice(at, 1)
+    return isOvertaken ? { drop: 'empstack did not send the request it carried: your message came first.' } : []
+  }
+  // A slash command may never reach the model, and the request would go with it unseen.
+  if (e.command || !PERSON.has(e.origin.kind)) return []
+  const open = carried.filter(entry => !entry.isOvertaken)
+  for (const entry of open) entry.isOvertaken = true
+  return open.map(entry => `empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: ${entry.text}`)
 }
 
 export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
@@ -245,15 +266,23 @@ export async function act($: EngineInterface, isAnswered: boolean) {
   try {
     if (!isAnswered) return
     isCheckpointed = false
-    let isCompacted: boolean
+    const mine = job.next === undefined ? undefined : { text: job.next, isOvertaken: false }
+    if (mine) carried.push(mine)
     try {
-      isCompacted = await compactWith($, without(job.compact, job.next))
-    } catch (error) {
-      report($, 'adaptive compaction', error)
-      failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
-      isCompacted = true
+      let isCompacted: boolean
+      try {
+        isCompacted = await compactWith($, without(job.compact, job.next))
+      } catch (error) {
+        report($, 'adaptive compaction', error)
+        failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
+        isCompacted = true
+      }
+      // It resolves once the prompt came in or was dropped.
+      if (isCompacted && job.next) await $.prompt.submit({ text: job.next })
+    } finally {
+      const at = mine ? carried.indexOf(mine) : -1
+      if (at >= 0) carried.splice(at, 1)
     }
-    if (isCompacted && job.next) await $.prompt.submit({ text: job.next })
   } catch (error) {
     report($, 'adaptive compaction', error)
   }
