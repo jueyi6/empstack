@@ -33,32 +33,37 @@ const drafts = [
   { id: "tool Grep", draft: { description: "Greps." } },
 ];
 
-test("the table keys each replacement by the sha256 of the text it replaces and holds no original text", () => {
+const lines = (text) => text.split("\n").map(hash);
+
+test("the table holds one patch per original text, naming its lines by sha256, longest first, with no original text", () => {
   const table = tableOf(captures, drafts);
-  assert.deepEqual(table.entries, {
-    [hash("# Sessions\nhow to start a long session")]: "# Sessions\nstart one",
-    [hash("Subagent base. cc_is_subagent=true")]: "Sub base.",
-    [hash("Asks the user a long question.")]: "Asks.",
-    [hash("The label shown.")]: "Label.",
-    [hash("Searches file contents.")]: "Greps.",
-  });
-  assert.deepEqual(Object.keys(table.entries), Object.keys(table.entries).toSorted());
+  assert.deepEqual(table.patches, [
+    { at: "system", lines: lines("# Sessions\nhow to start a long session"), to: "# Sessions\nstart one" },
+    { at: "system", lines: lines("Subagent base. cc_is_subagent=true"), to: "Sub base." },
+    { at: "tool Ask", lines: lines("Asks the user a long question."), to: "Asks." },
+    { at: "tool Ask questions.options.label", lines: lines("The label shown."), to: "Label." },
+    { at: "tool Grep", lines: lines("Searches file contents."), to: "Greps." },
+  ]);
   assert.deepEqual(table.captured, ["claude-desktop 2.1.345.647"]);
   const shipped = JSON.stringify(table);
   for (const original of ["how to start", "Subagent base", "long question", "label shown", "Searches file"]) assert.doesNotMatch(shipped, new RegExp(original));
 });
 
-test("trimming a capture with its table gives the drafts", async () => {
+test("trimming a capture with its table gives the drafts, and the same text in another tool may get its own", async () => {
   const table = tableOf(captures, drafts);
   const got = (await trim(main, table)).body;
   assert.equal(got.system[1].text, "Base prompt.\n# Sessions\nstart one");
   assert.equal(got.tools[0].input_schema.properties.questions.items.properties.options.items.properties.label.description, "Label.");
   assert.equal((await trim(subagent, table)).body.system[1].text, "Sub base.");
+  const both = { ...subagent, tools: [{ name: "Find", description: "Searches file contents." }, { name: "Grep", description: "Searches file contents." }] };
+  const own = tableOf([both], [{ id: "tool Find", draft: { description: "Finds." } }, { id: "tool Grep", draft: { description: "Greps." } }]);
+  assert.deepEqual((await trim(both, own)).body.tools.map((t) => t.description), ["Finds.", "Greps."]);
 });
 
-test("a draft that names no row, a param path that leads nowhere, or two replacements for one text stop the build", () => {
+test("a draft that names no row, a param path that leads nowhere, two replacements for one text in one place, or a billing header draft stop the build", () => {
   assert.throws(() => tableOf(captures, [{ id: "tool Gone", draft: { description: "x" } }]), /tool Gone/);
   assert.throws(() => tableOf(captures, [{ id: "tool Ask", draft: { description: "x", params: { "questions.nope": "y" } } }]), /questions\.nope/);
-  const twice = { ...subagent, tools: [{ name: "Find", description: "Searches file contents." }, { name: "Grep", description: "Searches file contents." }] };
-  assert.throws(() => tableOf([twice], [{ id: "tool Find", draft: { description: "a" } }, { id: "tool Grep", draft: { description: "b" } }]), /two replacements/);
+  const twice = [{ id: "tool Ask", draft: { description: "a" } }, { id: "subagent tool Ask", draft: { description: "b" } }];
+  assert.throws(() => tableOf(captures, twice), /two replacements/);
+  assert.throws(() => tableOf(captures, [{ id: "system 1.1 (start)", draft: "x" }]), /billing/);
 });

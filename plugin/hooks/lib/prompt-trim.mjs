@@ -1,6 +1,8 @@
-// Prompt trim: a system prompt section, tool description or param description whose text has a row in the table is sent
-// as empstack's condensed version. The table (prompt-trim-table.json, built by dev/tools/trim-table.mjs) keys each
-// replacement by the sha256 of the text it replaces and holds no original text, so anything the engine changes goes as is.
+// Prompt trim: each patch in the table (prompt-trim-table.json, built by dev/tools/trim-table.mjs) rewrites one run of
+// lines in a system block, a tool description or a param description. A patch names its lines by sha256, holds no
+// original text, and applies only where the live text has the whole run, so a line a setting or the engine changes goes
+// as is while the other patches still apply. The output depends only on the request's system and tools and the table,
+// so a trimmed request keeps every cache hit the original would get.
 
 const BILLING = "x-anthropic-billing-header:";
 
@@ -28,57 +30,114 @@ export async function sha256(text) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function trimBlock(text, swap) {
-  if (text.startsWith(BILLING)) return text;
-  return (await Promise.all(sections(text).map((s) => swap(s.text)))).join("\n");
+// Every rewritable text of a parsed body, as {at, text, set}; `set` writes into `body`, so pass a copy. `at` is
+// "system", "tool <name>" or "tool <name> <param path>", the path naming properties with array and union levels skipped.
+export function slotsOf(body) {
+  const slots = [];
+  if (typeof body.system === "string") {
+    if (!body.system.startsWith(BILLING)) slots.push({ at: "system", text: body.system, set: (t) => (body.system = t) });
+  } else if (Array.isArray(body.system))
+    for (const block of body.system)
+      if (block?.type === "text" && typeof block.text === "string" && !block.text.startsWith(BILLING))
+        slots.push({ at: "system", text: block.text, set: (t) => (block.text = t) });
+  for (const tool of Array.isArray(body.tools) ? body.tools : []) {
+    if (!tool || typeof tool !== "object" || typeof tool.name !== "string") continue;
+    const at = `tool ${tool.name}`;
+    if (typeof tool.description === "string") slots.push({ at, text: tool.description, set: (t) => (tool.description = t) });
+    paramSlots(tool.input_schema, "", at, slots);
+  }
+  return slots;
 }
 
-// Param descriptions at any depth, through `items` and `anyOf`/`oneOf`/`allOf`; a copy, the input untouched.
-async function trimSchema(node, swap) {
-  if (!node || typeof node !== "object" || Array.isArray(node)) return node;
-  const out = { ...node };
+function paramSlots(node, path, at, slots) {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return;
   if (node.properties && typeof node.properties === "object")
-    out.properties = Object.fromEntries(
-      await Promise.all(
-        Object.entries(node.properties).map(async ([name, prop]) => {
-          const copy = await trimSchema(prop, swap);
-          if (typeof prop?.description === "string") copy.description = await swap(prop.description);
-          return [name, copy];
-        }),
-      ),
-    );
-  if (node.items) out.items = Array.isArray(node.items) ? await Promise.all(node.items.map((i) => trimSchema(i, swap))) : await trimSchema(node.items, swap);
-  for (const key of ["anyOf", "oneOf", "allOf"]) if (Array.isArray(node[key])) out[key] = await Promise.all(node[key].map((n) => trimSchema(n, swap)));
-  return out;
+    for (const [name, prop] of Object.entries(node.properties)) {
+      const p = path ? `${path}.${name}` : name;
+      if (typeof prop?.description === "string") slots.push({ at: `${at} ${p}`, text: prop.description, set: (t) => (prop.description = t) });
+      paramSlots(prop, p, at, slots);
+    }
+  for (const child of [node.items ?? []].flat()) paramSlots(child, path, at, slots);
+  for (const key of ["anyOf", "oneOf", "allOf"]) if (Array.isArray(node[key])) for (const child of node[key]) paramSlots(child, path, at, slots);
 }
 
-async function trimTool(tool, swap) {
-  if (!tool || typeof tool !== "object") return tool;
-  const out = { ...tool };
-  if (typeof tool.description === "string") out.description = await swap(tool.description);
-  if (tool.input_schema) out.input_schema = await trimSchema(tool.input_schema, swap);
-  return out;
+const previous = (lines, hashes, i) => {
+  for (let k = i - 1; k >= 0; k--) if (lines[k].trim()) return hashes[k];
+  return "";
+};
+
+// The runs of `lines` (with their `hashes`) that `patches` match, in line order, none overlapping: a patch matches
+// every run that has its lines in order, follows its `before` line (past blank lines; "" is the text's start) and
+// whose `if` lines are all in `present`; where runs overlap, the earlier patch wins.
+export function matches(lines, hashes, patches, present) {
+  const taken = new Array(lines.length).fill(false);
+  const found = [];
+  for (const patch of patches) {
+    const n = patch.lines.length;
+    if (!n || patch.if?.some((h) => !present.has(h))) continue;
+    for (let i = 0; i + n <= lines.length; i++) {
+      if (!patch.lines.every((h, k) => hashes[i + k] === h && !taken[i + k])) continue;
+      if (patch.before !== undefined && previous(lines, hashes, i) !== patch.before) continue;
+      taken.fill(true, i, i + n);
+      found.push({ start: i, end: i + n, patch });
+      i += n - 1;
+    }
+  }
+  return found.sort((a, b) => a.start - b.start);
 }
 
-// A copy of a parsed /v1/messages body with every known text swapped. `candidates` counts the texts looked up, `applied`
-// the ones swapped. Messages are shared with the input, not copied.
+const seen = new Map();
+const hashOf = async (line) => {
+  let h = seen.get(line);
+  if (h === undefined) {
+    if (seen.size > 50000) seen.clear();
+    h = await sha256(line);
+    seen.set(line, h);
+  }
+  return h;
+};
+
+// A copy of a parsed /v1/messages body with the table's patches applied; `applied` counts the runs rewritten. Messages
+// are shared with the input, not copied. A patch whose `move.tool` is in the request leaves the system prompt and adds
+// `move.text` to that tool's description; otherwise its `to` stands in place (null deletes the lines).
 export async function trim(body, table) {
-  const entries = table?.entries ?? {};
+  const patches = Array.isArray(table?.patches) ? table.patches : [];
+  const out = { ...body, system: structuredClone(body.system), tools: structuredClone(body.tools) };
+  if (body.system === undefined) delete out.system;
+  if (body.tools === undefined) delete out.tools;
+  if (!patches.length) return { body: out, applied: 0 };
+  const slots = slotsOf(out);
+  const split = await Promise.all(
+    slots.map(async (s) => {
+      const lines = s.text.split("\n");
+      return { lines, hashes: await Promise.all(lines.map(hashOf)) };
+    }),
+  );
+  const present = new Set(split.flatMap((s) => s.hashes));
+  const tools = new Map((Array.isArray(out.tools) ? out.tools : []).filter((t) => typeof t?.name === "string").map((t) => [t.name, t]));
+  const byAt = new Map();
+  for (const p of patches) byAt.set(p.at, [...(byAt.get(p.at) ?? []), p]);
+  const added = new Map();
   let applied = 0;
-  let candidates = 0;
-  const swap = async (text) => {
-    candidates++;
-    const key = await sha256(text);
-    if (!Object.hasOwn(entries, key) || typeof entries[key] !== "string") return text;
-    applied++;
-    return entries[key];
-  };
-  const out = { ...body };
-  if (typeof body.system === "string") out.system = await trimBlock(body.system, swap);
-  else if (Array.isArray(body.system))
-    out.system = await Promise.all(body.system.map(async (b) => (b?.type === "text" && typeof b.text === "string" ? { ...b, text: await trimBlock(b.text, swap) } : b)));
-  if (Array.isArray(body.tools)) out.tools = await Promise.all(body.tools.map((t) => trimTool(t, swap)));
-  return { body: out, applied, candidates };
+  slots.forEach((slot, n) => {
+    const { lines, hashes } = split[n];
+    const found = matches(lines, hashes, byAt.get(slot.at) ?? [], present);
+    if (!found.length) return;
+    const kept = [];
+    let i = 0;
+    for (const { start, end, patch } of found) {
+      kept.push(...lines.slice(i, start));
+      const into = patch.move && tools.get(patch.move.tool);
+      if (into) added.set(into, [...(added.get(into) ?? []), patch.move.text]);
+      else if (typeof patch.to === "string") kept.push(patch.to);
+      i = end;
+    }
+    kept.push(...lines.slice(i));
+    slot.set(kept.join("\n"));
+    applied += found.length;
+  });
+  for (const [tool, texts] of added) tool.description = [tool.description, ...texts].filter((t) => typeof t === "string").join("\n\n");
+  return { body: out, applied };
 }
 
 const isRefusal = (got) => !("deny" in got) && got.value?.status === 400;

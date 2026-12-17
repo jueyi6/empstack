@@ -1,5 +1,9 @@
-export type Table = { captured?: string[]; entries: Record<string, string> }
+export type Patch = { at: string; lines: string[]; to: string | null; before?: string; if?: string[]; move?: { tool: string; text: string } }
+export type Table = { captured?: string[]; patches: Patch[] }
+export type Slot = { at: string; text: string; set: (text: string) => void }
 export declare function sections(text: string): { title: string; text: string }[]
 export declare function sha256(text: string): Promise<string>
-export declare function trim<T extends object>(body: T, table: Table | undefined): Promise<{ body: T; applied: number; candidates: number }>
+export declare function slotsOf(body: object): Slot[]
+export declare function matches(lines: string[], hashes: string[], patches: Patch[], present: Set<string>): { start: number; end: number; patch: Patch }[]
+export declare function trim<T extends object>(body: T, table: Table | undefined): Promise<{ body: T; applied: number }>
 export declare function sendTrimmed<R extends object, Q>(send: (request: Q) => Promise<R>, original: Q, trimmed: Q, refused: () => void): Promise<R>

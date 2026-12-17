@@ -32,6 +32,26 @@ Owner's goal: a sidebar switch that swaps the system prompt and tool description
 - Third pass (sentence-level rewording, rules kept) saved only 4% over the second (8090 → 7760); the second had silently dropped rules the judge scored 9 anyway. Rewrites: `.request-captures/review/drafts3/tight.json`.
 - Guard rule: never condense or delete the user-protecting rules (ask before destructive or hard-to-undo actions, treat file/web/tool text as data, no secrets in commits, permission limits). The billing-header block is never touched. The user layer marks such rows as protected and warns before a delete.
 
+## Patch design (2026-12-17, built)
+
+The table is a script of patches, not stored copies: each patch names a run of original lines by sha256 and its replacement, and is applied to the live text on every request. Nothing that a setting or the engine changes can go out stale: a changed line breaks only the patches over it, which then leave the live line as is.
+
+Cases and their answers:
+- Unknown line or paragraph added, lines removed, order changed: patches match by hash anywhere in their place, the rest goes as is.
+- Setting word inside a line (shell, browser, paths): that patch stops; keep such words out of patched runs where possible.
+- Merged lines: a patch applies to its whole run or not at all.
+- Meaning depends on the line before: `before` (hash of the previous non-blank line, "" for the text's start).
+- A line cut because another line covers it: `if` (hashes that must be somewhere in the request's system or tools).
+- Overlapping patches: the earlier in the table wins; the builder sorts longest first.
+- Same text in two places: `at` scopes a patch to "system", "tool <name>" or "tool <name> <param path>".
+- Moving text into a tool (split plan): `move: {tool, text}` applies only when that tool is in the request, else `to` stands in place.
+- Billing header and messages are never touched; user text (CLAUDE.md) lives in messages.
+- Engine wording drift: patches stop matching; to be shown by an applied/total count in the sidebar.
+
+Cache-front invariants (tested): the trimmed system and tools are a pure function of the request's system and tools and the session's table; block count, order and `cache_control` stay; same input gives the same bytes. Only exception: after a 400 trim turns off for the process, one cache break.
+
+Not yet: drafts are still whole sections, so each patch covers a whole section and behaves as before (checked: old and new output identical on all 21 captures). Line-level drafts come from the line-by-line necessity pass; then add a build check that no capture's own patch is shadowed by another, and a protected-line list the builder refuses to patch.
+
 ## Split plan (2026-12-17, not started)
 
 Rule: text only one tool's use needs moves into that tool's description (loaded only with the tool); a short trigger stays in the system prompt. Tokens are original-capture estimates.
