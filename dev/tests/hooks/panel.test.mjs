@@ -300,7 +300,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual(sidebar.map(text), ["sidebar: start · empstack · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: off · [autopilot] · on"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
-  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "system prompt overlay: on · [off]"]);
+  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
   assert.equal(text(adaptive), "adaptive autocompact: [on] · off");
   assert.deepEqual([...delegation, ...autonomous, ...checks, adaptive].filter((row) => row.edit.line !== row.name).map((row) => row.name), [], "each row edits its own line");
   assert.deepEqual(delegation[0].options, SETTING_OPTIONS.mode, "the options come from the parser's own lists");
@@ -419,7 +419,7 @@ test("sidebar, adaptive autocompact, skill fold and system prompt overlay, read 
   assert.deepEqual(marked(switchesOf(now, started)), ["sidebar: start · [empstack] · off (next session)"], "mode applies at once, and adaptive autocompact did not change");
   assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: [start] · empstack · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nskill fold: off\n"), started)), ["skill fold: on · [off] (next session)"]);
-  assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nsystem prompt overlay: on\n"), started)), ["system prompt overlay: [on] · off (next session)"]);
+  assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nsystem prompt overlay: off\n"), started)), ["system prompt overlay: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(now)), [], "with no start given, nothing waits");
   assert.equal(settingRows(switchesOf(now))[0].name, "sidebar", "sidebar comes first");
   assert.deepEqual(marked(viewOf(catalog, unseen(), now, started, undefined, LABELS.Korean).switches), ["sidebar: start · [empstack] · off (다음 세션)"]);

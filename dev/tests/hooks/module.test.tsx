@@ -948,7 +948,7 @@ const SETTINGS = [
   'bug review: [on] · off',
   'skill fold: [on] · off [20]',
   'tool output fold: [on] · off',
-  'system prompt overlay: on · [off]',
+  'system prompt overlay: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
 const OFF = 'adaptive autocompact: on · [off]'

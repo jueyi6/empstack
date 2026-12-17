@@ -28,6 +28,7 @@
 
 ### Changed
 
+- The system prompt overlay is on by default; `system prompt overlay: off` turns it off from the next session. Replayed real sessions showed no behaviour change beyond noise, and a 400 still sends the request unchanged. The setup switchboard template lists it.
 - The system prompt overlay moves the desktop app's how-to for starting other sessions (context, worktrees, cloud and remote targets, session links, cloud notes; about 3,000 characters) out of the system prompt into the `start_session` tool's description, where the tool is loaded; the when-to rules stay. Replayed on 14 real moments before a session was started, loading the tool went 17/56 → 14/56, within chance (p = 0.67). The table builder takes `moveTo` in a line review.
 - The system prompt overlay table also matches desktop app 2.1.347, whose Glob, Grep `glob` and `output_mode`, and Read wording changed: 149 patches, the 2.1.345 ones kept. On a 2.1.347 capture it applies 100 patches to the main request and 98 to a subagent's (was 99 and 92); 2.1.345 output is unchanged.
 - README: the system prompt overlay's savings, measured: 9,033 → 7,590 tokens of system prompt and tools in a terminal (cache reads, Haiku, Claude Code 2.1.346), 55,538 → 46,903 characters on a captured app request.
