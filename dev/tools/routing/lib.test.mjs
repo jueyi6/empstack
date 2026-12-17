@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +25,14 @@ process.stdin.on("end", () => {
     process.exit(2);
   }
   if (mode === "hang") return setInterval(() => {}, 1000);
+  if (mode === "subagent-skill") {
+    const events = [
+      { type: "assistant", message: { content: [{ type: "tool_use", name: "Agent", input: {} }] }, parent_tool_use_id: null },
+      { type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "empstack:empstack" } }] }, parent_tool_use_id: "toolu_1" },
+      { type: "result", total_cost_usd: 0.01 },
+    ];
+    return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
+  }
   if (mode === "judge") {
     const file = argv.indexOf("--system-prompt-file");
     const system = file >= 0 ? readFileSync(argv[file + 1], "utf8") : argv[argv.indexOf("--system-prompt") + 1];
@@ -85,4 +93,15 @@ test("every invoke.mjs entry case quotes a task the session-start note names", a
   const triggers = [...readFileSync(join(here, "invoke.mjs"), "utf8").matchAll(/trigger: "([^"]+)"/g)].map((m) => m[1]);
   assert.ok(triggers.length > 0);
   assert.deepEqual(triggers.filter((t) => !NOTE.includes(t)), []);
+});
+
+test("invoke.mjs records the main agent's first skill, not one a subagent starts, and leaves no temporary folder", () => {
+  const temp = mkdtempSync(join(tmpdir(), "empstack-invoke-test-"));
+  const env = { ...process.env, FAKE_CLAUDE: "subagent-skill", TMP: temp, TEMP: temp, TMPDIR: temp };
+  const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1"], { encoding: "utf8", env });
+  const left = readdirSync(temp);
+  rmSync(temp, { recursive: true, force: true });
+  assert.match(run.stdout, /^MISS bug-en: expected empstack:empstack .*got none$/m, run.stdout + run.stderr);
+  assert.match(run.stdout, /^ok\s+small-en:/m);
+  assert.deepEqual(left, []);
 });

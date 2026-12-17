@@ -7,7 +7,7 @@
 //   node dev/tools/routing/invoke.mjs [--runs N]
 // --runs is 2 by default. A session costs about $0.05 with sonnet. Needs a
 // signed-in claude CLI.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -50,7 +50,8 @@ const CASES = [
   { id: "control-en", expect: "none", prompt: "What is the capital of France?" },
 ];
 // The user's main agent; --setting-sources leaves out user settings, so it comes from a file.
-const settings = join(mkdtempSync(join(tmpdir(), "empstack-invoke-")), "settings.json");
+const settingsDir = mkdtempSync(join(tmpdir(), "empstack-invoke-"));
+const settings = join(settingsDir, "settings.json");
 writeFileSync(settings, JSON.stringify({ agent: "empstack:slim" }));
 const ARGS = ["--model", MODEL, "--setting-sources", "project,local", "--settings", settings, "--strict-mcp-config", "--plugin-dir", pluginRoot,
   "--max-turns", "2", "--no-session-persistence", "--output-format", "stream-json", "--verbose"];
@@ -69,6 +70,7 @@ async function once(prompt) {
       continue;
     }
     if (event.type === "result") cost = event.total_cost_usd ?? 0;
+    if (event.parent_tool_use_id) continue; // a subagent's call, not the main agent's choice
     for (const c of event.message?.content ?? []) if (c.type === "tool_use" && c.name === "Skill" && skill === "none") skill = c.input?.skill ?? "?";
   }
   if (cost === undefined) return { error: `claude exit ${code} with no result: ${err.trim().slice(0, 300)}`, cost: 0 };
@@ -83,4 +85,5 @@ for (const { id, expect, trigger, prompt } of CASES) {
   console.log(`${ok ? "ok  " : "MISS"} ${id}: expected ${expect}${trigger ? ` (${trigger})` : ""}, got ${got.map((r) => r.skill ?? r.error).join(", ")}`);
 }
 console.log(`${all.filter((r) => r.ok).length} of ${all.length} as expected, ${all.filter((r) => r.error).length} failed, ${MODEL}, ${dollars(all)}`);
+rmSync(settingsDir, { recursive: true, force: true });
 process.exit(all.every((r) => r.ok) ? 0 : 1);
