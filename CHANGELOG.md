@@ -4,6 +4,7 @@
 
 ### Added (dev)
 
+- `dev/tools/overlay-table.mjs --stale <capture.json>...` lists the overlay patches that match none of the captures, the ones an engine rewording left behind. Captures must be taken with the overlay off.
 - `dev/tools/overlay-table.mjs --lines` refuses a patch on the billing header, one that loses a guard sentence the review did not mark `reworded`, and one on a line of empstack's own agents (`plugin/agents/*.md`) with no covering line: empstack's text is changed at its source.
 - `dev/tools/check.mjs` prints a verdict for `node --test` and the module test instead of their whole output (1263 lines down to 3 on a pass): the counts, and for a failure each failure with its cause and the log's path (`dev/tools/quiet-run.mjs`).
 - `dev/tools/hook-bench.mjs` times the hooks module on an event that also has a command, instead of taking the command for a module that moved.

@@ -3,6 +3,8 @@
 //
 //   node dev/tools/overlay-table.mjs [<review folder>] [--out <table.json>]
 //   node dev/tools/overlay-table.mjs --lines <line review folder> [--out <table.json>]
+//   node dev/tools/overlay-table.mjs --stale <capture.json>... [--out <table.json>]
+//     lists the patches no capture matches; take the captures with the overlay off, or they hold its output
 //
 // The folder (default .request-captures/review) holds captures (*.json, as dev/probes/request-capture saves them) and
 // drafts/*.json ({id, draft}, ids as dev/tools/request-report.mjs names rows). A system draft is the section's new text;
@@ -12,6 +14,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { overlay } from "../../plugin/hooks/lib/prompt-overlay.mjs";
 import { isMain } from "./measure.mjs";
 import { draftFor, systemRows } from "./request-report.mjs";
 
@@ -101,6 +104,18 @@ export function linesTable(units, tags, owned = new Set()) {
   return { patches };
 }
 
+// Indexes of the patches that apply to none of the requests: their original lines were reworded or are gone, so the
+// review redrafts them. Captures of each kind of request (main, subagent) are needed, since some patches fit only one.
+export async function stale(table, requests) {
+  const out = [];
+  for (const [i, patch] of table.patches.entries()) {
+    let isLive = false;
+    for (const r of requests) if ((await overlay(r, { patches: [patch] })).applied) isLive = true;
+    if (!isLive) out.push(i);
+  }
+  return out;
+}
+
 // Every line of empstack's agent prompts, the text the overlay leaves to plugin/agents.
 const agentLines = () =>
   new Set(
@@ -115,10 +130,17 @@ const jsonFiles = (dir) =>
     .sort()
     .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
 
-function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, lines: { type: "string" } } });
+async function main() {
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, lines: { type: "string" }, stale: { type: "boolean" } } });
   const dir = positionals[0] ?? ".request-captures/review";
   const out = values.out ?? "plugin/hooks/lib/prompt-overlay.json";
+  if (values.stale) {
+    const table = JSON.parse(readFileSync(out, "utf8"));
+    const found = await stale(table, positionals.map((f) => JSON.parse(readFileSync(f, "utf8"))));
+    for (const i of found) console.log(`#${i} ${table.patches[i].at}: ${JSON.stringify(table.patches[i].to)?.slice(0, 100)}`);
+    console.log(`${found.length} of ${table.patches.length} patches match no capture`);
+    return;
+  }
   const read = (name) => JSON.parse(readFileSync(join(values.lines ?? "", name), "utf8"));
   const table = values.lines ? linesTable(read("units.json"), read("tags.json"), agentLines()) : tableOf(jsonFiles(dir), jsonFiles(join(dir, "drafts")).flat());
   const text = `${JSON.stringify(table, null, 1)}\n`;
@@ -126,4 +148,4 @@ function main() {
   console.log(`${table.patches.length} patches, ${Buffer.byteLength(text)} bytes -> ${out}`);
 }
 
-if (isMain(import.meta.url)) main();
+if (isMain(import.meta.url)) await main();

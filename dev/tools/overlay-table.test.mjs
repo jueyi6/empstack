@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { overlay } from "../../plugin/hooks/lib/prompt-overlay.mjs";
-import { linesTable, tableOf } from "./overlay-table.mjs";
+import { linesTable, stale, tableOf } from "./overlay-table.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -110,4 +110,17 @@ test("a line review is refused where it patches empstack's own agent text with n
     { at: "system", lines: [hash("Our agent line. Long why.")], to: null, if: [hash("Said elsewhere.")] },
   ]);
   assert.throws(() => linesTable(units, [undefined, undefined, cut(2, [{ text: units[2].text, tag: "machine" }])]), /#2 .*billing/);
+});
+
+test("stale lists the patches that apply to none of the given requests, by index, so an engine rewording shows before release", async () => {
+  const request = { system: [BILLING("cli"), { type: "text", text: "Kept line.\nOther line." }], tools: [ask] };
+  const table = {
+    patches: [
+      { at: "system", lines: [hash("Kept line.")], to: "Kept." },
+      { at: "system", lines: [hash("Reworded upstream.")], to: null },
+      { at: "tool Ask", lines: [hash("Asks the user a long question.")], to: "Asks.", if: [hash("Not in this request.")] },
+    ],
+  };
+  assert.deepEqual(await stale(table, [request]), [1, 2]);
+  assert.deepEqual(await stale(table, [request, { ...request, system: [...request.system, { type: "text", text: "Not in this request." }] }]), [1]);
 });
