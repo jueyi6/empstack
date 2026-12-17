@@ -19,7 +19,7 @@ test("the tools every empstack task calls stay loaded", () => {
   const core = ["ToolSearch", "Bash", "Read", "Edit", "Write", "Grep", "Glob", "Agent", "Skill", "AskUserQuestion",
     "SendUserFile", "mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up", "mcp__ccd_session__start_session"];
   assert.deepEqual(core.filter(defers), []);
-  assert.ok(defers("Artifact") && defers("mcp__Claude_Browser__navigate") && defers("mcp__ccd_session__mark_chapter"));
+  assert.ok(defers("Artifact") && defers("ReadNotifications") && defers("mcp__Claude_Browser__navigate") && defers("mcp__ccd_session__mark_chapter"));
 });
 
 test("SendUserFile's description ends by pointing at the diagram skill", async () => {

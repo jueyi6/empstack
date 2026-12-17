@@ -14,6 +14,7 @@ export const DEFER: (string | RegExp)[] = [
   'SearchPlugins',
   'SuggestPluginInstall',
   'SuggestSkills',
+  'ReadNotifications', // desktop app; uncalled in 247 sessions over 14 days
   /^mcp__Claude_Browser__/,
   /^mcp__visualize__/,
   /^mcp__claude-artifacts__/,
