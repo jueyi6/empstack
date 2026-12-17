@@ -1,8 +1,9 @@
 // System prompt overlay: each patch in the table (prompt-overlay.json, built by dev/tools/overlay-table.mjs) rewrites one run of
 // lines in a system block, a tool description or a param description. A patch names its lines by sha256, holds no
-// original text, and applies only where the live text has the whole run with the neighbours it was reviewed among, so a
-// line a setting or the engine changes, or one beside it, goes as is while the other patches still apply. The output depends only on the request's system and tools and the table,
-// so a overlaid request keeps every cache hit the original would get.
+// original text, and applies wherever the live text has the whole run (and, for one with `around`, the neighbours it was
+// reviewed among), so a line a setting or the engine changes goes as is while the other patches still apply. The output
+// depends only on the request's system and tools and the table, so an overlaid request keeps every cache hit the original
+// would get.
 
 const BILLING = "x-anthropic-billing-header:";
 

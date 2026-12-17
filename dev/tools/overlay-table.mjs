@@ -3,7 +3,7 @@
 //
 //   node dev/tools/overlay-table.mjs [<review folder>] [--out <table.json>]
 //   node dev/tools/overlay-table.mjs --lines <line review folder> --capture <capture.json>... [--out <table.json>]
-//     the captures (overlay off) are the requests the review read: each patch applies only among the neighbours it has there
+//     the captures (overlay off) are the requests the review read; a patch applies wherever its line is
 //   node dev/tools/overlay-table.mjs --stale <capture.json>... [--out <table.json>]
 //     lists the patches no capture matches; take the captures with the overlay off, or they hold its output
 //
@@ -108,9 +108,10 @@ export function linesTable(units, tags, owned = new Set()) {
 }
 
 // The table with each patch's `around`, its surroundings in the reviewed captures, so the overlay applies it only among
-// the neighbours it was reviewed with; and `captured`, those requests' Claude Code. A patch no capture has could never
+// the neighbours it was reviewed with (with `isByLine`, only a line rewritten two ways); and `captured`, those requests'
+// Claude Code. A patch no capture has could never
 // apply, and stops the build.
-export async function withContexts(table, captures) {
+export async function withContexts(table, captures, { isByLine = false } = {}) {
   const around = new Map(table.patches.map((p) => [p, new Set()]));
   for (const capture of captures)
     for (const slot of slotsOf(structuredClone(capture))) {
@@ -124,7 +125,12 @@ export async function withContexts(table, captures) {
     }
   const missing = table.patches.filter((p) => !around.get(p).size);
   if (missing.length) throw new Error(`patches no capture has: ${missing.map((p) => `${p.at} ${JSON.stringify(p.to)?.slice(0, 60)}`).join("; ")}`);
-  return { ...table, captured: [...new Set(captures.map(surfaceOf).filter(Boolean))].sort(), patches: table.patches.map((p) => ({ ...p, around: [...around.get(p)].sort() })) };
+  // A line review judged each line on its own, so its patch fits beside whatever a setting or a newer Claude Code puts next
+  // to it; `around` stays only where the same line was rewritten two ways, to tell the places apart.
+  const rewriteOf = (p) => JSON.stringify([p.to, p.move]);
+  const isTwoWays = (p) => table.patches.some((q) => q.at === p.at && q.lines.join() === p.lines.join() && rewriteOf(q) !== rewriteOf(p));
+  const patches = table.patches.map((p) => (isByLine && !isTwoWays(p) ? p : { ...p, around: [...around.get(p)].sort() }));
+  return { ...table, captured: [...new Set(captures.map(surfaceOf).filter(Boolean))].sort(), patches };
 }
 
 // Indexes of the patches that apply to none of the requests: their original lines were reworded or are gone, so the
@@ -167,7 +173,7 @@ async function main() {
   const read = (name) => JSON.parse(readFileSync(join(values.lines ?? "", name), "utf8"));
   if (values.lines && !values.capture?.length) throw new Error("--lines needs the reviewed requests as --capture <capture.json>");
   const captures = values.lines ? values.capture.map((f) => JSON.parse(readFileSync(f, "utf8"))) : jsonFiles(dir);
-  const table = await withContexts(values.lines ? linesTable(read("units.json"), read("tags.json"), agentLines()) : tableOf(captures, jsonFiles(join(dir, "drafts")).flat()), captures);
+  const table = await withContexts(values.lines ? linesTable(read("units.json"), read("tags.json"), agentLines()) : tableOf(captures, jsonFiles(join(dir, "drafts")).flat()), captures, { isByLine: Boolean(values.lines) });
   const text = `${JSON.stringify(table, null, 1)}\n`;
   writeFileSync(out, text);
   console.log(`${table.patches.length} patches, ${Buffer.byteLength(text)} bytes -> ${out}`);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { applyRules, aroundOf, overlay, parseRules, sections, seenOf, sendOverlaid, shrinkOf } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
+import { withContexts } from "../../tools/overlay-table.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -255,4 +256,15 @@ test("seenOf keeps the request that carried the system prompt, not a thread's la
   assert.deepEqual(once.main, shrinkOf(full, cut));
   assert.equal(seenOf(once, later, later, later), once);
   assert.deepEqual(seenOf({}, later, later, later), {});
+});
+
+test("a reviewed line's patch applies beside lines the review never read, unless the line was rewritten two ways", async () => {
+  const line = "Use the search tool for niche facts.";
+  const reviewed = { system: [{ type: "text", text: `Intro.\n${line}\nOutro.` }], tools: [] };
+  const table = await withContexts({ patches: [{ at: "system", lines: [hash(line)], to: "Search niche facts." }] }, [reviewed], { isByLine: true });
+  const live = { system: [{ type: "text", text: `Intro.\nA setting added this.\n${line}\nOutro.` }], tools: [] };
+  assert.equal((await overlay(live, table)).body.system[0].text, "Intro.\nA setting added this.\nSearch niche facts.\nOutro.");
+  const twice = { system: [{ type: "text", text: `a\n${line}\nb\n\nc\n${line}\nd` }], tools: [] };
+  const two = await withContexts({ patches: ["A.", "B."].map((to) => ({ at: "system", lines: [hash(line)], to })) }, [twice], { isByLine: true });
+  assert.ok(two.patches.every((patch) => patch.around?.length > 0));
 });
