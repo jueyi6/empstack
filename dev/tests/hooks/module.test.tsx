@@ -1028,6 +1028,21 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
   await ui.unmount()
 })
 
+test('every switch name fits its column on one line, with a cell before the value', async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = (await ui.findAll({ type: 'Box' })).filter(box => (box.key ?? '').startsWith('switch:'))
+  expect(rows.length).toBeGreaterThan(10)
+  const tight = rows.flatMap(row => {
+    const column = row.children[0] as FoundElement
+    const name = flat(column, false)
+    return Number(column.props.width) >= name.length + 1 ? [] : [`${name} in ${String(column.props.width)}`]
+  })
+  expect(tight).toEqual([])
+  await ui.unmount()
+})
+
 test('a switchboard edited mid-session shows after the next prompt, and an unchanged one redraws nothing', async ($, on) => {
   const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)

@@ -68,7 +68,7 @@ import {
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, List, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, Uncopied } from './panel'
+import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, List, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Uncopied } from './panel'
 import { io } from './io'
 import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
@@ -83,8 +83,14 @@ const COMMAND = 'empstack-sidebar'
 const LEGACY_COMMAND = 'empstack-panel'
 const AUTOCOMPACT = 'empstack-adaptive-autocompact'
 const LEGACY_AUTOCOMPACT = 'empstack-session-autocompact'
-// The Switches name column in cells, 2-cell indent included: the longest name, "subagent approval:", fits with a cell to spare.
-const SWITCH_NAME_WIDTH = 21
+// The Switches name column in cells, indent included: the longest name with its colon and a space. The size groups indent 4.
+const SIZE_GROUPS: ReadonlySet<string> = new Set(['autocompact', 'subagent'])
+const switchNameWidth = (switches: SwitchesView) =>
+  Math.max(
+    ...Object.entries(switches).flatMap(([group, rows]) =>
+      [rows].flat().flatMap(row => (typeof row === 'object' && row ? [(SIZE_GROUPS.has(group) ? 4 : 2) + row.name.length + 2] : [])),
+    ),
+  )
 // Theme keys: green is done, yellow is now, red failed; a mark with no color is waiting and draws dim.
 const DONE = 'success'
 const NOW = 'warning'
@@ -1598,7 +1604,7 @@ export const register: Register = (on, options) => {
                       switchTip(row),
                       inset + 2,
                     <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset}>
-                      <Box width={SWITCH_NAME_WIDTH - inset}>
+                      <Box width={switchNameWidth(view.switches) - inset}>
                         <Text dimColor>{`${row.name}:`}</Text>
                       </Box>
                       {row.unreadable !== undefined ? (
@@ -1616,21 +1622,21 @@ export const register: Register = (on, options) => {
                     ),
                     ...(row.unreadable !== undefined && row.edit
                       ? [
-                          <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={SWITCH_NAME_WIDTH}>
+                          <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={switchNameWidth(view.switches)}>
                             {controls(row)}
                           </Box>,
                         ]
                       : []),
                     ...(why !== undefined
                       ? [
-                          <Box key={`refused:${id}`} paddingLeft={SWITCH_NAME_WIDTH}>
+                          <Box key={`refused:${id}`} paddingLeft={switchNameWidth(view.switches)}>
                             <Text color={FAILED} wrap="wrap">{`${labels.notSaved} ${why}`}</Text>
                           </Box>,
                         ]
                       : []),
                     ...(row.problem !== undefined
                       ? [
-                          <Box key={`switch-problem:${id}`} paddingLeft={SWITCH_NAME_WIDTH}>
+                          <Box key={`switch-problem:${id}`} paddingLeft={switchNameWidth(view.switches)}>
                             <Text color={FAILED} wrap="wrap">{row.problem}</Text>
                           </Box>,
                         ]
