@@ -2,18 +2,22 @@ import type { EngineInterface, HttpInit } from 'claude-code'
 
 import { overlayRulesFile, report } from './config'
 import type { OverlayHealth } from './panel'
-import { type Rule, type Table, WEAK_BELOW, applyRules, overlay, parseRules, promptTokens, sendOverlaid } from './lib/prompt-overlay.mjs'
+import { type Rule, type Shrink, type Table, WEAK_BELOW, applyRules, overlay, parseRules, promptTokens, sendOverlaid, shrinkOf } from './lib/prompt-overlay.mjs'
 import type { Fetch } from './tool-output-fold'
 
 let table: Promise<Table | undefined> | undefined
 let rules: Promise<Rule[]> | undefined
 let isRefused = false
 let fullest: { size: number; saved: number } | undefined
+let main: { system: number; shrink: Shrink } | undefined
 
 // For the sidebar, while the switch is on: a 400 stopped the overlay, or the table barely matches; undefined while it works.
 export const overlayHealth = (): OverlayHealth | undefined =>
   isRefused ? 'refused' : fullest && fullest.saved < WEAK_BELOW ? 'weak' : undefined
 
+// For the sidebar's breakdown: the main thread's latest request before and after, the main thread being the one with the
+// largest system prompt; undefined after a 400, when requests go as they came.
+export const overlayShrink = (): Shrink | undefined => (isRefused ? undefined : main?.shrink)
 
 // A new session (clear, resume) reads the person's rules again.
 export function forgetRules() {
@@ -52,6 +56,8 @@ async function overlaidInit($: EngineInterface, init: HttpInit) {
   const size = promptTokens(original)
   if (size > (fullest?.size ?? -1)) fullest = { size, saved: size - promptTokens(got.body) }
   const ruled = own.length > 0 ? applyRules(got.body, own) : { body: got.body, applied: 0 }
+  const shrink = shrinkOf(original, ruled.body)
+  if (shrink.system[0] >= (main?.system ?? 0)) main = { system: shrink.system[0], shrink }
   return got.applied + ruled.applied > 0 ? { ...init, body: JSON.stringify(ruled.body) } : undefined
 }
 

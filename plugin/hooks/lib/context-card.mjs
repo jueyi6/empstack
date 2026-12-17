@@ -62,12 +62,50 @@ function fileNames(paths) {
 const zero = () => ({ loaded: 0, listed: 0, waiting: 0 });
 const bare = (label, isLoaded) => ({ label, tokens: 0, isLoaded, bare: true });
 
+const keyOf = (c) => c.id ?? IDS[c.name] ?? c.name;
+
+// The breakdown as the model got it while the system prompt overlay rewrites requests. The engine counts the system
+// prompt and tools from its own copy, and messages are what its measured total leaves, so the overlay's change lands
+// in messages. `shrink` (shrinkOf on the main thread's request) scales each part by its characters before and after,
+// messages get the difference back, and `overlay` holds each changed row's difference.
+export function overlaidBreakdown(b, shrink) {
+  const overlay = new Map();
+  if (!b || !shrink) return { breakdown: b, overlay };
+  const ratio = ([before, after]) => (before > 0 ? after / before : 1);
+  const scaled = (tokens, r) => Math.round(tokens * r);
+  const add = (key, d) => d !== 0 && overlay.set(key, (overlay.get(key) ?? 0) + d);
+  const cat = (id) => b.categories?.find((c) => keyOf(c) === id)?.tokens ?? 0;
+  const change = new Map();
+  change.set("system_prompt", scaled(cat("system_prompt"), ratio(shrink.system)) - cat("system_prompt"));
+  add("cat:system_prompt", change.get("system_prompt"));
+  let systemTools = b.systemTools;
+  if (systemTools) {
+    systemTools = systemTools.map((t) => (shrink.tools[t.name] ? { ...t, tokens: scaled(t.tokens, ratio(shrink.tools[t.name])) } : t));
+    change.set("system_tools", systemTools.reduce((n, t, i) => n + t.tokens - b.systemTools[i].tokens, 0));
+  } else {
+    // An engine that gives built-ins only as a total: the ratio of all built-ins the request held.
+    const both = Object.entries(shrink.tools).filter(([name]) => !name.startsWith("mcp__")).reduce(([x, y], [, [p, q]]) => [x + p, y + q], [0, 0]);
+    change.set("system_tools", scaled(cat("system_tools"), ratio(both)) - cat("system_tools"));
+  }
+  add("loaded/system:systemTools", change.get("system_tools"));
+  const mcpTools = b.mcpTools?.map((t) => {
+    if (!t.isLoaded || !shrink.tools[t.name]) return t;
+    const tokens = scaled(t.tokens, ratio(shrink.tools[t.name]));
+    add(`loaded/mcp:${t.serverName}`, tokens - t.tokens);
+    return { ...t, tokens };
+  });
+  change.set("mcp_tools", (mcpTools ?? []).reduce((n, t, i) => n + t.tokens - b.mcpTools[i].tokens, 0));
+  change.set("messages", -[...change.values()].reduce((n, d) => n + d, 0));
+  const categories = b.categories?.map((c) => (change.get(keyOf(c)) ? { ...c, tokens: c.tokens + change.get(keyOf(c)) } : c));
+  return { breakdown: { ...b, categories, ...(systemTools && { systemTools }), ...(mcpTools && { mcpTools }) }, overlay };
+}
+
 // `names` are built-in tool names read apart, for an engine whose breakdown lists none.
 export function readingOf(b, names) {
   if (!b) return { cuts: [], rows: [] };
   const cuts = (b.categories ?? [])
     .filter((c) => c.kind === "used" || c.kind === "deferred")
-    .map((c) => ({ key: c.id ?? IDS[c.name] ?? c.name, name: c.name, tokens: c.tokens, kind: c.kind }));
+    .map((c) => ({ key: keyOf(c), name: c.name, tokens: c.tokens, kind: c.kind }));
   const rows = [];
   const plugins = new Map();
   for (const s of b.skills?.skillFrontmatter ?? []) {
@@ -135,13 +173,14 @@ const wasOf = (start, key, tokens) => {
 };
 
 // The card's rows, top to bottom, for the folds in `opened`; kids only with `detail`.
-export function linesOf({ reading, hidden, start, opened, detail, point }) {
+export function linesOf({ reading, hidden, start, opened, detail, point, overlay }) {
   const lines = reading.cuts.map((c) => ({
     kind: "cut",
     key: c.key,
     name: c.name,
     tokens: c.tokens,
     was: wasOf(start, `cat:${c.key}`, c.tokens),
+    overlay: overlay?.get(`cat:${c.key}`),
     isDeferred: c.kind === "deferred",
     tail: c.kind === "used" && point > 0 ? `${((100 * c.tokens) / point).toFixed(1)}%` : "",
   }));
@@ -170,7 +209,7 @@ export function linesOf({ reading, hidden, start, opened, detail, point }) {
       const shown = fit(inGroup.length);
       for (const r of inGroup.slice(0, shown.n)) {
         const tokens = r.tokens[light];
-        lines.push({ kind: "item", light, group, label: r.label, ...(r.labelKey && { labelKey: r.labelKey }), tokens, was: wasOf(start, `${light}/${group}:${idOf(r)}`, tokens) });
+        lines.push({ kind: "item", light, group, label: r.label, ...(r.labelKey && { labelKey: r.labelKey }), tokens, was: wasOf(start, `${light}/${group}:${idOf(r)}`, tokens), overlay: overlay?.get(`${light}/${group}:${idOf(r)}`) });
         if (!detail || !r.kids) continue;
         // A server split between lights lists under each light the tools that light holds.
         const kids = light === "listed" ? r.kids : r.kids.filter((k) => k.isLoaded === (light === "loaded"));

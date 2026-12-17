@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_OPEN, EVERY_KEY, MAX_KIDS, MAX_ROWS, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from "../../../plugin/hooks/lib/context-card.mjs";
+import { DEFAULT_OPEN, EVERY_KEY, MAX_KIDS, MAX_ROWS, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from "../../../plugin/hooks/lib/context-card.mjs";
 
 // Trimmed from $.session.usage({ breakdown: "summary" }) on Claude Code 2.1.346.
 const cat = (id, tokens, kind = "used") => ({ id, name: id, tokens, color: "", isDeferred: kind === "deferred", kind });
@@ -292,4 +292,46 @@ test("a whole server denied stays whole whatever order its tools' rules come in,
 
 test("a size just under the next unit rounds into it", () => {
   assert.deepEqual([999.6, 99_960, 999_999].map(sizeText), ["1k", "100k", "1M"]);
+});
+
+const used = (b) => b.categories.filter((c) => c.kind === "used").reduce((n, c) => n + c.tokens, 0);
+const tokensOf = (b, id) => b.categories.find((c) => c.id === id).tokens;
+
+test("with the overlay on, the system prompt and loaded tools count as sent, and messages get back what the engine left there", () => {
+  // The engine counts the system prompt and tools from its own copy and leaves the overlay's cut in messages.
+  const shrink = { system: [1000, 800], tools: { Bash: [1000, 500], Read: [1000, 1000], "mcp__empstack__adaptive-autocompact": [100, 50] } };
+  const { breakdown, overlay } = overlaidBreakdown(BREAKDOWN, shrink);
+  assert.equal(tokensOf(breakdown, "system_prompt"), 2984);
+  // No per-tool list (2.1.346): built-ins take the ratio of all built-ins the request held.
+  assert.equal(tokensOf(breakdown, "system_tools"), 6285);
+  assert.equal(breakdown.mcpTools.find((t) => t.serverName === "empstack").tokens, 184);
+  assert.equal(tokensOf(breakdown, "mcp_tools"), 184);
+  assert.equal(breakdown.mcpTools.find((t) => t.name === "mcp__docs__create").tokens, 246);
+  assert.equal(tokensOf(breakdown, "messages"), 5469 + 746 + 2095 + 183);
+  assert.equal(used(breakdown), used(BREAKDOWN));
+  assert.deepEqual([...overlay], [["cat:system_prompt", -746], ["loaded/system:systemTools", -2095], ["loaded/mcp:empstack", -183]]);
+  assert.equal(tokensOf(BREAKDOWN, "system_prompt"), 3730);
+});
+
+test("a per-tool list scales each built-in by its own ratio, and a tool that gained moved text grows", () => {
+  const listed = { ...BREAKDOWN, systemTools: [{ name: "Bash", tokens: 1000 }, { name: "ExitPlanMode", tokens: 200 }, { name: "Glob", tokens: 300 }] };
+  const shrink = { system: [1000, 1000], tools: { Bash: [4000, 3000], ExitPlanMode: [800, 1600] } };
+  const { breakdown, overlay } = overlaidBreakdown(listed, shrink);
+  assert.deepEqual(breakdown.systemTools.map((t) => t.tokens), [750, 400, 300]);
+  assert.equal(tokensOf(breakdown, "system_tools"), 8380 - 50);
+  assert.equal(tokensOf(breakdown, "messages"), 5469 + 50);
+  assert.deepEqual([...overlay], [["loaded/system:systemTools", -50]]);
+});
+
+test("without the overlay's numbers the breakdown stays as the engine gave it", () => {
+  assert.deepEqual(overlaidBreakdown(BREAKDOWN, undefined), { breakdown: BREAKDOWN, overlay: new Map() });
+  assert.deepEqual(overlaidBreakdown(undefined, { system: [1, 1], tools: {} }), { breakdown: undefined, overlay: new Map() });
+});
+
+test("rows the overlay changed carry its change; messages carry none", () => {
+  const { breakdown, overlay } = overlaidBreakdown(BREAKDOWN, { system: [1000, 800], tools: { Bash: [1000, 500] } });
+  const lines = linesOf({ reading: readingOf(breakdown), overlay, opened: new Set(DEFAULT_OPEN), detail: false, point: 100_000 });
+  assert.equal(lines.find((l) => l.key === "system_prompt").overlay, -746);
+  assert.equal(lines.find((l) => l.kind === "item" && l.label === "systemTools").overlay, -4190);
+  assert.equal(lines.find((l) => l.key === "messages").overlay, undefined);
 });

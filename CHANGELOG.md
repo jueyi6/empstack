@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- The context card's breakdown showed the system prompt and tools at their size before the system prompt overlay, and messages smaller by what the overlay took off, since Claude Code counts them from its own unrewritten copy and leaves the difference in messages. With the overlay on, those rows now show what the model received, each with `overlay -1.2k` (or `+` where moved text landed), and messages get the difference back; the rows still add up to the total.
 - README's token-saving list called the system prompt overlay off by default; it is on.
 
 ## 0.15.51.15 (2026-12-18)

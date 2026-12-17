@@ -25,7 +25,7 @@ import {
   tempDirsOf,
   wrappedNodes,
 } from './lib/mcp-idle.mjs'
-import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
+import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
 import { modelCalls, runSession, withSessionId } from './lib/model-calls.mjs'
@@ -74,7 +74,7 @@ import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
 import { folded, saw, withNote } from './tool-output-fold'
-import { forgetRules, overlaid, overlayHealth } from './prompt-overlay'
+import { forgetRules, overlaid, overlayHealth, overlayShrink } from './prompt-overlay'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { register as tools } from './tools'
 
@@ -1265,7 +1265,9 @@ export const register: Register = (on, options) => {
       builtins = { at: measured, names: last.then(() => builtinNames($)).catch(() => undefined) }
     }
     const builtinList = isNamed ? await builtins?.names : undefined
-    const reading = opened.has('parts') && parts ? readingOf(parts.breakdown, builtinList) : undefined
+    // The engine counts the system prompt and tools as it built them; the overlay's change goes back where it was made.
+    const sent = opened.has('parts') && parts ? overlaidBreakdown(parts.breakdown, started.promptOverlay === 'on' ? overlayShrink() : undefined) : undefined
+    const reading = sent ? readingOf(sent.breakdown, builtinList) : undefined
     // Only a reading taken since the last measure seeds the start values, so one from before a /clear never does.
     if (reading && firstReading === undefined && parts?.at === measured) firstReading = startOf(reading)
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth())
@@ -1346,16 +1348,18 @@ export const register: Register = (on, options) => {
         </Button>,
       )
     const opener = (key: string, text: string) => press(`ctx-${key}`, `${foldMark(key)} ${text}`, fold(key))
-    // A number in its light's color; one that moved since the first reading shows where it started, dim.
-    const number = (tokens: number, color: string, strike: boolean, was?: number, tail = '') =>
-      was === undefined ? (
-        <Text color={color} strikethrough={strike}>{`${sizeText(tokens)}${tail && `  ${tail}`}`}</Text>
-      ) : (
+    // A number in its light's color; one that moved since the first reading shows where it started, dim, and one the
+    // system prompt overlay changed says by how much.
+    const number = (tokens: number, color: string, strike: boolean, was?: number, tail = '', overlay?: number) => {
+      const by = overlay !== undefined && Math.abs(overlay) >= 1 ? `  overlay ${overlay < 0 ? '-' : '+'}${sizeText(Math.abs(overlay))}` : ''
+      return (
         <Text color={color} strikethrough={strike}>
-          <Text dimColor>{`${sizeText(was)} → `}</Text>
+          {was !== undefined && <Text dimColor>{`${sizeText(was)} → `}</Text>}
           {`${sizeText(tokens)}${tail && `  ${tail}`}`}
+          {by && <Text dimColor>{by}</Text>}
         </Text>
       )
+    }
     const spread = (key: string, indent: number, left: unknown, right?: unknown) => (
       <Box key={key} justifyContent="space-between" paddingLeft={indent}>
         {left as never}
@@ -1369,14 +1373,14 @@ export const register: Register = (on, options) => {
             `ctx-row:cat:${line.key}`,
             2,
             <Text wrap="truncate-middle" dimColor={line.isDeferred}>{line.key in CUT_LABEL ? labels[CUT_LABEL[line.key] as keyof typeof labels] : line.name}</Text>,
-            number(line.tokens, line.key === 'messages' ? DONE : NOW, line.isDeferred, line.was, line.tail),
+            number(line.tokens, line.key === 'messages' ? DONE : NOW, line.isDeferred, line.was, line.tail, line.overlay),
           )
         case 'light':
           return spread(`ctx-row:${line.light}`, 2, opener(line.light, `${LIGHT[line.light].dot} ${labels[line.light]} ${line.count}`), number(line.tokens, LIGHT[line.light].color, line.light === 'waiting'))
         case 'group':
           return spread(`ctx-row:${line.light}/${line.group}`, 4, opener(`${line.light}/${line.group}`, `${labels[GROUP_LABEL[line.group]]} ${line.count}`), number(line.tokens, LIGHT[line.light].color, line.light === 'waiting'))
         case 'item':
-          return spread(`ctx-item:${i}`, 6, <Text wrap="truncate-middle">{line.labelKey ? labels[line.labelKey] : line.label}</Text>, number(line.tokens, LIGHT[line.light].color, line.light === 'waiting', line.was))
+          return spread(`ctx-item:${i}`, 6, <Text wrap="truncate-middle">{line.labelKey ? labels[line.labelKey] : line.label}</Text>, number(line.tokens, LIGHT[line.light].color, line.light === 'waiting', line.was, '', line.overlay))
         case 'kid':
           return spread(
             `ctx-kid:${i}`,
@@ -1437,7 +1441,7 @@ export const register: Register = (on, options) => {
               })}
             </Box>,
           ),
-          ...linesOf({ reading, hidden: parts?.hidden, start: firstReading, opened, detail, point }).map(lineOf),
+          ...linesOf({ reading, hidden: parts?.hidden, start: firstReading, opened, detail, point, overlay: sent?.overlay }).map(lineOf),
         ]}
       </Box>
     )

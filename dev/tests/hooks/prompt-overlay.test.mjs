@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { applyRules, aroundOf, overlay, parseRules, sections, sendOverlaid } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
+import { applyRules, aroundOf, overlay, parseRules, sections, sendOverlaid, shrinkOf } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -233,4 +233,14 @@ test("user rules apply to system blocks and tool texts after the table, never to
   assert.equal(got.body.tools[0].input_schema.properties.command.description, "Short.");
   assert.equal(got.body.messages, body.messages);
   assert.equal(body.system[1].text, "Be brief. Be brief.", "the input is not changed");
+});
+
+test("shrinkOf gives the characters of the system prompt and of each tool, before and after", () => {
+  const before = { system: [{ type: "text", text: "abcdef" }], tools: [{ name: "Bash", description: "long text" }, { name: "Read", description: "r" }] };
+  const after = { system: [{ type: "text", text: "abc" }], tools: [{ name: "Bash", description: "short" }, { name: "Read", description: "r" }] };
+  const got = shrinkOf(before, after);
+  assert.deepEqual(got.system, [JSON.stringify(before.system).length, JSON.stringify(after.system).length]);
+  assert.deepEqual(got.tools.Bash, [JSON.stringify(before.tools[0]).length, JSON.stringify(after.tools[0]).length]);
+  assert.equal(got.tools.Read[0], got.tools.Read[1]);
+  assert.deepEqual(shrinkOf({}, {}), { system: [2, 2], tools: {} });
 });

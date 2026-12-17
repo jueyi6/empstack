@@ -9,6 +9,17 @@ const BILLING = "x-anthropic-billing-header:";
 // A request's system prompt and tools in tokens, at about four characters to a token.
 export const promptTokens = (body) => JSON.stringify([body.system ?? "", body.tools ?? []]).length / 4;
 
+// Characters of the system prompt and of each tool by name, before and after: the sidebar scales the engine's counts,
+// which it takes from its own copy, by these.
+export function shrinkOf(original, sent) {
+  const toolsOf = (body) => new Map((Array.isArray(body.tools) ? body.tools : []).filter((t) => typeof t?.name === "string").map((t) => [t.name, JSON.stringify(t).length]));
+  const after = toolsOf(sent);
+  return {
+    system: [JSON.stringify(original.system ?? "").length, JSON.stringify(sent.system ?? "").length],
+    tools: Object.fromEntries([...toolsOf(original)].map(([name, size]) => [name, [size, after.get(name) ?? size]])),
+  };
+}
+
 // Under this many tokens off a session's largest request, the table barely matches that Claude Code and setup (where it
 // matches it takes about 0.9k-1.4k off in a terminal and 2.8k in the desktop app): the sidebar and the release check warn.
 export const WEAK_BELOW = 500;
