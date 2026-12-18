@@ -2,7 +2,6 @@ import { expect, mock, test as kitTest } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
-import { ARCHIVE_NO_COMPACT, ARCHIVE_PROMPT, ARCHIVE_REFUSAL, archiveExpired, archiveNote } from '../../../plugin/hooks/lib/archive-fork.mjs'
 import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
@@ -443,8 +442,7 @@ const engine = (
     return { value: { agent: `empstack:${e.name}` } }
   })
   on('agent.spawn', (_, e) => {
-    // $.agent.spawn reaches it as the Agent tool's input.
-    types.push(e.subagentType ?? e.subagent_type)
+    types.push(e.subagentType)
     prompts.push(e.prompt)
     models.push(e.model)
     return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
@@ -1041,7 +1039,6 @@ const autocompactRows = (session: string, main: string[], agents = ['worker: [de
   'autocompact',
   ...COMPACTION,
   adaptive,
-  'archive fork: on · [off]',
   `this session: [${session}]`,
   '  sessions · built-in subagents',
   ...sizeRows(main),
@@ -1091,7 +1088,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '비대화형 모드 (claude -p)',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', 'archive fork', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: [start] · off',
     'mode: solo · focused · balanced · [swarm]',
@@ -1101,7 +1098,6 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'autonomous scope: goal · [nearby]',
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
-    'archive fork: on · [off]',
     '이 세션: [1M]',
     'worker: [기본값]',
     '세션: 5m · [1h]',
@@ -1470,13 +1466,9 @@ test('a copy the engine refuses leaves the spawn on worker', async ($, on) => {
 })
 
 const adaptive = (on: Parameters<TestBody>[1], switches = 'adaptive autocompact: on\n', settings: Record<string, unknown> = {}, isHeadless = false, logs: RegExp[] = [], disk?: Record<string, string>) => {
-  const { submitted, sets, envRefusal, root, tools, logged, types, prompts, disk: files, clock } = engine(on, { disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
+  const { submitted, sets, envRefusal, root, tools, logged } = engine(on, { disk, switches, settings, usage: () => ({ tokens: sent.tokens, window: 1_000_000 }), logs })
   const sent = {
     root,
-    clock,
-    types,
-    spawned: prompts,
-    disk: files,
     tools,
     logged,
     tokens: 120_000,
@@ -1763,139 +1755,6 @@ test('adaptive: a compact call compacts as the turn ends, then sends the next re
   await $.turn.complete(answered('Moving on.'))
   expect(sent.compactions).toEqual([KEPT, 'keep the plan'])
   expect(sent.prompts().length).toBe(1)
-})
-
-// The parent's chain u1 → u2, and a fork of it whose transcript points there by a fork-context-ref line.
-const rows = (...lines: unknown[]) => lines.map(line => `${JSON.stringify(line)}\n`).join('')
-const FORK_FILE = '/t/subagents/agent-a1.jsonl'
-const ARCHIVE_DISK = {
-  '/t.jsonl': rows({ type: 'user', uuid: 'u1', parentUuid: null, message: { role: 'user', content: 'PELICAN-42' } }, { type: 'assistant', uuid: 'u2', parentUuid: 'u1', message: { content: 'noted' } }),
-  [FORK_FILE]: rows(
-    { type: 'fork-context-ref', agentId: 'a1', parentSessionId: 'S1', parentLastUuid: 'u2', contextLength: 2 },
-    { type: 'user', uuid: 'f1', parentUuid: null, isSidechain: true, agentId: 'a1', message: { role: 'user', content: ARCHIVE_PROMPT } },
-  ),
-}
-const notice = (id: string) => ({ text: `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n</task-notification>`, wait: false, origin: { kind: 'task-notification' } }) as const
-
-// Headless, so the compaction runs through the module's session.compact hook before the request is sent, as /compact does.
-// A fork writes its cache at the subagent's cache time: an archive pays only where both caches last 1h.
-const BOTH_1H = { promptCacheTtl: '1h', subagentPromptCacheTtl: '1h' }
-const archiving = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], disk: Record<string, string>, logs: RegExp[] = [], settings: Record<string, unknown> = BOTH_1H) => {
-  const sent = adaptive(on, 'adaptive autocompact: on\narchive fork: on\n', settings, true, logs, disk)
-  on('agent.report', (_, e) => ({ text: e.text }))
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
-  sent.meanwhile = () => $.session.compact({ trigger: 'manual', messages: SAID_HI })
-  await ask($, KEEP)
-  await $.turn.complete(answered('Done.'))
-  return sent
-}
-
-test('archive fork: before an adaptive compaction a fork keeps the chat; once both ended, its file holds the parent chain, and the carried request names it', async ($, on) => {
-  const sent = await archiving($, on, ARCHIVE_DISK)
-  expect([sent.types, sent.spawned]).toEqual([['fork'], [ARCHIVE_PROMPT]])
-  expect(sent.compactions).toEqual([KEPT])
-  expect(sent.prompts()).toEqual([['build the importer', archiveNote('a1')]])
-  expect(sent.disk.get(FORK_FILE)).toBe(ARCHIVE_DISK[FORK_FILE])
-  await $.turn.complete(answered('READY', 'a1'))
-  expect(sent.disk.get(`${FORK_FILE}.bak`)).toBe(ARCHIVE_DISK[FORK_FILE])
-  const rows = (sent.disk.get(FORK_FILE) ?? '').trimEnd().split('\n').map(line => JSON.parse(line))
-  expect(rows.map(row => [row.uuid, row.parentUuid, row.isSidechain, row.agentId])).toEqual([
-    ['u1', null, true, 'a1'],
-    ['u2', 'u1', true, 'a1'],
-    ['f1', 'u2', true, 'a1'],
-  ])
-  // Its READY finishes while the Lead compacts; the one notification that comes is its answer to a question, and goes through.
-  expect((await $.prompt.submit(notice('a1'))).drop).toBeUndefined()
-})
-
-test('archive fork: a compaction of an archive fork is refused before it runs; another agent\'s goes on', async ($, on) => {
-  const sent = await archiving($, on, ARCHIVE_DISK)
-  expect(await $.session.compact({ trigger: 'auto', agentId: 'a1', messages: SAID_HI } as never)).toEqual({ skip: ARCHIVE_NO_COMPACT })
-  expect(await $.session.compact({ trigger: 'manual', agentId: 'a1', messages: SAID_HI } as never)).toEqual({ skip: ARCHIVE_NO_COMPACT })
-  expect(sent.compactions).toEqual([KEPT])
-  expect((await $.session.compact({ trigger: 'auto', agentId: 'a7', messages: SAID_HI } as never)).skip).toBeUndefined()
-  expect(sent.compactions.length).toBe(2)
-})
-
-// Its cache lasts 1h from its last call; a question past that would write the whole chat to the cache again.
-test('archive fork: a question 55 minutes or more after its last call is refused before it is sent, and the fork file stays as it is', async ($, on) => {
-  const sent = await archiving($, on, ARCHIVE_DISK)
-  await $.turn.complete(answered('READY', 'a1'))
-  // A finished agent stops the sidebar's spinner, whose ticks the clock would otherwise run through.
-  await $.agent.report({ agentId: 'a1', subagentType: 'fork', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'READY' })
-  const ready = sent.disk.get(FORK_FILE)
-  const ask = () => $.tool.call({ tool: 'SendMessage', to: 'a1', message: 'What was the code word?' } as never)
-  await sent.clock.advance(54 * 60_000)
-  expect(await ask()).toEqual({ result: {} })
-  await sent.clock.advance(60_000)
-  expect(await ask()).toEqual({ deny: archiveExpired('a1') })
-  expect(sent.disk.get(FORK_FILE)).toBe(ready)
-  expect(await $.tool.call({ tool: 'SendMessage', to: 'a7', message: 'hi' } as never)).toEqual({ result: {} })
-})
-
-test('archive fork: each answer is one-shot: before the next question, the fork file goes back to the snapshot taken when it was ready', async ($, on) => {
-  const sent = await archiving($, on, ARCHIVE_DISK)
-  await $.turn.complete(answered('READY', 'a1'))
-  const ready = sent.disk.get(FORK_FILE) ?? ''
-  expect(sent.disk.get(`${FORK_FILE}.snapshot`)).toBe(ready)
-  const asked = `${ready}${rows({ type: 'user', uuid: 'q1', parentUuid: 'f1', message: { role: 'user', content: 'What was the code word?' } }, { type: 'assistant', uuid: 'r1', parentUuid: 'q1', message: { content: 'PELICAN-42' } })}`
-  sent.disk.set(FORK_FILE, asked)
-  // Its answer line is written after its turn ends, so the turn's end leaves the file alone.
-  await $.turn.complete(answered('PELICAN-42', 'a1'))
-  expect(sent.disk.get(FORK_FILE)).toBe(asked)
-  // A message to another agent leaves it alone too.
-  await $.tool.call({ tool: 'SendMessage', to: 'a7', message: 'hi' } as never)
-  expect(sent.disk.get(FORK_FILE)).toBe(asked)
-  await $.tool.call({ tool: 'SendMessage', to: 'a1', message: 'Why option B?' } as never)
-  expect(sent.disk.get(FORK_FILE)).toBe(ready)
-  // The answered turn is kept beside it, for counting what the archive was asked.
-  expect(sent.disk.get(`${FORK_FILE}.answers`)).toBe(asked.slice(ready.length))
-})
-
-for (const [settings, why] of [
-  [{ promptCacheTtl: '1h' }, 'subagent cache not 1h'],
-  [{ promptCacheTtl: '5m', subagentPromptCacheTtl: '1h' }, 'session cache not 1h'],
-] as const)
-  test(`archive fork: with ${why}, no fork is spawned, the request names none, and the sidebar says why`, async ($, on) => {
-    const sent = await archiving($, on, ARCHIVE_DISK, [], settings)
-    expect([sent.types, sent.prompts()]).toEqual([[], [['build the importer']]])
-    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    expect((await switchRows(ui, 'Switches')).filter(row => row.startsWith('archive fork:'))).toEqual([`archive fork: [on] · off (inactive: ${why})`])
-    await ui.unmount()
-  })
-
-test('archive fork: with both caches at 1h, the sidebar row has no hint', async ($, on) => {
-  await archiving($, on, ARCHIVE_DISK)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).filter(row => row.startsWith('archive fork:'))).toEqual(['archive fork: [on] · off'])
-  await ui.unmount()
-})
-
-// A tool result would grow the archive toward its own autocompact, and leave it a summary too.
-test('archive fork: every tool call of an archive fork is refused, and another agent\'s goes through', async ($, on) => {
-  await archiving($, on, ARCHIVE_DISK)
-  expect(await $.tool.call({ tool: 'Read', file_path: '/repo/a.ts', agentId: 'a1' } as never)).toEqual({ deny: ARCHIVE_REFUSAL })
-  expect(await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a1' } as never)).toEqual({ deny: ARCHIVE_REFUSAL })
-  expect(await $.tool.call({ tool: 'Read', file_path: '/repo/a.ts', agentId: 'a9' } as never)).toEqual({ result: {} })
-})
-
-test('archive fork: off by default, an adaptive compaction spawns nothing and its request carries no archive line', async ($, on) => {
-  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, false, [], ARCHIVE_DISK)
-  await $.session.start(START)
-  await ask($, KEEP)
-  await $.turn.complete(answered('Done.'))
-  expect(sent.types).toEqual([])
-  expect(sent.prompts()).toEqual([['build the importer']])
-})
-
-test('archive fork: a fork file with no reference line is left as it is, and the reason logged', async ($, on) => {
-  const disk = { ...ARCHIVE_DISK, [FORK_FILE]: rows({ type: 'user', uuid: 'f1', parentUuid: null, message: { role: 'user', content: ARCHIVE_PROMPT } }) }
-  const sent = await archiving($, on, disk, [/^archive fork: .*its first line is not a fork-context-ref/])
-  await $.turn.complete(answered('READY', 'a1'))
-  expect(sent.disk.get(FORK_FILE)).toBe(disk[FORK_FILE])
-  expect(sent.disk.has(`${FORK_FILE}.bak`)).toBe(false)
-  await settled()
-  expect(sent.logged).toEqual([expect.stringMatching(/^archive fork: /)])
 })
 
 test('adaptive: a headless session, which refuses $.session.compact, compacts through /compact and still goes on', async ($, on) => {

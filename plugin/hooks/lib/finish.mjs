@@ -1,5 +1,4 @@
 // The finish checks: what a turn or a subagent's run may not end without.
-import { ARCHIVE_PROMPT } from "./archive-fork.mjs";
 import { asksCompaction } from "./compaction.mjs";
 import { agentKey } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
@@ -169,10 +168,6 @@ function waitingOnOwn(input, lines) {
   return false;
 }
 
-// Claude Code puts a fork's directive after its own boilerplate, in a text block beside the spawn's tool result.
-const isArchiveDirective = (l) =>
-  l?.type === "user" && Array.isArray(l.message?.content) && l.message.content.some((b) => b?.type === "text" && b.text?.endsWith(`Your directive: ${ARCHIVE_PROMPT}`));
-
 function kickoff(lines) {
   const first = lines.find((l) => l?.type === "user");
   return textOf(first?.message?.content);
@@ -275,8 +270,7 @@ export async function subagentStop(input, io) {
   const agent = agentKey(input);
   const used = new Set(b.done.filter((c) => c.agent === agent).flatMap((c) => c.reasons));
   const lines = await readLines(input.agent_transcript_path, io);
-  // An archive fork holds the parent's chat, open plan included, and its answer must stay its last message.
-  if (waitingOnOwn(input, lines) || lines.some(isArchiveDirective)) return;
+  if (waitingOnOwn(input, lines)) return;
   const text = report(input, lines);
 
   const checks = {};

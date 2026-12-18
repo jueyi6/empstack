@@ -1,8 +1,6 @@
 import type { EngineInterface, Register, ToolCallInput, ToolCallResult } from 'claude-code'
 
-import { expiredArchive, isArchive, restoreArchive } from './archive'
 import { io } from './io'
-import { ARCHIVE_REFUSAL } from './lib/archive-fork.mjs'
 import { preToolUse } from './lib/pretool.mjs'
 
 
@@ -30,10 +28,6 @@ export const register = (
   answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
 ) => {
   on('tool.call', async ($, e, next) => {
-    if (isArchive(e.agentId)) return { deny: ARCHIVE_REFUSAL }
-    const expired = e.tool === 'SendMessage' ? await expiredArchive($, (e as { to?: unknown }).to).catch(() => undefined) : undefined
-    if (expired) return { deny: expired }
-    if (e.tool === 'SendMessage') await restoreArchive($, (e as { to?: unknown }).to)
     const result = await check($, e).catch(() => ({}) as Awaited<ReturnType<typeof preToolUse>>)
     if (result.deny !== undefined) return { deny: result.deny }
     passed(e)

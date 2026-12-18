@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ARCHIVE_PROMPT } from "../../../plugin/hooks/lib/archive-fork.mjs";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
 import { boundary, call, events, lab } from "./run.mjs";
 
@@ -122,21 +121,6 @@ test("SubagentStop: the compaction summarizer (agent_type \"\") is ignored", () 
   const { prompt, subStop } = lab();
   prompt("Do the thing.", "p1");
   assert.equal(subStop([kickoff("Summarize."), todos("pending")], { agent_type: "", last_assistant_message: "" }), undefined);
-});
-
-// An archive fork's transcript is the parent's chat, open plan included; a continue would bury its answer under a wrap-up.
-test("SubagentStop: an archive fork is never sent back", () => {
-  const { prompt, subStop } = lab();
-  prompt("Do the thing.", "p1");
-  const chat = [kickoff("Build the parser."), todos("pending"), said("")];
-  assert.ok(subStop(chat, { agent_id: "plain", last_assistant_message: "" }));
-  // The shape Claude Code 2.1.346 wrote for a plugin-spawned fork.
-  const directive = { type: "user", message: { role: "user", content: [
-    { type: "tool_result", tool_use_id: "toolu_plugin_1", content: [{ type: "text", text: "Fork started — that fork is you." }] },
-    { type: "text", text: `<fork-boilerplate>\nYou are a worker fork.\n</fork-boilerplate>\n\nYour directive: ${ARCHIVE_PROMPT}` },
-  ] } };
-  const archive = [...chat, directive, said("READY"), kickoff("What did the person ask first?"), said("Build the parser.")];
-  assert.equal(subStop(archive, { agent_id: "archive", last_assistant_message: "Build the parser." }), undefined);
 });
 
 test("SubagentStop: an empty final message gets one continue asking for the report", () => {

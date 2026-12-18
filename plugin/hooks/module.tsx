@@ -2,13 +2,11 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
-import { archiveCompacted, archiveEnded, archiveSpawned, isArchive } from './archive'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
 import { act, autocompact, begin, carry, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, stateRoot, switchesFile } from './config'
 import { register as events } from './events'
-import { ARCHIVE_NO_COMPACT } from './lib/archive-fork.mjs'
 import { parentDir, parseRecord, recordFile, recordText, recordsDir } from './lib/child-runs.mjs'
 import type { ChildRecord } from './lib/child-runs.mjs'
 import { CONTEXT_TOOL_DESCRIPTION, windowOf } from './lib/compaction.mjs'
@@ -62,7 +60,6 @@ import {
   measuredStart,
   newTurn,
   note,
-  archiveBlock,
   notified,
   planned,
   ranClaude,
@@ -662,9 +659,7 @@ function pinned(e: AgentSpawnInput): AgentSpawnInput {
   return rest
 }
 
-// A plugin's own $.agent.spawn reaches this hook with the Agent tool's input under `claude plugin test`, no subagentType.
 function onCopy(e: AgentSpawnInput, plugin: string): AgentSpawnInput {
-  if (typeof e.subagentType !== 'string') return e
   const type = e.subagentType === `${plugin}:${WORKER}` ? WORKER : e.subagentType.includes(':') ? undefined : agentFiles.get(e.subagentType.toLowerCase())?.name
   const size = type && agentSize(board, type, e.prompt)
   const copy = type && size !== undefined ? copyName(type, size) : undefined
@@ -1231,8 +1226,8 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     await children($).catch(() => undefined)
     if (isMain(e)) {
-      await act($, e.reason === 'answer', board.archiveFork === 'on' && archiveBlock(cacheTtl, labels) === undefined)
-    } else if (e.agentId) await archiveEnded($, e.agentId)
+      await act($, e.reason === 'answer')
+    }
     return result
   })
 
@@ -1244,13 +1239,11 @@ export const register: Register = (on, options) => {
 
   // Every compaction of the main conversation that stands gets the handoff shape after its instructions; a PreCompact hook's output would show in the /compact row. A precompute installs nothing.
   on('session.compact', async ($, e, next) => {
-    if (isArchive(e.agentId)) return { skip: ARCHIVE_NO_COMPACT }
     const adaptive = e.trigger === 'manual' && isMain(e) ? summaryOf() : undefined
     const instructions = withShape(e.instructions || adaptive)
     const result = await next(instructions === e.instructions ? e : { ...e, instructions })
     if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) {
       measured += 1
-      await archiveCompacted($)
       redrawn($, await compacted($))
     }
     return result
@@ -1262,7 +1255,6 @@ export const register: Register = (on, options) => {
     const result = await next(spawn)
     const id = result.agentId
     if (id === undefined) return result
-    archiveSpawned(e.prompt, id)
     try {
       spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model })
       $.ui.invalidate('ui.render')
@@ -1711,7 +1703,7 @@ export const register: Register = (on, options) => {
                 labels.autocompactName,
                 'ui/autocompact',
                 [
-                  { rows: [...view.switches.compaction, view.switches.adaptive, view.switches.archive, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
+                  { rows: [...view.switches.compaction, view.switches.adaptive, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
                   { title: labels.builtinSizes, tipKey: 'ui/builtin sizes', rows: view.switches.autocompact },
                   { title: labels.agentSizes, tipKey: 'ui/agent sizes', rows: view.switches.subagent },
                 ],
