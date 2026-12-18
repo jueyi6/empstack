@@ -363,6 +363,7 @@ Its hooks cost little time. Measured inside Claude Code 2.1.346 on Windows 11 (h
 | `dev/tools/task-bench.mjs` | Real bug fixes from another project, run in Claude Code alone and with empstack, each graded by its fix commit's tests. It picks the tasks, drops those the model writes the fix for with no tools and no code, runs both sides and reads the result by the rules `dev/tools/task-bench.md` fixed before any run. |
 | `dev/tools/fold-recovery.mjs` | How often the model goes back to a tool output the fold took out, from real transcripts: folds, recoveries partial and whole, by output size and by tool. |
 | `dev/tools/session-overhead.mjs` | What empstack puts in front of the model over a session, from real transcripts: what its hooks inject and the model's reads of its instruction files. |
+| `dev/tools/cue-report.mjs` | How often the model followed each text empstack puts in front of it, and what the text cost, from the ledger in the plugin's data folder or from old transcripts. |
 | `dev/tools/subagent-routing.mjs` | How subagent work is split and routed, from real transcripts: per switch, model and effort, the count, cost and how often the work was redone. |
 | `dev/tools/bench-reach.mjs` | Times the finish check on one long synthetic transcript, for this tree and a git revision, and says whether both give the same answer. |
 | `dev/tools/routing/` | Benchmarks that a judge model runs on the skill and agent descriptions, the entry skill's stages, and which listed skill a real session starts and which file it opens first. |
