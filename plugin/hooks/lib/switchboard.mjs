@@ -43,7 +43,7 @@ export function autocompactValue(raw) {
 const SETTINGS = {
   mode: { key: "mode", fallback: "balanced", options: ["solo", "focused", "balanced", "swarm"] },
   "subagent approval": { key: "approval", fallback: "off", options: ["on", "off"] },
-  "nested subagents": { key: "nestedSubagents", fallback: "autopilot", options: ["off", "autopilot", "on"] },
+  "nested subagents": { key: "nestedSubagents", fallback: "autopilot", options: ["on", "autopilot", "off"] },
   "nested sessions start sessions": { key: "nestedSessionStarts", fallback: "allow", options: ["allow", "forbid"] },
   "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
   sidebar: { key: "sidebar", fallback: "start", options: ["start", "empstack", "off"], legacy: { __proto__: null, on: "empstack" } },

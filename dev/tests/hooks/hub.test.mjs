@@ -252,11 +252,13 @@ test("the sync renames a legacy `approval` line to `subagent approval` in place,
   assert.equal(withLegacyLinesRenamed("side fixes: nearby\r\nautonomous scope: goal\r\n"), "autonomous scope: goal\r\n");
 });
 
-test("the setup template's old nested subagents comment is reworded in place, once", () => {
-  const line = "nested subagents: autopilot   # off | autopilot | on\n";
-  const out = withLegacyLinesRenamed(line);
-  assert.equal(out, "nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on\n");
-  assert.equal(withLegacyLinesRenamed(out), out);
+test("the setup template's old nested subagents comments are reworded in place, once, with on first", () => {
+  const now = "nested subagents: autopilot   # which subagents may start their own: on | autopilot (Autopilot's PR owners) | off\n";
+  for (const comment of ["# off | autopilot | on", "# which subagents may start their own: off | autopilot (Autopilot's PR owners) | on"]) {
+    const out = withLegacyLinesRenamed(`nested subagents: autopilot   ${comment}\n`);
+    assert.equal(out, now);
+    assert.equal(withLegacyLinesRenamed(out), out);
+  }
 });
 
 test("the sidebar's edits set a line in place, its comment and column kept, bring back a commented-out one, and add a missing one where it belongs", () => {

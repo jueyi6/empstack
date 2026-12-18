@@ -114,7 +114,7 @@ With empstack turned off or removed, Claude Code passes over the line and starts
 
 mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: a dialog asks before each request's first subagent
-nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
+nested subagents: autopilot   # which subagents may start their own: on | autopilot (Autopilot's PR owners) | off
 nested sessions start sessions: allow   # forbid: a session another session started may not start sessions
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
 prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose

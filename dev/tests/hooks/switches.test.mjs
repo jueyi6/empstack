@@ -224,7 +224,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
   assert.deepEqual(SETTING_OPTIONS, {
     mode: ["solo", "focused", "balanced", "swarm"],
     approval: ["on", "off"],
-    nestedSubagents: ["off", "autopilot", "on"],
+    nestedSubagents: ["on", "autopilot", "off"],
     nestedSessionStarts: ["allow", "forbid"],
     autonomousScope: ["goal", "nearby"],
     sidebar: ["start", "empstack", "off"],

@@ -314,7 +314,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   );
   const { sidebar, delegation, sessions, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, desktop } = viewOf(catalog, unseen(), board).switches;
   assert.deepEqual(sidebar.map(text), ["sidebar: start · empstack · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
-  assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: off · [autopilot] · on"]);
+  assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
   assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
   assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
