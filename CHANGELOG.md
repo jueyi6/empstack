@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Your own system prompt overlay rules no longer need `/empstack:prompt-overlay`: ask in the chat what the overlay is, which rules it holds, or to change, cut or add a line of the system prompt or a tool description, and Claude loads the skill, shows the rules or writes one. The `system prompt overlay` tip says only what it does.
 - The `claude -p` switch has its own sidebar group, `non-interactive mode (claude -p)` / `비대화형 모드 (claude -p)`, apart from `model · effort`: a shell `claude` is a process of its own and inherits no model, so its lines name only `auto` and a pin such as `haiku low`.
 - The `model · effort` group says what each value means, one line each, in place of `auto · inherit · custom`: auto, the AI picks per call; inherit, the caller's model and effort; custom, what you write, such as `haiku low`.
 - The sidebar's switches set apart what Claude Code applies from `settings.json` (`auto-compact`, `idle compaction`, the per-model sizes, `prompt cache`, `days kept`): their names are in Claude's color, under a legend line `Claude Code's own settings (settings.json)` / `Claude Code 자체 설정 (settings.json)`; the switchboard's own rows stay dim.
