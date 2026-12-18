@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Sidebar: the idle compaction tip lists every condition it needs to fire, and the adaptive autocompact tip says Claude decides when to compact.
 - Your own system prompt overlay rules no longer need `/empstack:prompt-overlay`: ask in the chat what the overlay is, which rules it holds, or to change, cut or add a line of the system prompt or a tool description, and Claude loads the skill, shows the rules or writes one. The `system prompt overlay` tip says only what it does.
 - The `claude -p` switch has its own sidebar group, `non-interactive mode (claude -p)` / `비대화형 모드 (claude -p)`, apart from `model · effort`: a shell `claude` is a process of its own and inherits no model, so its lines name only `auto` and a pin such as `haiku low`.
 - The `model · effort` group says what each value means, one line each, in place of `auto · inherit · custom`: auto, the AI picks per call; inherit, the caller's model and effort; custom, what you write, such as `haiku low`.
