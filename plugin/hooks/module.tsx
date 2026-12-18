@@ -1596,6 +1596,7 @@ export const register: Register = (on, options) => {
               [labels.cacheName, 'ui/prompt cache', [{ rows: view.switches.cache }]],
               [labels.transcriptsName, 'ui/transcripts', [{ rows: view.switches.transcripts }]],
               [labels.modelsName, 'ui/models', [{ notes: view.switches.modelsNote, rows: view.switches.models }]],
+              [labels.callsName, 'ui/claude calls', [{ notes: view.switches.claudeCallsNote, rows: view.switches.claudeCalls }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
             ] as [string, string, { title?: string; tipKey?: string; notes?: readonly string[]; rows: SwitchRow[] }[]][]
           ).filter(([title, , groups]) => title !== '' || groups.some(group => group.rows.length > 0)).map(([title, headKey, groups], i) => {

@@ -1002,6 +1002,7 @@ const agentRows = (rows: string[]) => {
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
 const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
+const CALLS = ['non-interactive mode (claude -p)', '  auto: each call names the model and effort the AI picks', '  custom: each call names what you write, such as haiku low', 'claude -p: [auto]']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -1034,6 +1035,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '프롬프트 캐시',
     '대화 기록',
     '모델 · 추론 강도',
+    '비대화형 모드 (claude -p)',
     'Claude 데스크톱 앱',
   ])
   const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
@@ -1077,7 +1079,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', 'sidebar: [start] · off', ...SETTINGS.slice(1), ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', 'claude -p: [auto]', ...DESKTOP])
+  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', 'sidebar: [start] · off', ...SETTINGS.slice(1), ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', ...CALLS, ...DESKTOP])
   await ui.unmount()
 
   const [reads, redraws] = [boardReads(), invalidations()]
@@ -1102,10 +1104,10 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
     ...AUTOCOMPACT,
     ...MODELS_HEAD,
     'no switch: [auto]',
-    'claude -p: [auto]',
     'bug-fix: [sonnet]',
     'arena runners: [sonnet, opus high]',
     'verifier: [inherit]',
+    ...CALLS,
     ...DESKTOP,
   ])
   await ui.unmount()
@@ -1121,9 +1123,9 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
     ...AUTOCOMPACT_OFF,
     ...MODELS_HEAD,
     'no switch: [auto]',
-    'claude -p: [auto]',
     'feature: [opus high 150k]',
     'arena runners: [auto 1M, auto]',
+    ...CALLS,
     ...DESKTOP,
   ])
   await ui.unmount()
@@ -2837,8 +2839,8 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
       'edit:worker autocompact',
       'edit:cleanupPeriodDays',
       'edit:default',
-      'edit:claude -p',
       'edit:feature',
+      'edit:claude -p',
     ])
     expect((await ui.findAll({ type: 'Button' })).filter(button => (button.key ?? '').startsWith('set:mode:')).length).toBe(4)
     await ui.press({ key: 'set:subagent approval:on' })

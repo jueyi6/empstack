@@ -4,8 +4,8 @@
 
 ### Changed
 
+- The `claude -p` switch has its own sidebar group, `non-interactive mode (claude -p)` / `비대화형 모드 (claude -p)`, apart from `model · effort`: a shell `claude` is a process of its own and inherits no model, so its lines name only `auto` and a pin such as `haiku low`.
 - The `model · effort` group says what each value means, one line each, in place of `auto · inherit · custom`: auto, the AI picks per call; inherit, the caller's model and effort; custom, what you write, such as `haiku low`.
-- The `claude -p` switch's tip says what each value does: `auto` has each command name the model and effort the AI picks, `inherit` checks nothing (a command that names no model runs on Claude Code's default: `model` in `settings.json`, else `/model`'s Default), and a value such as `haiku low` is a pin each command must name. It read as if `inherit` named no model and `haiku low` were fixed.
 - The sidebar's switches set apart what Claude Code applies from `settings.json` (`auto-compact`, `idle compaction`, the per-model sizes, `prompt cache`, `days kept`): their names are in Claude's color, under a legend line `Claude Code's own settings (settings.json)` / `Claude Code 자체 설정 (settings.json)`; the switchboard's own rows stay dim.
 - `sidebar` takes `start` or `off`: `empstack`, which waited for the first skill or playbook, is gone and reads as `start`, rewritten in place with its setup comment.
 - The sidebar names Claude Code's `idleCompaction` switch `idle compaction` / `유휴 압축` (was `idle summary` / `유휴 요약`), its own name.

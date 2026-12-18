@@ -312,7 +312,9 @@ test("the view shows the switchboard's settings with every value each takes, the
   const board = parseSwitches(
     "mode: focused\nadaptive autocompact: on\nsidebar: off\nhaiku autocompact: 200k\nopus autocompact: auto\nbug-fix: Sonnet   # writes a bug fix\nfeature: opus xhigh 150K\nexplorer: haiku huge\narena runners: auto, opus\ninterrogate reviewers: auto, auto\nverifier: inherit\npr-review: auto 1M\ndefault: opus medium\n",
   );
-  const { sidebar, delegation, sessions, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, desktop } = viewOf(catalog, unseen(), board).switches;
+  const { sidebar, delegation, sessions, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, claudeCalls, claudeCallsNote, desktop } = viewOf(catalog, unseen(), board).switches;
+  assert.deepEqual(claudeCalls.map(text), ["claude -p: auto"], "a shell claude has a group of its own, with nothing to inherit");
+  assert.deepEqual(claudeCallsNote, ["auto: each call names the model and effort the AI picks", "custom: each call names what you write, such as haiku low"]);
   assert.deepEqual(sidebar.map(text), ["sidebar: start · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
   assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
@@ -329,7 +331,6 @@ test("the view shows the switchboard's settings with every value each takes, the
   // auto ones too; a value the Agent tool would reject reads as auto, marked unreadable.
   assert.deepEqual(models.map(text), [
     "no switch: opus medium",
-    "claude -p: auto",
     "bug-fix: sonnet",
     "feature: opus xhigh 150k",
     "explorer: haiku huge → auto (unreadable)",
@@ -340,14 +341,16 @@ test("the view shows the switchboard's settings with every value each takes, the
   ]);
   assert.deepEqual(modelsNote, ["auto: the AI picks per call","inherit: the caller's model and effort","custom: what you write, such as haiku low"]);
   assert.deepEqual(desktop.map(text), ["mcp idle: [untouched] · off · 30m · 60m · 2h"], "with no mcp idle line the desktop app is untouched");
-  assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto", "claude -p: auto"], "with no line of their own, both are auto");
+  const empty = switchesOf(parseSwitches(""));
+  assert.deepEqual(empty.claudeCalls.map(text), ["claude -p: auto"]);
+  assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto"], "with no line of their own, both are auto");
   assert.deepEqual(viewOf(catalog, unseen()).switches, switchesOf(parseSwitches("")));
   assert.deepEqual([LABELS.English.switches, LABELS.Korean.switches], ["Switches", "스위치"]);
 });
 
 test("the Switches sub-headings, notes and the default row speak the sidebar's language", () => {
   const korean = switchesOf(parseSwitches(""), undefined, undefined, LABELS.Korean);
-  assert.deepEqual(korean.models.map(text), ["스위치 없음: auto", "claude -p: auto"]);
+  assert.deepEqual(korean.models.map(text), ["스위치 없음: auto"]);
   assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h"]);
   const headings = (labels) => [labels.delegationName, labels.sessionsName, labels.autonomousName, labels.checksName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
   assert.deepEqual(headings(LABELS.English), ["subagent delegation", "nested sessions", "autonomous runs", "empstack specials", "autocompact", "sessions · built-in subagents", "by subagent type", "model · effort", "Claude desktop app"]);
@@ -361,7 +364,7 @@ test("a setting, seat or mcp idle value that does not read shows as written, wit
     "sidebar: hidden → start (읽을 수 없음)",
     "mode: turbo → balanced (읽을 수 없음)",
   ]);
-  assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "claude -p: auto", "feature: opus 높게 → auto (읽을 수 없음)"]);
+  assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "feature: opus 높게 → auto (읽을 수 없음)"]);
   assert.deepEqual(view.desktop.map(text), ["mcp idle: soon → 손대지 않음 (읽을 수 없음)"]);
 });
 
