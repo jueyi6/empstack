@@ -1002,7 +1002,7 @@ const agentRows = (rows: string[]) => {
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
 const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
-const CALLS = ['non-interactive mode (claude -p)', '  auto: each call names the model and effort the AI picks', '  custom: each call names what you write, such as haiku low', 'claude -p: [auto]']
+const CALLS = ['non-interactive mode (claude -p)', '  auto: the AI picks per call', '  custom: what you write, such as haiku low', 'claude -p: [auto]']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {

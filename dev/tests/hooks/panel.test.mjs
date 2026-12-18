@@ -314,7 +314,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   );
   const { sidebar, delegation, sessions, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, claudeCalls, claudeCallsNote, desktop } = viewOf(catalog, unseen(), board).switches;
   assert.deepEqual(claudeCalls.map(text), ["claude -p: auto"], "a shell claude has a group of its own, with nothing to inherit");
-  assert.deepEqual(claudeCallsNote, ["auto: each call names the model and effort the AI picks", "custom: each call names what you write, such as haiku low"]);
+  assert.deepEqual(claudeCallsNote, ["auto: the AI picks per call", "custom: what you write, such as haiku low"]);
   assert.deepEqual(sidebar.map(text), ["sidebar: start · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
   assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
