@@ -198,8 +198,8 @@ test("legacy `<model> window` and `pane` lines still read, and the new line wins
   assert.deepEqual(board.autocompact, { haiku: 200_000, sonnet: "auto", opus: 300_000, fable: "auto" });
   assert.equal(board.sidebar, "off");
   assert.equal(board.models.size, 0, "a legacy line is no switch");
-  assert.equal(parseSwitches("sidebar: on\npane: off\n").sidebar, "empstack");
-  assert.equal(parseSwitches("pane: off\nsidebar: on\n").sidebar, "empstack");
+  assert.equal(parseSwitches("sidebar: on\npane: off\n").sidebar, "start");
+  assert.equal(parseSwitches("pane: off\nsidebar: on\n").sidebar, "start");
 });
 
 test("the legacy `side fixes: all` reads as autonomous scope nearby, and is not marked unreadable", () => {
@@ -227,7 +227,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     nestedSubagents: ["on", "autopilot", "off"],
     nestedSessionStarts: ["allow", "forbid"],
     autonomousScope: ["goal", "nearby"],
-    sidebar: ["start", "empstack", "off"],
+    sidebar: ["start", "off"],
     adaptiveAutocompact: ["on", "off"],
     proseCheck: ["on", "off"],
     serialReads: ["on", "off"],
@@ -268,9 +268,10 @@ test("mcp idle: a time or off, absent or unreadable leaves the desktop app alone
   assert.equal(models.size, 0, "neither line is a model seat");
 });
 
-test("sidebar takes start, empstack or off, an older on reads as empstack, and no line opens it at session start", () => {
+test("sidebar takes start or off, an older empstack or on reads as start, and no line opens it at session start", () => {
   assert.equal(parseSwitches("sidebar: start\n").sidebar, "start");
-  assert.equal(parseSwitches("sidebar: on\n").sidebar, "empstack");
+  assert.equal(parseSwitches("sidebar: on\n").sidebar, "start");
+  assert.equal(parseSwitches("sidebar: empstack\n").sidebar, "start");
   assert.equal(parseSwitches("").sidebar, "start");
 });
 

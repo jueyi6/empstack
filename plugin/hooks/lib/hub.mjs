@@ -88,6 +88,7 @@ const LEGACY_COMMENTS = new Map([
   ],
   ["# off: the empstack pane opens only by /empstack-panel", "# off: the empstack sidebar opens only by /empstack-sidebar"],
   ["# all: an autonomous run also fixes what it finds off the goal", "# nearby: an autonomous run also fixes what it finds in the code it works on"],
+  ["# empstack: opens at the first skill or playbook; off: only by /empstack-sidebar", "# start: opens at session start; off: only by /empstack-sidebar"],
   ["# off | autopilot | on", "# which subagents may start their own: on | autopilot (Autopilot's PR owners) | off"],
   ["# which subagents may start their own: off | autopilot (Autopilot's PR owners) | on", "# which subagents may start their own: on | autopilot (Autopilot's PR owners) | off"],
 ]);

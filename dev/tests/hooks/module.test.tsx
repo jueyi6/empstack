@@ -921,11 +921,12 @@ test('a skill of the catalog opens the sidebar and shows in this turn, its text 
 })
 
 test('a Read the sidebar cannot place still runs', async ($, on) => {
-  const { calls, opens } = engine(on, { switches: 'sidebar: empstack\n' })
+  const { calls, opens } = engine(on)
   await $.session.start(START)
+  const atStart = opens()
   expect((await $.tool.call({ tool: 'Read', file_path: 'C:\\elsewhere\\notes.md' })).deny).toBeUndefined()
   expect(calls.map(call => call.tool)).toEqual(['Read'])
-  expect(opens()).toBe(0)
+  expect(opens()).toBe(atStart)
 })
 
 // Each keyed Box is one line: `name: value`, a bold value in brackets, an open field as `<text>`; the desktop's bare dot between Buttons reads as ` · `.
@@ -960,7 +961,7 @@ const between = (rows: string[], first: string, last: string) => {
 }
 
 const SETTINGS = [
-  'sidebar: start · [empstack] · off',
+  'sidebar: [start] · off',
   'subagent delegation',
   'mode: solo · focused · [balanced] · swarm',
   'subagent approval: on · [off]',
@@ -1038,7 +1039,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
   ])
   const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
   expect(names.map(name => named(rows, name))).toEqual([
-    'sidebar: start · [empstack] · off',
+    'sidebar: [start] · off',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: [on] · off',
     'nested subagents: [on] · autopilot · off',
@@ -1077,7 +1078,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)
   let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', 'sidebar: [start] · empstack · off', ...SETTINGS.slice(1), ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', 'claude -p: [auto]', ...DESKTOP])
+  expect(await switchRows(ui, 'Switches')).toEqual(['Switches', 'sidebar: [start] · off', ...SETTINGS.slice(1), ...AUTOCOMPACT, ...MODELS_HEAD, 'no switch: [auto]', 'claude -p: [auto]', ...DESKTOP])
   await ui.unmount()
 
   const [reads, redraws] = [boardReads(), invalidations()]
@@ -1095,7 +1096,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await switchRows(ui, 'Switches')).toEqual([
     'Switches',
-    'sidebar: [start] · empstack · off',
+    'sidebar: [start] · off',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
     ...SETTINGS.slice(3),
@@ -1132,7 +1133,7 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   await $.prompt.submit(typed('hi'))
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(between(await switchRows(ui, 'Switches'), 'sidebar:', 'adaptive autocompact:')).toEqual([
-    'sidebar: start · empstack · [off] (next session)',
+    'sidebar: start · [off] (next session)',
     'subagent delegation',
     'mode: [solo] · focused · balanced · swarm',
     ...SETTINGS.slice(3),

@@ -200,7 +200,7 @@ test("the sync renames a legacy pane line to sidebar in place, its template comm
   assert.equal(out.board.split("\n")[1], "sidebar: off                  # off: the empstack sidebar opens only by /empstack-sidebar");
   assert.equal(parseSwitches(out.board).sidebar, "off");
   assert.equal(syncHub({ board: out.board, settings: "{}", hub: out.hub ?? hubOf({}) }).board, undefined, "a second sync renames nothing");
-  assert.equal(withLegacyLinesRenamed("pane: on   # mine\n"), "sidebar: empstack # mine\n", "a comment of the person's own is kept, one space past the longer name");
+  assert.equal(withLegacyLinesRenamed("pane: on   # mine\n"), "sidebar: start # mine\n", "a comment of the person's own is kept, one space past the longer name");
   assert.equal(withLegacyLinesRenamed("sidebar: off\npane: on\n"), "sidebar: off\n");
   assert.equal(withLegacyLinesRenamed("pane: on\r\nsidebar: off\r\n"), "sidebar: off\r\n");
 });
@@ -250,6 +250,12 @@ test("the sync renames a legacy `approval` line to `subagent approval` in place,
   assert.equal(withLegacyLinesRenamed("**Approval**: on # mine\n"), "**subagent approval**: on # mine\n");
   assert.equal(withLegacyLinesRenamed("subagent approval: off\napproval: on\n"), "subagent approval: off\n");
   assert.equal(withLegacyLinesRenamed("side fixes: nearby\r\nautonomous scope: goal\r\n"), "autonomous scope: goal\r\n");
+});
+
+test("a sidebar: empstack line from the last setup becomes start in place, its template comment reworded, once", () => {
+  const out = withLegacyLinesRenamed("sidebar: empstack             # empstack: opens at the first skill or playbook; off: only by /empstack-sidebar\n");
+  assert.equal(out, "sidebar: start                # start: opens at session start; off: only by /empstack-sidebar\n");
+  assert.equal(withLegacyLinesRenamed(out), out);
 });
 
 test("the setup template's old nested subagents comments are reworded in place, once, with on first", () => {

@@ -82,7 +82,7 @@ export const TIPS = {
     'skill/unslop': 'Strip AI-sounding filler from any text.',
     'skill/why': 'Explain why code is built this way, citing its history.',
 
-    'switch/sidebar': 'Opens at: start = session start, empstack = first empstack use, off = only /empstack-sidebar.',
+    'switch/sidebar': 'Opens at: start = session start, off = only /empstack-sidebar.',
     'switch/mode': 'How much goes to subagents: solo none, focused search and review, balanced adds coding, swarm most.',
     'switch/subagent approval': 'on: ask before the first subagent of each request. off: just state the plan.',
     'switch/nested subagents': 'Who may start subagents of their own: on anyone, autopilot PR owners, off nobody.',
@@ -215,7 +215,7 @@ export const TIPS = {
     'skill/unslop': '글에서 AI 티를 걷어냄',
     'skill/why': '코드가 왜 이렇게 됐는지 이력을 근거로 설명함',
 
-    'switch/sidebar': '여는 때: start 세션 시작, empstack 처음 쓸 때, off /empstack-sidebar만',
+    'switch/sidebar': '여는 때: start 세션 시작, off /empstack-sidebar만',
     'switch/mode': '서브에이전트에 맡기는 양: solo 없음, focused 검색·리뷰, balanced 코딩 포함, swarm 최대',
     'switch/subagent approval': 'on: 요청마다 첫 서브에이전트 전에 승인받음. off: 계획만 알리고 진행',
     'switch/nested subagents': '서브에이전트의 하위 위임 허용: on 전부, autopilot PR 담당, off 없음',

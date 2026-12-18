@@ -4,6 +4,7 @@
 
 ### Changed
 
+- `sidebar` takes `start` or `off`: `empstack`, which waited for the first skill or playbook, is gone and reads as `start`, rewritten in place with its setup comment.
 - The sidebar names Claude Code's `idleCompaction` switch `idle compaction` / `유휴 압축` (was `idle summary` / `유휴 요약`), its own name.
 - `nested subagents` lists `on` first and `off` last, as every on/off switch does: the sidebar shows `on · autopilot · off`, and the switchboard's comment line is reworded in place to match.
 - The sidebar keeps subagents, sessions and `claude -p` apart: the group of model and effort switches is `model · effort` (was `subagent model · effort`), since it holds `claude -p` too, and the prompt cache rows are `sessions` / `세션` and `subagents` (was `main` / `메인`), since the session row covers nested sessions as well. Its tips call a `claude -p` call non-interactive mode, Claude Code's name for it, and the glossary adds **Non-interactive run**.
