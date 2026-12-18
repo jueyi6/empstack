@@ -32,8 +32,6 @@ const CASES = [
   { id: "help-en", expect: "empstack:help", prompt: "Which empstack skill should I use to have several models review a diff?" },
   { id: "diagram-ko", expect: "empstack:diagram", prompt: "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘." },
   { id: "diagram-en", expect: "empstack:diagram", prompt: "Draw me a picture of how a request moves from the browser through the API to the database." },
-  { id: "sharpen-ko", expect: "empstack:sharpen", prompt: "이 프롬프트 보내기 전에 더 깊게 다듬어줘: '우리 앱 로그인 화면 개선해줘'" },
-  { id: "sharpen-en", expect: "empstack:sharpen", prompt: "Make this prompt deeper before I send it to an agent: 'add caching to our API'" },
   { id: "bug-ko", expect: ENTRY, trigger: "a bug reading cannot confirm", prompt: "결제 웹훅이 가끔 두 번 처리돼. 코드만 봐서는 어디서 중복되는지 모르겠어. 원인 찾아서 고쳐줘." },
   { id: "bug-en", expect: ENTRY, trigger: "a bug reading cannot confirm", prompt: "Some users get logged out at random and I can't see why from the code. Find the cause and fix it." },
   { id: "refactor-ko", expect: ENTRY, trigger: "a refactor", prompt: "src/orders 밑의 주문 처리 코드가 2천 줄짜리 파일 하나야. 동작은 그대로 두고 모듈로 나눠줘." },
