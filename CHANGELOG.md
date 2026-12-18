@@ -16,6 +16,7 @@
 ### Fixed
 
 - A message typed while an adaptive compaction runs no longer brings up a "hook blocked a prompt" notice: the request it overtook is not sent at all.
+- An archive fork's answer reaches the session that asked: the finish check no longer sends it back for the open plan it holds from the parent's chat, a continue whose wrap-up had replaced the answer in the task notification and left its output empty.
 
 ## 0.15.51.18 (2026-12-19)
 
