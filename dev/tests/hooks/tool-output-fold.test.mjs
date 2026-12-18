@@ -155,7 +155,7 @@ test("the note goes on log-shaped output only, and counts its patterns", () => {
   const prose = Array.from({ length: 300 }, (_, i) => [0, 1, 2, 3, 4].map((k) => words[(i * 7 + k * 5 + i * k) % words.length]).join(" ")).join("\n");
   assert.ok(log.length >= NOTE_MIN && logShaped(log));
   assert.equal(logShaped(prose), false);
-  assert.match(noteOf(log), /^\[This output was ~\d+\.\dk tokens, and it stays in every later request\. 300 of its 300 lines follow 1 repeating patterns\./);
+  assert.match(noteOf(log), /^\[This output was ~\d+\.\dk tokens, and it rides along in every request until the user's next message\. 300 of its 300 lines follow 1 repeating patterns\./);
 });
 
 test("models that take system messages in messages[], and none else", () => {

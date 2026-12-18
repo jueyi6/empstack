@@ -181,7 +181,7 @@ export function noteOf(stdout) {
     n++;
   }
   return (
-    `[This output was ~${(stdout.length / 4000).toFixed(1)}k tokens, and it stays in every later request. ${covered} of its ${lines.length} lines follow ${n} repeating patterns. ` +
+    `[This output was ~${(stdout.length / 4000).toFixed(1)}k tokens, and it rides along in every request until the user's next message. ${covered} of its ${lines.length} lines follow ${n} repeating patterns. ` +
     "If you will run commands like this again: save each output to its own file (`cmd > out/<n>.txt`) and print only the lines you need from it plus any lines outside those patterns; the file keeps the rest for later.]"
   );
 }
