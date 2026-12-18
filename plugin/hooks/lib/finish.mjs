@@ -147,7 +147,7 @@ function leadWaits(input, cycleLines) {
 const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
 const QUESTION = /[?？][)\]*_`"'”’]*$/;
 
-// A turn that ends on a question waits for the person's answer. One that started or messaged a linked session waits
+// A turn that ends on a question waits for the person's answer. One that started or messaged a nested session waits
 // for that session, and the app wakes the lead when the session ends its turn.
 function waitsOnOthers(input, lines, cycleLines) {
   const { results } = scan(cycleLines);

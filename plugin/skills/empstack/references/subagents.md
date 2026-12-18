@@ -48,7 +48,7 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 - A review brief names the diff, the user's acceptance criteria, and the checks that already passed. It never includes the author's report.
 - When the scope changes, send one new brief that replaces the old one. A worker still running gets only the change.
 
-**Sessions you start.** A hook opens the brief of a **Linked session** you start with one line: nobody may be watching, so it makes each choice it can undo and stops only before one it cannot. It gets no worker.md. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
+**Sessions you start.** A hook opens the brief of a **Nested session** you start with one line: nobody may be watching, so it makes each choice it can undo and stops only before one it cannot. It gets no worker.md. Its turn-end note reaches you cut to 400 characters, and a question it leaves in the app's closing box waits until someone opens the session.
 
 - Write its brief per **Briefs**, without a `Switch:` line. Hold back no reversible change; to keep a call for yourself, ask for it under Open.
 - When its note arrives, read its last message whole with `list_events` before you report. Answer what it left open with `SendMessage`, take the rest yourself, and bring the person only the calls that are theirs.

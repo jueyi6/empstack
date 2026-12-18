@@ -4,13 +4,13 @@ The words empstack uses for the agents in a run, the settings that steer them, a
 
 ## Sessions
 
-**Main session**:
+**Top-level session**:
 The session the user opened and talks to.
-_Avoid_: parent chat, root agent
+_Avoid_: main session, parent chat, root agent
 
-**Linked session**:
+**Nested session**:
 A session that another session started, listed under it in the app's sidebar. The user can open it and talk to it.
-_Avoid_: nested session, side session, child session
+_Avoid_: linked session (the app's word for its list of them), side session (a separate app term), child session
 
 **Session fork**:
 A new session that starts as a copy of another session's conversation.
@@ -19,7 +19,7 @@ _Avoid_: fork (alone)
 ## Agents
 
 **Lead**:
-The **Main session** or **Linked session** that starts **Subagents** and answers for their work.
+The **Top-level session** or **Nested session** that starts **Subagents** and answers for their work.
 _Avoid_: runner, parent, orchestrator
 
 **Subagent**:
