@@ -21,6 +21,18 @@ test("a fork's reference line becomes copies of the parent chain, oldest first, 
   assert.ok(out.text.endsWith(`${OWN_NEXT}\n`), "the fork's later lines go through as written");
 });
 
+// Claude Code hangs each result of parallel tool calls under its own tool_use line, so the first result sits off
+// the chain the last line walks back; loading the parent puts it back, and a copy without it differs from what the
+// fork sent from that message on (live: its first question missed the cache and lost a tool result).
+test("the results of parallel tool calls, off the chain, are copied in file order and linked into it", () => {
+  const use = (uuid, parentUuid, id) => ({ type: "assistant", uuid, parentUuid, message: { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: {} }] } });
+  const result = (uuid, parentUuid, id) => row(uuid, parentUuid, { message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: id }] } });
+  const parent = jsonl(row("u1", null), use("ta", "u1", "A"), use("tb", "ta", "B"), result("ra", "ta", "A"), result("rb", "tb", "B"), row("rewound", "rb"), row("u3", "rb"));
+  const rows = materialized(FORK, parent, "a1").text.trimEnd().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(rows.map((r) => r.uuid), ["u1", "ta", "tb", "ra", "rb", "u3", "f1", "f2"]);
+  assert.deepEqual(rows.slice(0, 7).map((r) => r.parentUuid), [null, "u1", "ta", "tb", "ra", "rb", "u3"]);
+});
+
 test("a fork whose first line is no reference is left alone", () => {
   assert.deepEqual(materialized(`${OWN_FIRST}\n${OWN_NEXT}\n`, PARENT, "a1"), { reason: "its first line is not a fork-context-ref" });
   assert.deepEqual(materialized("", PARENT, "a1"), { reason: "its first line is not a fork-context-ref" });
