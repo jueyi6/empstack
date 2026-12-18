@@ -81,8 +81,14 @@ test("a passing run behind a filter gets one line", async () => {
   const { io, dir } = lab();
   record(dir, "run-b", "pytest -q", "....\n4 passed in 0.12s", 0);
   const out = await testRuns(bash("pytest -q | head -1", "...."), io);
-  assert.equal(out.context.split("\n").length, 1);
-  assert.match(out.context, /`pytest -q` exit 0: 4 pass, 0 fail/);
+  assert.equal(out.context, "[empstack] `pytest -q` exit 0: 4 pass, 0 fail.");
+});
+
+test("a passing run with no counts to read names its file", async () => {
+  const { io, dir } = lab();
+  record(dir, "run-n", "npm test", "all good\ndone", 0);
+  const out = await testRuns(bash("npm test | tail -1", "done"), io);
+  assert.match(out.context, /`npm test` exit 0\. .*run-n\.$/);
 });
 
 test("a run shown in full with its real exit code adds nothing", async () => {

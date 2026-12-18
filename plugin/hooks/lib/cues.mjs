@@ -86,6 +86,7 @@ export const CUES = [
   { id: "serial-reads", is: /^\[empstack\] Your last \d+ messages each made only read-only calls/, until: "turn", messages: 3, act: "several calls in one of the next 3 messages that read", weak: "agents batch reads without it too" },
   { id: "same-file", is: /^\[empstack\] \S.* was also edited by / },
   { id: "test-exit", is: /^\[empstack\] `[^]*` exit \d+; the pipe after it hid that/ },
+  { id: "test-pass", is: /^\[empstack\] `[^]*` exit 0: \d+ pass, 0 fail(?:, \d+ skipped)?\.$/ },
   { id: "test-run", is: /^\[empstack\] `/, names: (t) => [/[\\/]test-runs[\\/][^\\/]+[\\/]([\w-]+)/.exec(t)?.[1]], key: (s) => s.names[0], used: namesAny, act: "the saved output opened", weak: "the note gives the result itself, so no read is needed" },
   { id: "subagents-reference", is: /^\[empstack subagents reference\]/, used: (act) => act.name === "Agent" && switchLine(act.input.prompt) !== undefined, act: "a later Agent brief with a Switch line" },
   { id: "worker-contract", is: /^\[empstack worker contract\]/, said: (text) => hasStatus(text) || undefined, act: "a report that starts with Status" },

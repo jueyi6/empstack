@@ -49,6 +49,7 @@ test("every text a check builds has an id of its own", () => {
     reread: REREAD,
     nudge: nudgeText({ edit_counts: { "/a": 3 }, edit_order: ["/a"], edited: {}, test_runs: 2, repeated_fail_sigs: 2 }),
     raise: "[empstack] empstack raised the session before its first request (model to opus); the app's note is out of date.",
+    "test-pass": "[empstack] `node --test` exit 0: 4 pass, 0 fail, 1 skipped.",
     "test-run": '[empstack] `python -c "a\n\nb"` exit 1: 1 pass, 1 fail. Your filter showed part of it; the whole output is in /s/test-runs/x/run-a.',
     "fold-note": noteOf("a 1\na 2\n"),
     "finish-plan": "[empstack finish check]\n\nYour plan still has open items:\n- a (pending)",
