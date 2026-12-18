@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The sidebar names Claude Code's `idleCompaction` switch `idle compaction` / `유휴 압축` (was `idle summary` / `유휴 요약`), its own name.
+
 ## 0.15.51.17 (2026-12-19)
 
 ### Added
