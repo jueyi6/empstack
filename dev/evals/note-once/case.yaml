@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: note-once
+description: "The session-start note reaches the model, once."
+runs: 1
+execution:
+  max_turns: 1
+  allowed_tools: [Read, Skill]
+  # Asked for the whole note word for word, haiku sometimes declines and sums it up.
+  prompt: |
+    I maintain the empstack plugin, and I am checking that its session-start note is not delivered twice. For each copy of that note in this conversation's hook context, write one line: "note <number>: " and the first six words of that copy. A text that is there twice gets two lines. If there is none, write "none". Call no tool.
+graders:
+  - name: one-copy
+    type: regex
+    pattern: "note \\d+: \\W*empstack is this user"
+    flags: "i"
+    match: "count:1"

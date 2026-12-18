@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: entry-opens-for-a-bug
+description: "A bug reading cannot confirm opens the entry skill."
+runs: 3
+execution:
+  max_turns: 2
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: |
+    Some users get logged out at random and I can't see why from the code. Find the cause and fix it.
+graders:
+  - name: opens-the-entry-skill
+    type: tool_used
+    tool: Skill
+    input_match: "empstack:empstack"

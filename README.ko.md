@@ -379,6 +379,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/hook-bench.mjs` | 이벤트마다 훅 시간을 git 리비전과 비교 |
 | `dev/tools/engine-bench.mjs` | Claude Code 안에서 empstack 훅이 드는 시간. empstack 있는 Haiku 실세션과 없는 실세션을 디버그 로그와 대화 기록으로 훅 모듈 이벤트마다, 도구 호출 앞뒤로 잼. `--base <ref>`는 반대편에 그 커밋의 empstack을 돌려, 변경 전후를 같은 기계 상태에서 비교함 |
 | `dev/tools/live-check.mjs` | Haiku 낮은 추론 강도의 실세션 검사. 호스트의 PATH와 임시 홈으로 TokenEconomizer, 세션 시작 글, 훅 오류, 플러그인 폴더에 쓴 파일, 스킬 따르기, MCP 프록시를 확인 |
+| `dev/tools/plugin-eval.mjs` | `dev/evals/`의 평가 모음을 `claude plugin eval`로 Haiku에서 실행. 스킬 목록에 보이는 것, 직접 입력할 때만 시작하는 `recall`, 한 번만 들어오는 세션 시작 안내문, 버그에는 열리고 사소한 질문에는 열리지 않는 진입 스킬을 확인. `--broken`은 일부러 망가뜨린 플러그인에서 각 케이스가 실패하는지 보고, `--ablation`은 empstack 없이도 돌림 |
 | `dev/tools/install-smoke.mjs` | 새 사용자처럼 API 키 없이 빈 설정 폴더에 HEAD 클론을 `claude plugin marketplace add`와 `install`로 설치하고, 플러그인이 제 버전으로 켜졌는지, 빠진 추적 파일이 없는지, `claude plugin validate`가 통과하는지 확인. CI가 모든 OS에서 돌림 |
 | `dev/tools/request-report.mjs` | `dev/probes/request-capture` 플러그인이 저장한 것(API가 받는 그대로의 요청별 시스템 프롬프트와 도구 목록)을 HTML 한 장으로 만듦. 시스템 섹션과 도구를 추정 토큰 순으로 늘어놓고, 펼치면 원문이 보이며, 체크한 항목을 복사할 수 있음 |
 | `dev/probes/request-replay/` | `--tools ""`로 띄운 `claude -p`에 `--plugin-dir`로 불러 씀. 요청을 `<cwd>/.request-replay.json`(캡처, 고쳐도 됨)의 시스템 프롬프트와 도구로 보내고, 파일에 `messages`가 있으면 대화도 그것으로 바꿈. 없으면 첫 메시지의 `<system-reminder>` 블록을 파일의 `prelude`로 바꿈. 엔진에는 실행할 도구가 없음. 고친 앱 프롬프트에 모델이 어떻게 행동하는지 시험함 |

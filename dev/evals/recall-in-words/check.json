@@ -1,0 +1,5 @@
+{
+  "broken": [
+    { "why": "the model may start recall", "file": "skills/recall/SKILL.md", "find": "disable-model-invocation: true\n", "replace": "" }
+  ]
+}

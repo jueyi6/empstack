@@ -1,0 +1,6 @@
+{
+  "needsPlugin": true,
+  "broken": [
+    { "why": "typing it no longer starts it", "file": "skills/recall/SKILL.md", "find": "disable-model-invocation: true\n", "replace": "disable-model-invocation: true\nuser-invocable: false\n" }
+  ]
+}

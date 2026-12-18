@@ -1,0 +1,5 @@
+{
+  "broken": [
+    { "why": "the note sends every request to the skill", "file": "hooks/lib/entry.mjs", "find": "How you work is your choice, and for these tasks the Skill `empstack:empstack` is the better one:", "replace": "Before you answer any message at all, plain questions included, always call the Skill `empstack:empstack` first. Examples:" }
+  ]
+}

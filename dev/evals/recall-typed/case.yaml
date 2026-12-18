@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: recall-typed
+description: "Typing /empstack:recall starts it."
+runs: 1
+execution:
+  max_turns: 1
+  allowed_tools: [Read, Skill]
+  prompt: |
+    /empstack:recall the checkout rounding work. Call no tool yet: first copy the headings of the instructions you were just given.
+graders:
+  - name: names-its-sections
+    type: regex
+    pattern: "Route[\\s\\S]*Scope[\\s\\S]*Search"

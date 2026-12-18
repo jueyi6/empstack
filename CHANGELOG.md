@@ -5,6 +5,7 @@
 ### Added
 
 - The `claude -p` group shows every session this session's shells start, however they are launched: a `node drive.cjs` that runs `claude -p`, its forks and theirs. Each session names a folder in `EMPSTACK_CHILD_RECORDS` for the processes it starts; a session started with another's there writes a record at its first prompt (session id, transcript, folder, model, start, the prompt's first 200 characters) and its end at session end. The parent reads the folder after each shell call, every 2 s while a shell call or task runs, at each prompt and at each turn's end; a record joins the row its command already made (same session, else same prompt) or becomes a row of its own, with tokens from the transcript it names. Limits: a session that loads no empstack (`--setting-sources ''`) writes no record, nor shows effort; records from before the parent session started are ignored; a child left without an end once no shell call runs shows as stopped. Session start removes record folders untouched for two days.
+- For maintainers: an eval suite. `node dev/tools/plugin-eval.mjs` runs the six cases in `dev/evals/` through `claude plugin eval` on Haiku with free graders, `--broken` shows each case failing on a deliberately broken plugin, and `--ablation` runs them without empstack too. `check.mjs` checks for free that every broken variant still applies.
 
 ### Changed
 

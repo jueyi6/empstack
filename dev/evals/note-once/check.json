@@ -1,0 +1,7 @@
+{
+  "needsPlugin": true,
+  "broken": [
+    { "why": "the note comes twice", "file": "hooks/lib/entry.mjs", "find": "context: NOTE + pickModel", "replace": "context: NOTE + \"\\n\\n\" + NOTE + pickModel" },
+    { "why": "the note does not come", "file": "hooks/lib/entry.mjs", "find": "context: NOTE + pickModel", "replace": "context: pickModel" }
+  ]
+}
