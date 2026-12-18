@@ -125,7 +125,7 @@ export type SwitchesView = {
   cache: SwitchRow[]
   transcripts: SwitchRow[]
   subagent: SwitchRow[]
-  modelsNote: string
+  modelsNote: readonly string[]
   models: SwitchRow[]
   desktop: SwitchRow[]
 }
@@ -558,7 +558,7 @@ export function switchesOf(
     cache: ttl ? cacheRows(ttl, labels) : [],
     transcripts: keptDays === undefined ? [] : [{ name: labels.keptDays, value: String(keptDays), isClaudeCode: true, edit: { kind: 'retention', line: 'cleanupPeriodDays', text: String(keptDays) } }],
     subagent,
-    modelsNote: 'auto · inherit · custom',
+    modelsNote: [labels.modelsAuto, labels.modelsInherit, labels.modelsCustom],
     models,
     desktop,
   }
@@ -613,7 +613,7 @@ export function viewOf(
 export type Labels = Record<
   | Group
   | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
-  | 'switches' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
+  | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
@@ -628,7 +628,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
     agentStart: 'start', agentWork: 'read', agentOut: 'wrote', agentTools: 'tools', earlier: 'earlier',
     all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
-    switches: 'Switches', claudeCodeLegend: "Claude Code's own settings (settings.json)", nextSession: '(next session)',
+    switches: 'Switches', modelsAuto: 'auto: the AI picks per call', modelsInherit: "inherit: the caller's model and effort", modelsCustom: 'custom: what you write, such as haiku low', claudeCodeLegend: "Claude Code's own settings (settings.json)", nextSession: '(next session)',
     thisSession: 'this session',
     delegationName: 'subagent delegation', sessionsName: 'nested sessions', autonomousName: 'autonomous runs', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'model · effort',
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
@@ -649,7 +649,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
     agentStart: '시작', agentWork: '읽음', agentOut: '씀', agentTools: '도구', earlier: '이전',
     all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
-    switches: '스위치', claudeCodeLegend: 'Claude Code 자체 설정 (settings.json)', nextSession: '(다음 세션)',
+    switches: '스위치', modelsAuto: 'auto: 호출마다 AI가 고름', modelsInherit: 'inherit: 띄운 쪽과 같은 모델·추론 강도', modelsCustom: 'custom: 직접 적은 값 (예: haiku low)', claudeCodeLegend: 'Claude Code 자체 설정 (settings.json)', nextSession: '(다음 세션)',
     thisSession: '이 세션',
     delegationName: '서브에이전트 위임', sessionsName: '중첩 세션', autonomousName: '무인 실행', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '모델 · 추론 강도',
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',

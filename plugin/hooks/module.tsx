@@ -1595,9 +1595,9 @@ export const register: Register = (on, options) => {
               ],
               [labels.cacheName, 'ui/prompt cache', [{ rows: view.switches.cache }]],
               [labels.transcriptsName, 'ui/transcripts', [{ rows: view.switches.transcripts }]],
-              [labels.modelsName, 'ui/models', [{ note: view.switches.modelsNote, rows: view.switches.models }]],
+              [labels.modelsName, 'ui/models', [{ notes: view.switches.modelsNote, rows: view.switches.models }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
-            ] as [string, string, { title?: string; tipKey?: string; note?: string; rows: SwitchRow[] }[]][]
+            ] as [string, string, { title?: string; tipKey?: string; notes?: readonly string[]; rows: SwitchRow[] }[]][]
           ).filter(([title, , groups]) => title !== '' || groups.some(group => group.rows.length > 0)).map(([title, headKey, groups], i) => {
             return (
             <Box key={`switches-${i}`} flexDirection="column" paddingLeft={2} marginTop={i > 0 ? 1 : 0}>
@@ -1611,7 +1611,7 @@ export const register: Register = (on, options) => {
                     </Text>
                   </Box>,
                 )}
-              {groups.flatMap(({ title: sub, tipKey, note, rows }) => {
+              {groups.flatMap(({ title: sub, tipKey, notes, rows }) => {
                 return [
                 ...(sub
                   ? [
@@ -1626,19 +1626,17 @@ export const register: Register = (on, options) => {
                       ),
                     ]
                   : []),
-                ...(note
-                  ? [
-                      <Box key={`switch-note:${title}:${note}`} paddingLeft={2}>
-                        <Text dimColor wrap="wrap">
-                          {note}
-                        </Text>
-                      </Box>,
-                    ]
-                  : []),
+                ...(notes ?? []).map(note => (
+                  <Box key={`switch-note:${title}:${note}`} paddingLeft={2}>
+                    <Text dimColor wrap="wrap">
+                      {note}
+                    </Text>
+                  </Box>
+                )),
                 ...rows.flatMap((row: SwitchRow) => {
                   const hint = row.hint ? <Text dimColor>{` ${row.hint}`}</Text> : null
                   const why = refused !== undefined && (refused.line === row.edit?.line || refused.line === row.extra?.edit?.line) ? refused.reason : undefined
-                  const id = `${title}:${sub ?? note ?? ''}:${row.name}`
+                  const id = `${title}:${sub ?? notes?.[0] ?? ''}:${row.name}`
                   const inset = sub ? 4 : 2
                   return [
                     tipped(

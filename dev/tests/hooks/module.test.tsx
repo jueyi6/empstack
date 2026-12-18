@@ -1001,7 +1001,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', '  auto · inherit · custom']
+const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -1034,7 +1034,6 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '프롬프트 캐시',
     '대화 기록',
     '모델 · 추론 강도',
-    '  auto · inherit · custom',
     'Claude 데스크톱 앱',
   ])
   const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
@@ -2815,7 +2814,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
   const switches = nodes.filter(node => String(node.props?.key ?? '').startsWith('switch:'))
   expect(switches.filter(node => !keyOf.has(cardFor(node) ?? '')).map(node => node.props?.key)).toEqual([])
   // Each option a row draws is a Button, and so is a size in brackets after them.
-  const options = (await switchRows(ui, '스위치')).flatMap(row => (row.includes(': ') ? row.split(': ')[1]!.split(/ · | (?=\[)/) : []))
+  const options = (await switchRows(ui, '스위치')).filter(row => !row.startsWith('  ')).flatMap(row => (row.includes(': ') ? row.split(': ')[1]!.split(/ · | (?=\[)/) : []))
   expect(pressable.length).toBe(options.length)
   expect(pressable.filter(button => button.hover?.underline !== true).map(button => button.props?.key)).toEqual([])
   await ui.unmount()

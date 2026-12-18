@@ -101,7 +101,7 @@ export const TIPS = {
     'switch/agent autocompact': 'Where subagents of this type compact: a size like 150k, or default.',
     'switch/no switch': 'Model for subagents started without a switch: auto, inherit, or a fixed model.',
     'switch/model switch': 'Model and effort for this switch: auto, inherit, or fixed like opus high 150k.',
-    'switch/claude calls': 'Shell claude commands: auto = the AI picks model and effort, inherit = none, or fix one like haiku low.',
+    'switch/claude calls': 'Shell claude commands: auto = each names a model and effort the AI picks, inherit = no check (one that names no model runs on Claude Code\'s default: settings.json `model`, else /model\'s Default), or a pin such as haiku low that each must name.',
     'switch/mcp idle': 'Stops idle desktop MCP servers after off, 30m, 60m or 2h; untouched leaves them.',
     'switch/mcp idle keep': 'Desktop MCP servers that never stop, even with mcp idle set.',
 
@@ -234,7 +234,7 @@ export const TIPS = {
     'switch/agent autocompact': '이 종류 서브에이전트의 압축 지점: 150k 같은 크기나 기본값',
     'switch/no switch': '스위치 없이 띄운 서브에이전트의 모델: auto, inherit, 또는 고정 모델',
     'switch/model switch': '이 스위치의 모델·추론 강도: auto, inherit, 또는 opus high 150k 같은 고정',
-    'switch/claude calls': '셸 claude 명령: auto는 AI가 모델·강도 선택, inherit는 지정 안 함, 또는 haiku low 고정',
+    'switch/claude calls': '셸 claude 명령: auto는 AI가 고른 모델·강도를 매번 적게 함, inherit는 검사 없음(안 적으면 Claude Code 기본 모델: settings.json의 `model`, 없으면 /model의 Default), 또는 haiku low처럼 적어 고정',
     'switch/mcp idle': '놀고 있는 데스크톱 MCP 서버를 끄는 시간: off, 30m, 60m, 2h. untouched는 그대로 둠',
     'switch/mcp idle keep': 'mcp idle이어도 항상 켜 둘 데스크톱 MCP 서버',
 

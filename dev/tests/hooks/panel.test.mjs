@@ -338,7 +338,7 @@ test("the view shows the switchboard's settings with every value each takes, the
     "verifier: inherit",
     "pr-review: auto 1M",
   ]);
-  assert.equal(modelsNote, "auto · inherit · custom");
+  assert.deepEqual(modelsNote, ["auto: the AI picks per call","inherit: the caller's model and effort","custom: what you write, such as haiku low"]);
   assert.deepEqual(desktop.map(text), ["mcp idle: [untouched] · off · 30m · 60m · 2h"], "with no mcp idle line the desktop app is untouched");
   assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto", "claude -p: auto"], "with no line of their own, both are auto");
   assert.deepEqual(viewOf(catalog, unseen()).switches, switchesOf(parseSwitches("")));
