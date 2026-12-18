@@ -388,6 +388,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 | `dev/tools/shadow-replay.mjs` | 시스템 프롬프트 오버레이가 모델 행동을 바꾸는지 시험함. `points`는 실제 데스크톱 앱 세션에서 결정 지점(사람 메시지까지의 대화)을 뽑고(`--next <regex>`면 그 뒤 세션이 맞는 도구를 부른 지점만), `run`은 각 지점을 `dev/probes/request-replay`로 A팔(캡처의 시스템 프롬프트와 도구)과 B팔(거기에 오버레이 표를 얹은 것)에서 재생함. 지점·팔마다 `claude -p` 한 번이고 이어서 실행할 수 있음. `compare`는 첫 응답을 기계적 특징(첫 행동, 도구, 언어, 링크, 코드 펜스, 길이)으로 채점해, 같은 팔 안(`A,A2,B,B2`처럼 반복해 얻는 잡음 수준)과 팔 사이의 일치율을 보여줌. |
 | `dev/tools/task-bench.mjs` | 다른 프로젝트의 실제 버그 수정을 Claude Code만으로, 그리고 empstack을 켜고 돌려, 그 수정 커밋의 테스트로 채점함. 과제 고르기, 도구와 코드 없이도 모델이 수정을 써내는 과제 빼기, 양쪽 실행, 결과 판정을 실행 전에 `dev/tools/task-bench.md`에 정해 둔 규칙대로 함 |
 | `dev/tools/tool-cost.mjs` | 도구 스키마 하나가 요청마다 차지하는 토큰과 `plugin/hooks/tools.ts`가 줄이는 양을 재는 도구 |
+| `dev/tools/archive-questions.mjs` | 세션이 archive fork에 보낸 질문과 각 답의 캐시 읽기·쓰기·출력, archive가 압축됐는지 |
 | `dev/tools/fold-recovery.mjs` | 실제 대화 기록으로 fold가 접은 도구 출력을 모델이 다시 꺼내 본 빈도를 잼. 접힌 수, 일부·전체 복구 호출을 출력 크기별, 도구별로 |
 | `dev/tools/session-overhead.mjs` | 실제 대화 기록으로 empstack이 세션 동안 모델 앞에 놓는 글을 잼. 훅이 넣는 글과 모델이 지침 파일을 읽은 양 |
 | `dev/tools/subagent-routing.mjs` | 실제 대화 기록으로 서브에이전트 일이 어떻게 나뉘고 어느 모델로 가는지 잼. 스위치·모델·추론 강도마다 개수, 비용, 다시 한 비율 |
