@@ -50,15 +50,25 @@ function asked(query, tool) {
   return words.length > 0 && words.every((w) => tool.toLowerCase().includes(w));
 }
 
-// A select by name was lifted at PreToolUse; this catches a miss by words.
+// A `__` inside a server or tool name makes the split ambiguous; splitting at the last one
+// may miss a sibling but never restores another server's tools.
+const server = (tool) => (tool.startsWith("mcp__") && tool.lastIndexOf("__") > 4 ? tool.slice(0, tool.lastIndexOf("__")) : undefined);
+
+// A select by name was lifted at PreToolUse; this catches a miss by words, and the
+// pruned tools of a server it loaded: a model that cannot see a tool's name believes it is missing.
 async function toolSearch(input, io) {
   if (input.tool_name !== "ToolSearch" || !input.cwd) return;
   const found = new Set(input.tool_response?.matches ?? []);
-  const restored = await restore(input.cwd, (t) => !found.has(t) && asked(input.tool_input?.query, t), io);
+  const loaded = new Set([...found].map(server).filter(Boolean));
+  const pick = (t) => !found.has(t) && (asked(input.tool_input?.query, t) || loaded.has(server(t)));
+  const restored = await restore(input.cwd, pick, io);
   if (!restored.length) return;
   await io.wait(SEEN_MS);
   return {
-    context: `[empstack] Tool pruning had left ${restored.join(", ")} out of this repository's sessions. It is back in your tool list now: ToolSearch \`select:${restored.join(",")}\` loads it.`,
+    context:
+      restored.length === 1
+        ? `[empstack] Tool pruning had left ${restored[0]} out of this repository's sessions. It is back in your tool list now: ToolSearch \`select:${restored[0]}\` loads it.`
+        : `[empstack] Tool pruning had left ${restored.join(", ")} out of this repository's sessions. They are back in your tool list now; load one when you need it.`,
   };
 }
 

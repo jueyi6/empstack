@@ -175,6 +175,32 @@ test("a ToolSearch whose words miss a pruned tool restores it, waits, and names 
   assert.equal(waits.length, 1);
 });
 
+test("a ToolSearch that loads one tool of an MCP server restores that server's pruned tools", needsTe, async () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, "src"));
+  prune(repo, env, "mcp__srv__set_model", "mcp__srv__stop", "mcp__other__x");
+  const { io, waits } = waiting(env);
+
+  const out = await postToolUse(search(repo, "select:mcp__srv__start", ["mcp__srv__start"]), io);
+  assert.equal(
+    out.context,
+    "[empstack] Tool pruning had left mcp__srv__set_model, mcp__srv__stop out of this repository's sessions. They are back in your tool list now; load one when you need it.",
+  );
+  assert.deepEqual(deny(repo), ["mcp__other__x"]);
+  assert.equal(waits.length, 1);
+});
+
+test("a ToolSearch that loads a tool leaves alone a server whose name only starts like its server's", needsTe, async () => {
+  const { env, repo } = lab();
+  mkdirSync(join(repo, "src"));
+  prune(repo, env, "mcp__gh__ent__x", "mcp__a__y");
+  const { io } = waiting(env);
+
+  assert.equal((await postToolUse(search(repo, "select:mcp__gh__list", ["mcp__gh__list"]), io)).context, undefined);
+  assert.equal((await postToolUse(search(repo, "select:mcp__a__b__x", ["mcp__a__b__x"]), io)).context, undefined);
+  assert.deepEqual(deny(repo), ["mcp__gh__ent__x", "mcp__a__y"]);
+});
+
 const use = (repo, tool_name) => ({ ...events.PreToolUse, cwd: join(repo, "src"), tool_name, tool_input: {} });
 
 test("a call of a pruned tool is refused once with a reason that names TokenEconomizer, and the rule is lifted", needsTe, async () => {

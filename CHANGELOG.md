@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Tool pruning: a ToolSearch that loads one tool of an MCP server now brings back that server's pruned tools too. A session that loaded `start_session` could not see `set_session_model`, so it told the user no tool could raise a started session's model and asked them to change it by hand.
+
 ## 0.15.51.16 (2026-12-18)
 
 ### Added
