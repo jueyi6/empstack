@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A setting Claude Code applies from `settings.json` is marked by a square in Claude's color before its name, in place of a name in that color; the legend line takes the same square.
+
 ## 0.15.51.18 (2026-12-19)
 
 ### Changed

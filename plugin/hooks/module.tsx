@@ -101,6 +101,8 @@ const HEAD = 'suggestion'
 const TRACK = 'subtle'
 // Rows Claude Code applies from settings.json, apart from the switchboard's.
 const CLAUDE = 'claude'
+// A square in Claude's color, in the inset before a name, marks a setting Claude Code applies from settings.json.
+const SQUARE = 2
 const VALUE = DONE
 const SIZE_WIDTH = { terminal: 5, other: 9 }
 const SUBMIT_WIDTH = 8
@@ -1177,6 +1179,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input } = $.ui.resolve(e)
+    const claudeMark = <Box width={1} height={1} backgroundColor={CLAUDE} />
     const isTerminal = e.surface === 'terminal'
     const sizeWidth = isTerminal ? SIZE_WIDTH.terminal : SIZE_WIDTH.other
     const drawn = new Set<string>()
@@ -1574,8 +1577,9 @@ export const register: Register = (on, options) => {
         </Box>
         <Box flexDirection="column" marginTop={1}>
           {tipped('ui/switches', 0, <Text bold>{labels.switches}</Text>)}
-          <Box key="switch-legend" paddingLeft={2}>
-            <Text color={CLAUDE}>{labels.claudeCodeLegend}</Text>
+          <Box key="switch-legend" flexDirection="row">
+            <Box key="mark" width={SQUARE}>{claudeMark}</Box>
+            <Text dimColor>{labels.claudeCodeLegend}</Text>
           </Box>
           {(
             [
@@ -1643,9 +1647,10 @@ export const register: Register = (on, options) => {
                     tipped(
                       switchTip(row),
                       inset + 2,
-                    <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset}>
-                      <Box width={switchNameWidth(view.switches) - inset}>
-                        {row.isClaudeCode ? <Text color={CLAUDE}>{`${row.name}:`}</Text> : <Text dimColor>{`${row.name}:`}</Text>}
+                    <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset - SQUARE}>
+                      <Box flexDirection="row" width={switchNameWidth(view.switches) - inset + SQUARE}>
+                        <Box key="mark" width={SQUARE}>{row.isClaudeCode ? claudeMark : null}</Box>
+                        <Text dimColor>{`${row.name}:`}</Text>
                       </Box>
                       {row.unreadable !== undefined ? (
                         <Text wrap="wrap">
