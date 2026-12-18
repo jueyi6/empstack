@@ -10,6 +10,7 @@ import { PICK_MODEL } from "../../../plugin/hooks/lib/model-calls.mjs";
 import { NOTE as REREAD } from "../../../plugin/hooks/lib/posttool.mjs";
 import { SUMMARY_SHAPE } from "../../../plugin/hooks/lib/summary.mjs";
 import { prunedLine } from "../../../plugin/hooks/lib/te/toolprune.mjs";
+import { nudgeText } from "../../../plugin/hooks/lib/te/spiral.mjs";
 import { noteOf } from "../../../plugin/hooks/lib/tool-output-fold.mjs";
 
 let ids = 0;
@@ -46,12 +47,15 @@ test("every text a check builds has an id of its own", () => {
     "worker-contract": workerContract("empstack:worker", "/p"),
     "summary-shape": SUMMARY_SHAPE,
     reread: REREAD,
+    nudge: nudgeText({ edit_counts: { "/a": 3 }, edit_order: ["/a"], edited: {}, test_runs: 2, repeated_fail_sigs: 2 }),
+    raise: "[empstack] empstack raised the session before its first request (model to opus); the app's note is out of date.",
+    "test-run": '[empstack] `python -c "a\n\nb"` exit 1: 1 pass, 1 fail. Your filter showed part of it; the whole output is in /s/test-runs/x/run-a.',
     "fold-note": noteOf("a 1\na 2\n"),
     "finish-plan": "[empstack finish check]\n\nYour plan still has open items:\n- a (pending)",
   };
   for (const [id, words] of Object.entries(texts)) assert.deepEqual(split(words).map((p) => p.id), [id], id);
   assert.deepEqual(split(`${meterNote(1, 400_000)}. ${raiseNote(500_000, 400_000)} ${CHECKPOINT_NOTE}`).map((p) => p.id), ["meter", "meter-raise", "meter-checkpoint"]);
-  assert.deepEqual(split("[empstack] a text no cue names").map((p) => p.id), ["deny"]);
+  assert.deepEqual(split("[empstack] a text no cue names").map((p) => p.id), ["other"]);
   assert.deepEqual(split("another plugin's note"), []);
   assert.equal(new Set(CUES.map(({ id }) => id)).size, CUES.length);
 });
@@ -152,16 +156,70 @@ test("an agent's acts follow only what that agent was shown", () => {
   assert.deepEqual(t.rows().filter(({ k }) => k === "used"), []);
 });
 
-test("a tool's description counts once, through compactions, and a saved output when it is opened", () => {
+test("a tool's description counts once, through compactions", () => {
   const t = tracker();
   t.stand([CONTEXT_TOOL, "Read"]);
   t.stand([CONTEXT_TOOL, "Read"]);
-  t.folded("toolu_1", 110, 5);
   t.feed("main", compaction);
   t.feed("main", call(CONTEXT_TOOL, { compact: "x" }));
   const rows = t.rows();
-  assert.deepEqual(rows.filter(({ k }) => k === "shown").map(({ cue, tokens }) => [cue, tokens > 0]), [["context-tool", true], ["fold-stub", true]]);
+  assert.deepEqual(rows.filter(({ k }) => k === "shown").map(({ cue, tokens }) => [cue, tokens > 0]), [["context-tool", true]]);
   assert.deepEqual(rows.filter(({ k }) => k === "used").map(({ cue }) => cue), ["context-tool"]);
+});
+
+test("a saved output counts where its call ran, and is followed when that agent opens the copy", () => {
+  const t = tracker({ stubs: new Map([["toolu_1", 110], ["toolu_2", 110]]) });
+  t.feed("main", says(text("a")));
+  t.feed("main", compaction);
+  t.feed("main", result("toolu_1", "long"));
+  t.feed("main", call("Bash", { command: "grep x /r/empstack-fold-toolu_1.txt" }));
+  t.feed("a1", result("toolu_2", "long"));
+  assert.deepEqual(t.rows().filter(({ cue }) => cue === "fold-stub").map(({ k, who, r }) => [k, who, r]), [["shown", "main", 1], ["used", "main", undefined], ["shown", "a1", 0]]);
+});
+
+test("the spawn rules a refused Agent call carries are a cue of their own", () => {
+  const spawn = use("Agent", { prompt: "x" });
+  const denial = "[empstack] This Agent call names no `model`, so it would run on yours.";
+  const shown = judge([says(spawn), result(spawn.id, `${denial}\n\n[empstack subagents reference] The spawn rules:\n\nRule one.`, true)]).filter(({ k }) => k === "shown");
+  assert.deepEqual(shown.map(({ cue, tokens }) => [cue, tokens]), [["deny/no-model", Math.round(denial.length / 4)], ["subagents-reference", 15]]);
+});
+
+test("a language offer that names only the script is followed by a reply in it", () => {
+  const offer = hook("[empstack language] The user writes in a Cyrillic-script language (Russian, Ukrainian), but your last reply was in English. Answer in their language now.");
+  assert.deepEqual(followed([offer, says(text("Сейчас я снова запущу тесты и затем исправлю то, что осталось"))]), ["language-offer"]);
+});
+
+test("a search follows a pruned tool by whole words", () => {
+  const line = (tool) => hook(prunedLine([tool], "Tool pruning left out tools this repository's sessions have not used lately"));
+  const search = (tool, query) => followed([line(tool), call("ToolSearch", { query })]).length;
+  assert.deepEqual([search("LS", "select:mcp__x__tools"), search("LS", "read emails"), search("LS", "select:LS")], [0, 0, 1]);
+  assert.deepEqual([search("mcp__Claude_Browser__click", "browser click"), search("mcp__Claude_Browser__click", "claude docs"), search("mcp__Claude_Browser__click", "select:mcp__Claude_Browser__click")], [1, 0, 1]);
+});
+
+test("a line before the report does not settle the missing status", () => {
+  const note = hook("[empstack finish check]\n\nYour report does not start with a `Status: done|partial|blocked` line.");
+  assert.deepEqual(followed([note, says(text("Resending the report."), use("SubagentHandback", { message: "Status: done\n\nFixed." }))], "a1"), ["finish-status"]);
+});
+
+test("the instructions of a server with symbols in its name are followed by a call of its tools", () => {
+  const note = hook("[empstack] Instructions of the MCP server claude.ai Foo (Bar), held while its tools were pruned:\n\nUse it.");
+  assert.deepEqual(followed([note, call("mcp__claude_ai_Foo_Bar__x")]), ["mcp-instructions"]);
+});
+
+test("an error Claude Code wrote in the model's place is no model call", () => {
+  const error = { type: "assistant", message: { id: "e1", model: "<synthetic>", content: [text("API Error")] } };
+  const t = tracker();
+  t.feed("main", { type: "assistant", message: { id: "m0", model: "claude-x", content: [] } });
+  t.feed("main", error);
+  assert.deepEqual([t.rows().at(-1).r, t.head.model], [1, "claude-x"]);
+});
+
+test("lines a compaction writes again count once, and what they showed can still be followed", () => {
+  const at = { timestamp: "2026-01-01T00:00:00.000Z" };
+  const note = { ...hook(NOTE), ...at };
+  const before = says(text("a"));
+  const rows = judge([note, before, compaction, note, before, call("Skill", ENTRY)]);
+  assert.deepEqual(rows.map(({ k, r }) => [k, r]), [["shown", 0], ["calls", 1], ["used", undefined], ["calls", 2]]);
 });
 
 test("the copies of requests Claude Code keeps in a transcript are not read", () => {

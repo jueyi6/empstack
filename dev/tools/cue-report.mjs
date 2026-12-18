@@ -10,15 +10,15 @@
 // compaction; Claude Code caches them, so one costs about a tenth of a fresh token.
 // Followed says the act came after the text, not because of it: a cue at 0 is idle, and one at 40% may still change
 // nothing. `weak` says where a match proves least. Only a run with the text taken out settles that.
-// `--transcripts` finds neither tool descriptions nor output stubs, which no transcript holds.
+// `--transcripts` finds no tool descriptions, which no transcript holds.
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
-import { cueOf, matters, tracker } from "../../plugin/hooks/lib/cues.mjs";
+import { cueOf, tracker } from "../../plugin/hooks/lib/cues.mjs";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
-import { FOLDER } from "../../plugin/hooks/lib/ledger.mjs";
+import { FOLDER, agentOf, folderOf, stubOf } from "../../plugin/hooks/lib/ledger.mjs";
 import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { fmt, isMain, table } from "./measure.mjs";
 
@@ -29,23 +29,39 @@ const IDLE = 0.05;
 
 export const parseRows = (text) => text.split("\n").map(json).filter(Boolean);
 
-// One entry per cue over every session's rows.
+// The last model call that still carried each showing, by its row.
+function lastCalls(rows) {
+  const ends = new Map();
+  const next = new Map();
+  for (const row of rows.toReversed()) {
+    if (row.k === "calls") next.set(row.who, { any: row.r, final: next.get(row.who)?.final ?? row.r });
+    else if (row.k === "shown") ends.set(row, next.get(row.who)?.[cueOf(row.cue)?.tool === undefined ? "any" : "final"] ?? row.r);
+  }
+  return ends;
+}
+
+// One entry per cue over every session's rows. A forked session copies its parent's lines, times included, so those count once.
 export function summarize(sessions) {
   const cues = new Map();
+  const copied = new Set();
   for (const [at, rows] of sessions.entries()) {
     const used = new Set(rows.filter(({ k }) => k === "used").map(({ n }) => n));
-    for (const [i, row] of rows.entries()) {
+    const ends = lastCalls(rows);
+    const own = new Set();
+    for (const row of rows) {
       if (row.k !== "shown") continue;
+      const key = row.at === undefined ? undefined : `${row.at} ${row.cue} ${row.tokens}`;
+      if (copied.has(key)) continue;
+      if (key) own.add(key);
       if (!cues.has(row.cue)) cues.set(row.cue, { cue: row.cue, shown: 0, followed: 0, tokens: 0, resent: 0, in: new Set() });
       const c = cues.get(row.cue);
-      const isStanding = cueOf(row.cue)?.tool !== undefined;
-      const end = rows.slice(i).find(({ k, who, compacted }) => k === "calls" && who === row.who && !(compacted && isStanding))?.r ?? row.r;
       c.shown++;
       c.tokens += row.tokens;
-      c.resent += row.tokens * Math.max(0, end - row.r);
+      if (!cueOf(row.cue)?.once) c.resent += row.tokens * Math.max(0, ends.get(row) - row.r);
       c.in.add(at);
       if (used.has(row.n)) c.followed++;
     }
+    for (const key of own) copied.add(key);
   }
   return [...cues.values()]
     .map(({ in: seen, ...c }) => {
@@ -83,27 +99,18 @@ export function render(cues, count) {
 }
 
 async function replay(path) {
-  const t = tracker();
-  const head = { k: "session" };
-  const feed = async (who, file) => {
-    for await (const raw of createInterface({ input: createReadStream(file), crlfDelay: Infinity })) {
-      const line = matters(raw) ? json(raw) : undefined;
-      if (!line) continue;
-      head.entry ??= line.entrypoint;
-      head.cwd ??= line.cwd;
-      t.feed(who, line);
-    }
+  const folder = folderOf(path);
+  const namesIn = (name) => (existsSync(join(folder, name)) ? readdirSync(join(folder, name)) : []);
+  const t = tracker({ stubs: new Map(namesIn("tool-results").map((name) => stubOf(folder, name)).filter(Boolean)) });
+  const read = async (who, file) => {
+    for await (const raw of createInterface({ input: createReadStream(file), crlfDelay: Infinity })) t.read(who, raw);
   };
-  await feed("main", path);
-  const agents = `${path.replace(/\.jsonl$/, "")}/subagents`;
-  for (const name of existsSync(agents) ? readdirSync(agents) : []) {
-    const who = /^agent-(.+)\.jsonl$/.exec(name)?.[1];
-    if (who) await feed(who, join(agents, name));
-  }
-  return [head, ...t.rows()];
+  await read("main", path);
+  for (const name of namesIn("subagents")) if (agentOf(name)) await read(agentOf(name), join(folder, "subagents", name));
+  return [t.head, ...t.rows()];
 }
 
-const foldersIn = (dir) => readdirSync(dir, { withFileTypes: true }).filter((found) => found.isDirectory()).map(({ name }) => join(dir, name));
+const foldersIn = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []).filter((found) => found.isDirectory()).map(({ name }) => join(dir, name));
 const jsonlIn = (dir) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".jsonl")).map((name) => join(dir, name)) : []);
 
 if (isMain(import.meta.url)) {

@@ -8,7 +8,7 @@ const STUB = "(Held while its tools are pruned; it comes back with them.)";
 
 // How tool names spell a server: every character outside [a-zA-Z0-9_-] as `_`, and for a claude.ai
 // connector runs of `_` made one and none at the ends. A prefix match keeps a `__` inside a name.
-const keysOf = (server) => {
+export const keysOf = (server) => {
   const key = server.replace(/[^a-zA-Z0-9_-]/g, "_");
   return [key, key.replace(/_+/g, "_").replace(/^_|_$/g, "")];
 };

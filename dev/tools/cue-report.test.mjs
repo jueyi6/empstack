@@ -45,3 +45,20 @@ test("the command prints one row per cue and names the unused ones", () => {
   assert.match(stdout, /Looks unused.*\n- session-note: 0 of 20/);
   assert.match(run("--exclude", "work").stdout, /^0 sessions/);
 });
+
+test("the summary shape goes out once, with the compaction's own request", () => {
+  assert.equal(only([shown(0, "summary-shape", 2), calls(9)], "summary-shape").resent, 0);
+});
+
+test("a showing a forked session copied counts once", () => {
+  const rows = [shown(0, "meter", 0, { at: 5 }), calls(1)];
+  assert.equal(summarize([rows, rows])[0].shown, 1);
+  assert.equal(summarize([[shown(0, "meter", 0), calls(1)], [shown(0, "meter", 0), calls(1)]])[0].shown, 2);
+});
+
+test("a Claude Code folder with no transcripts is an empty report", () => {
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: mkdtempSync(join(tmpdir(), "empstack-cues-")) };
+  const { status, stdout } = spawnSync(process.execPath, [tool, "--transcripts", "1"], { encoding: "utf8", env });
+  assert.equal(status, 0);
+  assert.match(stdout, /^0 sessions/);
+});

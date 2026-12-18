@@ -2,7 +2,7 @@
 import { PLAN_TOOLS } from "./plan.mjs";
 
 const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS"]);
-const SHELLS = new Set(["Bash", "PowerShell"]);
+export const SHELLS = new Set(["Bash", "PowerShell"]);
 export const isPlanTool = (tool) => PLAN_TOOLS.includes(tool);
 
 const words = (list) => new Set(list.split(" "));

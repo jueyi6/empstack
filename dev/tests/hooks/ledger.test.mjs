@@ -82,3 +82,33 @@ test("a session end counts the last turn though the engine no longer lists tools
   await ledger({ session_id: "S1", transcript_path: l.transcript_path, hook_event_name: "SessionEnd" }, io);
   assert.deepEqual(l.rows().map(({ k }) => k), ["session", "shown", "used", "calls"]);
 });
+
+test("a process that joins later, or only to close, writes the same rows", async () => {
+  const l = lab();
+  const result = (id) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "long" }] } });
+  writeFileSync(l.transcript_path, lines(shown, typed, called, { type: "system", subtype: "compact_boundary" }, result("t1")));
+  mkdirSync(join(l.dir, "S1", "tool-results"), { recursive: true });
+  writeFileSync(join(l.dir, "S1", "tool-results", "empstack-fold-t1.txt"), "long");
+  const base = testIo({ EMPSTACK_STATE_DIR: join(l.dir, "state") });
+  const tools = { ...base, toolNames: async () => ["mcp__empstack__adaptive-autocompact"] };
+  const closing = { ...base, toolNames: async () => { throw new Error("no session is bound in this process"); } };
+  const fire = (hook_event_name, io) => ledger({ session_id: "S1", transcript_path: l.transcript_path, hook_event_name }, io);
+  await fire("Stop", tools);
+  await fire("SessionEnd", closing);
+  const live = l.rows();
+  assert.deepEqual(live.filter(({ k }) => k === "shown").map(({ cue }) => cue), ["context-tool", "session-note", "fold-stub"]);
+  await fire("SessionEnd", closing);
+  assert.deepEqual(l.rows(), live);
+});
+
+test("a subagent transcript that could not be read is read at the next turn", async () => {
+  const l = lab();
+  writeFileSync(l.transcript_path, lines(shown, typed));
+  mkdirSync(join(l.dir, "S1", "subagents"), { recursive: true });
+  writeFileSync(join(l.dir, "S1", "subagents", "agent-a1.jsonl"), lines(shown));
+  const io = testIo({ EMPSTACK_STATE_DIR: join(l.dir, "state") });
+  const fire = (over) => ledger({ session_id: "S1", transcript_path: l.transcript_path, hook_event_name: "Stop" }, { ...io, ...over });
+  await fire({ readFrom: async (path, ...rest) => (path.includes("agent-a1") ? undefined : io.readFrom(path, ...rest)) });
+  await fire({});
+  assert.deepEqual(l.rows().filter(({ k }) => k === "shown").map(({ who }) => who), ["main", "a1"]);
+});
