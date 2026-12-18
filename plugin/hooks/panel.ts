@@ -37,6 +37,14 @@ export function idleBlock(compaction: Compaction, mainTtl: string, labels: Label
   return undefined
 }
 
+// Why an archive fork would not pay: it writes its cache at the subagent's cache time, so a question asked later rewrites
+// it under 5m, and under another time than the session's it cannot read the session's cache when it starts.
+export function archiveBlock(ttl: CacheTtl, labels: Labels): string | undefined {
+  if (ttl.main !== '1h') return labels.mainCacheNot1h
+  if (ttl.sub !== '1h') return labels.subCacheNot1h
+  return undefined
+}
+
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
@@ -120,6 +128,7 @@ export type SwitchesView = {
   checks: SwitchRow[]
   compaction: SwitchRow[]
   adaptive: SwitchRow
+  archive: SwitchRow
   thisSession: SwitchRow | undefined
   autocompact: SwitchRow[]
   cache: SwitchRow[]
@@ -521,6 +530,11 @@ export function switchesOf(
     edit: { kind: 'compaction', line },
   })
   const why = compaction && idleBlock(compaction, ttl?.main ?? '1h', labels)
+  const archiveRow = (): SwitchRow => {
+    const row = setting('archiveFork', 'archive fork')
+    const blocked = board.archiveFork === 'on' && ttl && archiveBlock(ttl, labels)
+    return blocked && !row.hint ? { ...row, hint: `(${labels.inactive}: ${blocked})` } : row
+  }
   const minText = compaction && sizeName(compaction.minTokens)
   const compactionRows: SwitchRow[] =
     compaction && minText
@@ -554,6 +568,7 @@ export function switchesOf(
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
+    archive: archiveRow(),
     thisSession,
     autocompact,
     cache: ttl ? cacheRows(ttl, labels) : [],
@@ -620,7 +635,7 @@ export type Labels = Record<
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
-  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'subCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
   | 'skills' | 'plugins' | 'mcp' | 'agentTypes' | 'system' | 'memory' | 'systemTools' | 'systemToolsDeferred' | 'other',
@@ -638,7 +653,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
     cacheName: 'prompt cache', cacheMain: 'sessions', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
-    idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
+    idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h', subCacheNot1h: 'subagent cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
@@ -659,7 +674,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',
     cacheName: '프롬프트 캐시', cacheMain: '세션', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
-    idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
+    idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님', subCacheNot1h: '서브에이전트 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',

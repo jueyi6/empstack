@@ -1,5 +1,6 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
+import { spawnArchive, takeArchiveNote } from './archive'
 import { report } from './config'
 import { CHECKPOINT_NOTE, isHalf, isNear, meterNote, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
@@ -83,7 +84,8 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
 export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
   if (e.origin.kind !== 'plugin' && e.origin.kind !== 'task-notification') isArmed = true
   if (e.command) return []
-  const failed = failure === undefined ? [] : [failure]
+  const archived = takeArchiveNote()
+  const failed = [failure, archived].filter((line): line is string => line !== undefined)
   failure = undefined
   // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
@@ -259,7 +261,8 @@ The next request arrives as its own message right after this summary. Leave it o
 
 // An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row module.tsx draws empty.
 // A vetoed compaction drops the request too; one that failed still sends it, so the Lead's turn is not lost, and says it did not compact.
-export async function act($: EngineInterface, isAnswered: boolean) {
+// With `archive fork: on` a fork of the chat as it stands is spawned first.
+export async function act($: EngineInterface, isAnswered: boolean, isArchived = false) {
   const job = queued
   if (!job) return
   queued = undefined
@@ -268,6 +271,7 @@ export async function act($: EngineInterface, isAnswered: boolean) {
     isCheckpointed = false
     const mine = job.next === undefined ? undefined : { text: job.next, isOvertaken: false }
     if (mine) carried.push(mine)
+    if (isArchived) await spawnArchive($)
     try {
       let isCompacted: boolean
       try {

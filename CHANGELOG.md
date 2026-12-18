@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `archive fork: on` (off by default): before an adaptive compaction, a background fork keeps the chat as it stands. Once the compaction ran, its transcript gets its own copy of the chat (a `.bak` keeps the old file), the request after the compaction names it for SendMessage, its tool calls and its compactions are refused, its file goes back to that copy before each question (the turns taken out go to a `.answers` file), and a question 55 minutes or more after its last call is refused before it is sent. It runs only while both the session's and the subagents' prompt cache last 1h, since a fork writes its cache at the subagent time; otherwise its sidebar row says which cache is not 1h.
+
 ### Changed
 
 - The `claude -p` group says each thing once: its notes are `model · effort`'s auto and custom lines, its heading's tip names what it sets, and its switch's tip says what it refuses (a command with no `--model` and `--effort`, and under custom one naming another value).

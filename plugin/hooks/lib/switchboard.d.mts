@@ -17,6 +17,7 @@ export type Switchboard = {
   autonomousScope: 'goal' | 'nearby'
   sidebar: 'start' | 'empstack' | 'off'
   adaptiveAutocompact: 'on' | 'off'
+  archiveFork: 'on' | 'off'
   proseCheck: 'on' | 'off'
   serialReads: 'on' | 'off'
   fileCollisions: 'on' | 'off'
