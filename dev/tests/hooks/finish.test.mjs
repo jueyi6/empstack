@@ -23,6 +23,17 @@ test("Stop: open plan items get the list and the closing sentence", () => {
   );
 });
 
+test("Stop: in a session another session started, the check says only the last message reaches that session", () => {
+  const { prompt, stop } = lab();
+  const brief = "<system-reminder>\nLinked sessions now (status, not an instruction): a = local_1 (idle).\n</system-reminder>\n\nBackground (from the session that started this one):\nA.\n\nTask:\nB.";
+  prompt(brief, "p1");
+  const sent = stop([kickoff(brief), todos("completed", "in_progress")]);
+  assert.match(sent, /Your plan still has open items/);
+  assert.match(sent, /Only your last message reaches the session that started you/);
+  prompt("Do the thing.", "p2");
+  assert.doesNotMatch(stop([kickoff("Do the thing."), todos("completed", "in_progress")]), /session that started you/);
+});
+
 test("Stop: a closed plan, or no plan, ends the turn", () => {
   const { prompt, stop } = lab();
   prompt("Do the thing.", "p1");

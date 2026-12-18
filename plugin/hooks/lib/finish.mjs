@@ -3,7 +3,7 @@ import { asksCompaction } from "./compaction.mjs";
 import { agentKey } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
-import { agentFile, isPrompt, readLines, textOf, toolUses } from "./lines.mjs";
+import { agentFile, isPrompt, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { scan, unvisitedUses } from "./reach.mjs";
 import { folded, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
@@ -26,6 +26,7 @@ const hasStatus = (text) => text.split("\n").filter((l) => l.trim()).slice(0, 2)
 
 const EMPTY = "Your final message is empty. Write your report now as your final message.";
 const NO_STATUS = "Your report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.";
+const TO_STARTER = "Only your last message reaches the session that started you. End with your whole report in it again; an earlier message it points to never arrives.";
 const openItems = (items) =>
   ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, or close each one with its status."].join("\n");
 
@@ -236,7 +237,8 @@ export async function stop(input, io) {
     }
   }
   if (!Object.keys(checks).length) return;
-  return sendBack(input, io, b, "main", checks);
+  const sent = await sendBack(input, io, b, "main", checks);
+  return (await startedBySession(io, input.transcript_path)) ? { context: `${sent.context}\n\n${TO_STARTER}` } : sent;
 }
 
 // The transcript can lag behind the message that ended the turn.
