@@ -6,7 +6,7 @@ import { autocompactKey } from "./model-key.mjs";
 export const CONTEXT_TOOL = "mcp__empstack__adaptive-autocompact";
 // The tool exists only under `adaptive autocompact: on`, so when to compact lives in its description, not in the session-start note.
 export const CONTEXT_TOOL_DESCRIPTION =
-  "Compacts this chat as your turn ends, or moves where it auto-compacts; this session only. When a request doesn't build on your context (another subject or files), call it with compact and next before you work on that request, at any size. Kept context is re-read every turn, so judge by relevance, not room. compact: what the summary must keep, unfinished work too. next: the task and the person's open questions, not a 'yes'; empstack sends it. autocompact: a size the person asked for (400k) or default, lasting, or with once: true until compacted. raise: your own move, up to 25% above theirs, until compacted. Call it last, then end your turn in one line.";
+  "Compacts this chat as your turn ends, or moves where this session auto-compacts. When a request doesn't build on your context (another subject or files), call it with compact and next before you work on that request, at any size. Kept context is re-read every turn, so judge by relevance, not room. compact: what the summary must keep, unfinished work too. next: the task and the person's open questions, not a 'yes'; empstack sends it. autocompact: a size the person asked for (400k) or default, lasting, or with once: true until compacted. raise: your own move, up to 25% above theirs, until compacted. Call it last, then end your turn in one line.";
 
 export const asksCompaction = (line) =>
   line?.type === "assistant" &&
