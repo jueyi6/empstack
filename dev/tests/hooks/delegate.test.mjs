@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -242,17 +242,23 @@ test("a lead outside empstack spawns freely, and a subagent with no meta file is
   assert.equal(await spawn(session, { extra: { agent_id: "a1" } }), undefined);
 });
 
-test("a session the lead starts gets its brief opened by one line on choosing alone, and is never refused for its brief (a missing model: session-model.test.mjs)", async () => {
-  const start = (lines, tool_input) => spawn(lines, { extra: { tool_name: "mcp__ccd_session__start_session", tool_input } });
+test("a session the lead starts reaches the app as sent, and a record under its brief's hash asks its first prompt to carry the line on choosing alone (a missing model: session-model.test.mjs)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-delegate-"));
+  const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
+  const start = async (lines, tool_input) => {
+    const transcript_path = writeTranscript(join(dir, "t.jsonl"), lines);
+    const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "mcp__ccd_session__start_session", tool_input, transcript_path }, env);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
+  };
+  const records = () => readdirSync(join(dir, "state", "pending-starts"), { withFileTypes: true }).map((e) => JSON.parse(readFileSync(join(e.parentPath ?? e.path, e.name), "utf8")));
   const lead = [prompt("fix it"), entry()];
   const bare = { title: "Check paths", initiation: "own_initiative", prompt: "Goal: check every path.", model: "claude-haiku-5-5" };
-  const out = await start(lead, bare);
-  assert.equal(out.permissionDecision, undefined);
-  assert.deepEqual({ ...out.updatedInput, prompt: bare.prompt }, bare);
-  assert.match(out.updatedInput.prompt, /^Nobody may be watching this session\. Make each choice you can undo yourself[^\n]*\n\nGoal: check every path\.$/);
+  assert.equal((await start(lead, bare))?.updatedInput, undefined);
+  assert.deepEqual(records().map(({ at, ...fact }) => [typeof at, fact]), [["number", { unwatched: true }]]);
   assert.equal(await start(lead, { title: "Check paths", initiation: "offer" }), undefined);
   assert.equal(await start(lead, { proposal_id: "task-1" }), undefined);
-  assert.equal(await start([prompt("fix it")], bare), undefined);
+  assert.equal(await start([prompt("fix it")], { ...bare, prompt: "Goal: another." }), undefined);
+  assert.equal(records().length, 1);
 });
 
 test("approval on with a dialog: a model picked in the dialog is not refused as a missing model by the auto switch", async () => {

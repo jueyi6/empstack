@@ -57,8 +57,10 @@ COPILOT_PROTECTED = frozenset({
     "report_intent", "update_todo", "sql",
 })
 # empstack: tools a session is told to call whether or not it ever has: empstack's own (its hook
-# notes name them) and the desktop app's turn tools (its system prompt requires them).
-EMPSTACK_PROTECTED = ("mcp__empstack__*", "mcp__ccd_turn__*")
+# notes name them), the desktop app's turn tools (its system prompt requires them) and the ones
+# empstack's start raise calls (start_session's text promises that raise).
+EMPSTACK_PROTECTED = ("mcp__empstack__*", "mcp__ccd_turn__*", "mcp__ccd_session_mgmt__get_session",
+                      "mcp__ccd_session_mgmt__set_session_model", "mcp__ccd_session_mgmt__set_session_effort")
 # Rarely used, but expensive to lose when a task needs them: proposed only after
 # HIGH_RISK_FACTOR times the usual evidence.
 HIGH_RISK = frozenset({"NotebookEdit"})

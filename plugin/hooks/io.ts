@@ -100,6 +100,17 @@ async function git($: EngineInterface, args: string[], timeoutMs: number) {
   return { status: exitCode, stdout }
 }
 
+// A wait outside the hook: the engine stops a hook's budget clock while a `$` call runs, but not through `$.clock.sleep`.
+// False when no shell runs it.
+export async function shellWait($: EngineInterface, script: string, args: string[], timeoutMs: number) {
+  const program = await sh($).catch(() => undefined)
+  if (!program) return false
+  return $.process.run([program, '-c', script, 'sh', ...args], { timeoutMs }).then(
+    () => true,
+    () => false,
+  )
+}
+
 // The shell ends at once and leaves its command running. One that kept the shell's output open would hold `$.process.run` until it ends.
 const DETACHED = 'trap "" HUP; log=$1; shift; "$@" >>"$log" 2>&1 </dev/null &'
 

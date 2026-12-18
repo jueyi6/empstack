@@ -118,6 +118,8 @@ type World = {
   // What `$.session.usage({ breakdown })` answers under `context.breakdown`.
   breakdown?: Record<string, unknown>
   sessionId?: () => string
+  // What `$.session.model()` answers.
+  sessionModel?: () => string
 }
 
 const VERSION = '9.8.7'
@@ -146,6 +148,7 @@ const engine = (
     usage = () => ({ tokens: 50_000, window: 1_000_000 }),
     isRegisterRefused = false,
     disk: diskFiles,
+    sessionModel,
     run = () => undefined,
     cwd = '/repo/src',
     unreadable,
@@ -219,7 +222,7 @@ const engine = (
   on('agent.list', () => ({ value: agents() }))
   // The sidebar's timers run only as far as a test moves this clock.
   const clock = mock.clock(on)
-  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.model', () => ({ value: sessionModel?.() ?? 'claude-opus-5-5' }))
   // Claude Code re-reads settings.json once it changes, so a read follows the file.
   const userSettings = () => {
     try {
@@ -2155,9 +2158,9 @@ for (const [label, bytes] of [['4 MiB', ENGINE_READ_MAX], ['4 MiB and a byte', E
     expect((out.context ?? []).join('\n')).toMatch(/\[empstack subagents reference\]/)
   })
 
-test('approval on: the first spawn of a request asks in a dialog, and a session the lead starts gets a brief opened on choosing alone', async ($, on) => {
+test('approval on: the first spawn of a request asks in a dialog, and a session the lead starts leaves a record that opens its first prompt on choosing alone', async ($, on) => {
   const read = used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })
-  const { dialogs, calls } = engine(on, { switches: 'subagent approval: on\n', answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
+  const { dialogs, calls, disk } = engine(on, { switches: 'subagent approval: on\n', answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), read) } })
   await $.session.start(START)
   const spawn = () => $.tool.call({ tool: 'Agent', prompt: 'Goal: x.', description: 'x', model: 'opus', effort: 'high' })
   expect((await spawn()).deny).toBeUndefined()
@@ -2166,9 +2169,8 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
   expect(calls.filter(c => c.tool === 'Agent').map(c => c.model)).toEqual(['sonnet', 'sonnet'])
   const session = (prompt: string) => $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Check', prompt, model: 'claude-haiku-5-5' })
   expect((await session('Goal: check every path.')).deny).toBeUndefined()
-  expect(calls.filter(c => c.tool === 'mcp__ccd_session__start_session').map(c => [c.title, c.prompt])).toEqual([
-    ['Check', expect.stringMatching(/^Nobody may be watching this session\.[^\n]*\n\nGoal: check every path\.$/)],
-  ])
+  expect(calls.filter(c => c.tool === 'mcp__ccd_session__start_session').map(c => [c.title, c.prompt])).toEqual([['Check', 'Goal: check every path.']])
+  expect(JSON.parse(disk.get(await pendingFile('Goal: check every path.')) ?? '{}')).toEqual({ unwatched: true, at: expect.any(Number) })
 })
 
 test('in an empstack session a worker spawn opens with the worker rules and its role section; outside one, for an arena runner or another type, the brief is as written', async ($, on) => {
@@ -3804,4 +3806,447 @@ test('tool calls start no process but the one session upkeep', async ($, on) => 
   }
   expect(runs.filter(argv => !argv.includes('upkeep'))).toEqual([])
   expect(runs.length).toBeLessThanOrEqual(1)
+})
+
+const SESSION_ID = 'local_4f8761b2-9d6c-47b7-a6cc-3004365a1461'
+const UNWATCHED_LINE = /^Nobody may be watching this session\./
+const pendingFile = async (task: string) => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(task.trim()))
+  return `/data/pending-starts/${Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('').slice(0, 32)}.json`
+}
+const pendingIn = (disk: Map<string, string>) => [...disk.keys()].filter(path => path.startsWith('/data/pending-starts/'))
+// The record of a raise, kept apart from its brief's facts.
+const raiseIn = (disk: Map<string, string>) => JSON.parse(disk.get(pendingIn(disk).find(path => /-\w+\.json$/.test(path)) ?? '') ?? '{}')
+const startSession = (input: Record<string, unknown>) =>
+  ({ tool: 'mcp__ccd_session__start_session', tool_use_id: `s${++useId}`, initiation: 'user_asked', prompt: 'Play round 22.', background: 'b'.repeat(80), ...input }) as never
+// The desktop app's start_session answer (v19.39161) when it held the model back.
+const STARTED = `Started session "Player" (session_id: ${SESSION_ID}, name: player).`
+const NOT_APPLIED = ' The app did not apply the model and effort asked for: it applies one only where it can tell that it is available and not above your own. If the user asked for it, by name or through a saved environment, say so in that one line, unless get_session lists it for the new session.'
+const FOLDER_NOTE = " The environment's other folder was not added to the new session: say so in that one line. The user can add folders there."
+const startAnswer = (text: string) => ({ result: [{ type: 'text', text }], text })
+const willUse = (value: unknown) => ({ result: [], text: `Session ${SESSION_ID} ("Player") will use "${value}" from its next turn on.` })
+const app = (on: Parameters<TestBody>[1], answers: Record<string, (e: Record<string, unknown>) => unknown> = {}) => {
+  const starts: Record<string, unknown>[] = []
+  const asked: Record<string, unknown>[] = []
+  on('tool.run', { tool: ['mcp__ccd_session__start_session'] }, (_, e) => {
+    starts.push(e as never)
+    if (answers.start_session) return answers.start_session(e as never) as never
+    return startAnswer(STARTED + NOT_APPLIED + FOLDER_NOTE) as never
+  })
+  const tools = ['get_session', 'set_session_model', 'set_session_effort', 'send_message'] as const
+  on('tool.call', { tool: tools.map(name => `mcp__ccd_session_mgmt__${name}`) }, (_, e) => {
+    asked.push(e as never)
+    const name = e.tool.replace('mcp__ccd_session_mgmt__', '')
+    const answer = answers[name]
+    if (answer) return answer(e as never) as never
+    if (name === 'get_session') return { result: [], text: JSON.stringify({ model: 'claude-opus-5-5', effort: 'medium' }) } as never
+    const input = e as unknown as { model?: string; effort?: string }
+    return willUse(input.model ?? input.effort) as never
+  })
+  return { starts, asked }
+}
+const firstPrompt = (task = 'Play round 22.', background = 'B') =>
+  `Background (from the session that started this one):\n${background}\n\nTask:\n${task}\n\nShared notes folder for this group of sessions (notes): /n`
+const pending = async (fact: Record<string, unknown>, task = 'Play round 22.') => ({ [await pendingFile(task)]: JSON.stringify({ ...fact, at: Date.now() }) })
+
+test('a start reaches the app as the model sent it, raises the new session, and marks its record done without a message', async ($, on) => {
+  const { starts, asked } = app(on)
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  const call = startSession({ model: 'claude-fable-5-2', effort: 'high' })
+  const out = (await $.tool.call(call)) as { context?: string[] }
+  await settled()
+  const { tool_use_id, ...sent } = call as Record<string, unknown>
+  expect(starts.map(({ tool_use_id, ...rest }) => rest)).toEqual([sent])
+  expect(raiseIn(disk)).toEqual({ model: 'claude-fable-5-2', effort: 'high', raisedModel: 'claude-fable-5-2', done: true, at: expect.any(Number) })
+  expect(asked.slice(1).map(({ tool, tool_use_id, ...rest }) => [tool, rest])).toEqual([
+    ['mcp__ccd_session_mgmt__set_session_model', { session_id: SESSION_ID, model: 'claude-fable-5-2' }],
+    ['mcp__ccd_session_mgmt__set_session_effort', { session_id: SESSION_ID, effort: 'high' }],
+  ])
+})
+
+test('a raise made in time takes the app\'s sentences on what it did not apply out of the result, and adds no note', async ($, on) => {
+  app(on)
+  engine(on, { disk: {} })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2', effort: 'high' }))) as { result?: unknown; context?: string[] }
+  await settled()
+  expect(out.result).toEqual([{ type: 'text', text: STARTED + FOLDER_NOTE }])
+  expect(out.context ?? []).toEqual([])
+})
+
+test('with the system prompt overlay off, start_session still reads "anything higher is ignored", so a raise in time keeps the app\'s answer and adds the note', async ($, on) => {
+  app(on)
+  engine(on, { disk: {}, switches: 'system prompt overlay: off\n' })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2' }))) as { result?: unknown; context?: string[] }
+  await settled()
+  expect(JSON.stringify(out.result)).toContain('The app did not apply the model')
+  expect(out.context?.at(-1)).toContain('empstack raised the session before its first request (model claude-fable-5-2)')
+})
+
+test('a raise in time whose app answer names nothing it held back keeps the answer and adds the note', async ($, on) => {
+  app(on, { start_session: () => startAnswer(STARTED) })
+  engine(on, { disk: {} })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2' }))) as { result?: unknown; context?: string[] }
+  await settled()
+  expect(out.result).toEqual([{ type: 'text', text: STARTED }])
+  expect(out.context?.at(-1)).toContain('empstack raised the session before its first request (model claude-fable-5-2)')
+})
+
+test('a raise that fails after its start\'s answer went back is told at the starter\'s next prompt', async ($, on) => {
+  app(on, { set_session_effort: () => ({ deny: 'The user declined.' }) })
+  const { submitted } = engine(on, { disk: {} })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2', effort: 'high' }))) as { result?: unknown; context?: string[] }
+  await settled()
+  expect(out.result).toEqual([{ type: 'text', text: STARTED + FOLDER_NOTE }])
+  await $.prompt.submit(typed('Next.'))
+  expect(submitted.at(-1)?.context?.join(' ')).toContain('the effort raise to high failed (The user declined.)')
+})
+
+test('an empstack lead\'s start that asks for a raise leaves the brief\'s fact and the raise\'s record apart', async ($, on) => {
+  app(on)
+  const { disk } = engine(on, { disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) } })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  await settled()
+  expect(JSON.parse(disk.get(await pendingFile('Play round 22.')) ?? '{}')).toEqual({ unwatched: true, at: expect.any(Number) })
+  expect(raiseIn(disk)).toEqual({ model: 'claude-fable-5-2', raisedModel: 'claude-fable-5-2', done: true, at: expect.any(Number) })
+})
+
+test('writing a start\'s record clears records older than ten minutes', async ($, on) => {
+  app(on)
+  const stale = await pendingFile('Old brief.')
+  const { disk } = engine(on, { disk: { [stale]: JSON.stringify({ model: 'claude-fable-5-2', at: Date.now() - 11 * 60_000 }) } })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  await settled()
+  expect(pendingIn(disk)).toHaveLength(1)
+  expect(pendingIn(disk)).not.toContain(stale)
+})
+
+test('a start that asks for no more than the starter has runs as it came, with no record', async ($, on) => {
+  const { starts, asked } = app(on)
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-haiku-4-5', effort: 'low' }))
+  await settled()
+  expect(starts.map(s => s.prompt)).toEqual(['Play round 22.'])
+  expect(asked.map(a => a.tool)).toEqual(['mcp__ccd_session_mgmt__get_session'])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a fork, a cloud start or a proposal runs as it came, whatever it asks for', async ($, on) => {
+  const { starts, asked } = app(on)
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-fable-5-2', context: 'fork' }))
+  await settled()
+  await $.tool.call(startSession({ model: 'claude-fable-5-2', target: 'cloud' }))
+  await settled()
+  await $.tool.call(startSession({ model: 'claude-fable-5-2', proposal_id: 'p1' }))
+  await settled()
+  expect(starts.map(s => s.prompt)).toEqual(['Play round 22.', 'Play round 22.', 'Play round 22.'])
+  expect(asked).toEqual([])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a start that fails leaves the record of a start of the same brief still in flight, which its raise marks done', async ($, on) => {
+  let release = () => {}
+  const held = new Promise<void>(done => (release = done))
+  let calls = 0
+  app(on, { start_session: () => (++calls === 1 ? held.then(() => startAnswer(STARTED + NOT_APPLIED)) : { isError: true, result: 'Denied.', text: 'Denied.' }) })
+  const { disk, submitted } = engine(on, { disk: {} })
+  await $.session.start(START)
+  const first = $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  await settled()
+  await $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  release()
+  await first
+  await settled()
+  expect(pendingIn(disk).map(path => JSON.parse(disk.get(path) ?? '{}'))).toEqual([{ model: 'claude-fable-5-2', raisedModel: 'claude-fable-5-2', done: true, at: expect.any(Number) }])
+  await $.prompt.submit(typed('Next.'))
+  expect(submitted.at(-1)?.context?.join(' ') ?? '').not.toContain('from its next turn')
+})
+
+test('two starts of one brief that ask for different raises each keep a record of their own', async ($, on) => {
+  app(on)
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  await $.tool.call(startSession({ model: 'claude-sonnet-5-5', effort: 'high' }))
+  await settled()
+  const records = pendingIn(disk).map(path => JSON.parse(disk.get(path) ?? '{}'))
+  expect(records).toHaveLength(2)
+  expect(records).toContainEqual({ model: 'claude-fable-5-2', raisedModel: 'claude-fable-5-2', done: true, at: expect.any(Number) })
+  expect(records).toContainEqual({ effort: 'high', done: true, at: expect.any(Number) })
+})
+
+test('a start the app does not make leaves no record behind', async ($, on) => {
+  app(on, { start_session: () => ({ isError: true, result: 'No such folder.', text: 'No such folder.' }) })
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  await settled()
+  expect(pendingIn(disk)).toEqual([])
+})
+
+const PICKER = 'Available: "claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-sonnet-5", "claude-sonnet-4-5-20250929"'
+const BY_NAME = {
+  start_session: () => startAnswer(STARTED + NOT_APPLIED.replace('model and effort', 'model')),
+  get_session: () => ({ result: [], text: JSON.stringify({ model: 'claude-haiku-5-5', effort: 'low' }) }),
+  set_session_model: (e: Record<string, unknown>) =>
+    PICKER.includes(`"${e.model}"`) ? willUse(e.model) : { result: [], text: `Unknown model "${e.model}". ${PICKER}` },
+}
+
+for (const [name, id] of [['sonnet', 'claude-sonnet-5-5'], ['Sonnet 5', 'claude-sonnet-5'], ['sonnet 4.5', 'claude-sonnet-4-5-20250929']]) {
+  test(`a start that names its model "${name}" is raised to the picker's ${id}`, async ($, on) => {
+    const { asked } = app(on, BY_NAME)
+    const { disk } = engine(on, { disk: {} })
+    await $.session.start(START)
+    const out = (await $.tool.call(startSession({ model: name }))) as { result?: unknown; context?: string[] }
+    await settled()
+    expect(asked.filter(e => e.tool === 'mcp__ccd_session_mgmt__set_session_model').map(e => e.model)).toEqual([name, id])
+    expect(raiseIn(disk).done).toBe(true)
+    expect(JSON.stringify(out.result)).not.toContain('The app did not apply')
+  })
+}
+
+test('a raise the app refuses or answers "Unknown model" still marks the record done, and the note claims no raise', async ($, on) => {
+  const { asked } = app(on, {
+    set_session_model: () => ({ result: [], text: 'Unknown model "claude-fable-5-2". Available: claude-opus-5-5, claude-sonnet-5' }),
+    set_session_effort: () => ({ deny: 'The user declined.' }),
+  })
+  const { disk, submitted } = engine(on, { disk: {} })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2', effort: 'high' }))) as { context?: string[] }
+  await settled()
+  expect(asked.slice(-2).map(a => a.tool)).toEqual(['mcp__ccd_session_mgmt__set_session_model', 'mcp__ccd_session_mgmt__set_session_effort'])
+  expect(raiseIn(disk).done).toBe(true)
+  await $.prompt.submit(typed('Next.'))
+  const note = submitted.at(-1)?.context?.find(line => line.startsWith('[empstack]')) ?? ''
+  expect(note).not.toContain('raised the session')
+  expect(note).toContain('the model raise to claude-fable-5-2 failed (Unknown model')
+  expect(note).toContain('the effort raise to high failed (The user declined.)')
+})
+
+test('a raise that lands after the new session stopped waiting says it applies from the next turn, and leaves no record', async ($, on) => {
+  // The new session took the record while the raise waited.
+  const taken = () => {
+    for (const path of pendingIn(disk)) disk.delete(path)
+    for (const key of Object.keys(files)) if (key.includes('/pending-starts/')) delete files[key]
+  }
+  app(on, { set_session_model: e => (taken(), willUse(e.model)) })
+  const { disk, files } = engine(on, { disk: {} })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2' }))) as { context?: string[] }
+  await settled()
+  expect(out.context?.at(-1)).toContain('from its next turn')
+  expect((out as { text?: string }).text).toContain(NOT_APPLIED)
+  expect(pendingIn(disk)).toEqual([])
+})
+
+const watching = (argv: readonly string[]) => argv[2]?.includes('grep') === true
+
+test('a first prompt whose task has a pending raise waits in a shell until the record is done, then goes through as written', async ($, on) => {
+  const records = await pending({ model: 'claude-fable-5-2' })
+  const [file = ''] = Object.keys(records)
+  const { submitted, disk, clock, runs } = engine(on, { disk: records, runTakes: 5 })
+  await $.session.start(START)
+  const run = $.prompt.submit(typed(firstPrompt()))
+  await clock.advance(60_000)
+  expect(submitted).toEqual([])
+  expect(runs.filter(watching).at(0)?.slice(-2)).toEqual([file, '540'])
+  disk.set(file, JSON.stringify({ ...JSON.parse(disk.get(file) ?? '{}'), done: true }))
+  await run
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a first prompt whose raise is done waits until this session runs on the raised model, and goes the moment it does', async ($, on) => {
+  let model = 'claude-haiku-5-5'
+  const { submitted, disk, clock } = engine(on, { disk: await pending({ model: 'sonnet', raisedModel: 'claude-sonnet-5-5', done: true }), sessionModel: () => model })
+  await $.session.start(START)
+  const begun = clock.now()
+  let isSent = false
+  const run = $.prompt.submit(typed(firstPrompt())).finally(() => (isSent = true))
+  await clock.advance(1_000)
+  expect(isSent).toBe(false)
+  model = 'claude-sonnet-5-5'
+  await clock.advance(20)
+  await run
+  expect(clock.now() - begun).toBeLessThanOrEqual(1_020)
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a start raises model before effort, so the app weighs the effort against the new model, and its record names the model', async ($, on) => {
+  const { asked } = app(on, BY_NAME)
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'sonnet', effort: 'high' }))
+  await settled()
+  expect(asked.filter(e => /set_session_(model|effort)/.test(String(e.tool))).map(e => e.model ?? e.effort)).toEqual(['sonnet', 'claude-sonnet-5-5', 'high'])
+  expect(raiseIn(disk).raisedModel).toBe('claude-sonnet-5-5')
+})
+
+test('a start\'s answer goes back before its raise is done, and the raise still marks the record done', async ($, on) => {
+  let release = () => {}
+  const held = new Promise<void>(done => (release = done))
+  app(on, { set_session_model: e => held.then(() => willUse(e.model)) })
+  const { disk } = engine(on, { disk: {} })
+  await $.session.start(START)
+  const out = (await $.tool.call(startSession({ model: 'claude-fable-5-2', effort: 'high' }))) as { result?: unknown }
+  expect(out.result).toEqual([{ type: 'text', text: STARTED + FOLDER_NOTE }])
+  expect(raiseIn(disk).done).toBeUndefined()
+  release()
+  await settled()
+  expect(raiseIn(disk)).toMatchObject({ raisedModel: 'claude-fable-5-2', done: true })
+})
+
+test('a model asked by name goes as its picker id at once, after an answer has listed the picker', async ($, on) => {
+  const { asked } = app(on, BY_NAME)
+  engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'sonnet' }))
+  await settled()
+  await $.tool.call(startSession({ model: 'sonnet', prompt: 'Play round 23.' }))
+  await settled()
+  expect(asked.filter(e => e.tool === 'mcp__ccd_session_mgmt__set_session_model').map(e => e.model)).toEqual(['sonnet', 'claude-sonnet-5-5', 'claude-sonnet-5-5'])
+})
+
+test('a first prompt whose raise never finishes goes through after 15 minutes', async ($, on) => {
+  const { submitted, disk, clock } = engine(on, { disk: await pending({ model: 'claude-fable-5-2' }), runTakes: 5 })
+  await $.session.start(START)
+  let isSent = false
+  const run = $.prompt.submit(typed(firstPrompt())).finally(() => (isSent = true))
+  await clock.advance(14 * 60_000)
+  expect(isSent).toBe(false)
+  while (!isSent) await clock.advance(30_000)
+  await run
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a first prompt whose raise never finishes, with no shell to wait in, goes through before its hook\'s budget runs out', async ($, on) => {
+  const run = (argv: readonly string[]) => {
+    if (watching(argv)) throw new Error('cannot start sh')
+  }
+  const { submitted, disk, clock } = engine(on, { disk: await pending({ model: 'claude-fable-5-2' }), run })
+  await $.session.start(START)
+  const begun = clock.now()
+  let isSent = false
+  const sent = $.prompt.submit(typed(firstPrompt())).finally(() => (isSent = true))
+  await clock.advance(5_000)
+  expect(isSent).toBe(false)
+  while (!isSent) await clock.advance(500)
+  await sent
+  expect(clock.now() - begun).toBeLessThan(40_000)
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('sessions started with one brief on different models each take the record of the model they run on', async ($, on) => {
+  const base = await pendingFile('Play round 22.')
+  const [fable, sonnet] = [base.replace('.json', '-a.json'), base.replace('.json', '-b.json')]
+  const at = Date.now()
+  const records = { [fable]: JSON.stringify({ model: 'claude-fable-5-2', raisedModel: 'claude-fable-5-2', done: true, at }), [sonnet]: JSON.stringify({ model: 'sonnet', raisedModel: 'claude-sonnet-5-5', done: true, at }) }
+  const { submitted, disk, clock } = engine(on, { disk: records, sessionModel: () => 'claude-sonnet-5-5' })
+  await $.session.start(START)
+  const begun = clock.now()
+  await $.prompt.submit(typed(firstPrompt()))
+  expect(clock.now() - begun).toBe(0)
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([fable])
+})
+
+test('a first prompt goes at once past a raise of its brief whose start has no answer yet, while its own is done', async ($, on) => {
+  const base = await pendingFile('Play round 22.')
+  const [own, other] = [base.replace('.json', '-a.json'), base.replace('.json', '-b.json')]
+  const at = Date.now()
+  const records = { [own]: JSON.stringify({ model: 'claude-fable-5-2', raisedModel: 'claude-fable-5-2', done: true, at }), [other]: JSON.stringify({ model: 'claude-fable-5-2', unanswered: true, at }) }
+  const { submitted, disk, clock } = engine(on, { disk: records, runTakes: 5, sessionModel: () => 'claude-fable-5-2' })
+  await $.session.start(START)
+  const run = $.prompt.submit(typed(firstPrompt()))
+  await clock.advance(0)
+  const sent = submitted.map(e => e.text)
+  disk.set(other, JSON.stringify({ model: 'claude-fable-5-2', done: true, at }))
+  await clock.advance(60_000)
+  await run
+  expect(sent).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([other])
+})
+
+test('a raise of the brief that is dropped while a first prompt waits on it is not taken for this session\'s own', async ($, on) => {
+  const base = await pendingFile('Play round 22.')
+  const [own, other] = [base.replace('.json', '-a.json'), base.replace('.json', '-b.json')]
+  const at = Date.now()
+  const records = { [own]: JSON.stringify({ model: 'claude-fable-5-2', raisedModel: 'claude-fable-5-2', done: true, at }), [other]: JSON.stringify({ model: 'claude-fable-5-2', at }) }
+  let model = 'claude-opus-5-5'
+  const { submitted, disk, clock } = engine(on, { disk: records, runTakes: 5, sessionModel: () => model })
+  await $.session.start(START)
+  const run = $.prompt.submit(typed(firstPrompt()))
+  await clock.advance(1_000)
+  disk.delete(other)
+  await clock.advance(2_200)
+  model = 'claude-fable-5-2'
+  await clock.advance(100)
+  await run
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a first prompt that is the task alone takes its own record and no other', async ($, on) => {
+  const { submitted, disk } = engine(on, { disk: { ...(await pending({ model: 'claude-fable-5-2', done: true })), ...(await pending({ model: 'claude-fable-5-2', done: true }, 'Play round 23.')) } })
+  await $.session.start(START)
+  await $.prompt.submit(typed('Play round 22.'))
+  expect(pendingIn(disk)).toEqual([await pendingFile('Play round 23.')])
+  expect(submitted.map(e => e.text)).toEqual(['Play round 22.'])
+})
+
+test('the task is found after a background that itself holds a Task line', async ($, on) => {
+  const quoting = 'it said\n\nTask:\nsomething else'
+  const { submitted, disk } = engine(on, { disk: await pending({ model: 'claude-fable-5-2', done: true }) })
+  await $.session.start(START)
+  await $.prompt.submit(typed(firstPrompt('Play round 22.', quoting)))
+  expect(pendingIn(disk)).toEqual([])
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt('Play round 22.', quoting)])
+})
+
+test('a first prompt with no pending record, or a later prompt with one, passes through untouched', async ($, on) => {
+  const records = await pending({ model: 'claude-fable-5-2' })
+  const { submitted, disk } = engine(on, { disk: records, history: () => SAID_HI })
+  await $.session.start(START)
+  await $.prompt.submit(typed(firstPrompt()))
+  await $.prompt.submit(typed(firstPrompt('Another task.')))
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt(), firstPrompt('Another task.')])
+  expect(submitted.flatMap(e => e.context ?? []).filter(line => UNWATCHED_LINE.test(line))).toEqual([])
+  expect(pendingIn(disk)).toEqual(Object.keys(records))
+})
+
+test('a first prompt with no pending record passes through untouched', async ($, on) => {
+  const { submitted } = engine(on, { disk: {} })
+  await $.session.start(START)
+  await $.prompt.submit(typed(firstPrompt()))
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect((submitted[0]?.context ?? []).filter(line => UNWATCHED_LINE.test(line))).toEqual([])
+})
+
+test('a session an empstack lead started reads the unwatched paragraph beside its first prompt, the text as the app sent it', async ($, on) => {
+  const { submitted, disk } = engine(on, { disk: await pending({ unwatched: true }) })
+  await $.session.start(START)
+  await $.prompt.submit(typed(firstPrompt()))
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(submitted[0]?.context?.[0]).toMatch(UNWATCHED_LINE)
+  expect(pendingIn(disk)).toEqual([])
+})
+
+test('a raised start of an empstack lead reads the paragraph beside its first prompt too', async ($, on) => {
+  const { submitted } = engine(on, { disk: await pending({ unwatched: true, model: 'claude-fable-5-2', done: true }) })
+  await $.session.start(START)
+  await $.prompt.submit(typed(firstPrompt()))
+  expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
+  expect(submitted[0]?.context?.[0]).toMatch(UNWATCHED_LINE)
 })

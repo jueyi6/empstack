@@ -2,6 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
+import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
 import { act, autocompact, begin, carry, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, switchesFile } from './config'
@@ -1025,6 +1026,8 @@ export const register: Register = (on, options) => {
     return overlaid($, e, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))
   })
 
+  on('tool.call', { tool: [START_SESSION] }, ($, e, next) => raisedStart($, e, next, started.promptOverlay === 'on'))
+
   // A shell call that starts `claude` is a row from when it runs to its answer or, sent to the background, to its task's notification.
   on('tool.run', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
     const id = e.tool_use_id
@@ -1079,7 +1082,8 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('prompt.submit', async ($, e, next) => {
+  on('prompt.submit', async ($, submitted, next) => {
+    const e = (isMain(submitted) && (await firstPrompt($, submitted, next.budget.ms).catch(() => undefined))) || submitted
     if (e.origin?.kind === 'task-notification') await heard($, e.text).catch(() => undefined)
     if (isReplayDue) {
       isReplayDue = false
@@ -1100,7 +1104,7 @@ export const register: Register = (on, options) => {
     if (desktop) desktopNote = ''
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [desktop, ...carried, ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const notes = [desktop, ...carried, ...(isMain(e) ? lateNotes() : []), ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   })
 

@@ -2,7 +2,7 @@ import type { EngineInterface, HttpInit } from 'claude-code'
 
 import { overlayRulesFile, report } from './config'
 import type { OverlayHealth } from './panel'
-import { type Rule, type Seen, type Shrink, type Table, WEAK_BELOW, applyRules, overlay, parseRules, seenOf, sendOverlaid } from './lib/prompt-overlay.mjs'
+import { type Rule, type Seen, type Shrink, type Table, WEAK_BELOW, RAISE_RULES, applyRules, overlay, parseRules, seenOf, sendOverlaid } from './lib/prompt-overlay.mjs'
 import type { Fetch } from './tool-output-fold'
 
 let table: Promise<Table | undefined> | undefined
@@ -54,7 +54,7 @@ async function overlaidInit($: EngineInterface, init: HttpInit) {
   const [loaded, own] = await Promise.all([tableOf($), rulesOf($)])
   const original = JSON.parse(init.body as string)
   const got = await overlay(original, loaded)
-  const ruled = own.length > 0 ? applyRules(got.body, own) : { body: got.body, applied: 0 }
+  const ruled = applyRules(got.body, [...RAISE_RULES, ...own])
   kept.seen = seenOf(kept.seen, original, got.body, ruled.body)
   return got.applied + ruled.applied > 0 ? { ...init, body: JSON.stringify(ruled.body) } : undefined
 }

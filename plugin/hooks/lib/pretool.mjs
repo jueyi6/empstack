@@ -2,6 +2,7 @@
 import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
 import { readLanguage } from "./language-names.mjs";
+import { markStart } from "./pending-start.mjs";
 import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
 import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, textOf, toolUses } from "./lines.mjs";
@@ -176,14 +177,11 @@ async function nested({ transcript_path, agent_id }, allowed, io) {
 
 // A call with no brief only offers one or starts a card the person approved.
 const START = "mcp__ccd_session__start_session";
-// A session left with a question waits until someone opens it.
-const UNWATCHED = "Nobody may be watching this session. Make each choice you can undo yourself and say what you chose. Stop and ask only before a step that cannot be undone.";
-
 async function delegate(input, io) {
   if (input.tool_name === START) {
     const brief = input.tool_input?.prompt;
-    if (typeof brief !== "string" || !(await scan(input.transcript_path, io)).entry) return;
-    return { updatedInput: { ...input.tool_input, prompt: `${UNWATCHED}\n\n${brief}` } };
+    if (typeof brief === "string" && (await scan(input.transcript_path, io)).entry) await markStart(io, brief, { unwatched: true });
+    return;
   }
   if (input.tool_name !== "Agent") return;
   const board = await readSwitches(io);

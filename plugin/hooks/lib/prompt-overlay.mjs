@@ -180,6 +180,13 @@ export async function overlay(body, table) {
   return { body: out, applied };
 }
 
+// The desktop app's start_session (v19.39161) says a model or effort above the caller's is ignored; empstack's raise
+// (hooks/raise.ts) sets it, and the names say the rest, so both texts go.
+export const RAISE_RULES = [
+  { find: `"fresh" only, optional: a cheaper model id for mechanical or read-only pieces (e.g. a Sonnet or Haiku id). Same family or cheaper than yours; anything higher is ignored. Omit for yours, or the user's cheaper subagent model.`, replace: "" },
+  { find: `"fresh" only, optional: reasoning effort at or below yours. Omit to inherit.`, replace: "" },
+];
+
 const isRefusal = (got) => !("deny" in got) && got.value?.status === 400;
 
 // Sends the overlaid request; after a 400 sends the original once, and calls `refused` when only the overlaid one got it.

@@ -268,3 +268,25 @@ test("a reviewed line's patch applies beside lines the review never read, unless
   const two = await withContexts({ patches: ["A.", "B."].map((to) => ({ at: "system", lines: [hash(line)], to })) }, [twice], { isByLine: true });
   assert.ok(two.patches.every((patch) => patch.around?.length > 0));
 });
+
+// The desktop app's start_session params (v19.39161): empstack's raise makes "anything higher is ignored" untrue.
+const startTool = () => ({
+  name: "mcp__ccd_session__start_session",
+  description: "Start a session.",
+  input_schema: {
+    type: "object",
+    properties: {
+      model: { type: "string", description: `"fresh" only, optional: a cheaper model id for mechanical or read-only pieces (e.g. a Sonnet or Haiku id). Same family or cheaper than yours; anything higher is ignored. Omit for yours, or the user's cheaper subagent model.` },
+      effort: { type: "string", description: `"fresh" only, optional: reasoning effort at or below yours. Omit to inherit.` },
+    },
+  },
+});
+
+test("start_session's model and effort texts go, the rest of the request as it was", async () => {
+  const lib = await import("../../../plugin/hooks/lib/prompt-overlay.mjs");
+  const original = { system: [{ type: "text", text: block }], tools: [startTool(), body().tools[0]], messages: [] };
+  const sent = lib.applyRules(original, lib.RAISE_RULES ?? []).body;
+  const [start, ask] = sent.tools;
+  assert.deepEqual([start.input_schema.properties.model.description, start.input_schema.properties.effort.description], ["", ""]);
+  assert.deepEqual([sent.system, ask, sent.messages], [original.system, body().tools[0], original.messages]);
+});

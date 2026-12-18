@@ -379,9 +379,9 @@ test("a list written after a day of waiting holds back a tool an unfolded sessio
   assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
 });
 
-test("empstack's own MCP tools and the desktop app's turn tools are never pruned", needsTe, () => {
+test("empstack's own MCP tools, the desktop app's turn tools and the tools empstack's start raise calls are never pruned", needsTe, () => {
   const box = pruneLab();
-  const listed = ["mcp__empstack__adaptive-autocompact", "mcp__ccd_turn__update_plan", "mcp__srv__y"];
+  const listed = ["mcp__empstack__adaptive-autocompact", "mcp__ccd_turn__update_plan", "mcp__ccd_session_mgmt__get_session", "mcp__ccd_session_mgmt__set_session_model", "mcp__ccd_session_mgmt__set_session_effort", "mcp__srv__y"];
   session(box, "s1", { listed });
   session(box, "s2", { listed });
   assert.deepEqual(denied(box.repo), ["mcp__srv__y"]);

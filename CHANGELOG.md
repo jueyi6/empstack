@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Starting a session above your own model or effort: the desktop app's `start_session` drops a `model` or `effort` higher than the starting session's. empstack now raises the new session with `set_session_model`, then `set_session_effort` (the app weighs an effort against the session's model; it asks you to approve a more expensive model as before), and the new session's first prompt waits, unchanged, until that raise is done and the session runs on the raised model, up to 15 minutes. The first request runs on the raised model and effort with the brief as written; the starter writes the brief once and gets no extra message, and its answer comes back before the raise is done. A model named loosely (`sonnet`) goes as the app's picker id once an answer has listed the picker. Each start keeps its own record, so starts of one brief (one refused, or each on another model) keep apart. With the prompt overlay on, `start_session`'s `model` and `effort` texts say a higher one is set before the first request (in place of "anything higher is ignored") and the app's "did not apply" sentence comes out of the answer; a raise the app refuses, or one done after the first request, is told at the starter's next prompt. Tool pruning no longer hides `get_session`, `set_session_model` or `set_session_effort`, which the raise calls.
+
 ### Changed
+
+- A session an empstack lead starts gets its "Nobody may be watching this session" paragraph beside its first prompt instead of in the lead's `start_session` call. Rewriting the call made auto mode give no verdict and the lead send the whole brief again.
 
 - Sidebar: a subagent's numbers read `start · read · wrote · tools` (Korean `시작 · 읽음 · 씀 · 도구`) instead of `work` and `output`, which said little to a reader who does not know how the context grows. The Subagents tip says what each means.
 
