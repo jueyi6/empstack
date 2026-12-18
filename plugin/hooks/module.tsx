@@ -29,8 +29,8 @@ import {
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
-import { modelCalls, runSession, withSessionId } from './lib/model-calls.mjs'
-import { runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
+import { modelCalls, runPrompt, runSession } from './lib/model-calls.mjs'
+import { findRunTranscript, runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
 import { foldedListing, recordCall, recordSession, skillsDir } from './lib/skill-listing.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
@@ -381,15 +381,21 @@ async function readAgents($: EngineInterface) {
 // A run's tokens, from its transcript in the projects folder of the session's folder: every 2 s while it runs, and once when it ends, then also in
 // every projects folder, for a command that changed folder first.
 const readEnded = new Set<string>()
+const runHeads = new Map<string, { prompt: string; at: number }>()
 async function readRuns($: EngineInterface) {
-  const runs = [...seen.runs.values()].filter(run => run.session !== undefined && !readEnded.has(run.id))
+  const runs = [...seen.runs.values()].filter(run => (run.session !== undefined || run.prompt !== undefined) && !readEnded.has(run.id))
   if (runs.length === 0) return
   const [{ transcriptPath }, cwd] = await Promise.all([$.session.info(), $.session.cwd()])
   const projects = transcriptPath.split(/[\\/]/).slice(0, -2).join('/')
   for (const run of runs) {
     const ended = run.status !== 'running'
     if (ended) readEnded.add(run.id)
-    const path = await runTranscript(io($), projects, cwd, run.session!, ended)
+    // The command is left as sent, since a rewrite makes auto mode give no verdict on it: a run that names no session is found by its prompt.
+    if (run.session === undefined) {
+      const taken = new Set([...seen.runs.values()].flatMap(other => other.session ?? []))
+      run.session = await findRunTranscript(io($), projects, cwd, run, { taken, heads: runHeads, scan: ended }).catch(() => undefined)
+    }
+    const path = run.session === undefined ? undefined : await runTranscript(io($), projects, cwd, run.session, ended)
     const tokens = path === undefined ? undefined : await transcriptTokens(io($), path)
     if (tokens !== undefined) run.tokens = tokens
   }
@@ -614,10 +620,9 @@ const claudeCalls = (tool: string, command: unknown) => {
   }
 }
 
-// A `claude -p` with no session of its own is given one, so its run can read its tokens from that session's transcript.
-const withSession = (tool: string, command: unknown) => {
+const promptOf = (tool: string, command: unknown) => {
   try {
-    return withSessionId(tool, command, (globalThis as unknown as { crypto: { randomUUID(): string } }).crypto.randomUUID())
+    return runPrompt(tool, command)
   } catch {}
 }
 const sessionOf = (tool: string, command: unknown) => {
@@ -1042,7 +1047,7 @@ export const register: Register = (on, options) => {
       } catch {}
     }
     const start = await now()
-    noted(() => ranClaude(seen, { id, calls, description: e.description ?? '', start, session: sessionOf(e.tool, e.command) }))
+    noted(() => ranClaude(seen, { id, calls, description: e.description ?? '', start, session: sessionOf(e.tool, e.command), prompt: promptOf(e.tool, e.command) }))
     turning($)
     const out = await next(e).catch(async (error: unknown) => {
       const at = await now()
@@ -1053,11 +1058,6 @@ export const register: Register = (on, options) => {
     noted(() => answered(seen, id, out, at))
     await readRuns($).then(() => $.ui.invalidate('ui.render')).catch(() => undefined)
     return out
-  })
-
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
-    const command = withSession(e.tool, e.command)
-    return next(command === undefined ? e : { ...e, command })
   })
 
   // The queue holds a task's notification from the moment the task ends, a subagent's too; a prompt carries it only once the call running then ends.

@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- A `claude -p` call in Bash or PowerShell runs as sent: empstack no longer adds `--session-id`, which made auto mode give no verdict ("a hook changed this call's input after auto mode reviewed it"), so each such call cost a resend and a model that did not resend the same input failed. The run's card finds its transcript by the call's prompt and start time instead, and shows no tokens where the prompt is not an argument.
 - Tool output fold: the save-then-view note on a long Bash output said the output "stays in every later request", while the stub around it says the full text goes once and the API clears it at the user's next message. It now says the output rides along in every request until the user's next message. On a 5-suite fix task, Sonnet 5.5 cost the same with either wording (4 runs each, mean $0.098 old, $0.094 new, all passing).
 - Sidebar: past 20 subagents or `claude -p` runs, the oldest finished ones dropped out of the header's count and token total, so a long run read "Subagents 20" whatever it had spawned. The sidebar now keeps 1000 and counts any it lets go. Under a step it shows the running subagents and the two newest finished, and folds the older ones into one `earlier N · tokens` row that opens on a press.
 - Tool pruning: a ToolSearch that loads one tool of an MCP server now brings back that server's pruned tools too. A session that loaded `start_session` could not see `set_session_model`, so it told the user no tool could raise a started session's model and asked them to change it by hand.

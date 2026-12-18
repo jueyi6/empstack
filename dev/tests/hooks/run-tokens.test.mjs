@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lastRequestTokens, projectFolder, runTranscript, transcriptTokens } from "../../../plugin/hooks/lib/run-tokens.mjs";
+import { findRunTranscript, lastRequestTokens, projectFolder, runTranscript, transcriptTokens } from "../../../plugin/hooks/lib/run-tokens.mjs";
 import { nodeIo } from "./node-io.mjs";
 
 const ID = "0b5f3c2e-1234-4abc-8def-0123456789ab";
@@ -49,4 +49,44 @@ test("the transcript is found in the session folder's projects folder, else, whe
   const own = await runTranscript(io, projects, cwd, ID, false);
   assert.equal(own, `${projects}/${projectFolder(cwd)}/${ID}.jsonl`);
   assert.equal(await transcriptTokens(io, own), undefined);
+});
+
+const user = (content, at) => JSON.stringify({ type: "user", timestamp: new Date(at).toISOString(), message: { role: "user", content } });
+const hook = JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: ["x".repeat(4000)] } });
+
+test("a run's transcript is the unclaimed one whose first user line starts with its prompt, written since the run began", async () => {
+  const projects = mkdtempSync(join(tmpdir(), "empstack-run-find-")).replaceAll("\\", "/");
+  const cwd = "C:\\work";
+  const folder = join(projects, projectFolder(cwd));
+  mkdirSync(folder);
+  const put = (id, ...lines) => writeFileSync(join(folder, `${id}.jsonl`), `${lines.join("\n")}\n`);
+  const [A, B, C, D] = ["a", "b", "c", "d"].map((c) => c.repeat(8) + "-1111-4111-8111-111111111111");
+  const start = Date.now();
+  const run = { prompt: "say ok", start };
+  const io = nodeIo();
+  const heads = new Map();
+  const find = (over = {}, taken = new Set()) => findRunTranscript(io, projects, cwd, { ...run, ...over }, { taken, heads, scan: false });
+
+  assert.equal(await find(), undefined);
+  put(A, user("say ok", start - 60_000));
+  put(B, user("say something else", start + 100));
+  assert.equal(await find(), undefined, "an older session and another prompt are not the run's");
+  put(C, hook, user("say ok\nand stdin text", start + 900));
+  put(D, hook, user("say ok", start + 500));
+  assert.equal(await find(), D, "the earliest of those since the start");
+  assert.equal(await find({}, new Set([D])), C, "one another run holds is skipped");
+  assert.equal(await find({ prompt: "no such" }), undefined);
+  assert.equal(await find({ prompt: undefined }), undefined);
+  assert.equal(heads.size, 4, "each file's first line is read once");
+});
+
+test("a run that changed folder is found in another projects folder only when asked", async () => {
+  const projects = mkdtempSync(join(tmpdir(), "empstack-run-find-")).replaceAll("\\", "/");
+  mkdirSync(join(projects, "C--elsewhere"));
+  const start = Date.now();
+  writeFileSync(join(projects, "C--elsewhere", `${ID}.jsonl`), `${user("go", start + 10)}\n`);
+  const io = nodeIo();
+  const ask = (scan) => findRunTranscript(io, projects, "C:\\work", { prompt: "go", start }, { taken: new Set(), heads: new Map(), scan });
+  assert.equal(await ask(false), undefined);
+  assert.equal(await ask(true), ID);
 });

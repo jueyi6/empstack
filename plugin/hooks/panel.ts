@@ -65,7 +65,7 @@ export type Agent = {
 }
 export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
 // A Bash or PowerShell call that starts `claude`, by its tool_use_id. `task` is its background task once it has one; `end` comes with the call's answer or, for a task, its notification.
-// `session` is the session id the run writes its transcript under, when the command names or was given one; `tokens` is read from that transcript.
+// `session` is the session id the run writes its transcript under: the one its command names, else the transcript that starts with its `prompt`; `tokens` is read from that transcript.
 export type Run = {
   id: string
   calls: { model?: string; effort?: string }[]
@@ -75,6 +75,7 @@ export type Run = {
   status: AgentStatus
   task: string | undefined
   session?: string
+  prompt?: string
   tokens?: number
 }
 
@@ -284,7 +285,7 @@ export function foldStep(agents: Agent[]): { shown: Agent[]; rest: Agent[] } {
   return { shown: agents.slice(0, at), rest: agents.slice(at) }
 }
 
-export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start' | 'session'>): void {
+export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start' | 'session' | 'prompt'>): void {
   seen.runs.set(run.id, { ...run, end: undefined, status: 'running', task: undefined })
   capped(seen.runs, MAX_RUNS, seen.gone.runs)
 }

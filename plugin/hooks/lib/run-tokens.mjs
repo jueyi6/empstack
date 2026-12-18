@@ -37,3 +37,49 @@ export async function transcriptTokens(io, path) {
   const text = await io.tail(path, TAIL);
   return text === undefined ? undefined : lastRequestTokens(text);
 }
+
+const HEAD = 64 * 1024;
+// A transcript is written once the child has its prompt, and a clock a little behind is no reason to miss it.
+const SLACK = 5000;
+
+// The first user line of a transcript's head: its prompt and when it was written.
+function firstPrompt(text) {
+  for (const line of text.split("\n")) {
+    if (!line.includes('"user"')) continue;
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (row?.type !== "user" || row.isSidechain) continue;
+    const content = row.message?.content;
+    const prompt = typeof content === "string" ? content : Array.isArray(content) ? content.map((b) => (typeof b?.text === "string" ? b.text : "")).join("\n") : undefined;
+    const at = Date.parse(row.timestamp);
+    if (prompt !== undefined && !Number.isNaN(at)) return { prompt: prompt.trim(), at };
+  }
+}
+
+// The session id of the transcript a run wrote when the command did not name its session: of the files that changed since the run began, the earliest whose first
+// user line starts with the run's prompt and that no other run holds. `heads` keeps what each file's first lines said; `scan` looks in every projects folder, for a run that changed folder.
+export async function findRunTranscript(io, projects, cwd, run, { taken, heads, scan }) {
+  if (!run.prompt) return;
+  const folders = [projectFolder(cwd)];
+  if (scan) for (const { name, mtime } of await io.list(projects)) if (mtime >= run.start - SLACK && !folders.includes(name)) folders.push(name);
+  let best;
+  for (const folder of folders) {
+    for (const { name, mtime } of await io.list(`${projects}/${folder}`)) {
+      const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : undefined;
+      if (id === undefined || mtime < run.start - SLACK || taken.has(id)) continue;
+      const path = `${projects}/${folder}/${name}`;
+      let head = heads.get(path);
+      if (head === undefined) {
+        const text = await io.head(path, HEAD);
+        head = text === undefined ? undefined : firstPrompt(text);
+        if (head !== undefined) heads.set(path, head);
+      }
+      if (head !== undefined && head.at >= run.start - SLACK && head.prompt.startsWith(run.prompt) && (best === undefined || head.at < best.at)) best = { id, at: head.at };
+    }
+  }
+  return best?.id;
+}

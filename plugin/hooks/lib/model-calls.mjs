@@ -70,40 +70,11 @@ export function runSession(tool, command) {
   return id !== undefined && UUID.test(id) ? id.toLowerCase() : undefined;
 }
 
-// Flags that pick or drop the session, and short flag groups that may hold `-c` or `-r`.
-const PICKS_SESSION = /^(--session-id|--resume|--continue|--fork-session|--no-session-persistence)(=|$)|^-[a-z]*[cr][a-z]*$/;
-const LOOP = /\b(for|foreach|while|until|xargs|parallel|watch)\b|ForEach-Object|%\s*\{|\.\.\s*[\d$(]|-exec/i;
-const unquoted = (text) => text.replace(/'[^']*'|"(?:\\.|`.|[^"\\`])*"/g, "''");
-// A loop would start the call more than once, and a second start of one session id fails. A script another command runs, such as `bash -c '...'`, is looked into too.
-const repeats = (tool, command) =>
-  LOOP.test(unquoted(command)) ||
-  [...commandsIn(command, tool === "PowerShell")].some(
-    ([program, ...words]) => !CLAUDE.test(programOf(program)) && words.some((word) => word !== command && /claude/i.test(word) && repeats("Bash", word)),
-  );
-const MAX_TRIES = 400;
-
-// A word the parser leaves of a redirection: `>`, `2>`, `>out`, `2>/dev/null`, `<`, `*>`. Quotes are gone, so a prompt like `">x"` counts too.
-const REDIRECT = /^(\d+|\*)?(>|<)/;
-
-// The command with `--session-id <id>` after the last word of its one model call before any redirection, which keeps a `claude -p` permission rule matching, or undefined where
-// the call names its session, may run more than once, or takes no word after its options. Each place is tried and kept only if the parse confirms it.
-export function withSessionId(tool, command, id) {
+// The prompt the one model call of a command is given as an argument, or undefined where it comes from stdin or a variable.
+export function runPrompt(tool, command) {
   const calls = claudeCalls(tool, command);
-  if (calls.length !== 1 || !UUID.test(id)) return;
+  if (calls.length !== 1) return;
   const [{ args, words }] = calls;
-  if (args.length !== words.length || args.some((a) => PICKS_SESSION.test(a)) || repeats(tool, command)) return;
-  const redirect = words.findIndex((w) => REDIRECT.test(w));
-  const end = redirect < 0 ? words.length : redirect;
-  const want = [...words.slice(0, end), "--session-id", id, ...words.slice(end)].join("\0");
-  const count = [...commandsIn(command, tool === "PowerShell")].length;
-  let tries = 0;
-  for (let at = command.search(/claude/i) + 1; at <= command.length && tries < MAX_TRIES; at++) {
-    if (/\s/.test(command[at - 1]) || (at < command.length && !/[\s;|&)}"'`]/.test(command[at]))) continue;
-    tries++;
-    const next = `${command.slice(0, at)} --session-id ${id}${command.slice(at)}`;
-    try {
-      const after = claudeCalls(tool, next);
-      if (after.length === 1 && after[0].words.join("\0") === want && [...commandsIn(next, tool === "PowerShell")].length === count) return next;
-    } catch {}
-  }
+  const prompt = words[0].startsWith("-") ? promptAfterFlags(args) : words[0];
+  return prompt === undefined || /^\$|^$/.test(prompt.trim()) ? undefined : prompt.trim();
 }
