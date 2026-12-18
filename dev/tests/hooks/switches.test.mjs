@@ -38,13 +38,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", promptOverlay: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", promptOverlay: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", promptOverlay: "on" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", promptOverlay: "on" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -225,6 +225,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     mode: ["solo", "focused", "balanced", "swarm"],
     approval: ["on", "off"],
     nestedSubagents: ["off", "autopilot", "on"],
+    nestedSessionStarts: ["allow", "forbid"],
     autonomousScope: ["goal", "nearby"],
     sidebar: ["start", "empstack", "off"],
     adaptiveAutocompact: ["on", "off"],

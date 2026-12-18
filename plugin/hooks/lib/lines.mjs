@@ -46,6 +46,15 @@ export const opensTurn = (line) => {
 
 export const isPrompt = (line) => opensTurn(line) && !line.isMeta && (!line.origin || line.origin.kind === "human");
 
+// The app opens a session another one started with one of these headers, after any reminders it puts first.
+// Each reminder ends at its first closing tag; a lazy body could stretch over the next ones, and n reminders took 2^n tries.
+const STARTED_BY_SESSION = /^(?:\s*<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*<\/system-reminder>)*\s*(?:Background|Task) \(from the session that started this one\):/;
+export async function startedBySession(io, transcriptPath) {
+  const head = (await io.head(transcriptPath, 256 * 1024)) ?? "";
+  const first = parseJsonl(head, (raw) => raw.includes('"type":"user"')).find(isPrompt);
+  return STARTED_BY_SESSION.test(textOf(first?.message?.content));
+}
+
 // A resumed or forked transcript can repeat a tool_use line.
 export function* toolUses(lines, from = 0) {
   const seen = new Set();

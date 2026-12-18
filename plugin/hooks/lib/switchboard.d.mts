@@ -13,6 +13,7 @@ export type Switchboard = {
   mode: 'solo' | 'focused' | 'balanced' | 'swarm'
   approval: 'on' | 'off'
   nestedSubagents: 'off' | 'autopilot' | 'on'
+  nestedSessionStarts: 'allow' | 'forbid'
   autonomousScope: 'goal' | 'nearby'
   sidebar: 'start' | 'empstack' | 'off'
   adaptiveAutocompact: 'on' | 'off'

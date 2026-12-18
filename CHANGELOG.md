@@ -8,6 +8,7 @@
 
 ### Changed
 
+- New switch `nested sessions start sessions` (`allow` by default, `forbid`), in the sidebar's own `nested sessions` group apart from subagent delegation: with `forbid`, a hook refuses `start_session` in a session another session started and tells it to use `claude -p` for a one-off answer, or to ask the session that started it for work that needs its own session. Auto mode's classifier blocked about half of such nested starts and none from a user-typed turn; briefing the session not to start sessions made it run `claude -p` instead of asking.
 - A session an empstack lead starts gets its "Nobody may be watching this session" paragraph beside its first prompt instead of in the lead's `start_session` call. Rewriting the call made auto mode give no verdict and the lead send the whole brief again.
 
 - Sidebar: a subagent's numbers read `start · read · wrote · tools` (Korean `시작 · 읽음 · 씀 · 도구`) instead of `work` and `output`, which said little to a reader who does not know how the context grows. The Subagents tip says what each means.

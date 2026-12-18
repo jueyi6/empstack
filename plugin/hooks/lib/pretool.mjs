@@ -5,7 +5,7 @@ import { readLanguage } from "./language-names.mjs";
 import { markStart } from "./pending-start.mjs";
 import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
-import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, textOf, toolUses } from "./lines.mjs";
+import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
 import { modelKey, modelTier } from "./model-key.mjs";
 import { inside, parent } from "./paths.mjs";
@@ -358,6 +358,15 @@ async function delegateAndRoute(input, io) {
 // A session started with no `model` runs on the starting session's model, however small its job. There is no value that
 // says "inherit", so the first such call is refused and the same call sent again goes through.
 const START_SESSION = "mcp__ccd_session__start_session";
+// The call is refused, never rewritten: a rewrite gets no verdict from auto mode.
+async function nestedStart(input, io) {
+  const i = input.tool_input ?? {};
+  if (input.tool_name !== START_SESSION || i.proposal_id !== undefined || (await readSwitches(io)).nestedSessionStarts !== "forbid") return;
+  if (!(await startedBySession(io, input.transcript_path))) return;
+  return {
+    deny: `[empstack] A session another session started may not start sessions ("nested sessions start sessions: forbid" in ${await io.switchesFile()}). For a one-off answer from another model, run \`claude -p\`. For work that needs its own session, ask the session that started you, in your report or with \`SendMessage\`; do not start it yourself.`,
+  };
+}
 async function sessionModel(input, io) {
   const i = input.tool_input ?? {};
   if (input.tool_name !== START_SESSION || i.model !== undefined || i.proposal_id !== undefined || i.initiation === "offer" || i.context === "fork") return;
@@ -367,7 +376,7 @@ async function sessionModel(input, io) {
   };
 }
 
-const CHECKS = { walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
+const CHECKS = { nestedStart, walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
 
 export async function preToolUse(input, io) {
   return merge(await runChecks(CHECKS, "PreToolUse", input, io));

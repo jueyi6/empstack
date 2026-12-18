@@ -965,6 +965,8 @@ const SETTINGS = [
   'mode: solo · focused · [balanced] · swarm',
   'subagent approval: on · [off]',
   'nested subagents: off · [autopilot] · on',
+  'nested sessions',
+  'nested sessions start sessions: [allow] · forbid',
   'autonomous runs',
   'autonomous scope: [goal] · nearby',
   'empstack specials',
@@ -1022,6 +1024,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
   expect(rows.filter(row => !row.includes(': '))).toEqual([
     '스위치',
     '서브에이전트 위임',
+    '중첩 세션',
     '무인 실행',
     'empstack specials',
     'autocompact',
@@ -1033,12 +1036,13 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  auto · inherit · custom',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'autonomous scope', '유휴 요약', 'adaptive autocompact', '이 세션', 'worker', '메인', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 요약', 'adaptive autocompact', '이 세션', 'worker', '메인', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: start · [empstack] · off',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: [on] · off',
     'nested subagents: off · autopilot · [on]',
+    'nested sessions start sessions: [allow] · forbid',
     'autonomous scope: goal · [nearby]',
     '유휴 요약: [on] · off [200k]',
     'adaptive autocompact: on · [off]',

@@ -113,6 +113,7 @@ export type Uncopied = { unreadable: readonly string[] } | { refused: string } |
 export type SwitchesView = {
   sidebar: SwitchRow[]
   delegation: SwitchRow[]
+  sessions: SwitchRow[]
   autonomous: SwitchRow[]
   checks: SwitchRow[]
   compaction: SwitchRow[]
@@ -542,6 +543,7 @@ export function switchesOf(
   return {
     sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
+    sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     compaction: compactionRows,
@@ -606,7 +608,7 @@ export function viewOf(
 export type Labels = Record<
   | Group
   | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
-  | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
+  | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
@@ -623,7 +625,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
-    delegationName: 'subagent delegation', autonomousName: 'autonomous runs', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
+    delegationName: 'subagent delegation', sessionsName: 'nested sessions', autonomousName: 'autonomous runs', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'subagent model · effort',
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
     cacheName: 'prompt cache', cacheMain: 'main', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
@@ -644,7 +646,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',
-    delegationName: '서브에이전트 위임', autonomousName: '무인 실행', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
+    delegationName: '서브에이전트 위임', sessionsName: '중첩 세션', autonomousName: '무인 실행', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '서브에이전트 모델 · 추론 강도',
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',
     cacheName: '프롬프트 캐시', cacheMain: '메인', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',

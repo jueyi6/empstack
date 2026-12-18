@@ -1576,6 +1576,7 @@ export const register: Register = (on, options) => {
             [
               ['', '', [{ rows: view.switches.sidebar }]],
               [labels.delegationName, 'ui/delegation', [{ rows: view.switches.delegation }]],
+              [labels.sessionsName, 'ui/sessions', [{ rows: view.switches.sessions }]],
               [labels.autonomousName, 'ui/autonomous', [{ rows: view.switches.autonomous }]],
               [labels.checksName, 'ui/checks', [{ rows: view.switches.checks }]],
               [

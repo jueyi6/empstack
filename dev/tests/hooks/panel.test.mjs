@@ -312,13 +312,14 @@ test("the view shows the switchboard's settings with every value each takes, the
   const board = parseSwitches(
     "mode: focused\nadaptive autocompact: on\nsidebar: off\nhaiku autocompact: 200k\nopus autocompact: auto\nbug-fix: Sonnet   # writes a bug fix\nfeature: opus xhigh 150K\nexplorer: haiku huge\narena runners: auto, opus\ninterrogate reviewers: auto, auto\nverifier: inherit\npr-review: auto 1M\ndefault: opus medium\n",
   );
-  const { sidebar, delegation, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, desktop } = viewOf(catalog, unseen(), board).switches;
+  const { sidebar, delegation, sessions, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, desktop } = viewOf(catalog, unseen(), board).switches;
   assert.deepEqual(sidebar.map(text), ["sidebar: start · empstack · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: off · [autopilot] · on"]);
+  assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
   assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
   assert.equal(text(adaptive), "adaptive autocompact: [on] · off");
-  assert.deepEqual([...delegation, ...autonomous, ...checks, adaptive].filter((row) => row.edit.line !== row.name).map((row) => row.name), [], "each row edits its own line");
+  assert.deepEqual([...delegation, ...sessions, ...autonomous, ...checks, adaptive].filter((row) => row.edit.line !== row.name).map((row) => row.name), [], "each row edits its own line");
   assert.deepEqual(delegation[0].options, SETTING_OPTIONS.mode, "the options come from the parser's own lists");
   // Every model has a row; with this session's size not known yet, one with
   // no line is auto. A seat's own size shows on the seat's row.
@@ -348,9 +349,9 @@ test("the Switches sub-headings, notes and the default row speak the sidebar's l
   const korean = switchesOf(parseSwitches(""), undefined, undefined, LABELS.Korean);
   assert.deepEqual(korean.models.map(text), ["스위치 없음: auto", "claude -p: auto"]);
   assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h"]);
-  const headings = (labels) => [labels.delegationName, labels.autonomousName, labels.checksName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
-  assert.deepEqual(headings(LABELS.English), ["subagent delegation", "autonomous runs", "empstack specials", "autocompact", "sessions · built-in subagents", "by subagent type", "subagent model · effort", "Claude desktop app"]);
-  assert.deepEqual(headings(LABELS.Korean), ["서브에이전트 위임", "무인 실행", "empstack specials", "autocompact", "세션 · 기본 서브에이전트", "서브에이전트 종류별", "서브에이전트 모델 · 추론 강도", "Claude 데스크톱 앱"]);
+  const headings = (labels) => [labels.delegationName, labels.sessionsName, labels.autonomousName, labels.checksName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
+  assert.deepEqual(headings(LABELS.English), ["subagent delegation", "nested sessions", "autonomous runs", "empstack specials", "autocompact", "sessions · built-in subagents", "by subagent type", "subagent model · effort", "Claude desktop app"]);
+  assert.deepEqual(headings(LABELS.Korean), ["서브에이전트 위임", "중첩 세션", "무인 실행", "empstack specials", "autocompact", "세션 · 기본 서브에이전트", "서브에이전트 종류별", "서브에이전트 모델 · 추론 강도", "Claude 데스크톱 앱"]);
 });
 
 test("a setting, seat or mcp idle value that does not read shows as written, with what it counts as, marked unreadable", () => {

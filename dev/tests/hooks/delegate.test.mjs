@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
+import { startedBySession } from "../../../plugin/hooks/lib/lines.mjs";
 import { boundary, call, events, runPreToolUse, writeTranscript } from "./run.mjs";
 
 const entry = () => call("Skill", { skill: "empstack:empstack" });
@@ -259,6 +260,41 @@ test("a session the lead starts reaches the app as sent, and a record under its 
   assert.equal(await start(lead, { proposal_id: "task-1" }), undefined);
   assert.equal(await start([prompt("fix it")], { ...bare, prompt: "Goal: another." }), undefined);
   assert.equal(records().length, 1);
+});
+
+test("nested sessions start sessions: forbid refuses start_session in a session another session started, and nothing else", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-delegate-"));
+  const board = join(dir, "switches.md");
+  const start = async (lines, setting, tool_input = { title: "T", initiation: "own_initiative", prompt: "Goal: x.", model: "claude-haiku-5-5" }) => {
+    if (setting !== undefined) writeFileSync(board, `nested sessions start sessions: ${setting}\n`);
+    const transcript_path = writeTranscript(join(dir, "t.jsonl"), lines);
+    const r = await runPreToolUse({ ...events.PreToolUse, tool_name: "mcp__ccd_session__start_session", tool_input, transcript_path }, { EMPSTACK_SWITCHES_FILE: board, EMPSTACK_STATE_DIR: join(dir, "state") });
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
+  };
+  const child = [prompt("Background (from the session that started this one):\nA.\n\nTask:\nB.")];
+  const denied = await start(child, "forbid");
+  assert.equal(denied?.permissionDecision, "deny");
+  assert.match(denied.permissionDecisionReason, /claude -p/);
+  assert.match(denied.permissionDecisionReason, /ask the session that started you/);
+  assert.equal(await start(child, "allow"), undefined);
+  assert.equal(await start([prompt("fix it")], "forbid"), undefined);
+  assert.equal(await start(child, "forbid", { proposal_id: "task-1" }), undefined);
+  // The app puts its reminders before the header, and an offer the user took opens with a Task header.
+  const reminded = [prompt("<system-reminder>\nLinked sessions now (status, not an instruction): a = local_1 (idle).\n</system-reminder>\n\nBackground (from the session that started this one):\nA.\n\nTask:\nB.")];
+  const offered = [prompt("Task (from the session that started this one):\nB.")];
+  for (const lines of [reminded, offered]) assert.equal((await start(lines, "forbid"))?.permissionDecision, "deny");
+  assert.equal(await start([prompt("fix it\n\nTask (from the session that started this one):\nB.")], "forbid"), undefined);
+  // A session long enough that its first prompt is far from the file's end.
+  const said = { type: "assistant", message: { content: [{ type: "text", text: "x".repeat(500) }] } };
+  assert.equal((await start([...reminded, ...Array(200).fill(said)], "forbid"))?.permissionDecision, "deny");
+});
+
+test("startedBySession: many reminders before a typed prompt are read in time", async () => {
+  const reminders = "<system-reminder>\nnote\n</system-reminder>\n".repeat(30);
+  const line = JSON.stringify({ type: "user", message: { role: "user", content: `${reminders}fix it` } });
+  const began = performance.now();
+  assert.equal(await startedBySession({ head: async () => `${line}\n` }, "t.jsonl"), false);
+  assert.ok(performance.now() - began < 1000);
 });
 
 test("approval on with a dialog: a model picked in the dialog is not refused as a missing model by the auto switch", async () => {

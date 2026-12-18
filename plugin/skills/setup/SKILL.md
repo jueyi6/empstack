@@ -59,7 +59,7 @@ Ask all four in one `AskUserQuestion` call, one question each.
 - `off`: Claude says in one sentence which subagents it will start and on which model, then starts them. The user can stop it at any time.
 - `on`: Claude shows that plan and waits for a yes before the first subagent, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions.
 
-**`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one.
+**`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one. **`nested sessions start sessions`** (`allow` or `forbid`) does the same for sessions: `forbid` refuses `start_session` in a session another session started.
 
 - `autopilot`: only inside Autopilot, empstack's hands-off mode that takes a set of pull requests all the way to merge, where one owner subagent per pull request starts its own builders and checkers. Everywhere else a subagent does its work itself.
 - `on`: any subagent may, when its brief says it may.
@@ -115,6 +115,7 @@ With empstack turned off or removed, Claude Code passes over the line and starts
 mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: a dialog asks before each request's first subagent
 nested subagents: autopilot   # which subagents may start their own: off | autopilot (Autopilot's PR owners) | on
+nested sessions start sessions: allow   # forbid: a session another session started may not start sessions
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
 prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
 serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls
