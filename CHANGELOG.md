@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The sidebar's switches set apart what Claude Code applies from `settings.json` (`auto-compact`, `idle compaction`, the per-model sizes, `prompt cache`, `days kept`): their names are in Claude's color, under a legend line `Claude Code's own settings (settings.json)` / `Claude Code 자체 설정 (settings.json)`; the switchboard's own rows stay dim.
 - `sidebar` takes `start` or `off`: `empstack`, which waited for the first skill or playbook, is gone and reads as `start`, rewritten in place with its setup comment.
 - The sidebar names Claude Code's `idleCompaction` switch `idle compaction` / `유휴 압축` (was `idle summary` / `유휴 요약`), its own name.
 - `nested subagents` lists `on` first and `off` last, as every on/off switch does: the sidebar shows `on · autopilot · off`, and the switchboard's comment line is reworded in place to match.

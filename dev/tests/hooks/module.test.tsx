@@ -4262,3 +4262,18 @@ test('a raised start of an empstack lead reads the paragraph beside its first pr
   expect(submitted.map(e => e.text)).toEqual([firstPrompt()])
   expect(submitted[0]?.context?.[0]).toMatch(UNWATCHED_LINE)
 })
+
+test("rows Claude Code applies from settings.json have their name in Claude's color under a legend; the switchboard's own stay dim", async ($, on) => {
+  engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n' })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const nameOf = async (row: string) => {
+    const box = (await ui.findAll({ type: 'Box' })).find(box => new RegExp(`^switch:.*:${row}$`).test(box.key ?? ''))
+    const label = box?.children.find(child => typeof child === 'object' && child !== null) as FoundElement | undefined
+    return (label?.children[0] as FoundElement | undefined)?.props
+  }
+  for (const row of ['auto-compact', 'idle compaction', 'sonnet', 'sessions', 'subagents', 'days kept']) expect({ row, color: (await nameOf(row))?.color }).toEqual({ row, color: 'claude' })
+  for (const row of ['mode', 'adaptive autocompact', 'worker', 'feature']) expect({ row, color: (await nameOf(row))?.color, dim: (await nameOf(row))?.dimColor }).toEqual({ row, color: undefined, dim: true })
+  expect((await ui.find({ type: 'Text', text: "Claude Code's own settings (settings.json)" }))?.props.color).toBe('claude')
+  await ui.unmount()
+})

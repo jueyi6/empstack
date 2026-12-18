@@ -99,6 +99,8 @@ const NOW = 'warning'
 const FAILED = 'error'
 const HEAD = 'suggestion'
 const TRACK = 'subtle'
+// Rows Claude Code applies from settings.json, apart from the switchboard's.
+const CLAUDE = 'claude'
 const VALUE = DONE
 const SIZE_WIDTH = { terminal: 5, other: 9 }
 const SUBMIT_WIDTH = 8
@@ -1572,6 +1574,9 @@ export const register: Register = (on, options) => {
         </Box>
         <Box flexDirection="column" marginTop={1}>
           {tipped('ui/switches', 0, <Text bold>{labels.switches}</Text>)}
+          <Box key="switch-legend" paddingLeft={2}>
+            <Text color={CLAUDE}>{labels.claudeCodeLegend}</Text>
+          </Box>
           {(
             [
               ['', '', [{ rows: view.switches.sidebar }]],
@@ -1641,7 +1646,7 @@ export const register: Register = (on, options) => {
                       inset + 2,
                     <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset}>
                       <Box width={switchNameWidth(view.switches) - inset}>
-                        <Text dimColor>{`${row.name}:`}</Text>
+                        {row.isClaudeCode ? <Text color={CLAUDE}>{`${row.name}:`}</Text> : <Text dimColor>{`${row.name}:`}</Text>}
                       </Box>
                       {row.unreadable !== undefined ? (
                         <Text wrap="wrap">
