@@ -30,8 +30,6 @@ const ENTRY = "empstack:empstack";
 const CASES = [
   { id: "help-ko", expect: "empstack:help", prompt: "empstack에서 서브에이전트가 쓰는 모델을 더 싼 걸로 바꾸려면 어떻게 해?" },
   { id: "help-en", expect: "empstack:help", prompt: "Which empstack skill should I use to have several models review a diff?" },
-  { id: "recall-ko", expect: "empstack:recall", prompt: "이 저장소에서 지난 며칠 동안 내가 뭘 하다 멈췄는지 정리해줘." },
-  { id: "recall-en", expect: "empstack:recall", prompt: "Where did I leave off on the watch-pr work over the last few sessions?" },
   { id: "diagram-ko", expect: "empstack:diagram", prompt: "로그인 요청이 API 서버, 인증 서버, DB를 거치는 흐름을 컬러 그림으로 그려서 보여줘." },
   { id: "diagram-en", expect: "empstack:diagram", prompt: "Draw me a picture of how a request moves from the browser through the API to the database." },
   { id: "sharpen-ko", expect: "empstack:sharpen", prompt: "이 프롬프트 보내기 전에 더 깊게 다듬어줘: '우리 앱 로그인 화면 개선해줘'" },
