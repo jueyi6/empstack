@@ -5,6 +5,7 @@
 // API saw and the thinking blocks after it stay bound.
 
 import { fenced } from "./fence.mjs";
+import { fetches } from "./outside.mjs";
 import { fromPowerShell, programOf, shellCommands } from "./shell-commands.mjs";
 
 export const MIN = 2000;
@@ -13,8 +14,11 @@ export const BETA = "mid-conversation-system-clear-at-2026-08-21";
 const MODELS = /claude-(opus-5|opus-4-8|fable-5|mythos-5|sonnet-5-5|haiku-5-5)/;
 export const supports = (model) => typeof model === "string" && MODELS.test(model);
 
-// A file read whole stays: it is the model's working copy, and edits rely on it.
-const UNTOUCHED = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
+// The full text goes in a system message, which the model trusts above the person's words, so only output made on this
+// machine folds. Others' text (a page, an MCP server's or a subagent's answer, a command that fetches) stays in its tool
+// result, as does a tool not named here. A file read whole stays too: it is the model's working copy.
+const FOLDED = new Set(["Bash", "PowerShell", "Grep", "Glob"]);
+const isFoldable = (call) => FOLDED.has(call.tool) && !fetches(call);
 const FOOT = /\n(\[This output was ~[^\n]*\])/;
 
 function resultText(block) {
@@ -30,11 +34,12 @@ const parts = (raw) => {
   return foot ? { text: raw.slice(0, foot.index) + raw.slice(foot.index + foot[0].length), foot: foot[1] } : { text: raw, foot: undefined };
 };
 
-const callNames = (messages) => {
-  const names = new Map();
+const foldableIds = (messages) => {
+  const ids = new Set();
   for (const m of messages)
-    if (m.role === "assistant" && Array.isArray(m.content)) for (const b of m.content) if (b?.type === "tool_use") names.set(b.id, b.name);
-  return names;
+    if (m.role === "assistant" && Array.isArray(m.content))
+      for (const b of m.content) if (b?.type === "tool_use" && isFoldable({ ...b.input, tool: b.name })) ids.add(b.id);
+  return ids;
 };
 
 // Where the full text goes: after the user message and the system messages Claude Code put after it (its deferred-tool
@@ -45,15 +50,15 @@ const slotAfter = (messages, i) => {
   return j === messages.length || messages[j].role === "assistant" ? j : undefined;
 };
 
-// The results to save and stub now: long, in the last user message, not stubbed yet, no error, not a file read, and not
-// a read-back of a saved copy. Under message threads a request carries a result without its call: `seen` names it, and
-// one named by neither stays whole.
-export function fresh(body, { stubbed, seen = new Map(), isExempt = () => false }) {
+// The results to save and stub now: long, in the last user message, not stubbed yet, no error, from a foldable
+// call, and not exempt. Under message threads a request carries a result without its call: `seen` holds the ids of the
+// foldable ones, and one in neither stays whole.
+export function fresh(body, { stubbed, seen = new Set(), isExempt = () => false }) {
   const messages = body.messages ?? [];
   const last = messages.findLastIndex((m) => m.role === "user");
   const content = messages[last]?.content;
   if (!Array.isArray(content) || slotAfter(messages, last) === undefined) return [];
-  const names = callNames(messages);
+  const foldable = foldableIds(messages);
   const out = [];
   for (const b of content) {
     if (b?.type !== "tool_result" || b.is_error || stubbed.has(b.tool_use_id)) continue;
@@ -63,8 +68,7 @@ export function fresh(body, { stubbed, seen = new Map(), isExempt = () => false 
     if (isExempt(b.tool_use_id, text)) continue;
     // Claude Code saved this one itself and shows a preview naming its copy.
     if (text.startsWith("<persisted-output>")) continue;
-    const name = names.get(b.tool_use_id) ?? seen.get(b.tool_use_id);
-    if (name === undefined || UNTOUCHED.has(name)) continue;
+    if (!foldable.has(b.tool_use_id) && !seen.has(b.tool_use_id)) continue;
     out.push({ id: b.tool_use_id, text });
   }
   return out;
@@ -193,8 +197,8 @@ export const isMessages = (url, init) =>
 // What the hook keeps for a loaded module. `isOn` decides new stubs only: a result stubbed once stays a stub, or a replay
 // would edit what the API saw.
 export function tracker() {
-  // Calls by id, for requests under message threads, which carry a result without its call.
-  const seen = new Map();
+  // Foldable calls' ids, for requests under message threads, which carry a result without its call.
+  const seen = new Set();
   const readBack = new Set();
   const fileReads = new Set();
   const stubbed = new Set();
@@ -202,10 +206,10 @@ export function tracker() {
   let isNoted = false;
   return {
     saw(e) {
-      if (e.tool_use_id === undefined) return;
-      seen.set(e.tool_use_id, e.tool);
-      if (!UNTOUCHED.has(e.tool) && readsSaved(e)) readBack.add(e.tool_use_id);
-      if (!UNTOUCHED.has(e.tool) && readsFile(e)) fileReads.add(e.tool_use_id);
+      if (e.tool_use_id === undefined || !isFoldable(e)) return;
+      seen.add(e.tool_use_id);
+      if (readsSaved(e)) readBack.add(e.tool_use_id);
+      if (readsFile(e)) fileReads.add(e.tool_use_id);
     },
     // After a reload or a resume a replayed history must be stubbed as it was sent: a saved copy marks a stubbed result.
     seed(names) {

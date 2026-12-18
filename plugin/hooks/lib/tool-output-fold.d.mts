@@ -5,7 +5,7 @@ export declare const NOTE_MIN: number
 export declare function supports(model: unknown): boolean
 export declare function fresh(
   body: unknown,
-  options: { stubbed: ReadonlySet<string>; seen?: ReadonlyMap<string, string>; isExempt?: (id: string) => boolean },
+  options: { stubbed: ReadonlySet<string>; seen?: ReadonlySet<string>; isExempt?: (id: string) => boolean },
 ): { id: string; text: string }[]
 export declare function savedPath(dir: string, id: string): string
 export declare function stub(body: unknown, dir: string, stubbed: ReadonlySet<string>): string[]

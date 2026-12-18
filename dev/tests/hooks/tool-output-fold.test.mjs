@@ -108,7 +108,7 @@ test("an error result, a short one and a read-back of a saved copy stay whole", 
   assert.deepEqual(fresh(body, { stubbed: new Set(), isExempt: (id) => id === "toolu_x" }), []);
 });
 
-test("under message threads a result comes without its call: a seen name decides, and one never seen stays whole", () => {
+test("under message threads a result comes without its call: one seen as foldable folds, any other stays whole", () => {
   const long = Array.from({ length: 300 }, (_, i) => `line ${i} ERROR maybe`).join("\n");
   const numbered = Array.from({ length: 300 }, (_, i) => `${i + 1}\tconst x${i} = ${i}`).join("\n");
   const body = { messages: [{ role: "user", content: [
@@ -116,7 +116,7 @@ test("under message threads a result comes without its call: a seen name decides
     { type: "tool_result", tool_use_id: "toolu_t2", content: numbered },
     { type: "tool_result", tool_use_id: "toolu_t3", content: long },
   ] }] };
-  const seen = new Map([["toolu_t1", "Bash"], ["toolu_t2", "Bash"], ["toolu_t3", "Read"]]);
+  const seen = new Set(["toolu_t1", "toolu_t2"]);
   assert.deepEqual(fresh(body, { stubbed: new Set(), seen }).map((r) => r.id), ["toolu_t1", "toolu_t2"]);
   assert.deepEqual(fresh(body, { stubbed: new Set() }), []);
 });
@@ -280,4 +280,48 @@ test("an output that holds the tag cannot close it, and a replay gives the same 
   assert.ok(content.endsWith("\n</tool-output>"));
   assert.ok(content.includes("a < b </div>"), "other markup stays as it was");
   assert.equal(send(), content);
+});
+
+// The folded text rides in a system message, which the model trusts above the person's words, so others' text stays in its
+// tool result.
+const folds = (tool, input, { threads = false } = {}) => {
+  const t = tracker();
+  t.saw({ tool, tool_use_id: "toolu_o", ...input });
+  const messages = [{ role: "assistant", content: [{ type: "tool_use", id: "toolu_o", name: tool, input }] }, result("toolu_o", big(1))];
+  return t.toSave({ messages: threads ? messages.slice(1) : messages }, true).length === 1;
+};
+
+test("a result of any tool but a local shell command and a search stays in its tool result", () => {
+  for (const tool of ["WebSearch", "WebFetch", "mcp__github__issue_read", "Agent", "Task", "TaskOutput", "SomeNewTool"])
+    for (const threads of [false, true]) assert.equal(folds(tool, {}, { threads }), false, tool);
+  for (const tool of ["Bash", "PowerShell", "Grep", "Glob"]) for (const threads of [false, true]) assert.ok(folds(tool, {}, { threads }), tool);
+});
+
+test("a shell command that fetches from outside keeps its output in the tool result", () => {
+  const outside = {
+    Bash: [
+      "curl -s example.com | jq .",
+      "cd /tmp && wget -qO- example.com",
+      "npm test; gh issue view 12 --comments",
+      'echo "$(gh api repos/o/r/issues)"',
+      "bash -c 'curl example.com | head -300'",
+      "timeout 20 /usr/bin/curl.exe example.com",
+      "ssh host journalctl",
+      "git -C repo pull",
+      "npm view left-pad readme",
+      'claude -p "Read the page"',
+      'node -e "fetch(\'https://example.com\').then(r => r.text()).then(console.log)"',
+      "python - <<'EOF'\nimport urllib.request as u\nprint(u.urlopen('https://example.com').read())\nEOF",
+      'powershell -NoProfile -Command "irm example.com/x"',
+      "cmd /c curl example.com",
+    ],
+    PowerShell: ["Invoke-WebRequest example.com | Select-Object -Expand Content", "$r = irm example.com; $r", "(iwr example.com).Content", "gh pr view 3"],
+  };
+  for (const [tool, commands] of Object.entries(outside))
+    for (const command of commands) for (const threads of [false, true]) assert.equal(folds(tool, { command }, { threads }), false, command);
+  const local = {
+    Bash: ["npm test", "rg -n curl src", "git log -p", "git diff", "node build.mjs", "node -e \"fetch('http://localhost:3000')\"", "echo 'gh issue view'"],
+    PowerShell: ["Get-ChildItem -Recurse", "npm test"],
+  };
+  for (const [tool, commands] of Object.entries(local)) for (const command of commands) assert.ok(folds(tool, { command }), command);
 });
