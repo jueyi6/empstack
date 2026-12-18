@@ -61,7 +61,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 설치하고 나면 Claude Code가 이렇게 일합니다.
 
 - **단계마다 플레이북이 있습니다.** 모델이 진입 스킬을 열면 다섯 단계(지도, 결정, 분해, 구현, 출하) 중 하나를 고르고, 플레이북 23개 중 맞는 것을 엽니다. 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 버그 수정은 재현부터 시작하고, UI나 CLI 변경은 실제 앱을 돌려 보고 증명합니다.
-- **프롬프트가 작습니다.** `/empstack:setup`이 권하는 empstack의 짧은 프롬프트가 Claude Code의 기본 시스템 프롬프트를 대신하고, 쓰는 작업이 드문 도구는 이름만 싣습니다. 둘을 합쳐 요청의 시작 프롬프트가 CLI에서 45%, 데스크톱 앱이 연 셸에서 61% 줄어듭니다(위 표). 무엇을 남겼는지는 [작게 만든 이유](#작게-만든-이유)에 있습니다. 스킬 목록에는 55개 중 7개만 보이고, 나머지 48개는 단계에서 열 때까지 비용이 0입니다.
+- **프롬프트가 작습니다.** `/empstack:setup`이 권하는 empstack의 짧은 프롬프트가 Claude Code의 기본 시스템 프롬프트를 대신하고, 쓰는 작업이 드문 도구는 이름만 싣습니다. 둘을 합쳐 요청의 시작 프롬프트가 CLI에서 45%, 데스크톱 앱이 연 셸에서 61% 줄어듭니다(위 표). 무엇을 남겼는지는 [작게 만든 이유](#작게-만든-이유)에 있습니다. 스킬 목록에는 55개 중 6개만 보이고, 나머지 49개는 단계에서 열 때까지 비용이 0입니다.
 - **저장소마다 지난 세션에서 배웁니다.** TokenEconomizer가 저장소에서 여러 세션 동안 쓰지 않은 도구를 더는 싣지 않고, 모델이 그 도구를 찾으면 같은 세션 안에서 되살립니다. 여러 세션에서 되풀이되는 실패는 사실이 되어 세션 시작 때 전달됩니다. 최대 4개, 150토큰입니다.
 - **서브에이전트는 일에 맞는 모델로 돕니다.** `auto`에서는 서브에이전트를 띄우는 에이전트가 작업마다 모델과 추론 강도를 고릅니다. `~/.claude/empstack/switches.md`에서 고정한 스위치가 그 선택보다 앞섭니다.
 - **adaptive autocompact.** `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 지점을 정하고, `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
@@ -149,7 +149,7 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`recall`](plugin/skills/recall/SKILL.md) | 최근 세션들에서 한 주제에 대한 맥락을 다시 모아 줍니다. | Claude |
+| [`recall`](plugin/skills/recall/SKILL.md) | 최근 세션들에서 한 주제에 대한 맥락을 다시 모아 줍니다. | 사용자 |
 | [`diagram`](plugin/skills/diagram/SKILL.md) | 흐름, 구조, 계획을 Mermaid 글로 써서 컬러 그림으로 그립니다. 데스크톱 앱과 터미널 모두에서 됩니다. | Claude |
 | [`how`](plugin/skills/how/SKILL.md) | 서브시스템이 지금 어떻게 동작하는지, 새 코드는 어디에 둬야 하는지 설명합니다. | 단계 |
 | [`why`](plugin/skills/why/SKILL.md) | 코드가 왜 이렇게 생겼는지, 어떤 숫자가 어디서 왔는지 그 이력을 출처로 들어 설명합니다. | 단계 |
@@ -313,7 +313,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 [`empstack:slim`](plugin/agents/slim.md)은 Claude Code의 안전 규칙과 보고 규칙을 담은 1.4k자쯤의 메인 에이전트로, 11k자쯤인 기본 시스템 프롬프트를 대신합니다. `/empstack:setup`이 권하고, 승낙하면 `~/.claude/settings.json`에 `"agent": "empstack:slim"`을 씁니다. 그 줄을 빼면 기본 프롬프트로 돌아갑니다. Glob과 Grep은 셸의 `rg`로 되므로 뺐습니다. 나머지 도구는 그대로이고, 지연 로딩된 도구는 ToolSearch로 불러옵니다. 자동 메모리가 켜져 있으면 세션 시작 안내가 에이전트에 없는 메모리 규칙을 덧붙입니다. empstack을 끄거나 지우면 Claude Code는 그 줄을 건너뛰고 기본 프롬프트로 시작합니다. 데스크톱 앱 안의 세션은 재지 않았습니다. 앱은 프롬프트에 자체 안내를 덧붙이고, 플러그인 설정으로는 그것을 뺄 수 없습니다.
 
-모델의 스킬 목록에는 일곱 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `recall`, `diagram`, `adaptive-autocompact`, `sharpen`, `prompt-overlay`입니다. 나머지 스킬과 명령 48개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 4,000자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 689자, `adaptive-autocompact` 도구 설명 660자입니다.
+모델의 스킬 목록에는 여섯 개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `diagram`, `adaptive-autocompact`, `sharpen`, `prompt-overlay`입니다. 나머지 스킬과 명령 49개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`, `recall`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 4,000자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 689자, `adaptive-autocompact` 도구 설명 660자입니다.
 
 훅이 쓰는 시간도 작습니다. Claude Code 2.1.346, Windows 11에서 엔진 안 시간을 쟀습니다(haiku, empstack을 켠 세션과 끈 세션 각 6개, 2026-12-13). empstack은 도구 호출마다 도구 앞뒤로 합쳐 약 15 ms, 턴이 끝날 때 약 15 ms, 세션을 시작할 때 한 번 약 450 ms(그중 약 180 ms는 Claude Code가 플러그인을 읽는 시간), 끝낼 때 약 270 ms를 더합니다. 모델 응답이 0.6~2초 걸리므로 도구 한 번 왕복이 1% 남짓 늘어나는 정도입니다. 두 번 잰 결과 사이에서 개별 수치는 20~30 ms씩, 시작과 종료 수치는 100 ms까지 움직였습니다. `node dev/tools/engine-bench.mjs`로 다시 잴 수 있습니다.
 

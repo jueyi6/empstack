@@ -28,12 +28,14 @@ const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded 
 // Who starts each skill. The model's skill listing shows only LISTED, for
 // plain questions asked outside an empstack run. MANUAL starts only when the
 // person types /empstack:<name>. The entry skill reaches every other skill by path.
-const LISTED = new Set([ENTRY, "help", "recall", "diagram", "adaptive-autocompact", "sharpen", "prompt-overlay"]);
+const LISTED = new Set([ENTRY, "help", "diagram", "adaptive-autocompact", "sharpen", "prompt-overlay"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
   "setup", "language", "te-config", "te-toolprune", "te-repos",
   // They show state the person asked to see.
   "te-status", "te-microskills",
+  // The person picks up earlier work: the model had no call to start it.
+  "recall",
   // They rework something of the person's on request: the repo's agent-facing
   // docs, rules and skills.
   "no-prose",

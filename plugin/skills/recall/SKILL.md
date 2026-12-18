@@ -1,6 +1,7 @@
 ---
 name: recall
 description: Rebuild the user's context from recent sessions on a topic.
+disable-model-invocation: true
 ---
 
 # Recall
