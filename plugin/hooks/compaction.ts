@@ -281,8 +281,9 @@ export async function act($: EngineInterface, isAnswered: boolean, isArchived = 
         failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
         isCompacted = true
       }
+      // A request the person already overtook is not sent: Claude Code would show its drop as a hook blocking a prompt.
       // It resolves once the prompt came in or was dropped.
-      if (isCompacted && job.next) await $.prompt.submit({ text: job.next })
+      if (isCompacted && job.next && !mine?.isOvertaken) await $.prompt.submit({ text: job.next })
     } finally {
       const at = mine ? carried.indexOf(mine) : -1
       if (at >= 0) carried.splice(at, 1)
