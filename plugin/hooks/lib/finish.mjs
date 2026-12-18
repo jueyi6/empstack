@@ -22,7 +22,7 @@ const CODE = /\.(m?jsx?|cjs|tsx?|mts|cts|py|go|rs|java|kt|rb|php|cs|c|cc|cpp|h|h
 const THROWAWAY = /(^|[\\/])\.empstack[\\/]/;
 const STATUS_LINE = /^\s*[*`]*Status:[*`]*\s*`?(done|partial|blocked)\b/i;
 // The first line, or the second under a one-line greeting such as comment-sicko's.
-const hasStatus = (text) => text.split("\n").filter((l) => l.trim()).slice(0, 2).some((l) => STATUS_LINE.test(l));
+export const hasStatus = (text) => text.split("\n").filter((l) => l.trim()).slice(0, 2).some((l) => STATUS_LINE.test(l));
 
 const EMPTY = "Your final message is empty. Write your report now as your final message.";
 const NO_STATUS = "Your report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.";

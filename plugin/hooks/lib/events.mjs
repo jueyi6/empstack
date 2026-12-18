@@ -2,6 +2,7 @@
 import { afterCompaction, postCompact, preCompact } from "./compact.mjs";
 import { entry } from "./entry.mjs";
 import { replyLanguage, stop, subagentStop } from "./finish.mjs";
+import { ledger } from "./ledger.mjs";
 import { heldInstructions } from "./mcp-instructions.mjs";
 import { postToolUse } from "./posttool.mjs";
 import { userPromptSubmit } from "./prompt.mjs";
@@ -12,12 +13,12 @@ import * as te from "./te/events.mjs";
 const unlessCompacting = (check) => async (input, io) => (io.isCompacting() ? undefined : check(input, io));
 
 const CHECKS = {
-  SessionEnd: { te: te.sessionEnd },
+  SessionEnd: { te: te.sessionEnd, ledger },
   SessionStart: { entry, compact: afterCompaction, te: te.sessionStart },
   UserPromptSubmit: { guard: userPromptSubmit, te: te.userPrompt, instructions: heldInstructions },
   PostToolUse: { guard: postToolUse, te: te.postTool, instructions: heldInstructions },
   PostToolUseFailure: { guard: postToolUse, te: te.postTool, instructions: heldInstructions },
-  Stop: { finish: unlessCompacting(stop), language: unlessCompacting(replyLanguage), te: te.stop },
+  Stop: { finish: unlessCompacting(stop), language: unlessCompacting(replyLanguage), te: te.stop, ledger },
   SubagentStop: { finish: subagentStop },
   PreCompact: { compact: preCompact },
   PostCompact: { compact: postCompact },

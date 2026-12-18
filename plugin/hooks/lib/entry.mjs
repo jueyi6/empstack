@@ -68,6 +68,8 @@ export async function entry(input, io) {
 // Runs at session start at most daily, by a marker's mtime.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_DAYS = 30;
+// A cue's use is compared across versions, so the ledger outlasts the transcripts it was read from.
+const LEDGER_DAYS = 180;
 
 // Never under 30 days, whatever the person set, so a short setting does not make empstack forget its notes sooner.
 async function keepMs(io) {
@@ -88,6 +90,7 @@ export async function prune(keepId, io, now = Date.now()) {
   await pruneOld(under(root, "test-runs"), now, io, 2 * DAY_MS, keepId);
   // A started run's record is read in the session that started it.
   await pruneOld(under(root, "children"), now, io, 2 * DAY_MS, segment(keepId));
+  await pruneOld(under(root, "ledger"), now, io, Math.max(kept, LEDGER_DAYS * DAY_MS), `${segment(keepId)}.jsonl`);
   for (const { name } of await io.list(under(root, "digests"))) {
     const dir = under(root, "digests", name);
     // A resumed session's digest is the one its next compaction adds to.
