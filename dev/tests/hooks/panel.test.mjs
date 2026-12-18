@@ -9,6 +9,8 @@ import {
   agentNumbers,
   answered,
   calledTool,
+  childRan,
+  childrenStopped,
   catalogOf,
   foldStep,
   isFolded,
@@ -492,6 +494,39 @@ test("a shell call that starts claude is a run with its models and efforts, star
   ranClaude(seen, { id: "t4", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(17, 1) });
   answered(seen, "t4", { result: { stdout: "", stderr: "", interrupted: true } }, at(17, 2));
   assert.deepEqual(viewOf(catalog, seen).runs.slice(0, 2).map((run) => [run.id, run.status]), [["t4", "stopped"], ["t3", "failed"]]);
+});
+
+test("a started run's record joins the run whose command named its session, then its prompt, then a call that gave none, else is a run of its own", () => {
+  const seen = unseen();
+  const record = (session, prompt, start, end) => ({ session, prompt, start, end, model: "claude-haiku-4-5", transcript: `/p/${session}.jsonl` });
+  ranClaude(seen, { id: "named", calls: [{ model: "haiku" }], description: "", start: at(9, 0), session: "s-named" });
+  ranClaude(seen, { id: "prompted", calls: [{ model: "haiku" }], description: "", start: at(9, 0), prompt: "x".repeat(300) });
+  ranClaude(seen, { id: "loop", calls: [{ model: "haiku" }, { model: "haiku" }], description: "", start: at(9, 0) });
+  ranClaude(seen, { id: "earlier", calls: [{ model: "haiku" }], description: "", start: at(8, 0), prompt: "Reply OK" });
+  answered(seen, "earlier", { result: {} }, at(8, 1));
+
+  assert.equal(childRan(seen, record("s-named", "anything", at(9, 0, 1), at(9, 1))), true);
+  assert.equal(childRan(seen, record("s-long", "x".repeat(200), at(9, 0, 1))), true);
+  assert.equal(childRan(seen, record("s-loop-1", "a", at(9, 0, 2), at(9, 0, 30))), true);
+  assert.equal(childRan(seen, record("s-loop-2", "b", at(9, 0, 31))), true);
+  assert.equal(childRan(seen, record("s-ok", "Reply OK", at(9, 2))), true, "a run that ended before the child began is not its run");
+  assert.equal(childRan(seen, record("s-ok", "Reply OK", at(9, 2))), false, "a record read again changes nothing");
+  const runs = () => Object.fromEntries([...seen.runs.values()].map((run) => [run.id, [run.session, run.status, run.end]]));
+  assert.deepEqual(runs(), {
+    named: ["s-named", "completed", at(9, 1)],
+    prompted: ["s-long", "running", undefined],
+    loop: ["s-loop-1", "running", undefined],
+    earlier: [undefined, "completed", at(8, 1)],
+    "child:s-loop-2": ["s-loop-2", "running", undefined],
+    "child:s-ok": ["s-ok", "running", undefined],
+  });
+  const own = seen.runs.get("child:s-ok");
+  assert.deepEqual([own.calls, own.description, own.transcript], [[{ model: "claude-haiku-4-5" }], "Reply OK", "/p/s-ok.jsonl"]);
+
+  assert.equal(childrenStopped(seen, at(9, 5)), true, "with no shell call left, a child with no end has stopped");
+  assert.deepEqual([runs()["child:s-ok"], runs().prompted], [["s-ok", "stopped", at(9, 5)], ["s-long", "running", undefined]]);
+  childRan(seen, record("s-ok", "Reply OK", at(9, 2), at(9, 3)));
+  assert.deepEqual(runs()["child:s-ok"], ["s-ok", "completed", at(9, 3)], "an end the record gives later replaces the guessed one");
 });
 
 test("a run sent to the background runs until its task's notification ends it as completed, failed or stopped", () => {

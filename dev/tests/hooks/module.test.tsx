@@ -215,7 +215,8 @@ const engine = (
   })
   on('env.set', (_, e) => {
     if (envRefusal.reason) return { value: { deny: envRefusal.reason } }
-    sets.push(`${e.name}=${e.value ?? ''}`)
+    // The folder a started run writes its record to is set at every session start, so it is no window change.
+    if (e.name !== 'EMPSTACK_CHILD_RECORDS') sets.push(`${e.name}=${e.value ?? ''}`)
     vars[e.name] = e.value
     return { value: {} }
   })
@@ -461,6 +462,7 @@ const engine = (
     logged,
     submitted,
     sets,
+    variable: (name: string) => vars[name],
     envReads,
     envRefusal,
     tools,
@@ -699,6 +701,54 @@ test("a claude -p run keeps its command, and its row and the header show the tok
   await ui.unmount()
   expect(texts.find(text => /claude -p \d/.test(text))).toBe('∨ claude -p 3 · 40.4k')
   expect(texts.filter(text => /^  . .* · \d\d:\d\d · /.test(text)).map(text => text.replace(/ · \d\d:\d\d · \S+/, ''))).toEqual(['  ✓ haiku low', '  ✓ sonnet low  30.4k', '  ✓ haiku low  10k'])
+})
+
+test('a session a script starts is a claude -p run from the record it writes, one a command names is not counted twice, and this session names its own parent', async ($, on) => {
+  const { disk, clock, variable } = engine(on, { language: '{"language":"English"}', disk: {}, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' }, env: { EMPSTACK_CHILD_RECORDS: '/data/children/P0' } })
+  const usage = (input: number) => `${JSON.stringify({ type: 'assistant', message: { model: 'claude-haiku-4-5', usage: { input_tokens: 0, cache_read_input_tokens: input, cache_creation_input_tokens: 0, output_tokens: 0 } } })}\n`
+  const record = (session: string, prompt: string, start: number, end?: number) =>
+    disk.set(`/data/children/S1/${session}.json`, JSON.stringify({ session, transcript: `/${session}.jsonl`, cwd: '/repo/src', model: 'claude-haiku-4-5', prompt, start, end }))
+  on('tool.run', { tool: ['Bash', 'PowerShell'] }, (_, e) => {
+    const at = clock.now()
+    if (e.command === 'node drive.cjs') {
+      disk.set('/C1.jsonl', usage(7_000))
+      record('C1', 'Review the diff\nand say OK', at, at)
+    }
+    if (e.command.startsWith('claude -p')) record('C2', 'Reply OK', at, at)
+    if (e.command === 'node fork.cjs') return { result: { text: '', backgroundTaskId: 'bg1' } } as never
+    return { result: { text: 'OK' } } as never
+  })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const rows = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+    await ui.unmount()
+    return [texts.find(text => /claude -p \d/.test(text)), ...texts.filter(text => /^  . .* · \d\d:\d\d · |^ {5}\S/.test(text)).map(text => text.replace(/ · \d\d:\d\d · \S+/, ''))]
+  }
+  // An older run of this session left a record, which is not this run's.
+  record('C0', 'old', clock.now() - 3_600_000, clock.now() - 3_000_000)
+  await $.session.start(START)
+  expect(variable('EMPSTACK_CHILD_RECORDS')).toBe('/data/children/S1')
+  await $.prompt.submit(typed('Run the drive'))
+  expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}')).toMatchObject({ session: 'S1', transcript: '/t.jsonl', cwd: '/repo/src', prompt: 'Run the drive' })
+
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'b1', command: 'node drive.cjs', description: 'Drive' } as never)
+  expect(await rows()).toEqual(['∨ claude -p 1 · 7k', '  ✓ haiku-4-5  7k', '     Review the diff'])
+
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'b2', command: 'claude -p "Reply OK" --model haiku --effort low', description: 'Probe' } as never)
+  expect((await rows())[0]).toBe('∨ claude -p 2 · 7k')
+
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'b3', command: 'node fork.cjs', description: 'Fork', run_in_background: true } as never)
+  await clock.advance(1_000)
+  record('C3', 'Fork it', clock.now())
+  await clock.advance(2_000)
+  expect((await rows())[0]).toBe('∨ claude -p 3 · 7k · running 1')
+  record('C3', 'Fork it', clock.now() - 3_000, clock.now())
+  await clock.advance(2_000)
+  expect((await rows())[0]).toBe('∨ claude -p 3 · 7k')
+
+  await $.session.end({ reason: 'other', sessionId: 'S1', resume: { id: 'S1' } } as never)
+  expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}').end).toBeGreaterThan(0)
 })
 
 // A list's header and the rows under it that the pattern finds, by the digit each row names.

@@ -1,3 +1,5 @@
+import { promptHead } from './lib/child-runs.mjs'
+import type { ChildRecord } from './lib/child-runs.mjs'
 import { languageOf } from './lib/language-names.mjs'
 import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
@@ -85,6 +87,9 @@ export type Run = {
   session?: string
   prompt?: string
   tokens?: number
+  // The transcript a started run's record names; `isGuessed` marks an end set because no shell call was left to run it.
+  transcript?: string
+  isGuessed?: boolean
 }
 
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
@@ -302,6 +307,56 @@ export function foldStep(agents: Agent[]): { shown: Agent[]; rest: Agent[] } {
 export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start' | 'session' | 'prompt'>): void {
   seen.runs.set(run.id, { ...run, end: undefined, status: 'running', task: undefined })
   capped(seen.runs, MAX_RUNS, seen.gone.runs)
+}
+
+const SLACK = 5000
+const CHILD = 'child:'
+const covers = (run: Run, at: number) => run.start <= at + SLACK && (run.end === undefined || run.end >= at - SLACK)
+
+// A started run's record joins the row of the shell call whose command named its session or, unnamed, its prompt; a call
+// whose command gave no prompt (stdin, a loop) takes the first child that started while it ran. Any other is a run of its own.
+// Its end ends a run of one call; a call that runs more is ended by its answer.
+export function childRan(seen: Seen, record: ChildRecord): boolean {
+  const runs = [...seen.runs.values()]
+  const free = runs.filter(run => run.session === undefined && covers(run, record.start))
+  const prompt = record.prompt
+  const run =
+    runs.find(run => run.session === record.session) ??
+    free.find(run => run.prompt !== undefined && prompt !== undefined && prompt.startsWith(promptHead(run.prompt))) ??
+    free.find(run => run.prompt === undefined)
+  if (!run) {
+    const firstLine = prompt?.split('\n')[0] ?? ''
+    seen.runs.set(`${CHILD}${record.session}`, {
+      id: `${CHILD}${record.session}`,
+      calls: [{ model: record.model }],
+      description: firstLine,
+      start: record.start,
+      end: record.end,
+      status: record.end === undefined ? 'running' : 'completed',
+      task: undefined,
+      session: record.session,
+      prompt,
+      transcript: record.transcript,
+    })
+    capped(seen.runs, MAX_RUNS, seen.gone.runs)
+    return true
+  }
+  const before = JSON.stringify(run)
+  run.session = record.session
+  if (record.transcript !== undefined) run.transcript = record.transcript
+  if (record.end !== undefined && run.calls.length === 1 && (run.status === 'running' || run.isGuessed)) Object.assign(run, { status: 'completed', end: record.end, isGuessed: undefined })
+  return JSON.stringify(run) !== before
+}
+
+// With no shell call left running, a child whose record never ended (killed, or its process gone) has stopped; a later end replaces this one.
+export function childrenStopped(seen: Seen, at: number): boolean {
+  let isChanged = false
+  for (const run of seen.runs.values())
+    if (run.id.startsWith(CHILD) && run.status === 'running') {
+      Object.assign(run, { status: 'stopped', end: at, isGuessed: true })
+      isChanged = true
+    }
+  return isChanged
 }
 
 // The tool's answer ends a run, but for one sent to the background, which runs on as its task.
