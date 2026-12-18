@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- Text in a tool or test output can no longer pass for instructions by closing the tag around it: the tool output fold and the test-run note escape their own tag inside the output, and the note now puts the output in one. A web page could close the fold's tag and have the rest read as a system message.
 - A message typed while an adaptive compaction runs no longer brings up a "hook blocked a prompt" notice: the request it overtook is not sent at all.
 
 ## 0.15.51.18 (2026-12-19)
