@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What each text empstack puts in front of the model cost, and how often the model followed it.
-//   node dev/tools/cue-report.mjs                      the ledger of the installed plugin
+//   node dev/tools/cue-report.mjs                      the ledger of the installed plugin, kept once you make its folder
 //   node dev/tools/cue-report.mjs --transcripts 14     the last 14 days of Claude Code's transcripts, judged now
 //   --state <dir>      another state folder    --session <id>    one session
 //   --days <n>         sessions from then on   --entry <text>    claude-desktop, cli or sdk-cli (`claude -p`)
@@ -131,6 +131,7 @@ if (isMain(import.meta.url)) {
     if (rows.some(({ k }) => k === "shown") && (!o.entry || entry.includes(o.entry)) && (!o.project || cwd.includes(o.project)) && (!o.exclude || !cwd.includes(o.exclude))) sessions.push(rows);
   }
   const cues = summarize(sessions);
-  if (!sessions.length) console.error(`No sessions with empstack's texts in ${o.transcripts === undefined ? join(state, FOLDER) : projects}`);
+  if (o.transcripts === undefined && !existsSync(join(state, FOLDER))) console.error(`The ledger is off. Make the folder ${join(state, FOLDER)} to keep one from the next turn on, or pass --transcripts 14.`);
+  else if (!sessions.length) console.error(`No sessions with empstack's texts in ${o.transcripts === undefined ? join(state, FOLDER) : projects}`);
   console.log(o.json ? JSON.stringify(cues, null, 2) : render(cues, sessions.length));
 }

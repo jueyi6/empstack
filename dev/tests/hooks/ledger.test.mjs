@@ -1,7 +1,7 @@
 // The usage ledger a session leaves in the state folder, through the module's own events.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NOTE, prune } from "../../../plugin/hooks/lib/entry.mjs";
@@ -18,6 +18,7 @@ function lab() {
   const transcript_path = join(dir, "S1.jsonl");
   const env = { EMPSTACK_STATE_DIR: join(dir, "state") };
   const file = join(dir, "state", "ledger", "S1.jsonl");
+  mkdirSync(join(dir, "state", "ledger"), { recursive: true });
   return {
     dir, transcript_path, file,
     fire: (event) => assert.equal(runGuard({ ...events[event], session_id: "S1", transcript_path, hook_event_name: event }, env).code, 0),
@@ -32,6 +33,14 @@ test("a finished turn leaves what was shown and what was followed", () => {
   const [head, ...rows] = l.rows();
   assert.deepEqual({ ...head, v: typeof head.v }, { k: "session", v: "string", entry: "cli", model: "claude-x", cwd: "/work" });
   assert.deepEqual(rows.map(({ k, cue, n }) => [k, cue, n]), [["shown", "session-note", 0], ["used", "session-note", 0], ["calls", undefined, undefined]]);
+});
+
+test("without the ledger folder nothing is written", () => {
+  const l = lab();
+  rmSync(join(l.dir, "state", "ledger"), { recursive: true });
+  writeFileSync(l.transcript_path, lines(shown, typed, called));
+  l.fire("Stop");
+  assert.equal(existsSync(l.file), false);
 });
 
 test("a later process adds the next turn and counts none twice", () => {

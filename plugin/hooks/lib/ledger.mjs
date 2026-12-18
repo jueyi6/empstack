@@ -1,5 +1,6 @@
 // Which of empstack's texts a session was shown and which the model followed, one jsonl file per session in the state
-// folder. It is read off the session's own transcripts after the answer, so a turn waits for none of it.
+// folder. It is read off the session's own transcripts after the answer, so a turn waits for none of it. Only a
+// maintainer's report (dev/tools/cue-report.mjs) reads it, so it is kept only where that person made the folder.
 import { standingTools, tracker } from "./cues.mjs";
 import { segment } from "./layout.mjs";
 import { json } from "./lines.mjs";
@@ -72,6 +73,7 @@ async function update(input, io) {
 export async function ledger(input, io) {
   if (!input.session_id || !input.transcript_path) return;
   await io.later(async () => {
+    if (!(await io.exists(under(await io.stateRoot(), FOLDER)))) return;
     await update(input, io);
     if (input.hook_event_name === "SessionEnd") sessions.delete(segment(input.session_id));
   });
