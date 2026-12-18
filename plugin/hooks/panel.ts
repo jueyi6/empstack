@@ -618,7 +618,7 @@ export type Labels = Record<
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
-    agentStart: 'start', agentWork: 'work', agentOut: 'output', agentTools: 'tools', earlier: 'earlier',
+    agentStart: 'start', agentWork: 'read', agentOut: 'wrote', agentTools: 'tools', earlier: 'earlier',
     all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
@@ -639,7 +639,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   },
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
-    agentStart: '시작', agentWork: '작업', agentOut: '출력', agentTools: '도구', earlier: '이전',
+    agentStart: '시작', agentWork: '읽음', agentOut: '씀', agentTools: '도구', earlier: '이전',
     all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',

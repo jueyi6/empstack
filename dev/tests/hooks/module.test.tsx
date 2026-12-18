@@ -595,10 +595,10 @@ test("a subagent's row shows its tokens, what it started with and worked through
   }
   const running = await drawn()
   expect(running[1]).toMatch(/^ {2}[◜◝◞◟] verifier · opus-5-5 medium {2}41\.2k$/)
-  expect([running[0], running[2], running[3]]).toEqual(['∨ Subagents 1 · 41.2k · running 1', '     start 16.3k  work 22.1k  output 2.8k  tools 3', '     Read ×2  Grep ×1'])
+  expect([running[0], running[2], running[3]]).toEqual(['∨ Subagents 1 · 41.2k · running 1', '     start 16.3k  read 22.1k  wrote 2.8k  tools 3', '     Read ×2  Grep ×1'])
   listed = [{ id: 'a1', status: 'completed', effort: 'medium', tokenCount: 50_000, usage: [{ output_tokens: 3_000 }] }]
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
-  expect(await drawn()).toEqual(['∨ Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  work 30.7k  output 3k  tools 3', '     Read ×2  Grep ×1'])
+  expect(await drawn()).toEqual(['∨ Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  read 30.7k  wrote 3k  tools 3', '     Read ×2  Grep ×1'])
 })
 
 test('a claude -p run from Bash or PowerShell shows in its own card while it runs and once it ends, its answer untouched; one sent to the background ends as its notification is queued', async ($, on) => {

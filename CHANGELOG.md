@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Sidebar: a subagent's numbers read `start · read · wrote · tools` (Korean `시작 · 읽음 · 씀 · 도구`) instead of `work` and `output`, which said little to a reader who does not know how the context grows. The Subagents tip says what each means.
+
 ### Fixed
 
 - Sidebar: past 20 subagents or `claude -p` runs, the oldest finished ones dropped out of the header's count and token total, so a long run read "Subagents 20" whatever it had spawned. The sidebar now keeps 1000 and counts any it lets go. Under a step it shows the running subagents and the two newest finished, and folds the older ones into one `earlier N · tokens` row that opens on a press.
