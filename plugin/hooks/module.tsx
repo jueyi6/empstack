@@ -257,7 +257,7 @@ const loadConfigs = async ($: EngineInterface) => {
   isAdaptive = board.adaptiveAutocompact === 'on'
 }
 
-// Claude Code's prompt cache time, read at session start and at every prompt. Unset, the main chat gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
+// Claude Code's prompt cache time, read at session start and at every prompt. Unset, a session gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
 let cacheTtl: CacheTtl = { main: '1h', sub: '5m' }
 // Days Claude Code keeps this computer's transcripts (cleanupPeriodDays); unset, 30.
 let keptDays = 30

@@ -12,6 +12,10 @@ _Avoid_: main session, parent chat, root agent
 A session that another session started, listed under it in the app's sidebar. The user can open it and talk to it.
 _Avoid_: linked session (the app's word for its list of them), side session (a separate app term), child session
 
+**Non-interactive run**:
+A `claude -p` (`--print`) call from the shell: Claude Code's non-interactive mode, once called headless mode. It is neither a **Nested session** nor a **Subagent**.
+_Avoid_: headless run, subprocess
+
 **Session fork**:
 A new session that starts as a copy of another session's conversation.
 _Avoid_: fork (alone)

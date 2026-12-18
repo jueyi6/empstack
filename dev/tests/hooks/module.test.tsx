@@ -1000,7 +1000,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'main: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'subagent model · effort', '  auto · inherit · custom']
+const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', '  auto · inherit · custom']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
@@ -1032,11 +1032,11 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  서브에이전트 종류별',
     '프롬프트 캐시',
     '대화 기록',
-    '서브에이전트 모델 · 추론 강도',
+    '모델 · 추론 강도',
     '  auto · inherit · custom',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '메인', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: start · [empstack] · off',
     'mode: solo · focused · balanced · [swarm]',
@@ -1048,7 +1048,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'adaptive autocompact: on · [off]',
     '이 세션: [1M]',
     'worker: [기본값]',
-    '메인: 5m · [1h]',
+    '세션: 5m · [1h]',
     '보관 일수: [30]',
     '스위치 없음: [sonnet]',
     'feature: [opus high]',
@@ -3324,7 +3324,7 @@ test('a press on a prompt cache time writes that key to settings.json', async ($
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'set:promptCacheTtl:1h' })
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '1h' })
-  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('main:'))).toBe('main: 5m · [1h]')
+  expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('sessions:'))).toBe('sessions: 5m · [1h]')
   await ui.press({ key: 'set:subagentPromptCacheTtl:5m' })
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '1h', subagentPromptCacheTtl: '5m' })
   await ui.unmount()
@@ -3398,7 +3398,7 @@ test('a switchboard with many switch lines lists every one in the model block', 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = await switchRows(ui, 'Switches')
-  const at = rows.indexOf('subagent model · effort')
+  const at = rows.indexOf('model · effort')
   expect(rows.slice(at + 1).filter(row => /^(no switch|bug-fix|upstream port):/.test(row)).map(row => row.split(' ')[0])).toEqual(['no', 'bug-fix:', 'upstream'])
   expect(rows.filter(row => names.some(name => row.startsWith(`${name}:`)))).toHaveLength(names.length)
   await ui.unmount()
@@ -3409,11 +3409,11 @@ test('a prompt cache time edited by hand in settings.json shows at the next prom
   engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', settings })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const cache = async () => (await switchRows(ui, 'Switches')).filter(row => /^(main|subagents):/.test(row))
-  expect(await cache()).toEqual(['main: 5m · [1h]', 'subagents: [5m] · 1h'])
+  const cache = async () => (await switchRows(ui, 'Switches')).filter(row => /^(sessions|subagents):/.test(row))
+  expect(await cache()).toEqual(['sessions: 5m · [1h]', 'subagents: [5m] · 1h'])
   Object.assign(settings, { promptCacheTtl: '5m', env: { CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h' } })
   await $.prompt.submit(typed('go'))
-  expect(await cache()).toEqual(['main: [5m] · 1h', 'subagents: 5m · [1h]'])
+  expect(await cache()).toEqual(['sessions: [5m] · 1h', 'subagents: 5m · [1h]'])
   await ui.unmount()
 })
 
@@ -3433,7 +3433,7 @@ test('a setting another settings file holds is not written to settings.json, whe
   await typeIn(ui, 'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', '1M')
   expect(await refusal(ui)).toEqual(['not saved: .claude/settings.json sets it, and outranks settings.json'])
   await $.prompt.submit(typed('go'))
-  expect((await switchRows(ui, 'Switches')).filter(row => /^(main|days kept):/.test(row))).toEqual(['main: 5m · [1h]', 'days kept: [7]'])
+  expect((await switchRows(ui, 'Switches')).filter(row => /^(sessions|days kept):/.test(row))).toEqual(['sessions: 5m · [1h]', 'days kept: [7]'])
   expect(world.files['settings.json']).toBe('{"theme":"dark"}\n')
   // A key no other file holds is written as before.
   await ui.press({ key: 'set:autoCompactEnabled:off' })
@@ -3446,26 +3446,26 @@ test('what the sidebar wrote to settings.json still shows after the next prompt 
   engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n' })
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const rows = async () => (await switchRows(ui, 'Switches')).filter(row => /^(main|days kept|auto-compact):/.test(row))
+  const rows = async () => (await switchRows(ui, 'Switches')).filter(row => /^(sessions|days kept|auto-compact):/.test(row))
   await ui.press({ key: 'set:promptCacheTtl:5m' })
   await typeIn(ui, 'edit:cleanupPeriodDays', '90')
   await ui.press({ key: 'set:autoCompactEnabled:off' })
-  expect(await rows()).toEqual(['auto-compact: on · [off]', 'main: [5m] · 1h', 'days kept: [90]'])
+  expect(await rows()).toEqual(['auto-compact: on · [off]', 'sessions: [5m] · 1h', 'days kept: [90]'])
   await $.prompt.submit(typed('go'))
-  expect(await rows()).toEqual(['auto-compact: on · [off]', 'main: [5m] · 1h', 'days kept: [90]'])
+  expect(await rows()).toEqual(['auto-compact: on · [off]', 'sessions: [5m] · 1h', 'days kept: [90]'])
   await ui.unmount()
 })
 
 for (const [env, rows] of [
-  [{ FORCE_PROMPT_CACHING_5M: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '1h' }, ['main: [5m]', 'subagents: [5m]']],
-  [{ CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' }, ['main: [5m]', 'subagents: [5m] · 1h']],
-  [{ ENABLE_PROMPT_CACHING_1H: '1' }, ['main: 5m · [1h]', 'subagents: 5m · [1h]']],
+  [{ FORCE_PROMPT_CACHING_5M: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '1h' }, ['sessions: [5m]', 'subagents: [5m]']],
+  [{ CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' }, ['sessions: [5m]', 'subagents: [5m] · 1h']],
+  [{ ENABLE_PROMPT_CACHING_1H: '1' }, ['sessions: 5m · [1h]', 'subagents: 5m · [1h]']],
 ] as const)
   test(`a prompt cache time from the shell (${Object.keys(env).join(', ')}) shows, with nothing to press where it is set`, async ($, on) => {
     engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', env })
     await $.session.start(START)
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    expect((await switchRows(ui, 'Switches')).filter(row => /^(main|subagents):/.test(row))).toEqual([...rows])
+    expect((await switchRows(ui, 'Switches')).filter(row => /^(sessions|subagents):/.test(row))).toEqual([...rows])
     await ui.unmount()
   })
 
@@ -3506,7 +3506,7 @@ test('idle compaction that is on but cannot fire names the first gate Claude Cod
     // Claude Code never goes under 100k, whatever the variable says.
     [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '20000' } }, 99_000, '', '100k'],
     [{ env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: 'lots' } }, 150_000, '', '200k'],
-    [{ promptCacheTtl: '5m' }, 50_000, ' (inactive: main cache not 1h)', '200k'],
+    [{ promptCacheTtl: '5m' }, 50_000, ' (inactive: session cache not 1h)', '200k'],
     [{ promptCacheTtl: '5m', autoCompactEnabled: false }, 50_000, ' (inactive: auto-compact off)', '200k'],
     [{ autoCompactEnabled: false, env: { DISABLE_AUTO_COMPACT: 'yes' } }, 250_000, ' (inactive: DISABLE_AUTO_COMPACT)', '200k'],
     [{ env: { DISABLE_AUTO_COMPACT: '0', DISABLE_COMPACT: 'false' } }, 250_000, '', '200k'],

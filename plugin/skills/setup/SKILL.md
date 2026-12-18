@@ -49,7 +49,7 @@ Ask all four in one `AskUserQuestion` call, one question each.
 
 **`mode`: how much of the work Claude hands to subagents.** [`subagents.md`](../empstack/references/subagents.md) has the full rule.
 
-- `balanced`: Claude plans and reviews, hands each well-defined piece of the coding to a subagent, and checks its diff. The main chat stays on design and review, and each subagent adds some tokens.
+- `balanced`: Claude plans and reviews, hands each well-defined piece of the coding to a subagent, and checks its diff. The top-level session stays on design and review, and each subagent adds some tokens.
 - `focused`: Claude writes the code itself and uses subagents only for large searches, reviews and independent checks. Fewer tokens, and slower on large tasks.
 - `solo`: Claude does everything itself and starts a subagent only when the user asks for one, which includes typing a skill such as `/empstack:how`. The fewest tokens. A step that needs someone other than the author, such as an independent review, is skipped, and Claude says so.
 - `swarm`: Claude splits the work across many subagents that run at once and mostly coordinates. Fastest on a large task with separate parts, and the most tokens.
