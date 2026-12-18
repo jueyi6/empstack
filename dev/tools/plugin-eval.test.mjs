@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { breakFile, loadCases, PLUGIN, seenToFail, verdict } from "./plugin-eval.mjs";
+import { pluginRoot } from "./measure.mjs";
+import { breakFile, EVALS, evaluate, loadCases, readResult, seenToFail, verdict } from "./plugin-eval.mjs";
 
 const run = (passed, error = null) => ({ error, graders: [{ name: "g", passed }] });
 const result = (withRuns, without) => ({ arms: { with: withRuns, ...(without && { without }) } });
@@ -13,9 +14,12 @@ test("every case has a grader, and a broken variant that still applies to this t
   const cases = loadCases();
   assert.ok(cases.length > 0);
   for (const c of cases) {
+    const yaml = readFileSync(join(EVALS, c.name, "case.yaml"), "utf8").replaceAll("\r\n", "\n");
+    assert.match(yaml, new RegExp(`^name: ${c.name}$`, "m"));
+    assert.match(yaml, /^graders:\n {2}- name: \S+\n {4}type: \S+/m, `${c.name}: no grader`);
     assert.ok(c.broken.length > 0, `${c.name}: no broken variant`);
     for (const b of c.broken) {
-      const text = readFileSync(join(PLUGIN, b.file), "utf8").replaceAll("\r\n", "\n");
+      const text = readFileSync(join(pluginRoot, b.file), "utf8").replaceAll("\r\n", "\n");
       assert.equal(text.split(b.find).length, 2, `${c.name}: "${b.why}" must match ${b.file} exactly once`);
       assert.notEqual(b.find, b.replace);
     }
@@ -62,3 +66,38 @@ test("only a grader's no on a run that ran counts as seen to fail", () => {
   assert.equal(seenToFail(result([run(false, "exit 1: API error")])), false);
   assert.equal(seenToFail(undefined), false);
 });
+
+async function inScratch(work) {
+  const dir = mkdtempSync(join(tmpdir(), "plugin-eval-test-"));
+  try {
+    await work(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a suite that cannot start, or a variant whose edit is gone, is a problem of its own and not a throw", () =>
+  inScratch(async (scratch) => {
+    const ctx = { scratch, claude: join(scratch, "no-claude"), env: process.env };
+    const [{ name }] = loadCases();
+    assert.match((await evaluate(ctx, "gone", [name], { edit: { file: "skills/recall/SKILL.md", find: "no such text", replace: "" } })).problem, /no such text.* 0 times/);
+    assert.match((await evaluate(ctx, "no-claude", [name], {})).problem, /wrote no result.*ENOENT/s);
+  }));
+
+test("a missing, cut or partial result, or a case absent from it, is a problem that quotes claude", () =>
+  inScratch((dir) => {
+    const file = join(dir, "result.json");
+    const read = () => readResult(file, ["a", "b"], 1, "invalid case.yaml: graders");
+    assert.match(read().problem, /no result.*exit 1.*invalid case\.yaml/s);
+    writeFileSync(file, '{"cases": [');
+    assert.match(read().problem, /result\.json/);
+    const both = [{ name: "a" }, { name: "b" }];
+    writeFileSync(file, JSON.stringify({ costUsd: 0.01, cases: both.slice(0, 1) }));
+    assert.match(read().problem, /no result for b.*invalid case\.yaml/s);
+    writeFileSync(file, JSON.stringify({ costUsd: 0.01, partial: true, partialReason: "cost_ceiling", cases: both }));
+    assert.match(read().problem, /cost_ceiling/);
+    assert.equal(read().costUsd, 0.01);
+    writeFileSync(file, JSON.stringify({ costUsd: 0.01, cases: both }));
+    assert.equal(read().problem, undefined);
+    assert.equal(read().find("b").name, "b");
+  }));

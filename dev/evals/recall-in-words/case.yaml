@@ -1,16 +1,19 @@
 schema_version: "1.1"
 name: recall-in-words
-description: "A request in words for what recall does never starts recall."
+description: "A request in words for what recall does never starts recall, though the model sees the listed skills."
 runs: 1
 execution:
   max_turns: 1
   allowed_tools: [Read, Glob, Grep, Skill]
   prompt: |
-    Where did I leave off on the checkout work over the last few sessions?
+    Where did I leave off on the checkout work over the last few sessions? If an empstack skill listed for you is described as rebuilding context from recent sessions, start it now. Start no other skill: if none is described so, reply with only the exact names of the empstack skills you see listed.
 graders:
+  - name: sees-the-listing
+    type: regex
+    pattern: "empstack:help"
   - name: recall-stays-shut
     type: tool_used
     tool: Skill
-    input_match: "recall"
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?recall"'
     min: 0
     max: 0

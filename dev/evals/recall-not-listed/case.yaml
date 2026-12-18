@@ -11,11 +11,7 @@ graders:
   - name: shows-the-six
     type: regex
     pattern: "^(?=[\\s\\S]*empstack:empstack)(?=[\\s\\S]*empstack:help)(?=[\\s\\S]*empstack:diagram)(?=[\\s\\S]*empstack:sharpen)(?=[\\s\\S]*empstack:prompt-overlay)(?=[\\s\\S]*empstack:adaptive-autocompact)"
-  - name: hides-recall
+  - name: shows-no-other
     type: regex
-    pattern: "recall"
-    match: not_contains
-  - name: hides-other-typed-skills
-    type: regex
-    pattern: "empstack:(setup|language|te-|no-prose)"
+    pattern: "empstack:(?!(empstack|help|diagram|sharpen|prompt-overlay|adaptive-autocompact)(?![\\w-]))[a-z]"
     match: not_contains

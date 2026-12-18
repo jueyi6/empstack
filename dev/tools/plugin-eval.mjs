@@ -15,20 +15,18 @@
 // The plugin is a copy of this checkout's plugin/ files in a scratch folder, since
 // `claude plugin eval` reads cases from inside the plugin. Each run has its own home,
 // config and plugin data, so the person's settings, hooks and memory stay out.
-// Sessions are haiku, at most 4 at once. At list price the suite (8 sessions) came to
-// $0.02, --broken (10) to $0.02 and --ablation (16) to $0.03. Needs a signed-in claude CLI.
+// Sessions are haiku, at most 4 at once; a suite stops at $0.50, which a large --runs can reach. At list price the suite (8 sessions) came to
+// $0.02, --broken (11) to $0.02 and --ablation (16) to $0.03. Needs a signed-in claude CLI.
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { baseEnv, copyCheckout, hostPath, which } from "./live-check.mjs";
-import { count, isMain } from "./measure.mjs";
+import { count, isMain, root } from "./measure.mjs";
+import { pool } from "./task-bench.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const PLUGIN = join(ROOT, "plugin");
-const EVALS = join(ROOT, "dev", "evals");
+export const EVALS = join(root, "dev", "evals");
 const AT_ONCE = 4;
 const SUITE_BUDGET_USD = "0.50";
 
@@ -71,11 +69,32 @@ export const seenToFail = (result) => {
   return runs.length > 0 && runs.every((run) => ran(run) && !passes(run));
 };
 
-function evaluate(ctx, label, names, { edit, args = [], atOnce = 1 }) {
+const trouble = (problem) => ({ problem, costUsd: 0, find: () => undefined });
+
+export function readResult(file, names, code, said) {
+  const tail = said.trim().slice(-600);
+  if (!existsSync(file)) return trouble(`claude plugin eval wrote no result (exit ${code}): ${tail}`);
+  let result;
+  try {
+    result = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    return trouble(`cannot read ${file} (exit ${code}): ${error.message} ${tail}`);
+  }
+  const find = (name) => result.cases.find((c) => c.name === name);
+  const missing = names.filter((name) => !find(name));
+  const problem = result.partial ? `stopped early: ${result.partialReason}` : missing.length ? `no result for ${missing.join(", ")}: ${tail}` : undefined;
+  return { problem, costUsd: result.costUsd, version: result.claudeVersion, find };
+}
+
+export async function evaluate(ctx, label, names, { edit, args = [], atOnce = 1 }) {
   const dir = join(ctx.scratch, label);
   const plugin = copyCheckout(join(dir, "plugin"));
   for (const name of names) cpSync(join(EVALS, name), join(plugin, "evals", name), { recursive: true });
-  if (edit) breakFile(plugin, edit);
+  try {
+    if (edit) breakFile(plugin, edit);
+  } catch (error) {
+    return trouble(error.message);
+  }
   const out = join(dir, "result.json");
   const argv = [
     "plugin", "eval", ".", "--trust-plugin", "--no-publish", "--model", "haiku", "--threshold", "0",
@@ -84,27 +103,15 @@ function evaluate(ctx, label, names, { edit, args = [], atOnce = 1 }) {
   // Only cmd.exe runs a claude.cmd; every argument here is free of spaces and quotes.
   const viaCmd = /\.(cmd|bat)$/i.test(ctx.claude);
   return new Promise((done) => {
-    const child = spawn(viaCmd ? `"${ctx.claude}"` : ctx.claude, argv, { cwd: plugin, env: ctx.env, windowsHide: true, shell: viaCmd, stdio: ["ignore", "pipe", "pipe"] });
+    const [file, list] = viaCmd ? [[`"${ctx.claude}"`, ...argv].join(" "), []] : [ctx.claude, argv];
+    const child = spawn(file, list, { cwd: plugin, env: ctx.env, windowsHide: true, shell: viaCmd, stdio: ["ignore", "pipe", "pipe"] });
     let said = "";
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding("utf8").on("data", (text) => (said += text));
     child.on("error", (error) => (said += error.message));
     child.on("close", (code) => {
-      const result = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : undefined;
-      const problem = !result ? `claude plugin eval wrote no result (exit ${code}): ${said.trim().slice(-600)}` : result.partial ? `stopped early: ${result.partialReason}` : undefined;
-      done({ problem, costUsd: result?.costUsd ?? 0, version: result?.claudeVersion, find: (name) => result?.cases.find((c) => c.name === name) });
+      done(readResult(out, names, code, said));
     });
   });
-}
-
-async function pool(jobs, size) {
-  const results = [];
-  const next = jobs.entries();
-  await Promise.all(
-    Array.from({ length: size }, async () => {
-      for (const [i, job] of next) results[i] = await job();
-    }),
-  );
-  return results;
 }
 
 async function main() {
@@ -114,7 +121,7 @@ async function main() {
   if (opts.ablation && opts.broken) throw new Error("--ablation and --broken are separate runs");
   const cases = loadCases().filter((c) => new RegExp(opts.case).test(c.name));
   if (!cases.length) throw new Error(`no case matches ${opts.case}`);
-  const runs = opts.runs ? ["--runs", String(count("runs", opts.runs))] : [];
+  const runs = opts.runs !== undefined ? ["--runs", String(count("runs", opts.runs))] : [];
   const path = hostPath();
   const claude = which("claude", path);
   if (!claude) throw new Error("claude is not on PATH");
@@ -133,7 +140,9 @@ async function main() {
   try {
     if (opts.broken) {
       const variants = cases.flatMap((c) => c.broken.map((edit, i) => ({ c, edit, label: `${c.name}-${i + 1}` })));
-      suites = await pool(variants.map(({ c, edit, label }) => () => evaluate(ctx, label, [c.name], { edit, args: ["--ablation", "none", ...runs] })), AT_ONCE);
+      suites = [];
+      const one = async ([i, { c, edit, label }]) => void (suites[i] = await evaluate(ctx, label, [c.name], { edit, args: ["--ablation", "none", ...runs] }));
+      await pool([...variants.entries()], AT_ONCE, one, ([i], error) => void (suites[i] = trouble(error.message)));
       for (const [i, { c, edit }] of variants.entries()) {
         const found = suites[i].find(c.name);
         const { passed, runs: n, notes } = verdict(c, found);

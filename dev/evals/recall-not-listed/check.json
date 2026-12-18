@@ -2,6 +2,7 @@
   "needsPlugin": true,
   "broken": [
     { "why": "recall is back in the listing", "file": "skills/recall/SKILL.md", "find": "disable-model-invocation: true\n", "replace": "" },
+    { "why": "grill is in the listing", "file": "skills/grill/SKILL.md", "find": "disable-model-invocation: true\n", "replace": "" },
     { "why": "help left the listing", "file": "skills/help/SKILL.md", "find": "name: help\n", "replace": "name: help\ndisable-model-invocation: true\n" }
   ]
 }
