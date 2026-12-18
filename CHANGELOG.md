@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Sidebar: past 20 subagents or `claude -p` runs, the oldest finished ones dropped out of the header's count and token total, so a long run read "Subagents 20" whatever it had spawned. The sidebar now keeps 1000 and counts any it lets go. Under a step it shows the running subagents and the two newest finished, and folds the older ones into one `earlier N · tokens` row that opens on a press.
 - Tool pruning: a ToolSearch that loads one tool of an MCP server now brings back that server's pruned tools too. A session that loaded `start_session` could not see `set_session_model`, so it told the user no tool could raise a started session's model and asked them to change it by hand.
 
 ## 0.15.51.16 (2026-12-18)

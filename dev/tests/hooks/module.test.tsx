@@ -756,6 +756,22 @@ test('a long task list starts folded to the step in progress and any step whose 
   await ui.unmount()
 })
 
+test("a step's subagents show the running ones and the two newest finished, and a press opens the older ones", async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content: 'Fix it', status: 'in_progress' }] })
+  for (let i = 1; i <= 6; i++) await $.agent.spawn({ ...SPAWN, tool_use_id: `t${i}`, prompt: `Read worker.md first.\nSwitch: worker${i}\n` })
+  for (const i of [1, 3, 4, 5, 6]) await $.agent.report({ agentId: `a${i}`, subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const agents = () => listed(ui, /earlier \d/, /^ {5}\S+ worker(\d) · /)
+  expect(await agents()).toEqual({ head: '     > earlier 3', rows: ['2', '6', '5'] })
+  await ui.press({ key: 'fold-step:Fix it' })
+  expect(await agents()).toEqual({ head: '     ∨ earlier 3', rows: ['2', '6', '5', '4', '3', '1'] })
+  await ui.unmount()
+})
+
 test('a short list starts unfolded, and a press folds away its finished rows until pressed again, across redraws', async ($, on) => {
   engine(on, { language: '{"language":"한국어"}' })
   on('agent.report', (_, e) => ({ text: e.text }))

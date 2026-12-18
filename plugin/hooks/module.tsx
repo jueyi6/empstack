@@ -45,6 +45,7 @@ import {
   agentNumbers,
   answered,
   calledTool,
+  foldStep,
   IDLE_MIN_TOKENS,
   catalogOf,
   compactionOf,
@@ -68,7 +69,7 @@ import {
   unseen,
   viewOf,
 } from './panel'
-import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, List, Listed, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Uncopied } from './panel'
+import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, List, Listed, Mark, StepStatus, Tally, SwitchEdit, SwitchRow, SwitchesView, Uncopied } from './panel'
 import { io } from './io'
 import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
@@ -143,6 +144,8 @@ let isSidebarOn = true
 let isAdaptive = false
 const unfolded = new Set<Fold>()
 const folds = new Map<List, boolean>()
+// Steps whose older finished subagents are open.
+const openSteps = new Set<string>()
 // The context card's breakdown costs a local count (about 100 ms on 2.1.346), so it is read again only after the engine measures the session.
 let measured = 0
 let parts: { at: number; breakdown: unknown; hidden: Hidden } | undefined
@@ -1315,12 +1318,8 @@ export const register: Register = (on, options) => {
     }
     const current = view.stage?.group
     const last = view.flow.length - 1
-    const everyAgent = [...view.steps.flatMap(step => step.agents), ...view.agents]
-    const running = everyAgent.filter(agent => agent.status === 'running').length
-    const agentTokens = everyAgent.reduce((n, agent) => n + agent.tokens, 0)
-    const runningRuns = view.runs.filter(run => run.status === 'running').length
-    const runTokens = view.runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0)
-    const agentsText = `${labels.agents} ${everyAgent.length}${agentTokens > 0 ? ` · ${sizeText(agentTokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`
+    const tallyText = ({ count, tokens, running }: Tally) => `${count}${tokens > 0 ? ` · ${sizeText(tokens)}` : ''}${running > 0 ? ` · ${labels.running} ${running}` : ''}`
+    const agentsText = `${labels.agents} ${tallyText(view.agentTally)}`
     const folded = (list: List, count: number) => isFolded(folds.get(list), count)
     const header = (list: List, count: number, text: string) => (
       <Button
@@ -1336,6 +1335,29 @@ export const register: Register = (on, options) => {
       </Button>
     )
     const isStepsFolded = folded('steps', view.steps.length)
+    const stepAgents = (text: string, agents: Agent[]) => {
+      const { shown, rest } = foldStep(agents)
+      if (rest.length === 0) return agents.map(agent => agentRow(agent, '     '))
+      const isOpen = openSteps.has(text)
+      const tokens = rest.reduce((n, agent) => n + agent.tokens, 0)
+      return [
+        ...shown.map(agent => agentRow(agent, '     ')),
+        <Box key={`step-fold:${text}`}>
+        <Button
+          key={`fold-step:${text}`}
+          plain
+          hover={{ underline: true }}
+          onPress={() => {
+            if (!openSteps.delete(text)) openSteps.add(text)
+            $.ui.invalidate('ui.render')
+          }}
+        >
+          <Text dimColor>{`     ${isOpen ? '∨' : '>'} ${labels.earlier} ${rest.length}${tokens > 0 ? ` · ${sizeText(tokens)}` : ''}`}</Text>
+        </Button>
+        </Box>,
+        ...(isOpen ? rest.map(agent => agentRow(agent, '     ')) : []),
+      ]
+    }
     const doneSteps = view.steps.filter(step => step.status === 'completed').length
     const isTaskList = view.steps.some(step => step.status !== undefined)
 
@@ -1477,7 +1499,7 @@ export const register: Register = (on, options) => {
               .map(step => (
                 <Box flexDirection="column">
                   {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
-                  {step.agents.map(agent => agentRow(agent, '     '))}
+                  {stepAgents(step.text, step.agents)}
                 </Box>
               ))}
           </Box>
@@ -1498,7 +1520,7 @@ export const register: Register = (on, options) => {
             )}
           {tipped('ui/turn', 0, <Text wrap="wrap" color={NOW}>{`${labels.turn}  ${names(view.active)}`}</Text>)}
         </Box>
-        {everyAgent.length > 0 && (
+        {view.agentTally.count > 0 && (
           <Box flexDirection="column" marginTop={1}>
             {tipped(
               'ui/agents',
@@ -1511,7 +1533,7 @@ export const register: Register = (on, options) => {
         )}
         {view.runs.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
-            {tipped('ui/runs', 2, header('runs', view.runs.length, `claude -p ${view.runs.length}${runTokens > 0 ? ` · ${sizeText(runTokens)}` : ''}${runningRuns > 0 ? ` · ${labels.running} ${runningRuns}` : ''}`))}
+            {tipped('ui/runs', 2, header('runs', view.runs.length, `claude -p ${tallyText(view.runTally)}`))}
             {view.runs.filter(run => !folded('runs', view.runs.length) || run.status === 'running').map(run => (
               <Box flexDirection="column">
                 {row('  ', markOf(run.status), `${runLine(run, clockNow, labels)}${(run.tokens ?? 0) > 0 ? `  ${sizeText(run.tokens!)}` : ''}`, run.status !== 'running')}

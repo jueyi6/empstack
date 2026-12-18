@@ -10,6 +10,7 @@ import {
   answered,
   calledTool,
   catalogOf,
+  foldStep,
   isFolded,
   labelsFor,
   listedEffort,
@@ -230,16 +231,31 @@ test("a subagent's numbers: the engine's tokens and output, the start its first 
   assert.equal(agentLine(agent), "verifier · opus-5-5", "general-purpose, the default type, goes unsaid");
 });
 
-test("the sidebar keeps the last 20 subagents, dropping finished ones first", () => {
+test("past 1000 subagents or claude -p runs the oldest finished ones go, and the totals still count them", () => {
   const seen = unseen();
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 1003; i++) {
     spawned(seen, { id: `a${i}`, prompt: "", description: `task ${i}`, type: "Explore", model: "claude-haiku-5-5" });
+    listedUsage(seen, `a${i}`, { tokens: 1_000, out: 100 });
     if (i > 0) reported(seen, `a${i}`, "completed");
+    ranClaude(seen, { id: `t${i}`, calls: [], description: "", start: 0 });
+    Object.assign(seen.runs.get(`t${i}`), { status: "completed", tokens: 10 });
   }
-  const ids = viewOf(catalog, seen).agents.map((a) => a.id);
-  assert.equal(ids.length, 20);
-  assert.equal(ids[0], "a0");
-  assert.ok(ids.includes("a24") && !ids.includes("a1"));
+  const view = viewOf(catalog, seen);
+  const ids = view.agents.map((a) => a.id);
+  assert.equal(ids.length, 1000);
+  assert.ok(ids.includes("a0") && ids.includes("a1002") && !ids.includes("a3"), "the running one stays");
+  assert.deepEqual(view.agentTally, { count: 1003, tokens: 1_003_000, running: 1 });
+  assert.equal(view.runs.length, 1000);
+  assert.deepEqual(view.runTally, { count: 1003, tokens: 10_030, running: 0 });
+});
+
+test("under a step, a subagent still running and the two newest finished show, and the older ones fold", () => {
+  const seen = unseen();
+  for (let i = 1; i <= 6; i++) spawned(seen, { id: `a${i}`, prompt: "", description: `task ${i}`, type: "Explore", model: "claude-haiku-5-5" });
+  for (const i of [1, 3, 4, 5, 6]) reported(seen, `a${i}`, "completed");
+  const { shown, rest } = foldStep(viewOf(catalog, seen).agents);
+  assert.deepEqual(shown.map((a) => a.id), ["a2", "a6", "a5"]);
+  assert.deepEqual(rest.map((a) => a.id), ["a4", "a3", "a1"]);
 });
 
 test("a fresh sidebar replays the conversation's tool uses, with no turn open", () => {
@@ -491,14 +507,14 @@ test("a run sent to the background runs until its task's notification ends it as
   assert.equal(notified(seen, NOTICE("b1", "failed"), at(11, 0)), false, "a run that ended stays as it ended");
 });
 
-test("past 20 runs the oldest ended one goes, else the oldest", () => {
+test("past 1000 runs the oldest ended one goes, else the oldest", () => {
   const seen = unseen();
-  for (let i = 0; i < 20; i++) ranClaude(seen, { id: `r${i}`, calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, i) });
+  for (let i = 0; i < 1000; i++) ranClaude(seen, { id: `r${i}`, calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, i) });
   answered(seen, "r5", { result: {} }, at(9, 30));
-  ranClaude(seen, { id: "r20", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, 40) });
-  ranClaude(seen, { id: "r21", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, 41) });
+  ranClaude(seen, { id: "r1000", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, 40) });
+  ranClaude(seen, { id: "r1001", calls: [{ model: "haiku", effort: "low" }], description: "", start: at(9, 41) });
   const ids = viewOf(catalog, seen).runs.map((run) => run.id);
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 1000);
   assert.deepEqual(["r0", "r5"].filter((id) => ids.includes(id)), []);
 });
 

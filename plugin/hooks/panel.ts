@@ -81,7 +81,10 @@ export type Run = {
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
 export type Step = { text: string; status: StepStatus }
 
-export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent>; runs: Map<string, Run> }
+// `gone`: what the caps let go, kept in the totals.
+export type Gone = { count: number; tokens: number }
+export type Tally = Gone & { running: number }
+export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent>; runs: Map<string, Run>; gone: { agents: Gone; runs: Gone } }
 
 export type Mark = 'active' | 'used' | 'idle'
 // `status` is undefined for a playbook step, which no task list tracks.
@@ -130,6 +133,8 @@ export type View = {
   active: Entry[]
   agents: Agent[]
   runs: Run[]
+  agentTally: Tally
+  runTally: Tally
   groups: { group: Group; entries: { entry: Entry; mark: Mark }[] }[]
   switches: SwitchesView
 }
@@ -137,8 +142,10 @@ export type View = {
 
 export const PLAYBOOKS = 'skills/empstack/playbooks'
 
-const MAX_AGENTS = 20
-const MAX_RUNS = 20
+const MAX_AGENTS = 1000
+const MAX_RUNS = 1000
+// Under a step, finished subagents past this many fold.
+const STEP_DONE = 2
 const FOLD_AT = 5
 const MAX_FLOW = 6
 const MAX_STEP = 80
@@ -212,7 +219,7 @@ export type List = 'steps' | 'agents' | 'runs'
 // Until pressed, a list folds once it grows past FOLD_AT.
 export const isFolded = (choice: boolean | undefined, count: number) => choice ?? count > FOLD_AT
 
-export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map(), runs: new Map() })
+export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map(), runs: new Map(), gone: { agents: { count: 0, tokens: 0 }, runs: { count: 0, tokens: 0 } } })
 
 // A subagent's read counts as opened, but only the main session moves the stage and the flow.
 export function note(seen: Seen, key: string, isMain: boolean): boolean {
@@ -250,21 +257,36 @@ export function spawned(seen: Seen, spawn: Spawn): void {
   const label = switchLine(spawn.prompt) || spawn.description
   const step = planSteps(seen).find(step => step.status === 'in_progress')?.text
   seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step, tokens: 0, out: 0, start: undefined, calls: {} })
-  capped(seen.agents, MAX_AGENTS)
+  capped(seen.agents, MAX_AGENTS, seen.gone.agents)
 }
 
 // Past the limit the oldest finished one goes, else the oldest.
-function capped(map: Map<string, { id: string; status: AgentStatus }>, max: number) {
+function capped(map: Map<string, { id: string; status: AgentStatus; tokens?: number }>, max: number, gone: Gone) {
   while (map.size > max) {
     const all = [...map.values()]
     const old = all.find(item => item.status !== 'running') ?? all[0]
-    if (old) map.delete(old.id)
+    if (!old) return
+    map.delete(old.id)
+    gone.count++
+    gone.tokens += old.tokens ?? 0
   }
+}
+
+const tally = (items: { status: AgentStatus; tokens?: number }[], gone: Gone): Tally => ({
+  count: gone.count + items.length,
+  tokens: items.reduce((n, item) => n + (item.tokens ?? 0), gone.tokens),
+  running: items.filter(item => item.status === 'running').length,
+})
+
+// `agents` comes running first, then newest first.
+export function foldStep(agents: Agent[]): { shown: Agent[]; rest: Agent[] } {
+  const at = agents.filter(agent => agent.status === 'running').length + STEP_DONE
+  return { shown: agents.slice(0, at), rest: agents.slice(at) }
 }
 
 export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start' | 'session'>): void {
   seen.runs.set(run.id, { ...run, end: undefined, status: 'running', task: undefined })
-  capped(seen.runs, MAX_RUNS)
+  capped(seen.runs, MAX_RUNS, seen.gone.runs)
 }
 
 // The tool's answer ends a run, but for one sent to the background, which runs on as its task.
@@ -560,6 +582,7 @@ export function viewOf(
       ? plan.map(step => ({ ...step, agents: agents.filter(agent => agent.step === step.text) }))
       : (stage?.outline?.steps ?? []).map(text => ({ text, status: undefined, agents: [] }))
   const placed = new Set(steps.flatMap(step => step.agents))
+  const runs = runningFirst(seen.runs.values())
   const all = [...catalog.values()]
   return {
     stage,
@@ -568,7 +591,9 @@ export function viewOf(
     flow: entries(seen.flow),
     active: entries(seen.turn),
     agents: agents.filter(agent => !placed.has(agent)),
-    runs: runningFirst(seen.runs.values()),
+    runs,
+    agentTally: tally(agents, seen.gone.agents),
+    runTally: tally(runs, seen.gone.runs),
     groups: GROUPS.map(group => ({
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
@@ -579,7 +604,7 @@ export function viewOf(
 
 export type Labels = Record<
   | Group
-  | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
+  | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
   | 'switches' | 'nextSession' | 'thisSession' | 'delegationName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
@@ -593,7 +618,7 @@ export type Labels = Record<
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
-    agentStart: 'start', agentWork: 'work', agentOut: 'output', agentTools: 'tools',
+    agentStart: 'start', agentWork: 'work', agentOut: 'output', agentTools: 'tools', earlier: 'earlier',
     all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     switches: 'Switches', nextSession: '(next session)',
     thisSession: 'this session',
@@ -614,7 +639,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   },
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
-    agentStart: '시작', agentWork: '작업', agentOut: '출력', agentTools: '도구',
+    agentStart: '시작', agentWork: '작업', agentOut: '출력', agentTools: '도구', earlier: '이전',
     all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     switches: '스위치', nextSession: '(다음 세션)',
     thisSession: '이 세션',
