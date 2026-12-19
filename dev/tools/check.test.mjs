@@ -59,24 +59,26 @@ test("a reach rule that loses its measured phrase and a hyphenated child ticket 
   }
 });
 
-test("a playbook path given from the skill's root, a PR body rule worker.md words apart, a stale skill count and an unlisted .mjs and .py tool are reported", () => {
+test("a playbook path given from the skill's root, a PR body rule worker.md words apart, a stale skill or playbook count and an unlisted .mjs and .py tool are reported", () => {
   const dir = copyTree();
   try {
     const edit = (file, from, to) => writeFileSync(join(dir, file), readFileSync(join(dir, file), "utf8").replace(from, to));
     edit("plugin/skills/empstack/playbooks/babysit.md", "`../scripts/watch-pr/watch-pr`", "`scripts/watch-pr/watch-pr`");
     edit("plugin/skills/empstack/worker.md", "40 lines at most", "30 lines at most");
-    edit("README.md", /The other \d+ skills and commands/, "The other 0 skills and commands");
+    edit("docs/features.md", /The other \d+ skills and commands/, "The other 0 skills and commands");
+    edit("README.md", /one of \d+ playbooks/, "one of 23 playbooks");
     writeFileSync(join(dir, "dev/tools/new-tool.mjs"), "#!/usr/bin/env node\n");
     writeFileSync(join(dir, "dev/tools/new-tool.py"), "#!/usr/bin/env python3\n");
     const run = spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /^plugin\/skills\/empstack\/playbooks\/babysit\.md: line \d+: scripts\/watch-pr\/watch-pr is not there from this file's folder$/m);
     assert.match(run.stdout, /^plugin\/skills\/empstack\/worker\.md: its PR body rule \(30 lines at most: Why, What changed, Scope, Tradeoffs, Blast Radius, Verification\) differs from playbooks\/opening-a-pr\.md \(40 lines at most: /m);
-    assert.match(run.stdout, /^README\.md: .+ gives 0; the skill folder gives \d+$/m);
-    assert.match(run.stdout, /^README\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
-    assert.match(run.stdout, /^README\.ko\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
-    assert.match(run.stdout, /^README\.md: the layout table lacks dev\/tools\/new-tool\.py$/m);
-    assert.match(run.stdout, /^README\.ko\.md: the layout table lacks dev\/tools\/new-tool\.py$/m);
+    assert.match(run.stdout, /^docs\/features\.md: .+ gives 0; the plugin folder gives \d+$/m);
+    assert.match(run.stdout, /^README\.md: .+ gives 23; the plugin folder gives \d+$/m);
+    assert.match(run.stdout, /^docs\/development\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
+    assert.match(run.stdout, /^docs\/development\.ko\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
+    assert.match(run.stdout, /^docs\/development\.md: the layout table lacks dev\/tools\/new-tool\.py$/m);
+    assert.match(run.stdout, /^docs\/development\.ko\.md: the layout table lacks dev\/tools\/new-tool\.py$/m);
     assert.doesNotMatch(run.stdout, /lacks dev\/tools\/te-patterns\.py/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

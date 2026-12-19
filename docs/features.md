@@ -1,0 +1,266 @@
+# Features
+
+[README](../README.md) · [한국어](features.ko.md)
+
+What empstack does on its own once it is installed, how each part works, and what was measured. Most parts have a switch in `~/.claude/empstack/switches.md`; [the sidebar](#empstack-sidebar) shows every switch and changes it with a click.
+
+- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check)
+- [Saving tokens](#saving-tokens): [Tool pruning](#tool-pruning), [Deferred tools](#deferred-tools), [Skill fold](#skill-fold), [Repository facts](#repository-facts), [System prompt overlay](#system-prompt-overlay), [Tool output fold](#tool-output-fold), [Repeat reads](#repeat-reads), [Serial reads](#serial-reads)
+- [Context and compaction](#context-and-compaction): [Adaptive autocompact](#adaptive-autocompact), [Compaction](#compaction)
+- [Subagents and sessions](#subagents-and-sessions): [Model routing](#model-routing), [Delegation approval](#delegation-approval), [Spawn guard](#spawn-guard), [File collisions](#file-collisions), [Model calls in the shell](#model-calls-in-the-shell), [Sessions the agent starts](#sessions-the-agent-starts), [Nested sessions](#nested-sessions)
+- [The sidebar and the tools around it](#the-sidebar-and-the-tools-around-it): [empstack sidebar](#empstack-sidebar), [Color diagrams](#color-diagrams), [MCP idle proxy](#mcp-idle-proxy), [CLI update](#cli-update)
+- [Small by design](#small-by-design)
+
+## Keeping the work on track
+
+### Loop guard
+
+Two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call in between, is refused on the next try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
+
+### Root scans
+
+A shell command that walks a whole filesystem root (`find /`, `grep -r … /`, `rg … C:/`), in Bash or in a `bash -c` a PowerShell call starts, is refused, because on Windows it never finishes. A folder under the root, such as your home folder, passes.
+
+### Finish checks
+
+A turn that ends with open items in a plan its request wrote or advanced, unless it ends on a question or started or messaged a nested session, or a subagent that ends with an empty report or no `Status:` line, is sent back to finish.
+
+So is one whose edits changed a definition (a signature, a rename, a removal) while files that use the name went unopened that turn. It gets the list once and checks each file or says why it is unaffected.
+
+A request whose edits, its subagents' included, add 20 or more lines of code inside the project and outside `.empstack/` is sent back once to have a subagent that did not write them hunt for bugs in the change, and to fix each real one, minor ones included, test first. The brief it hands over asks for the inputs authors miss: other spellings of the same input, a call repeated, each failure of a read, write or spawn, other readers of the same data, configuration, fresh or resumed state.
+
+Replayed on 15 empstack commits that brought in 20 bugs found later, a fresh reviewer with this brief found 13.5 of them and one asked only for bugs found 9, at about $0.35 and a minute each on Sonnet (measured). A lead that already started a reviewer with that brief is not sent back.
+
+Not in `solo` mode; `bug review: off` turns it off.
+
+A request that adds 100 or more such lines without running the built-in `simplify` skill is sent back once to run it on the diff, with one `verifier` covering all its angles in place of one subagent per angle, or say in one line why not, in the same send-back after the bug review.
+
+The lead's checks wait while a subagent, or a shell or Monitor started in that request, still runs.
+
+### Prose check
+
+On by default; `prose check: off` turns it off. The first time the lead or a subagent adds a comment (by file type, lint and type directives aside) or edits agent-facing prose (`CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, `.claude/commands/`, a skill's or agent's markdown), it gets one line: cut what restates the code, turn a rule a check can enforce into that check and see it fail first, keep judgment, with the path to **technical-writing**'s "Prose agents read".
+
+Once per context, and again after it compacts. An edit that matches neither reads no file.
+
+### Autonomous scope
+
+An autonomous run fixes only what blocks its goal and lists the rest as follow-ups. With `autonomous scope: nearby` it also fixes what it finds in the code, tests and tools it works in, each in its own PR. Anything outside those stays a follow-up either way.
+
+### Reply-language check
+
+With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. Notes between tool calls are checked as the turn runs: an English one gets a reminder to write the rest of the turn in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
+
+## Saving tokens
+
+### At a glance
+
+- **slim agent.** A shorter system prompt and fewer tools. The first request is 45% smaller in a terminal and 61% smaller in the app's shell ([measured here](../README.md#a-smaller-first-request)).
+- **Tool pruning.** Tools this repository has not used lately are left out. Calling one brings it back.
+- **Deferred tools.** Rarely used tools ship as names only.
+- **Skill fold.** Unused skills lose their descriptions. Listing 8,440 → 958 characters, first request 19,377 → 16,747 tokens (Haiku session with only the built-in and empstack skills).
+- **Repository facts.** Failures repeated across sessions are flagged up front in under 150 tokens.
+- **System prompt overlay** (on by default). Patches shorten the system prompt and tool descriptions: 9,033 → 7,590 tokens in a terminal.
+- **Tool output fold.** A long output enters the conversation once; after that the agent greps the saved copy. On three long-output tasks, 7 Sonnet 5.5 runs each against runs without it, cost per task fell 76%, 37% and 76%; scores were 113–114 of 114 and 105–106 of 106.
+- **Repeat reads.** Rereading an unchanged file returns one line instead of the content.
+- **Serial reads.** Reads sent one at a time get a nudge to batch them.
+- **Adaptive autocompact.** Every prompt carries a meter such as `ctx 66k/317k` (in use / compaction point), and the model picks when to compact.
+- **Loop guard.** A call that failed three times with the same input is refused outright. On long turns a judge model catches loops.
+- **Model routing.** Each subagent gets its model and effort.
+- **`claude -p` in the shell.** Blocked unless it names a model and effort.
+
+### Tool pruning
+
+A tool a repository leaves unused over several sessions is no longer loaded there.
+
+When the model later searches for it or calls it, a hook gives it back in the same session and says pruning, not the user, had refused it. A tool given back this way, or one used before, is left out again once it goes as long unused; one a session called that pruning has not counted yet, empstack's own MCP tools and the desktop app's turn tools never are. A built-in tool Claude Code keeps listed under a rule is never pruned, since the rule would save nothing.
+
+Each session starts with one line naming what was left out, an MCP server for its tools: about 460 tokens where the names took about 6,300. A session already running when a list is written hears at its next prompt which tools left and how to get them back, since Claude Code applies the list at once and refuses a call of a removed tool before any hook runs. In auto mode, where Claude Code lists your deny rules to Claude, the rules pruning wrote are left out of that list.
+
+### Deferred tools
+
+Tools few tasks call, such as `Artifact`, `PowerShell` and `Workflow` and the desktop app's browser, artifacts and docs tools, are listed by name only, and ToolSearch loads one when the model needs it.
+
+### Skill fold
+
+On by default; `skill fold: off` turns it off. Once a repository has 20 recorded sessions (`skill fold sessions: N` sets the count, 1 to 200, also from the number field beside the switch), a skill with a description that the model called in none of the last 20 (through the Skill tool, in the main conversation or a subagent) is listed by its name alone, as Claude Code lists a skill set to `name-only` in `skillOverrides`.
+
+The Skill tool still runs it by that name, and once called it keeps its description from the next session on. empstack's own skills, and a name the session's slash commands do not list, keep theirs, and a listing in a shape empstack does not know passes through unchanged. A headless run (`claude -p`) records nothing.
+
+Measured on Claude Code 2.1.346 with only the built-in skills and empstack's, on Haiku: the listing went from 8,440 to 958 characters and the first request from 19,377 to 16,747 tokens, and a folded skill called by name loaded as before (one checkout with 20 sessions recorded and no calls, `skill fold: off` against `on`).
+
+### Repository facts
+
+A failure that repeats across sessions (say `pytest` is missing but `python -m pytest` works) becomes a fact told at session start, at most 4 facts and 150 tokens, with no model calls. On a repository's first session, its earlier Claude Code sessions are read once, so learning does not start from zero.
+
+### System prompt overlay
+
+On by default; `system prompt overlay: off` turns it off from the next session.
+
+Each request to the model goes out with patches laid over it, the original untouched. empstack ships patches that shorten the prompt, drafted from the desktop app 2.1.345's main and subagent requests: each patch in it rewrites a run of lines in a system prompt block, tool description or parameter description, and applies wherever the request has every line of that run, so a line that a setting or a newer Claude Code changes goes as is while the other patches still apply.
+
+Each line was reviewed on its own, so a paragraph a setting adds or drops beside it does not stop its patch; only a line rewritten two ways in different places also needs the two non-blank lines on each side it was reviewed among. The table holds a sha256 of each original line and the replacement, not the original.
+
+The overlaid prompt depends only on the request's system prompt and tools, so it keeps every cache hit the original would get, and the setting is read once at session start, so a session's prompt stays the same throughout. If the API answers a trimmed request with 400 and the unchanged one goes through, requests go as they came until Claude Code restarts.
+
+While it is on, the sidebar row warns `stopped: request refused` after such a 400, or `barely applies here` when the session's largest request lost under 500 tokens. Where the table matches, a terminal session loses about 0.9k to 1.4k and the desktop app about 3.4k.
+
+Your own rules go in `~/.claude/empstack/prompt-overlay.md` (`/empstack:prompt-overlay` writes them): each finds text as the model sees it, after the table, and replaces, cuts or adds to it. What your rules change, safety rules included, is on you.
+
+In a terminal (`claude -p`, Haiku, Claude Code 2.1.346) the system prompt and tools, the part every request repeats, went from 9,033 to 7,590 tokens (cache reads of repeated runs, overlay off vs on); on captured desktop-app main requests, as JSON, they went from 55,511 to 41,437 characters (2.1.345) and from 55,614 to 41,240 (2.1.347).
+
+There the how-to of starting other sessions (context, worktrees, cloud and remote targets, links) moves into the `start_session` tool's description, which loads only with that tool; on 14 real moments before a session loaded it, the share of runs that loaded it was 17/56 with the section in place and 14/56 moved (Sonnet, 4 runs each), a difference within chance (Fisher p = 0.67).
+
+The rule for splitting an accepted plan's steps into sessions moves the same way into `ExitPlanMode`'s description; it is not replay-tested, since desktop sessions on the machine it was built on accepted one plan in 30 days. How to edit and republish a published artifact moves into `Artifact`'s description; the app adds that paragraph only while the `Artifact` tool is on.
+
+### Tool output fold
+
+On by default; `tool output fold: off` turns it off. The output of a shell command or a search (Bash, PowerShell, Grep, Glob) of 2,000 characters or more, other than an error or a command that prints a file (such as `cat` or `sed -n`, unless its output reads as a log), reaches the model as a short note from its first send: its line and character counts, its first line, and the path of a copy saved in the session's folder beside Claude Code's own saved outputs.
+
+Its full text goes along once, in a system message the API clears at the next user message, so the model reads it whole for that turn and later requests carry only the note.
+
+The model trusts a system message more than a tool result, so what others wrote stays whole in its tool result: web pages, MCP and subagent results, and commands that fetch from the network (`curl`, `gh`, `ssh`, or any command with a web address in it). Others' text in a local file, such as a cloned repository searched with `rg`, still folds, inside a tag it cannot close. The note tells the model to grep the saved copy for an exact value it did not write down.
+
+Once a session, the lead's first Bash output of 6,000 characters or more that is mostly repeating lines (a build or test log) ends with a line suggesting to save such output to a file and print only the lines needed.
+
+Only on models that take system messages inside the conversation (Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, Opus 5, Opus 4.8, Fable 5 and later). If the API answers a changed request with 400 and the unchanged one goes through, the request goes as it came, and so does every later one until Claude Code restarts.
+
+Measured on Sonnet 5.5 on three long-output tasks of our benchmark (7 runs, cost at 5-minute cache prices against the same tasks without it): cost per task fell 76%, 37% and 76%, and the runs scored 113 to 114 of 114 and 105 to 106 of 106 checked facts, one computed amount and one recalled name wrong in all.
+
+### Repeat reads
+
+A Read of a file the same agent already read, with the same offset and limit and the same text back, is answered with a one-line note pointing to the earlier result while that result is still in the agent's context. The lead and each subagent count apart, and a compaction or a rewind starts the count over.
+
+### Serial reads
+
+On by default; `serial reads: off` turns it off. When the lead's or a subagent's last 3 messages each made only read-only calls (Read, Grep, Glob, LS, or a shell command that only reads), one call at a time, it gets one line: each message re-reads the whole context, so send the reads it can already name together and chain only when the next read needs the last result. Parallel reads in one message count as one message; any call that changes something ends the run.
+
+Once per context, and again after it compacts. A call that is not read-only reads no file; a read-only one reads only the transcript's last 64 KB.
+
+Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos` (see [TokenEconomizer](playbooks-and-skills.md#tokeneconomizer)).
+
+## Context and compaction
+
+### Adaptive autocompact
+
+On by default; `adaptive autocompact: off` turns it off. The lead sees a meter, `ctx 120k/267k` (tokens in use / where the chat auto-compacts), beside every prompt, after a playbook it reads and after a step it finishes. Past 75% of the compaction point it adds when to raise the point: only for short remaining work that needs details living only in the chat. The size is the one Claude Code compacts at, from `autoCompactWindow` in settings (the model's own under `modelSettings` first).
+
+The lead gets a tool, `mcp__empstack__adaptive-autocompact`, listed only while adaptive autocompact is on, with `compact` (what the summary must keep), `next` (the request to start once compacted), `autocompact` (a size you asked for, `400k` or `default`; with `once`, only until the next compaction) and `raise` (the lead's own move). Its description tells the lead to compact before a request that does not build on the chat, at any size.
+
+When the turn ends, the session compacts the way `/compact` does, keeps its ID, and sends `next`.
+
+`autocompact` sets this session's point as `/empstack-adaptive-autocompact` does. `raise` changes this session alone, at most 25% above the size you set or the session started with, and the next compaction puts it back. The `next` request shows as nothing in the chat (dim in the full transcript, ctrl+o), so nothing appears as yours. Adaptive autocompact compacts at most once per request, so the lead cannot loop.
+
+With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-adaptive-autocompact 400k` sets where this session alone auto-compacts, `400k once` holds only until the next compaction, and `default` puts it back. Asking in words does the same.
+
+### Autocompact size per model
+
+`haiku autocompact: 200k` (also `sonnet`, `opus` and `fable`; `auto` or `default` is the model's own context window) sets where that model's sessions and subagents auto-compact. It stays in step with `modelSettings.<model id>.autoCompactWindow` in `settings.json` both ways, and on the first sync the values in `settings.json` win. A changed size applies from the next session.
+
+### Compaction
+
+The summary is written as a handoff, and after it the model is told which skills and playbooks to reread and where the full transcript is.
+
+## Subagents and sessions
+
+### Model routing
+
+Every subagent brief names its switch on a `Switch:` line. A switch you pinned sets that subagent's model, and its effort when the pin names one, whatever the call asked for.
+
+At `auto`, the AI that starts the subagent picks the model and effort itself, and a call that names no `model` is refused when its agent type would run on the caller's model (`general-purpose`, `Explore`, `Plan`, or an agent file with no `model` or `model: inherit`); `fork` and a type with a model of its own pass. A call that names `model` but no `effort` is refused too, since the subagent would then run at the caller's effort on the caller's model and at the model's default on another; a model picked in the approval dialog is exempt.
+
+A reviewer (`verifier`, `interrogate reviewers`, `arena cross-judge`, `trail reviewer`) at `auto` is refused a model weaker than the main conversation's: a weaker reviewer's false alarms get filtered out, but the bugs it misses nobody catches.
+
+A size at the end of a value, as in `verifier: haiku 150k` or `feature: auto 150k`, sets where that switch's subagents auto-compact: empstack registers a copy of `worker` with that `autoCompactWindow` and runs the spawn on it. It only lowers the size your settings give a subagent, at least `100k`, and other agent types such as `general-purpose` keep the settings' size.
+
+The agents a Claude Code workflow (the `Workflow` tool) starts make no Agent call: a pin sets their model but not their effort, and `auto` refuses none of them.
+
+### Delegation approval
+
+By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, the first subagent waits for your yes after the plan.
+
+### Spawn guard
+
+By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that.
+
+### File collisions
+
+On by default; `file collisions: off` turns it off. When the lead or a subagent edits a file (Edit, Write, MultiEdit, NotebookEdit) that another subagent, still running, has edited at the same path, the edit goes through and its result carries one line naming the file and that worker. A subagent is told to leave the file and say in its report what it changed; the lead, to wait for the worker or tell it that it takes the file back.
+
+Once per file and pair of agents. A worktree gives each worker its own paths, so it never fires there. An edit no other agent made reads nothing.
+
+### Model calls in the shell
+
+A `claude -p` an agent runs in Bash or PowerShell must name `--model` and `--effort`, or it is refused, because it would run on your account's default model however small the job. Each session starts with the rule for picking one: begin at Haiku and low effort, and go up only when the answer takes judgment. A bigger model named outright runs, with that rule added to its result once per session. Pin the `claude -p` switch, as in `claude -p: haiku low`, and every such command must name that. `inherit` turns the check off. A `claude` command inside a script file is not seen.
+
+### Sessions the agent starts
+
+A desktop-app session started with `start_session` and no `model` is refused once, since it would run on your model however small its job; sending the same call again starts it on yours.
+
+### Nested sessions
+
+In the desktop app, a hook opens the brief of a session the lead starts with one line: nobody may be watching, so it decides what can be undone and stops only before a step that cannot. It does not stop on a question nobody sees.
+
+## The sidebar and the tools around it
+
+### empstack sidebar
+
+A session opens with a sidebar beside the chat, minimized where the app allows. At the top, a Context card shows the tokens in use against where the session auto-compacts (`55.3k / 287k (19%)`) with a bar that turns yellow at half and red near the point.
+
+Its folded `Breakdown`, after the traffic-light plugin, lists first what no light covers (messages, system prompt, MCP server instructions) with each one's share of that point, then three lights: 🟡 loaded (whole definitions), 🔵 listed (names and descriptions) and ⚪ deferred (in the context only once fetched, struck through).
+
+A light opens to its groups (skills, plugins, MCP, agents, system, memory) and a group to its items, each header with its count and total, every number right-aligned in its light's color; a number that changed since the card first read it shows as `A → B`.
+
+With the system prompt overlay on, the system prompt and tool rows show what the model received, with what the overlay changed dim before the number (`overlay -1.2k`; `+` where text moved into a tool): Claude Code counts them from its own unrewritten copy and leaves the difference in messages, so the card scales each by its characters before and after the overlay and gives messages the difference back, keeping the total.
+
+`Expand all` and `Fold all` open and close every light and group, and `Detail` adds each MCP server's tools, each plugin's skills and the built-in tools by name. `Hidden` counts the tools a deny rule keeps out, tool pruning's among them.
+
+Below it, the sidebar shows the stage and playbook, the playbook's steps or the session's task list with the step in progress, each subagent under the step it started in, in the traffic-light plugin's form: its switch, model, effort and tokens, a mark that turns while it runs, then `start` (its first request's input, measured from its transcript), `read`, `wrote` and `tools`, and the tools it called with their counts; a Subagents line totals them, the playbooks passed through and the next one, what this turn opened, and, folded, every playbook and skill by group.
+
+Each `claude -p` run an agent starts in Bash or PowerShell shows its model, effort, start time, state, time taken and tokens, totalled on the runs header: empstack leaves the command as sent and reads the latest request (input, cache reads and writes, output) from the session's transcript: the one a `--session-id` or `--resume` names, else the new one in the project folder whose first line is the call's prompt; a prompt that is not an argument (stdin, a variable), a loop, `--continue` or more than one call shows no tokens.
+
+A session the shell starts with no `claude` in the command, as a script's `claude -p`, its forks and theirs, shows too, from a record it writes at its first prompt naming its transcript, so it shows tokens as well; one that loads no empstack (`--setting-sources ''`) writes none.
+
+The steps, the subagents and the `claude -p` runs each sit under a header you press to fold or unfold them; a list longer than five starts folded, and folded it keeps its counts and only what is still in progress or running.
+
+A Switches block at the bottom shows every switchboard setting, one per row under sub-headings, each listing every value it takes with the current one bold in green (`mode:  solo · focused · balanced · swarm`); a square in Claude's orange before its name marks a row Claude Code applies from `settings.json`, as a legend line says: `subagent delegation` (`mode`, `subagent approval`, `nested subagents`), `nested sessions` (`nested sessions start sessions`), `autonomous runs` (`autonomous scope`), `empstack specials` (`prose check`, `serial reads`, `file collisions`, `bug review`, `skill fold`, `tool output fold`, `system prompt overlay`), `autocompact` (`auto-compact` and `idle compaction`, which write `autoCompactEnabled` and `idleCompaction` to `settings.json`, with the context idle compaction needs beside its switch, written to `settings.json`'s `env` as `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, and the setting that keeps it from firing when it is on but blocked, `adaptive autocompact`, `this session:`, a row for each of `haiku`, `sonnet`, `opus` and `fable`, and a row for `worker`, each agent file in `~/.claude/agents/` and the project's `.claude/agents/`, and any type a line names), `prompt cache` (`sessions` and `subagents`, written to `settings.json` as `promptCacheTtl` and `subagentPromptCacheTtl`), `transcripts` (`days kept`, written as `cleanupPeriodDays`), `model · effort` (`no switch`, then every other model switch in file order, with its size when it names one: `feature:  opus high 150k`), `non-interactive mode (claude -p)` (`claude -p`) and `Claude desktop app` (`mcp idle`, `mcp idle keep` when it names servers, and `cli update`).
+
+A line empstack cannot read shows in red with the value it uses instead (`mode:  swram → balanced (unreadable)`).
+
+Each row is also where you change it: press a value to write it into the switchboard, comments kept; press a size or a switch to open a field with a `set` button. A value that does not read is not saved, and the reason shows in red under the row. Under the pointer, each stage, playbook, skill, section and setting shows a line on what it does, and a value you can change underlines.
+
+`this session:` sets this session alone, as `/empstack-adaptive-autocompact` does; a model's or agent type's size applies from the next session; `default` (or `auto`) writes `auto` on a model's line, which `settings.json` syncs with, and comments an agent type's line out; on `mcp idle`, a time or `off` applies to the desktop configs at once, and `untouched` comments the line out. An agent file with a field empstack cannot copy (a `tools` list it cannot parse, say) gets no size copy, and its row says why.
+
+The sidebar rereads the switchboard at each prompt. `adaptive autocompact`, `skill fold`, `system prompt overlay`, `sidebar` and the autocompact lines take effect only in a new session, and their rows show "(next session)".
+
+`/empstack-sidebar` opens it again after you close it. `sidebar: start`, the default (an older `empstack` or `on` reads as it), opens it at session start, and again after `/reload-plugins`; with `sidebar: off` it opens only by that command.
+
+After `/reload-plugins` or in a resumed session it rebuilds from the conversation. It adds nothing to the model's context. With Korean set as the reply language, it is in Korean.
+
+### Color diagrams
+
+Asked for a picture, the model writes Mermaid text and the `diagram` skill draws it as a color SVG that follows the light or dark theme. The desktop app shows it in the file pane, and a terminal opens it in the browser. The renderer, Pele, installs on first use into `~/.claude/empstack/diagram` (2.3 MB from npm). The desktop app's file-sending tool is told that a `.mmd` file shows as plain text.
+
+### MCP idle proxy
+
+Off until you add its line. The Claude desktop app starts every local (stdio) MCP server in its config when it launches and keeps each running until it quits.
+
+With `mcp idle: 60m` in the switchboard (or `30m`, `2h`, any time), those servers go through `plugin/mcp-proxy/proxy.mjs` from each session start: it starts the real server on its first tool call and stops the server's whole process tree after that much idle time. `mcp idle keep: a, b` leaves the servers it names always on, and `mcp idle: off` puts every server back.
+
+empstack writes a config only when its text changes, after a one-time `<config>.empstack-backup`, and Claude tells you once to restart the desktop app. Without an `mcp idle` line, empstack never reads or writes a desktop config. An idle proxy holds about 13 MB. Claude Code's own MCP servers are not touched. See `plugin/mcp-proxy/README.md`.
+
+### CLI update
+
+On by default; `cli update: off` turns it off. The desktop app runs its own copy of Claude Code and turns the updater off for everything its sessions start, so the `claude` in your terminal, which `claude -p` runs, stays old unless you open a terminal session. Once a day, a session in the app starts `claude update` in the background.
+
+It touches only a native install, leaves your channel and minimum version to `claude update`, and does nothing when your settings turn updates off (`DISABLE_AUTOUPDATER` or `DISABLE_UPDATES` under `env`). A `DISABLE_AUTOUPDATER` you set in the operating system looks the same as the app's own, so there use the switch.
+
+## Small by design
+
+The idea comes from [Freehand](https://arxiv.org/abs/2612.02442): give a capable model a shell and few rules, not a preset workflow. empstack keeps that base and adds a procedure only where a trigger says it pays.
+
+[`empstack:slim`](../plugin/agents/slim.md) is a main agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. `/empstack:setup` offers it and, on yes, writes `"agent": "empstack:slim"` to `~/.claude/settings.json`; take the line out to get the default prompt back. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
+
+The model's skill listing shows five skills: the entry skill, plus `help`, `diagram`, `adaptive-autocompact` and `prompt-overlay` for requests made outside a task. The other 50 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup`, `recall`, `sharpen` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (4,000 characters), each listed skill's description (150), each agent description (250), the session-start note (689) and the `adaptive-autocompact` tool's description (660).
+
+Its hooks cost little time. Measured inside Claude Code 2.1.346 on Windows 11 (haiku, 6 sessions with empstack and 6 without, 2026-12-13), empstack adds about 15 ms to each tool call, split before and after the tool, about 15 ms to the end of each turn, about 450 ms once at session start (about 180 ms of it Claude Code loading the plugin) and about 270 ms at exit. A model reply takes 0.6 to 2 seconds, so a tool round trip grows by about one percent. Between two runs a single number moved by 20 to 30 ms, and the start and exit numbers by up to 100 ms. Rerun it with `node dev/tools/engine-bench.mjs`.

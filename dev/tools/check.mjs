@@ -296,21 +296,28 @@ for (const file of textFiles) {
   });
 }
 
-// The READMEs count the skills and list every runnable tool.
+// The READMEs and docs/ count the skills and playbooks, and docs/development lists every runnable tool.
 const unlisted = skills.length - LISTED.size;
-const READMES = {
-  "README.md": [[/shows (\d+) of (\d+) skills, and the other (\d+)/, [LISTED.size, skills.length, unlisted]], [/The other (\d+) skills and commands/, [unlisted]]],
-  "README.ko.md": [[/(\d+)개 중 (\d+)개만 보이고, 나머지 (\d+)개/, [skills.length, LISTED.size, unlisted]], [/나머지 스킬과 명령 (\d+)개/, [unlisted]]],
+const playbookCount = readdirSync(join(skillsDir, "empstack", "playbooks")).filter((f) => f.endsWith(".md")).length;
+const COUNTS = {
+  "README.md": [[/shows (\d+) of (\d+) skills, and the other (\d+)/, [LISTED.size, skills.length, unlisted]], [/one of (\d+) playbooks/, [playbookCount]], [/All (\d+) playbooks and (\d+) skills/, [playbookCount, skills.length]]],
+  "README.ko.md": [[/(\d+)개 중 (\d+)개만 보이고, 나머지 (\d+)개/, [skills.length, LISTED.size, unlisted]], [/플레이북 (\d+)개 중/, [playbookCount]], [/플레이북 (\d+)개와 스킬 (\d+)개/, [playbookCount, skills.length]]],
+  "docs/features.md": [[/The other (\d+) skills and commands/, [unlisted]]],
+  "docs/features.ko.md": [[/나머지 스킬과 명령 (\d+)개/, [unlisted]]],
 };
-const toolsDir = join(root, "dev", "tools");
-const runnable = readdirSync(toolsDir).filter((f) => /\.(mjs|py)$/.test(f) && !f.endsWith(".test.mjs") && readFileSync(join(toolsDir, f), "utf8").startsWith("#!"));
-for (const [name, counts] of Object.entries(READMES)) {
+for (const [name, counts] of Object.entries(COUNTS)) {
   const file = join(root, name);
   const text = readFileSync(file, "utf8");
   for (const [re, want] of counts) {
     const got = re.exec(text)?.slice(1).map(Number);
-    if (!got || got.join() !== want.join()) fail(file, `${re} gives ${got?.join(", ") ?? "nothing"}; the skill folder gives ${want.join(", ")}`);
+    if (!got || got.join() !== want.join()) fail(file, `${re} gives ${got?.join(", ") ?? "nothing"}; the plugin folder gives ${want.join(", ")}`);
   }
+}
+const toolsDir = join(root, "dev", "tools");
+const runnable = readdirSync(toolsDir).filter((f) => /\.(mjs|py)$/.test(f) && !f.endsWith(".test.mjs") && readFileSync(join(toolsDir, f), "utf8").startsWith("#!"));
+for (const name of ["docs/development.md", "docs/development.ko.md"]) {
+  const file = join(root, name);
+  const text = readFileSync(file, "utf8");
   for (const tool of runnable) if (!text.includes(`| \`dev/tools/${tool}\` |`)) fail(file, `the layout table lacks dev/tools/${tool}`);
 }
 
