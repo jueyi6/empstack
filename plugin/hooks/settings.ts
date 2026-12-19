@@ -1,0 +1,137 @@
+// The Claude Code settings the sidebar shows and sets: what they hold now, and a change to settings.json.
+import type { EngineInterface } from 'claude-code'
+
+import { textOf } from './config'
+import { format } from './lib/mcp-idle.mjs'
+import { IDLE_MIN_TOKENS, compactionOf } from './panel'
+import type { CacheTtl, Compaction } from './panel'
+import { configs, settingsPath } from './switches'
+
+// Claude Code's prompt cache time, read at session start and at every prompt. Unset, a session gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
+export let cacheTtl: CacheTtl = { main: '1h', sub: '5m' }
+// Days Claude Code keeps this computer's transcripts (cleanupPeriodDays); unset, 30.
+export let keptDays = 30
+export async function readKeptDays($: EngineInterface): Promise<boolean> {
+  const value: unknown = await $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined)
+  const before = keptDays
+  keptDays = typeof value === 'number' ? value : 30
+  return keptDays !== before
+}
+export async function readCacheTtl($: EngineInterface): Promise<boolean> {
+  const [force, one, main, sub, mainSet, subSet, block] = await Promise.all([
+    $.env.get('FORCE_PROMPT_CACHING_5M'),
+    $.env.get('ENABLE_PROMPT_CACHING_1H'),
+    $.env.get('CLAUDE_CODE_PROMPT_CACHE_TTL'),
+    $.env.get('CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'),
+    $.settings.read({ key: 'promptCacheTtl' }).catch(() => undefined),
+    $.settings.read({ key: 'subagentPromptCacheTtl' }).catch(() => undefined),
+    $.settings.read({ key: 'env' }).catch(() => undefined) as Promise<Record<string, unknown> | undefined>,
+  ])
+  const valid = (value: unknown) => (value === '5m' || value === '1h' ? value : undefined)
+  // An env var that settings.json's env block holds is edited there; one from the shell cannot be.
+  const inFile = (name: string) => block !== undefined && block !== null && name in block
+  const before = JSON.stringify(cacheTtl)
+  cacheTtl = force
+    ? { main: '5m', sub: '5m', isMainSet: true, isSubSet: true }
+    : {
+        main: valid(block?.CLAUDE_CODE_PROMPT_CACHE_TTL) ?? valid(main) ?? valid(mainSet) ?? '1h',
+        sub: valid(block?.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL) ?? valid(sub) ?? valid(subSet) ?? (one ? '1h' : '5m'),
+        isMainSet: valid(main) !== undefined && !inFile('CLAUDE_CODE_PROMPT_CACHE_TTL'),
+        isSubSet: valid(sub) !== undefined && !inFile('CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'),
+      }
+  return JSON.stringify(cacheTtl) !== before
+}
+
+// Claude Code's auto-compact and idle compaction settings, and the env switches over them; an env var settings.json's env block holds is read there, as for the cache time.
+export let compaction: Compaction = compactionOf(undefined, undefined, {})
+export async function readCompaction($: EngineInterface): Promise<boolean> {
+  const [auto, idle, block, disable, disableAuto, minTokens] = await Promise.all([
+    $.settings.read({ key: 'autoCompactEnabled' }).catch(() => undefined),
+    $.settings.read({ key: 'idleCompaction' }).catch(() => undefined),
+    $.settings.read({ key: 'env' }).catch(() => undefined) as Promise<Record<string, unknown> | undefined>,
+    $.env.get('DISABLE_COMPACT'),
+    $.env.get('DISABLE_AUTO_COMPACT'),
+    $.env.get('CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'),
+  ])
+  const shell: Record<string, unknown> = { DISABLE_COMPACT: disable, DISABLE_AUTO_COMPACT: disableAuto, CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: minTokens }
+  const env = Object.fromEntries(Object.entries(shell).map(([name, value]) => [name, block?.[name] ?? value]))
+  const before = JSON.stringify(compaction)
+  const inFile = block !== undefined && block !== null && 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS' in block
+  compaction = compactionOf(auto, idle, env, minTokens !== undefined && !inFile)
+  return JSON.stringify(compaction) !== before
+}
+
+// The settings sources above settings.json, by where a person finds them.
+const ABOVE = [
+  ['project', '.claude/settings.json'],
+  ['local', '.claude/settings.local.json'],
+  ['flag', '--settings'],
+  ['policy', 'managed settings'],
+] as const
+const at = (settings: unknown, path: string) =>
+  path.split('.').reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined), settings)
+
+// settings.json is Claude Code's own file, so only the keys `change` sets change, in the file's own style.
+// Not written, and why, when a source above holds another value at one of `paths` (`env.NAME` reaches into env): it would not take.
+async function editSettings($: EngineInterface, paths: string[], change: (settings: Record<string, unknown>) => void): Promise<string | undefined> {
+  if (settingsPath === undefined) await configs($)
+  if (settingsPath === undefined) throw new Error('no config folder')
+  const [text, above] = await Promise.all([textOf($, settingsPath), Promise.all(ABOVE.map(([source]) => $.settings.read({ source }).catch(() => ({}))))])
+  if (text === null) throw new Error('settings.json cannot be read')
+  const settings = text === undefined ? {} : (JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
+  change(settings)
+  const held = above.findIndex(source => paths.some(path => at(source, path) !== undefined && JSON.stringify(at(source, path)) !== JSON.stringify(at(settings, path))))
+  if (held >= 0) return `${ABOVE[held]?.[1]} sets it, and outranks settings.json`
+  await $.fs.write(settingsPath, format(settings, text ?? '{}\n'))
+  return undefined
+}
+
+export async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {
+  const envName = key === 'promptCacheTtl' ? 'CLAUDE_CODE_PROMPT_CACHE_TTL' : 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'
+  const held = await editSettings($, [key, `env.${envName}`], settings => {
+    settings[key] = value
+    // The env var outranks the setting, so one kept in settings.json's env block moves with it.
+    const envBlock = settings.env
+    if (typeof envBlock === 'object' && envBlock !== null && envName in envBlock) {
+      const kept = { ...(envBlock as Record<string, unknown>) }
+      kept[envName] = value
+      settings.env = kept
+    }
+  })
+  if (held) return held
+  cacheTtl = key === 'promptCacheTtl' ? { ...cacheTtl, main: value } : { ...cacheTtl, sub: value }
+  return undefined
+}
+
+export async function setCompaction($: EngineInterface, key: 'autoCompactEnabled' | 'idleCompaction', isOn: boolean) {
+  // Written even when on: Claude Code also reads an older autoCompactEnabled from ~/.claude.json.
+  const held = await editSettings($, [key], settings => {
+    settings[key] = isOn
+  })
+  if (held) return held
+  compaction = key === 'autoCompactEnabled' ? { ...compaction, isAutoOn: isOn } : { ...compaction, isIdleOn: isOn }
+  return undefined
+}
+
+export async function setKeptDays($: EngineInterface, days: number) {
+  const held = await editSettings($, ['cleanupPeriodDays'], settings => {
+    settings.cleanupPeriodDays = days
+  })
+  if (held) return held
+  keptDays = days
+  return undefined
+}
+
+export async function setIdleMin($: EngineInterface, name: string, size: number | 'default') {
+  const held = await editSettings($, [`env.${name}`], settings => {
+    const block = typeof settings.env === 'object' && settings.env !== null ? { ...(settings.env as Record<string, unknown>) } : {}
+    // Claude Code reads only digits there: 300k goes in as 300000.
+    if (size === 'default') delete block[name]
+    else block[name] = String(size)
+    if (Object.keys(block).length > 0) settings.env = block
+    else delete settings.env
+  })
+  if (held) return held
+  compaction = { ...compaction, minTokens: size === 'default' ? IDLE_MIN_TOKENS : size }
+  return undefined
+}

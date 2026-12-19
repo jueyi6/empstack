@@ -1,0 +1,74 @@
+// A value set in the sidebar's Switches, checked and written to the file that holds it. Gives back why when it was not saved.
+import type { EngineInterface } from 'claude-code'
+
+import { setSessionAutocompact } from './compaction'
+import { syncDesktop, takeDesktopNote } from './desktop-sync'
+import { windowOf } from './lib/compaction.mjs'
+import { withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
+import { autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
+import type { Model } from './lib/switchboard.mjs'
+import { LABELS } from './panel'
+import type { SwitchEdit } from './panel'
+import { setCacheTtl, setCompaction, setIdleMin, setKeptDays } from './settings'
+import { registerCopies } from './spawn'
+import { board, labels, writeBoard } from './switches'
+
+async function editBoard($: EngineInterface, change: (text: string) => string) {
+  await writeBoard($, change)
+  await registerCopies($, true).catch(() => undefined)
+}
+
+export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: string): Promise<string | undefined> {
+  const typed = value.trim()
+  if (edit.kind === 'cache') {
+    if (typed !== '5m' && typed !== '1h') return labels.badCache
+    return setCacheTtl($, edit.line, typed)
+  }
+  if (edit.kind === 'compaction') return setCompaction($, edit.line, typed === 'on')
+  if (edit.kind === 'retention') {
+    // Claude Code takes any whole number from 1; past 2^53 - 1 a number is not held exactly.
+    const days = Number(typed)
+    if (!/^\d+$/.test(typed) || !Number.isSafeInteger(days) || days < 1) return labels.badDays
+    return setKeptDays($, days)
+  }
+  const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
+  if (edit.kind === 'foldSessions') {
+    const count = /^\d+$/.test(typed) ? Number(typed) : 0
+    if (count < 1 || count > 200) return labels.badCount
+    await editBoard($, text => withLine(text, edit.line, String(count)))
+    return undefined
+  }
+  if (edit.kind === 'idleMin') {
+    const size = windowOf(raw)
+    if (size === undefined) return labels.badSize
+    return setIdleMin($, edit.line, size)
+  }
+  if (edit.kind === 'session') {
+    if (windowOf(raw) === undefined) return labels.badSize
+    return setSessionAutocompact($, raw)
+  }
+  if (edit.kind === 'autocompact') {
+    const size = autocompactValue(raw)
+    if (size === undefined) return labels.badAutocompact
+    await editBoard($, text => withAutocompactLine(text, edit.line.split(' ')[0] as Model, size))
+    return undefined
+  }
+  if (edit.kind === 'subagent') {
+    const size = autocompactValue(raw || 'default')
+    if (size === undefined) return labels.badAutocompact
+    await editBoard($, text => (size === 'auto' ? withoutLine(text, edit.line) : withLine(text, edit.line, sizeName(size))))
+    return undefined
+  }
+  if (edit.kind === 'seat') {
+    if (raw === '' || !raw.split(',').every(isSeat)) return labels.badSeat
+    await editBoard($, text => withLine(text, edit.line, raw.toLowerCase()))
+    return undefined
+  }
+  const isIdle = edit.line === 'mcp idle'
+  await editBoard($, text => (isIdle && value === labels.untouched ? withoutLine(text, edit.line) : withLine(text, edit.line, value)))
+  if (isIdle) {
+    await syncDesktop($, board)
+    takeDesktopNote()
+  }
+  return undefined
+}

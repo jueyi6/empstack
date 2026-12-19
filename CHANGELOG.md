@@ -5,6 +5,7 @@
 ### Changed
 
 - A session ends about 0.1 s sooner on Windows. empstack starts the session's fold in the background and no longer waits for the shell that starts it to exit. From the turn's end to the end of that work took a median 321 ms, against 437 ms, in 14 interleaved `claude -p` sessions per side of over 20 s each, and all 28 were folded. An exit without empstack takes about 0.8 s here, which this does not change.
+- For maintainers: the hooks module is split by job. `plugin/hooks/module.tsx` goes from 1,830 lines to about 320, and the sidebar's drawing, the switchboard, Claude Code's settings, running agents and sessions, changed spawns, the desktop app's config and the skill records each have a file, which alone changes the values it keeps. Nothing a user sees changes.
 - For maintainers: a release deletes its `release/<version>` branch once GitHub shows its PR merged. Before, one stayed behind after every release.
 
 ## 0.15.51.21 (2026-12-19)

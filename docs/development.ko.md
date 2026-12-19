@@ -21,7 +21,7 @@
 | `plugin/skills/empstack/` | 진입 스킬, 플레이북, `worker.md`, PR 스크립트 |
 | `plugin/skills/<이름>/` | 그 밖의 스킬과 명령 |
 | `plugin/agents/` | `slim`(짧은 메인 에이전트), `worker`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
-| `plugin/hooks/` | 훅 모듈 `module.tsx`. 훅 이벤트마다 하는 검사는 `lib/`(TokenEconomizer는 `lib/te/`)에 있고, `tools.ts`와 사이드바의 `panel.ts`도 여기 있습니다. |
+| `plugin/hooks/` | 훅 모듈 `module.tsx`. 훅 이벤트마다 하는 검사는 `lib/`(TokenEconomizer는 `lib/te/`)에 있고, `tools.ts`와 사이드바(`sidebar.tsx`, 그릴 행은 `panel.ts`가 계산)도 여기 있습니다. 모듈이 기억하는 값은 종류마다 파일이 하나씩입니다: 스위치보드 `switches.ts`, Claude Code 설정 `settings.ts`, 실행 중인 서브에이전트와 세션 `running.ts`, 바꿔 보내는 서브에이전트 생성 `spawn.ts`. |
 | `plugin/mcp-proxy/` | `mcp idle` 스위치. `proxy.mjs`는 Claude 데스크톱 앱의 MCP 서버를 첫 도구 호출 때 켜고 일정 시간 안 쓰면 끄며, `wrap.mjs`는 데스크톱 설정 파일이 이 프록시를 거치게 손으로 바꿈. 세션 시작 때는 훅 모듈이 `hooks/lib/mcp-idle.mjs`로 같은 일을 함. `mcp-proxy/README.md` 참고 |
 | `plugin/te/` | empstack의 변경에 `# empstack:` 주석을 단 TokenEconomizer |
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | 원본 라이선스 원문, 스킬이 쓰는 용어 |

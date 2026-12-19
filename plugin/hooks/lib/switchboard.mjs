@@ -10,7 +10,7 @@ export { MODEL_IDS } from "./model-key.mjs";
 
 const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
-// Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/module.tsx).
+// Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/spawn.ts).
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
 // Switches that are gone: a leftover line is ignored.

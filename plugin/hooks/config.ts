@@ -124,3 +124,19 @@ export function report($: EngineInterface, where: string, error: unknown) {
     await $.fs.write(file, `${before}${new Date().toISOString()} ${where}\n${(error as Error)?.stack ?? error}\n\n`)
   })().catch(() => undefined)
 }
+
+// undefined when there is none, null when it is there and cannot be read, which is logged.
+export async function textOf($: EngineInterface, path: string): Promise<string | undefined | null> {
+  try {
+    return await $.fs.read(path)
+  } catch (error) {
+    if (!(await $.fs.exists(path).catch(() => true))) return undefined
+    report($, `read ${path}`, error)
+    return null
+  }
+}
+
+// For a file whose failed read counts as none.
+export async function readOr($: EngineInterface, path: string | undefined) {
+  return path === undefined ? undefined : ((await textOf($, path)) ?? undefined)
+}

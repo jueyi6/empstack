@@ -257,7 +257,7 @@ const without = (compact: string, next: string | undefined) =>
 
 The next request arrives as its own message right after this summary. Leave it out of the summary: ${next}` : compact
 
-// An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row module.tsx draws empty.
+// An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row sidebar.tsx draws empty.
 // A vetoed compaction drops the request too; one that failed still sends it, so the Lead's turn is not lost, and says it did not compact.
 export async function act($: EngineInterface, isAnswered: boolean) {
   const job = queued

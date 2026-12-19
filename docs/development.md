@@ -21,7 +21,7 @@
 | `plugin/skills/empstack/` | The entry skill, its playbooks, `worker.md`, PR scripts. |
 | `plugin/skills/<name>/` | Every other skill and command. |
 | `plugin/agents/` | `slim` (the short main agent), `worker` (subagent for any work) and `comment-sicko` (comment review). |
-| `plugin/hooks/` | The hooks module `module.tsx`: its checks on each hook event in `lib/` (TokenEconomizer's in `lib/te/`), `tools.ts` and the sidebar's `panel.ts`. |
+| `plugin/hooks/` | The hooks module `module.tsx`: its checks on each hook event in `lib/` (TokenEconomizer's in `lib/te/`), `tools.ts`, the sidebar (`sidebar.tsx`, on the rows `panel.ts` works out), and a file for each thing the module keeps: the switchboard (`switches.ts`), Claude Code's settings (`settings.ts`), running subagents and sessions (`running.ts`), changed spawns (`spawn.ts`). |
 | `plugin/mcp-proxy/` | The `mcp idle` switch: `proxy.mjs` starts a Claude desktop app MCP server on its first tool call and stops it after an idle time, and `wrap.mjs` routes the desktop configs through it by hand. The hooks module does the same at session start with `plugin/hooks/lib/mcp-idle.mjs`. See `plugin/mcp-proxy/README.md`. |
 | `plugin/te/` | TokenEconomizer, with empstack's changes marked `# empstack:`. |
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | The upstream license texts, and the terms the skills use. |
