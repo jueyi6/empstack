@@ -21,6 +21,7 @@
 - The loop guard redirects on an unsure verdict only once the turn has run past the length usual for that repository, as TokenEconomizer now does.
 - Wayfinder: a research ticket always leads to a grilling ticket where you discuss what it found, and the map is done only once Not yet specified is empty. With no ready ticket left, it asks you how to turn those lines into tickets.
 - For maintainers: `live-check.mjs --base` starts the session it compares with under `empstack:slim` too. Without it, the memory rules only that agent gets counted as growth of the session-start note.
+- For maintainers: the engine record is Claude Code 2.1.353. What changed in it needed no change here.
 
 ### Fixed
 

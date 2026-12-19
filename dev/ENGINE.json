@@ -1,9 +1,9 @@
 {
- "version": "2.1.346",
- "recorded": "2026-12-15",
+ "version": "2.1.353",
+ "recorded": "2026-12-19",
  "entrypoints": {
   "cli": {
-   "tokens": 27626,
+   "tokens": 26832,
    "items": {
     "section:pronouns": {
      "chars": 357,
@@ -34,8 +34,8 @@
      "hash": "c16ef3a0e06b3d97"
     },
     "section:memory": {
-     "chars": 2489,
-     "hash": "b558c96cff137a09"
+     "chars": 2788,
+     "hash": "8aeeaf017e28f2a1"
     },
     "section:env_info_model": {
      "chars": 126,
@@ -51,15 +51,15 @@
     },
     "attachment:deferred_tools_delta": {
      "chars": 594,
-     "hash": "209323b5d286596d"
+     "hash": "7ca0ba2beeeb9341"
     },
     "attachment:agent_listing_delta": {
      "chars": 3707,
      "hash": "8aa857f0e8b6e31d"
     },
     "attachment:skill_listing": {
-     "chars": 7779,
-     "hash": "10229cf9c02564ec"
+     "chars": 8010,
+     "hash": "83b6122c36d5f57b"
     },
     "attachment:total_tokens_reminder": {
      "chars": 49,
@@ -70,8 +70,8 @@
      "hash": "1aa88b32f7864642"
     },
     "attachment:instructions": {
-     "chars": 4125,
-     "hash": "f3b1b73916f265a2"
+     "chars": 2800,
+     "hash": "2fee111744fc4c42"
     },
     "attachment:session_context": {
      "chars": 882,
@@ -98,11 +98,6 @@
     "tool:CronList": {
      "chars": 60,
      "hash": "e828588f12f74bbc",
-     "deferred": true
-    },
-    "tool:DesignSync": {
-     "chars": 5836,
-     "hash": "916b229ea40dec2a",
      "deferred": true
     },
     "tool:Edit": {
@@ -152,8 +147,8 @@
      "deferred": true
     },
     "tool:Read": {
-     "chars": 911,
-     "hash": "3ab997ce1e622914"
+     "chars": 905,
+     "hash": "74a795aac9dcfb58"
     },
     "tool:RemoteTrigger": {
      "chars": 5443,
@@ -162,15 +157,20 @@
     },
     "tool:ReportFindings": {
      "chars": 574,
-     "hash": "123bf325dcafb215"
+     "hash": "1dca9cd58eb46bf7"
+    },
+    "tool:SavePlugin": {
+     "chars": 1881,
+     "hash": "791195b9715c7bb9",
+     "deferred": true
     },
     "tool:ScheduleWakeup": {
      "chars": 3148,
-     "hash": "e2e4a195aee80d32"
+     "hash": "1d074267f3656fca"
     },
     "tool:SendMessage": {
-     "chars": 5660,
-     "hash": "832edf30a23d01ea",
+     "chars": 4761,
+     "hash": "cb7fd1ddd5b11a0d",
      "deferred": true
     },
     "tool:TaskStop": {
@@ -188,8 +188,8 @@
      "deferred": true
     },
     "tool:Workflow": {
-     "chars": 3458,
-     "hash": "f67034f2da13159a"
+     "chars": 3554,
+     "hash": "32f02829fb2e1421"
     },
     "tool:Write": {
      "chars": 240,
@@ -197,7 +197,7 @@
     },
     "tool:Agent": {
      "chars": 3225,
-     "hash": "86695ee118a2d0a0"
+     "hash": "3b1d5ee626596cca"
     },
     "tool:Skill": {
      "chars": 1417,
@@ -208,8 +208,8 @@
      "hash": "a2d8366cee058fd2"
     },
     "tool:Bash": {
-     "chars": 2864,
-     "hash": "d356fd5bb6f45000"
+     "chars": 2865,
+     "hash": "4ef266b499709f0f"
     },
     "tool:DeferredToolPlaceholder": {
      "chars": 83,
@@ -228,7 +228,7 @@
    }
   },
   "claude-desktop": {
-   "tokens": 43168,
+   "tokens": 42760,
    "items": {
     "section:pronouns": {
      "chars": 357,
@@ -259,8 +259,8 @@
      "hash": "c16ef3a0e06b3d97"
     },
     "section:memory": {
-     "chars": 2500,
-     "hash": "b558c96cff137a09"
+     "chars": 2799,
+     "hash": "8aeeaf017e28f2a1"
     },
     "section:env_info_model": {
      "chars": 126,
@@ -276,15 +276,15 @@
     },
     "attachment:deferred_tools_delta": {
      "chars": 695,
-     "hash": "18d4bdb326d0e15f"
+     "hash": "159d3cd5a83b8a15"
     },
     "attachment:agent_listing_delta": {
-     "chars": 4780,
-     "hash": "cef0edb54fec5c1d"
+     "chars": 4886,
+     "hash": "58c94706fb7035fa"
     },
     "attachment:skill_listing": {
-     "chars": 9721,
-     "hash": "7e78e8b85df5f0e3"
+     "chars": 9952,
+     "hash": "39a88344c4a2701e"
     },
     "attachment:total_tokens_reminder": {
      "chars": 49,
@@ -295,8 +295,8 @@
      "hash": "1aa88b32f7864642"
     },
     "attachment:instructions": {
-     "chars": 4125,
-     "hash": "f3b1b73916f265a2"
+     "chars": 2800,
+     "hash": "2fee111744fc4c42"
     },
     "attachment:session_context": {
      "chars": 882,
@@ -311,12 +311,12 @@
      "hash": "b55198fb37a26b44"
     },
     "tool:Artifact": {
-     "chars": 22456,
-     "hash": "7bdda952860a5a03"
+     "chars": 22488,
+     "hash": "f26c2434c31a6e48"
     },
     "tool:ArtifactComments": {
-     "chars": 5773,
-     "hash": "ca08d4757d4e08bb",
+     "chars": 6061,
+     "hash": "4d2b4180942dc80a",
      "deferred": true
     },
     "tool:ArtifactData": {
@@ -337,11 +337,6 @@
     "tool:CronList": {
      "chars": 60,
      "hash": "e828588f12f74bbc",
-     "deferred": true
-    },
-    "tool:DesignSync": {
-     "chars": 5940,
-     "hash": "9fbdd299a4989b04",
      "deferred": true
     },
     "tool:Edit": {
@@ -401,8 +396,8 @@
      "deferred": true
     },
     "tool:Read": {
-     "chars": 911,
-     "hash": "3ab997ce1e622914"
+     "chars": 905,
+     "hash": "74a795aac9dcfb58"
     },
     "tool:RemoteTrigger": {
      "chars": 5443,
@@ -411,11 +406,16 @@
     },
     "tool:ReportFindings": {
      "chars": 574,
-     "hash": "123bf325dcafb215"
+     "hash": "1dca9cd58eb46bf7"
+    },
+    "tool:SavePlugin": {
+     "chars": 1881,
+     "hash": "791195b9715c7bb9",
+     "deferred": true
     },
     "tool:ScheduleWakeup": {
      "chars": 3148,
-     "hash": "e2e4a195aee80d32"
+     "hash": "1d074267f3656fca"
     },
     "tool:SearchPlugins": {
      "chars": 705,
@@ -428,8 +428,8 @@
      "deferred": true
     },
     "tool:SendMessage": {
-     "chars": 5660,
-     "hash": "832edf30a23d01ea",
+     "chars": 4761,
+     "hash": "cb7fd1ddd5b11a0d",
      "deferred": true
     },
     "tool:SendUserFile": {
@@ -460,16 +460,16 @@
      "deferred": true
     },
     "tool:Workflow": {
-     "chars": 3458,
-     "hash": "f67034f2da13159a"
+     "chars": 3554,
+     "hash": "32f02829fb2e1421"
     },
     "tool:Write": {
      "chars": 240,
      "hash": "d36b2456da418dfd"
     },
     "tool:Agent": {
-     "chars": 3047,
-     "hash": "296ee2d3382e7fff"
+     "chars": 3450,
+     "hash": "69e308045dd93913"
     },
     "tool:Skill": {
      "chars": 1417,
@@ -480,8 +480,8 @@
      "hash": "7f605920f6c4370b"
     },
     "tool:Bash": {
-     "chars": 2792,
-     "hash": "c82ea6a6c3e127bc"
+     "chars": 2793,
+     "hash": "06469e8d162bfe75"
     },
     "tool:DeferredToolPlaceholder": {
      "chars": 83,
