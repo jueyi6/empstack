@@ -7,7 +7,7 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 Call the Skill tool for an empstack skill in your skill listing. Read and follow any other, such as **arena**, at `../<name>/SKILL.md` from this file. A playbook title is `playbooks/<title in kebab case>.md`.
 
-**How closely you follow this.** The Contract always holds. A procedure applies only when its condition holds.
+**How closely you follow this.** The Contract always holds. A playbook is a short file of steps and checks for one kind of work. Before your first tool call, say in one line which playbook you take, or why you take none. If you take one, read it next.
 
 ## Playbooks
 
