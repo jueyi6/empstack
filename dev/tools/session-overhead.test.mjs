@@ -37,7 +37,7 @@ test("the source table is ordered and the first match wins", () => {
 test("foreign and legacy hooks are split from empstack's own", () => {
   assert.equal(classify("mpstack is this user's engineering workflow."), "legacy");
   assert.equal(classify("[pstack finish check] open items"), "legacy");
-  assert.equal(classify("Contents of C:\\Users\\after\\Documents\\repos\\empstack\\docs\\AGENTS.md: rules"), "foreign");
+  assert.equal(classify("Contents of C:\\Users\\me\\Documents\\repos\\empstack\\docs\\AGENTS.md: rules"), "foreign");
   assert.equal(classify("Another plugin says hello"), "foreign");
   const row = scan([hook("empstack context: 10%", "mpstack is this user's workflow", "something foreign")]);
   const s = summarize([row]);

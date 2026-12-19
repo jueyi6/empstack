@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- For maintainers: the system prompt overlay's planning notes and a two-task bench result left the repository. Nothing in it read them.
+
 ## 0.15.51.20 (2026-12-19)
 
 ### Changed
