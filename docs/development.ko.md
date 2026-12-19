@@ -27,7 +27,7 @@
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | 원본 라이선스 원문, 스킬이 쓰는 용어 |
 | `docs/`, `assets/` | README가 링크하는 문서와 그림 |
 | `dev/` | 설치에 들어가지 않는 관리자 파일 |
-| `dev/readme-art/` | README의 사이드바 그림을 실제 코드와 가상의 작업으로 다시 그림: `python dev/readme-art/render.py`. 사이드바가 바뀌면 실행함 |
+| `dev/readme-art/` | README의 사이드바 그림을 실제 코드와 가상의 작업으로 다시 그림: `python dev/readme-art/render.py`. 사이드바가 바뀌면 실행함. `node dev/readme-art/tokens.mjs`는 README의 토큰 표로 첫 요청 그림을 다시 그림 |
 | `dev/UPSTREAM.json` | 원본의 버전과 커밋 |
 | `dev/tests/` | 훅 테스트와 MCP 프록시 테스트 |
 | `dev/tools/upstream.mjs` | 기준 커밋 이후 원본에서 바뀐 파일과 커밋을 보여 주는 읽기 전용 도구 |

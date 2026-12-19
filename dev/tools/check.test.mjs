@@ -98,6 +98,28 @@ test("a playbook path given from the skill's root, a PR body rule worker.md word
   }
 });
 
+test("a token table the README's picture was not drawn from, or whose percentage is wrong, is reported", () => {
+  const dir = copyTree();
+  try {
+    const lint = (file, from, to) => {
+      const path = join(dir, file);
+      const before = readFileSync(path, "utf8");
+      assert.match(before, from);
+      writeFileSync(path, before.replace(from, to));
+      const run = spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
+      writeFileSync(path, before);
+      assert.equal(run.status, 1, run.stdout + run.stderr);
+      return run.stdout;
+    };
+    const moved = lint("README.md", /\| ([\d,]+)( \(\d+% less\) \|)/, (_, n, rest) => `| ${(Number(n.replace(/,/g, "")) + 1).toLocaleString("en-US")}${rest}`);
+    assert.match(moved, /^assets\/tokens-en-light\.svg: differs from the README's token table/m);
+    assert.doesNotMatch(moved, /tokens-ko/);
+    assert.match(lint("README.ko.md", /\(\d+% 적음\)/, "(1% 적음)"), /^README\.md: .+\(1% 적음\) is \d+% below \d+$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test("a workflow that drops Node 24 or EMPSTACK_REQUIRE_TE is reported", () => {
   const dir = copyTree();
   try {

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The README shows the first request's tokens as a picture, in light and dark. The table is under "How it was measured", and `check.mjs` fails when the two differ.
 - The README's token table is measured again on Claude Code 2.1.353: a first request carries 52% fewer tokens in a terminal and 65% fewer in a shell the desktop app opens (45% and 61% on 2.1.346).
 
 ### Fixed

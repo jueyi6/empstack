@@ -14,6 +14,7 @@ import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
 import { hooksTypecheck } from "./hooks-typecheck.mjs";
 import { scriptsTypecheck } from "./scripts-typecheck.mjs";
+import { pictures } from "../readme-art/tokens.mjs";
 import { moduleTest } from "./module-test.mjs";
 import { sandbox } from "./sandbox.mjs";
 import { quietRun } from "./quiet-run.mjs";
@@ -315,6 +316,15 @@ for (const [name, counts] of Object.entries(COUNTS)) {
     const got = re.exec(text)?.slice(1).map(Number);
     if (!got || got.join() !== want.join()) fail(file, `${re} gives ${got?.join(", ") ?? "nothing"}; the plugin folder gives ${want.join(", ")}`);
   }
+}
+// The picture of the first request is drawn from the README's token table.
+try {
+  for (const { path, svg } of pictures(root)) {
+    const file = join(root, path);
+    if (!existsSync(file) || readFileSync(file, "utf8").replace(/\r/g, "") !== svg) fail(file, "differs from the README's token table: run node dev/readme-art/tokens.mjs");
+  }
+} catch (e) {
+  fail(join(root, "README.md"), e.message);
 }
 const toolsDir = join(root, "dev", "tools");
 const runnable = readdirSync(toolsDir).filter((f) => /\.(mjs|py)$/.test(f) && !f.endsWith(".test.mjs") && readFileSync(join(toolsDir, f), "utf8").startsWith("#!"));

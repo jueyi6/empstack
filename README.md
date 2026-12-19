@@ -108,15 +108,22 @@ Each playbook ends by naming the one that comes next. Autonomous run and Worktre
 
 ## A smaller first request
 
-| Prompt tokens of the first request in an empty folder | From a terminal | From the desktop app's shell |
-| --- | ---: | ---: |
-| Claude Code alone | 26,742 | 42,670 |
-| Claude Code with empstack and `empstack:slim` | 12,856 (52% less) | 14,846 (65% less) |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tokens-en-dark.svg">
+    <img src="assets/tokens-en-light.svg" width="480" alt="First request in an empty folder: prompt tokens of Claude Code alone and with empstack, from a terminal and from the desktop app's shell. The numbers are in the table below.">
+  </picture>
+</p>
 
 This is what a request carries before your work starts, not the total cost of a task. Playbooks and subagents add tokens as they run. Every number in these docs comes with how it was measured.
 
 <details>
 <summary>How it was measured, and how to repeat it</summary>
+
+| Prompt tokens of the first request in an empty folder | From a terminal | From the desktop app's shell |
+| --- | ---: | ---: |
+| Claude Code alone | 26,742 | 42,670 |
+| Claude Code with empstack and `empstack:slim` | 12,856 (52% less) | 14,846 (65% less) |
 
 Claude Code CLI 2.1.353, Haiku 5.5 at low effort, 2026-12-19, no user settings or MCP servers. Five runs of each, one at a time, gave the same count. Both columns are the CLI. A shell the desktop app opens sets `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, and Claude Code then loads more tools, such as `Artifact`. A session in the app itself was not measured.
 

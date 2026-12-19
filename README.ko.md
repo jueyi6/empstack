@@ -108,15 +108,22 @@ Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하�
 
 ## 첫 요청이 작습니다
 
-| 빈 폴더에서 보낸 첫 요청의 프롬프트 토큰 | 터미널 | 데스크톱 앱의 셸 |
-| --- | ---: | ---: |
-| Claude Code만 | 26,742 | 42,670 |
-| Claude Code + empstack + `empstack:slim` | 12,856 (52% 적음) | 14,846 (65% 적음) |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tokens-ko-dark.svg">
+    <img src="assets/tokens-ko-light.svg" width="480" alt="빈 폴더에서 보낸 첫 요청의 프롬프트 토큰: Claude Code만 쓸 때와 empstack과 함께 쓸 때, 터미널과 데스크톱 앱의 셸. 숫자는 아래 표에 있습니다.">
+  </picture>
+</p>
 
 작업을 시작하기 전에 요청 하나에 실리는 양이고, 작업 전체 비용이 아닙니다. 플레이북과 서브에이전트는 도는 만큼 토큰을 씁니다. 이 문서들의 숫자는 모두 어떻게 쟀는지 함께 적습니다.
 
 <details>
 <summary>측정 방법과 재현</summary>
+
+| 빈 폴더에서 보낸 첫 요청의 프롬프트 토큰 | 터미널 | 데스크톱 앱의 셸 |
+| --- | ---: | ---: |
+| Claude Code만 | 26,742 | 42,670 |
+| Claude Code + empstack + `empstack:slim` | 12,856 (52% 적음) | 14,846 (65% 적음) |
 
 Claude Code CLI 2.1.353, Haiku 5.5 low, 2026-12-19, 사용자 설정과 MCP 서버 없음. 하나씩 5회 재서 모두 같은 값이 나왔습니다. 두 열 모두 CLI로 쟀습니다. 데스크톱 앱이 여는 셸에는 `CLAUDE_CODE_ENTRYPOINT=claude-desktop`이 있어서 `Artifact` 같은 도구가 더 실립니다. 앱 안의 세션은 재지 않았습니다.
 

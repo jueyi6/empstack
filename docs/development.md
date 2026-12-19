@@ -27,7 +27,7 @@
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | The upstream license texts, and the terms the skills use. |
 | `docs/`, `assets/` | The pages the README links to, and its pictures. |
 | `dev/` | Maintainer files that an install does not carry. |
-| `dev/readme-art/` | Redraws the README's pictures of the sidebar from its code, with a made-up task: `python dev/readme-art/render.py`. Run it after the sidebar changes. |
+| `dev/readme-art/` | Redraws the README's pictures of the sidebar from its code, with a made-up task: `python dev/readme-art/render.py`. Run it after the sidebar changes. `node dev/readme-art/tokens.mjs` redraws the first-request picture from the README's token table. |
 | `dev/UPSTREAM.json` | The upstream versions and commits this tree comes from. |
 | `dev/tests/` | The hook tests and the MCP proxy tests. |
 | `dev/tools/upstream.mjs` | Read-only check: the upstream files and commits that changed since the pins. |
