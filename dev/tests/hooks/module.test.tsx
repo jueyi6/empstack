@@ -495,6 +495,22 @@ test('sidebar: start opens the sidebar at session start, before any skill or pla
   expect(opened).toEqual([{ id: 'empstack', title: `empstack v${VERSION}`, placement: 'widget' }])
 })
 
+test("a read of empstack's own skill files needs no yes; every other answer stands", async ($, on) => {
+  const { root } = engine(on)
+  let verdict: { decision: string; reason?: string } = { decision: 'ask', reason: 'outside the working folder' }
+  on('tool.check', () => verdict as never)
+  await $.session.start(START)
+  const check = async (tool: string, input: object) => ((await $.tool.check({ tool, input } as never)) as { decision: string }).decision
+  const own = `${root()}/skills/grill/SKILL.md`
+  expect(await check('Read', { file_path: own })).toBe('allow')
+  expect(await check('Bash', { command: `cat "${own.replace(/\\/g, '/')}"` })).toBe('allow')
+  expect(await check('Bash', { command: `cat "${own.replace(/\\/g, '/')}" && touch x` })).toBe('ask')
+  expect(await check('Read', { file_path: '/etc/passwd' })).toBe('ask')
+  expect(await check('Edit', { file_path: own })).toBe('ask')
+  verdict = { decision: 'deny', reason: 'a deny rule' }
+  expect(await check('Read', { file_path: own })).toBe('deny')
+})
+
 test('a playbook the session reads is its stage, with its steps and what comes next, on every surface', async ($, on) => {
   const { root, opened } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)

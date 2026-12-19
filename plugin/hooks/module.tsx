@@ -79,6 +79,7 @@ import {
 import type { Agent, AgentStatus, CacheTtl, Catalog, Compaction, Entry, Group, List, Listed, Mark, StepStatus, Tally, SwitchEdit, SwitchRow, SwitchesView, Uncopied } from './panel'
 import { io } from './io'
 import { under } from './lib/paths.mjs'
+import { readsOwnSkills } from './lib/own-files.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
 import { register as pretool } from './pretool'
 import { folded, saw, withNote } from './tool-output-fold'
@@ -1102,6 +1103,11 @@ export const register: Register = (on, options) => {
     return isAdaptive && isMain(e) && key?.startsWith('playbook/') ? withSize($, result) : result
   })
 
+  // The session-start note sends the model to these files, so reading them asks for no yes. A deny stays a deny.
+  on('tool.check', { tool: ['Read', 'Bash'] }, async ($, e, next) => {
+    const verdict = await next(e)
+    return verdict.decision === 'ask' && readsOwnSkills(e.tool, e.input, $.plugin.root) ? { decision: 'allow', reason: "a read of empstack's own skill files" } : verdict
+  })
   on('tool.call', { tool: PLAN_TOOLS }, async ($, e, next) => {
     const result = await next(e)
     if (!isMain(e)) return result

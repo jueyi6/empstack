@@ -11,6 +11,7 @@
 
 ### Fixed
 
+- In the default and `acceptEdits` modes, Claude Code no longer asks before the model reads empstack's own skill files. empstack allows a Read inside its `skills` folder, and a shell command that is only a `cat` or `head` of `.md` files there; deny rules, writes and other folders are as before.
 - For maintainers: `check.mjs` no longer fails now and then on a busy machine in the tests that give a pruned tool back. Their stand-in for the plugin's io stopped `te toolprune restore` after 4 seconds, and now gives it 60; the plugin's own limit is unchanged.
 
 ### Removed
