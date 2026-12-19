@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- Tool pruning costs nothing in auto mode again. Claude Code now shows Claude every deny rule of the settings there, the ones tool pruning writes among them, so each pruned tool was named again: about 5,700 tokens in a session's first request with 295 rules, and in each subagent's. empstack takes its own rules out of that list; your own rules stay in it, and Claude Code still applies them all.
 - Text in a tool or test output can no longer pass for instructions by closing the tag around it: the tool output fold and the test-run note escape their own tag inside the output, and the note now puts the output in one. A web page could close the fold's tag and have the rest read as a system message.
 - The tool output fold leaves what others wrote in its tool result: web pages, MCP and subagent results, and shell commands that fetch from the network (`curl`, `gh`, `ssh`, or any command with a web address in it). It moved them into a system message, which the model trusts above your own words. Only output made on this machine (Bash, PowerShell, Grep, Glob) folds now; over this project's transcripts that is 82% of the characters that would have folded before.
 - A message typed while an adaptive compaction runs no longer brings up a "hook blocked a prompt" notice: the request it overtook is not sent at all.

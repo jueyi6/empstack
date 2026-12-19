@@ -240,6 +240,15 @@ async function firstMap(input, io, at, session) {
   return answer;
 }
 
+// The deny rules tool pruning wrote for this checkout that its settings still hold.
+export async function prunedRules(input, io) {
+  const at = await lastLook(input, io);
+  if (!at?.repo) return [];
+  const [doc, denied] = await Promise.all([io.read(`${at.store}/untool_applied.json`), io.deniedTools()]);
+  const { removed } = await appliedIn(json(doc), at.repo.root, io);
+  return denied ? removed.filter((rule) => denied.includes(rule)) : removed;
+}
+
 export async function userPrompt(input, io) {
   const at = await arrive(input, io);
   if (!at) return;

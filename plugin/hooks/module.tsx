@@ -3,6 +3,7 @@
 import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'claude-code'
 
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
+import { withoutPruned } from './auto-mode-rules'
 import { act, autocompact, begin, carry, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, stateRoot, switchesFile } from './config'
@@ -1112,10 +1113,10 @@ export const register: Register = (on, options) => {
     },
     (e, out) => withNote(e, out, board.toolOutputFold !== 'off'),
   )
-  // The engine takes one http.fetch hook without a matcher, so system prompt overlay and tool output fold share it.
+  // The engine takes one http.fetch hook without a matcher, so the auto mode rules, system prompt overlay and tool output fold share it.
   on('http.fetch', async ($, e, next) => {
     if (next.origin?.plugin !== 'engine' || !isMessages(e.url, e.init)) return next(e)
-    return overlaid($, e, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))
+    return withoutPruned($, e, shorter => overlaid($, shorter, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
   })
 
   on('tool.call', { tool: [START_SESSION] }, ($, e, next) => raisedStart($, e, next, started.promptOverlay === 'on'))
