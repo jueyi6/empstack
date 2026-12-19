@@ -25,7 +25,8 @@ async function repeat(input, io) {
     if (!input.is_interrupt) await saveFact(input, io, "fail", await failKey(input), input.tool_use_id, { at: Date.now(), ok: await ok() });
     return;
   }
-  if (await hasFacts(input, io, "fail")) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now(), n: (await ok()) + 1 });
+  const [hasFailed, n] = await Promise.all([hasFacts(input, io, "fail"), ok()]);
+  if (hasFailed) await saveDoc(input, io, okDoc(agentKey(input)), { at: Date.now(), n: n + 1 });
 }
 
 // .empstack/ gets a .gitignore of "*" from cwd up to the checkout root; outside a checkout, nothing.
@@ -115,14 +116,28 @@ const noteLine = (raw) =>
 
 const fresh = () => ({ own: 0, letters: 0, armed: true });
 
+// The last KEPT keys set.
+const KEPT = 256;
+const keep = (map, key, value) => {
+  map.delete(key);
+  if (map.size >= KEPT) map.delete(map.keys().next().value);
+  map.set(key, value);
+};
+
+// Each transcript's notes state as this process last left it; the document is for a process that comes to the session later.
+const notes = new Map();
+
 // Notes between tool calls show as written, so an English one cannot be rewritten; each call judges only notes since the last verdict.
 async function language(input, io) {
   if (input.agent_id) return;
-  const lang = await readLanguage(io);
+  const readPast = (from) => io.readFrom(input.transcript_path, from?.offset ?? 0, NOTE_BYTES);
+  const held = notes.get(input.transcript_path);
+  const [lang, ahead] = await Promise.all([readLanguage(io), held && readPast(held)]);
   if (!lang) return;
-  const saved = await readDoc(input, io, "language-notes");
-  const same = saved?.transcript === input.transcript_path;
-  const read = await io.readFrom(input.transcript_path, same ? saved.offset : 0, NOTE_BYTES);
+  const doc = held ?? (await readDoc(input, io, "language-notes"));
+  const same = doc?.transcript === input.transcript_path;
+  const saved = same ? doc : undefined;
+  const read = held ? ahead : await readPast(saved);
   if (!read || (same && read.end === saved.offset)) return;
   const state = same ? { own: saved.own, letters: saved.letters, armed: saved.armed } : fresh();
   let english;
@@ -150,7 +165,9 @@ async function language(input, io) {
       }
     }
   }
-  await saveDoc(input, io, "language-notes", { transcript: input.transcript_path, offset: read.end, ...state });
+  const next = { transcript: input.transcript_path, offset: read.end, ...state };
+  keep(notes, input.transcript_path, next);
+  await io.later(() => saveDoc(input, io, "language-notes", next));
   if (!english || !(await claim(input, io, "language-note", english.id))) return;
   return {
     context: `${HEAD} Your last notes to the user were ${Math.floor(english.ratio * 100)}% ${lang.name}. Write the rest of this turn in ${lang.name}, short notes between tool calls included. Do not repeat or apologize for what you already wrote. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
@@ -176,15 +193,8 @@ async function prose(input, io) {
 // Read-only runs by transcript and agent, kept in memory: the hooks module stays loaded for the session. A non-read-only call
 // resets with no file touched; a read-only one reads the transcript's tail to tell a new message from a parallel sibling.
 const runs = new Map();
-const RUNS_KEPT = 256;
 // Covers the call's line and its siblings' results for 98.7% of read-only calls in 771 local transcripts.
 const RUN_TAIL_BYTES = 64 * 1024;
-
-const keep = (map, key, value) => {
-  map.delete(key);
-  if (map.size >= RUNS_KEPT) map.delete(map.keys().next().value);
-  map.set(key, value);
-};
 
 async function serialReads(input, io) {
   if (isPlanTool(input.tool_name)) return;
@@ -199,8 +209,9 @@ async function serialReads(input, io) {
   if (next === previous) return;
   keep(runs, key, next);
   if (next.run !== 3) return;
-  if ((await readSwitches(io)).serialReads === "off") return;
-  if (!(await claim(input, io, "serial-reads-note", `${agentKey(input)}-${await compactedAt(input, io)}`))) return;
+  const [switches, compacted] = await Promise.all([readSwitches(io), compactedAt(input, io)]);
+  if (switches.serialReads === "off") return;
+  if (!(await claim(input, io, "serial-reads-note", `${agentKey(input)}-${compacted}`))) return;
   const size = message.tokens ? ` (now ~${Math.round(message.tokens / 1000)}k tokens)` : "";
   return {
     context: `[empstack] Your last 3 messages each made only read-only calls, one at a time. Each message re-reads your whole context${size}. Send the reads you can already name together in one message; chain only when the next read needs this result.`,
@@ -209,8 +220,11 @@ async function serialReads(input, io) {
 
 const sameFile = async (input) => recordEdit(input);
 
+// The call waits for the longest chain of file calls below, each some 5 to 20 ms in the engine, so a check with nothing to say runs after the answer.
+const afterAnswer = (name, check) => (input, io) => io.later(() => check(input, io).catch((error) => io.report(`PostToolUse ${name}`, error)));
+
 const CHECKS = {
-  PostToolUse: { repeat, throwaway, toolSearch, reread, language, prose, serialReads, sameFile, testRuns },
+  PostToolUse: { repeat, throwaway: afterAnswer("throwaway", throwaway), toolSearch, reread, language, prose, serialReads, sameFile, testRuns },
   PostToolUseFailure: { repeat, language, serialReads, testRuns },
 };
 
