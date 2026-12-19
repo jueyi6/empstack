@@ -71,9 +71,6 @@ You need Claude Code 2.1.334 or newer and Node.js 22.18 or newer. Python 3.10 or
 
 It works in Claude Code only, not in Cursor or with other vendors' models.
 
-> [!NOTE]
-> **Early version.** CI runs the tests on Ubuntu, Windows and macOS. Real use so far is on one Windows PC, and not every skill has been checked there. Please report anything odd as an [issue](https://github.com/jueyi6/empstack/issues).
-
 <details>
 <summary>What setup does</summary>
 

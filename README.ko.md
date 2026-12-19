@@ -71,9 +71,6 @@ Claude Code 2.1.334 이상과 Node.js 22.18 이상이 필요합니다. Python 3.
 
 Claude Code 전용입니다. Cursor나 다른 회사 모델에서는 동작하지 않습니다.
 
-> [!NOTE]
-> **초기 버전입니다.** CI가 Ubuntu, Windows, macOS에서 테스트를 돌립니다. 실사용은 아직 윈도우 PC 한 대뿐이고, 스킬을 하나하나 확인하지는 못했습니다. 이상한 점은 [이슈](https://github.com/jueyi6/empstack/issues)로 알려 주세요.
-
 <details>
 <summary>setup이 하는 일</summary>
 
