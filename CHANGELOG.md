@@ -6,6 +6,10 @@
 
 - The README's token table is measured again on Claude Code 2.1.353: a first request carries 52% fewer tokens in a terminal and 65% fewer in a shell the desktop app opens (45% and 61% on 2.1.346).
 
+### Fixed
+
+- For maintainers: the eval suite's test for a missing `claude` passes on Linux and macOS, where 0.15.51.19 stopped in CI and was never released.
+
 ## 0.15.51.19 (2026-12-19)
 
 ### Added

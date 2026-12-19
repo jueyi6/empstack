@@ -78,7 +78,7 @@ async function inScratch(work) {
 
 test("a suite that cannot start, or a variant whose edit is gone, is a problem of its own and not a throw", () =>
   inScratch(async (scratch) => {
-    const ctx = { scratch, claude: join(scratch, "no-claude"), env: process.env };
+    const ctx = { scratch, claude: join(scratch, "missing", "claude"), env: process.env };
     const [{ name }] = loadCases();
     assert.match((await evaluate(ctx, "gone", [name], { edit: { file: "skills/recall/SKILL.md", find: "no such text", replace: "" } })).problem, /no such text.* 0 times/);
     assert.match((await evaluate(ctx, "no-claude", [name], {})).problem, /wrote no result.*ENOENT/s);
