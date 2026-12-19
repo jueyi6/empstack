@@ -3151,6 +3151,15 @@ test('a session that ends is saved with its open turn closed before it is handed
   expect(detached(runs)).toEqual([FOLD()])
 })
 
+test("the end of a session waits for the fold's shell to start, not for it to exit", async ($, on) => {
+  let isOver = false
+  const { runs } = engine(on, { disk: { ...tePin(), '/usr/bin/sh': '' }, runTakes: 500, run: () => void (isOver = true) })
+  await $.session.start(START)
+  await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
+  await $.classic.SessionEnd(END)
+  expect([detached(runs), isOver]).toEqual([[FOLD()], false])
+})
+
 const starting = (source: string) => ({ ...AT, source }) as never
 const FACTS = '# Learned facts\n- tests run with `node --test`'
 

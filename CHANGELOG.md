@@ -4,6 +4,7 @@
 
 ### Changed
 
+- A session ends about 0.1 s sooner on Windows. empstack starts the session's fold in the background and no longer waits for the shell that starts it to exit. From the turn's end to the end of that work took a median 321 ms, against 437 ms, in 14 interleaved `claude -p` sessions per side of over 20 s each, and all 28 were folded. An exit without empstack takes about 0.8 s here, which this does not change.
 - For maintainers: a release deletes its `release/<version>` branch once GitHub shows its PR merged. Before, one stayed behind after every release.
 
 ## 0.15.51.21 (2026-12-19)

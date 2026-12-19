@@ -212,7 +212,9 @@ export function io($: EngineInterface): Io {
         const argv = await teArgv(args, cwd)
         const { temp } = await placesOf($)
         const neutral = isAbsolute(temp) ? temp : undefined
-        await $.process.run([argv[0], '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000, env: await env(), ...(neutral && { cwd: neutral }) })
+        const init = { timeoutMs: 10_000, env: await env(), ...(neutral && { cwd: neutral }) }
+        // Claude Code starts the shell before it takes the hook's answer, and the shell outlives it. Waiting for the exit held up a session's end by about 0.1 s on Windows.
+        void $.process.run([argv[0], '-c', DETACHED, 'sh', log, ...argv], init).catch(error => report($, `te ${args[0]}`, error))
       },
     },
   }
