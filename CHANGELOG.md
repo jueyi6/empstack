@@ -16,6 +16,7 @@
 - `recall` and `sharpen` start only when you type `/empstack:recall` or `/empstack:sharpen`: they left the model's skill listing, which now shows five skills.
 - The `claude -p` group says each thing once: its notes are `model · effort`'s auto and custom lines, its heading's tip names what it sets, and its switch's tip says what it refuses (a command with no `--model` and `--effort`, and under custom one naming another value).
 - A setting Claude Code applies from `settings.json` is marked by a square in Claude's color before its name, in place of a name in that color; the legend line takes the same square.
+- Wayfinder: a research ticket always leads to a grilling ticket where you discuss what it found, and the map is done only once Not yet specified is empty. With no ready ticket left, it asks you how to turn those lines into tickets.
 
 ### Fixed
 
@@ -24,6 +25,9 @@
 - The tool output fold leaves what others wrote in its tool result: web pages, MCP and subagent results, and shell commands that fetch from the network (`curl`, `gh`, `ssh`, or any command with a web address in it). It moved them into a system message, which the model trusts above your own words. Only output made on this machine (Bash, PowerShell, Grep, Glob) folds now; over this project's transcripts that is 82% of the characters that would have folded before.
 - A message typed while an adaptive compaction runs no longer brings up a "hook blocked a prompt" notice: the request it overtook is not sent at all.
 - For maintainers: `dev/tools/routing/invoke.mjs` no longer expects `recall` to start from a plain request; it starts only when typed.
+
+### From upstream
+
 
 ## 0.15.51.18 (2026-12-19)
 

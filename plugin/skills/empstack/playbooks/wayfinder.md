@@ -43,6 +43,7 @@ A ticket body is one `## Question`, sized to one session, and records one type a
 
 - Before you recommend a one-way-door shape (a schema, a public interface, a protocol) → `../../architect/SKILL.md`. A recommendation the user doubts → `../../interrogate/SKILL.md`.
 - A guess that later tickets build on gets its own `research` or `prototype` ticket.
+- Every `research` ticket blocks a `grilling` ticket, where the user discusses what it found.
 - A question you cannot state precisely yet goes under Not yet specified, not split into tickets in advance; it becomes a ticket once it is precise.
 
 #### Create the map
@@ -55,10 +56,10 @@ This takes one session and resolves no ticket by hand. Stop when these steps are
 
 #### Work through the map
 
-Take the ticket the tracker doc's **Ready query** gives and **Claim** it before any work, so parallel sessions skip it. Resolve it with its type's row, then record it as the doc's **Resolve** says. A term it settles or a hard-to-reverse choice → `../../domain-modeling/SKILL.md`. An answer that overturns an earlier decision reopens it as a new ticket and fixes the map; do not patch around it.
+Take the ticket the tracker doc's **Ready query** gives and **Claim** it before any work, so parallel sessions skip it. When it gives none and Not yet specified still has lines, ask the user how to turn them into tickets. Resolve it with its type's row, then record it as the doc's **Resolve** says. A term it settles or a hard-to-reverse choice → `../../domain-modeling/SKILL.md`. An answer that overturns an earlier decision reopens it as a new ticket and fixes the map; do not patch around it.
 
 #### Done
 
-The map is done when no ready ticket and no unstated question is left. Close it as the tracker doc's **Close the map** says.
+The map is done when no open ticket is left and Not yet specified is empty. Close it as the tracker doc's **Close the map** says.
 
 **Next:** the **Decomposition** playbook or **figure-it-out**, or none when the map ends in a single decision.
