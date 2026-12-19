@@ -13,11 +13,16 @@ import { NODE_FLAGS, applyMcpIdle } from '../../../plugin/hooks/lib/mcp-idle.mjs
 // The module logs a failure after the call that met it has returned, so each test
 // stays open for those writes, which fail it unless it names them (World.logs).
 const settled = () => new Promise(done => setTimeout(done, 10))
-const test = (name: string, body: TestBody, timeoutMs = 5000) =>
+// dev/tools/module-test.mjs writes copies with other numbers here; each registers its share of the tests.
+const PART = { index: 0, of: 1 }
+let registered = 0
+const test = (name: string, body: TestBody, timeoutMs = 5000) => {
+  if (registered++ % PART.of !== PART.index) return
   kitTest(name, { timeoutMs } as never, async ($, on) => {
     await body($, on)
     await settled()
   })
+}
 
 const ENTRY = '# empstack\n\n## Playbooks\n\n- **Build** (Bug fix, Feature): a change.\n- **Ship** (Shipping): a change to land.\n\n## Build\n'
 const BUG_FIX = '### Bug fix\n\n1. Reproduce it yourself. Then more.\n2. **Plan the fix.** Cross a boundary? `architect`.\n\n**Next:** the **Shipping** playbook, or another **Build** playbook.\n'

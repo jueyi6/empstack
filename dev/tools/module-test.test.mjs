@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { moduleTest } from "./module-test.mjs";
+import { moduleTest, parts } from "./module-test.mjs";
 
 // A claude that answers --version and then takes far longer than the timeout to answer `plugin test`.
 function hungClaude(dir) {
@@ -24,4 +24,19 @@ test("a claude plugin test that never finishes fails the module test at its time
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+test("the module test's parts register every test once between them", () => {
+  const source = readFileSync(new URL("../tests/hooks/module.test.tsx", import.meta.url), "utf8");
+  const wrapper = /^const PART = .*\n[\s\S]*?^const test = .*\n[\s\S]*?^}\n/m;
+  const names = Array.from({ length: 10 }, (_, i) => `t${i}`);
+  const ran = parts(source).map((part) => {
+    const js = part.match(wrapper)[0].replace("(name: string, body: TestBody, timeoutMs = 5000)", "(name, body, timeoutMs)").replace(" as never", "");
+    const seen = [];
+    new Function("kitTest", "settled", "names", `${js}\nfor (const name of names) test(name);`)((name) => seen.push(name), () => {}, names);
+    return seen;
+  });
+  assert.ok(ran.length > 1 && ran.every((seen) => seen.length));
+  assert.deepEqual(ran.flat().sort(), names);
+  assert.throws(() => parts("no such line"), /PART/);
 });

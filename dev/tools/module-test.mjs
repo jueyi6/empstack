@@ -9,7 +9,18 @@ import { claudeSync } from "./routing/lib.mjs";
 import { verdict } from "./quiet-run.mjs";
 
 const pluginRoot = join(root, "plugin");
-export const TIMEOUT_MS = 10 * 60_000; // a run takes about two minutes
+export const TIMEOUT_MS = 10 * 60_000; // a run takes about a minute
+
+// `claude plugin test` runs a file's tests in turn and files side by side.
+// Measured 2026-12-19 on 8 cores, alternating: 142-145 s as one file, 79-80 s as two, 60-62 s as three.
+const PARTS = 3;
+const PART = "const PART = { index: 0, of: 1 }";
+
+// The module test as files that each register a share of its tests.
+export function parts(source) {
+  if (!source.includes(PART)) throw new Error(`module.test.tsx has no line \`${PART}\``);
+  return Array.from({ length: PARTS }, (_, index) => source.replace(PART, `const PART = { index: ${index}, of: ${PARTS} }`));
+}
 
 // { skipped: <why> } where it cannot run, { failed: <why> } where it ran and did not pass, else {}.
 // `claude plugin test` takes every *.test.ts under the folder it is given,
@@ -24,7 +35,7 @@ export function moduleTest({ env = process.env, timeout = TIMEOUT_MS } = {}) {
     // ../../../plugin/hooks; in the copy it sits in hooks/test, where ../ is hooks.
     const source = readFileSync(join(root, "dev", "tests", "hooks", "module.test.tsx"), "utf8").split("../../../plugin/hooks/").join("../");
     mkdirSync(join(copy, "hooks", "test"));
-    writeFileSync(join(copy, "hooks", "test", "module.test.tsx"), source);
+    parts(source).forEach((part, i) => writeFileSync(join(copy, "hooks", "test", `module-${i + 1}.test.tsx`), part));
     // stderr is read as well as shown: where settings or a policy turn hooks
     // modules off, or the rollout flag could not be fetched yet, the command exits 1
     // with "hooks modules are turned off here", which says nothing about the module.

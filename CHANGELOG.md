@@ -14,6 +14,7 @@
 
 ### Changed
 
+- For maintainers: `check.mjs` runs the module test as three files side by side, with the same 235 tests. On 8 cores the whole check took 132 s instead of 166 s (median of 3, interleaved).
 - A session starts a little sooner: its setup, the link to runs it starts and the repository's skill records are read side by side instead of one after another. Measured on Claude Code 2.1.353 on Windows (haiku, 12 sessions a side, interleaved): the median `session.start` went from 137 to 119 ms. The time to the first model request did not measurably change.
 - The note on a test run your filter cut no longer names the saved output when every test passed: in 14 days of sessions the model opened it 0 times in 141. A failed run, or one whose counts empstack cannot read, still names it.
 - `recall` and `sharpen` start only when you type `/empstack:recall` or `/empstack:sharpen`: they left the model's skill listing, which now shows five skills.
