@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { decl, factsOf } from "./lean-facts.ts";
 
@@ -147,5 +148,35 @@ test("--out naming the current folder or nothing is refused before the check run
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Windows refuses to delete a folder a process runs in, and the janitor runs in the caller's. The preload makes its kill slow, as a busy machine does.
+test("the command ends only after its janitor has", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cli-"));
+  try {
+    const saved = path.join(dir, "facts.json");
+    fs.writeFileSync(saved, JSON.stringify(factsOf([decl("Target", [])])));
+    const preload = path.join(dir, "slow-kill.mjs");
+    fs.writeFileSync(
+      preload,
+      `import { ChildProcess } from "node:child_process";
+const kill = ChildProcess.prototype.kill;
+ChildProcess.prototype.kill = function (signal) {
+  setTimeout(() => kill.call(this, signal), 200);
+  process.on("exit", () => this.exitCode === null && this.signalCode === null && console.error("a killed child still runs"));
+  return true;
+};
+`,
+    );
+    const run = spawnSync(
+      process.execPath,
+      [...process.execArgv, "--import", pathToFileURL(preload).href, statechart, "M.lean", "Target", "--out", "chart"],
+      { cwd: dir, encoding: "utf8", env: { ...process.env, STATECHART_LEAN_REPLAY: saved } },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.doesNotMatch(run.stderr, /a killed child still runs/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

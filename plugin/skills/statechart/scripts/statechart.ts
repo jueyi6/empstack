@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -247,7 +248,8 @@ try {
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
-    janitor?.kill("SIGKILL");
+    // Windows refuses to delete the folder a process runs in, so the janitor is gone before this exits.
+    if (janitor?.kill("SIGKILL")) await once(janitor, "exit");
   }
   process.exit(exitCode);
 } catch (error) {

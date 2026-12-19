@@ -33,6 +33,7 @@
 - The loop guard knows more test runs: `uvx` and `pipx run`, Gradle's Android test tasks and Bazel's summary. A listing or dry run (`--no-run`, `--dry-run`, `go test -list`) no longer counts as one, and `gsed -i` counts as an edit.
 - Learned facts also come from Maven, Gradle, `cargo nextest`, `rails test`, `hatch test`, PHPUnit and CTest runs, and each is kept to one short line, since repository text can shape it.
 - TokenEconomizer's token counts price a session that used several models model by model, not all of it as the one it used most.
+- `statechart` on Windows: the folder it ran in could not be deleted for a moment after it finished (`EPERM`), since its cleanup process was still closing. It now waits for that process to end.
 
 ### From upstream
 
