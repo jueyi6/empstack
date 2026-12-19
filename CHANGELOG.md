@@ -14,6 +14,7 @@
 
 ### Changed
 
+- `empstack:slim` now tells the model to look back over its own work and to call it done only when no better way comes to mind. In replays of four real sessions that had called work done with a bug a reviewer then found, its next step went to that bug in 30 of 40 tries, against 18 of 40 with the old line; most of the gain came from one session (10 of 10 against 0 of 10).
 - For maintainers: `check.mjs` runs the module test as three files side by side, with the same 235 tests. On 8 cores the whole check took 132 s instead of 166 s (median of 3, interleaved).
 - A session starts a little sooner: its setup, the link to runs it starts and the repository's skill records are read side by side instead of one after another. Measured on Claude Code 2.1.353 on Windows (haiku, 12 sessions a side, interleaved): the median `session.start` went from 137 to 119 ms. The time to the first model request did not measurably change.
 - The note on a test run your filter cut no longer names the saved output when every test passed: in 14 days of sessions the model opened it 0 times in 141. A failed run, or one whose counts empstack cannot read, still names it.
