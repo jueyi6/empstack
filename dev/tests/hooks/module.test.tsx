@@ -754,6 +754,18 @@ test('a session a script starts is a claude -p run from the record it writes, on
   expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}').end).toBeGreaterThan(0)
 })
 
+test('with a reply language set, a tool call after the first reads the transcript once, from where the last one stopped', async ($, on) => {
+  const said = (id: string, text: string) => `${JSON.stringify({ type: 'assistant', message: { id: `m${id}`, content: [{ type: 'text', text }, { type: 'tool_use', id, name: 'Bash', input: { command: 'make' } }] } })}\n`
+  const { disk, touched } = engine(on, { language: '{"language":"Korean"}', disk: { '/t.jsonl': said('u1', '코드를 확인합니다.') }, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' } })
+  await $.session.start(START)
+  const call = (id: string) => $.classic.PostToolUse({ tool_name: 'Bash', tool_input: { command: 'make' }, tool_use_id: id, tool_response: { stdout: '' }, transcript_path: '/t.jsonl' } as never)
+  await call('u1')
+  const before = touched.length
+  disk.set('/t.jsonl', `${disk.get('/t.jsonl')}${said('u2', 'I am reading the hook now to see where the time goes. '.repeat(8))}`)
+  expect((await call('u2')).additionalContext?.join('')).toMatch(/Your last notes to the user were/)
+  expect(touched.slice(before).filter(path => path === '/t.jsonl')).toEqual(['/t.jsonl'])
+})
+
 // A list's header and the rows under it that the pattern finds, by the digit each row names.
 const listed = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }, head: RegExp, rows: RegExp) => {
   const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')

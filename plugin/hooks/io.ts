@@ -26,6 +26,12 @@ async function tail($: EngineInterface, path: string, max: number) {
 }
 
 async function readFrom($: EngineInterface, path: string, from: number, max: number) {
+  // Past a known byte most reads end short of `max`, at the file's end, which spares the stat. An empty one may mean a shorter file took its place.
+  if (from > 0 && max <= READ_MAX) {
+    const { base64 } = await $.fs.read(path, { as: 'bytes', offset: from, length: max }).catch(() => ({ base64: '' }))
+    const read = fromBase64(base64)
+    if (read.length > 0 && read.length < max) return linesPast(from + read.length, from, max, async () => read)
+  }
   const { size } = await $.fs.stat(path)
   return linesPast(size, from, max, start => bytesFrom($, path, start, size))
 }
