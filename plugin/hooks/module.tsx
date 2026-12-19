@@ -535,7 +535,12 @@ const start = async ($: EngineInterface, isInteractive: boolean) => {
     readCacheTtl($).catch(logged('prompt cache time', false)),
     loadConfigs($)
       .catch(logged('switchboard and language', undefined))
-      .then(() => (isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : undefined)),
+      .then(() =>
+        Promise.all([
+          isAdaptive ? listContextTool($).catch(logged('context tool', undefined)) : undefined,
+          recordsOf($).catch(error => report($, 'skill records', error)),
+        ]),
+      ),
     findAgents($).catch(logged('agent files', undefined)),
     $.ui.panes().catch(logged('panes', [])),
     $.session.messages().catch(logged('messages', [])),
@@ -1042,9 +1047,10 @@ export const register: Register = (on, options) => {
   })
 
   on('session.start', async ($, e, next) => {
-    await link($).catch(error => report($, 'started runs', error))
-    await start($, e.isInteractive).catch(error => report($, 'session start', error))
-    await recordsOf($).catch(error => report($, 'skill records', error))
+    await Promise.all([
+      link($).catch(error => report($, 'started runs', error)),
+      start($, e.isInteractive).catch(error => report($, 'session start', error)),
+    ])
     refusals.clear()
     newTurnCopies()
     await registerCopies($).catch(() => undefined)
