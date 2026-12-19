@@ -4,6 +4,9 @@
 
 ### Changed
 
+- The session-start note names the file to open for a plan, a big unclear job, a bug reading cannot confirm, slow code, a refactor and a fix that failed twice, in place of sending all of them through the entry skill. On Sonnet a one-sentence planning request opened **grill** in 12 of 12 sessions, against 3 of 12, and a small clear fix still opened nothing in 12 of 12. On Opus a plan, a bug, slow code and a refactor opened their file in 12 of 12. The note is about 700 characters longer.
+- The note also carries two of the entry skill's rules, which any work needs: push back, and lead with what changes, with evidence. The entry skill's Contract is gone, and its rule for unattended runs is now `references/unattended.md`.
+- For maintainers: `dev/tools/routing/invoke.mjs` counts a skill file the model opens, by Read or in the shell, not only a Skill call.
 - The entry skill has the model say which playbook it takes, or why it takes none, before its first tool call, and read the one it takes next. Before, it could pass over the playbooks without a word.
 
 ### Fixed

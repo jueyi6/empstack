@@ -12,8 +12,8 @@ const isNotification = (prompt) => prompt.trimStart().startsWith("<task-notifica
 async function entry(input, io) {
   const skill = /^\s*\/empstack:([\w-]+)/.exec(input.prompt ?? "")?.[1];
   if (!skill || skill === "empstack") return;
-  const file = under(io.pluginRoot, "skills", "empstack", "SKILL.md").replace(/\\/g, "/");
-  return { context: `[empstack] In an unattended run ("don't stop", "run until done", "going to bed"), read and follow Unattended runs in \`${file}\`.` };
+  const file = under(io.pluginRoot, "skills", "empstack", "references", "unattended.md").replace(/\\/g, "/");
+  return { context: `[empstack] In an unattended run ("don't stop", "run until done", "going to bed"), read and follow \`${file}\`.` };
 }
 
 async function finish(input, io) {

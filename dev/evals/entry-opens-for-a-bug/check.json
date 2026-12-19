@@ -1,7 +1,0 @@
-{
-  "rate": true,
-  "needsPlugin": true,
-  "broken": [
-    { "why": "the note does not come", "file": "hooks/lib/entry.mjs", "find": "context: NOTE + pickModel", "replace": "context: pickModel" }
-  ]
-}

@@ -47,7 +47,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 
 | Skill | What it does | Starts |
 | --- | --- | --- |
-| [`empstack`](../plugin/skills/empstack/SKILL.md) | The workflow. Points a task to the playbook for its stage. The session-start note lists when it pays; opening it is the model's call, so type `/empstack:empstack <task>` to be sure. | Claude |
+| [`empstack`](../plugin/skills/empstack/SKILL.md) | The workflow. Points a task to the playbook for its stage. The session-start note sends planning, bugs, slowness and refactors straight to their file and other large work here; opening it is the model's call, so type `/empstack:empstack <task>` to be sure. | Claude |
 | [`help`](../plugin/skills/help/SKILL.md) | Answers questions about empstack, and which skill fits a job. | Claude |
 | [`adaptive-autocompact`](../plugin/skills/adaptive-autocompact/SKILL.md) | Sets where this session alone auto-compacts when you ask in words ("compact this session at 350k"), or puts it back. Limited to now ("raise it to 500k for this task"), it holds until the next compaction. It has no `/empstack:` command; type `/empstack-adaptive-autocompact 400k`, `400k once` or `default` instead. | Claude |
 
@@ -156,7 +156,7 @@ Earlier principles that are now part of another one or live elsewhere. Their `/e
 | --- | --- |
 | `exhaust-the-design-space` | The Prototype playbook: a choice with no precedent, or one that turns on feel, gets competing variants side by side. |
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: what reading here and a subagent each cost. |
-| `never-block-on-the-human` | The entry skill's Contract. |
+| `never-block-on-the-human` | The entry skill's `references/unattended.md`. |
 | `encode-lessons-in-structure` | A Default in the entry skill's `references/build.md`, and **correct** for a mistake agents keep repeating. |
 | `subtract-before-you-add` | The Refactoring playbook. |
 | `foundational-thinking` | `model-the-domain`, and setup order in `sequence-verifiable-units` |
@@ -177,7 +177,7 @@ Skills and playbooks that are gone, and what does their job now. The skills' `/e
 | `in-your-own-words` | Ask in words for your goal restated before work starts. |
 | `ketchup` | Claude Code's `/recap`, a one-line recap of the session that it also shows when you come back after being away. After an unattended run, the final report lists what waits on you. |
 | `ketchup-video` | `/recap`, as for `ketchup`. There is no video catch-up. |
-| Pause safely (playbook) | Ask in words for a `wip:` commit and a note before you stop. Claude Code keeps the transcript, and `--resume` or the session list continues the same conversation. Keeping an unattended run going: Unattended runs in the entry skill's Contract. Stopping an autopilot run: step 7 of Autopilot-full. |
+| Pause safely (playbook) | Ask in words for a `wip:` commit and a note before you stop. Claude Code keeps the transcript, and `--resume` or the session list continues the same conversation. Keeping an unattended run going: the entry skill's `references/unattended.md`. Stopping an autopilot run: step 7 of Autopilot-full. |
 | Session pickup (playbook) | Name the note to continue from ("read HANDOFF.md and continue"). With no note, `/empstack:recall` resumes a prior chat. |
 | `swarm` | Ask in words for parallel workers. Their rules are under Parallel workers in [`subagents.md`](../plugin/skills/empstack/references/subagents.md), and a pin on `swarm workers` still applies to them. |
 | `tdd` | Step 4 of the [Bug fix](../plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { CHECKPOINT_NOTE, CONTEXT_TOOL, meterNote, raiseNote } from "../../../plugin/hooks/lib/compaction.mjs";
 import { workerContract } from "../../../plugin/hooks/lib/contract.mjs";
 import { CUES, cueOf, matters, split, tracker } from "../../../plugin/hooks/lib/cues.mjs";
-import { NOTE } from "../../../plugin/hooks/lib/entry.mjs";
+import { note } from "../../../plugin/hooks/lib/entry.mjs";
 import { fenced } from "../../../plugin/hooks/lib/fence.mjs";
 import { PICK_MODEL } from "../../../plugin/hooks/lib/model-calls.mjs";
 import { NOTE as REREAD } from "../../../plugin/hooks/lib/posttool.mjs";
@@ -29,6 +29,7 @@ function judge(lines, who = "main") {
   return t.rows();
 }
 const followed = (lines, who) => judge(lines, who).filter(({ k }) => k === "used").map(({ cue }) => cue);
+const NOTE = note("C:/p/plugin");
 const ENTRY = { skill: "empstack:empstack" };
 
 test("one session-start text counts as each note it holds, and none of it is lost", () => {
@@ -59,6 +60,17 @@ test("every text a check builds has an id of its own", () => {
   assert.deepEqual(split("[empstack] a text no cue names").map((p) => p.id), ["other"]);
   assert.deepEqual(split("another plugin's note"), []);
   assert.equal(new Set(CUES.map(({ id }) => id)).size, CUES.length);
+});
+
+test("a file the session note names, read in the plugin's own folder, follows it", () => {
+  const bugFix = "skills/empstack/playbooks/bug-fix.md";
+  for (const act of [call("Read", { file_path: `C:\\p\\plugin\\${bugFix.replaceAll("/", "\\")}` }), call("Bash", { command: `cat "C:/p/plugin/${bugFix}"` })]) assert.deepEqual(followed([hook(NOTE), act]), ["session-note"]);
+  for (const act of [call("Read", { file_path: `/work/plugin/${bugFix}` }), call("Edit", { file_path: `C:/p/plugin/${bugFix}`, old_string: "a", new_string: "b" }), call("Read", { file_path: "C:/p/plugin/skills/diagram/SKILL.md" })]) assert.deepEqual(followed([hook(NOTE), act]), []);
+});
+
+test("the unattended cue is followed by a read of the rule it names", () => {
+  const told = "[empstack] In an unattended run (\"don't stop\"), read and follow `C:/p/plugin/skills/empstack/references/unattended.md`.";
+  assert.deepEqual(followed([hook(told), call("Read", { file_path: "C:/p/plugin/skills/empstack/references/unattended.md" })]), ["entry-cue"]);
 });
 
 test("a skill the model calls follows the session note; one the person typed, or one before it, does not", () => {

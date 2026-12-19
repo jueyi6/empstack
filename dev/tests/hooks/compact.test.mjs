@@ -4,15 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundary, call, events, runGuard, testIo, writeTranscript } from "./run.mjs";
+import { boundary, call, events, runGuard, startNote as entryContext, startOutput as entryOutput, testIo, writeTranscript } from "./run.mjs";
 import { digestPath } from "../../../plugin/hooks/lib/compact.mjs";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
 import { SUMMARY_SHAPE } from "../../../plugin/hooks/lib/summary.mjs";
 
 const root = fileURLToPath(new URL("../../../plugin/", import.meta.url));
 const rootSlash = root.replace(/\\/g, "/").replace(/\/$/, "");
-const entryOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
-const entryContext = JSON.parse(entryOutput).hookSpecificOutput.additionalContext;
 
 const skill = (name) => call("Skill", { skill: name });
 const readSkill = (name) => call("Read", { file_path: join(root, "skills", name, "SKILL.md") });

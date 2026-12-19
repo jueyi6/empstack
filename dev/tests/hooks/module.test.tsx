@@ -3167,7 +3167,7 @@ test('a refused read of CLAUDE_CODE_DISABLE_AUTO_MEMORY counts as unset, and the
   engine(on, { settings: SLIM, envRefusedOnce: ['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] })
   await $.session.start(START)
   const { additionalContext = [] } = await $.classic.SessionStart(starting('startup'))
-  expect(additionalContext.join('\n')).toMatch(/^empstack is this user's engineering workflow\.[^]*Persistent memory/)
+  expect(additionalContext.join('\n')).toMatch(/^empstack is this user's engineering workflow: [^]*Persistent memory/)
 })
 
 const DELTA = '# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n\n## probe\nCall ping first.'
@@ -3281,7 +3281,7 @@ test('a session starts with the note and the learned facts after what the hooks 
   await $.session.start(START)
   const { additionalContext: [beneath, note, facts, ...rest] = [] } = await $.classic.SessionStart(starting('startup'))
   expect([beneath, facts, rest]).toEqual(['beneath', FACTS, []])
-  expect(note).toMatch(/^empstack is this user's engineering workflow\./)
+  expect(note).toMatch(/^empstack is this user's engineering workflow: /)
   await $.classic.SessionEnd(END)
   expect([toasts, transcriptLines]).toEqual([[], [expect.stringMatching(/^TokenEconomizer: added 1 learned fact\(s\) about /)]])
   expect(found).toEqual([FACTS])

@@ -47,7 +47,7 @@
 
 | 스킬 | 하는 일 | 시작 |
 | --- | --- | --- |
-| [`empstack`](../plugin/skills/empstack/SKILL.md) | 워크플로 자체입니다. 작업 단계에 맞는 플레이북을 알려 줍니다. 세션 시작 안내가 언제 쓸모 있는지 알려 주지만 여는 건 모델의 판단이므로, 확실히 쓰려면 `/empstack:empstack <작업>`을 입력하세요. | Claude |
+| [`empstack`](../plugin/skills/empstack/SKILL.md) | 워크플로 자체입니다. 작업 단계에 맞는 플레이북을 알려 줍니다. 세션 시작 안내는 기획, 버그, 느림, 리팩터링을 해당 파일로 바로 보내고 그 밖의 큰 작업을 여기로 보냅니다. 여는 건 모델의 판단이므로, 확실히 쓰려면 `/empstack:empstack <작업>`을 입력하세요. | Claude |
 | [`help`](../plugin/skills/help/SKILL.md) | empstack 자체와, 어떤 일에 어떤 스킬이 맞는지에 답합니다. | Claude |
 | [`adaptive-autocompact`](../plugin/skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 지점을 정하거나 되돌립니다. "이번 작업만 50만으로 늘려줘"처럼 지금으로 한정하면 다음 압축까지만 유지합니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`, `400k once`, `default` 중 하나를 입력합니다. | Claude |
 
@@ -156,7 +156,7 @@
 | --- | --- |
 | `exhaust-the-design-space` | Prototype 플레이북: 선례가 없거나 느낌으로 갈리는 선택은 경쟁 시안을 나란히 비교합니다. |
 | `guard-the-context-window` | `skills/empstack/references/subagents.md`: 여기서 읽을 때와 서브에이전트에 맡길 때의 비용. |
-| `never-block-on-the-human` | 진입 스킬의 Contract. |
+| `never-block-on-the-human` | 진입 스킬의 `references/unattended.md`. |
 | `encode-lessons-in-structure` | 진입 스킬 `references/build.md`의 Default 한 줄, 그리고 에이전트가 되풀이하는 실수에는 **correct**. |
 | `subtract-before-you-add` | Refactoring 플레이북. |
 | `foundational-thinking` | `model-the-domain`, 준비 작업 순서는 `sequence-verifiable-units` |
@@ -177,7 +177,7 @@
 | `in-your-own-words` | 작업을 시작하기 전에 목표를 다시 말해 달라고 말로 요청합니다. |
 | `ketchup` | Claude Code의 `/recap`. 세션을 한 줄로 요약하고, 자리를 비웠다 돌아오면 저절로도 보여 줍니다. 무인 실행 뒤에는 최종 보고가 사용자를 기다리는 항목을 적습니다. |
 | `ketchup-video` | `ketchup`과 같이 `/recap`. 영상 요약은 없습니다. |
-| Pause safely (플레이북) | 멈추기 전에 `wip:` 커밋과 메모를 남겨 달라고 말로 요청합니다. Claude Code가 대화 기록을 남기므로 `--resume`이나 세션 목록으로 같은 대화를 이어 갑니다. 무인 실행을 계속 이어 가기: 진입 스킬 Contract의 Unattended runs. autopilot 멈추기: Autopilot-full 7단계. |
+| Pause safely (플레이북) | 멈추기 전에 `wip:` 커밋과 메모를 남겨 달라고 말로 요청합니다. Claude Code가 대화 기록을 남기므로 `--resume`이나 세션 목록으로 같은 대화를 이어 갑니다. 무인 실행을 계속 이어 가기: 진입 스킬의 `references/unattended.md`. autopilot 멈추기: Autopilot-full 7단계. |
 | Session pickup (플레이북) | 이어 갈 노트를 지목해 요청합니다("HANDOFF.md 읽고 이어서 해"). 노트가 없으면 `/empstack:recall`이 이전 대화를 이어받습니다. |
 | `swarm` | 병렬 작업자를 말로 요청합니다. 규칙은 [`subagents.md`](../plugin/skills/empstack/references/subagents.md)의 Parallel workers에 있고, `swarm workers`에 고정한 값도 그대로 적용됩니다. |
 | `tdd` | [버그 수정](../plugin/skills/empstack/playbooks/bug-fix.md) playbook의 4단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |

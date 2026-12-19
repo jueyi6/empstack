@@ -9,6 +9,9 @@ import { agentFile } from "../../../plugin/hooks/lib/lines.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
 
 const moduleRun = fileURLToPath(new URL("module-run.mjs", import.meta.url));
+// What the module says at session start with no switchboard, with this checkout as the plugin folder.
+export const startOutput = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8").replaceAll("<plugin>", fileURLToPath(new URL("../../../plugin", import.meta.url)).replaceAll("\\", "/"));
+export const startNote = JSON.parse(startOutput).hookSpecificOutput.additionalContext;
 export const events = JSON.parse(readFileSync(new URL("fixtures/events.json", import.meta.url), "utf8"));
 
 const isolated = (env) => ({

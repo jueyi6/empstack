@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NOTE, prune } from "../../../plugin/hooks/lib/entry.mjs";
+import { note, prune } from "../../../plugin/hooks/lib/entry.mjs";
 import { ledger } from "../../../plugin/hooks/lib/ledger.mjs";
 import { events, runGuard, testIo } from "./run.mjs";
 
 const lines = (...rows) => rows.map((row) => `${JSON.stringify(row)}\n`).join("");
-const shown = { type: "attachment", entrypoint: "cli", cwd: "/work", attachment: { type: "hook_additional_context", content: [NOTE] } };
+const shown = { type: "attachment", entrypoint: "cli", cwd: "/work", attachment: { type: "hook_additional_context", content: [note("/p")] } };
 const typed = { type: "user", message: { content: "Fix the bug" } };
 const called = { type: "assistant", message: { id: "m1", model: "claude-x", content: [{ type: "tool_use", id: "t1", name: "Skill", input: { skill: "empstack:empstack" } }] } };
 

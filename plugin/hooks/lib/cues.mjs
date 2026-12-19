@@ -25,6 +25,7 @@ const any = (...tests) => (act, shown) => tests.some((test) => test(act, shown))
 const briefed = (name) => (act) => act.name === "Agent" && switchLine(act.input.prompt)?.replace(/ \d+$/, "") === name;
 const isHaiku = (act) => modelCalls(act.name, act.input.command).some(({ model }) => /haiku/i.test(model ?? ""));
 const namesAny = (act, { names }) => names.some((name) => act.has(name));
+const opensAny = (act, shown) => (act.name === "Read" || SHELLS.has(act.name)) && namesAny(act, shown);
 
 // The tools a tool pruning line lists: `A, B; the tools of these MCP servers: x (3), y (1)`, or the ones it gave back.
 function prunedNames(text) {
@@ -55,11 +56,16 @@ const inLanguage = (text, { text: cue }) => {
 const listed = (text) => [...text.matchAll(/^- (.+?)(?:: |$)/gm)].map((m) => m[1]);
 const quoted = (text) => [...text.matchAll(/`([^`\n]{5,80})`/g)].map((m) => m[1]).filter((name) => /[/. ]/.test(name));
 
+// The files the session note names under its skills folder, by full path: work on a checkout of empstack opens files of the same names.
+const indexed = (text) => {
+  const skills = /`([^`]+\/skills)`/.exec(text)?.[1];
+  return skills ? [...text.matchAll(/`([\w/-]+\.md)`/g)].map((m) => `${skills}/${m[1]}`) : [];
+};
 const SESSION_NOTE = /^empstack is this user's engineering workflow/;
 // Ordered: the first `is` that matches a paragraph names it. `until: "turn"` gives up at the next prompt, the rest at
 // the next compaction, which takes the text out of context; `standing` text is in every request of the session.
 export const CUES = [
-  { id: "session-note", is: SESSION_NOTE, used: skill("empstack:empstack"), act: "Skill empstack:empstack called by the model" },
+  { id: "session-note", is: SESSION_NOTE, names: indexed, used: any(skill("empstack:empstack"), opensAny), act: "a file the note names opened, or Skill empstack:empstack called by the model" },
   { id: "pick-model", is: /^Start `claude -p` at /, used: isHaiku, act: "a `claude` command on Haiku", weak: "most sessions start no `claude` command" },
   { id: "memory-note", is: /^Persistent memory: /, names: (t) => [/`([^`]+)`/.exec(t)?.[1]], used: (act, s) => EDITS.has(act.name) && namesAny(act, s), act: "a write in the memory folder", weak: "few sessions learn something worth saving" },
   { id: "switches-set", is: /^empstack switches: / },
@@ -76,7 +82,7 @@ export const CUES = [
   { id: "meter", is: /^(ctx \d|empstack context:)/, used: (act) => act.name === CONTEXT_TOOL, act: "adaptive-autocompact called", weak: "the tool's own description asks for the same call" },
   { id: "meter-raise", is: /^Raise it \(/, used: (act) => act.name === CONTEXT_TOOL, act: "adaptive-autocompact called", weak: "leaving it to compact also follows the note" },
   { id: "meter-checkpoint", is: new RegExp(`^${CHECKPOINT_NOTE.split(".")[0]}`), until: "turn", used: (act) => EDITS.has(act.name) && /\.(md|txt)$/i.test(act.input.file_path ?? ""), act: "a .md or .txt written in that turn", weak: "any such file counts" },
-  { id: "entry-cue", is: /^\[empstack\] In an unattended run/, used: opens("skills/empstack/skill.md"), act: "a read of the entry skill's SKILL.md", weak: "only an unattended request calls for it" },
+  { id: "entry-cue", is: /^\[empstack\] In an unattended run/, used: opens("skills/empstack/references/unattended.md"), act: "a read of references/unattended.md", weak: "only an unattended request calls for it" },
   { id: "switches-changed", is: /^\[empstack\] \S.* changed during this session\. These lines changed:/ },
   { id: "language-note", is: /^\[empstack language\] Your last notes to the user were/, until: "turn", said: inLanguage, act: "the next text of 30+ letters in the language" },
   { id: "language-rewrite", is: /^\[empstack language\] Your reply was/, until: "turn", said: inLanguage, act: "the next text of 30+ letters in the language" },

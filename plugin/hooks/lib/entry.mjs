@@ -4,10 +4,10 @@ import { PICK_MODEL } from "./model-calls.mjs";
 import { folded, inside, isAbsolute, parent, under } from "./paths.mjs";
 import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs";
 
-// Every session pays for this note, so it holds only when to invoke the skill.
-// How closely each model follows the skill is in the skill.
-export const NOTE =
-  "empstack is this user's engineering workflow. How you work is your choice, and for these tasks the Skill `empstack:empstack` is the better one: a bug reading cannot confirm, a refactor, slowness, a twice-failed fix, a design or plan, multi-session work, a PR or shipping, or an unattended run.";
+// Every session pays for this note, so it holds only which file to open when, and the rules any work needs.
+// It sends the model straight to the file: one that has to open the entry skill first mostly opens neither.
+export const note = (root) =>
+  `empstack is this user's engineering workflow: short files of steps and checks in \`${root}/skills\`. Before you start work that fits one of these, read its file and say in one line that you take it. Work too big for one session, with no clear way there → \`empstack/playbooks/wayfinder.md\`. Otherwise, what to build is undecided, or the user wants to plan or be asked → \`grill/SKILL.md\`. A bug that reading the code cannot confirm → \`empstack/playbooks/bug-fix.md\`. Slowness → \`empstack/playbooks/perf-issue.md\`. A refactor → \`empstack/playbooks/refactoring.md\`. A twice-failed fix → \`principle-attack-the-premise/SKILL.md\`. A PR, shipping, multi-session work, an unattended run or other large work → the Skill \`empstack:empstack\`, which lists the rest. Small, clear work needs none of them. In any work, give your real judgment and push back when you disagree; lead replies with what changes for the user, give claims their evidence or call them a guess, and never hand the user a check you could run.`;
 
 // empstack:slim's prompt lacks Claude Code's memory section, though Claude Code still loads MEMORY.md, so the note carries the save rules.
 const memoryNote = (dir) =>
@@ -61,7 +61,8 @@ export async function entry(input, io) {
   const board = await readSwitches(io);
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
   const memory = input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "";
-  return { context: NOTE + pickModel + settings(board) + memory };
+  const index = note(io.pluginRoot.replace(/\\/g, "/"));
+  return { context: index + pickModel + settings(board) + memory };
 }
 
 // Claude Code deletes a transcript after 30 days, or the cleanupPeriodDays the person set, so state no hook wrote to for that long goes: session folders and compaction digests.

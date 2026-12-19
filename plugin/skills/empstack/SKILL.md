@@ -7,7 +7,7 @@ description: Workflow for non-trivial engineering tasks. The session-start note 
 
 Call the Skill tool for an empstack skill in your skill listing. Read and follow any other, such as **arena**, at `../<name>/SKILL.md` from this file. A playbook title is `playbooks/<title in kebab case>.md`.
 
-**How closely you follow this.** The Contract always holds. A playbook is a short file of steps and checks for one kind of work. Before your first tool call, say in one line which playbook you take, or why you take none. If you take one, read it next.
+**How closely you follow this.** A playbook is a short file of steps and checks for one kind of work. Before your first tool call, say in one line which playbook you take, or why you take none. If you take one, read it next.
 
 ## Playbooks
 
@@ -27,14 +27,4 @@ Large work no playbook fits → **figure-it-out**. Otherwise make the smallest c
 - Two fixes on one premise failed the same check → `../principle-attack-the-premise/SKILL.md`.
 - Designing code, writing prose or docs, committing, shipping UI or a CLI, or a measured number → `references/build.md`.
 - Working from a ticket, or under a wayfinder map → `references/tickets.md`.
-
-## Contract
-
-- Reversible work, and outside actions the task calls for (the user asked, or a step of the playbook in use), need no ask. Irreversible writes always pause: force-push to a shared branch, deploy, data deletion, a customer message.
-- Give your real judgment, and push back when you disagree.
-- In replies, lead with what changes for the user. Give each claim its evidence or a label (measured, inferred, or guess). Never hand the human a check you could run.
-- The user's instructions and saved memories outrank this skill.
-
-### Unattended runs
-
-A run is unattended when the person says they will not be there to answer, or in an Autonomous run or Autopilot-full. Keep going, and call no tool that shows the person a question. At a step that asks them or waits for their yes, act on the answer you would recommend when it can be undone, and record it as assumed. List anything else in the final report as waiting on the person.
+- A long unattended run → `references/unattended.md`.

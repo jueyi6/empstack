@@ -10,7 +10,7 @@ When the task matches no playbook, design one. The first deliverable is the work
 
 ## Start
 
-1. Read the **empstack** skill if it is not loaded yet, and `../empstack/references/build.md`. Its Contract, `../empstack/references/subagents.md`, and the Defaults and Principles in `build.md` hold for this run.
+1. Read the **empstack** skill if it is not loaded yet, and `../empstack/references/build.md`. `../empstack/references/subagents.md` and the Defaults and Principles in `build.md` hold for this run.
 2. Keep a task list with one entry per phase below.
 3. Start the decision trail with **show-me-your-work** at a tracked path from its first row, since the reviewer reads it in the PR. Add a row as each decision or step lands, in every phase, not at the end.
 

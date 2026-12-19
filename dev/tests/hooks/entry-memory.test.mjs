@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { entry, slimMemory } from "../../../plugin/hooks/lib/entry.mjs";
 
 const io = (memoryOn) => ({
+  pluginRoot: "/p/plugin",
   read: async () => "",
   switchesFile: async () => "switches.md",
   stateRoot: async () => { throw new Error("no state in this test"); },

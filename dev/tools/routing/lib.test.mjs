@@ -42,6 +42,13 @@ process.stdin.on("end", () => {
     const events = [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "turns-" + turns } }] } }, { type: "result", total_cost_usd: 0 }];
     return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
   }
+  if (mode.startsWith("opens ")) {
+    const file = argv[argv.indexOf("--plugin-dir") + 1] + "/skills/" + mode.split(" ")[2];
+    const posix = file.replaceAll("\\\\", "/").replace(/^([A-Za-z]):/, (_, drive) => "/" + drive.toLowerCase());
+    const call = mode.split(" ")[1] === "Read" ? { name: "Read", input: { file_path: file } } : { name: "Bash", input: { command: 'ls && cat "' + posix + '" | head -200' } };
+    const events = [{ type: "assistant", message: { content: [{ type: "tool_use", ...call }] } }, { type: "result", total_cost_usd: 0 }];
+    return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
+  }
   if (mode === "subagent-skill") {
     const events = [
       { type: "assistant", message: { content: [{ type: "tool_use", name: "Agent", input: {} }] }, parent_tool_use_id: null },
@@ -109,10 +116,11 @@ test("invoke.mjs counts a failed session as failed, not as a session that starte
 });
 
 test("every invoke.mjs entry case quotes a task the session-start note names", async () => {
-  const { NOTE } = await import("../../../plugin/hooks/lib/entry.mjs");
+  const { note } = await import("../../../plugin/hooks/lib/entry.mjs");
+  const index = note("/p");
   const triggers = [...readFileSync(join(here, "invoke.mjs"), "utf8").matchAll(/trigger: "([^"]+)"/g)].map((m) => m[1]);
   assert.ok(triggers.length > 0);
-  assert.deepEqual(triggers.filter((t) => !NOTE.includes(t)), []);
+  assert.deepEqual(triggers.filter((t) => !index.includes(t)), []);
 });
 
 test("invoke.mjs records the main agent's first skill, not one a subagent starts, and leaves no temporary folder", () => {
@@ -121,9 +129,15 @@ test("invoke.mjs records the main agent's first skill, not one a subagent starts
   const run = spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", "^(bug-en|small-en)$"], { encoding: "utf8", env });
   const left = readdirSync(temp);
   rmSync(temp, { recursive: true, force: true });
-  assert.match(run.stdout, /^MISS bug-en: expected empstack:empstack .*got none \(Agent\)$/m, run.stdout + run.stderr);
+  assert.match(run.stdout, /^MISS bug-en: expected empstack\/playbooks\/bug-fix\.md .*got none \(Agent\)$/m, run.stdout + run.stderr);
   assert.match(run.stdout, /^ok\s+small-en:/m);
   assert.deepEqual(left, []);
+});
+
+test("invoke.mjs sees a skill file opened by Read or in the shell", () => {
+  const run = (id, how) => spawnSync(process.execPath, [join(here, "invoke.mjs"), "--runs", "1", "--only", `^${id}$`], { encoding: "utf8", env: { ...process.env, FAKE_CLAUDE: `opens ${how}` } }).stdout;
+  for (const tool of ["Read", "Bash"]) assert.match(run("bug-en", `${tool} empstack/playbooks/bug-fix.md`), /^ok\s+bug-en:/m, tool);
+  assert.match(run("pr-en", "Bash empstack/SKILL.md"), /^ok\s+pr-en:/m, "the entry skill read as a file");
 });
 
 test("invoke.mjs gives each session the --turns it is run with, 2 when none", () => {

@@ -3,11 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, events, lab, runGuard, testIo } from "./run.mjs";
+import { call, events, lab, runGuard, startNote as noteBefore, startOutput as sessionStartBefore, testIo } from "./run.mjs";
 import { handle } from "../../../plugin/hooks/lib/events.mjs";
-
-const sessionStartBefore = readFileSync(new URL("fixtures/session-start.expected", import.meta.url), "utf8");
-const noteBefore = JSON.parse(sessionStartBefore).hookSpecificOutput.additionalContext;
 
 function sessionStartWith(board, model) {
   const file = join(mkdtempSync(join(tmpdir(), "empstack-entry-")), "switches.md");
@@ -15,7 +12,7 @@ function sessionStartWith(board, model) {
   return runGuard({ ...events.SessionStart, source: "startup", ...(model && { model }) }, { EMPSTACK_SWITCHES_FILE: file }).stdout;
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
-const NOTE = /^empstack is this user's engineering workflow\. How you work is your choice, and for these tasks the Skill `empstack:empstack` is the better one: .* Start `claude -p` at `--model haiku --effort low`\. .*$/;
+const NOTE = /^empstack is this user's engineering workflow: .*`grill\/SKILL\.md`.* the Skill `empstack:empstack`, which lists the rest\. Small, clear work needs none of them\. .*push back when you disagree.* Start `claude -p` at `--model haiku --effort low`\. .*$/;
 const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
 
 // The switchboard drops a `workflow:` line by its name, whatever its value.
@@ -28,7 +25,6 @@ test("SessionStart sends one note whatever the model", () => {
   const off = "adaptive autocompact: off\n";
   assert.match(noteBefore, NOTE);
   assert.doesNotMatch(noteBefore, /Sonnet|lite|guided/);
-  assert.doesNotMatch(noteBefore, /first tool call|When unsure, invoke/, "the model calls the skill by its own judgment");
   assert.equal(noteWith(off, "claude-opus-5-5"), noteBefore, "a model in the input changes nothing");
 });
 
@@ -45,15 +41,15 @@ test("SessionStart says how to pick a `claude -p` model only while the person le
   assert.equal(noteWith("default: opus high\n"), noteBefore);
 });
 
-// A skill the person types runs without the entry skill, whose Contract holds the unattended-run rule.
+// A skill the person types runs without the entry skill, which points to the unattended-run rule.
 test("a typed /empstack:<skill> other than the entry is told where the unattended-run rule is; no other prompt is", () => {
   const { prompt } = lab();
   const told = prompt("/empstack:figure-it-out fix all five failing suites, don't stop", "p1");
-  const path = /read and follow Unattended runs in `([^`]+)`/.exec(told ?? "")?.[1];
-  assert.ok(path && existsSync(path) && /### Unattended runs/.test(readFileSync(path, "utf8")), told);
-  assert.match(prompt("  /empstack:help which skill draws diagrams?", "p2"), /Unattended runs/);
+  const path = /read and follow `([^`]+)`/.exec(told ?? "")?.[1];
+  assert.ok(path && existsSync(path) && /^# Unattended runs$/m.test(readFileSync(path, "utf8")), told);
+  assert.match(prompt("  /empstack:help which skill draws diagrams?", "p2"), /unattended\.md/);
   for (const [i, typed] of ["/empstack:empstack fix the bug", "/empstack-adaptive-autocompact 400k", "fix it, then run /empstack:figure-it-out", "don't stop until it's done"].entries())
-    assert.doesNotMatch(prompt(typed, `q${i}`) ?? "", /Unattended/, typed);
+    assert.doesNotMatch(prompt(typed, `q${i}`) ?? "", /unattended/, typed);
 });
 
 // The adaptive-autocompact tool's description carries when to compact, so the note holds none of it.

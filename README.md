@@ -92,7 +92,7 @@ When you set `CLAUDE_CONFIG_DIR`, read each `~/.claude/` path in these docs as t
 
 ## How it works
 
-Ask for engineering work as usual. How to work is the model's choice, and a session-start note tells it when the `empstack:empstack` skill is the better one: a bug that reading the code cannot confirm, a refactor, slow code, a fix that failed twice, a design choice or a plan, work that spans sessions, opening a PR or shipping, or a long unattended run. The skill then points it to the playbook for the stage the task is at.
+Ask for engineering work as usual. A session-start note tells the model which file to open for which work: planning, a bug that reading the code cannot confirm, slow code, a refactor, or a fix that failed twice. For a PR, shipping, work that spans sessions, a long unattended run or other large work it opens the `empstack:empstack` skill, which points it to the playbook for the stage the task is at. Small, clear work goes ahead with none of them.
 
 | Stage | When, and what happens |
 | --- | --- |

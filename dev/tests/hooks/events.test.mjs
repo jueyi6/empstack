@@ -165,7 +165,7 @@ const SCENARIOS = {
   "a session never started": { steps: [p(1), p(2)], more: ["te/repos/<key>/repo.json", "te/sessions/claude/.pruned", "te/spawn-sweep"] },
   "tools pruned mid-session": { check: ({ seen }) => assert.match(said(seen), /took these tools out of its list: CronCreate/), steps: [["start"], p(1), ["stop", { prompt_id: "p1" }], ["prune", { tools: ["mcp__comfy-mcp__run_workflow", "CronCreate"] }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },
   "a skill, a changed switch and an English reply to a Korean prompt": {
-    check: ({ seen }) => [/Unattended runs/, /subagent approval/, /Answer in Korean now/].forEach((part) => assert.match(said(seen), part)),
+    check: ({ seen }) => [/unattended\.md/, /subagent approval/, /Answer in Korean now/].forEach((part) => assert.match(said(seen), part)),
     steps: [["switches", { text: "a: on\n" }], ["start"], p(1, { prompt: "/empstack:arena pick one" }), ["switches", { text: "subagent approval: on\n" }], ["transcript", { lines: ENGLISH }], p(2, { prompt: "이제 테스트도 돌려서 결과를 알려 줘" }), p(3, { prompt: "그리고 문서도 고쳐 줘 부탁해요" })],
   },
   "a turn a Stop hook sent back": {
@@ -216,7 +216,7 @@ after(() => {
 
 test("with TE_DISABLE=1 a session starts with empstack's own note alone, and nothing of TokenEconomizer's is written", async () => {
   const { seen, state } = await play([["start"]], {}, { TE_DISABLE: "1" });
-  assert.match(seen[0].context, /^empstack is this user's engineering workflow\.[^\n]*$/);
+  assert.match(seen[0].context, /^empstack is this user's engineering workflow: [^\n]*$/);
   assert.deepEqual(state, { "te/config.json": {} });
 });
 
