@@ -7,12 +7,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claudeSync } from "../tools/routing/lib.mjs";
+import { claudeSync, pluginRoot as plugin, root } from "../tools/routing/lib.mjs";
 
 const [lang, out] = process.argv.slice(2);
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..", "..");
-const plugin = join(root, "plugin");
 const entry = join(plugin, "skills", "empstack");
 const read = (...path) => readFileSync(join(...path), "utf8").replace(/\r\n/g, "\n");
 
@@ -26,7 +24,7 @@ const swap = (from, to) => {
   if (!source.includes(from)) throw new Error(`module.test.tsx no longer has: ${from}`);
   source = source.replace(from, () => to);
 };
-const line = (start) => source.slice(source.indexOf(start)).split("\n")[0];
+const line = (start) => source.split("\n").find((l) => l.startsWith(start)) ?? start;
 swap(line("const ENTRY = "), `const ENTRY = ${JSON.stringify(read(entry, "SKILL.md"))}\nconst BOOKS: Record<string, string> = ${JSON.stringify(books)}`);
 swap(line("const FOLDERS = "), `const FOLDERS = ${JSON.stringify(skills)}`);
 swap(line("const VERSION = "), `const VERSION = '${version}'`);
@@ -41,7 +39,8 @@ try {
   cpSync(join(plugin, "hooks"), join(copy, "hooks"), { recursive: true });
   mkdirSync(join(copy, "hooks", "test"));
   writeFileSync(join(copy, "hooks", "test", "pane.test.tsx"), source);
-  const run = claudeSync(["plugin", "test", copy], { encoding: "utf8", maxBuffer: 1 << 28 });
+  const run = claudeSync(["plugin", "test", copy], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 120_000 });
+  if (run.error) throw run.error;
   const text = `${run.stdout}\n${run.stderr}`;
   // The test sandbox writes no files, so the scene hands its frames over in an error.
   const frames = /FRAMES<<([\s\S]*)>>FRAMES/.exec(text)?.[1];

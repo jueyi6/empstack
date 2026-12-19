@@ -51,7 +51,7 @@
 - **Prompts stay small.** The skill listing shows 5 of 55 skills, and the other 50 cost nothing until a step opens one. `/empstack:setup` also offers a short system prompt in place of the default one.
 - **Each repository learns from its own sessions.** Tools it leaves unused are no longer loaded, and one comes back in the same session when the model searches for it. A failure that keeps repeating is told at session start.
 - **Each subagent runs on the model its job needs.** The agent that starts it picks the model and effort for that job, unless you pinned them.
-- **You see all of it.** A sidebar shows the stage, the steps, every subagent with its tokens, and how full the context is. Every switch is there too, one click from changing.
+- **You see all of it.** A sidebar shows the stage, the steps, every subagent with its tokens, and how full the context is. The switches are there too, nearly all of them one click from changing.
 
 [Features](docs/features.md) explains each part, its switch and what was measured.
 
@@ -147,7 +147,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 
 ## Updating
 
-With marketplace auto-update on, Claude Code fetches each release. To update by hand:
+Turn on auto-update for the empstack marketplace under `/plugin` → Marketplaces, and Claude Code fetches each release. To update by hand:
 
 ```sh
 claude plugin marketplace update empstack

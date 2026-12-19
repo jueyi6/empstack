@@ -299,11 +299,14 @@ for (const file of textFiles) {
 // The READMEs and docs/ count the skills and playbooks, and docs/development lists every runnable tool.
 const unlisted = skills.length - LISTED.size;
 const playbookCount = readdirSync(join(skillsDir, "empstack", "playbooks")).filter((f) => f.endsWith(".md")).length;
+const principles = skills.filter((s) => s.startsWith("principle-")).length;
 const COUNTS = {
   "README.md": [[/shows (\d+) of (\d+) skills, and the other (\d+)/, [LISTED.size, skills.length, unlisted]], [/one of (\d+) playbooks/, [playbookCount]], [/All (\d+) playbooks and (\d+) skills/, [playbookCount, skills.length]]],
   "README.ko.md": [[/(\d+)개 중 (\d+)개만 보이고, 나머지 (\d+)개/, [skills.length, LISTED.size, unlisted]], [/플레이북 (\d+)개 중/, [playbookCount]], [/플레이북 (\d+)개와 스킬 (\d+)개/, [playbookCount, skills.length]]],
-  "docs/features.md": [[/The other (\d+) skills and commands/, [unlisted]]],
-  "docs/features.ko.md": [[/나머지 스킬과 명령 (\d+)개/, [unlisted]]],
+  "docs/features.md": [[/listing shows (\d+) skills/, [LISTED.size]], [/The other (\d+) skills and commands/, [unlisted]]],
+  "docs/features.ko.md": [[/목록에는 (\d+)개만/, [LISTED.size]], [/나머지 스킬과 명령 (\d+)개/, [unlisted]]],
+  "docs/playbooks-and-skills.md": [[/^(\d+) short rules/m, [principles]]],
+  "docs/playbooks-and-skills.ko.md": [[/짧은 규칙 (\d+)개/, [principles]]],
 };
 for (const [name, counts] of Object.entries(COUNTS)) {
   const file = join(root, name);

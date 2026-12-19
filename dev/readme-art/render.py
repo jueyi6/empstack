@@ -90,9 +90,11 @@ def document(colors, body):
     return f'<link rel="stylesheet" href="{FONTS}"><style>:root{{{names}}}{CSS}</style>{body}'
 
 
-def shoot(page, colors, body, selector):
+def shoot(page, colors, body, selector, fonts=("Inter",)):
     page.set_content(document(colors, body), wait_until="networkidle")
-    page.evaluate("document.fonts.ready")
+    loaded = page.evaluate("document.fonts.ready.then(all => [...all].filter(f => f.status === 'loaded').map(f => f.family.replaceAll('\"', '')))")
+    if not set(fonts) <= set(loaded):
+        raise SystemExit(f"fonts did not load: {sorted(set(fonts) - set(loaded))}")
     over = page.evaluate("Math.max(...[...document.querySelectorAll('.body')].map(b => b.scrollHeight - b.clientHeight))")
     if over > 0:
         raise SystemExit(f"a frame is {over}px taller than BODY_HEIGHT")
@@ -104,9 +106,10 @@ def sidebar(page, lang, theme, frames):
     for i, frame in enumerate(frames):
         dots = "".join(f'<i class="{"on" if j <= i else ""}"></i>' for j in range(len(frames)))
         body = f'<div id="shot"><div id="caption">{html.escape(frame["caption"])}</div><div id="dots">{dots}</div>{card(frame["tree"])}</div>'
-        shots.append(shoot(page, THEMES[theme], body, "#shot"))
+        shots.append(shoot(page, THEMES[theme], body, "#shot", ("Inter", "Noto Sans KR") if lang == "ko" else ("Inter",)))
     # One palette for every frame, from the one with the most colors, so nothing flickers.
-    palette = shots[-2].quantize(128, method=Image.Quantize.MEDIANCUT)
+    richest = max(shots, key=lambda s: len(s.getcolors(s.width * s.height)))
+    palette = richest.quantize(128, method=Image.Quantize.MEDIANCUT)
     first, *rest = quantized = [s.quantize(palette=palette, dither=Image.Dither.NONE) for s in shots]
     # The quantizer averages the page color with its neighbors; set it back, or the picture shows as a box on GitHub.
     at = first.getpixel((2, 2)) * 3

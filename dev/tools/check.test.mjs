@@ -67,6 +67,16 @@ test("a playbook path given from the skill's root, a PR body rule worker.md word
     edit("plugin/skills/empstack/worker.md", "40 lines at most", "30 lines at most");
     edit("docs/features.md", /The other \d+ skills and commands/, "The other 0 skills and commands");
     edit("README.md", /one of \d+ playbooks/, "one of 23 playbooks");
+    edit("README.md", /shows \d+ of/, "shows 0 of");
+    edit("README.md", /All \d+ playbooks/, "All 0 playbooks");
+    edit("README.ko.md", /\d+개만 보이고/, "0개만 보이고");
+    edit("README.ko.md", /플레이북 \d+개 중/, "플레이북 0개 중");
+    edit("README.ko.md", /플레이북 \d+개와/, "플레이북 0개와");
+    edit("docs/features.md", /listing shows \d+ skills/, "listing shows 0 skills");
+    edit("docs/features.ko.md", /나머지 스킬과 명령 \d+개/, "나머지 스킬과 명령 0개");
+    edit("docs/features.ko.md", /목록에는 \d+개만/, "목록에는 0개만");
+    edit("docs/playbooks-and-skills.md", /^\d+ short rules/m, "0 short rules");
+    edit("docs/playbooks-and-skills.ko.md", /짧은 규칙 \d+개/, "짧은 규칙 0개");
     writeFileSync(join(dir, "dev/tools/new-tool.mjs"), "#!/usr/bin/env node\n");
     writeFileSync(join(dir, "dev/tools/new-tool.py"), "#!/usr/bin/env python3\n");
     const run = spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--lint-only"], { cwd: dir, encoding: "utf8" });
@@ -75,6 +85,9 @@ test("a playbook path given from the skill's root, a PR body rule worker.md word
     assert.match(run.stdout, /^plugin\/skills\/empstack\/worker\.md: its PR body rule \(30 lines at most: Why, What changed, Scope, Tradeoffs, Blast Radius, Verification\) differs from playbooks\/opening-a-pr\.md \(40 lines at most: /m);
     assert.match(run.stdout, /^docs\/features\.md: .+ gives 0; the plugin folder gives \d+$/m);
     assert.match(run.stdout, /^README\.md: .+ gives 23; the plugin folder gives \d+$/m);
+    const stale = {};
+    for (const [, file] of run.stdout.matchAll(/^(\S+): .+; the plugin folder gives /gm)) stale[file] = (stale[file] ?? 0) + 1;
+    assert.deepEqual(stale, { "README.md": 3, "README.ko.md": 3, "docs/features.md": 2, "docs/features.ko.md": 2, "docs/playbooks-and-skills.md": 1, "docs/playbooks-and-skills.ko.md": 1 });
     assert.match(run.stdout, /^docs\/development\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
     assert.match(run.stdout, /^docs\/development\.ko\.md: the layout table lacks dev\/tools\/new-tool\.mjs$/m);
     assert.match(run.stdout, /^docs\/development\.md: the layout table lacks dev\/tools\/new-tool\.py$/m);
