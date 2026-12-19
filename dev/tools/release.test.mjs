@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, checksOf, installedShas, landBlockers, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
-import { readFileSync } from "node:fs";
+import { blockers, checksOf, deleteArgs, dropBranch, installedShas, landBlockers, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 test("the next version adds to empstack's own number, or starts at pstack's after a port", () => {
   assert.equal(nextVersion("0.15.51.12", "0.15.51"), "0.15.51.13");
@@ -92,6 +95,40 @@ test("the ship workflow lands a release branch named for its version, unless the
     "the release changes .github/workflows/check.yml, which the workflow's token may not push; run node dev/tools/release.mjs ship",
   ]);
   assert.deepEqual(landBlockers(release, { ...view, state: "MERGED" }, "abc1234567"), ["the PR is merged"]);
+});
+
+test("a landed release's branch goes only once GitHub shows its PR merged, and a branch that stays fails nothing", () => {
+  const go = (states, removed = true) => {
+    const did = [];
+    const said = dropBranch("release/1.2.3", { state: () => (did.push("state"), states.length > 1 ? states.shift() : states[0]), remove: () => (did.push("remove"), removed), wait: () => did.push("wait") }, 3);
+    return [did.join(" "), said];
+  };
+  assert.deepEqual(go(["OPEN", "MERGED"]), ["state wait state remove", "deleted release/1.2.3"]);
+  assert.deepEqual(go(["OPEN"]), ["state wait state wait state", "release/1.2.3 stays: GitHub does not show its PR merged yet"]);
+  assert.deepEqual(go(["MERGED"], false), ["state remove", "release/1.2.3 stays: GitHub did not delete it"]);
+});
+
+test("a release branch that moved past the landed commit is not deleted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-release-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    git("init", "-q");
+    git("init", "-q", "--bare", "origin.git");
+    git("remote", "add", "origin", "./origin.git");
+    git("commit", "-q", "--allow-empty", "-m", "landed");
+    const landed = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "later");
+    const remove = () => spawnSync("git", deleteArgs("release/1.2.3", landed), { cwd: dir }).status === 0;
+    const heads = () => git("ls-remote", "--heads", "origin");
+    git("push", "-q", "origin", "HEAD:refs/heads/release/1.2.3");
+    assert.equal(remove(), false);
+    assert.match(heads(), /release\/1\.2\.3$/);
+    git("push", "-q", "--force", "origin", `${landed}:refs/heads/release/1.2.3`);
+    assert.equal(remove(), true);
+    assert.equal(heads(), "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
 
 test("the ship workflow runs only after this repository's own release PR passed its checks", () => {

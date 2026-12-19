@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- For maintainers: a release deletes its `release/<version>` branch once GitHub shows its PR merged. Before, one stayed behind after every release.
+
 ## 0.15.51.21 (2026-12-19)
 
 ### Changed
