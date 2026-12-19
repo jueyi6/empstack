@@ -6,6 +6,10 @@
 
 - The entry skill has the model say which playbook it takes, or why it takes none, before its first tool call, and read the one it takes next. Before, it could pass over the playbooks without a word.
 
+### Fixed
+
+- For maintainers: `check.mjs` no longer fails now and then on a busy machine in the tests that give a pruned tool back. Their stand-in for the plugin's io stopped `te toolprune restore` after 4 seconds, and now gives it 60; the plugin's own limit is unchanged.
+
 ### Removed
 
 - For maintainers: the system prompt overlay's planning notes and a two-task bench result left the repository. Nothing in it read them.
