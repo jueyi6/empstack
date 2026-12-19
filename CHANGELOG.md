@@ -14,6 +14,7 @@
 
 ### Changed
 
+- The docs give what the hooks cost in time as measured on Claude Code 2.1.353, with and without a reply language. The earlier 15 ms per tool call came from sessions with none.
 - The README is a short landing page in English and Korean: what empstack does, how to install it and a picture of the sidebar, in light and dark. The reference moved to `docs/`: every feature with its switch and measurements, all playbooks and skills, and the repository layout. The "Early version" note is gone. Where the two languages or the sidebar's description had drifted from the code, they now match it. For maintainers: `python dev/readme-art/render.py` redraws the pictures from the sidebar's own code, and `check.mjs` also checks the playbook and principle counts.
 - `empstack:slim` now tells the model to look back over its own work and to call it done only when no better way comes to mind. In replays of four real sessions that had called work done with a bug a reviewer then found, its next step went to that bug in 30 of 40 tries, against 18 of 40 with the old line; most of the gain came from one session (10 of 10 against 0 of 10).
 - A shell call answers without waiting for the sidebar to read which `claude` sessions it started; the sidebar draws them a moment later.
