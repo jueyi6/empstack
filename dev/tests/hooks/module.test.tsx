@@ -754,6 +754,25 @@ test('a session a script starts is a claude -p run from the record it writes, on
   expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}').end).toBeGreaterThan(0)
 })
 
+test('a shell call answers before the sidebar has read what its script started, and the sidebar still gets it', async ($, on) => {
+  let release = () => {}
+  const until = new Promise<void>(done => (release = done))
+  const { disk, clock } = engine(on, { language: '{"language":"English"}', disk: {}, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' }, held: { paths: /children[\\/]S1/, until } })
+  on('tool.run', { tool: ['Bash'] }, () => {
+    const at = clock.now()
+    disk.set('/data/children/S1/C1.json', JSON.stringify({ session: 'C1', transcript: '/C1.jsonl', cwd: '/repo/src', model: 'claude-haiku-4-5', prompt: 'Say OK', start: at, end: at }))
+    return { result: { text: 'OK' } } as never
+  })
+  await $.session.start(START)
+  expect(await $.tool.run({ tool: 'Bash', tool_use_id: 'b1', command: 'node drive.cjs', description: 'Drive' } as never)).toMatchObject({ result: { text: 'OK' } })
+  release()
+  await clock.advance(0)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+  await ui.unmount()
+  expect(texts.some(text => /claude -p 1/.test(text))).toBe(true)
+})
+
 test('with a reply language set, a tool call after the first reads the transcript once, from where the last one stopped', async ($, on) => {
   const said = (id: string, text: string) => `${JSON.stringify({ type: 'assistant', message: { id: `m${id}`, content: [{ type: 'text', text }, { type: 'tool_use', id, name: 'Bash', input: { command: 'make' } }] } })}\n`
   const { disk, touched } = engine(on, { language: '{"language":"Korean"}', disk: { '/t.jsonl': said('u1', '코드를 확인합니다.') }, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' } })

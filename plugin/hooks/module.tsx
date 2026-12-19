@@ -1150,24 +1150,25 @@ export const register: Register = (on, options) => {
     }
     shellsRunning += 1
     watching($)
+    // Only the sidebar shows this, so the call does not wait for it.
+    const ended = async (out: Parameters<typeof answered>[2]) => {
+      shellsRunning -= 1
+      const at = isClaude ? await now() : 0
+      await children($).catch(() => undefined)
+      if (!isClaude) return
+      noted(() => answered(seen, id, out, at))
+      await readRuns($).then(() => $.ui.invalidate('ui.render')).catch(() => undefined)
+    }
     let out: Awaited<ReturnType<typeof next>>
     try {
       out = await next(e)
     } catch (error) {
-      shellsRunning -= 1
-      const at = await now()
-      if (isClaude) noted(() => answered(seen, id, { isError: true }, at))
-      await children($).catch(() => undefined)
+      void ended({ isError: true })
       throw error
     }
-    shellsRunning -= 1
     const task = (out.result as { backgroundTaskId?: unknown } | undefined)?.backgroundTaskId
     if (typeof task === 'string') shellTasks.add(task)
-    await children($).catch(() => undefined)
-    if (!isClaude) return out
-    const at = await now()
-    noted(() => answered(seen, id, out, at))
-    await readRuns($).then(() => $.ui.invalidate('ui.render')).catch(() => undefined)
+    void ended(out)
     return out
   })
 
