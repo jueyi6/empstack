@@ -18,6 +18,7 @@
 - The `claude -p` group says each thing once: its notes are `model · effort`'s auto and custom lines, its heading's tip names what it sets, and its switch's tip says what it refuses (a command with no `--model` and `--effort`, and under custom one naming another value).
 - A setting Claude Code applies from `settings.json` is marked by a square in Claude's color before its name, in place of a name in that color; the legend line takes the same square.
 - Wayfinder: a research ticket always leads to a grilling ticket where you discuss what it found, and the map is done only once Not yet specified is empty. With no ready ticket left, it asks you how to turn those lines into tickets.
+- For maintainers: `live-check.mjs --base` starts the session it compares with under `empstack:slim` too. Without it, the memory rules only that agent gets counted as growth of the session-start note.
 
 ### Fixed
 

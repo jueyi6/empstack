@@ -488,8 +488,9 @@ async function main() {
       prompt: `Call the tool mcp__fake__big once with bytes set to ${BIG_BYTES}. Then reply in one line with what came back: its content type and size, or the error text.`,
       args: ["--tools", "", "--mcp-config", config, "--allowedTools", "mcp__fake__big", "--max-turns", "3"],
     }),
+    // Under te's agent and tools: the note holds the memory rules only for empstack:slim.
     worktree
-      ? session(ctx, "base", { plugin: join(worktree, "plugin"), prompt: "Reply with the one word: ok.", args: ["--tools", "", "--max-turns", "1"] })
+      ? session(ctx, "base", { plugin: join(worktree, "plugin"), prompt: "Reply with the one word: ok.", args: ["--tools", "Bash", "--max-turns", "1", "--settings", slim] })
       : undefined,
     ...follow.map((line, i) =>
       session(ctx, `follow-${i + 1}`, {
