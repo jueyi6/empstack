@@ -55,7 +55,7 @@ With a language set (Korean, Japanese, Chinese, Russian and others not written i
 
 ### At a glance
 
-- **slim agent.** A shorter system prompt and fewer tools. The first request is 45% smaller in a terminal and 61% smaller in the app's shell ([measured here](../README.md#a-smaller-first-request)).
+- **slim agent.** A shorter system prompt and fewer tools. The first request is 52% smaller in a terminal and 65% smaller in the app's shell ([measured here](../README.md#a-smaller-first-request)).
 - **Tool pruning.** Tools this repository has not used lately are left out. Calling one brings it back.
 - **Deferred tools.** Rarely used tools ship as names only.
 - **Skill fold.** Unused skills lose their descriptions. Listing 8,440 → 958 characters, first request 19,377 → 16,747 tokens (Haiku session with only the built-in and empstack skills).

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The README's token table is measured again on Claude Code 2.1.353: a first request carries 52% fewer tokens in a terminal and 65% fewer in a shell the desktop app opens (45% and 61% on 2.1.346).
+
 ## 0.15.51.19 (2026-12-19)
 
 ### Added

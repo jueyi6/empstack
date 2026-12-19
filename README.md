@@ -110,15 +110,15 @@ Each playbook ends by naming the one that comes next. Autonomous run and Worktre
 
 | Prompt tokens of the first request in an empty folder | From a terminal | From the desktop app's shell |
 | --- | ---: | ---: |
-| Claude Code alone | 27,662 | 41,692 |
-| Claude Code with empstack and `empstack:slim` | 15,150 (45% less) | 16,409 (61% less) |
+| Claude Code alone | 26,742 | 42,670 |
+| Claude Code with empstack and `empstack:slim` | 12,856 (52% less) | 14,846 (65% less) |
 
 This is what a request carries before your work starts, not the total cost of a task. Playbooks and subagents add tokens as they run. Every number in these docs comes with how it was measured.
 
 <details>
 <summary>How it was measured, and how to repeat it</summary>
 
-Claude Code CLI 2.1.346, Haiku 5.5 at low effort, 2026-12-14, no user settings or MCP servers. Three runs of each gave the same count. Both columns are the CLI. A shell the desktop app opens sets `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, and Claude Code then loads more tools, such as `Artifact`. A session in the app itself was not measured.
+Claude Code CLI 2.1.353, Haiku 5.5 at low effort, 2026-12-19, no user settings or MCP servers. Five runs of each, one at a time, gave the same count. Both columns are the CLI. A shell the desktop app opens sets `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, and Claude Code then loads more tools, such as `Artifact`. A session in the app itself was not measured.
 
 Clone this repository, then run both lines from an empty folder and add up `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens` under `usage`.
 
