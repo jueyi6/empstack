@@ -219,7 +219,9 @@ const DROP = new RegExp(
 
 export function baseEnv(path) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !DROP.test(k)));
-  return { ...env, PATH: path };
+  // TokenEconomizer's import of earlier sessions opens every transcript on the computer (4 s, 86 s seen on a busy disk), with lock files
+  // open in the scratch folder all that time, so the folder could not be removed.
+  return { ...env, PATH: path, TE_HISTORY_IMPORT: "0" };
 }
 
 function installedPlugin() {

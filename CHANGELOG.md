@@ -8,6 +8,10 @@
 - For maintainers: the hooks module is split by job. `plugin/hooks/module.tsx` goes from 1,830 lines to about 320, and the sidebar's drawing, the switchboard, Claude Code's settings, running agents and sessions, changed spawns, the desktop app's config and the skill records each have a file, which alone changes the values it keeps. Nothing a user sees changes.
 - For maintainers: a release deletes its `release/<version>` branch once GitHub shows its PR merged. Before, one stayed behind after every release.
 
+### Fixed
+
+- For maintainers: `dev/tools/live-check.mjs` no longer ends in `EPERM` after its checks pass. Its sessions started TokenEconomizer's import of earlier sessions, which holds the scratch folder open while it runs: about 4 s, and over a minute when the disk was busy. The sessions of `dev/tools` now run with that import off.
+
 ## 0.15.51.21 (2026-12-19)
 
 ### Changed

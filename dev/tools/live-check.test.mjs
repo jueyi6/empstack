@@ -96,3 +96,7 @@ test("a live session does not inherit the cloud session's id", () => {
     delete process.env.CLAUDE_CODE_REMOTE_SESSION_ID;
   }
 });
+
+test("a session of these tools starts no import of earlier sessions, which would hold its scratch folder open after it", () => {
+  assert.equal(baseEnv("bin").TE_HISTORY_IMPORT, "0");
+});
