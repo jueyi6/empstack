@@ -104,6 +104,7 @@ export const TIPS = {
     'switch/claude calls': 'Refuses a command without --model and --effort; under custom, also one naming another value.',
     'switch/mcp idle': 'Stops idle desktop MCP servers after off, 30m, 60m or 2h; untouched leaves them.',
     'switch/mcp idle keep': 'Desktop MCP servers that never stop, even with mcp idle set.',
+    'switch/cli update': 'Updates the terminal claude, which claude -p runs, once a day.',
 
     'ui/context': 'Tokens this session uses, against where it auto-compacts.',
     'ui/context parts': 'What fills the context: 🟡 full definitions, 🔵 names and descriptions, ⚪ loaded only when used.',
@@ -238,6 +239,7 @@ export const TIPS = {
     'switch/claude calls': '--model·--effort 없는 명령은 막음. custom이면 다른 값을 적은 명령도 막음',
     'switch/mcp idle': '놀고 있는 데스크톱 MCP 서버를 끄는 시간: off, 30m, 60m, 2h. untouched는 그대로 둠',
     'switch/mcp idle keep': 'mcp idle이어도 항상 켜 둘 데스크톱 MCP 서버',
+    'switch/cli update': 'claude -p가 쓰는 터미널용 claude를 하루 한 번 업데이트함',
 
     'ui/context': '이 세션이 쓰는 토큰과 자동 압축 지점',
     'ui/context parts': '컨텍스트 구성: 🟡 정의 전체, 🔵 이름과 설명만, ⚪ 쓸 때만 불러옴',

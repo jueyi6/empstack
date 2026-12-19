@@ -130,6 +130,7 @@ haiku autocompact: auto       # where a Haiku session or subagent auto-compacts;
 sonnet autocompact: auto      # where a Sonnet session or subagent auto-compacts; kept in step with settings.json
 opus autocompact: auto        # where an Opus session or subagent auto-compacts; kept in step with settings.json
 fable autocompact: auto       # where a Fable session or subagent auto-compacts; kept in step with settings.json
+cli update: on                # off: the desktop app's sessions leave the terminal `claude`, which `claude -p` runs, at its version
 # mcp idle: 60m               # without the first #: the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
 
 default: auto                 # a spawn whose brief names no switch below

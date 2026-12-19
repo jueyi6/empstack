@@ -4,6 +4,7 @@ import type { AgentInfo, AgentSpawnInput, EngineInterface, Register } from 'clau
 
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
 import { withoutPruned } from './auto-mode-rules'
+import { updateCli } from './cli-update'
 import { act, autocompact, begin, carry, compacted, contextNow, request, restarted, sessionAutocompact, setSessionAutocompact, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { configDir, languageFile, report, stateRoot, switchesFile } from './config'
@@ -549,6 +550,7 @@ const start = async ($: EngineInterface, isInteractive: boolean) => {
   ])
   boardText = await syncAutocompact($, boardText).catch(logged('autocompact sync', boardText))
   seeBoard(parseSwitches(boardText ?? ''))
+  if (board.cliUpdate === 'on') void updateCli($).catch(logged('cli update', undefined))
   ready = catalogLoaded.then(() => {
     replayed($, rows, agents)
     // A pane drawn while the state above was still loading holds the empty view until it is told to draw again.

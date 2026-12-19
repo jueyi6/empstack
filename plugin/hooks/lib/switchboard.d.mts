@@ -24,6 +24,7 @@ export type Switchboard = {
   skillFold: 'on' | 'off'
   toolOutputFold: 'on' | 'off'
   promptOverlay: 'on' | 'off'
+  cliUpdate: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>

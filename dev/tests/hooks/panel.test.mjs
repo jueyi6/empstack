@@ -342,7 +342,7 @@ test("the view shows the switchboard's settings with every value each takes, the
     "pr-review: auto 1M",
   ]);
   assert.deepEqual(modelsNote, ["auto: the AI picks per call","inherit: the caller's model and effort","custom: what you write, such as haiku low"]);
-  assert.deepEqual(desktop.map(text), ["mcp idle: [untouched] · off · 30m · 60m · 2h"], "with no mcp idle line the desktop app is untouched");
+  assert.deepEqual(desktop.map(text), ["mcp idle: [untouched] · off · 30m · 60m · 2h", "cli update: [on] · off"], "with no mcp idle line the desktop app is untouched");
   const empty = switchesOf(parseSwitches(""));
   assert.deepEqual(empty.claudeCalls.map(text), ["claude -p: auto"]);
   assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto"], "with no line of their own, both are auto");
@@ -353,7 +353,7 @@ test("the view shows the switchboard's settings with every value each takes, the
 test("the Switches sub-headings, notes and the default row speak the sidebar's language", () => {
   const korean = switchesOf(parseSwitches(""), undefined, undefined, LABELS.Korean);
   assert.deepEqual(korean.models.map(text), ["스위치 없음: auto"]);
-  assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h"]);
+  assert.deepEqual(korean.desktop.map(text), ["mcp idle: [손대지 않음] · off · 30m · 60m · 2h", "cli update: [on] · off"]);
   const headings = (labels) => [labels.delegationName, labels.sessionsName, labels.autonomousName, labels.checksName, labels.autocompactName, labels.builtinSizes, labels.agentSizes, labels.modelsName, labels.desktopName];
   assert.deepEqual(headings(LABELS.English), ["subagent delegation", "nested sessions", "autonomous runs", "empstack specials", "autocompact", "sessions · built-in subagents", "by subagent type", "model · effort", "Claude desktop app"]);
   assert.deepEqual(headings(LABELS.Korean), ["서브에이전트 위임", "중첩 세션", "무인 실행", "empstack specials", "autocompact", "세션 · 기본 서브에이전트", "서브에이전트 종류별", "모델 · 추론 강도", "Claude 데스크톱 앱"]);
@@ -367,17 +367,18 @@ test("a setting, seat or mcp idle value that does not read shows as written, wit
     "mode: turbo → balanced (읽을 수 없음)",
   ]);
   assert.deepEqual(view.models.map(text), ["스위치 없음: sonnet hi → auto (읽을 수 없음)", "feature: opus 높게 → auto (읽을 수 없음)"]);
-  assert.deepEqual(view.desktop.map(text), ["mcp idle: soon → 손대지 않음 (읽을 수 없음)"]);
+  assert.deepEqual(view.desktop.map(text), ["mcp idle: soon → 손대지 않음 (읽을 수 없음)", "cli update: [on] · off"]);
 });
 
 test("the mcp idle row: the value set, one outside the offered list among them, keep, and a restart hint once a config changed", () => {
   const rows = (line, changed) => switchesOf(parseSwitches(line), undefined, undefined, undefined, changed).desktop.map(text);
-  assert.deepEqual(rows("mcp idle: 60m\n"), ["mcp idle: untouched · off · 30m · [60m] · 2h"]);
+  assert.deepEqual(rows("mcp idle: 60m\n"), ["mcp idle: untouched · off · 30m · [60m] · 2h", "cli update: [on] · off"]);
   assert.deepEqual(rows("mcp idle: 90\nmcp idle keep: a, b\n", true), [
     "mcp idle: untouched · off · 30m · 60m · 2h · [90m] (restart the desktop app)",
     "mcp idle keep: a, b",
+    "cli update: [on] · off",
   ]);
-  assert.deepEqual(rows("mcp idle: off\n"), ["mcp idle: untouched · [off] · 30m · 60m · 2h"]);
+  assert.deepEqual(rows("mcp idle: off\n"), ["mcp idle: untouched · [off] · 30m · 60m · 2h", "cli update: [on] · off"]);
 });
 
 const SESSION = { model: "claude-opus-5-5[1m]", size: 300_000, isSessionOnly: false, autocompact: { haiku: 200_000, sonnet: "auto", opus: 300_000, fable: "auto" } };

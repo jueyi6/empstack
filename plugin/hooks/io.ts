@@ -113,6 +113,11 @@ export async function shellWait($: EngineInterface, script: string, args: string
 
 // The shell ends at once and leaves its command running. One that kept the shell's output open would hold `$.process.run` until it ends.
 const DETACHED = 'trap "" HUP; log=$1; shift; "$@" >>"$log" 2>&1 </dev/null &'
+export async function startDetached($: EngineInterface, log: string, argv: string[]) {
+  const shell = await sh($)
+  if (!shell) throw new Error(`no sh found to start ${argv[0]}`)
+  await $.process.run([shell, '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000 })
+}
 
 // What a hook left to do after its answer; a Python run and the next event's hook commands read it, so both wait for it.
 let saving: Promise<unknown> = Promise.resolve()

@@ -1053,7 +1053,7 @@ const agentRows = (rows: string[]) => {
 }
 const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
 const CALLS = ['non-interactive mode (claude -p)', '  auto: the AI picks per call', '  custom: what you write, such as haiku low', 'claude -p: [auto]']
-const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h']
+const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h', 'cli update: [on] · off']
 
 test('the sidebar ends with the switchboard\'s settings and their choices, autocompact and every model switch, in the sidebar\'s language', async ($, on) => {
   const switches = [
@@ -1088,7 +1088,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '비대화형 모드 (claude -p)',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle']
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle', 'cli update']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: [start] · off',
     'mode: solo · focused · balanced · [swarm]',
@@ -1106,6 +1106,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'feature: [opus high]',
     'arena runners: [auto, auto]',
     'mcp idle: [손대지 않음] · off · 30m · 60m · 2h',
+    'cli update: [on] · off',
   ])
   await ui.unmount()
 })
@@ -2316,7 +2317,7 @@ test('mcp idle: at session start each stdio server is routed through the proxy, 
   expect(undrived(writes.filter(name => name.includes('Claude') || name.includes('mcp-proxy'))).sort()).toEqual([DESKTOP_CONFIG, `${DESKTOP_CONFIG}.empstack-backup`, 'empstack/mcp-proxy/proxy.mjs'].sort())
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await switchRows(ui, 'Switches')).slice(-2)).toEqual(['Claude desktop app', 'mcp idle: untouched · off · 30m · [60m] · 2h (restart the desktop app)'])
+  expect((await switchRows(ui, 'Switches')).slice(-3)).toEqual(['Claude desktop app', 'mcp idle: untouched · off · 30m · [60m] · 2h (restart the desktop app)', 'cli update: [on] · off'])
   await ui.unmount()
 
   await $.prompt.submit(typed('hi'))
@@ -2812,13 +2813,13 @@ test('mcp idle pressed in the sidebar brings back the commented line, routes the
   await ui.press({ key: 'set:mcp idle:60m' })
   expect(world.board().split('\n')[6]).toBe('mcp idle: 60m                 # without the first #: the desktop app servers stop when idle')
   expect(JSON.parse(at(world.files, DESKTOP_CONFIG) ?? '{}').mcpServers.files.command).toBe('/usr/bin/node')
-  expect((await switchRows(ui, 'Switches')).at(-1)).toBe('mcp idle: untouched · off · 30m · [60m] · 2h (restart the desktop app)')
+  expect((await switchRows(ui, 'Switches')).at(-2)).toBe('mcp idle: untouched · off · 30m · [60m] · 2h (restart the desktop app)')
 
   await ui.press({ key: 'set:mcp idle:untouched' })
   expect(world.board()).toBe(EDIT_BOARD)
   // Untouched leaves the desktop config as the last sync left it; the restart still waits.
   expect(JSON.parse(at(world.files, DESKTOP_CONFIG) ?? '{}').mcpServers.files.command).toBe('/usr/bin/node')
-  expect((await switchRows(ui, 'Switches')).at(-1)).toBe('mcp idle: [untouched] · off · 30m · 60m · 2h (restart the desktop app)')
+  expect((await switchRows(ui, 'Switches')).at(-2)).toBe('mcp idle: [untouched] · off · 30m · 60m · 2h (restart the desktop app)')
   await ui.unmount()
   // The sidebar said it: no note for the model.
   await $.prompt.submit(typed('hi'))
@@ -4336,3 +4337,32 @@ test("rows Claude Code applies from settings.json have a square in Claude's colo
   expect((await ui.find({ type: 'Text', text: "Claude Code's own settings (settings.json)" }))?.props.color).toBeUndefined()
   await ui.unmount()
 })
+
+const APP = { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', DISABLE_AUTOUPDATER: '1' }
+const CLI = '/home/me/.local/bin/claude'
+const NATIVE = { '/home/me/.claude.json': '{"installMethod":"native"}', [CLI]: '' }
+const updates = (runs: (readonly string[])[]) => runs.filter(argv => argv.includes('update')).map(argv => argv.slice(-3))
+
+test('cli update: a session in the desktop app starts `claude update` in the background, once a day', async ($, on) => {
+  const { disk, runs } = engine(on, { env: APP, disk: { ...NATIVE } })
+  await $.session.start(START)
+  await settled()
+  expect(updates(runs)).toEqual([['/data/cli-update.log', CLI, 'update']])
+  expect(disk.get('/data/cli-update.log')).toBe('')
+  await $.session.start(START)
+  await settled()
+  expect(updates(runs).length).toBe(1)
+})
+
+for (const [name, world] of Object.entries({
+  'with `cli update: off`': { env: APP, switches: 'cli update: off\n', disk: NATIVE },
+  'in a terminal session': { env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, disk: NATIVE },
+  'when settings turn the updater off': { env: APP, settings: { env: { DISABLE_AUTOUPDATER: '1' } }, disk: NATIVE },
+  'with no CLI where a native install puts it': { env: APP, disk: { '/home/me/.claude.json': NATIVE['/home/me/.claude.json'] } },
+}))
+  test(`cli update: no update starts ${name}`, async ($, on) => {
+    const { runs } = engine(on, { ...world, disk: { ...world.disk } })
+    await $.session.start(START)
+    await settled()
+    expect(updates(runs)).toEqual([])
+  })

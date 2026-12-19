@@ -600,6 +600,7 @@ export function switchesOf(
       ...unreadable('mcp idle'),
     },
     ...(board.mcpIdle !== undefined && board.mcpIdleKeep.length > 0 ? [{ name: 'mcp idle keep', value: board.mcpIdleKeep.join(', ') }] : []),
+    setting('cliUpdate', 'cli update'),
   ]
   return {
     sidebar: [setting('sidebar', 'sidebar')],
