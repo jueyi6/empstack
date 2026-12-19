@@ -105,6 +105,8 @@ function perlInPlace(t) {
   return at === "i";
 }
 export const SED_IN_PLACE = /^(?:-[a-zA-Z]*i|--in-place)/;
+// macOS has GNU sed as `gsed`.
+export const SEDS = new Set(["sed", "gsed"]);
 
 const opensToWrite = (mode) => /[wax+]/.test(mode);
 // The paths an inline Python script writes, "(script)" for one it only names through a variable this cannot resolve.
@@ -194,7 +196,7 @@ export function shellEditTargets(command) {
   const found = writes.filter((path) => SOURCE_FILE.test(path));
   for (const tokens of bareCommands(simple)) {
     const program = programOf(tokens[0]);
-    if (program === "sed") found.push(...inPlaceFiles(tokens, (t) => SED_IN_PLACE.test(t), sedScript));
+    if (SEDS.has(program)) found.push(...inPlaceFiles(tokens, (t) => SED_IN_PLACE.test(t), sedScript));
     else if (program === "perl") found.push(...inPlaceFiles(tokens, perlInPlace, perlScript));
     else if (program === "tee") found.push(...tokens.slice(1).filter((t) => !t.startsWith("-") && SOURCE_FILE.test(t)));
     else if (program === "apply_patch") {

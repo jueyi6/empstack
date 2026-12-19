@@ -56,7 +56,7 @@
   "tokeneconomizer": {
     "repo": "microsoft/TokenEconomizer",
     "version": "0.1.0",
-    "commit": "7993da53b42288263e2837c96707a2fc30f90066",
+    "commit": "7cdeb264383e9600445b1d86a6d5a4304a540ead",
     "vendor": {
       "tokeneconomizer": "te/lib/tokeneconomizer",
       "plugin/scripts": "te/scripts"

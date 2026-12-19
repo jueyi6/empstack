@@ -82,6 +82,13 @@ const KNOWN = {
   "tests/test_local_model.py::test_a_local_stuck_verdict_at_the_floor_redirects_with_a_local_nudge": "the writer's redirect comes in <redirect> tags",
   "tests/test_history_import.py::test_by_default_a_session_start_reads_no_history_and_an_import_by_hand_does": "history_import is on by default",
   "tests/test_live_safety.py::test_the_background_te_imports_nothing_the_repository_carries": "a background te starts in its state folder, not the repository (a folder that is a process's working directory cannot be moved on Windows)",
+  "tests/test_feedback.py": "`feedback` is off by default",
+  "tests/test_single_pass_judge.py::test_default_mode_runs_two_calls_without_with_nudge": "the writer's redirect comes in <redirect> tags",
+  "tests/test_single_pass_judge.py::test_single_pass_enabled_skips_second_call_or_falls_back_when_empty": "the writer's redirect comes in <redirect> tags",
+  "tests/test_single_pass_judge.py::test_split_local_judge_route_disables_single_pass": "the writer's redirect comes in <redirect> tags",
+  "tests/test_spawn_cwd.py::test_a_live_checkout_spawns_from_the_checkout": "a background te starts in its state folder, not the repository",
+  "tests/test_dsh.py::test_the_plugin_folds_sessions_and_puts_the_learned_fact_in_its_section": "fails on upstream too where Windows' code page is not UTF-8",
+  "tests/test_dsh.py::test_a_redirect_is_appended_to_the_tool_result_the_model_reads": "fails on upstream too where Windows' code page is not UTF-8",
   "tests/test_plugin_package.py::test_pi_completes_te_as_its_parser_declares_it": "`te upkeep` and `te repomap for-prompt` are empstack's, and it carries no pi extension",
 };
 

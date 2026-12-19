@@ -17,6 +17,7 @@ import re
 from datetime import datetime
 
 from .jsonl import lines as _lines
+from .usage import split_by_model
 
 _CLAUDE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
                 "output_tokens")
@@ -69,6 +70,20 @@ def claude_calls(lines):
         res_text, ok = results.get(tid, ("", True))
         out.append((info["name"], info["args"], res_text, ok, info["cwd"]))
     return out
+
+
+def write_claude_calls(path, calls):
+    """Write a filtered tool trace in the conversation format the learners read."""
+    with open(path, "w", encoding="utf-8") as fh:
+        for i, (name, args, output, ok, cwd) in enumerate(calls):
+            call_id = str(i)
+            for role, block in (
+                ("assistant", {"type": "tool_use", "id": call_id, "name": name, "input": args}),
+                ("user", {"type": "tool_result", "tool_use_id": call_id,
+                          "content": output, "is_error": not ok}),
+            ):
+                print(json.dumps({"type": role, "cwd": cwd, "message": {"content": [block]}}),
+                      file=fh)
 
 
 def _is_prompt(ev):
@@ -327,6 +342,7 @@ def claude_session_usage(transcript_path, include_subagents=True):
 
     Returns the four breakdown fields `pricing.effective_tokens` reads and the 1-hour share of
     the cache writes (`cache_creation_1h_input_tokens`), plus `model` (the most used one),
+    `by_model` (the same breakdown split by model, which `accounting.effective` prices),
     `requests` (distinct assistant messages carrying usage, less the `<synthetic>` ones Claude
     Code writes itself) and `files` read."""
     files = [transcript_path] + (claude_subagent_files(transcript_path)
@@ -358,9 +374,12 @@ def claude_session_usage(transcript_path, include_subagents=True):
             by_id[mid] = {k: int(usage.get(k) or 0) for k in _CLAUDE_KEYS}
             by_id[mid][_CLAUDE_1H] = _cache_write_1h(usage, by_id[mid])
             model = msg.get("model")
+            by_id[mid]["model"] = model or None
             if model:
                 models[model] = models.get(model, 0) + 1
-    out = {k: sum(u[k] for u in by_id.values()) for k in (*_CLAUDE_KEYS, _CLAUDE_1H)}
+    fields = (*_CLAUDE_KEYS, _CLAUDE_1H)
+    out = {k: sum(u[k] for u in by_id.values()) for k in fields}
+    out["by_model"] = split_by_model(by_id.values(), fields)
     out["requests"] = len(by_id)
     out["model"] = max(models, key=models.get) if models else None
     out["files"] = len([f for f in files if os.path.exists(f)])

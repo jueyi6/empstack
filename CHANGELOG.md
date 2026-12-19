@@ -10,6 +10,7 @@
 - The `claude -p` group shows every session this session's shells start, however they are launched: a `node drive.cjs` that runs `claude -p`, its forks and theirs. Each session names a folder in `EMPSTACK_CHILD_RECORDS` for the processes it starts; a session started with another's there writes a record at its first prompt (session id, transcript, folder, model, start, the prompt's first 200 characters) and its end at session end. The parent reads the folder after each shell call, every 2 s while a shell call or task runs, at each prompt and at each turn's end; a record joins the row its command already made (same session, else same prompt) or becomes a row of its own, with tokens from the transcript it names. Limits: a session that loads no empstack (`--setting-sources ''`) writes no record, nor shows effort; records from before the parent session started are ignored; a child left without an end once no shell call runs shows as stopped. Session start removes record folders untouched for two days.
 - For maintainers: an eval suite. `node dev/tools/plugin-eval.mjs` runs the six cases in `dev/evals/` through `claude plugin eval` on Haiku with free graders, `--broken` shows each case failing on a deliberately broken plugin, and `--ablation` runs them without empstack too. `check.mjs` checks for free that every broken variant still applies.
 - For maintainers: `node dev/tools/te-drift.mjs --merge <old> <new>` merges TokenEconomizer's own change into `plugin/te/`, keeps empstack's lines and names the files left to do by hand.
+- Two TokenEconomizer settings, both off. `microskills_repo_scope` learns a command's facts in the repository it ran in, for sessions that work across several. `loopguard_single_pass` asks for the stuck verdict and the redirect in one model call in place of two.
 
 ### Changed
 
@@ -17,6 +18,7 @@
 - `recall` and `sharpen` start only when you type `/empstack:recall` or `/empstack:sharpen`: they left the model's skill listing, which now shows five skills.
 - The `claude -p` group says each thing once: its notes are `model · effort`'s auto and custom lines, its heading's tip names what it sets, and its switch's tip says what it refuses (a command with no `--model` and `--effort`, and under custom one naming another value).
 - A setting Claude Code applies from `settings.json` is marked by a square in Claude's color before its name, in place of a name in that color; the legend line takes the same square.
+- The loop guard redirects on an unsure verdict only once the turn has run past the length usual for that repository, as TokenEconomizer now does.
 - Wayfinder: a research ticket always leads to a grilling ticket where you discuss what it found, and the map is done only once Not yet specified is empty. With no ready ticket left, it asks you how to turn those lines into tickets.
 - For maintainers: `live-check.mjs --base` starts the session it compares with under `empstack:slim` too. Without it, the memory rules only that agent gets counted as growth of the session-start note.
 
@@ -27,9 +29,13 @@
 - The tool output fold leaves what others wrote in its tool result: web pages, MCP and subagent results, and shell commands that fetch from the network (`curl`, `gh`, `ssh`, or any command with a web address in it). It moved them into a system message, which the model trusts above your own words. Only output made on this machine (Bash, PowerShell, Grep, Glob) folds now; over this project's transcripts that is 82% of the characters that would have folded before.
 - A message typed while an adaptive compaction runs no longer brings up a "hook blocked a prompt" notice: the request it overtook is not sent at all.
 - For maintainers: `dev/tools/routing/invoke.mjs` no longer expects `recall` to start from a plain request; it starts only when typed.
+- The loop guard knows more test runs: `uvx` and `pipx run`, Gradle's Android test tasks and Bazel's summary. A listing or dry run (`--no-run`, `--dry-run`, `go test -list`) no longer counts as one, and `gsed -i` counts as an edit.
+- Learned facts also come from Maven, Gradle, `cargo nextest`, `rails test`, `hatch test`, PHPUnit and CTest runs, and each is kept to one short line, since repository text can shape it.
+- TokenEconomizer's token counts price a session that used several models model by model, not all of it as the one it used most.
 
 ### From upstream
 
+- TokenEconomizer `7cdeb264`: its feedback form is not asked for, since you installed empstack; support for other agents arrives unused.
 
 ## 0.15.51.18 (2026-12-19)
 

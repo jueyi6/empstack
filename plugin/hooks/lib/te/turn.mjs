@@ -1,5 +1,5 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
-import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE } from "./shell-edits.mjs";
+import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
 import { DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SPACE, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
@@ -28,7 +28,7 @@ const keepsStatus = (separator, pipefail) => separator === "&&" || (pipefail && 
 
 // Commands whose own failure does not matter: they read, move about, set up or report.
 const QUIET = list(
-  "cat head tail less more wc sort uniq cut tr nl column ls tree pwd stat file du which type whereis grep egrep fgrep rg ag jq find echo printf true : cd pushd popd export source . set sed git",
+  "cat head tail less more wc sort uniq cut tr nl column ls tree pwd stat file du which type whereis grep egrep fgrep rg ag jq find echo printf true : cd pushd popd export source . set sed gsed git",
 );
 const GIT_READS = list("show diff log status grep ls-files blame rev-parse branch");
 const FIND_ACTS = list("-delete -exec -execdir -ok");
@@ -39,7 +39,7 @@ function isQuiet(stage) {
   const program = baseName(first);
   if (!QUIET.has(program)) return false;
   if (program === "git") return GIT_READS.has(rest[0]);
-  if (program === "sed") return !rest.some((word) => SED_IN_PLACE.test(word));
+  if (SEDS.has(program)) return !rest.some((word) => SED_IN_PLACE.test(word));
   return program !== "find" || !rest.some((word) => FIND_ACTS.has(word));
 }
 
@@ -175,7 +175,7 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
   if (thr.backstop_turns !== undefined && g.cum_turns >= thr.backstop_turns && isStuck(g.st, thr)) return decide(`cum-backstop:${g.cum_turns}>=${fixed(thr.backstop_turns)}t`);
   const { stuck, reason, isAmbiguous } = assess(g.st, envelope, judge && (() => askJudge(g, envelope, judge, now)), thr);
   if (stuck) return decide(reason);
-  if (thr.nudge_on_ambiguous && isAmbiguous) return decide("ambiguous-past-envelope", true);
+  if (thr.nudge_on_ambiguous && isAmbiguous && envelope != null && g.cum_turns >= envelope) return decide("ambiguous-past-envelope", true);
 }
 
 // The redirect: the one the judge wrote with its verdict, else the count of what the turn did. The turn then starts over, which is the agent's chance to recover.
