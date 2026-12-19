@@ -5,6 +5,8 @@
 //   node dev/tools/te-drift.mjs [--stat] [--commit <sha>]   upstream (pin or <sha>) vs plugin/te/
 //   node dev/tools/te-drift.mjs --upstream <old> <new> [--stat]
 //                                                       upstream's own change, to port by meaning
+//   node dev/tools/te-drift.mjs --merge <old> <new>     merges that change into plugin/te/, empstack's own lines kept;
+//                                                       a file it conflicts in is named and holds the markers
 //   node dev/tools/te-drift.mjs --test [--commit <sha>]     upstream's pytest suite against plugin/te/,
 //                                                       less the tests KNOWN lists
 //
@@ -17,7 +19,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, normalize, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -120,7 +122,43 @@ function pytestPython() {
   return py;
 }
 
-if (flag("--upstream")) {
+// A three-way merge per file. A file of the `ported` map goes by hand into its JavaScript, so its name is printed.
+function merge(work) {
+  const base = join(work, "a");
+  const files = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name)));
+  const own = new Set(ported.map((f) => normalize(Object.entries(te.vendor).reduce((path, [from, to]) => (path.startsWith(`${from}/`) ? to + path.slice(from.length) : path), f))));
+  let conflicts = 0;
+  for (const file of new Set([...files(base), ...files(join(work, "b"))])) {
+    const [was, next, here] = [join(base, file), join(work, "b", file), join(pluginRoot, file)];
+    const text = (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
+    if (text(was) === text(next)) continue;
+    const say = (what) => console.log(`${what.padEnd(9)} ${file.replaceAll("\\", "/")}`);
+    if (own.has(file)) say("by hand");
+    else if (!existsSync(next)) {
+      rmSync(here, { force: true });
+      say("removed");
+    } else if (!existsSync(was)) {
+      mkdirSync(dirname(here), { recursive: true });
+      cpSync(next, here);
+      say("added");
+    } else {
+      const { status } = spawnSync("git", ["merge-file", "-L", "empstack", "-L", "old", "-L", "new", here, was, next]);
+      if (status) conflicts++;
+      say(status ? "CONFLICT" : "merged");
+    }
+  }
+  return conflicts ? 1 : 0;
+}
+
+if (flag("--merge")) {
+  const [old, now] = after("--merge", 2);
+  if (!old || !now) throw new Error("usage: --merge <old> <new>");
+  const work = mkdtempSync(join(tmpdir(), "empstack-te-drift-"));
+  layOut(await exportAt(old), join(work, "a"));
+  layOut(await exportAt(now), join(work, "b"));
+  process.exitCode = merge(work);
+  rmSync(work, { recursive: true, force: true });
+} else if (flag("--upstream")) {
   const [old, now] = after("--upstream", 2);
   if (!old || !now) throw new Error("usage: --upstream <old> <new>");
   const work = mkdtempSync(join(tmpdir(), "empstack-te-drift-"));
