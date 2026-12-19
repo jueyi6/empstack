@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // What empstack's hooks cost inside the real Claude Code engine. Runs one fixed
-// prompt (a Read, a Grep and a Bash call, then a one-word reply) in N sessions
+// prompt (a Read, a Grep and two Bash calls, then a one-word reply) in N sessions
 // with a copy of this checkout as the plugin and N without empstack, one at a
 // time and alternating, after one uncounted warm-up session per side. The sessions are live-check.mjs's: haiku at effort low, scratch
 // state, no user settings, so the installed empstack and other installed
 // plugins stay out; Claude Code's built-in plugins run on both sides.
-//   node dev/tools/engine-bench.mjs [--sessions 5] [--warmup 1] [--base <git ref>] [--keep]
+//   node dev/tools/engine-bench.mjs [--sessions 5] [--warmup 1] [--base <git ref>] [--language Korean] [--keep]
+// --language sets empstack's reply language, whose check reads the transcript
+// after every tool call; without it that check stops at once.
+// The first Bash call is the third read-only call in a row, whose answer carries
+// empstack's once-a-session note on that; "Bash-again" is a Bash call without it.
 // --base puts empstack as that commit holds it on the other side in place of no
 // empstack, so a change's before and after run in one machine state; runs
 // minutes apart drift by more than most changes.
@@ -27,11 +31,12 @@
 //   start-up work, so the prompt alone has no outside reading here.
 // A run costs about $0.004 a session. Needs a signed-in claude CLI.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { settingsText } from "../../plugin/hooks/lib/language-names.mjs";
 import { json } from "../../plugin/hooks/lib/lines.mjs";
 import { stats } from "./hook-bench.mjs";
 import { baseEnv, copyCheckout, forget, hostPath, session, transcriptOf, which } from "./live-check.mjs";
@@ -39,7 +44,7 @@ import { count as countOf, isMain, table } from "./measure.mjs";
 
 export const EMPSTACK = /^empstack@/;
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const TOOLS = ["Read", "Grep", "Bash"];
+const TOOLS = ["Read", "Grep", "Bash", "Bash-again"];
 const PHASES = ["before", "permission", "tool", "after"];
 // When in a session each hooks module event runs.
 const WHEN = {
@@ -116,10 +121,13 @@ export function ownTimes(modules, plugin = EMPSTACK) {
 }
 
 export function toolGaps(log, transcript) {
+  const named = new Set();
   return Object.entries(log.dispatch).flatMap(([id, d]) => {
+    const name = named.has(d.tool) ? `${d.tool}-again` : d.tool;
+    named.add(d.tool);
     const t = transcript.calls[id];
     if (d.start === undefined || d.end === undefined || t?.used === undefined || t.result === undefined) return [];
-    return [{ name: d.tool, before: d.start - t.used, permission: d.permission, tool: d.duration, after: t.result - d.end }];
+    return [{ name, before: d.start - t.used, permission: d.permission, tool: d.duration, after: t.result - d.end }];
   });
 }
 
@@ -205,7 +213,7 @@ const compareTable = (rows, [a, b] = ["w/o", "with"]) =>
   );
 
 async function main() {
-  const { values: opt } = parseArgs({ options: { sessions: { type: "string", default: "5" }, warmup: { type: "string", default: "1" }, base: { type: "string" }, keep: { type: "boolean" } } });
+  const { values: opt } = parseArgs({ options: { sessions: { type: "string", default: "5" }, warmup: { type: "string", default: "1" }, base: { type: "string" }, language: { type: "string" }, keep: { type: "boolean" } } });
   const count = countOf("sessions", opt.sessions);
   const warmup = Number(opt.warmup);
   const path = hostPath();
@@ -215,6 +223,8 @@ async function main() {
   const plugin = copyCheckout(join(scratch, "클로드 plugin", "empstack"));
   // The other side: empstack at --base, or none.
   const other = opt.base ? pluginAt(opt.base, join(scratch, "base plugin")) : null;
+  const languageFile = join(scratch, "reply-language");
+  if (opt.language) writeFileSync(languageFile, settingsText({ name: opt.language }));
   const ctx = { claude, plugin, scratch, env: baseEnv(path) };
 
   const run = async (name, withEmpstack) => {
@@ -222,12 +232,13 @@ async function main() {
     const debug = join(scratch, name, "debug.log");
     const r = await session(ctx, name, {
       plugin: withEmpstack ? plugin : other,
+      env: { EMPSTACK_LANGUAGE_FILE: languageFile },
       files: { "notes.txt": "alpha\nbeta\ngamma\n" },
       prompt:
-        "Make exactly these three tool calls, one at a time, in this order, and no others:\n" +
-        `1. Read ${join(cwd, "notes.txt")}\n2. Grep for the pattern beta in ${cwd}\n3. Bash: echo engine-bench\n` +
+        "Make exactly these four tool calls, one at a time, in this order, and no others:\n" +
+        `1. Read ${join(cwd, "notes.txt")}\n2. Grep for the pattern beta in ${cwd}\n3. Bash: echo engine-bench\n4. Bash: echo engine-bench again\n` +
         "Then reply with the one word: done.",
-      args: ["--allowedTools", "Read", "Grep", "Bash", "--max-turns", "6", "--debug-file", debug],
+      args: ["--allowedTools", "Read", "Grep", "Bash", "--max-turns", "7", "--debug-file", debug],
     });
     if (!r.result) throw new Error(`${name}: no result event (exit ${r.code}) ${r.err.trim().slice(0, 300)}`);
     const s = { name, cost: r.cost, ...sample(readFileSync(debug, "utf8"), transcriptOf(r.sessionId)) };
@@ -260,7 +271,8 @@ async function main() {
       ? `${count} sessions with empstack as this checkout holds it (head) and ${count} with empstack at ${opt.base} (base), one at a time, alternating, after ${warmup} uncounted warm-up session(s) per side.`
       : `${count} sessions with empstack (a copy of this checkout) and ${count} without, one at a time, alternating, after ${warmup} uncounted warm-up session(s) per side.`,
   );
-  console.log("Each session: Read, Grep and Bash once, then a one-word reply. ms from --debug-file and transcript timestamps (1 ms steps).\n");
+  console.log(`Reply language: ${opt.language ?? "none set"}.`);
+  console.log("Each session: Read, Grep, Bash and Bash again, then a one-word reply. ms from --debug-file and transcript timestamps (1 ms steps).\n");
   console.log("Hooks module events, with empstack: settled time less other modules nested in it. tool.call is in the next table.");
   console.log("A session total adds up runs that overlap (the tool.describe runs start together); the last table has wall time.");
   if (opt.base)

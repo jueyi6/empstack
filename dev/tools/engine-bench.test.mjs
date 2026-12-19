@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compare, eventDeltas, eventRows, ownTimes, parseDebug, parseTranscript, sample } from "./engine-bench.mjs";
+import { compare, eventDeltas, eventRows, ownTimes, parseDebug, parseTranscript, sample, toolGaps } from "./engine-bench.mjs";
 
 const at = (time) => `2026-12-13T04:45:${time}Z`;
 const settled = (time, plugin, event, ms) => `${at(time)} [DEBUG] hooks module ${plugin} ${event} settled in ${ms}ms (worker hop, next() included)`;
@@ -80,13 +80,19 @@ test("a call with no transcript entry is not timed", () => {
   assert.deepEqual(sample(DEBUG, "").tools, []);
 });
 
+test("a tool's second call has rows of its own", () => {
+  const call = { tool: "Bash", start: 10, end: 20, permission: 1, duration: 10 };
+  const gaps = toolGaps({ dispatch: { a: call, b: call } }, { calls: { a: { used: 5, result: 25 }, b: { used: 5, result: 22 } } });
+  assert.deepEqual(gaps.map(({ name, after }) => [name, after]), [["Bash", 5], ["Bash-again", 2]]);
+});
+
 test("rows give per-session counts and sums, and with less without medians", () => {
   const one = (pre, post, events) => ({ events, tools: [{ name: "Bash", before: pre, permission: 1, tool: 100, after: post }], outside: { load: 300, start: 600, stop: 10, end: 80 } });
   const describe = (n) => Array.from({ length: n }, () => ({ event: "tool.describe", ms: 10 }));
   const rows = eventRows([one(0, 0, describe(2)), one(0, 0, describe(4))]);
   assert.deepEqual(rows, [{ event: "tool.describe", when: "start", perSession: 2, median: 10, p90: 10, total: 20 }]);
   const { tools, outside } = compare([one(10, 2, []), one(12, 4, [])], [one(40, 30, []), one(50, 50, [])]);
-  const bash = Object.fromEntries(tools.filter((r) => r.name.startsWith("Bash")).map((r) => [r.name, r.delta]));
+  const bash = Object.fromEntries(tools.filter((r) => r.name.startsWith("Bash ")).map((r) => [r.name, r.delta]));
   assert.deepEqual(bash, { "Bash before": 30, "Bash permission": 0, "Bash tool": 0, "Bash after": 28 });
   assert.deepEqual(tools.find((r) => r.name === "Read before"), { name: "Read before", n: [0, 0], without: undefined, with: undefined, delta: undefined });
   assert.deepEqual(outside.map((r) => r.delta), [0, 0, 0, 0]);
