@@ -140,6 +140,8 @@ export const TIPS = {
     'switch/autoCompactEnabled': 'on: compacts when the chat nears its compact point. off: only when you ask.',
     'switch/idleCompaction': 'Compacts when all hold: auto-compact is on; DISABLE_COMPACT and DISABLE_AUTO_COMPACT are unset; the prompt cache lasts 1h; 54m pass with no messages; context is at or above the number beside it (100k at least).',
     'ui/transcripts': 'How long conversations are kept.',
+    'ui/prompt input': 'What Claude Code shows in the box you type in.',
+    'switch/promptSuggestionEnabled': 'on: after each reply, one more request guesses your next message and shows it in gray.',
   },
   Korean: {
     'stage/Wayfind': '한 세션엔 큰 작업: 미결정 사항부터 목록으로 정리함',
@@ -281,5 +283,7 @@ export const TIPS = {
     'switch/autoCompactEnabled': 'on: 압축 지점에 가까워지면 자동 압축. off: 요청할 때만',
     'switch/idleCompaction': '다음을 모두 만족하면 압축함: auto-compact on, DISABLE_COMPACT·DISABLE_AUTO_COMPACT 없음, 프롬프트 캐시 1h, 54분간 메시지 없음, 컨텍스트가 옆 숫자(최소 100k) 이상',
     'ui/transcripts': '대화를 보관하는 기간',
+    'ui/prompt input': 'Claude Code가 입력창에 보여 주는 것',
+    'switch/promptSuggestionEnabled': 'on: 답변마다 요청을 하나 더 보내 다음 말을 예측하고 회색으로 보여 줌',
   },
 };

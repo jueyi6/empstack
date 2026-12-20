@@ -1135,7 +1135,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
+const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'prompt input', 'prompt suggestions: [on] · off', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
 const CALLS = ['non-interactive mode (claude -p)', '  auto: the AI picks per call', '  custom: what you write, such as haiku low', 'claude -p: [auto]']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h', 'cli update: [on] · off']
 
@@ -1169,6 +1169,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '  서브에이전트 종류별',
     '프롬프트 캐시',
     '대화 기록',
+    '입력창',
     '모델 · 추론 강도',
     '비대화형 모드 (claude -p)',
     'Claude 데스크톱 앱',
@@ -3535,6 +3536,49 @@ test('days kept set in settings.json by hand show at the next prompt', async ($,
   Object.assign(settings, { cleanupPeriodDays: 90 })
   await $.prompt.submit(typed('go'))
   expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('days kept:'))).toBe('days kept: [90]')
+  await ui.unmount()
+})
+
+test('prompt suggestions show as Claude Code has them, and only a press writes the setting', async ($, on) => {
+  const settings: Record<string, unknown> = {}
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', settings })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const row = async () => (await switchRows(ui, 'Switches')).find(line => line.startsWith('prompt suggestions:'))
+  const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
+  // Unset, Claude Code suggests; empstack leaves that as it is.
+  expect(await row()).toBe('prompt suggestions: [on] · off')
+  expect(world.files['settings.json']).toBe('{"theme":"dark"}\n')
+  await ui.press({ key: 'set:promptSuggestionEnabled:off' })
+  expect(file()).toEqual({ theme: 'dark', promptSuggestionEnabled: false })
+  expect(await row()).toBe('prompt suggestions: on · [off]')
+  await ui.press({ key: 'set:promptSuggestionEnabled:on' })
+  expect(file()).toEqual({ theme: 'dark', promptSuggestionEnabled: true })
+  // Set by hand, or in Claude Code's own settings, it shows at the next prompt.
+  Object.assign(settings, { promptSuggestionEnabled: false })
+  await $.prompt.submit(typed('go'))
+  expect(await row()).toBe('prompt suggestions: on · [off]')
+  await ui.unmount()
+})
+
+test('prompt suggestions set by a shell variable show with nothing to press', async ($, on) => {
+  engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', env: { CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false' } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await switchRows(ui, 'Switches')).find(line => line.startsWith('prompt suggestions:'))).toBe('prompt suggestions: [off]')
+  await ui.unmount()
+})
+
+test("a prompt suggestion variable in settings.json's env block moves with the press", async ($, on) => {
+  const env = { CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false', KEEP: 'x' }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: JSON.stringify({ env }), env })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const row = async () => (await switchRows(ui, 'Switches')).find(line => line.startsWith('prompt suggestions:'))
+  expect(await row()).toBe('prompt suggestions: on · [off]')
+  await ui.press({ key: 'set:promptSuggestionEnabled:on' })
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ env: { ...env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' }, promptSuggestionEnabled: true })
+  expect(await row()).toBe('prompt suggestions: [on] · off')
   await ui.unmount()
 })
 

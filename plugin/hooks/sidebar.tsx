@@ -17,7 +17,7 @@ import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepSt
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
 import { catalog, ready, seen } from './seen'
-import { cacheTtl, compaction, keptDays } from './settings'
+import { cacheTtl, compaction, keptDays, suggestions } from './settings'
 import { agentTypes, uncopied } from './spawn'
 import { applyEdit } from './switch-edits'
 import { board, isSidebarOn, labels, started } from './switches'
@@ -137,10 +137,10 @@ export function show($: EngineInterface, key: () => string | undefined, fromMain
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'cache' | 'compaction' | 'idleMin' | 'foldSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'cache' | 'compaction' | 'suggestions' | 'idleMin' | 'foldSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name }: SwitchRow) =>
-  edit?.kind === 'compaction'
+  edit?.kind === 'compaction' || edit?.kind === 'suggestions'
     ? `switch/${edit.line}`
     : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'guest' ? 'switch/guest model' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
@@ -274,7 +274,7 @@ export const register = (on: Parameters<Register>[0]) => {
     const controls = (row: SwitchRow) => row.link ? linkControls(row.link) : [...choices(row), ...extra(row)]
     const choices = (row: SwitchRow) => {
       const edit = row.edit
-      if ((edit?.kind === 'option' || edit?.kind === 'cache' || edit?.kind === 'compaction') && row.options)
+      if ((edit?.kind === 'option' || edit?.kind === 'cache' || edit?.kind === 'compaction' || edit?.kind === 'suggestions') && row.options)
         return row.options.flatMap((option, j) => [
           // The desktop pads each Button, so its dot needs no spaces of its own.
           ...(j > 0 ? [<Text key={`sep-${option}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
@@ -290,7 +290,7 @@ export const register = (on: Parameters<Register>[0]) => {
             </Button>,
           ),
         ])
-      if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction') return [field(edit, row.unreadable !== undefined)]
+      if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction' && edit.kind !== 'suggestions') return [field(edit, row.unreadable !== undefined)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
     const [session, now, , clockNow] = await Promise.all([sessionAutocompact($).catch(() => undefined), contextNow($).catch(() => undefined), ready, $.clock.now().catch(() => Date.now())])
@@ -322,7 +322,7 @@ export const register = (on: Parameters<Register>[0]) => {
         return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id) }) }]
       }),
     )
-    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere)
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -653,6 +653,7 @@ export const register = (on: Parameters<Register>[0]) => {
               ],
               [labels.cacheName, 'ui/prompt cache', [{ rows: view.switches.cache }]],
               [labels.transcriptsName, 'ui/transcripts', [{ rows: view.switches.transcripts }]],
+              [labels.inputName, 'ui/prompt input', [{ rows: view.switches.suggestions }]],
               [labels.modelsName, 'ui/models', [{ notes: view.switches.modelsNote, rows: view.switches.models }]],
               [labels.callsName, 'ui/claude calls', [{ notes: view.switches.claudeCallsNote, rows: view.switches.claudeCalls }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],

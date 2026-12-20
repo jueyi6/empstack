@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { textOf } from './config'
 import { format } from './lib/mcp-idle.mjs'
 import { IDLE_MIN_TOKENS, compactionOf } from './panel'
-import type { CacheTtl, Compaction } from './panel'
+import type { CacheTtl, Compaction, Suggestions } from './panel'
 import { configs, settingsPath } from './switches'
 
 // Claude Code's prompt cache time, read at session start and at every prompt. Unset, a session gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
@@ -16,6 +16,21 @@ export async function readKeptDays($: EngineInterface): Promise<boolean> {
   const before = keptDays
   keptDays = typeof value === 'number' ? value : 30
   return keptDays !== before
+}
+// Claude Code's guess at the next prompt, one more request after each reply; unset, on. An env var outranks the setting, as for the cache time.
+const SUGGESTION_ENV = 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION'
+export let suggestions: Suggestions = { isOn: true }
+export async function readSuggestions($: EngineInterface): Promise<boolean> {
+  const [setting, shell, block] = await Promise.all([
+    $.settings.read({ key: 'promptSuggestionEnabled' }).catch(() => undefined),
+    $.env.get('CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION'),
+    $.settings.read({ key: 'env' }).catch(() => undefined) as Promise<Record<string, unknown> | undefined>,
+  ])
+  const inFile = block?.[SUGGESTION_ENV]
+  const env = String(inFile ?? shell ?? '').trim().toLowerCase()
+  const before = JSON.stringify(suggestions)
+  suggestions = { isOn: env === '' ? setting !== false : !['0', 'false', 'no', 'off'].includes(env), ...(env !== '' && inFile === undefined && { isEnvSet: true }) }
+  return JSON.stringify(suggestions) !== before
 }
 export async function readCacheTtl($: EngineInterface): Promise<boolean> {
   const [force, one, main, sub, mainSet, subSet, block] = await Promise.all([
@@ -110,6 +125,17 @@ export async function setCompaction($: EngineInterface, key: 'autoCompactEnabled
   })
   if (held) return held
   compaction = key === 'autoCompactEnabled' ? { ...compaction, isAutoOn: isOn } : { ...compaction, isIdleOn: isOn }
+  return undefined
+}
+
+export async function setSuggestions($: EngineInterface, isOn: boolean) {
+  const held = await editSettings($, ['promptSuggestionEnabled', `env.${SUGGESTION_ENV}`], settings => {
+    settings.promptSuggestionEnabled = isOn
+    const block = settings.env
+    if (typeof block === 'object' && block !== null && SUGGESTION_ENV in block) settings.env = { ...block, [SUGGESTION_ENV]: String(isOn) }
+  })
+  if (held) return held
+  suggestions = { ...suggestions, isOn }
   return undefined
 }
 

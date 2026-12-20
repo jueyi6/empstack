@@ -25,7 +25,7 @@ import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
-import { readCacheTtl, readCompaction, readKeptDays } from './settings'
+import { readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, open, readVersion, register as sidebar, remeasured, show } from './sidebar'
 import { foldSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
@@ -77,6 +77,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
     $.agent.list().catch(logged('agents', [])),
     readKeptDays($).catch(logged('days kept', false)),
     readCompaction($).catch(logged('compaction settings', false)),
+    readSuggestions($).catch(logged('prompt suggestions', false)),
     begin($, isInteractive).catch(logged('compaction', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
@@ -257,7 +258,7 @@ export const register: Register = (on, options) => {
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)
-    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), followAll($)])
+    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), followAll($)])
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
     const isMidTurn = e.turnId !== undefined

@@ -12,6 +12,8 @@ import type { AutocompactSize, Company, Model, SettingKey, SwitchValue, Switchbo
 // A time an env var or FORCE_PROMPT_CACHING_5M sets outranks settings.json, so its row has nothing to edit.
 export type CacheTtl = { main: string; sub: string; isMainSet?: boolean; isSubSet?: boolean }
 export const CACHE_TTLS = ['5m', '1h'] as const
+// `isEnvSet`: a shell variable decides, so the row has nothing to edit.
+export type Suggestions = { isOn: boolean; isEnvSet?: boolean }
 // Claude Code's compaction switches (2.1.335). `disabledBy` is DISABLE_COMPACT or DISABLE_AUTO_COMPACT, which outrank both settings; `minTokens` is the context idle compaction needs, which only a value in settings.json's env block lets the sidebar edit.
 export type Compaction = { isAutoOn: boolean; isIdleOn: boolean; disabledBy?: string; minTokens: number; isMinFromShell: boolean }
 export const IDLE_MIN_TOKENS = 200_000
@@ -128,6 +130,7 @@ export type SwitchEdit =
   | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
+  | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
 export type Uncopied = { unreadable: readonly string[] } | { refused: string } | { sameName: true }
 export type SwitchesView = {
   sidebar: SwitchRow[]
@@ -142,6 +145,7 @@ export type SwitchesView = {
   autocompact: SwitchRow[]
   cache: SwitchRow[]
   transcripts: SwitchRow[]
+  suggestions: SwitchRow[]
   subagent: SwitchRow[]
   modelsNote: readonly string[]
   claudeCalls: SwitchRow[]
@@ -529,6 +533,7 @@ export function switchesOf(
   compaction?: Compaction,
   overlay?: OverlayHealth,
   guests: Guests = {},
+  suggestions?: Suggestions,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -673,6 +678,16 @@ export function switchesOf(
     autocompact,
     cache: ttl ? cacheRows(ttl, labels) : [],
     transcripts: keptDays === undefined ? [] : [{ name: labels.keptDays, value: String(keptDays), isClaudeCode: true, edit: { kind: 'retention', line: 'cleanupPeriodDays', text: String(keptDays) } }],
+    suggestions: suggestions
+      ? [
+          {
+            name: labels.suggestions,
+            value: suggestions.isOn ? 'on' : 'off',
+            isClaudeCode: true,
+            ...(suggestions.isEnvSet ? {} : { options: ['on', 'off'], edit: { kind: 'suggestions', line: 'promptSuggestionEnabled' } as const }),
+          },
+        ]
+      : [],
     subagent,
     modelsNote: [labels.modelsAuto, labels.modelsInherit, labels.modelsCustom],
     // A shell `claude` is a process of its own, so it has nothing to inherit.
@@ -698,6 +713,7 @@ export function viewOf(
   compaction?: Compaction,
   overlay?: OverlayHealth,
   guests?: Guests,
+  suggestions?: Suggestions,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -726,7 +742,7 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests, suggestions),
   }
 }
 
@@ -735,7 +751,7 @@ export type Labels = Record<
   | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
-  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
+  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays' | 'inputName' | 'suggestions'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
   | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'pasteKey'
   | 'gptLimit' | 'days' | 'hours' | 'resets' | 'locale'
@@ -756,6 +772,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
     cacheName: 'prompt cache', cacheMain: 'sessions', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
+    inputName: 'prompt input', suggestions: 'prompt suggestions',
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
@@ -779,6 +796,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',
     cacheName: '프롬프트 캐시', cacheMain: '세션', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
+    inputName: '입력창', suggestions: '프롬프트 제안',
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',

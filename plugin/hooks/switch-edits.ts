@@ -10,7 +10,7 @@ import { autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
 import type { Company, Model } from './lib/switchboard.mjs'
 import { LABELS } from './panel'
 import type { SwitchEdit } from './panel'
-import { setCacheTtl, setCompaction, setIdleMin, setKeptDays } from './settings'
+import { setCacheTtl, setCompaction, setIdleMin, setKeptDays, setSuggestions } from './settings'
 import { registerCopies } from './spawn'
 import { board, labels, writeBoard } from './switches'
 
@@ -26,6 +26,7 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
     return setCacheTtl($, edit.line, typed)
   }
   if (edit.kind === 'compaction') return setCompaction($, edit.line, typed === 'on')
+  if (edit.kind === 'suggestions') return setSuggestions($, typed === 'on')
   if (edit.kind === 'retention') {
     // Claude Code takes any whole number from 1; past 2^53 - 1 a number is not held exactly.
     const days = Number(typed)
