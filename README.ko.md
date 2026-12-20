@@ -24,6 +24,7 @@
 <p align="center">
   <a href="#설치">설치</a> ·
   <a href="#사용법">사용법</a> ·
+  <a href="#gpt와-gemini-쓰기">GPT와 Gemini</a> ·
   <a href="docs/features.ko.md">기능</a> ·
   <a href="docs/playbooks-and-skills.ko.md">플레이북</a> ·
   <a href="CHANGELOG.md">변경 기록</a>
@@ -106,6 +107,29 @@ Claude Code 전용입니다. Cursor에서는 동작하지 않습니다.
 플레이북은 끝에서 다음 플레이북을 알려 줍니다. 무인 실행(Autonomous run)과 worktree 정리(Worktree cleanup)는 어느 단계에서나 씁니다.
 
 모든 스킬은 `/empstack:<이름>`으로 직접 부를 수 있고, empstack에 대한 질문은 `/empstack:help`가 답합니다. `/empstack:language 한국어`를 실행하면 [답변 언어 교정](docs/features.ko.md#답변-언어-교정)이 켜집니다. 전체 목록은 [플레이북과 스킬](docs/playbooks-and-skills.ko.md)에 있습니다.
+
+## GPT와 Gemini 쓰기
+
+사이드바 맨 아래 `스위치` → `GPT · Gemini`에서 각각 한 번만 연결하면 다음 세션부터는 연결된 채로 시작합니다. 사이드바가 닫혀 있으면 `/empstack-sidebar`로 엽니다. 이미 로그인한 Codex나 `GEMINI_API_KEY`에 넣어 둔 키가 있으면 누르지 않아도 연결됩니다. Claude Code 2.1.346 이상이 필요합니다.
+
+| | 필요한 것 | 연결 방법 |
+| --- | --- | --- |
+| **GPT** | ChatGPT 계정. 계정의 Codex 한도를 씁니다. | `gpt` 옆의 `연결`을 누르고, 열린 페이지에서 로그인합니다. Codex CLI가 없으면 버튼이 `Codex 설치하고 연결`로 나오고, 설치(약 500MB)부터 합니다. |
+| **Gemini** | Gemini API 키. Google AI Pro·Ultra 구독으로는 대신할 수 없습니다. | `gemini` 옆의 `연결`을 누르고, 열린 Google AI Studio에서 키를 만들어 복사하면 empstack이 클립보드에서 가져옵니다. 컴퓨터에 쓸 수 있는 키가 이미 있으면 그것을 씁니다. |
+
+연결한 뒤에는 쓰고 싶은 곳에 모델 이름을 적습니다.
+
+- **지금 대화:** `/model gpt-6-luna`나 `/model gemini-helium`을 칩니다. 쓸 수 있는 모델은 터미널의 `/model` 목록에 모두 나오고, 데스크톱 앱에서는 이름을 직접 칩니다. `/model sonnet`을 치면 Claude로 돌아갑니다.
+- **서브에이전트 하나:** "GPT 서브에이전트한테 이 변경 리뷰 맡겨 줘"처럼 말로 부탁합니다.
+- **한 종류의 서브에이전트 전부:** `~/.claude/empstack/switches.md`에서 스위치를 바꿉니다. 예: `bug reviewer: gpt high`
+
+미리 알아 둘 점:
+
+- Claude 로그인은 여전히 필요합니다. GPT나 Gemini가 답할 수 없으면 Claude가 이유를 밝히고 대신 답합니다. `claude fallback: off`로 두면 대신 오류가 나옵니다.
+- 읽은 파일을 포함한 대화 전체가 OpenAI나 Google로 갑니다. 무료 Gemini 키로 보낸 내용은 Google이 제품 개선에 쓸 수 있으니, 밖에 알려지면 안 되는 작업에는 결제를 연결한 키를 쓰세요.
+- 무료 Gemini 키는 작은 작업 하나로도 하루 한도가 찰 수 있습니다.
+
+기본 모델, 자동 압축, 한도, 키 보관 방식은 [GPT·Gemini 모델](docs/features.ko.md#gptgemini-모델)에 있습니다.
 
 ## 첫 요청이 작습니다
 
