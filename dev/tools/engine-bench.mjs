@@ -26,8 +26,9 @@
 // - the session from outside, both sides: load = the log's first line to
 //   "engine.create:", the plugins and hooks modules loaded; start = from there to
 //   the first model request, so the first prompt's hooks too; stop = the final
-//   reply's transcript entry to the log's turn end; end = the turn end to the
-//   log's last line. A -p session's first prompt overlaps the engine's own
+//   reply's transcript entry to the log's turn end; end = the result event to the
+//   process's exit, not the log's last line: without empstack the log stops
+//   about half a second before the process does. A -p session's first prompt overlaps the engine's own
 //   start-up work, so the prompt alone has no outside reading here.
 // A run costs about $0.004 a session. Needs a signed-in claude CLI.
 import { spawnSync } from "node:child_process";
@@ -59,14 +60,13 @@ const SETTLED = /^hooks module (\S+) (\S+) settled in ([\d.]+)ms/;
 const DISPATCH = /^\[Stall\] tool_dispatch_(start|end) tool=(\S+) toolUseId=(\S+)/;
 
 export function parseDebug(text) {
-  const log = { modules: [], dispatch: {}, first: undefined, last: undefined, engine: undefined, firstRequest: undefined, turnEnd: undefined, version: undefined };
+  const log = { modules: [], dispatch: {}, first: undefined, engine: undefined, firstRequest: undefined, turnEnd: undefined, version: undefined };
   for (const raw of String(text).split(/\r?\n/)) {
     const m = LINE.exec(raw);
     if (!m) continue;
     const at = Date.parse(m[1]);
     const line = m[2];
     log.first ??= at;
-    log.last = at;
     log.version ??= /cc_version=(\d+\.\d+\.\d+)/.exec(line)?.[1];
     if (line.startsWith("engine.create:")) log.engine ??= at;
     if (line.startsWith("[API REQUEST]")) log.firstRequest ??= at;
@@ -132,7 +132,7 @@ export function toolGaps(log, transcript) {
 }
 
 // One session's readings.
-export function sample(debugText, transcriptText) {
+export function sample(debugText, transcriptText, exit) {
   const log = parseDebug(debugText);
   const tr = parseTranscript(transcriptText);
   const gap = (a, b) => (a === undefined || b === undefined ? undefined : b - a);
@@ -141,7 +141,7 @@ export function sample(debugText, transcriptText) {
     empstackLines: log.modules.filter((m) => EMPSTACK.test(m.plugin)).length,
     events: ownTimes(log.modules),
     tools: toolGaps(log, tr),
-    outside: { load: gap(log.first, log.engine), start: gap(log.engine, log.firstRequest), stop: gap(tr.reply, log.turnEnd), end: gap(log.turnEnd, log.last) },
+    outside: { load: gap(log.first, log.engine), start: gap(log.engine, log.firstRequest), stop: gap(tr.reply, log.turnEnd), end: exit },
   };
 }
 
@@ -200,7 +200,7 @@ const LABEL = {
   load: "load: first log line to engine.create",
   start: "start: engine.create to first model request",
   stop: "stop: final reply to turn end",
-  end: "end: turn end to last log line",
+  end: "end: result event to process exit",
 };
 const label = (name) => {
   const [a, b] = name.split(" ");
@@ -241,7 +241,7 @@ async function main() {
       args: ["--allowedTools", "Read", "Grep", "Bash", "--max-turns", "7", "--debug-file", debug],
     });
     if (!r.result) throw new Error(`${name}: no result event (exit ${r.code}) ${r.err.trim().slice(0, 300)}`);
-    const s = { name, cost: r.cost, ...sample(readFileSync(debug, "utf8"), transcriptOf(r.sessionId)) };
+    const s = { name, cost: r.cost, ...sample(readFileSync(debug, "utf8"), transcriptOf(r.sessionId), r.exit) };
     if ((withEmpstack || other !== null) !== s.empstackLines > 0) throw new Error(`${name}: ${s.empstackLines} empstack hooks module lines in ${debug}`);
     process.stderr.write(`${name}: ${r.calls.map((c) => c.name).join(", ")}; ${s.tools.length} tool calls timed\n`);
     return s;

@@ -46,7 +46,6 @@ test("the debug log gives each module's settled time, the dispatch of each call 
   assert.equal(log.engine, Date.parse(at("03.390")));
   assert.equal(log.firstRequest, Date.parse(at("04.394")), "the first request, not a later one");
   assert.equal(log.turnEnd, Date.parse(at("10.093")));
-  assert.equal(log.last, Date.parse(at("10.471")));
 });
 
 test("the transcript gives each call's tool_use and tool_result times and the last reply's", () => {
@@ -70,10 +69,10 @@ test("only the outermost nested run counts, given to the tightest of overlapping
 });
 
 test("a session's tool call splits into before, permission, tool and after; outside marks span load, start, stop and end", () => {
-  const s = sample(DEBUG, TRANSCRIPT);
+  const s = sample(DEBUG, TRANSCRIPT, 780);
   assert.equal(s.empstackLines, 5);
   assert.deepEqual(s.tools, [{ name: "Read", before: 188, permission: 74, tool: 44, after: 46 }]);
-  assert.deepEqual(s.outside, { load: 478, start: 1004, stop: 95, end: 378 });
+  assert.deepEqual(s.outside, { load: 478, start: 1004, stop: 95, end: 780 });
 });
 
 test("a call with no transcript entry is not timed", () => {

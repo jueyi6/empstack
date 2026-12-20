@@ -277,14 +277,21 @@ export function session(ctx, name, { prompt, args = [], plugin = ctx.plugin, fil
       if (WIN) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });
       else child.kill("SIGKILL");
     }, SESSION_TIMEOUT_MS);
-    child.stdout.setEncoding("utf8").on("data", (c) => (out += c));
+    let resultAt;
+    let exit;
+    child.stdout.setEncoding("utf8").on("data", (c) => {
+      out += c;
+      if (resultAt === undefined && out.slice(-c.length - 20).includes('"type":"result"')) resultAt = performance.now();
+    });
+    // Not "close", which waits for a background child that holds the output open.
+    child.on("exit", () => (exit = resultAt === undefined ? undefined : performance.now() - resultAt));
     child.stderr.setEncoding("utf8").on("data", (c) => (err += c));
     child.stdin.on("error", () => {});
     child.on("error", (e) => (err += e.message));
     child.on("close", (code) => {
       clearTimeout(timer);
       writeFileSync(join(dir, "stream.jsonl"), out);
-      done({ name, code, err, dir, cwd, state, te, seconds: (Date.now() - started) / 1000, ...parseStream(out) });
+      done({ name, code, err, dir, cwd, state, te, seconds: (Date.now() - started) / 1000, exit, ...parseStream(out) });
     });
     child.stdin.end(prompt);
   });
