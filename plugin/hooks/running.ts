@@ -245,6 +245,15 @@ export async function endRecord($: EngineInterface) {
 }
 
 export const register = (on: Parameters<Register>[0]) => {
+  // A task TaskStop ends sends no notification (2.1.353).
+  on('tool.run', { tool: ['TaskStop'] }, async ($, e, next) => {
+    const out = await next(e)
+    const task = e.task_id ?? e.shell_id
+    if (task !== undefined && out.deny === undefined && !out.isError)
+      await heard($, `<task-notification><task-id>${task}</task-id><status>killed</status></task-notification>`).catch(() => undefined)
+    return out
+  })
+
   // A shell call that starts `claude` is a row from when it runs to its answer or, sent to the background, to its task's notification.
   // Any shell call or task may start a session that runs no `claude` its command names, as a script does: its record makes it a row.
   on('tool.run', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {

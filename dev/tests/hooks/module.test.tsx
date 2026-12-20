@@ -774,6 +774,31 @@ test('a session a script starts is a claude -p run from the record it writes, on
   expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}').end).toBeGreaterThan(0)
 })
 
+test('a background command TaskStop ends, which sends no notification, stops its run and any its script left without an end', async ($, on) => {
+  const { disk, clock } = engine(on, { language: '{"language":"English"}', disk: {}, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' } })
+  on('tool.run', { tool: ['Bash', 'TaskStop'] }, (_, e) => {
+    if (e.tool === 'TaskStop') return (e.task_id === 'bg9' ? { isError: true, result: 'No task found' } : { result: { message: 'stopped', task_id: e.task_id, task_type: 'local_bash' } }) as never
+    return { result: { text: '', backgroundTaskId: e.command === 'node fork.cjs' ? 'bg1' : 'bg2' } } as never
+  })
+  const header = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+    await ui.unmount()
+    return texts.find(text => /claude -p \d/.test(text))
+  }
+  await $.session.start(START)
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'b1', command: 'node fork.cjs', description: 'Fork', run_in_background: true } as never)
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'b2', command: 'claude -p hi --model haiku --effort low', description: 'Probe', run_in_background: true } as never)
+  disk.set('/data/children/S1/C1.json', JSON.stringify({ session: 'C1', transcript: '/C1.jsonl', cwd: '/repo/src', model: 'claude-haiku-4-5', prompt: 'Fork it', start: clock.now() }))
+  await clock.advance(2_000)
+  expect(await header()).toBe('∨ claude -p 2 · running 2')
+  await $.tool.run({ tool: 'TaskStop', tool_use_id: 's0', task_id: 'bg9' } as never)
+  await $.tool.run({ tool: 'TaskStop', tool_use_id: 's1', task_id: 'bg2' } as never)
+  expect(await header()).toBe('∨ claude -p 2 · running 1')
+  await $.tool.run({ tool: 'TaskStop', tool_use_id: 's2', task_id: 'bg1' } as never)
+  expect(await header()).toBe('∨ claude -p 2')
+})
+
 test('a shell call answers before the sidebar has read what its script started, and the sidebar still gets it', async ($, on) => {
   let release = () => {}
   const until = new Promise<void>(done => (release = done))
