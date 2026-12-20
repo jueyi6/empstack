@@ -91,13 +91,18 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
       body = await bodyOf(request);
       const before = late.get(sameAs(body));
       late.delete(sameAs(body));
-      if (before && Date.now() < before.until) throw before.error;
+      if (before) throw before;
       if (body.stream) return await stream(response, body, hungUp.signal);
       const whole = collector();
       await ask(body, whole.emit, hungUp.signal);
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(whole.message()));
     } catch (error) {
-      if (response.headersSent && !hungUp.signal.aborted) late.set(sameAs(body), { error, until: Date.now() + LATE_MS });
+      if (response.headersSent && !hungUp.signal.aborted) {
+        const key = sameAs(body);
+        late.set(key, error);
+        // It holds the whole conversation.
+        setTimeout(() => late.delete(key), LATE_MS).unref();
+      }
       refuse(response, error);
     }
   });
