@@ -123,6 +123,17 @@ test("another model for the company's name gets the company's size, and auto tak
   assert.deepEqual(JSON.parse(cleared.settings), { modelSettings: { "gemini-helium": { autoCompactWindow: 300_000 }, "claude-opus-5-5": { other: 1 } } });
 });
 
+test("another model for the company's name leaves the company's size as it stands, though that model has a size of its own; a size saved for the same model still counts", () => {
+  const sizes = { "gpt-one": 200_000, "gpt-two": 300_000 };
+  const before = syncHub({ board: `${BOARD}gpt autocompact: 200k\n`, settings: settingsOf({ "gpt-one": 200_000 }), hub: hubOf({ gpt: 200_000 }), guests: GUESTS });
+  const board = `${BOARD}gpt autocompact: 200k\ngpt model: gpt-two\n`;
+  const out = syncHub({ board, settings: settingsOf(sizes), hub: before.hub ?? hubOf({ gpt: 200_000 }), guests: GUESTS });
+  assert.deepEqual([out.board, JSON.parse(out.settings).modelSettings], [undefined, { "gpt-one": { autoCompactWindow: 200_000 }, "gpt-two": { autoCompactWindow: 200_000 } }]);
+  assert.deepEqual(syncHub({ board, settings: out.settings, hub: out.hub, guests: GUESTS }), IN_STEP);
+  const saved = syncHub({ board, settings: settingsOf(sizes), hub: out.hub, guests: GUESTS });
+  assert.match(lineOf(saved.board, "gpt"), /^gpt autocompact: 300k/);
+});
+
 test("a company whose models are not known here keeps its line, settings and record as they are", () => {
   const board = `${BOARD}gpt autocompact: 150k\n`;
   assert.deepEqual(syncHub({ board, settings: settingsOf({ "gpt-one": 200_000 }), hub: hubOf({ gpt: 200_000 }) }), IN_STEP);

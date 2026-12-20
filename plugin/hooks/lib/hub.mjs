@@ -19,20 +19,18 @@ function sizeIn(settings, id) {
 export const autocompactIn = (settings, guests = {}) =>
   Object.fromEntries(Object.entries({ ...MODEL_IDS, ...guests }).map(([name, id]) => [name, sizeIn(settings, id)]));
 
-// hub.json's record, each value checked; a record written before the rename keeps its values under `windows`.
+// hub.json's record, each value checked, and the model each company's name stood for then; a record written before the rename keeps its values under `windows`.
 function recordOf(text) {
   let parsed;
   try {
     parsed = JSON.parse(text ?? "");
-  } catch {
-    return {};
-  }
+  } catch {}
   const record = isObject(parsed?.autocompact) ? parsed.autocompact : parsed?.windows;
-  if (!isObject(record)) return {};
-  return Object.fromEntries([...MODELS, ...COMPANIES].flatMap((model) => {
-    const value = record[model] === undefined ? undefined : autocompactValue(String(record[model]));
+  const sizes = [...MODELS, ...COMPANIES].flatMap((model) => {
+    const value = record?.[model] === undefined ? undefined : autocompactValue(String(record[model]));
     return value === undefined ? [] : [[model, value]];
-  }));
+  });
+  return { last: Object.fromEntries(sizes), stoodFor: isObject(parsed?.models) ? parsed.models : {} };
 }
 
 function clearAutocompact(settings, isMeant) {
@@ -53,10 +51,12 @@ function setAutocompact(settings, id, value) {
 }
 
 // A company's size is one for all its models: settings.json keeps it by model, so each one in use holds it, and any other that had a size.
-// Follows the rules of syncHub, but a company with no record was at auto, so a line written by hand counts.
-function syncCompany(settings, { line, last = "auto", ids, company }) {
+// Follows the rules of syncHub, but a company with no record was at auto, so a line written by hand counts. `stoodFor` is the model of the last sync: where
+// the name stands for another now, that one's own size is no change of the company's.
+function syncCompany(settings, { ids, line, last = "auto", stoodFor = ids[0], company }) {
   const held = Object.keys(settings.modelSettings ?? {}).map(modelKey).filter((id) => guestOf(id) === company && sizeIn(settings, id) !== "auto");
-  const now = [ids[0], ...held].map((id) => sizeIn(settings, id)).find((size) => size !== "auto") ?? "auto";
+  const isMoved = stoodFor !== ids[0] && last !== "auto";
+  const now = isMoved ? last : ([ids[0], ...held].map((id) => sizeIn(settings, id)).find((size) => size !== "auto") ?? "auto");
   const isLineKept = line !== undefined && line !== now && (now === last || line !== last);
   const size = isLineKept ? line : now;
   if (size === "auto") {
@@ -64,7 +64,7 @@ function syncCompany(settings, { line, last = "auto", ids, company }) {
     return { size, isChanged: held.length > 0 };
   }
   // While the size stands, a model given its own in settings.json keeps it.
-  const due = size === last ? ids.filter((id) => sizeIn(settings, id) === "auto") : [...new Set([...ids, ...held])].filter((id) => sizeIn(settings, id) !== size);
+  const due = size === last ? ids.filter((id) => sizeIn(settings, id) === "auto" || (isMoved && id === ids[0] && sizeIn(settings, id) !== size)) : [...new Set([...ids, ...held])].filter((id) => sizeIn(settings, id) !== size);
   for (const id of due) setAutocompact(settings, id, size);
   return { size, isChanged: due.length > 0 };
 }
@@ -269,8 +269,9 @@ export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [
   const read = parseSwitches(text);
   const switches = read.autocompact;
   const now = autocompactIn(parsed);
-  const last = recordOf(hub);
+  const { last, stoodFor } = recordOf(hub);
   const record = {};
+  const models = {};
   for (const model of MODELS) {
     const [s, t, l] = [switches[model], now[model], last[model]];
     const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
@@ -285,14 +286,16 @@ export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [
     const line = switches[company];
     if (ids.length === 0) {
       if (last[company] !== undefined) record[company] = last[company];
+      if (stoodFor[company] !== undefined) models[company] = stoodFor[company];
       continue;
     }
-    const { size, isChanged } = syncCompany(parsed, { line, last: last[company], ids, company });
+    const { size, isChanged } = syncCompany(parsed, { line, last: last[company], stoodFor: stoodFor[company], ids, company });
     if (isChanged) isSettingsChanged = true;
     if (size !== (line ?? "auto")) text = withAutocompactLine(text, company, size);
     if (size !== "auto" || last[company] !== undefined) record[company] = size;
+    if (size !== "auto") models[company] = ids[0];
   }
-  const recorded = `${JSON.stringify({ autocompact: record }, null, 2)}\n`;
+  const recorded = `${JSON.stringify({ autocompact: record, ...(Object.keys(models).length > 0 && { models }) }, null, 2)}\n`;
   return {
     board: text === board ? undefined : text,
     settings: settingsText(),
