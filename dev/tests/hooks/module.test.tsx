@@ -96,7 +96,7 @@ type World = {
   usage?: () => { tokens: number; window: number }
   isRegisterRefused?: boolean
   disk?: Record<string, string>
-  run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | void
+  run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | { exitCode: number } | void
   cwd?: string
   unreadable?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
@@ -336,8 +336,8 @@ const engine = (
     busiest = Math.max(busiest, ++active)
     if (runTakes) await new Promise(done => setTimeout(done, runTakes))
     active--
-    const stdout = run(e.argv, disk, e.init?.stdin)
-    return { value: { exitCode: 0, stdout: stdout ?? '', stderr: '' } }
+    const out = run(e.argv, disk, e.init?.stdin)
+    return { value: { exitCode: 0, stdout: typeof out === 'string' ? out : '', stderr: '', ...(typeof out === 'object' && out) } }
   })
   on('fs.write', (_, e) => {
     written.push(slashed(e.path))
@@ -1079,6 +1079,7 @@ const SETTINGS = [
   'bug review: [on] · off',
   'skill fold: [on] · off [20]',
   'tool output fold: [on] · off',
+  'gpt fallback: [on] · off',
   'system prompt overlay: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
@@ -2834,7 +2835,7 @@ test('a switch typed in the sidebar writes its seat; a seat Claude Code would re
   expect(world.board().split('\n').at(-2)).toBe('claude -p: haiku low')
 
   const before = world.board()
-  await typeIn(ui, 'edit:feature', 'gpt-5 high')
+  await typeIn(ui, 'edit:feature', 'gemini high')
   expect(world.board()).toBe(before)
   expect((await refusal(ui))[0]).toMatch(/^저장 안 함: auto, inherit/)
   await ui.unmount()
@@ -2988,7 +2989,7 @@ test('a size or a switch rests as its value in green; a press opens it in a fiel
   await typeIn(ui, 'edit:haiku autocompact', '200k')
 
   // A value that does not read keeps the field open, the reason in red under the row.
-  await typeIn(ui, 'edit:feature', 'gpt-5 high')
+  await typeIn(ui, 'edit:feature', 'gemini high')
   expect(await fields()).toEqual([['edit:feature', 'auto', '적용']])
   expect((await refusal(ui))[0]).toMatch(/^저장 안 함: auto, inherit/)
   await ui.input({ key: 'edit:feature', text: 'opus high' })
@@ -4427,3 +4428,94 @@ for (const [name, world] of Object.entries({
     await settled()
     expect(updates(runs)).toEqual([])
   })
+
+const GPT_MODEL = { id: 'gpt-one', name: 'GPT-One', window: 272_000 }
+// A world with the Codex CLI on the PATH, whose bridge answers `line` as its first.
+const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL } as object, ...world }: World & { line?: object } = {}) => {
+  const opened: (readonly string[])[] = []
+  const base = engine(on, { platform: 'linux', env: { PATH: '/usr/bin:/opt/bin' }, switches: 'feature: gpt high\n', ...world, disk: { '/opt/bin/codex': '', '/opt/bin/node': '', ...world.disk } })
+  on('process.open', (_, e) => {
+    opened.push(e.argv)
+    return { value: { token: 'child' } } as never
+  })
+  let reads = 0
+  on('process.read', () => (reads++ === 0 ? { value: { stream: 'stdout', text: `${JSON.stringify(line)}\n` } } : new Promise(() => undefined)) as never)
+  return { ...base, opened }
+}
+
+test('a switch pinned to gpt spawns its subagent on the account\'s default GPT model, a named one as named, and a Claude seat on its own', async ($, on) => {
+  const { models, opened } = gptWorld(on, { switches: 'feature: gpt high\nrefactor: gpt-two\n' })
+  await $.session.start(START)
+  for (const prompt of ['Go.\nSwitch: feature', 'Go.\nSwitch: refactor', 'Go.']) await $.agent.spawn({ ...SPAWN, prompt, model: 'opus' })
+  expect(models).toEqual(['gpt-one', 'gpt-two', 'opus'])
+  expect(opened.length).toBe(1)
+  expect(opened[0].slice(0, 1).concat(opened[0].slice(2))).toEqual(['/opt/bin/node', '/opt/bin/codex'])
+  expect(opened[0][1]).toMatch(/\/hooks\/gpt-bridge\.mjs$/)
+})
+
+test('with the Codex CLI here, a subagent type runs on GPT and a fork stays on its own model', async ($, on) => {
+  const { models, registered } = gptWorld(on, { switches: 'default: gpt\n' })
+  await $.session.start(START)
+  expect(registered.map(({ name }) => name)).toContain('gpt')
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'fork', fork: true, model: 'opus' } as never)
+  expect(models).toEqual(['gpt-one', 'opus'])
+})
+
+test('a computer without the Codex CLI gets no GPT subagent type and starts nothing', async ($, on) => {
+  const { registered, opened } = gptWorld(on, { env: { PATH: '/usr/bin' } })
+  await $.session.start(START)
+  await settled()
+  expect(registered.map(({ name }) => name)).not.toContain('gpt')
+  expect(opened).toEqual([])
+})
+
+test('the model and its window are told to Claude Code at the start, from Codex once and from the file after', async ($, on) => {
+  const { opened, variable, disk } = gptWorld(on)
+  await $.session.start(START)
+  await settled()
+  expect(opened.length).toBe(1)
+  expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('ANTHROPIC_CUSTOM_MODEL_OPTION_NAME'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual(['gpt-one', 'GPT-One', '272000'])
+  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify(GPT_MODEL))
+})
+
+test('a Codex CLI that is not signed in is started once, and what the person set stays', async ($, on) => {
+  const { opened, variable, disk } = gptWorld(on, { line: { reason: 'the Codex CLI is not signed in' }, env: { PATH: '/opt/bin', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' } })
+  await $.session.start(START)
+  await settled()
+  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toMatch(/not signed in \(run codex login\)/)
+  await $.session.start(START)
+  await settled()
+  expect(opened.length).toBe(1)
+  expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual([undefined, '5'])
+})
+
+const switched = (to_model: string) => ({ ...AT, from_model: 'x', to_model, requested_model: to_model, source: 'sdk' }) as never
+
+const lined = (on: Parameters<TestBody>[1], entrypoint: string) => {
+  gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', CLAUDE_CODE_ENTRYPOINT: entrypoint } })
+  const lines: (string | undefined)[] = []
+  on('ui.status', (_, e) => {
+    lines.push(e.text)
+    return { value: undefined } as never
+  })
+  on('classic.PostModelSwitch', () => ({}))
+  return lines
+}
+
+test('in the desktop app, whose model button cannot name a GPT model, a line under the prompt does, until a Claude model is back', async ($, on) => {
+  const lines = lined(on, 'claude-desktop')
+  await $.session.start(START)
+  await $.classic.PostModelSwitch(switched('gpt-6.2-sol'))
+  expect(lines).toEqual(['Model: GPT-6.2-Sol (Codex)'])
+  await $.classic.PostModelSwitch(switched('gpt-6.2-sol'))
+  await $.classic.PostModelSwitch(switched('claude-opus-5-5'))
+  expect(lines).toEqual(['Model: GPT-6.2-Sol (Codex)', undefined])
+})
+
+test('a terminal names the model itself, so no line is added there', async ($, on) => {
+  const lines = lined(on, 'cli')
+  await $.session.start(START)
+  await $.classic.PostModelSwitch(switched('gpt-one'))
+  expect(lines).toEqual([])
+})

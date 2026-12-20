@@ -218,6 +218,7 @@ test("under auto, a subagent that checks work is denied a model weaker than the 
   const reviewer = (line, model, lead) => denial(env, cwd, { prompt: brief(line), subagent_type: "general-purpose", model, effort: "high" }, lead && { model: lead });
   for (const [line, model, lead] of [
     ["Switch: verifier", "sonnet", "claude-opus-5-5[1m]"],
+    ["Switch: bug reviewer", "sonnet", "claude-opus-5-5"],
     ["Switch: interrogate reviewers 2", "haiku", "opus"],
     ["Switch: arena cross-judge", "claude-opus-5-5", "claude-fable-5-2"],
     ["Switch: trail reviewer", "sonnet", "Opus 5.5"],
@@ -242,4 +243,20 @@ test("with no switchboard every switch reads as auto, so an unnamed-model spawn 
   const none = agentsLab(null);
   assert.match((await denial(none.env, none.cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "general-purpose" })) ?? "", /would run on your own model and effort/);
   assert.equal(await denial(none.env, none.cwd, { prompt: brief("Switch: perf-issue"), subagent_type: "cheap" }), undefined);
+});
+
+test("a GPT seat sets the effort, keeps the call's Claude model for when GPT cannot answer, and tells the lead who runs", async () => {
+  const { env, cwd } = agentsLab("feature: gpt high\n");
+  const prompt = brief("Switch: feature");
+  const { stdout } = await runPreToolUse(agentCall({ prompt, model: "opus", effort: "low" }), env);
+  const { updatedInput: input, additionalContext } = JSON.parse(stdout).hookSpecificOutput;
+  assert.deepEqual([input.model, input.effort, input.prompt], ["opus", "high", prompt]);
+  assert.match(additionalContext, /switchboard runs this subagent on gpt, not on the model the call names/);
+  assert.equal(await denial(env, cwd, { prompt, subagent_type: "general-purpose" }), undefined, "a call that names no model runs on GPT all the same");
+});
+
+test("empstack's own GPT subagent needs no model named, unless its switch pins a Claude one", async () => {
+  const { env, cwd } = agentsLab("feature: opus high\n");
+  assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gpt" }), undefined);
+  assert.equal((await route(env, { prompt: brief("Switch: feature"), subagent_type: "empstack:gpt" })).model, "opus");
 });

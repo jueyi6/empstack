@@ -1,0 +1,101 @@
+// Where a request for a GPT model goes, and who answers a step when GPT cannot: a Claude model, in the same step, opening with the reason.
+import { SIGNATURE, withoutGptThinking } from "./gpt-messages.mjs";
+import { isGpt } from "./switchboard.mjs";
+
+// Answers when no Claude model is known for the conversation.
+const STAND_IN = "sonnet";
+const MAIN = "main";
+
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
+export function gptTurns() {
+  // The Claude model each conversation falls back on, by agent id: the one its call named, or the one the main conversation last ran on.
+  const claudeOf = new Map();
+  // The conversations where Claude took over: for which turn, and the note its next words open with.
+  const fell = new Map();
+  // The latest refusal of a GPT request, which a step that ended with nothing reads for its reason.
+  let refusal;
+  let count = 0;
+
+  function refused(reason) {
+    refusal = { reason, at: ++count };
+    const error = { type: "error", error: { type: "overloaded_error", message: reason } };
+    return { value: { status: 529, ok: false, headers: { "content-type": "application/json", "x-should-retry": "false" }, text: JSON.stringify(error) } };
+  }
+
+  async function* byClaude(e, next, id) {
+    const taken = fell.get(id);
+    const stream = next({ ...e, model: claudeOf.get(id) ?? STAND_IN });
+    let said = "";
+    for (;;) {
+      const piece = await stream.next();
+      if (piece.done) return said ? { ...piece.value, answer: said + piece.value.answer } : piece.value;
+      if (piece.value.kind === "text" && taken.note) {
+        said = taken.note;
+        taken.note = "";
+        yield { ...piece.value, text: said + piece.value.text };
+      } else yield piece.value;
+    }
+  }
+
+  return {
+    fallsBackOn(agentId, model) {
+      if (model !== undefined && !isGpt(model)) claudeOf.set(agentId, model);
+    },
+
+    // An engine request: one for a GPT model goes to the bridge, any other on to `toClaude`. Claude Code's sign-in stays with requests to Anthropic.
+    async route(e, { bridge, next, toClaude }) {
+      const text = e.init.body;
+      if (!text.includes('"gpt') && !text.includes(`"${SIGNATURE}"`)) return toClaude(e);
+      const body = JSON.parse(text);
+      if (!isGpt(body.model)) {
+        const cleaned = withoutGptThinking(body);
+        return toClaude(cleaned ? { ...e, init: { ...e.init, body: JSON.stringify(cleaned) } } : e);
+      }
+      const found = await bridge();
+      if (found.reason !== undefined) return refused(found.reason);
+      const headers = { "content-type": "application/json", "x-empstack-token": found.token };
+      let got;
+      try {
+        got = await next({ ...e, url: `http://127.0.0.1:${found.port}/v1/messages`, init: { ...e.init, headers, compress: undefined } });
+      } catch (error) {
+        return refused(messageOf(error));
+      }
+      const reason = got.value?.status === 529 && got.value.headers["x-empstack-reason"];
+      return reason ? refused(decodeURIComponent(reason)) : got;
+    },
+
+    async *step(e, next, { canFall, onFall, onMain = () => undefined }) {
+      const id = e.agentId ?? MAIN;
+      if (id === MAIN) await onMain(e.model);
+      if (!isGpt(e.model)) {
+        if (id === MAIN) claudeOf.set(MAIN, e.model);
+        return yield* next(e);
+      }
+      if (!canFall) return yield* next(e);
+      if (fell.get(id)?.turnId === e.turnId) return yield* byClaude(e, next, id);
+      const before = count;
+      const stream = next(e);
+      // The engine's own pieces around the words: a failed request's are its error, which must not show once Claude answers.
+      const held = [];
+      for (;;) {
+        const piece = await stream.next();
+        if (piece.done) {
+          const hasFailed = piece.value.stopReason === null && count > before && !next.signal.aborted;
+          if (hasFailed) break;
+          yield* held;
+          return piece.value;
+        }
+        if (piece.value.kind === "engine") held.push(piece.value);
+        else {
+          yield* held.splice(0);
+          yield piece.value;
+        }
+      }
+      const reason = refusal.reason.replace(/\.$/, "");
+      fell.set(id, { turnId: e.turnId, note: `[empstack] ${e.model} could not answer: ${reason}. Claude (${claudeOf.get(id) ?? STAND_IN}) answers instead.\n\n` });
+      onFall(reason);
+      return yield* byClaude(e, next, id);
+    },
+  };
+}

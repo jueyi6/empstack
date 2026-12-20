@@ -54,7 +54,7 @@ test("a question gets the Answer section, a check of someone else's change the R
   assert.deepEqual(sections("Explore", "Where is X?"), ["Answer a question"]);
   for (const seat of ["explorer", "history reader", "record investigator", "feature reader", "artifact parser", "upstream reader"])
     assert.deepEqual(sections("general-purpose", `Goal: find X.\nSwitch: ${seat}\n`), ["Answer a question"], seat);
-  for (const seat of ["verifier", "trail reviewer"]) assert.deepEqual(sections("empstack:worker", `Goal: check it.\nSwitch: ${seat}`), ["Review a change"], seat);
+  for (const seat of ["verifier", "bug reviewer", "trail reviewer"]) assert.deepEqual(sections("empstack:worker", `Goal: check it.\nSwitch: ${seat}`), ["Review a change"], seat);
   assert.deepEqual(sections("general-purpose", "Goal: x.\nSwitch: interrogate reviewers 2"), []);
   assert.match(brief("general-purpose", "Switch: verifier"), /P1 means[\s\S]*CLAUDE_CONFIG_DIR[\s\S]*Your kickoff:\n\nSwitch: verifier$/);
 });

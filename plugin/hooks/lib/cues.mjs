@@ -99,7 +99,7 @@ export const CUES = [
   { id: "worker-rules", is: /^\[empstack worker rules\]/, said: (text) => hasStatus(text) || undefined, act: "a report that starts with Status", weak: "the contract line asks for it too, and the rules ask for more" },
   { id: "finish-plan", is: /^Your plan still has open items:/, until: "turn", used: (act) => PLAN_TOOLS.includes(act.name), act: "a plan tool called" },
   { id: "finish-reach", is: /^Your edits changed these names, and this turn/, until: "turn", names: listed, used: namesAny, act: "a listed file opened", weak: "a reply that says why not also follows it" },
-  { id: "finish-bug-review", is: /^This request added \d+ lines of code to:/, until: "turn", used: briefed("verifier"), act: "a verifier subagent started", weak: "the turn may have done it anyway" },
+  { id: "finish-bug-review", is: /^This request added \d+ lines of code to:/, until: "turn", used: any(briefed("bug reviewer"), briefed("verifier")), act: "a bug reviewer subagent started", weak: "the turn may have done it anyway" },
   { id: "finish-simplify", is: /^This request added \d+ lines of code and never ran/, until: "turn", used: any(briefed("verifier"), (act) => act.name === "Skill" && /\bsimplify$/.test(act.input.skill)), act: "simplify or a verifier started", weak: "a reply that says why not also follows it" },
   { id: "finish-empty", is: /^Your final message is empty/, said: (text) => Boolean(text.trim()), act: "a report written" },
   { id: "finish-status", is: /^Your report does not start with a `Status:/, said: (text) => hasStatus(text) || undefined, act: "a report that starts with Status" },

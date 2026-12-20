@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { switchLine } from "../../../plugin/hooks/lib/switch-line.mjs";
-import { agentSize, currentName, currentValue, isAgentTypeName, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
+import { agentSize, currentName, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switches. auto: empstack picks. Pin with \"<model> <effort>\".",
@@ -17,6 +17,7 @@ const BOARD = [
   "bug review: off",
   "skill fold: off",
   "tool output fold: off",
+  "gpt fallback: off",
   "system prompt overlay: on",
   "",
   "default: auto",
@@ -38,13 +39,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", promptOverlay: "on", cliUpdate: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", gptFallback: "on", promptOverlay: "on", cliUpdate: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", promptOverlay: "on", cliUpdate: "on" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", gptFallback: "off", promptOverlay: "on", cliUpdate: "on" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -235,6 +236,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     bugReview: ["on", "off"],
     skillFold: ["on", "off"],
     toolOutputFold: ["on", "off"],
+    gptFallback: ["on", "off"],
     promptOverlay: ["on", "off"],
     cliUpdate: ["on", "off"],
   });
@@ -290,4 +292,21 @@ test("a leftover bulk reads line is ignored, as the switch is gone", () => {
   const read = parseSwitches("bulk reads: off\n");
   assert.equal("bulkReads" in read, false);
   assert.equal(read.unreadable.has("bulk reads"), false);
+});
+
+test("any switch takes a GPT model as it takes a Claude one: alone, with an effort, with a size, in a panel", () => {
+  const board = parseSwitches("feature: GPT-6.2-Sol\ndefault: gpt high 150k\ninterrogate reviewers: opus high, gpt low\nbad: gpt ultra\nworse: gpt-a;b\n");
+  assert.deepEqual(board.models.get("feature"), { model: "gpt-6.2-sol" });
+  assert.deepEqual(board.models.get("default"), { model: "gpt", effort: "high", autocompact: 150000 });
+  assert.deepEqual(board.models.get("interrogate reviewers"), [{ model: "opus", effort: "high" }, { model: "gpt", effort: "low" }]);
+  assert.deepEqual([...board.unreadable], [["bad", "gpt ultra"], ["worse", "gpt-a;b"]]);
+  assert.equal(isSeat("gpt high"), true);
+  assert.equal(isSeat("gpt-"), false);
+});
+
+test("a board with no bug reviewer line keeps the verifier's pin for it", () => {
+  const prompt = brief("Switch: bug reviewer");
+  assert.deepEqual(valueFor(parseSwitches("verifier: opus high\ndefault: haiku\n").models, prompt), { model: "opus", effort: "high" });
+  assert.deepEqual(valueFor(parseSwitches("verifier: opus high\nbug reviewer: auto\n").models, prompt), AUTO);
+  assert.deepEqual(valueFor(parseSwitches("default: haiku\n").models, prompt), { model: "haiku" });
 });

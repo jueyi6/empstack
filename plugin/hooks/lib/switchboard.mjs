@@ -54,6 +54,7 @@ const SETTINGS = {
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill fold": { key: "skillFold", fallback: "on", options: ["on", "off"] },
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
+  "gpt fallback": { key: "gptFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },
   "cli update": { key: "cliUpdate", fallback: "on", options: ["on", "off"] },
 };
@@ -69,16 +70,23 @@ export const settingLines = (text) =>
 
 const AUTO = Object.freeze({ model: "auto" });
 
-// A seat is { model, effort?, autocompact? }: model is "auto", "inherit" or one the Agent tool accepts; effort only with such a model.
+// A seat is { model, effort?, autocompact? }: model is "auto", "inherit", one the Agent tool accepts or a GPT model (hooks/gpt.ts); effort only with a named model.
 // A switch holds one seat or a list for a panel. isSeat tells an invalid seat (a size under 100k included), which reads as auto.
 export const isSeat = (raw) => parseSeat(raw) !== AUTO || /^auto$/i.test(raw.trim());
+
+// `gpt` is the account's default GPT model.
+const GPT = /^gpt(-[a-z0-9][a-z0-9.-]*)?$/;
+export const isGpt = (model) => typeof model === "string" && GPT.test(model);
+
+const BUG_REVIEWER = "bug reviewer";
+
 function parseSeat(raw) {
   const tokens = raw.trim().toLowerCase().split(/\s+/);
   const last = windowOf(tokens.at(-1) ?? "");
   const autocompact = typeof last === "number" ? last : undefined;
   if (autocompact !== undefined) tokens.pop();
   const [model, effort, ...rest] = tokens;
-  const isNamed = MODELS.includes(model);
+  const isNamed = MODELS.includes(model) || isGpt(model);
   if (rest.length || !(isNamed || model === "auto" || model === "inherit") || (effort !== undefined && !(isNamed && EFFORTS.includes(effort)))) return AUTO;
   return { model, ...(effort && { effort }), ...(autocompact && { autocompact }) };
 }
@@ -160,7 +168,9 @@ export const sizeName = (tokens) =>
   tokens % 1_000_000 === 0 ? `${tokens / 1_000_000}M` : tokens % 1_000 === 0 ? `${tokens / 1_000}k` : String(tokens);
 
 export function valueFor(models, prompt) {
-  return lookup(models, switchLine(prompt)) ?? lookup(models, "default") ?? AUTO;
+  const name = switchLine(prompt);
+  // A board written before `bug reviewer` pinned that work as `verifier`.
+  return lookup(models, name) ?? (name === BUG_REVIEWER ? lookup(models, "verifier") : undefined) ?? lookup(models, "default") ?? AUTO;
 }
 
 // The switch for `claude` commands in the shell. They are no subagents, so a pinned `default` leaves them alone.

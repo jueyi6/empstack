@@ -14,7 +14,7 @@ import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
 import { claim, facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
-import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, readSwitches, valueFor } from "./switchboard.mjs";
+import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, isGpt, readSwitches, valueFor } from "./switchboard.mjs";
 
 const inPlugin = (io, path) => (io.pluginRoot.includes("\\") ? `${io.pluginRoot}\\${path.replace(/\//g, "\\")}` : `${io.pluginRoot}/${path}`);
 
@@ -272,7 +272,9 @@ async function inheritsModel(type, cwd, io) {
   return INHERITING.has(type) || undefined;
 }
 
-const REVIEWS = new Set(["verifier", "interrogate reviewers", "arena cross-judge", "trail reviewer"]);
+const GPT_AGENT = "empstack:gpt";
+
+const REVIEWS = new Set(["verifier", "bug reviewer", "interrogate reviewers", "arena cross-judge", "trail reviewer"]);
 
 // A weaker reviewer's false alarms get filtered out; the bugs it misses nobody catches.
 function weakReviewer(lead, toolInput) {
@@ -288,6 +290,12 @@ async function route(input, io, picked = false) {
   if (input.tool_name !== "Agent") return;
   const toolInput = input.tool_input ?? {};
   const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
+  // The spawn gets its GPT model in hooks/gpt.ts, since the Agent tool takes no such name. The call's own model stays: it does the work when GPT cannot.
+  if (isGpt(value.model) || (value.model === "auto" && toolInput.subagent_type === GPT_AGENT))
+    return {
+      ...(isGpt(value.model) && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
+      ...(value.effort && value.effort !== toolInput.effort && { updatedInput: { ...toolInput, effort: value.effort } }),
+    };
   if (value.model === "auto") {
     // Measured on 2.1.346: with no `effort` the spawn takes the caller's on the caller's model and the model's own default on another.
     if (toolInput.model && !toolInput.effort && !picked && toolInput.subagent_type !== "fork")
@@ -321,7 +329,7 @@ async function claudeCall(input, io) {
       deny: `[empstack] This \`claude\` command names ${missing.map((flag) => `no \`--${flag}\``).join(" and ")}, so a default decides it, however small the job. Put \`--model\` and \`--effort\` on the command itself. ${PICK_MODEL}`,
     };
   }
-  const isPinned = ({ model, effort }) => modelKey(model ?? "") === MODEL_IDS[pin.model] && (pin.effort ? effort === pin.effort : effort !== undefined);
+  const isPinned = ({ model, effort }) => modelKey(model ?? "") === (MODEL_IDS[pin.model] ?? pin.model) && (pin.effort ? effort === pin.effort : effort !== undefined);
   if (calls.every(isPinned)) return;
   return {
     deny: `[empstack] The person pinned \`claude\` commands in the shell to ${[pin.model, pin.effort].filter(Boolean).join(" ")} ("${CLAUDE_CALLS}" in ${await io.switchesFile()}). Put \`--model ${pin.model} --effort ${pin.effort ?? "<effort>"}\` on each one and run it again.`,

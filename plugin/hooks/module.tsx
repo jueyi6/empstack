@@ -9,6 +9,7 @@ import type { Request } from './compaction'
 import { report } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events } from './events'
+import { named, offered, routed, spawnedOn, step as gptStep } from './gpt'
 import { io } from './io'
 import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
@@ -138,6 +139,7 @@ export const register: Register = (on, options) => {
       start($, e.isInteractive).catch(error => report($, 'session start', error)),
     ])
     await restartCopies($).catch(() => undefined)
+    await offered($).catch(error => report($, 'gpt', error))
     await syncDesktop($, board).catch(error => report($, 'mcp idle', error))
     return next(e)
   })
@@ -213,7 +215,7 @@ export const register: Register = (on, options) => {
   // The engine takes one http.fetch hook without a matcher, so the auto mode rules, system prompt overlay and tool output fold share it.
   on('http.fetch', async ($, e, next) => {
     if (next.origin?.plugin !== 'engine' || !isMessages(e.url, e.init)) return next(e)
-    return withoutPruned($, e, shorter => overlaid($, shorter, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
+    return routed($, e, next, claudes => withoutPruned($, claudes, shorter => overlaid($, shorter, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))))
   })
 
   on('tool.call', { tool: [START_SESSION] }, ($, e, next) => raisedStart($, e, next, started.promptOverlay === 'on'))
@@ -294,7 +296,7 @@ export const register: Register = (on, options) => {
 
   on('agent.spawn', async ($, e, next) => {
     const spawn = await changedSpawn($, e)
-    const result = await next(spawn)
+    const result = await spawnedOn($, spawn, next)
     const id = result.agentId
     if (id === undefined) return result
     try {
@@ -307,6 +309,12 @@ export const register: Register = (on, options) => {
     } catch {}
     return result
   }).catch(($, e, next) => next(e))
+
+  on('turn.step', gptStep)
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    await named($, e.to_model).catch(error => report($, 'gpt', error))
+    return next(e)
+  })
 
   // Here, not a command hook: SubagentStart has no other empstack hook, so each spawn waited on a node process start.
   on('classic.SubagentStart', async ($, e, next) => {

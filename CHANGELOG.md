@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- GPT models work in Claude Code wherever a Claude model does: `/model gpt-6-luna` for the conversation (typed, in the desktop app, where a line by the message box names the model), `<switch>: gpt high` in the switchboard or a new `empstack:gpt` subagent for the rest. They run on Claude Code's own tools and permissions, through your own signed-in Codex CLI. When GPT cannot answer, a Claude model does and says why; `gpt fallback: off` shows the error instead. The end-of-request bug review has its own `bug reviewer` switch; without that line the `verifier` one still applies.
+
 ### Changed
 
 - A session ends about 0.1 s sooner on Windows. empstack starts the session's fold in the background and no longer waits for the shell that starts it to exit. From the turn's end to the end of that work took a median 321 ms, against 437 ms, in 14 interleaved `claude -p` sessions per side of over 20 s each, and all 28 were folded. An exit without empstack takes about 0.8 s here, which this does not change.

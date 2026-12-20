@@ -229,6 +229,7 @@ const SWITCHES = {
   "artifact parser": ["plugin/skills/empstack/playbooks/investigation.md"],
   "swarm workers": ["plugin/skills/empstack/references/subagents.md", "plugin/skills/empstack/playbooks/autopilot-full.md"],
   verifier: ["plugin/skills/empstack/playbooks/shipping.md", "plugin/skills/empstack/playbooks/autopilot-full.md", "plugin/skills/figure-it-out/SKILL.md"],
+  "bug reviewer": ["plugin/hooks/lib/finish.mjs"],
   "visual-parity workers": ["plugin/skills/empstack/playbooks/visual-parity.md"],
   "arena runners": ["plugin/skills/arena/SKILL.md"],
   "arena cross-judge": ["plugin/skills/arena/SKILL.md"],

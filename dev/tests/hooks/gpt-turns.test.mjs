@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { gptTurns } from "../../../plugin/hooks/lib/gpt-turns.mjs";
+
+const BRIDGE = { port: 7, token: "secret" };
+const engineRequest = (body) => ({ url: "https://api.anthropic.com/v1/messages?beta=true", init: { method: "POST", headers: { authorization: "[redacted]" }, body: JSON.stringify(body), compress: "gzip" } });
+const ok = { value: { status: 200, headers: {}, isStreaming: true } };
+
+function routes({ bridge = BRIDGE, answer = ok } = {}) {
+  const turns = gptTurns();
+  const went = { gpt: [], claude: [] };
+  const ways = {
+    bridge: async () => bridge,
+    next: async (e) => {
+      went.gpt.push(e);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    toClaude: async (e) => (went.claude.push(e), ok),
+  };
+  return { turns, went, send: (body) => turns.route(engineRequest(body), ways) };
+}
+
+test("a GPT model's request goes to the bridge with none of Claude Code's headers, any other to Claude as it came", async () => {
+  const { went, send } = routes();
+  assert.equal(await send({ model: "gpt-a", messages: [] }), ok);
+  assert.equal(went.gpt[0].url, "http://127.0.0.1:7/v1/messages");
+  assert.deepEqual(went.gpt[0].init.headers, { "content-type": "application/json", "x-empstack-token": "secret" });
+  assert.equal(went.gpt[0].init.compress, undefined);
+  const claudes = { model: "claude-x", messages: [{ role: "user", content: 'say "gpt-a"' }] };
+  await send(claudes);
+  assert.deepEqual(went.claude, [engineRequest(claudes)]);
+});
+
+test("a request to Claude leaves the thinking GPT wrote behind", async () => {
+  const { went, send } = routes();
+  await send({ model: "claude-x", messages: [{ role: "assistant", content: [{ type: "thinking", thinking: "t", signature: "empstack-gpt" }, { type: "text", text: "hi" }] }] });
+  assert.deepEqual(JSON.parse(went.claude[0].init.body).messages, [{ role: "assistant", content: [{ type: "text", text: "hi" }] }]);
+});
+
+// Runs a step whose GPT request is refused, as the engine shows it, and gives what reached the person.
+async function stepped({ turns, send }, e, { aborted = false, canFall = true } = {}) {
+  const asked = [];
+  const next = Object.assign(
+    async function* (input) {
+      asked.push(input.model);
+      if (input.model.startsWith("gpt")) {
+        const got = await send({ model: input.model, messages: [] });
+        yield { kind: "engine", ref: 1 };
+        if (got.value.status !== 200) return { answer: "", toolUses: [], stopReason: null };
+      }
+      yield { kind: "text", text: "Done." };
+      return { answer: "Done.", toolUses: [], stopReason: "end_turn" };
+    },
+    { signal: { aborted } },
+  );
+  const falls = [];
+  const stream = turns.step({ model: "gpt-a", turnId: "T1", ...e }, next, { canFall, onFall: (reason) => falls.push(reason) });
+  const pieces = [];
+  for (;;) {
+    const piece = await stream.next();
+    if (piece.done) return { asked, falls, pieces, answer: piece.value.answer };
+    pieces.push(piece.value);
+  }
+}
+
+test("a step GPT answers passes as it came", async () => {
+  const { asked, pieces, falls } = await stepped(routes(), {});
+  assert.deepEqual([asked, pieces, falls], [["gpt-a"], [{ kind: "engine", ref: 1 }, { kind: "text", text: "Done." }], []]);
+});
+
+test("a step GPT cannot answer is answered by the conversation's Claude model, which says why once and keeps the turn", async () => {
+  const world = routes({ answer: { value: { status: 529, headers: { "x-empstack-reason": encodeURIComponent("한도 reached.") } } } });
+  world.turns.fallsBackOn("a1", "opus");
+  const first = await stepped(world, { agentId: "a1" });
+  assert.deepEqual([first.asked, first.falls], [["gpt-a", "opus"], ["한도 reached"]]);
+  assert.deepEqual(first.pieces, [{ kind: "text", text: "[empstack] gpt-a could not answer: 한도 reached. Claude (opus) answers instead.\n\nDone." }], "the failed request's error does not show");
+  assert.match(first.answer, /^\[empstack\] .*\n\nDone\.$/);
+  const second = await stepped(world, { agentId: "a1" });
+  assert.deepEqual([second.asked, second.answer], [["opus"], "Done."]);
+  assert.deepEqual((await stepped(world, { agentId: "a1", turnId: "T2" })).asked, ["gpt-a", "opus"], "the next turn tries GPT again");
+});
+
+test("the main conversation falls back on the Claude model it last ran on, else Sonnet; every way to have no bridge counts", async () => {
+  const gone = routes({ bridge: { reason: "the Codex CLI is not signed in" } });
+  assert.deepEqual((await stepped(gone, {})).asked, ["gpt-a", "sonnet"]);
+  await stepped(gone, { model: "claude-opus-5-5", turnId: "T2" });
+  assert.deepEqual((await stepped(gone, { turnId: "T3" })).asked, ["gpt-a", "claude-opus-5-5"]);
+  assert.match((await stepped(routes({ answer: new Error("refused") }), {})).answer, /could not answer: refused\./);
+});
+
+test("with the fallback off, a step GPT cannot answer shows the engine's error and Claude is not asked, in a turn Claude had taken over too", async () => {
+  const world = routes({ bridge: { reason: "no Codex" } });
+  const { asked, falls, pieces, answer } = await stepped(world, {}, { canFall: false });
+  assert.deepEqual([asked, falls, pieces, answer], [["gpt-a"], [], [{ kind: "engine", ref: 1 }], ""]);
+  await stepped(world, {});
+  assert.deepEqual((await stepped(world, {}, { canFall: false })).asked, ["gpt-a"]);
+});
+
+test("an interrupt is no failure, and Claude is not asked", async () => {
+  const world = routes({ answer: new Error("aborted") });
+  assert.deepEqual((await stepped(world, {}, { aborted: true })).asked, ["gpt-a"]);
+});
+
+test("each step of the main conversation tells its model, and a subagent's does not", async () => {
+  const { step } = gptTurns();
+  const told = [];
+  const next = Object.assign(async function* () { return { answer: "", stopReason: "end_turn" }; }, { signal: { aborted: false } });
+  for (const e of [{ model: "gpt-a" }, { model: "opus" }, { model: "gpt-b", agentId: "a1" }])
+    for await (const _ of step({ turnId: "T1", ...e }, next, { canFall: true, onFall: () => undefined, onMain: (model) => told.push(model) }));
+  assert.deepEqual(told, ["gpt-a", "opus"]);
+});

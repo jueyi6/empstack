@@ -16,6 +16,10 @@ declare module 'claude-code' {
   export type ToolCallInput = any
   export type AgentInfo = any
   export type AgentSpawnInput = any
+  export type AgentSpawnResult = any
+  export type TurnStepChunk = any
+  export type TurnStepInput = any
+  export type TurnStepResult = any
   export type ToolCallResult = any
   export type HttpInit = any
 }
