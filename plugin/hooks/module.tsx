@@ -13,6 +13,7 @@ import { named, offered, routed, spawnedOn, step as gptStep } from './gpt'
 import { io } from './io'
 import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
+import { isCount } from './lib/gpt-turns.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
 import { readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
@@ -214,7 +215,9 @@ export const register: Register = (on, options) => {
   )
   // The engine takes one http.fetch hook without a matcher, so the auto mode rules, system prompt overlay and tool output fold share it.
   on('http.fetch', async ($, e, next) => {
-    if (next.origin?.plugin !== 'engine' || !isMessages(e.url, e.init)) return next(e)
+    if (next.origin?.plugin !== 'engine') return next(e)
+    if (isCount(e.url, e.init)) return routed($, e, next, next)
+    if (!isMessages(e.url, e.init)) return next(e)
     return routed($, e, next, claudes => withoutPruned($, claudes, shorter => overlaid($, shorter, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))))
   })
 

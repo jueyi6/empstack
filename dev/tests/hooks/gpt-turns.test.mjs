@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gptTurns } from "../../../plugin/hooks/lib/gpt-turns.mjs";
+import { gptTurns, isCount } from "../../../plugin/hooks/lib/gpt-turns.mjs";
 
 const BRIDGE = { port: 7, token: "secret" };
 const engineRequest = (body) => ({ url: "https://api.anthropic.com/v1/messages?beta=true", init: { method: "POST", headers: { authorization: "[redacted]" }, body: JSON.stringify(body), compress: "gzip" } });
@@ -36,6 +36,49 @@ test("a request to Claude leaves the thinking GPT wrote behind", async () => {
   const { went, send } = routes();
   await send({ model: "claude-x", messages: [{ role: "assistant", content: [{ type: "thinking", thinking: "t", signature: "empstack-gpt" }, { type: "text", text: "hi" }] }] });
   assert.deepEqual(JSON.parse(went.claude[0].init.body).messages, [{ role: "assistant", content: [{ type: "text", text: "hi" }] }]);
+});
+
+const countRequest = (body) => ({ ...engineRequest(body), url: "https://api.anthropic.com/v1/messages/count_tokens?beta=true" });
+
+test("a token count for a GPT model is answered here, near what GPT counts, and neither Anthropic nor the bridge is asked", async () => {
+  const turns = gptTurns();
+  const nobody = async () => assert.fail("the count left this computer");
+  const counted = async (body) => {
+    const { value } = await turns.route(countRequest({ model: "gpt-a", ...body }), { bridge: nobody, next: nobody, toClaude: nobody });
+    assert.equal(value.status, 200);
+    return JSON.parse(value.text).input_tokens;
+  };
+  const says = (content) => ({ messages: [{ role: "user", content }] });
+  // GPT-6 Luna counted 3,896 tokens for 16,000 characters of English and 8,543 for 8,047 ASCII and 7,953 Korean ones.
+  const english = await counted(says("word ".repeat(3200)));
+  assert.ok(Math.abs(english - 3896) < 200, String(english));
+  const korean = await counted(says("a".repeat(8047) + "가".repeat(7953)));
+  assert.ok(Math.abs(korean - 8543) < 450, String(korean));
+  // A picture counts as a picture, not as the length of its data, and what GPT is not sent counts nothing.
+  const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(400_000) } };
+  assert.ok((await counted(says([image]))) < 2000);
+  assert.ok((await counted(says([{ type: "tool_result", tool_use_id: "c", content: [image, { type: "text", text: "word ".repeat(820) }] }]))) > 1000);
+  const schema = { type: "object", properties: { path: { type: "string", description: "word ".repeat(820) } } };
+  assert.ok((await counted({ ...says("hi"), tools: [{ name: "Read", input_schema: schema }] })) > 1000);
+  assert.ok((await counted({ ...says("hi"), tools: [{ name: "Later", defer_loading: true, input_schema: schema }] })) < 10);
+});
+
+test("a token count for a Claude model goes to Claude, without the thinking GPT wrote", async () => {
+  const turns = gptTurns();
+  const went = [];
+  const send = (body) => turns.route(countRequest(body), { bridge: assert.fail, next: assert.fail, toClaude: async (e) => (went.push(e), ok) });
+  const plain = { model: "claude-x", messages: [{ role: "user", content: "hi" }] };
+  assert.equal(await send(plain), ok);
+  assert.deepEqual(went[0], countRequest(plain));
+  await send({ model: "claude-x", messages: [{ role: "assistant", content: [{ type: "thinking", thinking: "t", signature: "empstack-gpt" }, { type: "text", text: "hi" }] }] });
+  assert.deepEqual(JSON.parse(went[1].init.body).messages, [{ role: "assistant", content: [{ type: "text", text: "hi" }] }]);
+});
+
+test("a token count is told from the other engine requests", () => {
+  const post = { method: "POST", body: "{}" };
+  assert.ok(isCount("https://api.anthropic.com/v1/messages/count_tokens?beta=true", post));
+  assert.equal(isCount("https://api.anthropic.com/v1/messages?beta=true", post), false);
+  assert.equal(isCount("https://api.anthropic.com/v1/messages/count_tokens", { method: "POST" }), false);
 });
 
 // Runs a step whose GPT request is refused, as the engine shows it, and gives what reached the person.

@@ -120,6 +120,26 @@ export function instructions(system, model, names) {
   };
 }
 
+// Measured on Luna (2026-12-20): 4.1 to 4.6 characters a token in English, code and tool schemas, 0.83 tokens a Korean character, and 157 and
+// 1,921 tokens for pictures of 0.12 and 1.6 megapixels.
+const ASCII_PER_TOKEN = 4.1;
+const TOKENS_PER_OTHER = 0.83;
+const TOKENS_PER_IMAGE = 1500;
+// About how many tokens a request is to GPT. Codex has no call that counts them.
+export function countOf(body) {
+  const { specs } = toolsOf(body, body.messages);
+  const parts = [...partsOf(body.system), ...specs.map((spec) => ({ text: JSON.stringify(spec) }))];
+  for (const { content } of body.messages)
+    for (const block of listOf(content))
+      parts.push(...(block.type === "tool_use" ? [{ text: block.name + JSON.stringify(block.input) }] : block.type === "tool_result" ? resultParts(block) : partsOf([block])));
+  const tokens = parts.map(({ text, image }) => {
+    if (image) return TOKENS_PER_IMAGE;
+    const others = text.replace(/[\x00-\x7f]+/g, "").length;
+    return (text.length - others) / ASCII_PER_TOKEN + others * TOKENS_PER_OTHER;
+  });
+  return Math.ceil(tokens.reduce((sum, one) => sum + one, 0));
+}
+
 // What the model has said so far, to tell whether a whole request goes on from a live thread.
 export const saidIn = (messages) => messages.filter(({ role }) => role === "assistant").flatMap(({ content }) => listOf(content).flatMap(saidBlock));
 export const saidBlock = (block) => (block.type === "text" && block.text?.trim() ? [`t:${block.text.trim()}`] : block.type === "tool_use" ? [`c:${block.id}`] : []);
