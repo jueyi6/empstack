@@ -5,7 +5,7 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
 import { placesOf, report, stateRoot } from './config'
-import { defaults, type Guest, guestFile, guests, keep, lost, off, readGuest, turnOff, usable } from './guest-models'
+import { defaults, failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, turnOff, usable } from './guest-models'
 import { startDetached } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
@@ -118,10 +118,15 @@ async function* linesOf($: EngineInterface, token: string): AsyncGenerator<Line,
   }
 }
 
+function works(company: Company) {
+  lost.delete(company)
+  failed.delete(company)
+}
+
 function heard($: EngineInterface, company: Company, told: Line) {
   if ('limits' in told) limits = told.limits
   else if ('lost' in told) {
-    if (told.lost === null) lost.delete(company)
+    if (told.lost === null) works(company)
     else lost.set(company, told.lost)
   } else return
   $.ui.invalidate('ui.render')
@@ -206,7 +211,7 @@ async function tellWindow($: EngineInterface) {
 async function known($: EngineInterface, company: Company, guest: Guest) {
   const isNew = JSON.stringify(guests.get(company)) !== JSON.stringify(guest)
   usable.add(company)
-  lost.delete(company)
+  works(company)
   if (isNew) await keep($, company, guest)
   await tellWindow($)
   if (!isNew) return
@@ -218,11 +223,14 @@ async function known($: EngineInterface, company: Company, guest: Guest) {
 // Where the person has a company's models, the lead also gets a subagent type that runs on one.
 // The companies whose bridge is asked for the first time.
 export const asking = new Set<Company>()
+// The connection this session stands on.
+const joinedAt = new Map<Company, number | undefined>()
 const types = new Map<Company, { dispose: () => Promise<void> }>()
 async function offer($: EngineInterface, company: Company) {
   const guest = await readGuest($, company)
   if ((await wayTo($, company)).reason !== undefined) return
   usable.add(company)
+  joinedAt.set(company, linked.get(company))
   // Asked once; a refused sign-in or key is kept too, so a computer whose Codex is not signed in starts it once and not at every session. Any other
   // reason may pass, so it shows in the row and the next session asks again.
   if (guest === undefined) {
@@ -263,6 +271,8 @@ export async function joined($: EngineInterface, company: Company): Promise<stri
   await stopBridge($, company)
   const found = await bridge($, company)
   if (found.reason !== undefined) return found.reason
+  linked.set(company, await $.clock.now())
+  await keep($, company, guests.get(company)!)
   await offer($, company)
   // The rows a disconnect took out of the /model list come back even when the models are the same.
   await syncBoard($)
@@ -292,8 +302,12 @@ async function follow($: EngineInterface, company: Company) {
   if (followed.get(company) === now) return false
   followed.set(company, now)
   if (off.has(company) && (usable.has(company) || processes.has(company))) await leave($, company)
-  else if (kept && 'models' in kept && !usable.has(company)) await offer($, company)
-  else return false
+  else if (kept && 'models' in kept && (!usable.has(company) || linked.get(company) !== joinedAt.get(company))) {
+    // The bridge still holds the sign-in or key from before.
+    if (usable.has(company)) await leave($, company)
+    works(company)
+    await offer($, company)
+  } else return false
   return true
 }
 

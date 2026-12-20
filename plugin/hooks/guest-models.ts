@@ -17,6 +17,10 @@ export const usable = new Set<Company>()
 export const off = new Set<Company>()
 // Why a company that worked takes the person's sign-in or key no longer.
 export const lost = new Map<Company, string>()
+// Why the last try to connect one failed (connect.ts).
+export const failed = new Map<Company, string>()
+// When each was last connected by a press, in any session, which tells a new sign-in or key behind the same models.
+export const linked = new Map<Company, number>()
 
 export const defaults = (): Partial<Record<Company, string>> => Object.fromEntries([...guests].map(([company, { id }]) => [company, id]))
 
@@ -31,14 +35,18 @@ export async function guestFile($: EngineInterface, company: Company) {
 export async function keep($: EngineInterface, company: Company, guest: Guest) {
   guests.set(company, guest)
   off.delete(company)
-  await $.fs.write(await guestFile($, company), JSON.stringify(guest))
+  await $.fs.write(await guestFile($, company), JSON.stringify({ ...guest, linked: linked.get(company) }))
 }
 
 // A reason in place of a model is why the bridge refused; `isOff` is the person's own press.
-type Kept = Guest | { reason: string } | { isOff: true }
+type Kept = (Guest & { linked?: number }) | { reason: string } | { isOff: true }
 export async function readGuest($: EngineInterface, company: Company): Promise<Kept | undefined> {
   const kept = await $.fs.read(await guestFile($, company)).then(text => JSON.parse(text) as Kept, () => undefined)
-  if (kept && 'models' in kept) guests.set(company, kept)
+  if (kept && 'models' in kept) {
+    const { linked: at, ...guest } = kept
+    guests.set(company, guest)
+    if (at !== undefined) linked.set(company, at)
+  }
   if (kept && 'isOff' in kept) {
     off.add(company)
     guests.delete(company)

@@ -4738,6 +4738,61 @@ test('a disconnect and a connection made in another session reach this one at it
   await ui.unmount()
 })
 
+test('a sign-in or key given again in another session reaches this one, whose bridge still holds the old one', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const kept = world.disk.get('/data/gpt-model.json')!
+  world.says('{"lost":"Sign in again"}\n')
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [Connect]')
+  for (const text of ['{}', JSON.stringify({ ...JSON.parse(kept), linked: 5 })]) {
+    world.disk.set('/data/gpt-model.json', text)
+    await $.prompt.submit(typed('hi'))
+    await settled()
+  }
+  expect([(await linkRows(ui))[0], world.closed]).toEqual(['gpt: [connected] · disconnect', ['gpt-bridge.mjs']])
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
+  expect(world.opened.length).toBe(2)
+  await $.prompt.submit(typed('hi'))
+  await settled()
+  expect([world.closed.length, world.opened.length]).toEqual([1, 2])
+  await ui.unmount()
+})
+
+test('a connection made again keeps the models for the next session and tells the others it is new', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  await settled()
+  world.says('{"lost":"Sign in again"}\n')
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  await world.links({ done: true })
+  const { linked, ...guest } = JSON.parse(world.disk.get('/data/gpt-model.json')!)
+  expect([guest, typeof linked]).toEqual([{ ...GPT_MODEL, models: GPT_MODELS }, 'number'])
+  await ui.unmount()
+})
+
+test('a failed try to connect again leaves the row once GPT answers again by itself', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  await settled()
+  world.says('{"lost":"Sign in again"}\n')
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  await world.links({ reason: 'Denied' })
+  expect((await linkRows(ui))[0]).toBe('gpt: [Connect]')
+  world.says('{"lost":null}\n')
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [connected] · disconnect')
+  await ui.unmount()
+})
+
 test('a sign-in shows its code and can be cancelled, one that fails says why, and one that runs out asks for another', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}', line: { reason: 'Codex is not signed in', isSignIn: true } })
   await $.session.start(START)
