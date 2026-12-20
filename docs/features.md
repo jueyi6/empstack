@@ -218,6 +218,7 @@ Gemini:
 - Without billing on its project, a key is free but does not cover Gemini 4 Neon and Carbon, and allows a limited number of requests a minute and a day, shown [in AI Studio](https://aistudio.google.com/rate-limit). An agent makes a request for every step, so a free day can end soon: on 2026-12-20 a free key had 20 requests a day on Gemini Helium, which one small task can use up. `gemini-3.5-flash-lite` allows more (15 a minute) and did the same small tasks. empstack waits out a limit of a minute; at the day's, Claude takes over.
 - What you send with a free key may be used by Google to improve its products and read by people there ([terms](https://ai.google.dev/gemini-api/terms)). Use a key with billing for work that must stay private.
 - It opens PDFs itself.
+- Behind a proxy (`HTTPS_PROXY`) it needs Node.js 22.21, 24.5 or newer.
 
 ### Delegation approval
 

@@ -74,6 +74,20 @@ test("a kept key comes back whole, is in no readable file on Windows, and is gon
   assert.deepEqual([isKeyText(KEY), isKeyText('a"; rm -rf ~; aaaaaaaaaaaa'), isKeyText("short")], [true, false, false]);
 });
 
+// Node 22.21 and 24.5 brought both the flag and the proxy for node:https.
+const SKIPS_PROXY = !process.allowedNodeEnvironmentFlags.has("--use-env-proxy") && "this Node has no proxy support";
+test("Google is asked through the proxy the person set, at the whole address they set", { skip: SKIPS_PROXY }, async (t) => {
+  const asked = [];
+  const proxy = createServer((req, res) => (asked.push(req.url), res.end('{"models":[]}')));
+  await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  t.after(() => proxy.close());
+  const env = { GOOGLE_GEMINI_BASE_URL: "http://google.invalid/gateway/", HTTP_PROXY: `http://127.0.0.1:${proxy.address().port}`, http_proxy: "", NO_PROXY: "", no_proxy: "", GEMINI_API_KEY: KEY };
+  // On Windows the two spellings are one variable.
+  if (process.platform === "win32") delete env.http_proxy, delete env.no_proxy;
+  assert.deepEqual(await connecting(t, ["gemini", await folderFor(t)], { env }).next(), { done: true });
+  assert.deepEqual(asked, ["http://google.invalid/gateway/v1beta/models?pageSize=1"]);
+});
+
 test("a pasted key is checked with Google and kept, and a wrong one says why and leaves the field open", async (t) => {
   const folder = await folderFor(t);
   const { next, type } = connecting(t, ["gemini", folder], { env: await google(t, { [KEY]: [200] }) });

@@ -218,6 +218,7 @@ Gemini:
 - 프로젝트에 결제를 연결하지 않은 키는 무료지만 Gemini 4 Neon과 Carbon은 쓸 수 없고, 분당·하루 요청 수가 정해져 있습니다([AI Studio](https://aistudio.google.com/rate-limit)에서 확인). 에이전트는 단계마다 요청을 하나씩 보내므로 하루치가 금방 끝날 수 있습니다. 2026-12-20에 무료 키는 Gemini Helium에서 하루 20번이었고, 작은 작업 하나로도 다 쓸 수 있는 양입니다. `gemini-3.5-flash-lite`는 더 넉넉하고(분당 15번) 작은 작업은 똑같이 해냈습니다. 1분짜리 한도는 empstack이 기다렸다 이어 가고, 하루 한도가 차면 Claude가 이어받습니다.
 - 무료 키로 보낸 내용은 Google이 제품 개선에 쓸 수 있고 사람이 읽을 수도 있습니다([약관](https://ai.google.dev/gemini-api/terms)). 밖에 알려지면 안 되는 작업에는 결제를 연결한 키를 쓰세요.
 - PDF를 직접 엽니다.
+- 프록시(`HTTPS_PROXY`)를 거쳐야 하는 곳에서는 Node.js 22.21이나 24.5 이상이 필요합니다.
 
 ### 위임 승인
 

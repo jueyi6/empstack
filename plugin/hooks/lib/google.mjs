@@ -1,9 +1,12 @@
 // Google's Gemini API with the person's own key.
-import { request as http } from "node:http";
-import { request as https } from "node:https";
+import http from "node:http";
+import https from "node:https";
 
 // The name Google's own libraries read.
 const BASE = process.env.GOOGLE_GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
+const way = BASE.startsWith("http:") ? http : https;
+// Through HTTPS_PROXY or HTTP_PROXY, where the person set one; a Node before 22.21 or 24.5 passes over `proxyEnv`. The rest is Node's own default.
+const agent = new way.Agent({ keepAlive: true, timeout: 5000, proxyEnv: process.env });
 
 export async function textOf(response) {
   const pieces = [];
@@ -30,10 +33,10 @@ export const isKeyRefused = ({ status, message }) => status === 401 || /\bAPI[ _
 
 // Gives `ask(path, { body, signal })`. fetch gives up on an answer that stays silent for five minutes; this does not.
 export const google = (key) => (path, { body, signal } = {}) => {
-  const url = new URL(path, BASE);
+  const url = new URL(BASE.replace(/\/+$/, "") + path);
   const headers = { "x-goog-api-key": key, ...(body && { "content-type": "application/json" }) };
   return new Promise((resolve, reject) => {
-    const asking = (url.protocol === "http:" ? http : https)(url, { method: body ? "POST" : "GET", headers, signal }, (response) => {
+    const asking = way.request(url, { method: body ? "POST" : "GET", headers, signal, agent }, (response) => {
       if (response.statusCode === 200) resolve(response);
       else textOf(response).then((text) => reject(errorOf(response, text)), reject);
     });
