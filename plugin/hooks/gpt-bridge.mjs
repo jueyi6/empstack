@@ -7,7 +7,8 @@ import { execFile } from "node:child_process";
 import { appServer } from "./lib/app-server.mjs";
 import { gptBridge } from "./lib/gpt-bridge.mjs";
 import { reasonOf } from "./lib/guest-messages.mjs";
-import { newId, say, serve } from "./lib/guest-server.mjs";
+import { inTime, newId, say, serve } from "./lib/guest-server.mjs";
+import { guestOf } from "./lib/switchboard.mjs";
 
 // Codex cuts a tool's output at some 50 KB and compacts a thread by itself near the model's window; Claude Code does both its own way.
 const SETTINGS = ["tool_output_token_limit=1000000", "model_context_window=1000000000", "model_auto_compact_token_limit=900000000"];
@@ -44,14 +45,21 @@ const windows = new Promise((resolve) => {
   });
 });
 
-try {
+async function start() {
   await codex.initialize();
   const { account, requiresOpenaiAuth: needsLogin } = await codex.call("account/read", {});
   if (!account && needsLogin) throw Object.assign(new Error("Codex is not signed in"), { isSignIn: true });
-  const { data: models } = await codex.call("model/list", { includeHidden: true });
+  const { data } = await codex.call("model/list", { includeHidden: true });
+  // A request finds its way here by the model's name.
+  const models = data.filter(({ model }) => guestOf(model) === "gpt");
+  if (!models.length) throw new Error("this ChatGPT account has no GPT model");
   bridge = gptBridge({ rpc: codex, models, newId });
-  const first = models.find((model) => model.isDefault) ?? models[0];
   const [sizes] = await Promise.all([windows, bridge.ready()]);
+  return { models, first: models.find((model) => model.isDefault) ?? models[0], sizes };
+}
+
+try {
+  const { models, first, sizes } = await inTime(start(), "Codex");
   const told = ({ model, displayName: name }) => ({ id: model, name, ...(sizes.has(model) && { window: sizes.get(model) }) });
   say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && !model.hidden)].map(told) });
 } catch (error) {

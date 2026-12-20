@@ -34,7 +34,10 @@ const COMPANIES: Record<Company, { about: string; shown: (model: string) => stri
 
 // The model a company's name alone stands for: what its `<company> model` line names, else the company's default for the person.
 const modelOf = (company: Company) => board.guestModel[company] ?? guests.get(company)?.id
-const windowOf = (company: Company, id = modelOf(company)) => guests.get(company)?.models.find(model => model.id === id)?.window ?? guests.get(company)?.window
+const windowOf = (company: Company, id?: string) => {
+  const name = id === undefined || id === company ? modelOf(company) : id
+  return guests.get(company)?.models.find(model => model.id === name)?.window ?? guests.get(company)?.window
+}
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -97,8 +100,9 @@ async function wayTo($: EngineInterface, company: Company): Promise<Way> {
 // How much of the person's ChatGPT plan is used, as Codex told it last.
 export let limits: readonly GptLimit[] = []
 
-// The bridge's later lines. Ends when the process does, and the next request starts another.
-async function heard($: EngineInterface, company: Company, token: string) {
+// The bridge's lines, until its process ends.
+type Line = Bridge | Refused | { limits: GptLimit[] } | { lost: string | null }
+async function* linesOf($: EngineInterface, token: string): AsyncGenerator<Line, void> {
   let rest = ''
   for (;;) {
     const piece = await $.process.read({ token })
@@ -106,14 +110,17 @@ async function heard($: EngineInterface, company: Company, token: string) {
     if (piece.stream !== 'stdout' || !('text' in piece)) continue
     const lines = (rest + piece.text).split('\n')
     rest = lines.pop() ?? ''
-    for (const line of lines) {
-      const told = JSON.parse(line) as { limits: GptLimit[] } | { lost: string | null }
-      if ('limits' in told) limits = told.limits
-      else if (told.lost === null) lost.delete(company)
-      else lost.set(company, told.lost)
-    }
-    if (lines.length) $.ui.invalidate('ui.render')
+    for (const line of lines) yield JSON.parse(line) as Line
   }
+}
+
+function heard($: EngineInterface, company: Company, told: Line) {
+  if ('limits' in told) limits = told.limits
+  else if ('lost' in told) {
+    if (told.lost === null) lost.delete(company)
+    else lost.set(company, told.lost)
+  } else return
+  $.ui.invalidate('ui.render')
 }
 
 export async function nodeHere($: EngineInterface) {
@@ -130,25 +137,30 @@ async function started($: EngineInterface, company: Company): Promise<Bridge | R
   if (node === undefined) return { reason: NO_NODE }
   const { token } = await $.process.open({ argv: [node, `${$.plugin.root}/hooks/${company}-bridge.mjs`, ...way.args] })
   processes.set(company, token)
-  let text = ''
-  while (!text.includes('\n')) {
-    const piece = await $.process.read({ token })
-    if ('exit' in piece) return { reason: `empstack's ${company} bridge did not start` }
-    if (piece.stream === 'stdout' && 'text' in piece) text += piece.text
+  const lines = linesOf($, token)
+  let first: Bridge | Refused | undefined
+  // Codex can tell the plan's limits before it is ready.
+  while (first === undefined) {
+    const { value: told } = await lines.next()
+    if (told === undefined) return { reason: `empstack's ${company} bridge did not start` }
+    if ('port' in told || 'reason' in told) first = told as Bridge | Refused
+    else heard($, company, told)
   }
-  const first = JSON.parse(text) as Bridge | Refused
   if (first.reason !== undefined) {
     if (!first.isSignIn) return first
     if (guests.has(company)) lost.set(company, first.reason)
     return { ...first, reason: pressConnect(company, first.reason) }
   }
   const mine = running.get(company)
-  void heard($, company, token)
+  await known($, company, { ...first.model, models: first.models }).catch(error => report($, company, error))
+  // Its later lines. When the process ends, the next request starts another.
+  void (async () => {
+    for await (const told of lines) heard($, company, told)
+  })()
     .catch(() => undefined)
     .then(() => {
       if (running.get(company) === mine) running.delete(company)
     })
-  await known($, company, { ...first.model, models: first.models }).catch(error => report($, company, error))
   return first as Bridge
 }
 
@@ -207,11 +219,16 @@ async function offer($: EngineInterface, company: Company) {
   const guest = await readGuest($, company)
   if ((await wayTo($, company)).reason !== undefined) return
   usable.add(company)
-  // Asked once; a refusal is kept too, so a computer whose Codex is not signed in starts it once and not at every session.
+  // Asked once; a refused sign-in or key is kept too, so a computer whose Codex is not signed in starts it once and not at every session. Any other
+  // reason may pass, so it shows in the row and the next session asks again.
   if (guest === undefined) {
     asking.add(company)
     void bridge($, company)
-      .then(async found => (found.reason === undefined ? undefined : $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason }))))
+      .then(async found => {
+        if (found.reason === undefined) return
+        if (found.isSignIn) await $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason }))
+        else lost.set(company, found.reason)
+      })
       .catch(() => undefined)
       .then(() => {
         asking.delete(company)

@@ -12,6 +12,14 @@ const HEADERS_MS = 20_000;
 // How long Claude Code's retry of a request that was refused later than that is waited for.
 const LATE_MS = 60_000;
 
+// A bridge starts in a second or a few; a network that swallows its first request would leave every request of the session waiting.
+const START_MS = 45_000;
+export function inTime(work, whose, ms = START_MS) {
+  let timer;
+  const end = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${whose} did not answer in ${ms / 1000} s`)), ms)));
+  return Promise.race([work, end]).finally(() => clearTimeout(timer));
+}
+
 export const say = (line, done) => process.stdout.write(`${JSON.stringify(line)}\n`, done);
 export const newId = () => `msg_guest_${randomBytes(12).toString("hex")}`;
 

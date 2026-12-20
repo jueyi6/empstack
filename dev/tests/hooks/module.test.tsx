@@ -4828,6 +4828,41 @@ test('a Codex CLI that is not signed in is started once, and what the person set
   expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('5')
 })
 
+test('a company that could not be asked for a passing reason says why, and is asked again in the next session', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', line: { reason: 'The network is down' } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect([(await linkRows(ui))[0], await ui.find({ type: 'Text', text: 'The network is down' })]).toMatchObject(['gpt: [Connect]', {}])
+  expect(world.disk.has('/data/gpt-model.json')).toBe(false)
+  await $.session.start(START)
+  await settled()
+  expect(world.opened.length).toBe(2)
+  await ui.unmount()
+})
+
+test('a bridge whose first words are the plan\'s limits, with its address right behind, is used', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', line: null })
+  await $.session.start(START)
+  await settled()
+  world.says(`{"limits":[{"usedPercent":5,"windowDurationMins":300,"resetsAt":1}]}\n${JSON.stringify({ port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS })}\n{"lost":"Sign in again"}\n`)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect([(await linkRows(ui))[0], await ui.find({ type: 'Text', text: 'Sign in again' })]).toMatchObject(['gpt: [Connect]', {}])
+  expect(world.disk.get('/data/gpt-model.json')).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }))
+  await ui.unmount()
+})
+
+test('a conversation on the bare name has the window of the model the name stands for', async ($, on) => {
+  const { variable } = gptWorld(on, { switches: 'gpt model: gpt-two\n' })
+  on('classic.PostModelSwitch', () => ({}))
+  await $.session.start(START)
+  await settled()
+  await $.classic.PostModelSwitch(switched('gpt'))
+  await settled()
+  expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('400000')
+})
+
 const switched = (to_model: string) => ({ ...AT, from_model: 'x', to_model, requested_model: to_model, source: 'sdk' }) as never
 
 const lined = (on: Parameters<TestBody>[1], entrypoint: string) => {

@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { geminiBridge } from "./lib/gemini-bridge.mjs";
 import { google, isKeyRefused, textOf } from "./lib/google.mjs";
 import { reasonOf } from "./lib/guest-messages.mjs";
-import { newId, say, serve } from "./lib/guest-server.mjs";
+import { inTime, newId, say, serve } from "./lib/guest-server.mjs";
 import { keptKey } from "./lib/kept-key.mjs";
 
 // Google names no default. Helium is the strongest model a key without billing may use.
@@ -22,7 +22,7 @@ try {
   const key = (await keptKey(process.argv[2])) ?? process.env.GEMINI_API_KEY;
   if (!key) throw new Error("the kept Gemini API key cannot be opened");
   const ask = google(key);
-  const { models: all } = JSON.parse(await textOf(await ask("/v1beta/models?pageSize=1000")));
+  const { models: all } = JSON.parse(await inTime(ask("/v1beta/models?pageSize=1000").then(textOf), "Google"));
   const models = all.filter(({ name, supportedGenerationMethods: methods }) => name.startsWith("models/gemini-") && methods?.includes("generateContent")).map(({ name, displayName, inputTokenLimit: window, thinking }) => ({ id: name.slice("models/".length), name: displayName, window, thinking }));
   const told = ({ id, name, window }) => ({ id, name, window });
   const first = FIRST.map((name) => models.find(({ id }) => id === name)).find(Boolean) ?? models[0];

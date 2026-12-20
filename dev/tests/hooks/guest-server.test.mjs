@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { unavailable } from "../../../plugin/hooks/lib/guest-answer.mjs";
-import { serve } from "../../../plugin/hooks/lib/guest-server.mjs";
+import { inTime, serve } from "../../../plugin/hooks/lib/guest-server.mjs";
 
 test("a request refused after its answer had begun is refused at once when Claude Code sends it again, with the status and the reason", async (t) => {
   let asked = 0;
@@ -20,4 +20,9 @@ test("a request refused after its answer had begun is refused at once when Claud
   await again.text();
   await (await send("Hi")).text();
   assert.equal(asked, 3, "only Claude Code's first retry is answered for it");
+});
+
+test("a bridge that a dead network keeps from starting gives up and says so", async () => {
+  await assert.rejects(inTime(new Promise(() => undefined), "Google", 20), /Google did not answer in 0\.02 s/);
+  assert.equal(await inTime(Promise.resolve(1), "Google", 20), 1);
 });

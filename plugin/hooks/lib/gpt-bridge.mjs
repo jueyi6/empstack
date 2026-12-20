@@ -37,7 +37,7 @@ export function gptBridge({ rpc, models, newId }) {
   const threads = new Map();
   const byMessage = new Map();
 
-  const modelOf = (name) => models.find((model) => (name === "gpt" ? model.isDefault : model.model === name || model.id === name));
+  const modelOf = (name) => (name === "gpt" ? (models.find((model) => model.isDefault) ?? models[0]) : models.find((model) => model.model === name || model.id === name));
 
   function drop(conversation) {
     if (!threads.delete(conversation.thread)) return;
@@ -191,7 +191,7 @@ export function gptBridge({ rpc, models, newId }) {
   return {
     // Throws why this Codex cannot be used. A thread without a turn asks no model.
     async ready() {
-      drop(await open({ messages: [] }, modelOf("gpt") ?? models[0]));
+      drop(await open({ messages: [] }, modelOf("gpt")));
     },
     // A notification or a request of the app-server. One that comes while no request of Claude Code's is open waits in the thread's queue.
     heard(message) {
