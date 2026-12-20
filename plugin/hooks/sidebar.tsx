@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { contextNow, sessionAutocompact } from './compaction'
 import { report } from './config'
-import { cancel, connect, disconnect, failed, pasted, steps } from './connect'
+import { cancel, connect, disconnect, failed, notes, pasted, steps } from './connect'
 import { isRestartDue } from './desktop-sync'
 import { asking, isCodexMissing, limits } from './guests'
 import { guests, lost, usable } from './guest-models'
@@ -318,7 +318,7 @@ export const register = (on: Parameters<Register>[0]) => {
       COMPANIES.map(company => {
         const guest = usable.has(company) ? guests.get(company) : undefined
         const trouble = failed.get(company) ?? lost.get(company)
-        const link: Link = steps.get(company) ?? (guest && !trouble ? { at: 'on' } : asking.has(company) ? { at: 'asking' } : { at: 'off', installs: company === 'gpt' && isCodexMissing, ...(trouble && { trouble }) })
+        const link: Link = steps.get(company) ?? (guest && !trouble ? { at: 'on', note: notes.get(company) } : asking.has(company) ? { at: 'asking' } : { at: 'off', installs: company === 'gpt' && isCodexMissing, ...(trouble && { trouble }) })
         return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id) }) }]
       }),
     )

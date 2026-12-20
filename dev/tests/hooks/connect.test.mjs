@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ async function folderFor(t) {
 
 // The process, with its lines as they come. SSH_TTY keeps it off this computer's browser and clipboard.
 function connecting(t, args, { env = {}, cwd } = {}) {
-  const child = spawn(process.execPath, [CONNECT, ...args], { cwd, env: { ...process.env, BROWSER: "", GEMINI_API_KEY: "", SSH_TTY: "far", ...env }, stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(process.execPath, [CONNECT, ...args], { cwd, env: { ...process.env, BROWSER: "", GEMINI_API_KEY: "", GOOGLE_API_KEY: "", GEMINI_CLI_HOME: args[1], SSH_TTY: "far", ...env }, stdio: ["pipe", "pipe", "inherit"] });
   t.after(() => child.kill());
   const lines = [];
   let wake;
@@ -104,6 +104,28 @@ test("a kept key Google refuses gives way to a good one in the environment", asy
   const env = { ...(await google(t, { [KEY]: [200] })), GEMINI_API_KEY: KEY };
   assert.deepEqual(await connecting(t, ["gemini", folder], { env }).next(), { done: true });
   assert.equal(await keptKey(folder), undefined);
+});
+
+test("a press takes the key the person has for Google's other tools, and asks for one only where none works", async (t) => {
+  const OTHER = `AIza${"c".repeat(35)}`;
+  const answers = { [KEY]: [200], [OTHER]: [403] };
+  const inVariable = await folderFor(t);
+  assert.deepEqual(await connecting(t, ["gemini", inVariable], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: KEY } }).next(), { done: true });
+  assert.equal(await keptKey(inVariable), KEY);
+  const inFile = await folderFor(t);
+  await mkdir(join(inFile, ".gemini"));
+  await writeFile(join(inFile, ".gemini", ".env"), `# mine\nGOOGLE_CLOUD_PROJECT=x\nexport GEMINI_API_KEY="${KEY}"\n`);
+  assert.deepEqual(await connecting(t, ["gemini", inFile], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: OTHER } }).next(), { done: true });
+  assert.equal(await keptKey(inFile), KEY);
+  assert.equal((await connecting(t, ["gemini", await folderFor(t)], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: OTHER } }).next()).at, "key");
+});
+
+test("a key that could not be encrypted is kept all the same, and that is told", async (t) => {
+  const folder = await folderFor(t);
+  assert.equal(await keepKey(folder, KEY, "linux"), undefined);
+  const failing = process.platform === "win32" ? "darwin" : "win32";
+  assert.match(await keepKey(folder, KEY, failing), /not encrypted/);
+  assert.equal(await keptKey(folder), KEY);
 });
 
 test("a new key that Google does not take yet is asked about again", async (t) => {

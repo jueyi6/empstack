@@ -47,7 +47,7 @@ export type LinkStep =
   | { at: 'browser'; url: string; code?: string }
   | { at: 'key'; url: string; watches: boolean; refused?: string }
 // `asking`: the company's bridge is asked for the first time whether it has a sign-in.
-export type Link = LinkStep | { at: 'on' | 'asking' } | { at: 'off'; installs?: boolean; trouble?: string }
+export type Link = LinkStep | { at: 'on'; note?: string } | { at: 'asking' } | { at: 'off'; installs?: boolean; trouble?: string }
 export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; link?: Link }>>
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
@@ -580,7 +580,7 @@ export function switchesOf(
   const linkRow = (company: Company): SwitchRow[] => {
     const now = guests[company]?.link
     if (now === undefined) return []
-    const trouble = now.at === 'off' ? now.trouble : now.at === 'key' ? now.refused : undefined
+    const trouble = now.at === 'off' ? now.trouble : now.at === 'on' ? now.note : now.at === 'key' ? now.refused : undefined
     return [{ name: company, value: '', link: { company, now }, ...(trouble ? { problem: trouble } : {}) }]
   }
   const modelRows = COMPANIES.filter(company => guests[company]?.id || board.autocompact[company] !== undefined || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {

@@ -39,12 +39,14 @@ const fileIn = (folder) => join(folder, "gemini-key.json");
 // What a key may hold, so it can stand in a command and a header.
 export const isKeyText = (text) => /^[\w.-]{20,400}$/.test(text);
 
+// Gives what the person should know of how it is kept.
 export async function keepKey(folder, key, platform = process.platform) {
   const held = await STORES[platform]?.put(key, folder).catch(() => undefined);
   await mkdir(folder, { recursive: true });
   await writeFile(fileIn(folder), JSON.stringify(held ?? { key }), { mode: 0o600 });
   // `mode` counts only for a new file.
   await chmod(fileIn(folder), 0o600);
+  if (STORES[platform] && !held) return `the key is kept, but not encrypted: ${platform === "win32" ? "Windows" : "the Keychain"} did not take it, so it is in a file in your user folder`;
 }
 
 // undefined where none is kept, or where it can no longer be opened.

@@ -1,10 +1,11 @@
 // A process of its own, started by connect.ts when the person presses Connect: signs in to Codex in their browser, installing Codex first where it is
 // missing, or takes a Gemini API key off their clipboard and keeps it. Arguments: `gpt`, empstack's data folder, the Codex program if there is one; or
-// `gemini` and the folder; `forget` and the folder drops the kept key, `update` and the folder renews the Codex installed here. Each output line is JSON: where it stands, { at: "installing" | "browser" | "key" | "checking", … }, then { done: true } or
+// `gemini` and the folder; `forget` and the folder drops the kept key, `update` and the folder renews the Codex installed here. Each output line is JSON: where it stands, { at: "installing" | "browser" | "key" | "checking", … }, then { done: true, note } or
 // { reason }. A line on its input is a key the person pasted. Ends with its input.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as wait } from "node:timers/promises";
@@ -73,6 +74,13 @@ async function gpt() {
   if (!success) throw new Error(error || "the sign-in did not finish");
 }
 
+// A key the person has for Google's libraries or the Gemini CLI. Looked for at their press alone, and kept like one they copy.
+async function elsewhere() {
+  const file = await readFile(join(process.env.GEMINI_CLI_HOME || homedir(), ".gemini", ".env"), "utf8").catch(() => "");
+  const inFile = (name) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=\\s*["']?([^"'\\s#]+)`, "m").exec(file)?.[1];
+  return [process.env.GOOGLE_API_KEY, inFile("GEMINI_API_KEY"), inFile("GOOGLE_API_KEY")].filter((key) => key && isKeyText(key));
+}
+
 const ask = (key) => google(key)("/v1beta/models?pageSize=1").then(textOf);
 
 // Throws Google's reason when the key does not work, at once when a newer key came.
@@ -95,6 +103,10 @@ async function gemini() {
     // The bridge takes the kept one first.
     if (key === kept) await dropKey(folder);
   }
+  for (const key of await elsewhere()) {
+    // It can be for another of Google's services.
+    if (await ask(key).then(() => true, () => false)) return await keepKey(folder, key);
+  }
   const asks = (more) => say({ at: "key", url: KEY_PAGE, ...more });
   const isDone = Promise.withResolvers();
   let newest;
@@ -109,8 +121,7 @@ async function gemini() {
       say({ at: "checking" });
       try {
         await check(key, () => newest === key);
-        await keepKey(folder, key);
-        isDone.resolve();
+        isDone.resolve(await keepKey(folder, key));
       } catch (error) {
         refuse(reasonOf(error.message, "Google"));
       }
@@ -123,12 +134,12 @@ async function gemini() {
   typed.on("line", (line) => line.trim() && take(line.trim()));
   asks({ watches });
   if (!isFar()) openPage(KEY_PAGE);
-  await isDone.promise;
+  return await isDone.promise;
 }
 
 try {
-  await JOBS[company]();
-  finish({ done: true });
+  const note = await JOBS[company]();
+  finish({ done: true, ...(company === "gemini" && note && { note }) });
 } catch (error) {
   finish({ reason: reasonOf(error.message, company === "gemini" ? "Google" : "Codex") });
 }

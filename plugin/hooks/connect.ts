@@ -10,6 +10,8 @@ import type { LinkStep } from './panel'
 // The companies being connected now, and why the last try of one failed.
 export const steps = new Map<Company, LinkStep>()
 export const failed = new Map<Company, string>()
+// What the person should know of one that worked.
+export const notes = new Map<Company, string>()
 // The try under way of each company. A cancelled one is no longer here, and whatever still comes of it is dropped.
 type Try = { token?: string }
 const tries = new Map<Company, Try>()
@@ -34,9 +36,10 @@ async function follow($: EngineInterface, company: Company, mine: Try): Promise<
     const lines = (rest + piece.text).split('\n')
     rest = lines.pop() ?? ''
     for (const line of lines) {
-      const told = JSON.parse(line) as LinkStep | { done: true } | { reason: string }
+      const told = JSON.parse(line) as LinkStep | { done: true; note?: string } | { reason: string }
       if ('reason' in told) return told.reason
       if ('done' in told) {
+        if (told.note !== undefined) notes.set(company, told.note)
         steps.set(company, { at: 'starting' })
         $.ui.invalidate('ui.render')
         return joined($, company)
@@ -53,6 +56,7 @@ export async function connect($: EngineInterface, company: Company) {
   tries.set(company, mine)
   steps.set(company, { at: 'starting' })
   failed.delete(company)
+  notes.delete(company)
   $.ui.invalidate('ui.render')
   const reason = await follow($, company, mine).catch(messageOf)
   if (tries.get(company) !== mine) return
@@ -83,6 +87,7 @@ export async function pasted($: EngineInterface, company: Company, key: string) 
 export async function disconnect($: EngineInterface, company: Company) {
   lost.delete(company)
   failed.delete(company)
+  notes.delete(company)
   await parted($, company)
   $.ui.invalidate('ui.render')
   const node = company === 'gemini' ? await nodeHere($) : undefined

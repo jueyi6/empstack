@@ -4624,8 +4624,9 @@ test('one press connects Gemini: the key goes to its process alone, and the mode
   expect(await ui.find({ type: 'Text', text: 'API key not valid.' })).toBeDefined()
 
   world.disk.set('/data/gemini-key.json', '{}')
-  await world.links({ done: true })
+  await world.links({ done: true, note: 'The key is not encrypted' })
   expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: [connected] · disconnect'])
+  expect(await ui.find({ type: 'Text', text: 'The key is not encrypted' })).toMatchObject({})
   expect(world.registered.map(({ name }) => name)).toContain('gemini')
   expect(JSON.parse(world.files['settings.json'] ?? '{}').modelPicker.options.map(({ model }: { model: string }) => model)).toEqual(['gemini-helium'])
   expect([...world.disk.values()].some(text => text.includes('AQ.secret'))).toBe(false)
