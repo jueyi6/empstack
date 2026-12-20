@@ -250,9 +250,10 @@ export function withoutLine(text, name) {
 // no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
 // `guests` is each company's own default model, where this computer knows it; a company with none in use stays as it is. `rows` are their models for the /model list,
 // and `gone` the companies whose rows leave it.
+// Without a switchboard only the rows are kept, and none is made.
 // Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
 export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [] }) {
-  let text = withLegacyLinesRenamed(board);
+  let text = board === undefined ? undefined : withLegacyLinesRenamed(board);
   let parsed;
   try {
     parsed = settings === undefined ? {} : JSON.parse(settings.replace(/^\uFEFF/, ""));
@@ -262,11 +263,13 @@ export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [
   if (!isObject(parsed) || (parsed.modelSettings !== undefined && !isObject(parsed.modelSettings))) {
     return { board: text === board ? undefined : text, settings: undefined, hub: undefined };
   }
+  let isSettingsChanged = syncPicker(parsed, rows, gone);
+  const settingsText = () => (isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined);
+  if (text === undefined) return { board: undefined, settings: settingsText(), hub: undefined };
   const read = parseSwitches(text);
   const switches = read.autocompact;
   const now = autocompactIn(parsed);
   const last = recordOf(hub);
-  let isSettingsChanged = syncPicker(parsed, rows, gone);
   const record = {};
   for (const model of MODELS) {
     const [s, t, l] = [switches[model], now[model], last[model]];
@@ -292,7 +295,7 @@ export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [
   const recorded = `${JSON.stringify({ autocompact: record }, null, 2)}\n`;
   return {
     board: text === board ? undefined : text,
-    settings: isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined,
+    settings: settingsText(),
     hub: recorded === hub ? undefined : recorded,
   };
 }

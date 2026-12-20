@@ -4822,6 +4822,19 @@ test('every GPT and Gemini model the person has is in the /model list from the f
   })
 })
 
+test('without a switchboard the models are in the /model list too, a disconnect takes them out, and no switchboard appears', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', switches: null, settingsFile: '{}\n', settings: {} })
+  const listed = () => (JSON.parse(world.files['settings.json'] ?? '{}').modelPicker?.options ?? []).map(({ model }: { model: string }) => model)
+  await $.session.start(START)
+  await settled()
+  expect(listed()).toEqual(['gpt-one', 'gpt-two'])
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'disconnect:gpt' })
+  await settled()
+  expect([listed(), world.writes.filter(path => path.startsWith('empstack/'))]).toEqual([[], []])
+  await ui.unmount()
+})
+
 test('a company found while another\'s size is being saved: both sizes reach settings.json and no line is lost', async ($, on) => {
   const lines = 'gpt autocompact: 150k\ngemini autocompact: 400k\n'
   let release = () => {}

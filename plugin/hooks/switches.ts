@@ -37,7 +37,7 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 // Settings go first and the record last, so a write that fails leaves the
 // record behind and the next sync tries again. One that cannot be read skips the sync.
 async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
-  if (text === undefined || boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
+  if (boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
   const [settings, hub] = await Promise.all([textOf($, settingsPath), textOf($, hubPath), readGuests($)])
   const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub, guests: defaults(), rows: rows(), gone: [...off] })
   if (!out) return text
