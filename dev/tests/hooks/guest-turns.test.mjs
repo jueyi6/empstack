@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { gptBridge } from "../../../plugin/hooks/lib/gpt-bridge.mjs";
+import { serve } from "../../../plugin/hooks/lib/guest-server.mjs";
 import { guestTurns, isCount } from "../../../plugin/hooks/lib/guest-turns.mjs";
 
 const BRIDGE = { port: 7, token: "secret" };
@@ -104,13 +106,13 @@ test("a token count is told from the other engine requests", () => {
 });
 
 // Runs a step whose GPT request is refused, as the engine shows it, and gives what reached the person.
-async function stepped({ turns, send }, e, { aborted = false, canFall = true } = {}) {
+async function stepped({ turns, send }, { body, ...e }, { aborted = false, canFall = true } = {}) {
   const asked = [];
   const next = Object.assign(
     async function* (input) {
       asked.push(input.model);
       if (input.model.startsWith("gpt")) {
-        const got = await send({ model: input.model, messages: [] }, input.agentId);
+        const got = await send({ model: input.model, messages: [], ...body }, input.agentId);
         yield { kind: "engine", ref: 1 };
         if (got.value.status !== 200) return { answer: "", toolUses: [], stopReason: null };
       }
@@ -169,6 +171,23 @@ test("a refusal counts for its own conversation alone, so one beside it neither 
   const send = (body, agentId) => turns.route(engineRequest(body, agentId), { bridge: async () => BRIDGE, next, toClaude: assert.fail });
   const ran = await Promise.all([stepped({ turns, send }, { model: "gpt-b", agentId: "b" }), stepped({ turns, send }, { model: "gpt-c" }), stepped({ turns, send }, { agentId: "a" })]);
   assert.deepEqual(ran.map(({ asked, falls }) => [asked, falls]), [[["gpt-b", "sonnet"], ["B is out"]], [["gpt-c", "sonnet"], ["C is out"]], [["gpt-a"], []]]);
+});
+
+test("a model the account does not have is refused as one that does not exist, so /model turns it down, and a step on it goes to Claude; a lost thread stays Claude Code's to send again", async (t) => {
+  const { port, token, close } = await serve(gptBridge({ rpc: {}, models: [{ model: "gpt-a" }], newId: () => "m" }).ask);
+  t.after(close);
+  const turns = guestTurns();
+  const statuses = [];
+  const next = async ({ url, init }) => {
+    const got = await fetch(url, init);
+    statuses.push(got.status);
+    return { value: { status: got.status, headers: Object.fromEntries(got.headers), text: await got.text() } };
+  };
+  const send = (body, agentId) => turns.route(engineRequest(body, agentId), { bridge: async () => ({ port, token }), next, toClaude: assert.fail });
+  const typo = await stepped({ turns, send }, { model: "gpt-typo", agentId: "a1" });
+  assert.deepEqual([typo.asked, typo.falls], [["gpt-typo", "sonnet"], ["model: gpt-typo; this ChatGPT account has gpt-a"]]);
+  const lost = await stepped({ turns, send }, { agentId: "a2", body: { thread: { type: "continue", previous_message_id: "gone" } } });
+  assert.deepEqual([lost.asked, lost.falls, statuses], [["gpt-a"], [], [404, 404]]);
 });
 
 test("with the fallback off, a step GPT cannot answer shows the engine's error and Claude is not asked, in a turn Claude had taken over too", async () => {

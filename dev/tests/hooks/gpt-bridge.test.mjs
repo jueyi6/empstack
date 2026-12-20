@@ -166,7 +166,7 @@ test("each failure is refused in the form Claude Code acts on", async () => {
   const failing = (codexErrorInfo, message = "Over the limit") => world([[ends({ status: "failed", error: { message, codexErrorInfo } })]]).ask(request());
   await assert.rejects(failing("usageLimitExceeded"), refusal(529, "overloaded_error", /^Over the limit$/));
   await assert.rejects(failing("contextWindowExceeded"), refusal(400, "invalid_request_error", /^prompt is too long: \d+ tokens > \d+ maximum$/));
-  await assert.rejects(failing("modelNotFound"), refusal(404, "not_found_error", /^model: gpt-a$/));
+  await assert.rejects(failing("modelNotFound"), refusal(404, "not_found_error", /^model: gpt-a; OpenAI does not offer it/));
   await assert.rejects(world([]).ask(request({ model: "gpt-z" })), refusal(404, "not_found_error", /this ChatGPT account has gpt-a$/));
   const { bridge, ask } = world([[...says("Hal")]]);
   const cut = ask(request());

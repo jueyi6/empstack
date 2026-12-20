@@ -9,8 +9,11 @@ export class Refusal extends Error {
 
 // On this one Claude Code sends the whole conversation again.
 export const lost = () => new Refusal(404, "not_found_error", "empstack does not hold this conversation", { error_code: "thread_not_found" });
-// Overloaded is the one refusal on which Claude Code goes over to its own fallback model, where the person set one.
-export const unavailable = (message) => new Refusal(529, "overloaded_error", message);
+// The refusals after which Claude answers the step (guest-turns.mjs). Overloaded is the one on which Claude Code goes over to its own fallback model,
+// where the person set one; not found has /model turn the name down.
+const final = (refusal) => Object.assign(refusal, { isFinal: true });
+export const unavailable = (message) => final(new Refusal(529, "overloaded_error", message));
+export const noModel = (name, why) => final(new Refusal(404, "not_found_error", `model: ${name}; ${why}`));
 // Claude Code compacts on this wording; the numbers only have to read as over the limit.
 export const tooLong = () => new Refusal(400, "invalid_request_error", "prompt is too long: 200001 tokens > 200000 maximum");
 

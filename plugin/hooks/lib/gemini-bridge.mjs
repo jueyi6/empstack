@@ -2,7 +2,7 @@
 // going, and Google is sent all of it, so the conversations are held here. One that is not is refused as a lost thread: Claude Code then sends
 // all of it again.
 import { isKeyRefused } from "./google.mjs";
-import { Refusal, answerIn, answerTry, isObject, lost, tooLong, unavailable } from "./guest-answer.mjs";
+import { answerIn, answerTry, isObject, lost, noModel, tooLong, unavailable } from "./guest-answer.mjs";
 import { listOf, promptTexts, reasonOf, shortName } from "./guest-messages.mjs";
 import { requestOf, signatureOf, usageOf } from "./gemini-messages.mjs";
 
@@ -113,7 +113,7 @@ export function geminiBridge({ send, models, first, newId, wait }) {
     // `emit` gets the events of the answer; a refusal is thrown. `signal` aborts when Claude Code hangs up.
     async ask(body, emit, signal) {
       const model = modelOf(body.model);
-      if (!model) throw new Refusal(404, "not_found_error", `model: ${body.model}; this key has ${models.map(({ id }) => id).join(", ")}`);
+      if (!model) throw noModel(body.model, `this key has ${models.map(({ id }) => id).join(", ")}`);
       if (body.max_tokens === 1) return answerTry(emit, { id: newId(), model: model.id });
       const whole = wholeOf(body);
       const limit = limits.get(model);

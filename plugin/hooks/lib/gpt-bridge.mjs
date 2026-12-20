@@ -3,7 +3,7 @@
 // sends all of it again, and a new thread starts from that.
 import { OLDEST_CODEX } from "./codex.mjs";
 import { SIGNATURE, callResults, historyItems, instructions, needsTool, saidBlock, saidIn, toolsOf, usageOf } from "./gpt-messages.mjs";
-import { Refusal, answerIn, answerTry, isObject, lost, tooLong, unavailable } from "./guest-answer.mjs";
+import { Refusal, answerIn, answerTry, isObject, lost, noModel, tooLong, unavailable } from "./guest-answer.mjs";
 import { effortOf, reasonOf } from "./guest-messages.mjs";
 
 // Conversations kept for the next request; the one unused longest goes first.
@@ -11,7 +11,7 @@ const KEPT = 32;
 
 function refusalOf({ message, codexErrorInfo: info } = {}, model) {
   if (info === "contextWindowExceeded") return tooLong();
-  if (info === "modelNotFound") return new Refusal(404, "not_found_error", `model: ${model}`);
+  if (info === "modelNotFound") return noModel(model, "OpenAI does not offer it to this ChatGPT account");
   return Object.assign(unavailable(reasonOf(message)), info === "unauthorized" && { isSignIn: true });
 }
 
@@ -228,7 +228,7 @@ export function gptBridge({ rpc, models, newId }) {
     // `emit` gets the events of the answer; a refusal is thrown. `signal` aborts when Claude Code hangs up.
     async ask(body, emit, signal) {
       const model = modelOf(body.model);
-      if (!model) throw new Refusal(404, "not_found_error", `model: ${body.model}; this ChatGPT account has ${models.filter((one) => !one.hidden).map((one) => one.model).join(", ")}`);
+      if (!model) throw noModel(body.model, `this ChatGPT account has ${models.filter((one) => !one.hidden).map((one) => one.model).join(", ")}`);
       if (body.max_tokens === 1) return answerTry(emit, { id: newId(), model: model.model });
       let conversation;
       try {

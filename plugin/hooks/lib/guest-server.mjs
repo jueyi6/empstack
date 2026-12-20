@@ -31,11 +31,11 @@ async function bodyOf(request) {
 
 const errorOf = ({ type, message, details }) => ({ type: "error", error: { type, message, ...(details && { details }) } });
 
-// `x-empstack-reason` is for guests.ts, which cannot read a body that streams.
+// `x-empstack-reason` has Claude answer instead (guest-turns.mjs), which cannot read a body that streams.
 function refuse(response, error) {
   const refusal = error instanceof Refusal ? error : unavailable(reasonOf(error.message));
   if (response.headersSent) return response.end(`event: error\ndata: ${JSON.stringify(errorOf(refusal))}\n\n`);
-  response.writeHead(refusal.status, { "content-type": "application/json", "x-should-retry": "false", "x-empstack-reason": encodeURIComponent(refusal.message) });
+  response.writeHead(refusal.status, { "content-type": "application/json", "x-should-retry": "false", ...(refusal.isFinal && { "x-empstack-reason": encodeURIComponent(refusal.message) }) });
   response.end(JSON.stringify(errorOf(refusal)));
 }
 

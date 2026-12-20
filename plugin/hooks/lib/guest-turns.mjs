@@ -71,8 +71,9 @@ export function guestTurns() {
       } catch (error) {
         return refused(id, messageOf(error));
       }
-      const reason = got.value?.status === 529 && got.value.headers["x-empstack-reason"];
-      return reason ? refused(id, decodeURIComponent(reason)) : got;
+      const reason = got.value?.headers["x-empstack-reason"];
+      if (reason) refusals.set(id, decodeURIComponent(reason));
+      return got;
     },
 
     async *step(e, next, { canFall, onFall, onMain = () => undefined }) {
