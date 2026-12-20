@@ -9,6 +9,8 @@ import { reasonOf } from "./guest-messages.mjs";
 const PING_MS = 15_000;
 // A refusal can only be an HTTP status while nothing is sent, and a model may think this long before its first word.
 const HEADERS_MS = 20_000;
+// How long Claude Code's retry of a request that was refused later than that is waited for.
+const LATE_MS = 60_000;
 
 export const say = (line, done) => process.stdout.write(`${JSON.stringify(line)}\n`, done);
 export const newId = () => `msg_guest_${randomBytes(12).toString("hex")}`;
@@ -31,7 +33,7 @@ function refuse(response, error) {
 
 // `ask(body, emit, signal)` answers one request. Gives where it listens. Says { lost: reason } when the company stops taking the person's sign-in or key,
 // and { lost: null } once it answers again.
-export function serve(answer) {
+export function serve(answer, { headersMs = HEADERS_MS } = {}) {
   let isLost = false;
   const tell = (reason) => {
     if (isLost === (reason !== null)) return;
@@ -57,7 +59,7 @@ export function serve(answer) {
       open();
       response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     };
-    const timers = [setTimeout(open, HEADERS_MS), setInterval(() => response.headersSent && emit("ping", {}), PING_MS)];
+    const timers = [setTimeout(open, headersMs), setInterval(() => response.headersSent && emit("ping", {}), PING_MS)];
     try {
       await ask(body, emit, signal);
       response.end();
@@ -66,19 +68,29 @@ export function serve(answer) {
     }
   }
 
+  // Claude Code sends a request that failed after its headers again, up to ten times, and never learns that Claude should take over. The first time
+  // it comes back it is refused with the status and reason that could not be sent before.
+  const late = new Map();
+  const sameAs = ({ model, thread, messages }) => JSON.stringify([model, thread, messages]);
+
   const server = createServer(async (request, response) => {
     if (request.headers["x-empstack-token"] !== token) return response.writeHead(403).end();
     const hungUp = new AbortController();
     response.on("close", () => response.writableFinished || hungUp.abort());
+    let body;
     try {
-      const body = await bodyOf(request);
+      body = await bodyOf(request);
+      const before = late.get(sameAs(body));
+      late.delete(sameAs(body));
+      if (before && Date.now() < before.until) throw before.error;
       if (body.stream) return await stream(response, body, hungUp.signal);
       const whole = collector();
       await ask(body, whole.emit, hungUp.signal);
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(whole.message()));
     } catch (error) {
+      if (response.headersSent && !hungUp.signal.aborted) late.set(sameAs(body), { error, until: Date.now() + LATE_MS });
       refuse(response, error);
     }
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ port: server.address().port, token })));
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ port: server.address().port, token, close: () => (server.close(), server.closeAllConnections()) })));
 }
