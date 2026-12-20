@@ -89,7 +89,8 @@ export function effortOf(asked, supported) {
   return below ?? supported[0];
 }
 
-const oneLine = (text) => text.replace(/\s+/g, " ").trim().slice(0, 300);
+// The cut can fall inside an emoji, and half a one fits in no header.
+const oneLine = (text) => text.replace(/\s+/g, " ").trim().slice(0, 300).toWellFormed();
 
 // An error's words on one line. OpenAI's is sometimes JSON inside the message.
 export function reasonOf(message, whose = "Codex") {

@@ -40,3 +40,15 @@ test("a try of a model, which asks the company nothing, does not say that a refu
   t.mock.restoreAll();
   assert.deepEqual(said.map((line) => JSON.parse(line)), [{ lost: "Sign in again" }]);
 });
+
+test("a reason whose cut falls inside an emoji is still a refusal, and the bridge goes on", async (t) => {
+  const { port, token, close } = await serve(async () => {
+    throw new Error("a".repeat(299) + "😀 and more");
+  });
+  t.after(close);
+  for (const stream of [true, false]) {
+    const got = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model: "gpt-a", stream, messages: [] }), signal: AbortSignal.timeout(5000) });
+    assert.deepEqual([got.status, decodeURIComponent(got.headers.get("x-empstack-reason"))], [529, `${"a".repeat(299)}\ufffd`]);
+    await got.text();
+  }
+});
