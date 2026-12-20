@@ -19,12 +19,11 @@ export function guestTurns() {
   const claudeOf = new Map();
   // The conversations where Claude took over: for which turn, and the note its next words open with.
   const fell = new Map();
-  // The latest refusal of a guest model's request, which a step that ended with nothing reads for its reason.
-  let refusal;
-  let count = 0;
+  // Why a guest model's request was refused in each conversation's present step, which a step that ended with nothing reads.
+  const refusals = new Map();
 
-  function refused(reason) {
-    refusal = { reason, at: ++count };
+  function refused(id, reason) {
+    refusals.set(id, reason);
     const error = { type: "error", error: { type: "overloaded_error", message: reason } };
     return { value: { status: 529, ok: false, headers: { "content-type": "application/json", "x-should-retry": "false" }, text: JSON.stringify(error) } };
   }
@@ -60,8 +59,9 @@ export function guestTurns() {
         return toClaude(cleaned ? { ...e, init: { ...e.init, body: JSON.stringify(cleaned) } } : e);
       }
       if (isCount(e.url, e.init)) return { value: { status: 200, ok: true, headers: { "content-type": "application/json" }, text: JSON.stringify({ input_tokens: countOf(body) }) } };
+      const id = e.init.headers["x-claude-code-agent-id"] ?? MAIN;
       const found = await bridge(company);
-      if (found.reason !== undefined) return refused(found.reason);
+      if (found.reason !== undefined) return refused(id, found.reason);
       const headers = { "content-type": "application/json", "x-empstack-token": found.token };
       const model = body.model === company && named(company);
       const init = { ...e.init, headers, compress: undefined, ...(model && { body: JSON.stringify({ ...body, model }) }) };
@@ -69,10 +69,10 @@ export function guestTurns() {
       try {
         got = await next({ ...e, url: `http://127.0.0.1:${found.port}/v1/messages`, init });
       } catch (error) {
-        return refused(messageOf(error));
+        return refused(id, messageOf(error));
       }
       const reason = got.value?.status === 529 && got.value.headers["x-empstack-reason"];
-      return reason ? refused(decodeURIComponent(reason)) : got;
+      return reason ? refused(id, decodeURIComponent(reason)) : got;
     },
 
     async *step(e, next, { canFall, onFall, onMain = () => undefined }) {
@@ -84,14 +84,14 @@ export function guestTurns() {
       }
       if (!canFall) return yield* next(e);
       if (fell.get(id)?.turnId === e.turnId) return yield* byClaude(e, next, id);
-      const before = count;
+      refusals.delete(id);
       const stream = next(e);
       // The engine's own pieces around the words: a failed request's are its error, which must not show once Claude answers.
       const held = [];
       for (;;) {
         const piece = await stream.next();
         if (piece.done) {
-          const hasFailed = piece.value.stopReason === null && count > before && !next.signal.aborted;
+          const hasFailed = piece.value.stopReason === null && refusals.has(id) && !next.signal.aborted;
           if (hasFailed) break;
           yield* held;
           return piece.value;
@@ -102,7 +102,7 @@ export function guestTurns() {
           yield piece.value;
         }
       }
-      const reason = refusal.reason.replace(/\.$/, "");
+      const reason = refusals.get(id).replace(/\.$/, "");
       fell.set(id, { turnId: e.turnId, note: `[empstack] ${e.model} could not answer: ${reason}. Claude (${claudeOf.get(id) ?? STAND_IN}) answers instead.\n\n` });
       onFall(reason);
       return yield* byClaude(e, next, id);

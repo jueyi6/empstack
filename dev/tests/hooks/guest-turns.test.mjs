@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { guestTurns, isCount } from "../../../plugin/hooks/lib/guest-turns.mjs";
 
 const BRIDGE = { port: 7, token: "secret" };
-const engineRequest = (body) => ({ url: "https://api.anthropic.com/v1/messages?beta=true", init: { method: "POST", headers: { authorization: "[redacted]" }, body: JSON.stringify(body), compress: "gzip" } });
+// A subagent's request names its agent in a header.
+const engineRequest = (body, agentId) => ({ url: "https://api.anthropic.com/v1/messages?beta=true", init: { method: "POST", headers: { authorization: "[redacted]", ...(agentId && { "x-claude-code-agent-id": agentId }) }, body: JSON.stringify(body), compress: "gzip" } });
 const ok = { value: { status: 200, headers: {}, isStreaming: true } };
 
 function routes({ bridge = BRIDGE, answer = ok, named = () => undefined } = {}) {
@@ -20,7 +21,7 @@ function routes({ bridge = BRIDGE, answer = ok, named = () => undefined } = {}) 
     },
     toClaude: async (e) => (went.claude.push(e), ok),
   };
-  return { turns, went, companies, send: (body) => turns.route(engineRequest(body), ways) };
+  return { turns, went, companies, send: (body, agentId) => turns.route(engineRequest(body, agentId), ways) };
 }
 
 test("a GPT model's request goes to the bridge with none of Claude Code's headers, any other to Claude as it came", async () => {
@@ -109,7 +110,7 @@ async function stepped({ turns, send }, e, { aborted = false, canFall = true } =
     async function* (input) {
       asked.push(input.model);
       if (input.model.startsWith("gpt")) {
-        const got = await send({ model: input.model, messages: [] });
+        const got = await send({ model: input.model, messages: [] }, input.agentId);
         yield { kind: "engine", ref: 1 };
         if (got.value.status !== 200) return { answer: "", toolUses: [], stopReason: null };
       }
@@ -151,6 +152,23 @@ test("the main conversation falls back on the Claude model it last ran on, else 
   await stepped(gone, { model: "claude-opus-5-5", turnId: "T2" });
   assert.deepEqual((await stepped(gone, { turnId: "T3" })).asked, ["gpt-a", "claude-opus-5-5"]);
   assert.match((await stepped(routes({ answer: new Error("refused") }), {})).answer, /could not answer: refused\./);
+});
+
+test("a refusal counts for its own conversation alone, so one beside it neither makes another's error a refusal nor gives it its reason", async () => {
+  const turns = guestTurns();
+  const answers = { "gpt-a": { value: { status: 400, headers: {} } }, "gpt-b": { value: { status: 529, headers: { "x-empstack-reason": "B%20is%20out" } } }, "gpt-c": { value: { status: 529, headers: { "x-empstack-reason": "C%20is%20out" } } } };
+  // Every request is under way before the first is answered.
+  let waiting = 3;
+  let answer;
+  const all = new Promise((resolve) => (answer = resolve));
+  const next = async (e) => {
+    if (--waiting <= 0) answer();
+    await all;
+    return answers[JSON.parse(e.init.body).model];
+  };
+  const send = (body, agentId) => turns.route(engineRequest(body, agentId), { bridge: async () => BRIDGE, next, toClaude: assert.fail });
+  const ran = await Promise.all([stepped({ turns, send }, { model: "gpt-b", agentId: "b" }), stepped({ turns, send }, { model: "gpt-c" }), stepped({ turns, send }, { agentId: "a" })]);
+  assert.deepEqual(ran.map(({ asked, falls }) => [asked, falls]), [[["gpt-b", "sonnet"], ["B is out"]], [["gpt-c", "sonnet"], ["C is out"]], [["gpt-a"], []]]);
 });
 
 test("with the fallback off, a step GPT cannot answer shows the engine's error and Claude is not asked, in a turn Claude had taken over too", async () => {
