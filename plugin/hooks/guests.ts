@@ -322,7 +322,11 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
 }
 
 export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => Promise<any>, toClaude: (e: Fetch) => Promise<any>) {
-  return turns.route(e, { bridge: company => bridge($, company), next, toClaude, named: company => board.guestModel[company] })
+  const isConnected = async (company: Company) => {
+    await follow($, company)
+    return usable.has(company) && guests.has(company)
+  }
+  return turns.route(e, { bridge: company => bridge($, company), next, toClaude, named: company => board.guestModel[company], isConnected })
 }
 
 // The desktop app's model button names only the models of its own list and calls any other unsupported, so there a line under the prompt names the

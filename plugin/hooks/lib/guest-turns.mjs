@@ -9,6 +9,8 @@ const MAIN = "main";
 // Parsing a whole conversation takes time, and most requests are Claude's and hold nothing of a guest's. Inside a string the quotes are escaped.
 const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini)|"signature":"${MARK}`);
 
+const isAnthropic = (url) => /^https:\/\/(?:[\w-]+\.)*anthropic\.com[:/]/.test(url);
+
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 // Claude Code asks how many tokens a tool, a memory file or the conversation is, for /context and the sidebar's parts.
@@ -49,12 +51,13 @@ export function guestTurns() {
     },
 
     // An engine request: one for a guest model goes to its company's bridge, or is answered here when it only counts tokens; any other on to `toClaude`. `named` gives the model the person chose for a company's name alone. Claude Code's sign-in stays with requests to Anthropic.
-    async route(e, { bridge, next, toClaude, named = () => undefined }) {
+    // A gateway the person set (ANTHROPIC_BASE_URL) may serve such names itself, so there a company that is not connected here gets nothing.
+    async route(e, { bridge, next, toClaude, named = () => undefined, isConnected = async () => true }) {
       const text = e.init.body;
       if (!MAY_CONCERN.test(text)) return toClaude(e);
       const body = JSON.parse(text);
       const company = guestOf(body.model);
-      if (!company) {
+      if (!company || !(isAnthropic(e.url) || (await isConnected(company)))) {
         const cleaned = withoutGuestThinking(body);
         return toClaude(cleaned ? { ...e, init: { ...e.init, body: JSON.stringify(cleaned) } } : e);
       }

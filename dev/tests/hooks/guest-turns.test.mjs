@@ -190,6 +190,20 @@ test("a model the account does not have is refused as one that does not exist, s
   assert.deepEqual([lost.asked, lost.falls, statuses], [["gpt-a"], [], [404, 404]]);
 });
 
+test("a gateway that serves a company's models gets their requests while the company is not connected here; one to Anthropic, which has none, is still refused with the reason", async () => {
+  const connected = new Set(["gemini"]);
+  const went = [];
+  const ways = { isConnected: async (company) => connected.has(company), bridge: async (company) => (company === "gpt" ? { reason: "no Codex" } : BRIDGE), next: async (e) => (went.push(e.url), ok), toClaude: async (e) => (went.push(e.url), ok) };
+  const { route } = guestTurns();
+  const to = (url, model) => route({ ...engineRequest({ model, messages: [] }), url }, ways);
+  const gateway = "https://gateway.example/v1/messages";
+  assert.equal(await to(gateway, "gpt-a"), ok);
+  assert.equal(await to(`${gateway}/count_tokens`, "gpt-a"), ok);
+  assert.equal((await to("https://api.anthropic.com/v1/messages", "gpt-a")).value.status, 529);
+  await to(gateway, "gemini-a");
+  assert.deepEqual(went, [gateway, `${gateway}/count_tokens`, "http://127.0.0.1:7/v1/messages"]);
+});
+
 test("with the fallback off, a step GPT cannot answer shows the engine's error and Claude is not asked, in a turn Claude had taken over too", async () => {
   const world = routes({ bridge: { reason: "no Codex" } });
   const { asked, falls, pieces, answer } = await stepped(world, {}, { canFall: false });
