@@ -4654,6 +4654,29 @@ test('disconnecting takes the models out, stays so in the next session though Co
   await ui.unmount()
 })
 
+test('a disconnect and a connection made in another session reach this one at its next prompt or request', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const kept = world.disk.get('/data/gpt-model.json')!
+  expect([(await linkRows(ui))[0], world.opened.length]).toEqual(['gpt: [connected] · disconnect', 1])
+
+  world.disk.set('/data/gpt-model.json', '{"isOff":true}')
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
+  await settled()
+  expect([(await linkRows(ui))[0], world.closed, world.opened.length]).toEqual(['gpt: [Connect]', ['gpt-bridge.mjs'], 1])
+  world.disk.set('/data/gpt-model.json', kept)
+  await $.prompt.submit(typed('hi'))
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [connected] · disconnect')
+  world.disk.set('/data/gpt-model.json', '{"isOff":true}')
+  await $.prompt.submit(typed('hi'))
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [Connect]')
+  await ui.unmount()
+})
+
 test('a sign-in shows its code and can be cancelled, one that fails says why, and one that runs out asks for another', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}', line: { reason: 'Codex is not signed in', isSignIn: true } })
   await $.session.start(START)

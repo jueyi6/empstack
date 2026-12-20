@@ -9,7 +9,7 @@ import type { Request } from './compaction'
 import { report } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events } from './events'
-import { named, offered, routed, spawnedOn, step as guestStep } from './guests'
+import { followAll, named, offered, routed, spawnedOn, step as guestStep } from './guests'
 import { io } from './io'
 import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
@@ -257,7 +257,7 @@ export const register: Register = (on, options) => {
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)
-    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false)])
+    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), followAll($)])
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
     const isMidTurn = e.turnId !== undefined

@@ -47,11 +47,9 @@ export async function readGuest($: EngineInterface, company: Company): Promise<K
 }
 
 export async function turnOff($: EngineInterface, company: Company) {
+  await $.fs.write(await guestFile($, company), JSON.stringify({ isOff: true }))
   off.add(company)
   guests.delete(company)
-  usable.delete(company)
-  lost.delete(company)
-  await $.fs.write(await guestFile($, company), JSON.stringify({ isOff: true }))
 }
 
 export async function readGuests($: EngineInterface) {

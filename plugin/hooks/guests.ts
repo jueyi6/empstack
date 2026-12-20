@@ -155,6 +155,7 @@ async function started($: EngineInterface, company: Company): Promise<Bridge | R
 // What failed is tried again at the next request, since the person may have signed in since.
 const running = new Map<Company, Promise<Bridge | Refused>>()
 async function bridge($: EngineInterface, company: Company): Promise<Bridge | Refused> {
+  await follow($, company)
   const mine = running.get(company) ?? started($, company).catch(error => ({ reason: messageOf(error) }))
   running.set(company, mine)
   const found = await mine
@@ -246,14 +247,37 @@ export async function joined($: EngineInterface, company: Company): Promise<stri
   await syncBoard($)
 }
 
-export async function parted($: EngineInterface, company: Company) {
-  await turnOff($, company)
+async function leave($: EngineInterface, company: Company) {
+  usable.delete(company)
+  lost.delete(company)
   if (company === 'gpt') limits = []
   await stopBridge($, company)
   await types.get(company)?.dispose()
   types.delete(company)
+}
+
+export async function parted($: EngineInterface, company: Company) {
+  await turnOff($, company)
+  await leave($, company)
   await syncBoard($)
   await tellWindow($)
+}
+
+// Another session can disconnect a company or connect it, which changes what is kept.
+const followed = new Map<Company, string>()
+async function follow($: EngineInterface, company: Company) {
+  const kept = await readGuest($, company)
+  const now = JSON.stringify(kept)
+  if (followed.get(company) === now) return false
+  followed.set(company, now)
+  if (off.has(company) && (usable.has(company) || processes.has(company))) await leave($, company)
+  else if (kept && 'models' in kept && !usable.has(company)) await offer($, company)
+  else return false
+  return true
+}
+
+export async function followAll($: EngineInterface) {
+  return (await Promise.all(NAMES.map(company => follow($, company).catch(() => false)))).includes(true)
 }
 
 export async function offered($: EngineInterface) {
