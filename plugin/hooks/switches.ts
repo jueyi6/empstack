@@ -28,7 +28,7 @@ export async function configs($: EngineInterface) {
 
 // Reading, changing and saving the switchboard, settings.json and the record takes one turn at a time, or the later save undoes the earlier one.
 let last: Promise<unknown> = Promise.resolve()
-function inTurn<T>(work: () => Promise<T>): Promise<T> {
+export function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const mine = last.then(work)
   last = mine.catch(() => undefined)
   return mine

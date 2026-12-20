@@ -4909,6 +4909,26 @@ test('a company found while another\'s size is being saved: both sizes reach set
   expect(JSON.parse(world.files['empstack/hub.json'] ?? '{}').autocompact).toMatchObject({ gpt: 150_000, gemini: 400_000 })
 })
 
+test('a setting pressed while the model list is being saved is kept, and so is the list', async ($, on) => {
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  let saves = 0
+  const writeHeld = (path: string) => (path.endsWith('settings.json') && ++saves === 1 ? held : undefined)
+  const world = gptWorld(on, { language: '{"language":"English"}', settingsFile: '{}\n', settings: {}, writeHeld })
+  await $.session.start(START)
+  await settled()
+  expect(saves).toBe(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const pressed = ui.press({ key: 'set:promptSuggestionEnabled:off' })
+  await settled()
+  release()
+  await pressed
+  await settled()
+  const { modelPicker, promptSuggestionEnabled } = JSON.parse(world.files['settings.json'] ?? '{}')
+  expect([modelPicker?.options.length, promptSuggestionEnabled]).toEqual([2, false])
+  await ui.unmount()
+})
+
 test('a model the size in settings.json does not cover compacts there by the window told to Claude Code', async ($, on) => {
   const { variable } = gptWorld(on, { switches: 'gpt autocompact: 150k\n', settingsFile: '{}\n', settings: {} })
   on('classic.PostModelSwitch', () => ({}))

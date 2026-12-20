@@ -5,7 +5,7 @@ import { textOf } from './config'
 import { format } from './lib/mcp-idle.mjs'
 import { IDLE_MIN_TOKENS, compactionOf } from './panel'
 import type { CacheTtl, Compaction, Suggestions } from './panel'
-import { configs, settingsPath } from './switches'
+import { configs, inTurn, settingsPath } from './switches'
 
 // Claude Code's prompt cache time, read at session start and at every prompt. Unset, a session gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
 export let cacheTtl: CacheTtl = { main: '1h', sub: '5m' }
@@ -89,6 +89,10 @@ const at = (settings: unknown, path: string) =>
 // settings.json is Claude Code's own file, so only the keys `change` sets change, in the file's own style.
 // Not written, and why, when a source above holds another value at one of `paths` (`env.NAME` reaches into env): it would not take.
 async function editSettings($: EngineInterface, paths: string[], change: (settings: Record<string, unknown>) => void): Promise<string | undefined> {
+  return inTurn(() => edit($, paths, change))
+}
+
+async function edit($: EngineInterface, paths: string[], change: (settings: Record<string, unknown>) => void): Promise<string | undefined> {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
   const [text, above] = await Promise.all([textOf($, settingsPath), Promise.all(ABOVE.map(([source]) => $.settings.read({ source }).catch(() => ({}))))])
