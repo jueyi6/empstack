@@ -293,7 +293,7 @@ async function route(input, io, picked = false) {
   // The spawn gets its guest model in hooks/guests.ts, since the Agent tool takes no such name. The call's own model stays: it does the work when the guest cannot.
   if (guestOf(value.model) || (value.model === "auto" && GUEST_AGENTS.includes(toolInput.subagent_type)))
     return {
-      ...(guestOf(value.model) && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
+      ...(guestOf(value.model) && toolInput.subagent_type !== "fork" && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
       ...(value.effort && value.effort !== toolInput.effort && { updatedInput: { ...toolInput, effort: value.effort } }),
     };
   if (value.model === "auto") {
@@ -309,8 +309,10 @@ async function route(input, io, picked = false) {
   }
   const { model, effort, ...rest } = toolInput;
   const next = value.model === "inherit" ? rest : { ...toolInput, model: value.model, ...(value.effort && { effort: value.effort }) };
-  if (next.model === model && next.effort === effort) return;
-  return { updatedInput: next };
+  const company = GUEST_AGENTS.includes(toolInput.subagent_type) && value.model !== "inherit" && (toolInput.subagent_type === "empstack:gpt" ? "GPT" : "Gemini");
+  const told = company && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on ${company}.` };
+  if (next.model === model && next.effort === effort) return told || undefined;
+  return { updatedInput: next, ...told };
 }
 
 // `route` for a `claude` command in the shell. A pin is asked for, not written into the command, whose quoting may not survive it.

@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { stateRoot } from './config'
 import { lost } from './guest-models'
-import { NO_NODE, codexHere, joined, nodeHere, parted } from './guests'
+import { NO_NODE, codexHere, joined, messageOf, nodeHere, parted } from './guests'
 import type { Company } from './lib/switchboard.mjs'
 import type { LinkStep } from './panel'
 
@@ -15,8 +15,6 @@ export const notes = new Map<Company, string>()
 // The try under way of each company. A cancelled one is no longer here, and whatever still comes of it is dropped.
 type Try = { token?: string }
 const tries = new Map<Company, Try>()
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 // Gives why it failed.
 async function follow($: EngineInterface, company: Company, mine: Try): Promise<string | undefined> {
@@ -40,7 +38,7 @@ async function follow($: EngineInterface, company: Company, mine: Try): Promise<
       if ('reason' in told) return told.reason
       if ('done' in told) {
         if (told.note !== undefined) notes.set(company, told.note)
-        steps.set(company, { at: 'starting' })
+        steps.set(company, { at: 'asking' })
         $.ui.invalidate('ui.render')
         return joined($, company)
       }

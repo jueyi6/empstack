@@ -255,9 +255,17 @@ test("a GPT seat sets the effort, keeps the call's Claude model for when GPT can
   assert.equal(await denial(env, cwd, { prompt, subagent_type: "general-purpose" }), undefined, "a call that names no model runs on GPT all the same");
 });
 
+test("a fork keeps its own model under a GPT switch, and is not said to run on GPT", async () => {
+  const { env } = agentsLab("default: gpt\n");
+  const { stdout } = await runPreToolUse(agentCall({ prompt: "Go.", subagent_type: "fork" }), env);
+  assert.doesNotMatch(stdout ?? "", /runs this subagent on gpt/);
+});
+
 test("empstack's own GPT subagent needs no model named, unless its switch pins a Claude one", async () => {
   const { env, cwd } = agentsLab("feature: opus high\n");
   assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gpt" }), undefined);
   assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gemini" }), undefined);
   assert.equal((await route(env, { prompt: brief("Switch: feature"), subagent_type: "empstack:gpt" })).model, "opus");
+  const { stdout } = await runPreToolUse(agentCall({ prompt: brief("Switch: feature"), subagent_type: "empstack:gpt" }), env);
+  assert.match(JSON.parse(stdout).hookSpecificOutput.additionalContext, /switchboard runs this subagent on opus, not on GPT/);
 });

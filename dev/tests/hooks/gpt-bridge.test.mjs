@@ -112,6 +112,18 @@ test("a whole request goes on in the thread that said the same, and opens a new 
   assert.equal(count("thread/start"), 2);
 });
 
+test("a conversation that loaded a tool goes on in its thread when the request lists the tools again", async () => {
+  const later = { name: "Later", description: "l", input_schema: { type: "object" }, defer_loading: true };
+  const { ask, count } = world([[...says("One"), done(), ends()], [...says("Two"), done(), ends()], [...says("Three"), done(), ends()]]);
+  const loaded = [{ role: "user", content: "Hi" }, { role: "assistant", content: [{ type: "tool_use", id: "s", name: "Read", input: {} }] }, { role: "user", content: [result("s", [{ type: "tool_reference", tool_name: "Later" }])] }];
+  const first = await ask(request({ tools: [READ, later], messages: loaded }));
+  assert.equal((await ask(goesOn(first.id, "Next", { tools: [READ, later] }))).content[0].text, "Two");
+  assert.equal(count("thread/start"), 1);
+  const second = world([[...says("One"), done(), ends()]]);
+  const { id } = await second.ask(request({ tools: [READ] }));
+  await assert.rejects(second.ask(goesOn(id, "Next", { tools: [READ, { ...READ, name: "New" }] })), (error) => error.details.error_code === "thread_not_found");
+});
+
 test("a conversation in which the person said something else is not taken for one with the same answers", async () => {
   const { ask, count } = world([[...says("Done."), done(), ends()], [...says("B"), done(), ends()], [...says("A"), done(), ends()]]);
   const whole = (first, reminder) => request({ thread: undefined, messages: [{ role: "user", content: [{ type: "text", text: `<system-reminder>${reminder}</system-reminder>` }, { type: "text", text: first }] }, { role: "assistant", content: [{ type: "text", text: "Done." }] }, { role: "user", content: "Next" }] });

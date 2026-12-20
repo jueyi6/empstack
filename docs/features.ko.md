@@ -192,7 +192,7 @@ Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수
 연결하면 같은 묶음에서 아래도 정할 수 있습니다. 스위치보드에 같은 줄을 직접 적어도 됩니다.
 
 - `gpt model: gpt-5.6-luna`, `gemini model: gemini-3.5-flash-lite`: `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`면 위의 기본 모델입니다. 사이드바에서 값을 누르면 쓸 수 있는 모델이 나옵니다.
-- `gpt autocompact: 200k`, `gemini autocompact: 200k`: 그 회사 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 1M). Claude Code가 크기를 모델별로 저장하므로, `gpt`나 `gemini`가 가리키는 모델과 스위치에 적힌 모델마다 `settings.json`에 씁니다. 그 회사의 다른 모델로 대화해도 같은 지점에서 압축되지만, 에이전트 파일에만 적힌 모델로 도는 서브에이전트는 모델 자체 크기를 씁니다.
+- `gpt autocompact: 200k`, `gemini autocompact: 200k`: 그 회사 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 1M). Claude Code가 크기를 모델별로 저장하므로, `gpt`나 `gemini`가 가리키는 모델과 스위치에 적힌 모델마다 `settings.json`에 씁니다. 그 회사의 다른 모델로 대화해도 같은 지점에서 압축되지만, 에이전트 파일에만 적힌 모델로 도는 서브에이전트는 모델 자체 크기를 씁니다. Claude Code는 모르는 모델의 크기를 대화 모델의 것 하나로만 기억합니다. 그래서 Gemini로 대화할 때 `auto`인 GPT 서브에이전트는 GPT가 너무 길다고 거절한 뒤에야 압축됩니다. 오래 도는 작업이 많으면 `gpt autocompact`에 크기를 정해 두세요.
 - `claude fallback`: 모델이 답할 수 없을 때 Claude가 이어받을지 정합니다.
 
 실행은 그대로 Claude Code가 합니다. 모델은 Claude Code의 도구를 쓰고, 권한, 훅, 스킬, MCP 서버, 압축, `--resume`도 똑같이 적용되며, 대화 기록에는 그 모델 이름이 남습니다. 대화 도중에 Claude, GPT, Gemini를 바꿔도 이어집니다. 다른 곳으로 가는 것은 그 모델에 보내는 요청뿐입니다. 내 컴퓨터의 프로세스가 그 요청을 내 Codex CLI에 넘기거나, 내 키로 Google에 보냅니다. empstack은 Codex 로그인 정보를 읽지 않고, Claude Code의 로그인 정보는 Anthropic에 보내는 요청에만 쓰입니다. Gemini 키는 Windows에서는 내 계정으로만 풀리게 암호화해서, Mac에서는 키체인에, Linux에서는 나만 읽을 수 있는 파일에 보관하며, 대화나 로그, 명령줄에는 남지 않습니다.

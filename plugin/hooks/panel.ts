@@ -43,11 +43,11 @@ export type SessionAutocompact = { model: string; size: number; isSessionOnly: b
 // Each company whose models the person has: its default model, and all of them.
 // Where connect.mjs stands while it connects a company.
 export type LinkStep =
-  | { at: 'starting' | 'installing' | 'checking' }
+  | { at: 'starting' | 'installing' | 'checking' | 'asking' }
   | { at: 'browser'; url: string; code?: string }
   | { at: 'key'; url: string; watches: boolean; refused?: string }
-// `asking`: the company's bridge is asked for the first time whether it has a sign-in.
-export type Link = LinkStep | { at: 'on'; note?: string } | { at: 'asking' } | { at: 'off'; installs?: boolean; trouble?: string }
+// `asking`: the company's bridge starts; nothing is left to cancel.
+export type Link = LinkStep | { at: 'on'; note?: string } | { at: 'off'; installs?: boolean; trouble?: string }
 export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; link?: Link }>>
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const

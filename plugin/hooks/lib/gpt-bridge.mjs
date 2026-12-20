@@ -15,6 +15,9 @@ function refusalOf({ message, codexErrorInfo: info } = {}, model) {
   return Object.assign(unavailable(reasonOf(message)), info === "unauthorized" && { isSignIn: true });
 }
 
+// The tools a request lists, whatever the conversation has loaded of them since.
+const listOf = (body) => JSON.stringify(toolsOf(body, []).specs);
+
 // Events of one thread, in order, for whichever request reads them.
 function queue() {
   const events = [];
@@ -70,7 +73,7 @@ export function gptBridge({ rpc, models, newId }) {
       void rpc.call("thread/unsubscribe", { threadId: thread.id }).catch(() => undefined);
       throw unavailable(`this Codex is too old for empstack; update it to ${OLDEST_CODEX} or newer`);
     }
-    const conversation = { thread: thread.id, model, toolKey: JSON.stringify(specs), names, said: [], calls: new Map(), answers: new Map(), events: queue(), isBusy: true, usedAt: Date.now() };
+    const conversation = { thread: thread.id, model, toolKey: JSON.stringify(specs), listKey: listOf(body), names, said: [], calls: new Map(), answers: new Map(), events: queue(), isBusy: true, usedAt: Date.now() };
     threads.set(thread.id, conversation);
     trim();
     return conversation;
@@ -125,7 +128,7 @@ export function gptBridge({ rpc, models, newId }) {
     const { thread, messages } = body;
     if (thread?.type === "continue") {
       const held = byMessage.get(thread.previous_message_id);
-      const isSame = held && !held.isBusy && held.model === model && !needsTool(messages, held.names) && (!body.tools || JSON.stringify(toolsOf(body, messages).specs) === held.toolKey);
+      const isSame = held && !held.isBusy && held.model === model && !needsTool(messages, held.names) && (!body.tools || listOf(body) === held.listKey);
       if (!isSame) throw lost();
       if (await goOn(held, messages, body)) {
         held.said.push(...saidIn(messages));

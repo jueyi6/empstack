@@ -51,7 +51,8 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
   const ask = async (...request) => {
     try {
       await answer(...request);
-      tell(null);
+      // A try of the model (guest-answer.mjs) asks the company nothing.
+      if (request[0].max_tokens !== 1) tell(null);
     } catch (error) {
       if (error.isSignIn) tell(error.message);
       throw error;

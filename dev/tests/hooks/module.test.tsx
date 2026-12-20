@@ -4655,6 +4655,22 @@ test('disconnecting takes the models out, stays so in the next session though Co
   await ui.unmount()
 })
 
+test('once the sign-in is done the row offers no cancel, since the models come into use whatever is pressed', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', line: null, disk: { '/data/gpt-model.json': '{"isOff":true}' } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: connecting… · cancel')
+  await world.links({ done: true })
+  expect((await linkRows(ui))[0]).toBe('gpt: connecting…')
+  world.says(`${JSON.stringify({ port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS })}\n`)
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [connected] · disconnect')
+  await ui.unmount()
+})
+
 test('a disconnect and a connection made in another session reach this one at its next prompt or request', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}' })
   await $.session.start(START)
