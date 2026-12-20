@@ -4929,6 +4929,14 @@ test('a window an earlier load of the hooks told is not taken for the person\'s'
   expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('272000')
 })
 
+test('a kept file that does not read counts as none, and Codex is asked again', async ($, on) => {
+  const { opened, registered, disk } = gptWorld(on, { disk: { '/data/gpt-model.json': '{"id":"gpt-' } })
+  await $.session.start(START)
+  await settled()
+  expect([opened.length, registered.map(({ name }) => name).includes('gpt')]).toEqual([1, true])
+  expect(JSON.parse(disk.get('/data/gpt-model.json')!)).toMatchObject(GPT_MODEL)
+})
+
 test('a computer without the Codex CLI gets no GPT subagent type and starts nothing', async ($, on) => {
   const { registered, opened } = gptWorld(on, { env: { PATH: '/usr/bin' } })
   await $.session.start(START)
