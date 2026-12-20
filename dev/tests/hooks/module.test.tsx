@@ -4438,9 +4438,17 @@ const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', m
     opened.push(e.argv)
     return { value: { token: 'child' } } as never
   })
-  let reads = 0
-  on('process.read', () => (reads++ === 0 ? { value: { stream: 'stdout', text: `${JSON.stringify(line)}\n` } } : new Promise(() => undefined)) as never)
-  return { ...base, opened }
+  const said = [`${JSON.stringify(line)}\n`]
+  let wake = () => {}
+  on('process.read', async () => {
+    while (said.length === 0) await new Promise<void>(resolve => (wake = resolve))
+    return { value: { stream: 'stdout', text: said.shift() } } as never
+  })
+  const says = (text: string) => {
+    said.push(text)
+    wake()
+  }
+  return { ...base, opened, says }
 }
 
 test('a switch pinned to gpt spawns its subagent on the account\'s default GPT model, a named one as named, and a Claude seat on its own', async ($, on) => {
@@ -4460,6 +4468,28 @@ test('with the Codex CLI here, a subagent type runs on GPT and a fork stays on i
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'fork', fork: true, model: 'opus' } as never)
   expect(models).toEqual(['gpt-one', 'opus'])
+})
+
+test('the sidebar shows how much of the ChatGPT plan is used once GPT has answered, as Codex last told it', async ($, on) => {
+  const limits = (usedPercent: number) => JSON.stringify({ limits: [{ usedPercent, windowDurationMins: 43_200, resetsAt: null }] })
+  const { invalidations, says } = gptWorld(on, { language: '{"language":"English"}' })
+  const row = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = await ui.find({ type: 'Text', text: /^\d+%/ })
+    await ui.unmount()
+    return found && [found.text, found.props.color]
+  }
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' })
+  expect(await row()).toBeUndefined()
+  const before = invalidations()
+  says(`${limits(5)}\n${limits(84).slice(0, 20)}`)
+  await settled()
+  expect(await row()).toEqual(['5%', undefined])
+  says(`${limits(84).slice(20)}\n`)
+  await settled()
+  expect(await row()).toEqual(['84%', 'warning'])
+  expect(invalidations()).toBeGreaterThan(before)
 })
 
 test('a computer without the Codex CLI gets no GPT subagent type and starts nothing', async ($, on) => {

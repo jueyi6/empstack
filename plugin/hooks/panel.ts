@@ -390,6 +390,28 @@ export function runLine(run: Run, now: number, labels: Labels = LABELS.English):
   return `${models.join(', ')} · ${two(start.getHours())}:${two(start.getMinutes())} · ${elapsedText((run.end ?? now) - run.start)}`
 }
 
+// One window of the ChatGPT plan's limit, as Codex tells it: `resetsAt` is in seconds.
+export type GptLimit = { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null }
+const DAY = 24 * 60
+const NEAR_LIMIT = 80
+
+export function limitRows(limits: readonly GptLimit[], now: number, labels: Labels): { name: string; value: string; level: 'low' | 'near' | 'full' }[] {
+  // Codex tells the use only when GPT answers, so a window that has started over since has no known use.
+  const open = limits.filter(({ resetsAt }) => resetsAt === null || resetsAt * 1000 > now)
+  return open.map(({ usedPercent, windowDurationMins: minutes, resetsAt }) => {
+    const used = Math.round(usedPercent)
+    const length = open.length < 2 || minutes === null ? '' : minutes % DAY === 0 ? ` ${minutes / DAY}${labels.days}` : ` ${Math.round(minutes / 60)}${labels.hours}`
+    const at = new Date((resetsAt ?? 0) * 1000)
+    const isToday = at.toDateString() === new Date(now).toDateString()
+    const when = isToday ? `${two(at.getHours())}:${two(at.getMinutes())}` : at.toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
+    return {
+      name: `${labels.gptLimit}${length}`,
+      value: resetsAt === null ? `${used}%` : `${used}% · ${labels.resets.replace('{at}', when)}`,
+      level: used >= 100 ? 'full' : used >= NEAR_LIMIT ? 'near' : 'low',
+    }
+  })
+}
+
 export function listedEffort(seen: Seen, id: string, effort: string): boolean {
   const agent = seen.agents.get(id)
   if (agent) agent.effort = effort
@@ -677,6 +699,7 @@ export type Labels = Record<
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
+  | 'gptLimit' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
   | 'skills' | 'plugins' | 'mcp' | 'agentTypes' | 'system' | 'memory' | 'systemTools' | 'systemToolsDeferred' | 'other',
@@ -700,6 +723,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
+    gptLimit: 'GPT limit', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
     context: 'Context', parts: 'Breakdown', hidden: 'Hidden', unit: '', wholeServer: 'all',
     expandAll: 'Expand all', foldAll: 'Fold all', detailOn: 'Detail on', detailOff: 'Detail off',
     loaded: 'Loaded', listed: 'Listed', waiting: 'Deferred', messages: 'Messages', systemPrompt: 'System prompt', mcpInstructions: 'MCP server instructions',
@@ -721,6 +745,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
+    gptLimit: 'GPT 한도', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',
     context: '컨텍스트', parts: '구성', hidden: '숨김', unit: '개', wholeServer: '전체',
     expandAll: '펼침', foldAll: '접음', detailOn: '상세 켬', detailOff: '상세 끔',
     loaded: '로드됨', listed: '목록만', waiting: '지연 로드', messages: '메시지', systemPrompt: '시스템 프롬프트', mcpInstructions: 'MCP 서버 지침',

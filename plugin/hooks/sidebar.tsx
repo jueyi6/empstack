@@ -4,12 +4,13 @@ import type { EngineInterface, Register } from 'claude-code'
 import { contextNow, sessionAutocompact } from './compaction'
 import { report } from './config'
 import { isRestartDue } from './desktop-sync'
+import { limits } from './gpt'
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { LABELS, agentLine, agentNumbers, foldStep, isFolded, note, runLine, viewOf } from './panel'
+import { LABELS, agentLine, agentNumbers, foldStep, isFolded, limitRows, note, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
@@ -78,6 +79,7 @@ let detail = false
 const announced = { path: '', offset: 0, carry: '', names: new Set<string>(), hidden: new Set<string>() }
 const CHUNK = 1024 * 1024
 const LEVEL = { low: DONE, half: NOW, near: FAILED }
+const LIMIT_LEVEL = { low: undefined, near: NOW, full: FAILED }
 const LIGHT: Record<Light, { dot: string; color: string }> = { loaded: { dot: '🟡', color: NOW }, listed: { dot: '🔵', color: HEAD }, waiting: { dot: '⚪', color: 'inactive' } }
 const GROUP_LABEL: Record<GroupName, keyof typeof labels> = { skills: 'skills', plugins: 'plugins', mcp: 'mcp', agents: 'agentTypes', system: 'system', memory: 'memory' }
 const CUT_LABEL: Record<string, keyof typeof labels> = { messages: 'messages', system_prompt: 'systemPrompt', mcp_instructions: 'mcpInstructions' }
@@ -472,9 +474,27 @@ export const register = (on: Parameters<Register>[0]) => {
       </Box>
     )
 
+    const spent = limitRows(limits, clockNow, labels)
+    const limitCard = spent.length > 0 && (
+      <Box key="gpt-limit" flexDirection="column" marginBottom={1}>
+        {spent.map(({ name, value, level }, i) =>
+          tipped(
+            'ui/gpt limit',
+            0,
+            <Box key={`gpt-limit:${i}`} flexDirection="row" flexWrap="wrap">
+              <Text bold>{name}</Text>
+              <Text>{'  '}</Text>
+              <Text color={LIMIT_LEVEL[level]}>{value}</Text>
+            </Box>,
+          ),
+        )}
+      </Box>
+    )
+
     const pane = (
       <Box flexDirection="column">
         {contextCard}
+        {limitCard}
         {tipped(
           view.stage?.key,
           0,

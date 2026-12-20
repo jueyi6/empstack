@@ -189,6 +189,7 @@ When GPT cannot answer (Codex missing, signed out, out of quota), a Claude model
 What to know:
 
 - The whole conversation goes to OpenAI, your CLAUDE.md and the files read included, and counts toward your Codex limit. A free ChatGPT account worked on 2026-12-20 with the small model GPT-6 Luna only, though OpenAI's [pricing page](https://developers.openai.com/codex/pricing) lists the CLI from Plus up. An OpenAI API key works too, billed by use.
+- Once GPT has answered in a session, the sidebar shows how much of your plan's Codex limit is used and when it starts over (`GPT limit  5% · resets Jan 19`), as Codex reports it with each answer. It turns yellow at 80% and red at 100%. An API key has no such line.
 - You still need a Claude sign-in. Web search, session titles and auto mode's safety checks run on Claude.
 - In auto mode, a GPT conversation's first command that needs a check is refused once; GPT makes the call again, and Claude Code's built-in check takes over for the rest of the session. Anthropic [ends that check](https://code.claude.com/docs/en/auto-mode-classifier-billing) on February 16, 2027: from then on such commands ask you or are refused.
 - The cost Claude Code shows for a GPT model is made up, since it knows no price for it.

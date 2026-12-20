@@ -7,6 +7,7 @@ import { report, stateRoot } from './config'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { gptTurns } from './lib/gpt-turns.mjs'
 import { isGpt, valueFor } from './lib/switchboard.mjs'
+import type { GptLimit } from './panel'
 import { board, labels } from './switches'
 import type { Fetch } from './tool-output-fold'
 
@@ -26,6 +27,23 @@ async function placeOf($: EngineInterface) {
   return { windows, path, exists: (file: string) => $.fs.exists(file).catch(() => false) }
 }
 
+// How much of the person's ChatGPT plan is used, as Codex told it last.
+export let limits: readonly GptLimit[] = []
+
+// The bridge's later lines. Ends when the process does, and the next request starts another.
+async function heard($: EngineInterface, token: string) {
+  let rest = ''
+  for (;;) {
+    const piece = await $.process.read({ token })
+    if ('exit' in piece) return
+    if (piece.stream !== 'stdout' || !('text' in piece)) continue
+    const lines = (rest + piece.text).split('\n')
+    rest = lines.pop() ?? ''
+    for (const line of lines) limits = (JSON.parse(line) as { limits: GptLimit[] }).limits
+    if (lines.length) $.ui.invalidate('ui.render')
+  }
+}
+
 async function started($: EngineInterface): Promise<Bridge | Refused> {
   const at = await placeOf($)
   const codex = await findCodex(at)
@@ -42,11 +60,8 @@ async function started($: EngineInterface): Promise<Bridge | Refused> {
   const first = JSON.parse(text) as Bridge | Refused
   if (first.reason !== undefined)
     return { reason: first.reason.includes('not signed in') ? `${first.reason} (run ${codex.login})` : first.reason }
-  // Reading on tells when the process ends, and the next request starts another.
   const mine = running
-  void (async () => {
-    while (!('exit' in (await $.process.read({ token })))) {}
-  })()
+  void heard($, token)
     .catch(() => undefined)
     .then(() => {
       if (running === mine) running = undefined

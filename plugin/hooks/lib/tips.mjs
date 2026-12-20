@@ -108,6 +108,7 @@ export const TIPS = {
     'switch/cli update': 'Updates the terminal claude, which claude -p runs, once a day.',
 
     'ui/context': 'Tokens this session uses, against where it auto-compacts.',
+    'ui/gpt limit': 'How much of your ChatGPT plan\'s Codex limit is used, as of GPT\'s last answer in this session.',
     'ui/context parts': 'What fills the context: 🟡 full definitions, 🔵 names and descriptions, ⚪ loaded only when used.',
     'ui/context buttons': 'Detail lists tools per server, skills per plugin and built-in tools.',
     'ui/hidden': 'Tools kept out of this session by a deny rule, including pruned ones.',
@@ -244,6 +245,7 @@ export const TIPS = {
     'switch/cli update': 'claude -p가 쓰는 터미널용 claude를 하루 한 번 업데이트함',
 
     'ui/context': '이 세션이 쓰는 토큰과 자동 압축 지점',
+    'ui/gpt limit': 'ChatGPT 요금제의 Codex 한도를 쓴 비율 (이 세션에서 GPT가 마지막으로 답한 때 기준)',
     'ui/context parts': '컨텍스트 구성: 🟡 정의 전체, 🔵 이름과 설명만, ⚪ 쓸 때만 불러옴',
     'ui/context buttons': '상세는 서버별 도구, 플러그인별 스킬, 기본 도구를 보여줌',
     'ui/hidden': 'deny 규칙으로 이 세션에서 빠진 도구(가지치기한 것 포함)',

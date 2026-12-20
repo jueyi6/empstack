@@ -33,6 +33,7 @@ import {
   switchesOf,
   unseen,
   viewOf,
+  limitRows,
 } from "../../../plugin/hooks/panel.ts";
 import { SETTING_OPTIONS, parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
 
@@ -575,4 +576,19 @@ test("the system prompt overlay row shows only on and off, with a warning while 
   assert.deepEqual(row(on, "refused", LABELS.Korean).extra, { value: "멈춤(요청 거부됨)", isWarning: true });
   assert.deepEqual(row(on, "weak", LABELS.Korean).extra, { value: "여기선 거의 안 먹힘", isWarning: true });
   assert.equal(row(parseSwitches("system prompt overlay: off\n"), "weak").extra, undefined, "off says nothing more");
+});
+
+test("a GPT limit's row gives its use and when it starts over; two windows give their lengths, and one that has started over is gone", () => {
+  const now = new Date(2027, 0, 5, 9, 0).getTime();
+  const at = (...date) => new Date(...date).getTime() / 1000;
+  const month = { usedPercent: 5, windowDurationMins: 43_200, resetsAt: at(2027, 0, 19, 16, 10) };
+  const texts = (limits, labels) => limitRows(limits, now, labels).map(({ name, value }) => `${name}  ${value}`);
+  assert.deepEqual(texts([month], LABELS.Korean), ["GPT 한도  5% · 1월 19일 초기화"]);
+  assert.deepEqual(texts([month], LABELS.English), ["GPT limit  5% · resets Jan 19"]);
+  const hours = { usedPercent: 81.6, windowDurationMins: 300, resetsAt: at(2027, 0, 5, 13, 5) };
+  const week = { usedPercent: 100, windowDurationMins: 10_080, resetsAt: at(2027, 0, 9) };
+  assert.deepEqual(texts([hours, week], LABELS.Korean), ["GPT 한도 5시간  82% · 13:05 초기화", "GPT 한도 7일  100% · 1월 9일 초기화"]);
+  assert.deepEqual(limitRows([month, hours, week], now, LABELS.English).map(({ level }) => level), ["low", "near", "full"]);
+  assert.deepEqual(texts([{ ...hours, resetsAt: at(2027, 0, 5, 8, 59) }, week], LABELS.English), ["GPT limit  100% · resets Jan 9"]);
+  assert.deepEqual(texts([{ usedPercent: 7, windowDurationMins: null, resetsAt: null }], LABELS.English), ["GPT limit  7%"]);
 });

@@ -189,6 +189,7 @@ GPT가 답할 수 없으면(Codex가 없거나, 로그아웃됐거나, 한도가
 알아 둘 점:
 
 - CLAUDE.md와 읽은 파일을 포함한 대화 전체가 OpenAI로 가고 Codex 한도를 씁니다. 2026-12-20에 무료 ChatGPT 계정으로도 됐지만 작은 모델인 GPT-6 Luna만 나왔고, OpenAI [요금 안내](https://developers.openai.com/codex/pricing)에는 CLI가 Plus부터 들어 있습니다. 쓴 만큼 내는 OpenAI API 키로도 됩니다.
+- 세션에서 GPT가 한 번 답하면 사이드바에 요금제의 Codex 한도를 쓴 비율과 초기화 시점이 나옵니다(`GPT 한도  5% · 1월 19일 초기화`). Codex가 답할 때마다 알려 주는 값이며, 80%부터 노란색, 100%면 빨간색입니다. API 키로 쓰면 나오지 않습니다.
 - Claude 로그인은 여전히 필요합니다. 웹 검색, 세션 제목, 자동 모드의 안전 검사는 Claude가 맡습니다.
 - 자동 모드에서 GPT 대화는 검사가 필요한 첫 명령이 한 번 거부되고, GPT가 같은 호출을 다시 하면 그 세션 동안 Claude Code의 내장 검사로 넘어갑니다. Anthropic은 2027년 2월 16일에 이 [내장 검사를 끝냅니다](https://code.claude.com/docs/en/auto-mode-classifier-billing). 그 뒤로 이런 명령은 승인을 묻거나 거부됩니다.
 - Claude Code는 GPT 모델의 가격을 모르므로 화면에 나오는 GPT 비용은 실제 값이 아닙니다.

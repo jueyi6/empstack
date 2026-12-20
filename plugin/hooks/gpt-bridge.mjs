@@ -1,5 +1,6 @@
 // A process of its own, started by gpt.ts: serves Claude's Messages API on 127.0.0.1 for GPT models, from `codex app-server`, which holds the
-// person's ChatGPT sign-in. Argument: the Codex program. The first output line is JSON, { port, token, model } or { reason }, `model` being the account's default. Ends with its input.
+// person's ChatGPT sign-in. Argument: the Codex program. The first output line is JSON, { port, token, model } or { reason }, `model` being the account's default. A
+// later line, { limits }, comes whenever Codex tells how much of the person's plan is used. Ends with its input.
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -64,6 +65,8 @@ codex.stdout.setEncoding("utf8").on("data", (piece) => {
       continue;
     }
     if (message.method !== undefined) {
+      const { primary, secondary } = (message.method === "account/rateLimits/updated" && message.params.rateLimits) || {};
+      if (primary) say({ limits: [primary, secondary].filter(Boolean) });
       bridge?.heard(message);
       continue;
     }
