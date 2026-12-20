@@ -131,6 +131,28 @@ test("a limit a minute long is waited out, a day's is told at once, and then for
   assert.ok(always.waited.reduce((sum, ms) => sum + ms, 0) <= 75_000);
 });
 
+test("one model's limit stands for that model alone", async () => {
+  const day = apiError({ status: 429, code: "quota_exceeded", message: "Spent" });
+  const { ask, sent } = world([[day], [...says(0, "ok"), ...ends()]]);
+  await assert.rejects(ask(request()), refusal(529, "overloaded_error", /Spent/));
+  assert.deepEqual((await ask(request({ model: "gemini-b" }))).content, [text("ok")]);
+  await assert.rejects(ask(request()), refusal(529, "overloaded_error", /Spent/));
+  assert.equal(sent.length, 2);
+});
+
+test("a connection that drops is tried again", async () => {
+  const { ask, waited } = world([[apiError({ code: "ECONNRESET", message: "socket hang up" })], [...says(0, "ok"), ...ends()]]);
+  assert.deepEqual((await ask(request())).content, [text("ok")]);
+  assert.deepEqual(waited, [1000]);
+});
+
+test("a limit for which Google names no wait to speak of is asked again a few times, ever later", async () => {
+  const now = apiError({ status: 429, code: "rate_limit_exceeded", message: "Slow down", retryAfter: 0 });
+  const { ask, waited, sent } = world(Array.from({ length: 200 }, () => [now]));
+  await assert.rejects(ask(request()), refusal(529, "overloaded_error", /Slow down/));
+  assert.deepEqual([waited, sent.length], [[1000, 2000, 4000, 8000, 16_000, 32_000], 7]);
+});
+
 test("a passing failure is tried again while nothing was said, and not after", async () => {
   const down = apiError({ status: 503, code: "service_unavailable", message: "Overloaded" });
   const { ask, sent } = world([[down], [{ event_type: "error", error: { code: "malformed_function_call", message: "Bad call" } }], [...says(0, "ok"), ...ends()]]);
@@ -169,7 +191,8 @@ test("the process asks Google's address with the person's key and streams the an
     if (req.headers["x-goog-api-key"] !== "k" || isRevoked) return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 400, message: "API key not valid.", status: "INVALID_ARGUMENT" } }));
     if (req.method === "GET") return res.end(JSON.stringify({ models: ["embedding-1", "gemini-old", "gemini-voice", "gemini-small", "gemini-helium"].map((id) => ({ name: `models/${id}`, displayName: id.toUpperCase(), inputTokenLimit: id === "gemini-small" ? 131072 : 1048576, thinking: id !== "gemini-voice", supportedGenerationMethods: [id.startsWith("gemini") ? "generateContent" : "embedContent"] })) }));
     if (JSON.parse(body).input.at(-1).content[0].text === "Limit") return res.writeHead(429).end(JSON.stringify([{ error: { code: 429, message: "Spent", details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "9000s" }] } }]));
-    if (JSON.parse(body).input.at(-1).content[0].text === "Break") return res.write(`data: ${JSON.stringify(says(0, "Hal")[0])}\n\n`, () => res.destroy());
+    if (JSON.parse(body).input.at(-1).content[0].text === "Day") return res.writeHead(429).end(JSON.stringify({ error: { code: 429, message: "You exceeded your current quota.", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }, { retryDelay: "3s" }] } }));
+    if (JSON.parse(body).input.at(-1).content[0].text === "Break" && breaks++ === 0) return res.write(`data: ${JSON.stringify(says(0, "Hal")[0])}\n\n`, () => res.destroy());
     const events = [...says(0, "안녕 [DONE]"), ...ends()].map((event) => `event: ${event.event_type}\ndata: ${JSON.stringify(event)}\n\n`).join("") + "event: done\ndata: [DONE]\n\n";
     const bytes = Buffer.from(events);
     const half = bytes.indexOf(Buffer.from("안")) + 1;
@@ -178,6 +201,7 @@ test("the process asks Google's address with the person's key and streams the an
   });
   await new Promise((resolve) => google.listen(0, "127.0.0.1", resolve));
   t.after(() => google.close());
+  let breaks = 0;
   const start = async (key) => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/gemini-bridge.mjs", import.meta.url))], { env: { ...process.env, GEMINI_API_KEY: key, GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${google.address().port}` }, stdio: ["pipe", "pipe", "inherit"] });
     t.after(() => child.kill());
@@ -189,10 +213,10 @@ test("the process asks Google's address with the person's key and streams the an
   const { next, port, token, model, models } = await start("k");
   assert.deepEqual(model, { id: "gemini-helium", name: "GEMINI-HELIUM", window: 1048576 });
   assert.deepEqual(models.map(({ id }) => id), ["gemini-helium", "gemini-old"], "one with a small window or no thinking, such as a speech model, cannot run Claude Code's tools");
-  const ask = (content) => fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model: "gemini", messages: [{ role: "user", content }] }) });
+  const ask = (content, model = "gemini") => fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model, messages: [{ role: "user", content }] }) });
   assert.deepEqual((await (await ask("Hi")).json()).content, [text("안녕 [DONE]")]);
   assert.deepEqual(asked.at(-1), ["POST", "/v1beta/interactions", "k"]);
-  assert.equal((await ask("Break")).status, 529, "a broken connection is a refusal, not the end of the process");
+  assert.deepEqual((await (await ask("Break")).json()).content, [text("안녕 [DONE]")], "a broken connection is asked again, and does not end the process");
   isRevoked = true;
   const lost = next();
   await ask("Hi");
@@ -202,6 +226,9 @@ test("the process asks Google's address with the person's key and streams the an
   await ask("Hi");
   await ask("Hi");
   assert.deepEqual(await found, { lost: null });
+  const before = asked.length;
+  const day = await ask("Day", "gemini-old");
+  assert.deepEqual([day.status, asked.length - before], [529, 1], "a day's limit named only in the details is not waited out");
   const limited = await ask("Limit");
   assert.deepEqual([limited.status, decodeURIComponent(limited.headers.get("x-empstack-reason"))], [529, "Spent"]);
 });

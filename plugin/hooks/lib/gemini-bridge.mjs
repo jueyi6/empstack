@@ -20,29 +20,32 @@ const LASTING = /per ?day|limit: 0\b/i;
 const TOO_LONG = /token count.*exceed|exceed.*(?:context window|number of tokens)|context (?:window|length).*exceed/i;
 
 const isLimit = ({ status, code }) => status === 429 || code === "rate_limit_exceeded" || code === "too_many_requests" || code === "quota_exceeded";
-const isPassing = ({ status, code }) => PASSING.has(code) || status >= 500 || (status === undefined && code === undefined);
+// Node's codes for a connection that failed are in capitals, Google's are not.
+const isPassing = ({ status, code }) => PASSING.has(code) || status >= 500 || (status === undefined && !/[a-z]/.test(code ?? ""));
 
 // How long to wait before the same request goes out again, or undefined when that would not help.
 function waitFor(error, { failures, waited }) {
   if (isLimit(error)) {
-    if (error.code === "quota_exceeded" || LASTING.test(error.message)) return undefined;
-    const ms = error.retryAfter === undefined ? LIMIT_WAITS_MS[failures] : Math.ceil(error.retryAfter * 1000);
+    if (error.code === "quota_exceeded" || LASTING.test(`${error.message} ${error.quota ?? ""}`)) return undefined;
+    // Google can name a wait of 0 s and refuse again, so each wait is at least twice the last.
+    const ms = error.retryAfter === undefined ? LIMIT_WAITS_MS[failures] : Math.max(Math.ceil(error.retryAfter * 1000), 1000 * 2 ** failures);
     return waited + ms <= LIMIT_MS ? ms : undefined;
   }
   return isPassing(error) ? FAILURE_WAITS_MS[failures] : undefined;
 }
 
-// `send(request, signal)` gives Google's events, or throws an error with `status`, `code` and `retryAfter` (seconds) as far as Google told them.
+// `send(request, signal)` gives Google's events, or throws an error with `status`, `code`, `retryAfter` (seconds) and `quota` as far as Google told them.
 export function geminiBridge({ send, models, first, newId, wait }) {
   const held = new Map();
-  let limit;
+  // Each model has limits of its own.
+  const limits = new Map();
 
   const modelOf = (name) => (name === "gemini" ? first : models.find(({ id }) => id === name));
 
-  function refusalOf(error) {
+  function refusalOf(error, model) {
     if (TOO_LONG.test(error.message)) return tooLong();
     const refusal = Object.assign(unavailable(reasonOf(error.message, "Google")), isKeyRefused(error) && { isSignIn: true });
-    if (isLimit(error)) limit = { refusal, until: Date.now() + STANDS_MS };
+    if (isLimit(error)) limits.set(model, { refusal, until: Date.now() + STANDS_MS });
     return refusal;
   }
 
@@ -113,6 +116,7 @@ export function geminiBridge({ send, models, first, newId, wait }) {
       if (!model) throw new Refusal(404, "not_found_error", `model: ${body.model}; this key has ${models.map(({ id }) => id).join(", ")}`);
       if (body.max_tokens === 1) return answerTry(emit, { id: newId(), model: model.id });
       const whole = wholeOf(body);
+      const limit = limits.get(model);
       if (limit && Date.now() < limit.until) throw limit.refusal;
       const request = requestOf(whole, model);
       const full = new Map(listOf(whole.tools).map(({ name }) => [shortName(name), name]));
@@ -127,10 +131,10 @@ export function geminiBridge({ send, models, first, newId, wait }) {
           return;
         } catch (error) {
           const ms = hasBegun || signal?.aborted ? undefined : waitFor(error, { failures, waited });
-          if (ms === undefined) throw refusalOf(error);
+          if (ms === undefined) throw refusalOf(error, model);
           waited += ms;
           await wait(ms);
-          if (signal?.aborted) throw refusalOf(error);
+          if (signal?.aborted) throw refusalOf(error, model);
         }
       }
     },

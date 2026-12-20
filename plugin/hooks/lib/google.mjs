@@ -11,7 +11,7 @@ export async function textOf(response) {
   return Buffer.concat(pieces).toString("utf8");
 }
 
-// Google's error as { status, code, message, retryAfter }. The body is the error, or a list that holds it.
+// Google's error as { status, code, message, retryAfter, quota }, `quota` naming the limits that are used up. The body is the error, or a list that holds it.
 function errorOf(response, text) {
   let error = {};
   try {
@@ -21,7 +21,8 @@ function errorOf(response, text) {
   const message = error.message || `Google answered with status ${response.statusCode}`;
   const told = response.headers["retry-after"] ?? error.details?.find?.(({ retryDelay }) => retryDelay)?.retryDelay ?? /retry in ([\d.]+)\s*s/i.exec(message)?.[1];
   const retryAfter = Number.parseFloat(told);
-  return Object.assign(new Error(message), { status: response.statusCode, ...(typeof error.code === "string" && { code: error.code }), ...(retryAfter >= 0 && { retryAfter }) });
+  const quota = [error.details ?? []].flat().flatMap(({ violations }) => violations ?? []).map(({ quotaId }) => quotaId).join(" ");
+  return Object.assign(new Error(message), { ...(quota && { quota }), status: response.statusCode, ...(typeof error.code === "string" && { code: error.code }), ...(retryAfter >= 0 && { retryAfter }) });
 }
 
 // Google refuses the key itself, not the request.
