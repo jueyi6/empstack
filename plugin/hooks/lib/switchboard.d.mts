@@ -8,7 +8,7 @@ export type SwitchValue =
 // A `<model> autocompact` line's value: a size, or auto for the model's own
 // context window.
 export type AutocompactSize = number | 'auto'
-export type Autocompact = Partial<Record<Model, AutocompactSize>>
+export type Autocompact = Partial<Record<Model | Company, AutocompactSize>>
 export type Switchboard = {
   mode: 'solo' | 'focused' | 'balanced' | 'swarm'
   approval: 'on' | 'off'
@@ -29,6 +29,8 @@ export type Switchboard = {
   models: Map<string, SwitchValue | SwitchValue[]>
   autocompact: Autocompact
   agentAutocompact: Map<string, number>
+  // What `gpt` and `gemini` alone stand for, where a line names it.
+  guestModel: Partial<Record<Company, Guest>>
   // The `mcp idle` line's value as the sidebar writes it (off, 30m, 2h), or
   // undefined with no line, or one that is neither a time nor off: then
   // empstack never reads or writes a desktop config.
@@ -40,7 +42,7 @@ export type Switchboard = {
   // written: it counts as the setting's fallback, or auto for a seat.
   unreadable: Map<string, string>
 }
-export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'mcpIdle' | 'mcpIdleKeep' | 'skillFoldSessions' | 'unreadable'>
+export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillFoldSessions' | 'unreadable'>
 export declare const MODELS: readonly Model[]
 export declare const EFFORTS: readonly Effort[]
 export declare const CLAUDE_CALLS: string
@@ -50,6 +52,7 @@ export declare function currentName(name: string): string | undefined
 export declare function currentValue(name: string, value: string): string | undefined
 export declare const SETTING_NAMES: string[]
 export declare function isAutocompactLine(name: string): boolean
+export declare function isGuestModelLine(name: string): boolean
 export declare function isAgentAutocompactLine(name: string): boolean
 export declare function isAgentTypeName(type: string): boolean
 export declare const WORKER: 'worker'
@@ -62,4 +65,6 @@ export declare function valueFor(models: Switchboard['models'], prompt: unknown)
 export declare function isSeat(raw: string): boolean
 export type Company = 'gpt' | 'gemini'
 export type Guest = `${Company}${string}`
+export declare const COMPANIES: readonly Company[]
+export declare function guestIds(board: Switchboard, company: Company, first: string | undefined): string[]
 export declare function guestOf(model: unknown): Company | undefined

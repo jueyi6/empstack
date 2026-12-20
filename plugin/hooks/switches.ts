@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { configDir, languageFile, readOr, switchesFile, textOf } from './config'
+import { defaults, readGuests } from './guest-models'
 import { syncHub } from './lib/hub.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import type { Switchboard } from './lib/switchboard.mjs'
@@ -25,12 +26,20 @@ export async function configs($: EngineInterface) {
   return Promise.all([readOr($, language), readOr($, boardPath)])
 }
 
+// Reading, changing and saving the switchboard, settings.json and the record takes one turn at a time, or the later save undoes the earlier one.
+let last: Promise<unknown> = Promise.resolve()
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = last.then(work)
+  last = mine.catch(() => undefined)
+  return mine
+}
+
 // Settings go first and the record last, so a write that fails leaves the
 // record behind and the next sync tries again. One that cannot be read skips the sync.
 async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
   if (text === undefined || boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
-  const [settings, hub] = await Promise.all([textOf($, settingsPath), textOf($, hubPath)])
-  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub })
+  const [settings, hub] = await Promise.all([textOf($, settingsPath), textOf($, hubPath), readGuests($)])
+  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub, guests: defaults() })
   if (!out) return text
   if (out.settings !== undefined) await $.fs.write(settingsPath, out.settings)
   if (out.board !== undefined) await $.fs.write(boardPath, out.board)
@@ -41,6 +50,10 @@ async function syncAutocompact($: EngineInterface, text: string | undefined): Pr
 // settings.json is read only when the switchboard text changed, so an unchanged one costs one read.
 // A switchboard that cannot be read keeps the one read last.
 export async function reread($: EngineInterface) {
+  return inTurn(() => readAgain($))
+}
+
+async function readAgain($: EngineInterface) {
   if (boardPath === undefined) await configs($)
   const read = boardPath === undefined ? undefined : await textOf($, boardPath)
   if (read === null) return false
@@ -66,11 +79,17 @@ export async function loadConfigs($: EngineInterface) {
 }
 
 export async function syncBoard($: EngineInterface) {
-  boardText = await syncAutocompact($, boardText)
-  seeBoard(parseSwitches(boardText ?? ''))
+  await inTurn(async () => {
+    boardText = await syncAutocompact($, boardText)
+    seeBoard(parseSwitches(boardText ?? ''))
+  })
 }
 
 export async function writeBoard($: EngineInterface, change: (text: string) => string) {
+  return inTurn(() => rewrite($, change))
+}
+
+async function rewrite($: EngineInterface, change: (text: string) => string) {
   if (boardPath === undefined) await configs($)
   if (boardPath === undefined) throw new Error('no config folder')
   const read = await textOf($, boardPath)

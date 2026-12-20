@@ -49,8 +49,8 @@ export function guestTurns() {
       if (model !== undefined && !guestOf(model)) claudeOf.set(agentId, model);
     },
 
-    // An engine request: one for a guest model goes to its company's bridge, or is answered here when it only counts tokens; any other on to `toClaude`. Claude Code's sign-in stays with requests to Anthropic.
-    async route(e, { bridge, next, toClaude }) {
+    // An engine request: one for a guest model goes to its company's bridge, or is answered here when it only counts tokens; any other on to `toClaude`. `named` gives the model the person chose for a company's name alone. Claude Code's sign-in stays with requests to Anthropic.
+    async route(e, { bridge, next, toClaude, named = () => undefined }) {
       const text = e.init.body;
       if (!MAY_CONCERN.test(text)) return toClaude(e);
       const body = JSON.parse(text);
@@ -63,9 +63,11 @@ export function guestTurns() {
       const found = await bridge(company);
       if (found.reason !== undefined) return refused(found.reason);
       const headers = { "content-type": "application/json", "x-empstack-token": found.token };
+      const model = body.model === company && named(company);
+      const init = { ...e.init, headers, compress: undefined, ...(model && { body: JSON.stringify({ ...body, model }) }) };
       let got;
       try {
-        got = await next({ ...e, url: `http://127.0.0.1:${found.port}/v1/messages`, init: { ...e.init, headers, compress: undefined } });
+        got = await next({ ...e, url: `http://127.0.0.1:${found.port}/v1/messages`, init });
       } catch (error) {
         return refused(messageOf(error));
       }

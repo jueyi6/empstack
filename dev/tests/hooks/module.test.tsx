@@ -100,6 +100,8 @@ type World = {
   cwd?: string
   unreadable?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
+  // A write waits for the promise this gives.
+  writeHeld?: (path: string) => Promise<void> | undefined
   // How many renames are refused before one lands, as on Windows while another process has the file open.
   busy?: number
   // The person's pick in a `$.ui.ask` dialog, given its options; undefined closes it unanswered.
@@ -158,6 +160,7 @@ const engine = (
     cwd = '/repo/src',
     unreadable,
     unwritable,
+    writeHeld,
     busy = 0,
     answer = () => undefined,
     hookEnv = {},
@@ -339,7 +342,7 @@ const engine = (
     const out = run(e.argv, disk, e.init?.stdin)
     return { value: { exitCode: 0, stdout: typeof out === 'string' ? out : '', stderr: '', ...(typeof out === 'object' && out) } }
   })
-  on('fs.write', (_, e) => {
+  const save = (e: { path: string; text: string }) => {
     written.push(slashed(e.path))
     if (unwritable?.test(e.path)) throw new Error(`EACCES: ${e.path}`)
     if (ERRORS_LOG.test(e.path)) {
@@ -360,7 +363,8 @@ const engine = (
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }
-  })
+  }
+  on('fs.write', (_, e) => writeHeld?.(e.path)?.then(() => save(e)) ?? save(e))
   let refusals = busy
   on('fs.rename', (_, e) => {
     if (refusals-- > 0) throw new Error(`EPERM: ${e.to}`)
@@ -1079,7 +1083,6 @@ const SETTINGS = [
   'bug review: [on] · off',
   'skill fold: [on] · off [20]',
   'tool output fold: [on] · off',
-  'claude fallback: [on] · off',
   'system prompt overlay: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
@@ -4430,23 +4433,24 @@ for (const [name, world] of Object.entries({
   })
 
 const GPT_MODEL = { id: 'gpt-one', name: 'GPT-One', window: 272_000 }
+const GPT_MODELS = [GPT_MODEL, { id: 'gpt-two', name: 'GPT-Two', window: 400_000 }]
 const GEMINI_MODEL = { id: 'gemini-helium', name: 'Gemini Helium', window: 1_048_576 }
 // A world with the Codex CLI on the PATH, whose bridge answers `line` as its first. The Gemini bridge, which a key in `env` starts, answers with its model.
-const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL } as object, ...world }: World & { line?: object } = {}) => {
+const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS } as object, ...world }: World & { line?: object | null } = {}) => {
   const opened: (readonly string[])[] = []
   const base = engine(on, { platform: 'linux', env: { PATH: '/usr/bin:/opt/bin' }, switches: 'feature: gpt high\n', ...world, disk: { '/opt/bin/codex': '', '/opt/bin/node': '', ...world.disk } })
   on('process.open', (_, e) => {
     opened.push(e.argv)
     return { value: { token: 'child' } } as never
   })
-  const said = [`${JSON.stringify(line)}\n`]
+  const said = line ? [`${JSON.stringify(line)}\n`] : []
   // The engine gives each child a token of its own, first read in the order they were opened.
   const readers: string[] = []
   let wake = () => {}
   on('process.read', async (_, e) => {
     const isFirst = !readers.includes(e.token)
     if (isFirst) readers.push(e.token)
-    if (opened[readers.indexOf(e.token)][1].endsWith('/gemini-bridge.mjs')) return { value: isFirst ? { stream: 'stdout', text: `${JSON.stringify({ port: 8, token: 'g', model: GEMINI_MODEL })}\n` } : await new Promise(() => {}) } as never
+    if (opened[readers.indexOf(e.token)][1].endsWith('/gemini-bridge.mjs')) return { value: isFirst ? { stream: 'stdout', text: `${JSON.stringify({ port: 8, token: 'g', model: GEMINI_MODEL, models: [GEMINI_MODEL] })}\n` } : await new Promise(() => {}) } as never
     while (said.length === 0) await new Promise<void>(resolve => (wake = resolve))
     return { value: { stream: 'stdout', text: said.shift() } } as never
   })
@@ -4524,6 +4528,71 @@ test('with both companies, the window told to Claude Code is the main conversati
   expect([await told('gemini-helium'), await told('gpt-one'), await told('gemini-helium'), await told('claude-opus-5-5')]).toEqual(['1048576', '272000', '1048576', '272000'])
 })
 
+test('the sidebar sets what `gpt` stands for from the models the person has, and where GPT compacts', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n', settings: {} })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = async () => between(await switchRows(ui, 'Switches'), 'GPT and Gemini', 'claude fallback:')
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt model: [auto] (gpt-one)', 'gpt autocompact: [default]', 'claude fallback: [on] · off'])
+  const choices = async () => (await ui.findAll({ type: 'Button' })).map(button => button.key).filter(key => key?.startsWith('pick:'))
+  expect(await choices()).toEqual([])
+
+  await ui.press({ key: 'edit:gpt model' })
+  expect(await choices()).toEqual(['pick:gpt model:auto', 'pick:gpt model:gpt-one', 'pick:gpt model:gpt-two'])
+  await ui.input({ key: 'edit:gpt model', text: 'gpt-nine' })
+  expect(await refusal(ui)).toEqual(['not saved: one of the models listed, or auto'])
+  await ui.press({ key: 'pick:gpt model:gpt-two' })
+  expect(await choices()).toEqual([])
+  await typeIn(ui, 'edit:gpt autocompact', '150k')
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt model: [gpt-two]', 'gpt autocompact: [150k] (next session)', 'claude fallback: [on] · off'])
+  expect(world.board()).toMatch(/^gpt model: gpt-two$/m)
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({ 'gpt-two': { autoCompactWindow: 150_000 } })
+
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
+  expect(world.models).toEqual(['gpt-two'])
+  await ui.unmount()
+})
+
+test('a company found while another\'s size is being saved: both sizes reach settings.json and no line is lost', async ($, on) => {
+  const lines = 'gpt autocompact: 150k\ngemini autocompact: 400k\n'
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  let saves = 0
+  const writeHeld = (path: string) => (path.endsWith('settings.json') && ++saves === 1 ? held : undefined)
+  const world = gptWorld(on, { line: null, switches: lines, settingsFile: '{}\n', settings: {}, env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'secret' }, writeHeld })
+  await $.session.start(START)
+  await settled()
+  expect(saves).toBe(1)
+  world.says(`${JSON.stringify({ port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS })}\n`)
+  await settled()
+  release()
+  await settled()
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({ 'gpt-one': { autoCompactWindow: 150_000 }, 'gemini-helium': { autoCompactWindow: 400_000 } })
+  expect(world.board()).toMatch(/^gpt autocompact: 150k\ngemini autocompact: 400k$/m)
+  expect(JSON.parse(world.files['empstack/hub.json'] ?? '{}').autocompact).toMatchObject({ gpt: 150_000, gemini: 400_000 })
+})
+
+test('a model the size in settings.json does not cover compacts there by the window told to Claude Code', async ($, on) => {
+  const { variable } = gptWorld(on, { switches: 'gpt autocompact: 150k\n', settingsFile: '{}\n', settings: {} })
+  on('classic.PostModelSwitch', () => ({}))
+  await $.session.start(START)
+  await settled()
+  const told: (string | undefined)[] = []
+  for (const model of ['gpt-one', 'gpt-two', 'claude-opus-5-5']) {
+    await $.classic.PostModelSwitch(switched(model))
+    told.push(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS'))
+  }
+  expect(told).toEqual(['272000', '150000', '272000'])
+})
+
+test('a window an earlier load of the hooks told is not taken for the person\'s', async ($, on) => {
+  const { variable } = gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '1048576', EMPSTACK_CONTEXT_TOLD: '1048576' } })
+  await $.session.start(START)
+  await settled()
+  expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('272000')
+})
+
 test('a computer without the Codex CLI gets no GPT subagent type and starts nothing', async ($, on) => {
   const { registered, opened } = gptWorld(on, { env: { PATH: '/usr/bin' } })
   await $.session.start(START)
@@ -4538,7 +4607,7 @@ test('the model and its window are told to Claude Code at the start, from Codex 
   await settled()
   expect(opened.length).toBe(1)
   expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('ANTHROPIC_CUSTOM_MODEL_OPTION_NAME'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual(['gpt-one', 'GPT-One', '272000'])
-  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify(GPT_MODEL))
+  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }))
 })
 
 test('a Codex CLI that is not signed in is started once, and what the person set stays', async ($, on) => {

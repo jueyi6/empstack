@@ -1,6 +1,6 @@
 // A process of its own, started by guests.ts: serves Claude's Messages API on 127.0.0.1 for Gemini models, from Google's Interactions API with the
-// person's own key (GEMINI_API_KEY). The one output line is JSON, { port, token, model } or { reason }, `model` being the one `gemini` stands
-// for. Ends with its input.
+// person's own key (GEMINI_API_KEY). The one output line is JSON, { port, token, model, models } or { reason }, `model` being the one
+// `gemini` stands for and `models` the ones that can run Claude Code's tools, that one first. Ends with its input.
 import { request as http } from "node:http";
 import { request as https } from "node:https";
 import { setTimeout as wait } from "node:timers/promises";
@@ -13,6 +13,9 @@ import { newId, say, serve } from "./lib/guest-server.mjs";
 const BASE = process.env.GOOGLE_GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
 // Google names no default. Helium is the strongest model a key without billing may use.
 const FIRST = ["gemini-helium", "gemini-flash-latest"];
+
+// A picture, speech or robot model has a smaller window or does not think.
+const ROOM = 200_000;
 
 process.stdin.resume().on("end", () => process.exit()).on("error", () => process.exit());
 
@@ -60,11 +63,12 @@ async function* send(request, signal) {
 
 try {
   const { models: all } = JSON.parse(await textOf(await ask("/v1beta/models?pageSize=1000")));
-  const models = all.filter(({ name, supportedGenerationMethods: methods }) => name.startsWith("models/gemini-") && methods?.includes("generateContent")).map(({ name, displayName, inputTokenLimit: window }) => ({ id: name.slice("models/".length), name: displayName, window }));
+  const models = all.filter(({ name, supportedGenerationMethods: methods }) => name.startsWith("models/gemini-") && methods?.includes("generateContent")).map(({ name, displayName, inputTokenLimit: window, thinking }) => ({ id: name.slice("models/".length), name: displayName, window, thinking }));
+  const told = ({ id, name, window }) => ({ id, name, window });
   const first = FIRST.map((name) => models.find(({ id }) => id === name)).find(Boolean) ?? models[0];
   if (!first) throw new Error("this key has no Gemini model");
   const bridge = geminiBridge({ send, models, first, newId, wait });
-  say({ ...(await serve(bridge.ask)), model: first });
+  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && model.thinking && model.window >= ROOM)].map(told) });
 } catch (error) {
   say({ reason: reasonOf(error.message, "Google") }, () => process.exit());
 }

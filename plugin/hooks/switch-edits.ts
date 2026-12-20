@@ -3,10 +3,11 @@ import type { EngineInterface } from 'claude-code'
 
 import { setSessionAutocompact } from './compaction'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
+import { guests } from './guest-models'
 import { windowOf } from './lib/compaction.mjs'
 import { withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
 import { autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
-import type { Model } from './lib/switchboard.mjs'
+import type { Company, Model } from './lib/switchboard.mjs'
 import { LABELS } from './panel'
 import type { SwitchEdit } from './panel'
 import { setCacheTtl, setCompaction, setIdleMin, setKeptDays } from './settings'
@@ -50,7 +51,14 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
   if (edit.kind === 'autocompact') {
     const size = autocompactValue(raw)
     if (size === undefined) return labels.badAutocompact
-    await editBoard($, text => withAutocompactLine(text, edit.line.split(' ')[0] as Model, size))
+    await editBoard($, text => withAutocompactLine(text, edit.line.split(' ')[0] as Model | Company, size))
+    return undefined
+  }
+  if (edit.kind === 'guest') {
+    const model = raw === 'default' ? 'auto' : raw.toLowerCase()
+    const known = guests.get(edit.line.split(' ')[0] as Company)?.models ?? []
+    if (model !== 'auto' && !known.some(({ id }) => id === model)) return labels.badGuest
+    await editBoard($, text => withLine(text, edit.line, model))
     return undefined
   }
   if (edit.kind === 'subagent') {

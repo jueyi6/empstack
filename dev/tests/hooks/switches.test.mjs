@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { switchLine } from "../../../plugin/hooks/lib/switch-line.mjs";
-import { agentSize, currentName, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
+import { agentSize, currentName, guestIds, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switches. auto: empstack picks. Pin with \"<model> <effort>\".",
@@ -44,17 +44,17 @@ const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilo
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
+  const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
   assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", cliUpdate: "on" });
-  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
+  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, guestModel: noGuest, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
-  assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
+  assert.deepEqual([noAutocompact, noSub, noGuest], [{}, new Map(), {}]);
   assert.deepEqual(defaults, DEFAULTS);
   assert.equal(none.size, 0);
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\nsystem prompt overlay: maybe\n");
+  const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\nsystem prompt overlay: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
   assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"], ["system prompt overlay", "maybe"]]));
 });
@@ -153,13 +153,13 @@ test("a model's autocompact line reads a size or auto, never joins the model swi
       "Sonnet Autocompact: AUTO",
       "opus autocompact: 1M",
       "fable autocompact: 90k",
-      "gpt autocompact: 200k",
+      "reviewer autocompact: 200k",
       "verifier: haiku 150k",
     ].join("\n"),
   );
   assert.deepEqual(board.autocompact, { haiku: 200_000, sonnet: "auto", opus: 1_000_000 });
   assert.deepEqual([...board.models.keys()], ["verifier"], "no autocompact line joins the model switches");
-  assert.deepEqual(board.agentAutocompact, new Map([["gpt", 200_000]]), "a name other than a model's is an agent type's");
+  assert.deepEqual(board.agentAutocompact, new Map([["reviewer", 200_000]]), "a name other than a model's is an agent type's");
   assert.deepEqual(parseSwitches("haiku autocompact: 200k\nhaiku autocompact: huge\n").autocompact, { haiku: 200_000 }, "an invalid later line is as if absent");
   assert.deepEqual(parseSwitches("haiku autocompact: 200k\nhaiku autocompact: Default\n").autocompact, { haiku: "auto" }, "default, the sidebar's word, is auto");
   assert.deepEqual(parseSwitches("reviewer autocompact: 200k\nreviewer autocompact: default\n").agentAutocompact, new Map(), "default on an agent type is no size, as auto is");
@@ -219,6 +219,25 @@ test("the legacy `approval` and `side fixes` lines read as subagent approval and
   const both = parseSwitches("subagent approval: off\napproval: on\nautonomous scope: goal\nside fixes: nearby\n");
   assert.deepEqual([both.approval, both.autonomousScope], ["off", "goal"]);
   assert.deepEqual([...parseSwitches("approval: maybe\n").unreadable], [["subagent approval", "maybe"]]);
+});
+
+test("gpt and gemini take an autocompact size like a Claude model, and a line for what each name alone stands for", () => {
+  const board = parseSwitches("gpt autocompact: 200k\ngemini autocompact: auto\ngpt model: GPT-5.6-Luna\ngemini model: auto\n");
+  assert.deepEqual(board.autocompact, { gpt: 200_000, gemini: "auto" });
+  assert.deepEqual(board.guestModel, { gpt: "gpt-5.6-luna" });
+  assert.deepEqual([board.agentAutocompact.size, board.models.size, board.unreadable.size], [0, 0, 0], "none of them is an agent type's size or a switch");
+  for (const wrong of ["gemini-helium", "gpt", "gpt-6 high", "sonnet"]) {
+    const read = parseSwitches(`gpt model: ${wrong}\n`);
+    assert.deepEqual([read.guestModel, read.unreadable], [{}, new Map([["gpt model", wrong]])], wrong);
+  }
+  assert.deepEqual(["gpt", "gemini", "reviewer"].map(isAgentTypeName), [false, false, true]);
+});
+
+test("the models a company's size is for: the one its name stands for first, then those a switch names", () => {
+  const board = parseSwitches("feature: gpt-two high\narena runners: gemini-a, gpt, gpt-two, opus\n");
+  assert.deepEqual([guestIds(board, "gpt", "gpt-one"), guestIds(board, "gemini", "gemini-helium")], [["gpt-one", "gpt-two"], ["gemini-helium", "gemini-a"]]);
+  assert.deepEqual(guestIds(parseSwitches("gpt model: gpt-three\n"), "gpt", "gpt-one"), ["gpt-three"]);
+  assert.deepEqual(guestIds(parseSwitches(""), "gpt", undefined), []);
 });
 
 test("each setting lists every value it takes, its fallback among them", () => {

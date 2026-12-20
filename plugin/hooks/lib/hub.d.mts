@@ -1,9 +1,9 @@
-import type { AutocompactSize, Model } from './switchboard.mjs'
+import type { AutocompactSize, Company, Model } from './switchboard.mjs'
 
-export declare function autocompactIn(settings: unknown): Record<Model, AutocompactSize>
-export declare function withAutocompactLine(text: string, model: Model, value: AutocompactSize): string
+export declare function autocompactIn(settings: unknown, guests?: Partial<Record<Company, string>>): Record<Model, AutocompactSize> & Partial<Record<Company, AutocompactSize>>
+export declare function withAutocompactLine(text: string, model: Model | Company, value: AutocompactSize): string
 export declare function withLegacyLinesRenamed(text: string): string
-export declare function syncHub(files: { board: string; settings: string | undefined; hub: string | undefined }):
+export declare function syncHub(files: { board: string; settings: string | undefined; hub: string | undefined; guests?: Partial<Record<Company, string>> }):
   | { board: string | undefined; settings: string | undefined; hub: string | undefined }
   | undefined
 export declare function withLine(text: string, name: string, value: string): string

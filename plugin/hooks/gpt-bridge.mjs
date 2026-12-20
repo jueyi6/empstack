@@ -1,6 +1,6 @@
 // A process of its own, started by guests.ts: serves Claude's Messages API on 127.0.0.1 for GPT models, from `codex app-server`, which holds the
-// person's ChatGPT sign-in. Argument: the Codex program. The first output line is JSON, { port, token, model } or { reason }, `model` being the account's default. A
-// later line, { limits }, comes whenever Codex tells how much of the person's plan is used. Ends with its input.
+// person's ChatGPT sign-in. Argument: the Codex program. The first output line is JSON, { port, token, model, models } or { reason }, `model` being the account's
+// default and `models` the ones Codex offers, that one first. A later line, { limits }, comes whenever Codex tells how much of the person's plan is used. Ends with its input.
 import { execFile, spawn } from "node:child_process";
 import { gptBridge } from "./lib/gpt-bridge.mjs";
 import { reasonOf } from "./lib/guest-messages.mjs";
@@ -88,8 +88,9 @@ try {
   const { data: models } = await rpc.call("model/list", { includeHidden: true });
   bridge = gptBridge({ rpc, models, newId });
   const first = models.find((model) => model.isDefault) ?? models[0];
-  const window = (await windows).get(first.model);
-  say({ ...(await serve(bridge.ask)), model: { id: first.model, name: first.displayName, ...(window && { window }) } });
+  const sizes = await windows;
+  const told = ({ model, displayName: name }) => ({ id: model, name, ...(sizes.has(model) && { window: sizes.get(model) }) });
+  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && !model.hidden)].map(told) });
 } catch (error) {
   say({ reason: reasonOf(error.message) }, leave);
 }

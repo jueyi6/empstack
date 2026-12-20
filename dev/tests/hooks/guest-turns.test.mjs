@@ -6,12 +6,13 @@ const BRIDGE = { port: 7, token: "secret" };
 const engineRequest = (body) => ({ url: "https://api.anthropic.com/v1/messages?beta=true", init: { method: "POST", headers: { authorization: "[redacted]" }, body: JSON.stringify(body), compress: "gzip" } });
 const ok = { value: { status: 200, headers: {}, isStreaming: true } };
 
-function routes({ bridge = BRIDGE, answer = ok } = {}) {
+function routes({ bridge = BRIDGE, answer = ok, named = () => undefined } = {}) {
   const turns = guestTurns();
   const went = { gpt: [], claude: [] };
   const companies = [];
   const ways = {
     bridge: async (company) => (companies.push(company), bridge),
+    named,
     next: async (e) => {
       went.gpt.push(e);
       if (answer instanceof Error) throw answer;
@@ -38,6 +39,12 @@ test("each company's models go to its own bridge", async () => {
   await send({ model: "gemini-helium", messages: [] });
   await send({ model: "gpt-a", messages: [] });
   assert.deepEqual([companies, went.claude], [["gemini", "gpt"], []]);
+});
+
+test("a company's name alone goes out as the model the person chose for it, a full name as it is", async () => {
+  const { went, send } = routes({ named: (company) => (company === "gpt" ? "gpt-b" : undefined) });
+  for (const model of ["gpt", "gpt-a", "gemini"]) await send({ model, messages: [], max_tokens: 9 });
+  assert.deepEqual(went.gpt.map((e) => JSON.parse(e.init.body)), ["gpt-b", "gpt-a", "gemini"].map((model) => ({ model, messages: [], max_tokens: 9 })));
 });
 
 test("a request to Claude leaves the thinking Gemini wrote behind too", async () => {

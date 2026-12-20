@@ -5,8 +5,8 @@ import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
-import { CLAUDE_CALLS, MODELS, SETTING_OPTIONS, WORKER, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
-import type { AutocompactSize, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, COMPANIES, MODELS, SETTING_OPTIONS, WORKER, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import type { AutocompactSize, Company, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for a session's own requests on a subscription, 1h.
 // A time an env var or FORCE_PROMPT_CACHING_5M sets outranks settings.json, so its row has nothing to edit.
@@ -39,7 +39,9 @@ export function idleBlock(compaction: Compaction, mainTtl: string, labels: Label
   return undefined
 }
 
-export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> }
+export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> & Partial<Record<Company, AutocompactSize>> }
+// Each company whose models the person has: its default model, and all of them.
+export type Guests = Partial<Record<Company, { id: string; models: readonly string[] }>>
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
 export type Group = (typeof GROUPS)[number]
@@ -103,6 +105,8 @@ export type SwitchRow = {
   name: string
   value: string
   options?: readonly string[]
+  // Values too long for a row, listed under it while its field is open.
+  choices?: readonly string[]
   hint?: string
   unreadable?: string
   problem?: string
@@ -113,7 +117,7 @@ export type SwitchRow = {
 }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
 export type Uncopied = { unreadable: readonly string[] } | { refused: string } | { sameName: true }
@@ -123,6 +127,7 @@ export type SwitchesView = {
   sessions: SwitchRow[]
   autonomous: SwitchRow[]
   checks: SwitchRow[]
+  guests: SwitchRow[]
   compaction: SwitchRow[]
   adaptive: SwitchRow
   thisSession: SwitchRow | undefined
@@ -515,6 +520,7 @@ export function switchesOf(
   keptDays?: number,
   compaction?: Compaction,
   overlay?: OverlayHealth,
+  guests: Guests = {},
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -551,16 +557,32 @@ export function switchesOf(
     edit: { kind: 'session', line: '', text: sizeName(session.size) },
   }
   const nameOf = (size: AutocompactSize) => (size === 'auto' ? labels.defaultSize : sizeName(size))
-  const autocompact = MODELS.map((model): SwitchRow => {
+  const sizeRow = (model: Model | Company, name: string): SwitchRow => {
     const size = board.autocompact[model] ?? session?.autocompact[model] ?? 'auto'
-    const isNextSession = session !== undefined && session.autocompact[model] !== size
+    const isNextSession = session !== undefined && (session.autocompact[model] ?? 'auto') !== size
     return {
-      name: model,
+      name,
       value: nameOf(size),
       isClaudeCode: true,
       edit: { kind: 'autocompact', line: `${model} autocompact`, text: nameOf(size) },
       ...(isNextSession ? { hint: labels.nextSession } : {}),
     }
+  }
+  const autocompact = MODELS.map(model => sizeRow(model, model))
+  const guestRows = COMPANIES.filter(company => guests[company] || board.autocompact[company] !== undefined || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {
+    const line = `${company} model`
+    const value = board.guestModel[company] ?? 'auto'
+    return [
+      {
+        name: line,
+        value,
+        choices: ['auto', ...(guests[company]?.models ?? [])],
+        edit: { kind: 'guest', line, text: value },
+        ...(value === 'auto' && guests[company] ? { hint: `(${guests[company].id})` } : {}),
+        ...unreadable(line),
+      },
+      sizeRow(company, `${company} autocompact`),
+    ]
   })
   // A type with no file (built-in or a typo) has no copy, so its size never applies.
   const lined = [...board.agentAutocompact.keys(), ...[...board.unreadable.keys()].filter(isAgentAutocompactLine).map(line => line.slice(0, -' autocompact'.length))]
@@ -629,7 +651,8 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), setting('claudeFallback', 'claude fallback'), overlayRow()],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
+    guests: guestRows.length > 0 ? [...guestRows, setting('claudeFallback', 'claude fallback')] : [],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
@@ -660,6 +683,7 @@ export function viewOf(
   keptDays?: number,
   compaction?: Compaction,
   overlay?: OverlayHealth,
+  guests?: Guests,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -688,17 +712,17 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests),
   }
 }
 
 export type Labels = Record<
   | Group
   | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
-  | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
+  | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
-  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'defaultSize'
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
   | 'gptLimit' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
@@ -713,14 +737,14 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     model: 'Model', switches: 'Switches', modelsAuto: 'auto: the AI picks per call', modelsInherit: "inherit: the caller's model and effort", modelsCustom: 'custom: what you write, such as haiku low', callsName: 'non-interactive mode (claude -p)', claudeCodeLegend: "Claude Code's own settings (settings.json)", nextSession: '(next session)',
     thisSession: 'this session',
-    delegationName: 'subagent delegation', sessionsName: 'nested sessions', autonomousName: 'autonomous runs', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'model · effort',
+    delegationName: 'subagent delegation', sessionsName: 'nested sessions', autonomousName: 'autonomous runs', checksName: 'empstack specials', guestsName: 'GPT and Gemini', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'model · effort',
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
     cacheName: 'prompt cache', cacheMain: 'sessions', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
-    badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel',
+    badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel', badGuest: 'one of the models listed, or auto',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
     gptLimit: 'GPT limit', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
@@ -735,14 +759,14 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     model: '모델', switches: '스위치', modelsAuto: 'auto: 호출마다 AI가 고름', modelsInherit: 'inherit: 띄운 쪽과 같은 모델·추론 강도', modelsCustom: 'custom: 직접 적은 값 (예: haiku low)', callsName: '비대화형 모드 (claude -p)', claudeCodeLegend: 'Claude Code 자체 설정 (settings.json)', nextSession: '(다음 세션)',
     thisSession: '이 세션',
-    delegationName: '서브에이전트 위임', sessionsName: '중첩 세션', autonomousName: '무인 실행', checksName: 'empstack specials', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '모델 · 추론 강도',
+    delegationName: '서브에이전트 위임', sessionsName: '중첩 세션', autonomousName: '무인 실행', checksName: 'empstack specials', guestsName: 'GPT · Gemini', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '모델 · 추론 강도',
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',
     cacheName: '프롬프트 캐시', cacheMain: '세션', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
-    badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열',
+    badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열', badGuest: '아래 목록의 모델이나 auto',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
     gptLimit: 'GPT 한도', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',

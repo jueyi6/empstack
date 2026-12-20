@@ -5,13 +5,14 @@ import { contextNow, sessionAutocompact } from './compaction'
 import { report } from './config'
 import { isRestartDue } from './desktop-sync'
 import { limits } from './guests'
+import { guests, usable } from './guest-models'
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
 import { LABELS, agentLine, agentNumbers, foldStep, isFolded, limitRows, note, runLine, viewOf } from './panel'
-import type { Agent, AgentStatus, Entry, Group, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
+import type { Agent, AgentStatus, Entry, Group, Guests, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
 import { catalog, ready, seen } from './seen'
@@ -135,12 +136,12 @@ export function show($: EngineInterface, key: () => string | undefined, fromMain
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'cache' | 'compaction' | 'idleMin' | 'foldSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'cache' | 'compaction' | 'idleMin' | 'foldSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction'
     ? `switch/${edit.line}`
-    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : SWITCH_TIPS[edit.kind]
+    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'guest' ? 'switch/guest model' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
 
 // One edit at a time, so each reads what the one before wrote.
@@ -222,7 +223,7 @@ export const register = (on: Parameters<Register>[0]) => {
             </Button>,
           )
         )
-      const width = edit.kind === 'seat' || edit.kind === 'retention' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
+      const width = edit.kind === 'seat' || edit.kind === 'guest' || edit.kind === 'retention' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
       return (
         <Box key={`field:${key}`} flexShrink={0} width={width + (isTerminal ? 0 : SUBMIT_WIDTH)}>
           <Input key={key} value={edit.text} autoFocus submitLabel={labels.set} onSubmit={(value: string) => edited($, edit, value)} />
@@ -279,7 +280,8 @@ export const register = (on: Parameters<Register>[0]) => {
     // the overlay is on, only one taken once it has sent a system prompt.
     const isSent = started.promptOverlay !== 'on' || shrink !== undefined || overlayHealth() === 'refused'
     if (reading && firstReading === undefined && parts?.at === measured && isSent) firstReading = startOf(reading)
-    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth())
+    const guestsHere: Guests = Object.fromEntries([...guests].filter(([company]) => usable.has(company)).map(([company, { id, models }]) => [company, { id, models: models.map(model => model.id) }]))
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -598,6 +600,7 @@ export const register = (on: Parameters<Register>[0]) => {
               [labels.sessionsName, 'ui/sessions', [{ rows: view.switches.sessions }]],
               [labels.autonomousName, 'ui/autonomous', [{ rows: view.switches.autonomous }]],
               [labels.checksName, 'ui/checks', [{ rows: view.switches.checks }]],
+              [labels.guestsName, 'ui/guests', [{ rows: view.switches.guests }]],
               [
                 labels.autocompactName,
                 'ui/autocompact',
@@ -613,7 +616,7 @@ export const register = (on: Parameters<Register>[0]) => {
               [labels.callsName, 'ui/claude calls', [{ notes: view.switches.claudeCallsNote, rows: view.switches.claudeCalls }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
             ] as [string, string, { title?: string; tipKey?: string; notes?: readonly string[]; rows: SwitchRow[] }[]][]
-          ).filter(([title, , groups]) => title !== '' || groups.some(group => group.rows.length > 0)).map(([title, headKey, groups], i) => {
+          ).filter(([, , groups]) => groups.some(group => group.rows.length > 0)).map(([title, headKey, groups], i) => {
             return (
             <Box key={`switches-${i}`} flexDirection="column" paddingLeft={2} marginTop={i > 0 ? 1 : 0}>
               {title !== '' &&
@@ -679,6 +682,20 @@ export const register = (on: Parameters<Register>[0]) => {
                       ? [
                           <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={switchNameWidth(view.switches)}>
                             {controls(row)}
+                          </Box>,
+                        ]
+                      : []),
+                    ...(row.choices && row.edit && editing === fieldKey(row.edit)
+                      ? [
+                          <Box key={`choices:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={inset + 2}>
+                            {row.choices.flatMap((choice, j) => [
+                              ...(j > 0 ? [<Text key={`gap-${choice}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
+                              pressed(
+                                <Button key={`pick:${row.edit!.line}:${choice}`} plain hover={{ underline: true }} onPress={() => edited($, row.edit!, choice)}>
+                                  <Text dimColor={choice !== row.value} bold={choice === row.value}>{choice}</Text>
+                                </Button>,
+                              ),
+                            ])}
                           </Box>,
                         ]
                       : []),

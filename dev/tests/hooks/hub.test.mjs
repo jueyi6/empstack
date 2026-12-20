@@ -93,6 +93,41 @@ test("a switch that moved writes settings.json, changing only that key", () => {
   assert.equal(JSON.parse(out.hub).autocompact.haiku, 200_000);
 });
 
+const GUESTS = { gpt: "gpt-one", gemini: "gemini-helium" };
+const IN_STEP = { board: undefined, settings: undefined, hub: undefined };
+
+test("a company's size goes to settings.json for each of its models in use, a hand-written line included, and is then in step", () => {
+  const board = `${BOARD}gpt autocompact: 150k\ngemini autocompact: 400k\nfeature: gpt-two high\n`;
+  const out = syncHub({ board, settings: "{}", hub: hubOf({}), guests: GUESTS });
+  assert.equal(out.board, undefined);
+  assert.deepEqual(JSON.parse(out.settings).modelSettings, { "gpt-one": { autoCompactWindow: 150_000 }, "gpt-two": { autoCompactWindow: 150_000 }, "gemini-helium": { autoCompactWindow: 400_000 } });
+  const { gpt, gemini } = JSON.parse(out.hub).autocompact;
+  assert.deepEqual([gpt, gemini], [150_000, 400_000]);
+  assert.deepEqual(syncHub({ board, settings: out.settings, hub: out.hub, guests: GUESTS }), IN_STEP);
+});
+
+test("a size saved in settings.json for a company's model reaches its line, and one its models do not have adds no line", () => {
+  const out = syncHub({ board: BOARD, settings: settingsOf({ "gpt-one": 200_000 }), hub: hubOf({}), guests: GUESTS });
+  assert.equal(lineOf(out.board, "gpt").split(" #")[0].trim(), "gpt autocompact: 200k");
+  assert.match(lineOf(out.board, "gpt"), /# where a GPT session or subagent auto-compacts; kept in step with settings\.json$/);
+  assert.equal(lineOf(out.board, "gemini"), undefined);
+  assert.equal(out.settings, undefined);
+});
+
+test("another model for the company's name gets the company's size, and auto takes it from every one of its models", () => {
+  const board = `${BOARD}gpt autocompact: 150k\ngpt model: gpt-three\n`;
+  const moved = syncHub({ board, settings: settingsOf({ "gpt-one": 150_000 }), hub: hubOf({ gpt: 150_000 }), guests: GUESTS });
+  assert.deepEqual([moved.board, JSON.parse(moved.settings).modelSettings], [undefined, { "gpt-one": { autoCompactWindow: 150_000 }, "gpt-three": { autoCompactWindow: 150_000 } }]);
+  const settings = JSON.stringify({ modelSettings: { ...JSON.parse(moved.settings).modelSettings, "gemini-helium": { autoCompactWindow: 300_000 }, "claude-opus-5-5": { other: 1 } } });
+  const cleared = syncHub({ board: `${BOARD}gpt autocompact: auto\ngemini autocompact: 300k\n`, settings, hub: hubOf({ gpt: 150_000, gemini: 300_000 }), guests: GUESTS });
+  assert.deepEqual(JSON.parse(cleared.settings), { modelSettings: { "gemini-helium": { autoCompactWindow: 300_000 }, "claude-opus-5-5": { other: 1 } } });
+});
+
+test("a company whose models are not known here keeps its line, settings and record as they are", () => {
+  const board = `${BOARD}gpt autocompact: 150k\n`;
+  assert.deepEqual(syncHub({ board, settings: settingsOf({ "gpt-one": 200_000 }), hub: hubOf({ gpt: 200_000 }) }), IN_STEP);
+});
+
 test("a switch moved to auto deletes the key, and the model's entry once it is empty", () => {
   const settings = JSON.stringify({ modelSettings: { "claude-haiku-5-5": { autoCompactWindow: 200_000 }, "claude-sonnet-5-5": { autoCompactWindow: 250_000, other: true } } });
   const out = syncHub({ board: BOARD, settings, hub: hubOf({ haiku: 200_000, sonnet: 250_000 }) });

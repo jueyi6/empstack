@@ -4,18 +4,17 @@
 // When a guest cannot answer, a Claude model answers the same step and says why, unless the `claude fallback` switch is off: then the error stands.
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
-import { report, stateRoot } from './config'
+import { report } from './config'
+import { defaults, type Guest, guestFile, guests, keep, readGuest, usable } from './guest-models'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
-import { type Company, guestOf, valueFor } from './lib/switchboard.mjs'
+import { COMPANIES as NAMES, type Company, guestIds, guestOf, valueFor } from './lib/switchboard.mjs'
 import type { GptLimit } from './panel'
-import { board, labels } from './switches'
+import { board, labels, syncBoard } from './switches'
 import type { Fetch } from './tool-output-fold'
 
 type Stream = AsyncGenerator<TurnStepChunk, TurnStepResult>
-// The company's default model for the person, and its context window in tokens.
-type Model = { id: string; name: string; window?: number }
-type Bridge = { port: number; token: string; model: Model; reason?: undefined }
+type Bridge = { port: number; token: string; model: Omit<Guest, 'models'>; models: Guest['models']; reason?: undefined }
 type Refused = { reason: string }
 // What starts a company's bridge on this computer, or why nothing can.
 type Way = { args: readonly string[]; hint?: (reason: string) => string; reason?: undefined } | Refused
@@ -32,7 +31,10 @@ const COMPANIES: Record<Company, { via: string; about: string; shown: (model: st
     shown: model => model.replace(/-/g, ' ').replace(/\b[a-z]/g, first => first.toUpperCase()),
   },
 }
-const NAMES = Object.keys(COMPANIES) as Company[]
+
+// The model a company's name alone stands for: what its `<company> model` line names, else the company's default for the person.
+const modelOf = (company: Company) => board.guestModel[company] ?? guests.get(company)?.id
+const windowOf = (company: Company, id = modelOf(company)) => guests.get(company)?.models.find(model => model.id === id)?.window ?? guests.get(company)?.window
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -87,7 +89,7 @@ async function started($: EngineInterface, company: Company): Promise<Bridge | R
     .then(() => {
       if (running.get(company) === mine) running.delete(company)
     })
-  await known($, company, first.model).catch(error => report($, company, error))
+  await known($, company, { ...first.model, models: first.models }).catch(error => report($, company, error))
   return first as Bridge
 }
 
@@ -101,49 +103,59 @@ async function bridge($: EngineInterface, company: Company): Promise<Bridge | Re
   return found
 }
 
-const windows = new Map<Company, number>()
-let main: Company | undefined
-let told: string | undefined
-// Claude Code takes a model it does not know for one of a million tokens, and compacts too late. It reads one variable for all such models and for
-// those alone, so that holds the main conversation's window, or the smallest while a Claude model runs it. What the person set is kept.
-async function tellWindow($: EngineInterface) {
-  const now = await $.env.get('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
-  if (windows.size === 0 || (now && now !== told)) return
-  const window = String((main && windows.get(main)) ?? Math.min(...windows.values()))
-  if (window === now) return
-  told = window
-  await $.env.set('CLAUDE_CODE_MAX_CONTEXT_TOKENS', window)
+// The main conversation's model while it is a guest.
+let main: string | undefined
+
+// settings.json holds a company's size for its models in use (lib/hub.mjs); a main conversation on any other gets the size as its window.
+function mainWindow() {
+  const company = guestOf(main)
+  const window = company && windowOf(company, main)
+  const size = company && board.autocompact[company]
+  if (window === undefined || typeof size !== 'number' || guestIds(board, company!, defaults()[company!]).includes(main!)) return window
+  return Math.min(window, size)
 }
 
-// Puts the model in the /model list, which has room for one such model.
-async function announce($: EngineInterface, company: Company, { id, name, window }: Model) {
-  if (!(await $.env.get('ANTHROPIC_CUSTOM_MODEL_OPTION'))) {
+// Claude Code takes a model it does not know for one of a million tokens, and compacts too late. It reads one variable for all such models and for
+// those alone, so that holds the main conversation's window, or the smallest while a Claude model runs it. What the person set is kept: a second
+// variable tells it from what an earlier load of this module, or the session that started this one, set.
+async function tellWindow($: EngineInterface) {
+  const now = await $.env.get('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
+  if (now && now !== (await $.env.get('EMPSTACK_CONTEXT_TOLD'))) return
+  const window = mainWindow() ?? Math.min(...[...usable].map(company => windowOf(company) ?? Infinity))
+  if (window === Infinity || String(window) === now) return
+  await $.env.set('EMPSTACK_CONTEXT_TOLD', String(window))
+  await $.env.set('CLAUDE_CODE_MAX_CONTEXT_TOKENS', String(window))
+}
+
+// Puts the company's model in the /model list, which has room for one such model.
+async function announce($: EngineInterface, company: Company) {
+  const id = modelOf(company)
+  if (id && !(await $.env.get('ANTHROPIC_CUSTOM_MODEL_OPTION'))) {
     await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION', id)
-    await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION_NAME', name)
+    await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION_NAME', guests.get(company)?.models.find(model => model.id === id)?.name ?? id)
     await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION', COMPANIES[company].via)
   }
-  if (window) windows.set(company, window)
   await tellWindow($)
 }
 
-// Kept between sessions, since Claude Code needs it at the start and a bridge takes a second or two to tell it.
-async function knownFile($: EngineInterface, company: Company) {
-  return `${await stateRoot($)}/${company}-model.json`
-}
-
-async function known($: EngineInterface, company: Company, model: Model) {
-  await announce($, company, model)
-  await $.fs.write(await knownFile($, company), JSON.stringify(model))
+async function known($: EngineInterface, company: Company, guest: Guest) {
+  const isNew = JSON.stringify(guests.get(company)) !== JSON.stringify(guest)
+  if (isNew) await keep($, company, guest)
+  await announce($, company)
+  if (!isNew) return
+  // A size written before the model was known reaches settings.json now.
+  await syncBoard($)
+  $.ui.invalidate('ui.render')
 }
 
 // Where the person has a company's models, the lead also gets a subagent type that runs on one.
 async function offer($: EngineInterface, company: Company) {
   if ((await wayTo($, company)).reason !== undefined) return
-  const file = await knownFile($, company)
-  const model = await $.fs.read(file).then(text => JSON.parse(text) as Model | Refused, () => undefined)
+  usable.add(company)
+  const guest = await readGuest($, company)
   // Asked once; a refusal is kept too, so a computer whose Codex is not signed in starts it once and not at every session.
-  if (model === undefined) void bridge($, company).then(found => (found.reason === undefined ? undefined : $.fs.write(file, JSON.stringify({ reason: found.reason })))).catch(() => undefined)
-  else if ('id' in model) await announce($, company, model)
+  if (guest === undefined) void bridge($, company).then(async found => (found.reason === undefined ? undefined : $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason })))).catch(() => undefined)
+  else if ('models' in guest) await announce($, company)
   await $.agent.register({
     name: company,
     description: `General-purpose subagent on ${COMPANIES[company].about}, or a second opinion from outside Claude.`,
@@ -165,23 +177,24 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
   const found = await bridge($, company)
-  const model = wanted === company && found.reason === undefined ? found.model.id : wanted
+  const model = wanted === company && found.reason === undefined ? modelOf(company) : wanted
   const result = await next({ ...e, model })
   if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
   return result
 }
 
 export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => Promise<any>, toClaude: (e: Fetch) => Promise<any>) {
-  return turns.route(e, { bridge: company => bridge($, company), next, toClaude })
+  return turns.route(e, { bridge: company => bridge($, company), next, toClaude, named: company => board.guestModel[company] })
 }
 
 // The desktop app's model button names only the models of its own list and calls any other unsupported, so there a line under the prompt names the
 // guest model the conversation runs on. A terminal names it itself.
 let line: string | undefined
 export async function named($: EngineInterface, model: string) {
-  main = guestOf(model)
+  const company = guestOf(model)
+  main = company && model
   await tellWindow($)
-  const text = main && `${labels.model}: ${COMPANIES[main].shown(model)}`
+  const text = company && `${labels.model}: ${COMPANIES[company].shown(model)}`
   if (text === line || (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) !== 'claude-desktop') return
   line = text
   $.ui.status(text)

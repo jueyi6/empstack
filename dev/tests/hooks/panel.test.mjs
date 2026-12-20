@@ -322,7 +322,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
   assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
-  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "claude fallback: [on] · off", "system prompt overlay: [on] · off"]);
+  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
   assert.equal(text(adaptive), "adaptive autocompact: [on] · off");
   assert.deepEqual([...delegation, ...sessions, ...autonomous, ...checks, adaptive].filter((row) => row.edit.line !== row.name).map((row) => row.name), [], "each row edits its own line");
   assert.deepEqual(delegation[0].options, SETTING_OPTIONS.mode, "the options come from the parser's own lists");
@@ -349,6 +349,31 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual(switchesOf(parseSwitches("mode: solo\n")).models.map(text), ["no switch: auto"], "with no line of their own, both are auto");
   assert.deepEqual(viewOf(catalog, unseen()).switches, switchesOf(parseSwitches("")));
   assert.deepEqual([LABELS.English.switches, LABELS.Korean.switches], ["Switches", "스위치"]);
+});
+
+const GUESTS = { gpt: { id: "gpt-one", models: ["gpt-one", "gpt-two"] } };
+const guestRows = (lines, guests, session) => {
+  const board = parseSwitches(lines);
+  return switchesOf(board, board, session, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, guests).guests;
+};
+
+test("a company whose models the person has gets a row for its model and one for its size, and Claude's takeover one for all", () => {
+  const rows = guestRows("gpt autocompact: 150k\n", GUESTS);
+  assert.deepEqual(rows.map(text), ["gpt model: auto (gpt-one)", "gpt autocompact: 150k", "claude fallback: [on] · off"]);
+  assert.deepEqual(rows[0].choices, ["auto", "gpt-one", "gpt-two"]);
+  assert.deepEqual(rows.map((row) => row.edit), [{ kind: "guest", line: "gpt model", text: "auto" }, { kind: "autocompact", line: "gpt autocompact", text: "150k" }, { kind: "option", line: "claude fallback" }]);
+  assert.deepEqual(rows.map((row) => row.isClaudeCode), [undefined, true, undefined]);
+  assert.deepEqual(guestRows("gpt model: gpt-two\n", GUESTS).map(text).slice(0, 2), ["gpt model: gpt-two", "gpt autocompact: default"]);
+});
+
+test("with no such company here there are no rows, but for one a line names", () => {
+  assert.deepEqual(guestRows("claude fallback: off\n", {}), []);
+  assert.deepEqual(guestRows("gemini model: gpt-one\n", {}).map(text), ["gemini model: gpt-one → auto (unreadable)", "gemini autocompact: default", "claude fallback: [on] · off"]);
+});
+
+test("a company's size that this session did not start with waits for the next one", () => {
+  const session = { model: "gpt-one", size: 150_000, isSessionOnly: false, autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", gpt: 150_000 } };
+  assert.deepEqual(["150k", "200k", "auto"].map((size) => text(guestRows(`gpt autocompact: ${size}\n`, GUESTS, session)[1])), ["gpt autocompact: 150k", "gpt autocompact: 200k (next session)", "gpt autocompact: default (next session)"]);
 });
 
 test("the Switches sub-headings, notes and the default row speak the sidebar's language", () => {

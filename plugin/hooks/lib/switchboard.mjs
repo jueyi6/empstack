@@ -4,12 +4,16 @@ import { SESSIONS } from "./skill-listing.mjs";
 import { switchLine, switchName } from "./switch-line.mjs";
 
 export const MODELS = ["haiku", "sonnet", "opus", "fable"];
+// The companies whose models run as guests (hooks/guests.ts).
+export const COMPANIES = ["gpt", "gemini"];
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export { MODEL_IDS } from "./model-key.mjs";
 
-const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
+const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable|gpt|gemini) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
+// What a company's name alone stands for.
+const GUEST_MODEL_LINE = /^(gpt|gemini) model$/;
 // Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/spawn.ts).
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
@@ -78,6 +82,12 @@ export const isSeat = (raw) => parseSeat(raw) !== AUTO || /^auto$/i.test(raw.tri
 const GUEST = /^(gpt|gemini)(?:-[a-z0-9][a-z0-9.-]*)?$/;
 export const guestOf = (model) => (typeof model === "string" ? GUEST.exec(model)?.[1] : undefined);
 
+// The models of a company a person has in use, for what settings.json keeps by model: the one its name stands for, then those a switch names. `first` is the company's own default.
+export function guestIds(board, company, first) {
+  const named = [...board.models.values()].flat().map(({ model }) => model).filter((model) => guestOf(model) === company && model !== company);
+  return [...new Set([board.guestModel[company] ?? first, ...named])].filter(Boolean);
+}
+
 const BUG_REVIEWER = "bug reviewer";
 
 function parseSeat(raw) {
@@ -96,6 +106,7 @@ export function parseSwitches(text) {
   const models = new Map();
   const autocompact = {};
   const agentAutocompact = new Map();
+  const guestModel = {};
   let mcpIdle;
   let mcpIdleKeep = [];
   let skillFoldSessions = SESSIONS;
@@ -124,6 +135,13 @@ export function parseSwitches(text) {
         if (isLegacy) legacySized.add(model);
         else legacySized.delete(model);
       } else if (!isLegacy && legacySized.has(model)) delete autocompact[model];
+    } else if (GUEST_MODEL_LINE.test(name)) {
+      const [company] = name.split(" ");
+      const value = raw.trim().toLowerCase();
+      const isOwn = guestOf(value) === company && value !== company;
+      if (isOwn) guestModel[company] = value;
+      else delete guestModel[company];
+      if (!isOwn && value !== "auto") unreadable.set(name, raw.trim());
     } else if (agent) {
       const value = autocompactValue(raw);
       if (typeof value === "number") agentAutocompact.set(agent, value);
@@ -146,7 +164,7 @@ export function parseSwitches(text) {
       if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
     }
   }
-  return { ...out, models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable };
+  return { ...out, models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable };
 }
 
 export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");
@@ -154,6 +172,7 @@ export const readSwitches = async (io) => parseSwitches((await io.read(await io.
 export const SETTING_NAMES = Object.keys(SETTINGS);
 export const currentValue = (name, value) => (Object.hasOwn(SETTINGS, name) ? SETTINGS[name].legacy?.[value.trim().toLowerCase()] : undefined);
 export const isAutocompactLine = (name) => AUTOCOMPACT_LINE.test(currentName(name) ?? name);
+export const isGuestModelLine = (name) => GUEST_MODEL_LINE.test(name);
 // `adaptive autocompact` is a setting, not an agent type's size.
 export const isAgentAutocompactLine = (name) => !isAutocompactLine(name) && !Object.hasOwn(SETTINGS, name) && AGENT_AUTOCOMPACT_LINE.test(name);
 // An agent type a `<type> autocompact` line can name: one word, no colon or markup, not a model name.
