@@ -4946,8 +4946,8 @@ test('the model and its window are told to Claude Code at the start, from Codex 
   expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }))
 })
 
-test('a Codex CLI that is not signed in is started once, and what the person set stays', async ($, on) => {
-  const { opened, variable, disk } = gptWorld(on, { line: { reason: 'Codex is not signed in', isSignIn: true }, env: { PATH: '/opt/bin', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' } })
+test('a Codex CLI that is not signed in is started once an hour at most, and what the person set stays', async ($, on) => {
+  const { opened, variable, disk, clock } = gptWorld(on, { line: { reason: 'Codex is not signed in', isSignIn: true }, env: { PATH: '/opt/bin', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' } })
   await $.session.start(START)
   await settled()
   expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toMatch(/not signed in \(press Connect beside gpt/)
@@ -4955,6 +4955,11 @@ test('a Codex CLI that is not signed in is started once, and what the person set
   await settled()
   expect(opened.length).toBe(1)
   expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('5')
+  // Signed in since, with `codex login`.
+  await clock.advance(3_600_000)
+  await $.session.start(START)
+  await settled()
+  expect(opened.length).toBe(2)
 })
 
 test('a company that could not be asked for a passing reason says why, and is asked again in the next session', async ($, on) => {

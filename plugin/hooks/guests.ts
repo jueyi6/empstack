@@ -225,20 +225,21 @@ async function known($: EngineInterface, company: Company, guest: Guest) {
 export const asking = new Set<Company>()
 // The connection this session stands on.
 const joinedAt = new Map<Company, number | undefined>()
+const ASKS_AGAIN_MS = 3_600_000
 const types = new Map<Company, { dispose: () => Promise<void> }>()
 async function offer($: EngineInterface, company: Company) {
   const guest = await readGuest($, company)
   if ((await wayTo($, company)).reason !== undefined) return
   usable.add(company)
   joinedAt.set(company, linked.get(company))
-  // Asked once; a refused sign-in or key is kept too, so a computer whose Codex is not signed in starts it once and not at every session. Any other
-  // reason may pass, so it shows in the row and the next session asks again.
-  if (guest === undefined) {
+  // Asked once; a refused sign-in or key is kept too, so a computer whose Codex is not signed in starts it once an hour at most and not at every
+  // session. Any other reason may pass, so it shows in the row and the next session asks again.
+  if (guest === undefined || ('reason' in guest && !((await $.clock.now()) - (guest.at ?? 0) < ASKS_AGAIN_MS))) {
     asking.add(company)
     void bridge($, company)
       .then(async found => {
         if (found.reason === undefined) return
-        if (found.isSignIn) await $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason }))
+        if (found.isSignIn) await $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason, at: await $.clock.now() }))
         else lost.set(company, found.reason)
       })
       .catch(() => undefined)

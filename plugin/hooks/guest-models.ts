@@ -38,8 +38,8 @@ export async function keep($: EngineInterface, company: Company, guest: Guest) {
   await $.fs.write(await guestFile($, company), JSON.stringify({ ...guest, linked: linked.get(company) }))
 }
 
-// A reason in place of a model is why the bridge refused; `isOff` is the person's own press.
-type Kept = (Guest & { linked?: number }) | { reason: string } | { isOff: true }
+// A reason in place of a model is why the bridge refused the sign-in or key, and `at` when; `isOff` is the person's own press.
+type Kept = (Guest & { linked?: number }) | { reason: string; at?: number } | { isOff: true }
 export async function readGuest($: EngineInterface, company: Company): Promise<Kept | undefined> {
   const kept = await $.fs.read(await guestFile($, company)).then(text => JSON.parse(text) as Kept, () => undefined)
   if (kept && 'models' in kept) {
