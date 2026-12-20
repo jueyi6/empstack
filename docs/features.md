@@ -211,7 +211,7 @@ GPT:
 - It counts toward your Codex limit. A free ChatGPT account worked on 2026-12-20 with the small models GPT-6 Luna and GPT-5.6 Luna only, though OpenAI's [pricing page](https://developers.openai.com/codex/pricing) lists the CLI from Plus up. An OpenAI API key works too, billed by use.
 - Once GPT has answered in a session, the sidebar shows how much of your plan's Codex limit is used and when it starts over (`GPT limit  5% · resets Jan 19`), as Codex reports it with each answer. It turns yellow at 80% and red at 100%. An API key has no such line.
 - GPT cannot open a PDF itself.
-- Codex marks the interface this uses as experimental, so a Codex update can break it. Tested with codex-cli 0.179.0.
+- Codex marks the interface this uses as experimental, so a Codex update can break it. Tested with codex-cli 0.179.0. An older one is refused: it cannot keep your own Codex MCP tools out of Claude Code's conversation.
 
 Gemini:
 

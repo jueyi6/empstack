@@ -59,6 +59,16 @@ async function renewCodex($: EngineInterface) {
 
 const pressConnect = (company: Company, reason: string) => `${reason} (press Connect beside ${company} in empstack's sidebar)`
 
+// A program's path changes with its version inside an app, so each is asked once.
+const versions = new Map<string, string>()
+async function versionOf($: EngineInterface, program: string) {
+  const known = versions.get(program)
+  if (known !== undefined) return known
+  const found = await $.process.run([program, '--version'], { timeoutMs: 10_000 }).then(({ stdout }) => /\d+(\.\d+)+\S*/.exec(stdout)?.[0], () => undefined)
+  if (found) versions.set(program, found)
+  return found
+}
+
 export async function codexHere($: EngineInterface) {
   const codex = await findCodex({
     ...(await placeOf($)),
@@ -66,6 +76,7 @@ export async function codexHere($: EngineInterface) {
     home: (await placesOf($)).home,
     localAppData: await $.env.get('LOCALAPPDATA'),
     list: folder => $.fs.list(folder).catch(() => []),
+    version: program => versionOf($, program),
   })
   isCodexMissing = codex.program === undefined
   return codex

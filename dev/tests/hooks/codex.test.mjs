@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { findCodex, findNode } from "../../../plugin/hooks/lib/codex.mjs";
 
 // Newer files come later in the list.
+const versions = {};
 const on = (...files) => ({
   exists: async (path) => files.includes(path),
+  version: async (program) => versions[program] ?? "0.179.0",
   list: async (folder) => {
     const inside = files.map((file, at) => [file, at]).filter(([file]) => file.startsWith(`${folder}\\`) || file.startsWith(`${folder}/`));
     return [...new Map(inside.map(([file, at]) => [file.slice(folder.length + 1).split(/[\\/]/)[0], at]))].map(([name, mtimeMs]) => ({ name, mtimeMs }));
@@ -57,6 +59,16 @@ test("a Codex the person has only inside OpenAI's desktop app is used, unless an
   assert.equal((await findCodex({ ...KIM, ...on(`${bin}\\bbb\\codex.exe`) })).isMissing, true);
   for (const app of ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex", "/Users/kim/Applications/Codex.app/Contents/Resources/codex"])
     assert.deepEqual(await findCodex({ ...MAC, ...on(app) }), { program: app });
+});
+
+test("a Codex inside an app that is too old or does not run is passed over, as the person cannot update it there", async (t) => {
+  const at = (version) => `/Users/kim/.vscode/extensions/openai.chatgpt-${version}-linux-x64/bin/linux-x86_64/codex`;
+  t.after(() => Object.keys(versions).forEach((key) => delete versions[key]));
+  Object.assign(versions, { [at("1")]: "0.180.0-alpha.2", [at("2")]: "0.178.0", [at("3")]: "" });
+  assert.deepEqual(await findCodex({ ...MAC, ...on(at("1"), at("2"), at("3")) }), { program: at("1") });
+  assert.equal((await findCodex({ ...MAC, ...on(at("2"), at("3")) })).isMissing, true);
+  versions["/usr/bin/codex"] = "0.178.0";
+  assert.deepEqual(await findCodex({ ...MAC, ...on("/usr/bin/codex") }), { program: "/usr/bin/codex" });
 });
 
 test("OpenAI's installer and Homebrew put Codex where an app's PATH may not reach, and it is found there", async () => {

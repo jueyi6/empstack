@@ -33,6 +33,10 @@ export async function codexIn({ windows, folder, exists }) {
   return (await exists(program)) ? program : undefined;
 }
 
+// The first version that keeps the person's own MCP tools out of a thread when asked to (gpt-bridge.mjs).
+export const OLDEST_CODEX = "0.179.0";
+const isOld = (version) => version.localeCompare(OLDEST_CODEX.replace(/\.0$/, ""), "en", { numeric: true }) < 0;
+
 // Where OpenAI's installer and Homebrew put it: a session in an app can have a PATH without these.
 const installedIn = ({ windows, home, localAppData }) =>
   windows ? [`${localAppData}\\Programs\\OpenAI\\Codex\\bin\\codex.exe`] : [`${home}/.local/bin/codex`, "/opt/homebrew/bin/codex", "/usr/local/bin/codex"];
@@ -41,18 +45,23 @@ const EDITORS = [".vscode", ".vscode-insiders", ".vscode-server", ".cursor", ".c
 const IN_MAC_APP = ["codex-cli/CodexCLI.app/Contents/MacOS/codex", "codex-cli/bin/codex", "codex"];
 
 // The Codex inside OpenAI's desktop app or the Codex extension of an editor, for a person who uses only those. It moves with their updates, so it is looked for each time.
-async function bundled({ windows, home, localAppData, exists, list }) {
+// They alone can update it, so one that is too old, or does not run, is passed over.
+async function bundled({ windows, home, localAppData, exists, list, version }) {
+  const isFit = async (program) => {
+    const now = (await exists(program)) && (await version(program));
+    return Boolean(now) && !isOld(now);
+  };
   const newest = async (folder) => (await list(folder)).sort((a, b) => b.mtimeMs - a.mtimeMs);
   if (windows) {
     const bin = `${localAppData}\\OpenAI\\Codex\\bin`;
     // An update can leave an old folder behind with only codex.exe in it.
-    for (const { name } of await newest(bin)) if ((await exists(`${bin}\\${name}\\codex.exe`)) && (await exists(`${bin}\\${name}\\codex-code-mode-host.exe`))) return `${bin}\\${name}\\codex.exe`;
+    for (const { name } of await newest(bin)) if ((await exists(`${bin}\\${name}\\codex-code-mode-host.exe`)) && (await isFit(`${bin}\\${name}\\codex.exe`))) return `${bin}\\${name}\\codex.exe`;
   } else
     for (const apps of ["/Applications", `${home}/Applications`])
       for (const app of ["ChatGPT", "Codex"])
         for (const at of IN_MAC_APP) {
           const program = `${apps}/${app}.app/Contents/Resources/${at}`;
-          if (await exists(program)) return program;
+          if (await isFit(program)) return program;
         }
   const sep = windows ? "\\" : "/";
   const extensions = await Promise.all(
@@ -64,7 +73,7 @@ async function bundled({ windows, home, localAppData, exists, list }) {
   for (const { bin } of extensions.flat().sort((a, b) => b.mtimeMs - a.mtimeMs))
     for (const { name } of await list(bin)) {
       const program = [bin, name, windows ? "codex.exe" : "codex"].join(sep);
-      if (await exists(program)) return program;
+      if (await isFit(program)) return program;
     }
   return undefined;
 }

@@ -51,7 +51,7 @@ try {
   const { data: models } = await codex.call("model/list", { includeHidden: true });
   bridge = gptBridge({ rpc: codex, models, newId });
   const first = models.find((model) => model.isDefault) ?? models[0];
-  const sizes = await windows;
+  const [sizes] = await Promise.all([windows, bridge.ready()]);
   const told = ({ model, displayName: name }) => ({ id: model, name, ...(sizes.has(model) && { window: sizes.get(model) }) });
   say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && !model.hidden)].map(told) });
 } catch (error) {

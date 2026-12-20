@@ -211,7 +211,7 @@ GPT:
 - Codex 한도를 씁니다. 2026-12-20에 무료 ChatGPT 계정으로도 됐지만 작은 모델인 GPT-6 Luna와 GPT-5.6 Luna만 나왔고, OpenAI [요금 안내](https://developers.openai.com/codex/pricing)에는 CLI가 Plus부터 들어 있습니다. 쓴 만큼 내는 OpenAI API 키로도 됩니다.
 - 세션에서 GPT가 한 번 답하면 사이드바에 요금제의 Codex 한도를 쓴 비율과 초기화 시점이 나옵니다(`GPT 한도  5% · 1월 19일 초기화`). Codex가 답할 때마다 알려 주는 값이며, 80%부터 노란색, 100%면 빨간색입니다. API 키로 쓰면 나오지 않습니다.
 - GPT는 PDF를 직접 열지 못합니다.
-- Codex가 실험용으로 표시한 인터페이스를 쓰므로 Codex 업데이트로 깨질 수 있습니다. codex-cli 0.179.0으로 확인했습니다.
+- Codex가 실험용으로 표시한 인터페이스를 쓰므로 Codex 업데이트로 깨질 수 있습니다. codex-cli 0.179.0으로 확인했습니다. 그보다 오래된 버전은 쓰지 않습니다. 내 Codex에 등록한 MCP 도구를 Claude Code 대화에서 떼어 놓지 못하기 때문입니다.
 
 Gemini:
 

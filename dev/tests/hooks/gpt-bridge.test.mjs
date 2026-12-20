@@ -19,7 +19,7 @@ const calls = (id, args = "{}", name = "Read") => ({ method: "rawResponseItem/co
 const asks = (id, request) => ({ method: "item/tool/call", id: request, params: { callId: id, tool: "Read", arguments: {} } });
 
 // A Codex app-server whose turns play `turns` in order; `replied` plays what follows a tool's result.
-function world(turns, replied = {}) {
+function world(turns, replied = {}, { echo = { isolatedDynamicTools: true } } = {}) {
   const sent = [];
   let threads = 0;
   let messages = 0;
@@ -28,7 +28,7 @@ function world(turns, replied = {}) {
   const rpc = {
     async call(method, params) {
       sent.push([method, params]);
-      if (method === "thread/start") return { thread: { id: `t${++threads}` } };
+      if (method === "thread/start") return { thread: { id: `t${++threads}` }, ...echo };
       // Codex echoes injected items, calls among them, as events of no turn.
       if (method === "thread/inject_items") play(params.threadId, params.items.filter((item) => item.type === "function_call").map((item) => ({ method: "rawResponseItem/completed", params: { item } })));
       if (method === "turn/start") {
@@ -68,6 +68,17 @@ test("a request starts a thread with Claude Code's own tools, and its answer car
   assert.deepEqual(start.dynamicTools, [{ type: "function", name: "Read", description: "r", inputSchema: { type: "object" } }]);
   assert.deepEqual([start.model, start.ephemeral, start.isolatedDynamicTools, start.environments], ["gpt-a", true, true, []]);
   assert.equal(sent.find(([method]) => method === "turn/start")[1].effort, "high");
+});
+
+test("a Codex too old to keep the person's own MCP tools out of the thread is given no turn, and says to update it", async () => {
+  const { bridge, ask, count } = world([[...says("Hi"), done(), ends()]], {}, { echo: {} });
+  await assert.rejects(ask(request()), refusal(529, "overloaded_error", /Codex is too old.*0\.179\.0/));
+  await assert.rejects(bridge.ready(), /Codex is too old/);
+  assert.deepEqual([count("turn/start"), count("thread/unsubscribe")], [0, 2]);
+  const fit = world([]);
+  await fit.bridge.ready();
+  await new Promise(setImmediate);
+  assert.deepEqual([fit.count("thread/start"), fit.count("turn/start"), fit.count("thread/unsubscribe")], [1, 0, 1]);
 });
 
 test("calls made together come as one answer, and the turn goes on with their results, however late Codex asks for one", async () => {

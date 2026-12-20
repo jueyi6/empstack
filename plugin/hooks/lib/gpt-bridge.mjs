@@ -1,6 +1,7 @@
 // Answers Claude Code's requests for a GPT model from the Codex app-server. Each conversation is one Codex thread, and a tool call leaves the
 // thread's turn open until the next request brings its result. A conversation this does not hold is refused as a lost thread: Claude Code then
 // sends all of it again, and a new thread starts from that.
+import { OLDEST_CODEX } from "./codex.mjs";
 import { SIGNATURE, callResults, historyItems, instructions, needsTool, saidBlock, saidIn, toolsOf, usageOf } from "./gpt-messages.mjs";
 import { Refusal, answerIn, answerTry, isObject, lost, tooLong, unavailable } from "./guest-answer.mjs";
 import { effortOf, reasonOf } from "./guest-messages.mjs";
@@ -54,7 +55,7 @@ export function gptBridge({ rpc, models, newId }) {
 
   async function open(body, model) {
     const { specs, names } = toolsOf(body, body.messages);
-    const { thread } = await rpc.call("thread/start", {
+    const { thread, isolatedDynamicTools: isIsolated } = await rpc.call("thread/start", {
       model: model.model,
       ephemeral: true,
       isolatedDynamicTools: true,
@@ -64,6 +65,11 @@ export function gptBridge({ rpc, models, newId }) {
       ...instructions(body.system, model.displayName ?? model.model, names),
       dynamicTools: specs,
     });
+    // An older Codex drops the field without a word, and the person's own MCP tools then run in the thread outside Claude Code's permissions.
+    if (isIsolated !== true) {
+      void rpc.call("thread/unsubscribe", { threadId: thread.id }).catch(() => undefined);
+      throw unavailable(`this Codex is too old for empstack; update it to ${OLDEST_CODEX} or newer`);
+    }
     const conversation = { thread: thread.id, model, toolKey: JSON.stringify(specs), names, said: [], calls: new Map(), answers: new Map(), events: queue(), isBusy: true, usedAt: Date.now() };
     threads.set(thread.id, conversation);
     trim();
@@ -183,6 +189,10 @@ export function gptBridge({ rpc, models, newId }) {
   }
 
   return {
+    // Throws why this Codex cannot be used. A thread without a turn asks no model.
+    async ready() {
+      drop(await open({ messages: [] }, modelOf("gpt") ?? models[0]));
+    },
     // A notification or a request of the app-server. One that comes while no request of Claude Code's is open waits in the thread's queue.
     heard(message) {
       const conversation = threads.get(message.params?.threadId);

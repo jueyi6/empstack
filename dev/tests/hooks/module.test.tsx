@@ -4691,7 +4691,7 @@ for (const [name, path, times] of [['the Codex empstack installed is renewed bes
 
 test('a Codex that is only inside an editor\'s extension is used, with no install', async ($, on) => {
   const inEditor = '/home/me/.vscode/extensions/openai.chatgpt-26.1007.2-linux-x64/bin/linux-x86_64/codex'
-  const world = gptWorld(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin', HOME: '/home/me' }, disk: { '/usr/bin/node': '', [inEditor]: '' } })
+  const world = gptWorld(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin', HOME: '/home/me' }, disk: { '/usr/bin/node': '', [inEditor]: '' }, run: argv => (argv[1] === '--version' ? 'codex-cli 0.179.0\n' : '') })
   await $.session.start(START)
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
