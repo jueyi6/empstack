@@ -161,11 +161,12 @@ test("hanging up ends the request without another try, /model's one-token try sp
 
 test("the process asks Google's address with the person's key and streams the answer on; a refused key is its reason", async (t) => {
   const asked = [];
+  let isRevoked = false;
   const google = createServer(async (req, res) => {
     let body = "";
     for await (const piece of req) body += piece;
     asked.push([req.method, req.url, req.headers["x-goog-api-key"]]);
-    if (req.headers["x-goog-api-key"] !== "k") return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 400, message: "API key not valid.", status: "INVALID_ARGUMENT" } }));
+    if (req.headers["x-goog-api-key"] !== "k" || isRevoked) return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 400, message: "API key not valid.", status: "INVALID_ARGUMENT" } }));
     if (req.method === "GET") return res.end(JSON.stringify({ models: ["embedding-1", "gemini-old", "gemini-voice", "gemini-small", "gemini-helium"].map((id) => ({ name: `models/${id}`, displayName: id.toUpperCase(), inputTokenLimit: id === "gemini-small" ? 131072 : 1048576, thinking: id !== "gemini-voice", supportedGenerationMethods: [id.startsWith("gemini") ? "generateContent" : "embedContent"] })) }));
     if (JSON.parse(body).input.at(-1).content[0].text === "Limit") return res.writeHead(429).end(JSON.stringify([{ error: { code: 429, message: "Spent", details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "9000s" }] } }]));
     if (JSON.parse(body).input.at(-1).content[0].text === "Break") return res.write(`data: ${JSON.stringify(says(0, "Hal")[0])}\n\n`, () => res.destroy());
@@ -180,16 +181,27 @@ test("the process asks Google's address with the person's key and streams the an
   const start = async (key) => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/gemini-bridge.mjs", import.meta.url))], { env: { ...process.env, GEMINI_API_KEY: key, GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${google.address().port}` }, stdio: ["pipe", "pipe", "inherit"] });
     t.after(() => child.kill());
-    return JSON.parse(await new Promise((resolve) => child.stdout.once("data", resolve)));
+    const next = async () => JSON.parse(await new Promise((resolve) => child.stdout.once("data", resolve)));
+    return { next, ...(await next()) };
   };
-  assert.deepEqual(await start("bad"), { reason: "API key not valid." });
-  const { port, token, model, models } = await start("k");
+  const { reason, isSignIn } = await start("bad");
+  assert.deepEqual([reason, isSignIn], ["API key not valid.", true]);
+  const { next, port, token, model, models } = await start("k");
   assert.deepEqual(model, { id: "gemini-helium", name: "GEMINI-HELIUM", window: 1048576 });
   assert.deepEqual(models.map(({ id }) => id), ["gemini-helium", "gemini-old"], "one with a small window or no thinking, such as a speech model, cannot run Claude Code's tools");
   const ask = (content) => fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model: "gemini", messages: [{ role: "user", content }] }) });
   assert.deepEqual((await (await ask("Hi")).json()).content, [text("안녕 [DONE]")]);
   assert.deepEqual(asked.at(-1), ["POST", "/v1beta/interactions", "k"]);
   assert.equal((await ask("Break")).status, 529, "a broken connection is a refusal, not the end of the process");
+  isRevoked = true;
+  const lost = next();
+  await ask("Hi");
+  assert.deepEqual(await lost, { lost: "API key not valid." }, "a refused key is told once, and told gone when it works again");
+  isRevoked = false;
+  const found = next();
+  await ask("Hi");
+  await ask("Hi");
+  assert.deepEqual(await found, { lost: null });
   const limited = await ask("Limit");
   assert.deepEqual([limited.status, decodeURIComponent(limited.headers.get("x-empstack-reason"))], [529, "Spent"]);
 });

@@ -3,16 +3,17 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { contextNow, sessionAutocompact } from './compaction'
 import { report } from './config'
+import { cancel, connect, disconnect, failed, pasted, steps } from './connect'
 import { isRestartDue } from './desktop-sync'
-import { limits } from './guests'
-import { guests, usable } from './guest-models'
+import { asking, isCodexMissing, limits } from './guests'
+import { guests, lost, usable } from './guest-models'
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { STAGES } from './lib/stages.mjs'
-import { CLAUDE_CALLS } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
 import { LABELS, agentLine, agentNumbers, foldStep, isFolded, limitRows, note, runLine, viewOf } from './panel'
-import type { Agent, AgentStatus, Entry, Group, Guests, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
+import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
 import { catalog, ready, seen } from './seen'
@@ -171,7 +172,7 @@ export const register = (on: Parameters<Register>[0]) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Input } = $.ui.resolve(e)
+    const { Box, Text, Button, Input, Link: WebLink } = $.ui.resolve(e)
     const claudeMark = <Box width={1} height={1} backgroundColor={CLAUDE} />
     const isTerminal = e.surface === 'terminal'
     const sizeWidth = isTerminal ? SIZE_WIDTH.terminal : SIZE_WIDTH.other
@@ -237,7 +238,40 @@ export const register = (on: Parameters<Register>[0]) => {
             <Text key="extra-gap" dimColor> </Text>,
             extra.edit ? field(extra.edit, false) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
           ]
-    const controls = (row: SwitchRow) => [...choices(row), ...extra(row)]
+    const pressLink = (key: string, text: string, onPress: () => Promise<void>, isMain = false) =>
+      pressed(
+        <Button key={key} plain hover={{ underline: true }} onPress={() => void onPress().catch(error => report($, key, error))}>
+          <Text bold={isMain} color={isMain ? HEAD : undefined} dimColor={!isMain}>{text}</Text>
+        </Button>,
+      )
+    const linkControls = ({ company, now }: NonNullable<SwitchRow['link']>) => {
+      if (now.at === 'off') return [pressLink(`connect:${company}`, now.installs ? labels.connectInstall : labels.connect, () => connect($, company), true)]
+      if (now.at === 'asking') return [<Text key="link-now" dimColor>{labels.starting}</Text>]
+      const told = now.at === 'browser' && now.code ? labels.browserFar : now.at === 'on' ? labels.connected : now.at === 'key' && !now.watches ? labels.keyFar : labels[now.at]
+      return [
+        <Text key="link-now" bold={now.at === 'on'} color={now.at === 'on' ? VALUE : NOW} wrap="wrap">{told}</Text>,
+        <Text key="link-gap" dimColor>{isTerminal ? ' · ' : '·'}</Text>,
+        now.at === 'on' ? pressLink(`disconnect:${company}`, labels.disconnect, () => disconnect($, company)) : pressLink(`cancel:${company}`, labels.cancel, () => cancel($, company)),
+      ]
+    }
+    // Under the row of a company being connected: its page, and what has to be typed there or here.
+    const linkNeeds = ({ company, now }: NonNullable<SwitchRow['link']>) =>
+      now.at === 'browser' || now.at === 'key'
+        ? [
+            <Box key={`link-page:${company}`} flexDirection="row" flexWrap="wrap" paddingLeft={4}>
+              <WebLink href={now.url} label={labels.openPage} />
+              {now.at === 'browser' && now.code ? <Text>{`  ${labels.enterCode} `}<Text bold>{now.code}</Text></Text> : null}
+            </Box>,
+            ...(now.at === 'key'
+              ? [
+                  <Box key={`link-key:${company}`} paddingLeft={4}>
+                    <Input key={`key:${company}`} placeholder={labels.pasteKey} submitLabel={labels.connect} onSubmit={(value: string) => void pasted($, company, value).catch(error => report($, 'pasted key', error))} />
+                  </Box>,
+                ]
+              : []),
+          ]
+        : []
+    const controls = (row: SwitchRow) => row.link ? linkControls(row.link) : [...choices(row), ...extra(row)]
     const choices = (row: SwitchRow) => {
       const edit = row.edit
       if ((edit?.kind === 'option' || edit?.kind === 'cache' || edit?.kind === 'compaction') && row.options)
@@ -280,7 +314,14 @@ export const register = (on: Parameters<Register>[0]) => {
     // the overlay is on, only one taken once it has sent a system prompt.
     const isSent = started.promptOverlay !== 'on' || shrink !== undefined || overlayHealth() === 'refused'
     if (reading && firstReading === undefined && parts?.at === measured && isSent) firstReading = startOf(reading)
-    const guestsHere: Guests = Object.fromEntries([...guests].filter(([company]) => usable.has(company)).map(([company, { id, models }]) => [company, { id, models: models.map(model => model.id) }]))
+    const guestsHere: Guests = Object.fromEntries(
+      COMPANIES.map(company => {
+        const guest = usable.has(company) ? guests.get(company) : undefined
+        const trouble = failed.get(company) ?? lost.get(company)
+        const link: Link = steps.get(company) ?? (guest && !trouble ? { at: 'on' } : asking.has(company) ? { at: 'asking' } : { at: 'off', installs: company === 'gpt' && isCodexMissing, ...(trouble && { trouble }) })
+        return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id) }) }]
+      }),
+    )
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
@@ -678,6 +719,7 @@ export const register = (on: Parameters<Register>[0]) => {
                       )}
                     </Box>,
                     ),
+                    ...(row.link ? linkNeeds(row.link) : []),
                     ...(row.unreadable !== undefined && row.edit
                       ? [
                           <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={switchNameWidth(view.switches)}>

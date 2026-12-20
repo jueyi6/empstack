@@ -1109,6 +1109,9 @@ const SETTINGS = [
   'skill fold: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
+  'GPT and Gemini',
+  'gpt: [Install Codex and connect]',
+  'gemini: [Connect]',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
 const OFF = 'adaptive autocompact: on · [off]'
@@ -1160,6 +1163,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '중첩 세션',
     '무인 실행',
     'empstack specials',
+    'GPT · Gemini',
     'autocompact',
     '  세션 · 기본 서브에이전트',
     '  서브에이전트 종류별',
@@ -2943,7 +2947,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
   expect(cardFor(nodes.find(node => node.type === 'Text' && textOf(node) === ' › 구현'))).toBe(TIPS.Korean['stage/Build'])
   // Every card is a tip, by the key the module drew it under; a key with no tip draws no card.
   const keyOf = new Map(Object.entries(TIPS.Korean).map(([key, text]) => [text, key]))
-  const pressable = nodes.filter(node => node.type === 'Button' && /^(set|edit):/.test(String(node.props?.key ?? '')))
+  const pressable = nodes.filter(node => node.type === 'Button' && /^(set|edit|connect):/.test(String(node.props?.key ?? '')))
   expect(nodes.filter(isCard).map(card => textOf(card)).filter(text => !keyOf.has(text))).toEqual([])
   const switches = nodes.filter(node => String(node.props?.key ?? '').startsWith('switch:'))
   expect(switches.filter(node => !keyOf.has(cardFor(node) ?? '')).map(node => node.props?.key)).toEqual([])
@@ -4464,26 +4468,45 @@ const GEMINI_MODEL = { id: 'gemini-helium', name: 'Gemini Helium', window: 1_048
 const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS } as object, ...world }: World & { line?: object | null } = {}) => {
   const opened: (readonly string[])[] = []
   const base = engine(on, { platform: 'linux', env: { PATH: '/usr/bin:/opt/bin' }, switches: 'feature: gpt high\n', ...world, disk: { '/opt/bin/codex': '', '/opt/bin/node': '', ...world.disk } })
+  // What each child says, and what was typed to it.
+  type Child = { name: string; said: string[]; wake: () => void; heard: string[] }
+  const children: Child[] = []
   on('process.open', (_, e) => {
     opened.push(e.argv)
+    const name = e.argv[1].split('/').at(-1)!
+    const first = name === 'gpt-bridge.mjs' ? line : name === 'gemini-bridge.mjs' ? { port: 8, token: 'g', model: GEMINI_MODEL, models: [GEMINI_MODEL] } : null
+    children.push({ name, said: first ? [`${JSON.stringify(first)}\n`] : [], wake: () => {}, heard: [] })
     return { value: { token: 'child' } } as never
   })
-  const said = line ? [`${JSON.stringify(line)}\n`] : []
   // The engine gives each child a token of its own, first read in the order they were opened.
   const readers: string[] = []
-  let wake = () => {}
   on('process.read', async (_, e) => {
-    const isFirst = !readers.includes(e.token)
-    if (isFirst) readers.push(e.token)
-    if (opened[readers.indexOf(e.token)][1].endsWith('/gemini-bridge.mjs')) return { value: isFirst ? { stream: 'stdout', text: `${JSON.stringify({ port: 8, token: 'g', model: GEMINI_MODEL, models: [GEMINI_MODEL] })}\n` } : await new Promise(() => {}) } as never
-    while (said.length === 0) await new Promise<void>(resolve => (wake = resolve))
-    return { value: { stream: 'stdout', text: said.shift() } } as never
+    if (!readers.includes(e.token)) readers.push(e.token)
+    const child = children[readers.indexOf(e.token)]
+    while (child.said.length === 0) await new Promise<void>(resolve => (child.wake = resolve))
+    return { value: { stream: 'stdout', text: child.said.shift() } } as never
   })
-  const says = (text: string) => {
-    said.push(text)
-    wake()
+  on('process.send', (_, e) => {
+    children[readers.indexOf(e.token)].heard.push(String(e.text))
+    return { value: undefined } as never
+  })
+  const closed: string[] = []
+  on('process.close', (_, e) => {
+    closed.push(children[readers.indexOf(e.token)].name)
+    return { value: undefined } as never
+  })
+  const last = (name: string) => children.filter(child => child.name === name).at(-1)!
+  const says = (text: string, name = 'gpt-bridge.mjs') => {
+    const child = last(name)
+    child.said.push(text)
+    child.wake()
   }
-  return { ...base, opened, says }
+  // Where connect.mjs stands.
+  const links = async (step: object) => {
+    says(`${JSON.stringify(step)}\n`, 'connect.mjs')
+    await settled()
+  }
+  return { ...base, opened, says, links, closed, typed: () => last('connect.mjs').heard }
 }
 
 test('a switch pinned to gpt spawns its subagent on the account\'s default GPT model, a named one as named, and a Claude seat on its own', async ($, on) => {
@@ -4536,7 +4559,7 @@ test('a Gemini key alone gives a Gemini subagent type and switches pinned to Gem
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gemini', model: 'opus' })
   expect(models).toEqual(['gemini-helium', 'gemini-4-neon', 'gemini-helium'])
   expect(opened.length).toBe(1)
-  expect(opened[0].length).toBe(2)
+  expect(opened[0].slice(2)).toEqual(['/data'])
   expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('1048576')
 })
 
@@ -4559,7 +4582,7 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = async () => between(await switchRows(ui, 'Switches'), 'GPT and Gemini', 'claude fallback:')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt model: [auto] (gpt-one)', 'gpt autocompact: [default]', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [auto] (gpt-one)', 'gpt autocompact: [default]', 'claude fallback: [on] · off'])
   const choices = async () => (await ui.findAll({ type: 'Button' })).map(button => button.key).filter(key => key?.startsWith('pick:'))
   expect(await choices()).toEqual([])
 
@@ -4570,12 +4593,125 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   await ui.press({ key: 'pick:gpt model:gpt-two' })
   expect(await choices()).toEqual([])
   await typeIn(ui, 'edit:gpt autocompact', '150k')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt model: [gpt-two]', 'gpt autocompact: [150k] (next session)', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [gpt-two]', 'gpt autocompact: [150k] (next session)', 'claude fallback: [on] · off'])
   expect(world.board()).toMatch(/^gpt model: gpt-two$/m)
   expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({ 'gpt-two': { autoCompactWindow: 150_000 } })
 
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
   expect(world.models).toEqual(['gpt-two'])
+  await ui.unmount()
+})
+
+const linkRows = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) => (await switchRows(ui, 'Switches')).filter(row => /^(gpt|gemini):/.test(row))
+
+test('one press connects Gemini: the key goes to its process alone, and the models are in use at once', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', settingsFile: '{}\n', settings: {}, env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: [Connect]'])
+  expect(world.opened).toEqual([])
+
+  await ui.press({ key: 'connect:gemini' })
+  await settled()
+  expect(world.opened.map(argv => argv.slice(2))).toEqual([['gemini', '/data']])
+  await world.links({ at: 'key', url: 'https://aistudio.google.com/apikey', watches: true })
+  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: copy a key on the page that opened · cancel'])
+  expect((await ui.find({ type: 'Link' }))?.props.href).toBe('https://aistudio.google.com/apikey')
+  await ui.input({ key: 'key:gemini', text: ' AQ.secret ' })
+  expect(world.typed()).toEqual(['AQ.secret\n'])
+  await world.links({ at: 'key', url: 'https://aistudio.google.com/apikey', watches: true, refused: 'API key not valid.' })
+  expect(await ui.find({ type: 'Text', text: 'API key not valid.' })).toBeDefined()
+
+  world.disk.set('/data/gemini-key.json', '{}')
+  await world.links({ done: true })
+  expect(await linkRows(ui)).toEqual(['gpt: [Install Codex and connect]', 'gemini: [connected] · disconnect'])
+  expect(world.registered.map(({ name }) => name)).toContain('gemini')
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').modelPicker.options.map(({ model }: { model: string }) => model)).toEqual(['gemini-helium'])
+  expect([...world.disk.values()].some(text => text.includes('AQ.secret'))).toBe(false)
+  await ui.unmount()
+})
+
+test('disconnecting takes the models out, stays so in the next session though Codex is signed in, and one press brings them back', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', settingsFile: '{}\n', settings: {} })
+  const listed = () => (JSON.parse(world.files['settings.json'] ?? '{}').modelPicker?.options ?? []).length
+  await $.session.start(START)
+  await settled()
+  expect(listed()).toBe(2)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'disconnect:gpt' })
+  await settled()
+  expect([await linkRows(ui), listed(), world.closed]).toEqual([['gpt: [Connect]', 'gemini: [Connect]'], 0, ['gpt-bridge.mjs']])
+  await $.session.start(START)
+  await settled()
+  expect([await linkRows(ui), world.opened.length]).toEqual([['gpt: [Connect]', 'gemini: [Connect]'], 1])
+
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  expect(world.opened.at(-1)!.slice(2)).toEqual(['gpt', '/data', '/opt/bin/codex'])
+  await world.links({ done: true })
+  expect([await linkRows(ui), listed()]).toEqual([['gpt: [connected] · disconnect', 'gemini: [Connect]'], 2])
+  await ui.unmount()
+})
+
+test('a sign-in shows its code and can be cancelled, one that fails says why, and one that runs out asks for another', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', line: { reason: 'Codex is not signed in', isSignIn: true } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const isShown = async (text: string | RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  expect([(await linkRows(ui))[0], await isShown(/not signed in/)]).toEqual(['gpt: [Connect]', false])
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  await world.links({ at: 'browser', url: 'https://code', code: 'AB-12' })
+  expect([(await linkRows(ui))[0], await isShown('AB-12')]).toEqual(['gpt: open the page and enter the code · cancel', true])
+  await ui.press({ key: 'cancel:gpt' })
+  await settled()
+  expect([(await linkRows(ui))[0], world.closed.at(-1)]).toEqual(['gpt: [Connect]', 'connect.mjs'])
+
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  await world.links({ reason: 'Denied' })
+  expect([(await linkRows(ui))[0], await isShown('Denied')]).toEqual(['gpt: [Connect]', true])
+  await ui.unmount()
+})
+
+for (const [name, path, times] of [['the Codex empstack installed is renewed beside the session, then not for a week', '/usr/bin', 1], ['a Codex of the person\'s own is never renewed', '/usr/bin:/opt/bin', 0]] as const)
+  test(name, async ($, on) => {
+    // A file of the test's disk is from 1970.
+    const { runs, clock } = gptWorld(on, { env: { PATH: path }, disk: { '/usr/bin/node': '', '/data/codex/node_modules/.bin/codex': '', '/data/codex/renewed': '' } })
+    const renewals = () => runs.filter(argv => argv.slice(-2).join() === 'update,/data').length
+    await clock.advance(8 * 24 * 3_600_000)
+    for (const _ of [1, 2]) {
+      await $.session.start(START)
+      await settled()
+      expect(renewals()).toBe(times)
+    }
+  })
+
+test('while Codex is asked for the first time whether it is signed in, its row says so and offers nothing', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', line: null })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await linkRows(ui))[0]).toBe('gpt: connecting…')
+  world.says(`${JSON.stringify({ port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS })}\n`)
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [connected] · disconnect')
+  await ui.unmount()
+})
+
+test('a sign-in the company stops taking asks for a new one until it answers again', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  world.says('{"lost":"Sign in again"}\n')
+  await settled()
+  expect([(await linkRows(ui))[0], await ui.find({ type: 'Text', text: 'Sign in again' })]).toMatchObject(['gpt: [Connect]', {}])
+  world.says('{"lost":null}\n')
+  await settled()
+  expect((await linkRows(ui))[0]).toBe('gpt: [connected] · disconnect')
   await ui.unmount()
 })
 
@@ -4649,10 +4785,10 @@ test('the model and its window are told to Claude Code at the start, from Codex 
 })
 
 test('a Codex CLI that is not signed in is started once, and what the person set stays', async ($, on) => {
-  const { opened, variable, disk } = gptWorld(on, { line: { reason: 'the Codex CLI is not signed in' }, env: { PATH: '/opt/bin', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' } })
+  const { opened, variable, disk } = gptWorld(on, { line: { reason: 'Codex is not signed in', isSignIn: true }, env: { PATH: '/opt/bin', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '5' } })
   await $.session.start(START)
   await settled()
-  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toMatch(/not signed in \(run codex login\)/)
+  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toMatch(/not signed in \(press Connect beside gpt/)
   await $.session.start(START)
   await settled()
   expect(opened.length).toBe(1)

@@ -4,8 +4,9 @@
 // When a guest cannot answer, a Claude model answers the same step and says why, unless the `claude fallback` switch is off: then the error stands.
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
-import { report } from './config'
-import { defaults, type Guest, guestFile, guests, keep, readGuest, usable } from './guest-models'
+import { report, stateRoot } from './config'
+import { defaults, type Guest, guestFile, guests, keep, lost, off, readGuest, turnOff, usable } from './guest-models'
+import { startDetached } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
 import { COMPANIES as NAMES, type Company, guestIds, guestOf, valueFor } from './lib/switchboard.mjs'
@@ -15,9 +16,10 @@ import type { Fetch } from './tool-output-fold'
 
 type Stream = AsyncGenerator<TurnStepChunk, TurnStepResult>
 type Bridge = { port: number; token: string; model: Omit<Guest, 'models'>; models: Guest['models']; reason?: undefined }
-type Refused = { reason: string }
+// `isSignIn`: the company took no sign-in or key.
+type Refused = { reason: string; isSignIn?: true }
 // What starts a company's bridge on this computer, or why nothing can.
-type Way = { args: readonly string[]; hint?: (reason: string) => string; reason?: undefined } | Refused
+type Way = { args: readonly string[]; reason?: undefined } | Refused
 
 const COMPANIES: Record<Company, { about: string; shown: (model: string) => string }> = {
   gpt: {
@@ -42,19 +44,44 @@ async function placeOf($: EngineInterface) {
   return { windows, path, exists: (file: string) => $.fs.exists(file).catch(() => false) }
 }
 
+// A Codex of the person's own is theirs to update. The one empstack installed is renewed here once a week, beside the session.
+const RENEW_MS = 7 * 24 * 3_600_000
+async function renewCodex($: EngineInterface) {
+  const folder = await stateRoot($)
+  const stamp = `${folder}/codex/renewed`
+  const last = await $.fs.stat(stamp).then(stat => stat.mtimeMs, () => undefined)
+  if (last === undefined || (await $.clock.now()) - last < RENEW_MS || (await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'))) return
+  const [{ program }, node] = [await codexHere($), await nodeHere($)]
+  if (node === undefined || !program?.replace(/\\/g, '/').startsWith(`${folder.replace(/\\/g, '/')}/`)) return
+  await $.fs.write(stamp, '')
+  await startDetached($, `${folder}/codex/renewed`, [node, `${$.plugin.root}/hooks/connect.mjs`, 'update', folder])
+}
+
+const pressConnect = (company: Company, reason: string) => `${reason} (press Connect beside ${company} in empstack's sidebar)`
+
+export async function codexHere($: EngineInterface) {
+  const codex = await findCodex({ ...(await placeOf($)), own: `${await stateRoot($)}/codex` })
+  isCodexMissing = codex.program === undefined
+  return codex
+}
+export let isCodexMissing = false
+
 async function wayTo($: EngineInterface, company: Company): Promise<Way> {
-  // The bridge finds the key in its own environment, so it is on no command line.
-  if (company === 'gemini') return (await $.env.get('GEMINI_API_KEY')) ? { args: [] } : { reason: 'GEMINI_API_KEY is not set (aistudio.google.com/apikey gives a key)' }
-  const codex = await findCodex(await placeOf($))
-  if (codex.program === undefined) return { reason: codex.reason }
-  return { args: [codex.program], hint: reason => (reason.includes('not signed in') ? `${reason} (run ${codex.login})` : reason) }
+  if (off.has(company)) return { reason: pressConnect(company, 'disconnected') }
+  if (company === 'gemini') {
+    // The bridge finds the key itself, so it is on no command line and in nothing this module holds.
+    const folder = await stateRoot($)
+    return (await $.fs.exists(`${folder}/gemini-key.json`).catch(() => false)) || (await $.env.get('GEMINI_API_KEY')) ? { args: [folder] } : { reason: pressConnect(company, 'there is no Gemini API key') }
+  }
+  const codex = await codexHere($)
+  return codex.program === undefined ? { reason: pressConnect(company, codex.reason) } : { args: [codex.program] }
 }
 
 // How much of the person's ChatGPT plan is used, as Codex told it last.
 export let limits: readonly GptLimit[] = []
 
 // The bridge's later lines. Ends when the process does, and the next request starts another.
-async function heard($: EngineInterface, token: string) {
+async function heard($: EngineInterface, company: Company, token: string) {
   let rest = ''
   for (;;) {
     const piece = await $.process.read({ token })
@@ -62,17 +89,30 @@ async function heard($: EngineInterface, token: string) {
     if (piece.stream !== 'stdout' || !('text' in piece)) continue
     const lines = (rest + piece.text).split('\n')
     rest = lines.pop() ?? ''
-    for (const line of lines) limits = (JSON.parse(line) as { limits: GptLimit[] }).limits
+    for (const line of lines) {
+      const told = JSON.parse(line) as { limits: GptLimit[] } | { lost: string | null }
+      if ('limits' in told) limits = told.limits
+      else if (told.lost === null) lost.delete(company)
+      else lost.set(company, told.lost)
+    }
     if (lines.length) $.ui.invalidate('ui.render')
   }
 }
 
+export async function nodeHere($: EngineInterface) {
+  return findNode(await placeOf($))
+}
+export const NO_NODE = 'Node.js is not on the PATH (nodejs.org)'
+
+// Each company's bridge process, by its token.
+const processes = new Map<Company, string>()
 async function started($: EngineInterface, company: Company): Promise<Bridge | Refused> {
   const way = await wayTo($, company)
   if (way.reason !== undefined) return way
-  const node = await findNode(await placeOf($))
-  if (node === undefined) return { reason: 'Node is not on the PATH' }
+  const node = await nodeHere($)
+  if (node === undefined) return { reason: NO_NODE }
   const { token } = await $.process.open({ argv: [node, `${$.plugin.root}/hooks/${company}-bridge.mjs`, ...way.args] })
+  processes.set(company, token)
   let text = ''
   while (!text.includes('\n')) {
     const piece = await $.process.read({ token })
@@ -80,9 +120,13 @@ async function started($: EngineInterface, company: Company): Promise<Bridge | R
     if (piece.stream === 'stdout' && 'text' in piece) text += piece.text
   }
   const first = JSON.parse(text) as Bridge | Refused
-  if (first.reason !== undefined) return { reason: way.hint?.(first.reason) ?? first.reason }
+  if (first.reason !== undefined) {
+    if (!first.isSignIn) return first
+    if (guests.has(company)) lost.set(company, first.reason)
+    return { ...first, reason: pressConnect(company, first.reason) }
+  }
   const mine = running.get(company)
-  void heard($, token)
+  void heard($, company, token)
     .catch(() => undefined)
     .then(() => {
       if (running.get(company) === mine) running.delete(company)
@@ -127,6 +171,8 @@ async function tellWindow($: EngineInterface) {
 
 async function known($: EngineInterface, company: Company, guest: Guest) {
   const isNew = JSON.stringify(guests.get(company)) !== JSON.stringify(guest)
+  usable.add(company)
+  lost.delete(company)
   if (isNew) await keep($, company, guest)
   await tellWindow($)
   if (!isNew) return
@@ -136,22 +182,65 @@ async function known($: EngineInterface, company: Company, guest: Guest) {
 }
 
 // Where the person has a company's models, the lead also gets a subagent type that runs on one.
+// The companies whose bridge is asked for the first time.
+export const asking = new Set<Company>()
+const types = new Map<Company, { dispose: () => Promise<void> }>()
 async function offer($: EngineInterface, company: Company) {
+  const guest = await readGuest($, company)
   if ((await wayTo($, company)).reason !== undefined) return
   usable.add(company)
-  const guest = await readGuest($, company)
   // Asked once; a refusal is kept too, so a computer whose Codex is not signed in starts it once and not at every session.
-  if (guest === undefined) void bridge($, company).then(async found => (found.reason === undefined ? undefined : $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason })))).catch(() => undefined)
+  if (guest === undefined) {
+    asking.add(company)
+    void bridge($, company)
+      .then(async found => (found.reason === undefined ? undefined : $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason }))))
+      .catch(() => undefined)
+      .then(() => {
+        asking.delete(company)
+        $.ui.invalidate('ui.render')
+      })
+  }
   else if ('models' in guest) await tellWindow($)
-  await $.agent.register({
+  await types.get(company)?.dispose()
+  types.set(company, await $.agent.register({
     name: company,
     description: `General-purpose subagent on ${COMPANIES[company].about}, or a second opinion from outside Claude.`,
     prompt:
       'You are a subagent in Claude Code. Do the task you are given completely, with the tools you have, and nothing beyond it. Your last message is all the caller sees: give what was found or changed, with file paths, and what you could not do.',
-  })
+  }))
+}
+
+async function stopBridge($: EngineInterface, company: Company) {
+  running.delete(company)
+  const token = processes.get(company)
+  processes.delete(company)
+  if (token !== undefined) await $.process.close({ token }).catch(() => undefined)
+}
+
+// The company's models come into use in this session at once. Gives why they cannot.
+export async function joined($: EngineInterface, company: Company): Promise<string | undefined> {
+  await $.fs.write(await guestFile($, company), '{}')
+  off.delete(company)
+  await stopBridge($, company)
+  const found = await bridge($, company)
+  if (found.reason !== undefined) return found.reason
+  await offer($, company)
+  // The rows a disconnect took out of the /model list come back even when the models are the same.
+  await syncBoard($)
+}
+
+export async function parted($: EngineInterface, company: Company) {
+  await turnOff($, company)
+  if (company === 'gpt') limits = []
+  await stopBridge($, company)
+  await types.get(company)?.dispose()
+  types.delete(company)
+  await syncBoard($)
+  await tellWindow($)
 }
 
 export async function offered($: EngineInterface) {
+  void renewCodex($).catch(error => report($, 'Codex update', error))
   for (const company of NAMES) await offer($, company).catch(error => report($, company, error))
 }
 

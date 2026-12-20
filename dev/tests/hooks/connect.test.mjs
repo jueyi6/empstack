@@ -1,0 +1,152 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { dropKey, isKeyText, keepKey, keptKey } from "../../../plugin/hooks/lib/kept-key.mjs";
+
+const CONNECT = fileURLToPath(new URL("../../../plugin/hooks/connect.mjs", import.meta.url));
+const KEY = `AQ.${"a".repeat(40)}`;
+
+async function folderFor(t) {
+  const folder = await mkdtemp(join(tmpdir(), "empstack-connect-"));
+  t.after(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }));
+  return folder;
+}
+
+// The process, with its lines as they come. SSH_TTY keeps it off this computer's browser and clipboard.
+function connecting(t, args, { env = {}, cwd } = {}) {
+  const child = spawn(process.execPath, [CONNECT, ...args], { cwd, env: { ...process.env, BROWSER: "", GEMINI_API_KEY: "", SSH_TTY: "far", ...env }, stdio: ["pipe", "pipe", "inherit"] });
+  t.after(() => child.kill());
+  const lines = [];
+  let wake;
+  let rest = "";
+  child.stdout.setEncoding("utf8").on("data", (piece) => {
+    const all = (rest + piece).split("\n");
+    rest = all.pop();
+    lines.push(...all.map((line) => JSON.parse(line)));
+    wake?.();
+  });
+  const next = async () => {
+    while (!lines.length) await new Promise((resolve) => (wake = resolve));
+    return lines.shift();
+  };
+  return { child, next, type: (text) => child.stdin.write(`${text}\n`) };
+}
+
+// Google, for which `answers` gives the status a key gets, one after the other, the last one for good.
+async function google(t, answers) {
+  const server = createServer((req, res) => {
+    const statuses = answers[req.headers["x-goog-api-key"]] ?? [400];
+    const status = statuses.length > 1 ? statuses.shift() : statuses[0];
+    res.writeHead(status).end(JSON.stringify(status === 200 ? { models: [] } : { error: { message: status === 503 ? "Overloaded" : "API key not valid." } }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  return { GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}` };
+}
+
+test("a kept key comes back whole, is in no readable file on Windows, and is gone once dropped", async (t) => {
+  const folder = await folderFor(t);
+  assert.equal(await keptKey(folder), undefined);
+  await keepKey(folder, KEY);
+  assert.equal(await keptKey(folder), KEY);
+  const file = join(folder, "gemini-key.json");
+  if (process.platform === "win32") assert.ok(!(await readFile(file, "utf8")).includes(KEY));
+  else assert.equal((await stat(file)).mode & 0o777, 0o600);
+  await dropKey(folder);
+  assert.equal(await keptKey(folder), undefined);
+  // Where the system's own store fails, the file holds it.
+  await keepKey(folder, KEY, "linux");
+  assert.equal(await keptKey(folder), KEY);
+  assert.deepEqual([isKeyText(KEY), isKeyText('a"; rm -rf ~; aaaaaaaaaaaa'), isKeyText("short")], [true, false, false]);
+});
+
+test("a pasted key is checked with Google and kept, and a wrong one says why and leaves the field open", async (t) => {
+  const folder = await folderFor(t);
+  const { next, type } = connecting(t, ["gemini", folder], { env: await google(t, { [KEY]: [200] }) });
+  const page = { at: "key", url: "https://aistudio.google.com/apikey", watches: false };
+  assert.deepEqual(await next(), page);
+  type("not a key");
+  assert.deepEqual(await next(), { ...page, refused: "this is not an API key" });
+  type(`AIza${"b".repeat(35)}`);
+  assert.deepEqual([await next(), await next()], [{ at: "checking" }, { ...page, refused: "API key not valid." }]);
+  assert.equal(await keptKey(folder), undefined);
+  type(`  ${KEY} `);
+  assert.deepEqual([await next(), await next()], [{ at: "checking" }, { done: true }]);
+  assert.equal(await keptKey(folder), KEY);
+});
+
+test("disconnecting forgets the kept key, though nothing is on the process's input", async (t) => {
+  const folder = await folderFor(t);
+  await keepKey(folder, KEY);
+  const { child, next } = connecting(t, ["forget", folder]);
+  child.stdin.end();
+  assert.deepEqual(await next(), { done: true });
+  assert.equal(await keptKey(folder), undefined);
+});
+
+test("a kept key Google refuses gives way to a good one in the environment", async (t) => {
+  const folder = await folderFor(t);
+  await keepKey(folder, `AQ.${"b".repeat(40)}`);
+  const env = { ...(await google(t, { [KEY]: [200] })), GEMINI_API_KEY: KEY };
+  assert.deepEqual(await connecting(t, ["gemini", folder], { env }).next(), { done: true });
+  assert.equal(await keptKey(folder), undefined);
+});
+
+test("a new key that Google does not take yet is asked about again", async (t) => {
+  const folder = await folderFor(t);
+  const { next, type } = connecting(t, ["gemini", folder], { env: await google(t, { [KEY]: [401, 200] }) });
+  await next();
+  type(KEY);
+  assert.deepEqual([await next(), await next()], [{ at: "checking" }, { done: true }]);
+});
+
+test("a key that is there already connects without a question, and Google being down is no reason to ask for another", async (t) => {
+  const folder = await folderFor(t);
+  const env = { ...(await google(t, { [KEY]: [200, 503] })), GEMINI_API_KEY: KEY };
+  assert.deepEqual(await connecting(t, ["gemini", folder], { env }).next(), { done: true });
+  assert.equal(await keptKey(folder), undefined, "the person's own variable stays the only copy");
+  assert.deepEqual(await connecting(t, ["gemini", folder], { env }).next(), { reason: "Overloaded" });
+});
+
+// Codex is this Node with a script named as Codex's first argument is. `account` is what it holds at the start, `end` how the sign-in ends.
+async function codex(t, { account = null, end = { success: true, error: null } } = {}) {
+  const cwd = await folderFor(t);
+  await writeFile(
+    join(cwd, "app-server"),
+    `const say = (line) => console.log(JSON.stringify(line));
+    require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method, params } = JSON.parse(line);
+      if (id === undefined) return;
+      if (method === "account/read") return say({ id, result: { account: ${JSON.stringify(account)}, requiresOpenaiAuth: true } });
+      if (method !== "account/login/start") return say({ id, result: {} });
+      const isCode = params.type === "chatgptDeviceCode";
+      say({ id, result: isCode ? { type: params.type, loginId: "1", verificationUrl: "https://code", userCode: "AB-12" } : { type: params.type, loginId: "1", authUrl: "https://auth" } });
+      setTimeout(() => say({ method: "account/login/completed", params: { loginId: "1", ...${JSON.stringify(end)} } }), 50);
+    });`,
+  );
+  return cwd;
+}
+
+test("Codex signs in on its own page, or with a code where the browser is on another computer", async (t) => {
+  const cwd = await codex(t);
+  const args = ["gpt", cwd, process.execPath];
+  // BROWSER stands for the program that opens pages; this one fails without harm.
+  const here = connecting(t, args, { cwd, env: { BROWSER: join(cwd, "none") } });
+  assert.deepEqual([await here.next(), await here.next()], [{ at: "browser", url: "https://auth" }, { done: true }]);
+  const far = connecting(t, args, { cwd });
+  assert.deepEqual([await far.next(), await far.next()], [{ at: "browser", url: "https://code", code: "AB-12" }, { done: true }]);
+});
+
+test("a Codex that is signed in connects at once, and a sign-in that fails says why", async (t) => {
+  const signedIn = await codex(t, { account: { type: "chatgpt" } });
+  assert.deepEqual(await connecting(t, ["gpt", signedIn, process.execPath], { cwd: signedIn }).next(), { done: true });
+  const failing = await codex(t, { end: { success: false, error: "Denied" } });
+  const { next } = connecting(t, ["gpt", failing, process.execPath], { cwd: failing });
+  assert.deepEqual([(await next()).at, await next()], ["browser", { reason: "Denied" }]);
+});

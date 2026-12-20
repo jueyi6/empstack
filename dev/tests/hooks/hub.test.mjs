@@ -130,8 +130,8 @@ test("a company whose models are not known here keeps its line, settings and rec
 
 const rowOf = (model, via = "Codex CLI") => ({ model, label: model.toUpperCase(), description: `Through your ${via} (empstack)` });
 const ROWS = [rowOf("gpt-one"), rowOf("gpt-two"), rowOf("gemini-helium", "Gemini API key")];
-const pickerAfter = (modelPicker, rows = ROWS) => {
-  const { settings } = syncHub({ board: BOARD, settings: JSON.stringify({ theme: "dark", modelPicker }), hub: hubOf({}), rows });
+const pickerAfter = (modelPicker, rows = ROWS, gone = []) => {
+  const { settings } = syncHub({ board: BOARD, settings: JSON.stringify({ theme: "dark", modelPicker }), hub: hubOf({}), rows, gone });
   return settings && JSON.parse(settings).modelPicker;
 };
 
@@ -145,6 +145,13 @@ test("every model a company offers goes into the /model list, after the person's
 test("a model a company no longer offers leaves the list, and one whose company is not known now stays", () => {
   assert.deepEqual(pickerAfter({ options: [rowOf("gpt-old"), ...ROWS] }, ROWS.slice(0, 2)), { options: [ROWS[2], ROWS[0], ROWS[1]] });
   assert.equal(pickerAfter({ options: ROWS }, []), undefined);
+});
+
+test("a disconnected company's models leave the list, with nothing of empstack's left behind", () => {
+  const own = { model: "gpt-mine", label: "My GPT" };
+  assert.deepEqual(pickerAfter({ options: [own, ...ROWS] }, [], ["gpt", "gemini"]), { options: [own] });
+  const { settings } = syncHub({ board: BOARD, settings: JSON.stringify({ theme: "dark", modelPicker: { options: ROWS } }), hub: hubOf({}), gone: ["gpt", "gemini"] });
+  assert.deepEqual(JSON.parse(settings), { theme: "dark" });
 });
 
 test("a list the person made to replace Claude Code's own, or one that does not read, is left alone", () => {

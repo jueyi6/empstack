@@ -11,7 +11,7 @@ const KEPT = 32;
 function refusalOf({ message, codexErrorInfo: info } = {}, model) {
   if (info === "contextWindowExceeded") return tooLong();
   if (info === "modelNotFound") return new Refusal(404, "not_found_error", `model: ${model}`);
-  return unavailable(reasonOf(message));
+  return Object.assign(unavailable(reasonOf(message)), info === "unauthorized" && { isSignIn: true });
 }
 
 // Events of one thread, in order, for whichever request reads them.

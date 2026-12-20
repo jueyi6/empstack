@@ -13,6 +13,10 @@ export type Guest = Model & { models: Model[] }
 export const guests = new Map<Company, Guest>()
 // The companies whose models this computer can start now.
 export const usable = new Set<Company>()
+// The companies the person disconnected. empstack stays away from their Codex sign-in and their key until they press Connect.
+export const off = new Set<Company>()
+// Why a company that worked takes the person's sign-in or key no longer.
+export const lost = new Map<Company, string>()
 
 export const defaults = (): Partial<Record<Company, string>> => Object.fromEntries([...guests].map(([company, { id }]) => [company, id]))
 
@@ -26,14 +30,28 @@ export async function guestFile($: EngineInterface, company: Company) {
 
 export async function keep($: EngineInterface, company: Company, guest: Guest) {
   guests.set(company, guest)
+  off.delete(company)
   await $.fs.write(await guestFile($, company), JSON.stringify(guest))
 }
 
-// A reason in place of a model is why the bridge refused.
-export async function readGuest($: EngineInterface, company: Company): Promise<Guest | { reason: string } | undefined> {
-  const kept = await $.fs.read(await guestFile($, company)).then(text => JSON.parse(text) as Guest | { reason: string }, () => undefined)
+// A reason in place of a model is why the bridge refused; `isOff` is the person's own press.
+type Kept = Guest | { reason: string } | { isOff: true }
+export async function readGuest($: EngineInterface, company: Company): Promise<Kept | undefined> {
+  const kept = await $.fs.read(await guestFile($, company)).then(text => JSON.parse(text) as Kept, () => undefined)
   if (kept && 'models' in kept) guests.set(company, kept)
-  return kept && ('models' in kept || 'reason' in kept) ? kept : undefined
+  if (kept && 'isOff' in kept) {
+    off.add(company)
+    guests.delete(company)
+  } else off.delete(company)
+  return kept && ('models' in kept || 'reason' in kept || 'isOff' in kept) ? kept : undefined
+}
+
+export async function turnOff($: EngineInterface, company: Company) {
+  off.add(company)
+  guests.delete(company)
+  usable.delete(company)
+  lost.delete(company)
+  await $.fs.write(await guestFile($, company), JSON.stringify({ isOff: true }))
 }
 
 export async function readGuests($: EngineInterface) {

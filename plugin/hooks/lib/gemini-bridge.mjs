@@ -1,6 +1,7 @@
 // Answers Claude Code's requests for a Gemini model from Google's Interactions API. Claude Code sends only what is new of a conversation it has
 // going, and Google is sent all of it, so the conversations are held here. One that is not is refused as a lost thread: Claude Code then sends
 // all of it again.
+import { isKeyRefused } from "./google.mjs";
 import { Refusal, answerIn, answerTry, isObject, lost, tooLong, unavailable } from "./guest-answer.mjs";
 import { listOf, promptTexts, reasonOf, shortName } from "./guest-messages.mjs";
 import { requestOf, signatureOf, usageOf } from "./gemini-messages.mjs";
@@ -40,7 +41,7 @@ export function geminiBridge({ send, models, first, newId, wait }) {
 
   function refusalOf(error) {
     if (TOO_LONG.test(error.message)) return tooLong();
-    const refusal = unavailable(reasonOf(error.message, "Google"));
+    const refusal = Object.assign(unavailable(reasonOf(error.message, "Google")), isKeyRefused(error) && { isSignIn: true });
     if (isLimit(error)) limit = { refusal, until: Date.now() + STANDS_MS };
     return refusal;
   }

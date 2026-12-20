@@ -29,8 +29,24 @@ function refuse(response, error) {
   response.end(JSON.stringify(errorOf(refusal)));
 }
 
-// `ask(body, emit, signal)` answers one request. Gives where it listens.
-export function serve(ask) {
+// `ask(body, emit, signal)` answers one request. Gives where it listens. Says { lost: reason } when the company stops taking the person's sign-in or key,
+// and { lost: null } once it answers again.
+export function serve(answer) {
+  let isLost = false;
+  const tell = (reason) => {
+    if (isLost === (reason !== null)) return;
+    isLost = reason !== null;
+    say({ lost: reason });
+  };
+  const ask = async (...request) => {
+    try {
+      await answer(...request);
+      tell(null);
+    } catch (error) {
+      if (error.isSignIn) tell(error.message);
+      throw error;
+    }
+  };
   const token = randomBytes(24).toString("hex");
 
   async function stream(response, body, signal) {

@@ -177,23 +177,25 @@ Claude Code 워크플로(`Workflow` 도구)가 띄우는 에이전트는 Agent �
 
 ### GPT·Gemini 모델
 
-아래 중 하나를 갖추면 Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수 있습니다.
+Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수 있습니다. 사이드바 스위치 블록의 `GPT · Gemini` 묶음에서 한 번만 연결하면, 이후 모든 세션에서 터미널이든 데스크톱 앱이든 그대로 쓰입니다.
 
-- **GPT:** [Codex CLI](https://developers.openai.com/codex/cli)를 설치하고 로그인합니다(`npm install -g @openai/codex`, 그다음 `codex login`. Windows PowerShell에서는 이름만 쓰면 기본 보안 정책이 막는 스크립트가 실행되니 `npm.cmd`, `codex.cmd`로 입력하세요).
-- **Gemini:** [Google AI Studio](https://aistudio.google.com/apikey)에서 받은 Gemini API 키를 환경 변수 `GEMINI_API_KEY`에 넣고 터미널이나 데스크톱 앱을 다시 켭니다. Google AI Pro·Ultra 구독으로는 키를 대신할 수 없습니다.
+- **GPT:** `gpt` 옆의 `연결`을 누르고, 열린 페이지에서 ChatGPT에 로그인합니다. [Codex CLI](https://developers.openai.com/codex/cli)를 거치며, 없으면 버튼이 `Codex 설치하고 연결`로 바뀌어 empstack 폴더에 설치합니다(약 500MB). 이렇게 설치한 Codex는 empstack이 일주일에 한 번 새 버전으로 바꿉니다. 이미 로그인한 Codex가 있으면 누르지 않아도 연결됩니다.
+- **Gemini:** `gemini` 옆의 `연결`을 누르면 [Google AI Studio](https://aistudio.google.com/apikey)가 열립니다. 거기서 키를 만들어 복사하면 끝입니다. 줄이 키를 기다리는 동안에만 empstack이 클립보드에서 Gemini 키 모양의 글자를 찾아, Google에 확인한 뒤 보관합니다. 클립보드를 읽을 수 없는 환경이면 줄 아래 칸에 붙여넣으세요. 환경 변수 `GEMINI_API_KEY`가 있으면 누를 것이 없습니다. Google AI Pro·Ultra 구독으로는 키를 대신할 수 없습니다.
+
+`연결 해제`를 누르면 그 회사 모델이 `/model` 목록에서 빠지고, 다시 `연결`을 누를 때까지 쓰지 않습니다. 보관한 Gemini 키는 지우고, Codex 로그인은 그대로 둡니다. SSH로 접속했을 때는 내 컴퓨터에서 열 링크를 보여 주고, GPT는 코드도 함께 보여 줍니다. OpenAI나 Google이 로그인이나 키를 더 받아 주지 않으면 그 줄에 이유와 `연결`이 다시 나옵니다.
 
 이름을 적으면 그 모델로 동작합니다.
 
-- **지금 대화:** `/model gpt-6-luna`, `/model gemini-helium`처럼 치거나 `claude --model` 뒤에 같은 이름을 적습니다. Codex나 키를 찾은 첫 세션부터는 쓸 수 있는 모델이 모두 터미널의 `/model` 목록에도 나옵니다. empstack이 `settings.json`의 `modelPicker`에 그 줄을 적어 두며, 직접 넣은 줄은 건드리지 않습니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model`과 이름을 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
+- **지금 대화:** `/model gpt-6-luna`, `/model gemini-helium`처럼 치거나 `claude --model` 뒤에 같은 이름을 적습니다. 연결하면 쓸 수 있는 모델이 모두 터미널의 `/model` 목록에도 나옵니다. empstack이 `settings.json`의 `modelPicker`에 그 줄을 적어 두며, 직접 넣은 줄은 건드리지 않습니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model`과 이름을 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
 - **모든 서브에이전트:** 스위치보드에 `<스위치>: gpt high`, `gpt-6.2-sol high`나 `gemini-4-neon high` 같은 전체 이름, 또는 에이전트 파일의 `model: gpt-6-luna`. `gpt`는 계정의 기본 모델이고 `gemini`는 Gemini Helium이며, 아래처럼 바꿀 수 있습니다. 말로 GPT나 Gemini 서브에이전트를 부탁하면 `empstack:gpt`나 `empstack:gemini`가 시작됩니다.
 
-empstack이 Codex나 키를 찾으면 사이드바의 스위치 블록에 `GPT · Gemini` 묶음이 생깁니다. 스위치보드에 같은 줄을 직접 적어도 됩니다.
+연결하면 같은 묶음에서 아래도 정할 수 있습니다. 스위치보드에 같은 줄을 직접 적어도 됩니다.
 
 - `gpt model: gpt-5.6-luna`, `gemini model: gemini-3.5-flash-lite`: `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`면 위의 기본 모델입니다. 사이드바에서 값을 누르면 쓸 수 있는 모델이 나옵니다.
 - `gpt autocompact: 200k`, `gemini autocompact: 200k`: 그 회사 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 1M). Claude Code가 크기를 모델별로 저장하므로, `gpt`나 `gemini`가 가리키는 모델과 스위치에 적힌 모델마다 `settings.json`에 씁니다. 그 회사의 다른 모델로 대화해도 같은 지점에서 압축되지만, 에이전트 파일에만 적힌 모델로 도는 서브에이전트는 모델 자체 크기를 씁니다.
 - `claude fallback`: 모델이 답할 수 없을 때 Claude가 이어받을지 정합니다.
 
-실행은 그대로 Claude Code가 합니다. 모델은 Claude Code의 도구를 쓰고, 권한, 훅, 스킬, MCP 서버, 압축, `--resume`도 똑같이 적용되며, 대화 기록에는 그 모델 이름이 남습니다. 대화 도중에 Claude, GPT, Gemini를 바꿔도 이어집니다. 다른 곳으로 가는 것은 그 모델에 보내는 요청뿐입니다. 내 컴퓨터의 프로세스가 그 요청을 내 Codex CLI에 넘기거나, 내 키로 Google에 보냅니다. empstack은 Codex 로그인 정보를 읽지 않고, 키를 파일이나 명령줄에 남기지 않으며, Claude Code의 로그인 정보는 Anthropic에 보내는 요청에만 쓰입니다.
+실행은 그대로 Claude Code가 합니다. 모델은 Claude Code의 도구를 쓰고, 권한, 훅, 스킬, MCP 서버, 압축, `--resume`도 똑같이 적용되며, 대화 기록에는 그 모델 이름이 남습니다. 대화 도중에 Claude, GPT, Gemini를 바꿔도 이어집니다. 다른 곳으로 가는 것은 그 모델에 보내는 요청뿐입니다. 내 컴퓨터의 프로세스가 그 요청을 내 Codex CLI에 넘기거나, 내 키로 Google에 보냅니다. empstack은 Codex 로그인 정보를 읽지 않고, Claude Code의 로그인 정보는 Anthropic에 보내는 요청에만 쓰입니다. Gemini 키는 Windows에서는 내 계정으로만 풀리게 암호화해서, Mac에서는 키체인에, Linux에서는 나만 읽을 수 있는 파일에 보관하며, 대화나 로그, 명령줄에는 남지 않습니다.
 
 모델이 답할 수 없으면(Codex가 없거나 로그아웃됐을 때, 키가 없을 때, 한도가 찼을 때) 같은 단계를 Claude 모델이 이어받고 첫머리에 이유를 적습니다. 서브에이전트는 호출에 적힌 모델이, 대화는 마지막으로 쓴 Claude 모델(없으면 Sonnet)이 맡습니다. 다음 턴에는 그 모델을 다시 시도합니다. 스위치보드에 `claude fallback: off`를 적으면 Claude가 대신 답하지 않고 오류만 보이며, `/model`로 다른 모델을 고르면 됩니다. `/compact`는 대신할 모델 없이 오류를 보여 주며, `/model`로 Claude 모델을 고르면 됩니다.
 

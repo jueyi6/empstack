@@ -41,7 +41,14 @@ export function idleBlock(compaction: Compaction, mainTtl: string, labels: Label
 
 export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> & Partial<Record<Company, AutocompactSize>> }
 // Each company whose models the person has: its default model, and all of them.
-export type Guests = Partial<Record<Company, { id: string; models: readonly string[] }>>
+// Where connect.mjs stands while it connects a company.
+export type LinkStep =
+  | { at: 'starting' | 'installing' | 'checking' }
+  | { at: 'browser'; url: string; code?: string }
+  | { at: 'key'; url: string; watches: boolean; refused?: string }
+// `asking`: the company's bridge is asked for the first time whether it has a sign-in.
+export type Link = LinkStep | { at: 'on' | 'asking' } | { at: 'off'; installs?: boolean; trouble?: string }
+export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; link?: Link }>>
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
 export type Group = (typeof GROUPS)[number]
@@ -113,6 +120,7 @@ export type SwitchRow = {
   edit?: SwitchEdit
   // Claude Code applies it from settings.json; the rest are the switchboard's.
   isClaudeCode?: true
+  link?: { company: Company; now: Link }
   extra?: { value: string; isWarning?: boolean; edit?: { kind: 'idleMin' | 'foldSessions'; line: string; text: string } }
 }
 export type SwitchEdit =
@@ -569,7 +577,13 @@ export function switchesOf(
     }
   }
   const autocompact = MODELS.map(model => sizeRow(model, model))
-  const guestRows = COMPANIES.filter(company => guests[company] || board.autocompact[company] !== undefined || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {
+  const linkRow = (company: Company): SwitchRow[] => {
+    const now = guests[company]?.link
+    if (now === undefined) return []
+    const trouble = now.at === 'off' ? now.trouble : now.at === 'key' ? now.refused : undefined
+    return [{ name: company, value: '', link: { company, now }, ...(trouble ? { problem: trouble } : {}) }]
+  }
+  const modelRows = COMPANIES.filter(company => guests[company]?.id || board.autocompact[company] !== undefined || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {
     const line = `${company} model`
     const value = board.guestModel[company] ?? 'auto'
     return [
@@ -578,7 +592,7 @@ export function switchesOf(
         value,
         choices: ['auto', ...(guests[company]?.models ?? [])],
         edit: { kind: 'guest', line, text: value },
-        ...(value === 'auto' && guests[company] ? { hint: `(${guests[company].id})` } : {}),
+        ...(value === 'auto' && guests[company]?.id ? { hint: `(${guests[company].id})` } : {}),
         ...unreadable(line),
       },
       sizeRow(company, `${company} autocompact`),
@@ -652,7 +666,7 @@ export function switchesOf(
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
-    guests: guestRows.length > 0 ? [...guestRows, setting('claudeFallback', 'claude fallback')] : [],
+    guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,
@@ -723,6 +737,7 @@ export type Labels = Record<
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
+  | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'pasteKey'
   | 'gptLimit' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
@@ -744,6 +759,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
+    connected: 'connected', connect: 'Connect', connectInstall: 'Install Codex and connect', disconnect: 'disconnect', cancel: 'cancel', starting: 'connecting…', installing: 'installing Codex…', checking: 'checking the key…', browser: 'sign in on the page that opened', browserFar: 'open the page and enter the code', key: 'copy a key on the page that opened', keyFar: 'make a key and paste it', openPage: 'open the page', enterCode: 'code', pasteKey: 'or paste the key here',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel', badGuest: 'one of the models listed, or auto',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
@@ -766,6 +782,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
+    connected: '연결됨', connect: '연결', connectInstall: 'Codex 설치하고 연결', disconnect: '연결 해제', cancel: '취소', starting: '연결하는 중…', installing: 'Codex 설치 중…', checking: '키 확인 중…', browser: '열린 페이지에서 로그인', browserFar: '페이지를 열어 코드 입력', key: '열린 페이지에서 키를 복사하면 연결됨', keyFar: '키를 만들어 붙여넣기', openPage: '페이지 열기', enterCode: '코드', pasteKey: '키를 여기 붙여넣어도 됨',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열', badGuest: '아래 목록의 모델이나 auto',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',

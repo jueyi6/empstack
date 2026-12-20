@@ -51,6 +51,7 @@
 - **Prompts stay small.** The skill listing shows 5 of 55 skills, and the other 50 cost nothing until a step opens one. `/empstack:setup` also offers a short system prompt in place of the default one.
 - **Each repository learns from its own sessions.** Tools it leaves unused are no longer loaded, and one comes back in the same session when the model searches for it. A failure that keeps repeating is told at session start.
 - **Each subagent runs on the model its job needs.** The agent that starts it picks the model and effort for that job, unless you pinned them.
+- **GPT and Gemini too.** Connect ChatGPT or a Gemini key once in the sidebar, and their models run the conversation or any subagent inside Claude Code, with its tools and permissions. When one cannot answer, Claude takes over and says why.
 - **You see all of it.** A sidebar shows the stage, the steps, every subagent with its tokens, and how full the context is. The switches are there too, nearly all of them one click from changing.
 
 [Features](docs/features.md) explains each part, its switch and what was measured.
@@ -69,7 +70,7 @@ You need Claude Code 2.1.334 or newer and Node.js 22.18 or newer. Python 3.10 or
 
 3. Run `/empstack:setup` once. Skip it and every default applies, with Claude Code's own system prompt.
 
-It works in Claude Code only, not in Cursor or with other vendors' models.
+It works in Claude Code only, not in Cursor.
 
 <details>
 <summary>What setup does</summary>
