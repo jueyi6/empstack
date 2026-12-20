@@ -4,7 +4,7 @@
 // When a guest cannot answer, a Claude model answers the same step and says why, unless the `claude fallback` switch is off: then the error stands.
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
-import { report, stateRoot } from './config'
+import { placesOf, report, stateRoot } from './config'
 import { defaults, type Guest, guestFile, guests, keep, lost, off, readGuest, turnOff, usable } from './guest-models'
 import { startDetached } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
@@ -60,7 +60,13 @@ async function renewCodex($: EngineInterface) {
 const pressConnect = (company: Company, reason: string) => `${reason} (press Connect beside ${company} in empstack's sidebar)`
 
 export async function codexHere($: EngineInterface) {
-  const codex = await findCodex({ ...(await placeOf($)), own: `${await stateRoot($)}/codex` })
+  const codex = await findCodex({
+    ...(await placeOf($)),
+    own: `${await stateRoot($)}/codex`,
+    home: (await placesOf($)).home,
+    localAppData: await $.env.get('LOCALAPPDATA'),
+    list: folder => $.fs.list(folder).catch(() => []),
+  })
   isCodexMissing = codex.program === undefined
   return codex
 }

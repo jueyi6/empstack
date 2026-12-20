@@ -1,4 +1,4 @@
-// Where the programs that run guest models are: Node, and for GPT the Codex CLI the person installed and signed in to.
+// Where the programs that run guest models are: Node, and for GPT the person's Codex CLI.
 
 const NATIVE = [
   ["codex-win32-x64", "x86_64-pc-windows-msvc"],
@@ -33,8 +33,46 @@ export async function codexIn({ windows, folder, exists }) {
   return (await exists(program)) ? program : undefined;
 }
 
-// The person's own Codex, else the one empstack installed in `own`. `isMissing` says that an install is what helps.
-export async function findCodex({ windows, path, own, exists }) {
+// Where OpenAI's installer and Homebrew put it: a session in an app can have a PATH without these.
+const installedIn = ({ windows, home, localAppData }) =>
+  windows ? [`${localAppData}\\Programs\\OpenAI\\Codex\\bin\\codex.exe`] : [`${home}/.local/bin/codex`, "/opt/homebrew/bin/codex", "/usr/local/bin/codex"];
+
+const EDITORS = [".vscode", ".vscode-insiders", ".vscode-server", ".cursor", ".cursor-server", ".windsurf", ".windsurf-server"];
+const IN_MAC_APP = ["codex-cli/CodexCLI.app/Contents/MacOS/codex", "codex-cli/bin/codex", "codex"];
+
+// The Codex inside OpenAI's desktop app or the Codex extension of an editor, for a person who uses only those. It moves with their updates, so it is looked for each time.
+async function bundled({ windows, home, localAppData, exists, list }) {
+  const newest = async (folder) => (await list(folder)).sort((a, b) => b.mtimeMs - a.mtimeMs);
+  if (windows) {
+    const bin = `${localAppData}\\OpenAI\\Codex\\bin`;
+    // An update can leave an old folder behind with only codex.exe in it.
+    for (const { name } of await newest(bin)) if ((await exists(`${bin}\\${name}\\codex.exe`)) && (await exists(`${bin}\\${name}\\codex-code-mode-host.exe`))) return `${bin}\\${name}\\codex.exe`;
+  } else
+    for (const apps of ["/Applications", `${home}/Applications`])
+      for (const app of ["ChatGPT", "Codex"])
+        for (const at of IN_MAC_APP) {
+          const program = `${apps}/${app}.app/Contents/Resources/${at}`;
+          if (await exists(program)) return program;
+        }
+  const sep = windows ? "\\" : "/";
+  const extensions = await Promise.all(
+    EDITORS.map(async (editor) => {
+      const folder = [home, editor, "extensions"].join(sep);
+      return (await list(folder)).filter(({ name }) => name.startsWith("openai.chatgpt-")).map(({ name, mtimeMs }) => ({ bin: [folder, name, "bin"].join(sep), mtimeMs }));
+    }),
+  );
+  for (const { bin } of extensions.flat().sort((a, b) => b.mtimeMs - a.mtimeMs))
+    for (const { name } of await list(bin)) {
+      const program = [bin, name, windows ? "codex.exe" : "codex"].join(sep);
+      if (await exists(program)) return program;
+    }
+  return undefined;
+}
+
+// The person's own Codex, else the one empstack installed in `own`, else one inside an app. `isMissing` says that an install is what helps.
+export async function findCodex({ path, own, ...at }) {
+  const { windows, exists } = at;
+  if (windows) for (const key of ["home", "localAppData"]) at[key] = at[key]?.replace(/\//g, "\\");
   let broken;
   for (const folder of foldersOf({ windows, path })) {
     const program = windows ? `${folder}\\codex.exe` : `${folder}/codex`;
@@ -45,6 +83,7 @@ export async function findCodex({ windows, path, own, exists }) {
     if (native) return { program: native };
     broken ??= `${shim} leads to no codex.exe that empstack can find`;
   }
-  const program = await codexIn({ windows, folder: own, exists });
+  for (const program of installedIn(at)) if (await exists(program)) return { program };
+  const program = (await codexIn({ windows, folder: own, exists })) ?? (await bundled(at));
   return program ? { program } : { reason: broken ?? "the Codex CLI is not installed", isMissing: true };
 }

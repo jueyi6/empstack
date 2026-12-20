@@ -4689,6 +4689,16 @@ for (const [name, path, times] of [['the Codex empstack installed is renewed bes
     }
   })
 
+test('a Codex that is only inside an editor\'s extension is used, with no install', async ($, on) => {
+  const inEditor = '/home/me/.vscode/extensions/openai.chatgpt-26.1007.2-linux-x64/bin/linux-x86_64/codex'
+  const world = gptWorld(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin', HOME: '/home/me' }, disk: { '/usr/bin/node': '', [inEditor]: '' } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect([(await linkRows(ui))[0], world.opened[0].at(-1)]).toEqual(['gpt: [connected] · disconnect', inEditor])
+  await ui.unmount()
+})
+
 test('while Codex is asked for the first time whether it is signed in, its row says so and offers nothing', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}', line: null })
   await $.session.start(START)
