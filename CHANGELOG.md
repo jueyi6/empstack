@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- For maintainers: `plugin/skills/empstack/scripts/callers.mjs` lists the uses of a JavaScript or TypeScript function through its imports. No playbook calls it: in 9 edit tasks that named it, the agent never used it.
+
 ### Fixed
 
 - For maintainers: `engine-bench.mjs` times a session's exit to the end of the process. It stopped at the debug log's last line, which without empstack comes about half a second before the process ends, so the docs gave an exit cost of 750 to 900 ms; it is about 180 to 330. The tool call figures take in two new rounds.
