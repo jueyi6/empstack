@@ -49,7 +49,6 @@ const fail = (file, message) => problems.push(`${relative(root, file).split(sep)
 const FORBIDDEN = [
   /\bcursor-team-kit\b/i,
   /\bBugbot\b/i,
-  /\bgemini\b/i,
   /\bgrok\b/i,
   /\bgpt-\d/i,
   /\.cursor\//,

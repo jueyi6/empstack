@@ -17,7 +17,7 @@ const BOARD = [
   "bug review: off",
   "skill fold: off",
   "tool output fold: off",
-  "gpt fallback: off",
+  "claude fallback: off",
   "system prompt overlay: on",
   "",
   "default: auto",
@@ -39,13 +39,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", gptFallback: "on", promptOverlay: "on", cliUpdate: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", claudeFallback: "on", promptOverlay: "on", cliUpdate: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", gptFallback: "off", promptOverlay: "on", cliUpdate: "on" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", cliUpdate: "on" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub], [{}, new Map()]);
@@ -236,7 +236,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     bugReview: ["on", "off"],
     skillFold: ["on", "off"],
     toolOutputFold: ["on", "off"],
-    gptFallback: ["on", "off"],
+    claudeFallback: ["on", "off"],
     promptOverlay: ["on", "off"],
     cliUpdate: ["on", "off"],
   });
@@ -300,6 +300,9 @@ test("any switch takes a GPT model as it takes a Claude one: alone, with an effo
   assert.deepEqual(board.models.get("default"), { model: "gpt", effort: "high", autocompact: 150000 });
   assert.deepEqual(board.models.get("interrogate reviewers"), [{ model: "opus", effort: "high" }, { model: "gpt", effort: "low" }]);
   assert.deepEqual([...board.unreadable], [["bad", "gpt ultra"], ["worse", "gpt-a;b"]]);
+  assert.deepEqual(parseSwitches("feature: gemini-4-neon high\ndefault: gemini\n").models.get("feature"), { model: "gemini-4-neon", effort: "high" });
+  assert.equal(isSeat("gemini"), true);
+  assert.equal(isSeat("geminid"), false);
   assert.equal(isSeat("gpt high"), true);
   assert.equal(isSeat("gpt-"), false);
 });

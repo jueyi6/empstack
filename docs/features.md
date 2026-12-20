@@ -175,26 +175,41 @@ A size at the end of a value, as in `verifier: haiku 150k` or `feature: auto 150
 
 The agents a Claude Code workflow (the `Workflow` tool) starts make no Agent call: a pin sets their model but not their effort, and `auto` refuses none of them.
 
-### GPT models
+### GPT and Gemini models
 
-With the [Codex CLI](https://developers.openai.com/codex/cli) installed and signed in (`npm install -g @openai/codex`, then `codex login`; in PowerShell on Windows `npm.cmd` and `codex.cmd`, since its default policy refuses the scripts the plain names lead to), a GPT model works wherever Claude Code takes a model:
+A GPT or Gemini model works wherever Claude Code takes a model, once you have one of these:
 
-- **This conversation:** `/model gpt-6-luna`, or `claude --model gpt-6-luna`. After the first session that finds Codex, the account's default GPT model is also in the terminal's `/model` list. The desktop app's model picker lists Claude models only: type `/model gpt-6-luna` in the message box there. The app's own button then says the model is unsupported, since it names only its own list; empstack adds a line by the message box with the GPT model that runs.
-- **Any subagent:** `<switch>: gpt high` in the switchboard, a full name such as `gpt-6.2-sol high`, or `model: gpt-6-luna` in an agent's own file. `gpt` is the account's default model. Ask for a GPT subagent in words and the lead starts `empstack:gpt`.
+- **GPT:** the [Codex CLI](https://developers.openai.com/codex/cli) installed and signed in (`npm install -g @openai/codex`, then `codex login`; in PowerShell on Windows `npm.cmd` and `codex.cmd`, since its default policy refuses the scripts the plain names lead to).
+- **Gemini:** a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) in the environment variable `GEMINI_API_KEY`. Restart the terminal or the desktop app after setting it. A Google AI Pro or Ultra subscription does not stand in for the key.
 
-Claude Code still runs everything: GPT works with Claude Code's own tools, under its permissions, hooks, skills, MCP servers, compaction and `--resume`, and the transcript names the GPT model. You can change between Claude and GPT in the middle of a conversation. Only the requests for a GPT model go elsewhere: a process on your computer hands them to your Codex CLI. empstack never reads its sign-in, and Claude Code's own never leaves the requests to Anthropic.
+Use it by name:
 
-When GPT cannot answer (Codex missing, signed out, out of quota), a Claude model answers the same step and its words open with the reason: for a subagent the model its call named, for the conversation the one it last ran on, else Sonnet. The next turn tries GPT again. `gpt fallback: off` in the switchboard stops that: the error shows, and you pick another model with `/model`. `/compact` never has a stand-in: it shows the error, and works after `/model` names a Claude model.
+- **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`, or the same name after `claude --model`. After the first session that finds Codex or the key, the default model is also in the terminal's `/model` list, which has room for one: GPT's, if you have both. The desktop app's model picker lists Claude models only: type `/model` and the name in the message box there. The app's own button then says the model is unsupported, since it names only its own list; empstack adds a line by the message box with the model that runs.
+- **Any subagent:** `<switch>: gpt high` in the switchboard, a full name such as `gpt-6.2-sol high` or `gemini-4-neon high`, or `model: gpt-6-luna` in an agent's own file. `gpt` is your account's default model, and `gemini` is Gemini Helium. Ask for a GPT or Gemini subagent in words and the lead starts `empstack:gpt` or `empstack:gemini`.
 
-What to know:
+Claude Code still runs everything: the model works with Claude Code's own tools, under its permissions, hooks, skills, MCP servers, compaction and `--resume`, and the transcript names the model. You can change between Claude, GPT and Gemini in the middle of a conversation. Only the requests for such a model go elsewhere: a process on your computer hands them to your Codex CLI, or to Google with your key. empstack never reads the Codex sign-in, keeps your key in no file or command line, and Claude Code's own never leaves the requests to Anthropic.
 
-- The whole conversation goes to OpenAI, your CLAUDE.md and the files read included, and counts toward your Codex limit. A free ChatGPT account worked on 2026-12-20 with the small model GPT-6 Luna only, though OpenAI's [pricing page](https://developers.openai.com/codex/pricing) lists the CLI from Plus up. An OpenAI API key works too, billed by use.
-- Once GPT has answered in a session, the sidebar shows how much of your plan's Codex limit is used and when it starts over (`GPT limit  5% · resets Jan 19`), as Codex reports it with each answer. It turns yellow at 80% and red at 100%. An API key has no such line.
+When the model cannot answer (Codex missing or signed out, no key, out of quota), a Claude model answers the same step and its words open with the reason: for a subagent the model its call named, for the conversation the one it last ran on, else Sonnet. The next turn tries the model again. `claude fallback: off` in the switchboard stops that: the error shows, and you pick another model with `/model`. `/compact` never has a stand-in: it shows the error, and works after `/model` names a Claude model.
+
+What to know about both:
+
+- The whole conversation goes to OpenAI or Google, your CLAUDE.md and the files read included.
 - You still need a Claude sign-in. Web search, session titles and auto mode's safety checks run on Claude.
-- In auto mode, a GPT conversation's first command that needs a check is refused once; GPT makes the call again, and Claude Code's built-in check takes over for the rest of the session. Anthropic [ends that check](https://code.claude.com/docs/en/auto-mode-classifier-billing) on February 16, 2027: from then on such commands ask you or are refused.
-- The cost Claude Code shows for a GPT model is made up, since it knows no price for it.
+- In auto mode, a conversation on such a model has its first command that needs a check refused once; the model makes the call again, and Claude Code's built-in check takes over for the rest of the session. Anthropic [ends that check](https://code.claude.com/docs/en/auto-mode-classifier-billing) on February 16, 2027: from then on such commands ask you or are refused.
+- The cost Claude Code shows for such a model is made up, since it knows no price for it.
+
+GPT:
+
+- It counts toward your Codex limit. A free ChatGPT account worked on 2026-12-20 with the small model GPT-6 Luna only, though OpenAI's [pricing page](https://developers.openai.com/codex/pricing) lists the CLI from Plus up. An OpenAI API key works too, billed by use.
+- Once GPT has answered in a session, the sidebar shows how much of your plan's Codex limit is used and when it starts over (`GPT limit  5% · resets Jan 19`), as Codex reports it with each answer. It turns yellow at 80% and red at 100%. An API key has no such line.
 - GPT cannot open a PDF itself.
 - Codex marks the interface this uses as experimental, so a Codex update can break it. Tested with codex-cli 0.179.0.
+
+Gemini:
+
+- Without billing on its project, a key is free but does not cover Gemini 4 Neon and Carbon, and allows a limited number of requests a minute and a day, shown [in AI Studio](https://aistudio.google.com/rate-limit). An agent makes a request for every step, so a free day can end soon: on 2026-12-20 a free key had 20 requests a day on Gemini Helium, which one small task can use up. `gemini-3.5-flash-lite` allows more (15 a minute) and did the same small tasks. empstack waits out a limit of a minute; at the day's, Claude takes over.
+- What you send with a free key may be used by Google to improve its products and read by people there ([terms](https://ai.google.dev/gemini-api/terms)). Use a key with billing for work that must stay private.
+- It opens PDFs itself.
 
 ### Delegation approval
 
@@ -244,7 +259,7 @@ A session the shell starts with no `claude` in the command, as a script's `claud
 
 The steps, the subagents and the `claude -p` runs each sit under a header you press to fold or unfold them; a list longer than five starts folded, and folded it keeps its counts and only what is still in progress or running.
 
-A Switches block at the bottom shows every switchboard setting, one per row under sub-headings, each listing every value it takes with the current one bold in green (`mode:  solo · focused · balanced · swarm`); a square in Claude's orange before its name marks a row Claude Code applies from `settings.json`, as a legend line says: `subagent delegation` (`mode`, `subagent approval`, `nested subagents`), `nested sessions` (`nested sessions start sessions`), `autonomous runs` (`autonomous scope`), `empstack specials` (`prose check`, `serial reads`, `file collisions`, `bug review`, `skill fold`, `tool output fold`, `gpt fallback`, `system prompt overlay`), `autocompact` (`auto-compact` and `idle compaction`, which write `autoCompactEnabled` and `idleCompaction` to `settings.json`, with the context idle compaction needs beside its switch, written to `settings.json`'s `env` as `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, and the setting that keeps it from firing when it is on but blocked, `adaptive autocompact`, `this session:`, a row for each of `haiku`, `sonnet`, `opus` and `fable`, and a row for `worker`, each agent file in `~/.claude/agents/` and the project's `.claude/agents/`, and any type a line names), `prompt cache` (`sessions` and `subagents`, written to `settings.json` as `promptCacheTtl` and `subagentPromptCacheTtl`), `transcripts` (`days kept`, written as `cleanupPeriodDays`), `model · effort` (`no switch`, then every other model switch in file order, with its size when it names one: `feature:  opus high 150k`), `non-interactive mode (claude -p)` (`claude -p`) and `Claude desktop app` (`mcp idle`, `mcp idle keep` when it names servers, and `cli update`).
+A Switches block at the bottom shows every switchboard setting, one per row under sub-headings, each listing every value it takes with the current one bold in green (`mode:  solo · focused · balanced · swarm`); a square in Claude's orange before its name marks a row Claude Code applies from `settings.json`, as a legend line says: `subagent delegation` (`mode`, `subagent approval`, `nested subagents`), `nested sessions` (`nested sessions start sessions`), `autonomous runs` (`autonomous scope`), `empstack specials` (`prose check`, `serial reads`, `file collisions`, `bug review`, `skill fold`, `tool output fold`, `claude fallback`, `system prompt overlay`), `autocompact` (`auto-compact` and `idle compaction`, which write `autoCompactEnabled` and `idleCompaction` to `settings.json`, with the context idle compaction needs beside its switch, written to `settings.json`'s `env` as `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, and the setting that keeps it from firing when it is on but blocked, `adaptive autocompact`, `this session:`, a row for each of `haiku`, `sonnet`, `opus` and `fable`, and a row for `worker`, each agent file in `~/.claude/agents/` and the project's `.claude/agents/`, and any type a line names), `prompt cache` (`sessions` and `subagents`, written to `settings.json` as `promptCacheTtl` and `subagentPromptCacheTtl`), `transcripts` (`days kept`, written as `cleanupPeriodDays`), `model · effort` (`no switch`, then every other model switch in file order, with its size when it names one: `feature:  opus high 150k`), `non-interactive mode (claude -p)` (`claude -p`) and `Claude desktop app` (`mcp idle`, `mcp idle keep` when it names servers, and `cli update`).
 
 A line empstack cannot read shows in red with the value it uses instead (`mode:  swram → balanced (unreadable)`).
 

@@ -258,5 +258,6 @@ test("a GPT seat sets the effort, keeps the call's Claude model for when GPT can
 test("empstack's own GPT subagent needs no model named, unless its switch pins a Claude one", async () => {
   const { env, cwd } = agentsLab("feature: opus high\n");
   assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gpt" }), undefined);
+  assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gemini" }), undefined);
   assert.equal((await route(env, { prompt: brief("Switch: feature"), subagent_type: "empstack:gpt" })).model, "opus");
 });

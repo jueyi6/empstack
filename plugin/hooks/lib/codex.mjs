@@ -1,4 +1,4 @@
-// Where the programs that run GPT models are: the Codex CLI the person installed and signed in to, and Node.
+// Where the programs that run guest models are: Node, and for GPT the Codex CLI the person installed and signed in to.
 
 // npm puts a .ps1 beside each .cmd, and PowerShell picks the .ps1, which its default policy on Windows refuses to run.
 const notInstalled = (cmd) => `the Codex CLI is not installed (npm${cmd} install -g @openai/codex, then codex${cmd} login)`;

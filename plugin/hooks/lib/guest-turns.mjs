@@ -1,22 +1,25 @@
-// Where a request for a GPT model goes, and who answers a step when GPT cannot: a Claude model, in the same step, opening with the reason.
-import { SIGNATURE, countOf, withoutGptThinking } from "./gpt-messages.mjs";
-import { isGpt } from "./switchboard.mjs";
+// Where a request for a guest model (another company's) goes, and who answers a step when it cannot: a Claude model, in the same step, opening with the reason.
+import { MARK, countOf, withoutGuestThinking } from "./guest-messages.mjs";
+import { guestOf } from "./switchboard.mjs";
 
 // Answers when no Claude model is known for the conversation.
 const STAND_IN = "sonnet";
 const MAIN = "main";
+
+// Parsing a whole conversation takes time, and most requests are Claude's and hold nothing of a guest's. Inside a string the quotes are escaped.
+const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini)|"signature":"${MARK}`);
 
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 // Claude Code asks how many tokens a tool, a memory file or the conversation is, for /context and the sidebar's parts.
 export const isCount = (url, init) => init?.method === "POST" && typeof init.body === "string" && /\/v1\/messages\/count_tokens(?:[?#]|$)/.test(url);
 
-export function gptTurns() {
+export function guestTurns() {
   // The Claude model each conversation falls back on, by agent id: the one its call named, or the one the main conversation last ran on.
   const claudeOf = new Map();
   // The conversations where Claude took over: for which turn, and the note its next words open with.
   const fell = new Map();
-  // The latest refusal of a GPT request, which a step that ended with nothing reads for its reason.
+  // The latest refusal of a guest model's request, which a step that ended with nothing reads for its reason.
   let refusal;
   let count = 0;
 
@@ -43,20 +46,21 @@ export function gptTurns() {
 
   return {
     fallsBackOn(agentId, model) {
-      if (model !== undefined && !isGpt(model)) claudeOf.set(agentId, model);
+      if (model !== undefined && !guestOf(model)) claudeOf.set(agentId, model);
     },
 
-    // An engine request: one for a GPT model goes to the bridge, or is answered here when it only counts tokens; any other on to `toClaude`. Claude Code's sign-in stays with requests to Anthropic.
+    // An engine request: one for a guest model goes to its company's bridge, or is answered here when it only counts tokens; any other on to `toClaude`. Claude Code's sign-in stays with requests to Anthropic.
     async route(e, { bridge, next, toClaude }) {
       const text = e.init.body;
-      if (!text.includes('"gpt') && !text.includes(`"${SIGNATURE}"`)) return toClaude(e);
+      if (!MAY_CONCERN.test(text)) return toClaude(e);
       const body = JSON.parse(text);
-      if (!isGpt(body.model)) {
-        const cleaned = withoutGptThinking(body);
+      const company = guestOf(body.model);
+      if (!company) {
+        const cleaned = withoutGuestThinking(body);
         return toClaude(cleaned ? { ...e, init: { ...e.init, body: JSON.stringify(cleaned) } } : e);
       }
       if (isCount(e.url, e.init)) return { value: { status: 200, ok: true, headers: { "content-type": "application/json" }, text: JSON.stringify({ input_tokens: countOf(body) }) } };
-      const found = await bridge();
+      const found = await bridge(company);
       if (found.reason !== undefined) return refused(found.reason);
       const headers = { "content-type": "application/json", "x-empstack-token": found.token };
       let got;
@@ -72,7 +76,7 @@ export function gptTurns() {
     async *step(e, next, { canFall, onFall, onMain = () => undefined }) {
       const id = e.agentId ?? MAIN;
       if (id === MAIN) await onMain(e.model);
-      if (!isGpt(e.model)) {
+      if (!guestOf(e.model)) {
         if (id === MAIN) claudeOf.set(MAIN, e.model);
         return yield* next(e);
       }

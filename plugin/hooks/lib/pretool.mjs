@@ -14,7 +14,7 @@ import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
 import { claim, facts, hasFacts, readDoc } from "./session.mjs";
 import { switchLine } from "./switch-line.mjs";
-import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, isGpt, readSwitches, valueFor } from "./switchboard.mjs";
+import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, guestOf, readSwitches, valueFor } from "./switchboard.mjs";
 
 const inPlugin = (io, path) => (io.pluginRoot.includes("\\") ? `${io.pluginRoot}\\${path.replace(/\//g, "\\")}` : `${io.pluginRoot}/${path}`);
 
@@ -272,7 +272,7 @@ async function inheritsModel(type, cwd, io) {
   return INHERITING.has(type) || undefined;
 }
 
-const GPT_AGENT = "empstack:gpt";
+const GUEST_AGENTS = ["empstack:gpt", "empstack:gemini"];
 
 const REVIEWS = new Set(["verifier", "bug reviewer", "interrogate reviewers", "arena cross-judge", "trail reviewer"]);
 
@@ -290,10 +290,10 @@ async function route(input, io, picked = false) {
   if (input.tool_name !== "Agent") return;
   const toolInput = input.tool_input ?? {};
   const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
-  // The spawn gets its GPT model in hooks/gpt.ts, since the Agent tool takes no such name. The call's own model stays: it does the work when GPT cannot.
-  if (isGpt(value.model) || (value.model === "auto" && toolInput.subagent_type === GPT_AGENT))
+  // The spawn gets its guest model in hooks/guests.ts, since the Agent tool takes no such name. The call's own model stays: it does the work when the guest cannot.
+  if (guestOf(value.model) || (value.model === "auto" && GUEST_AGENTS.includes(toolInput.subagent_type)))
     return {
-      ...(isGpt(value.model) && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
+      ...(guestOf(value.model) && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
       ...(value.effort && value.effort !== toolInput.effort && { updatedInput: { ...toolInput, effort: value.effort } }),
     };
   if (value.model === "auto") {

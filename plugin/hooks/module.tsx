@@ -9,11 +9,11 @@ import type { Request } from './compaction'
 import { report } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events } from './events'
-import { named, offered, routed, spawnedOn, step as gptStep } from './gpt'
+import { named, offered, routed, spawnedOn, step as guestStep } from './guests'
 import { io } from './io'
 import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
-import { isCount } from './lib/gpt-turns.mjs'
+import { isCount } from './lib/guest-turns.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
 import { readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
@@ -140,7 +140,7 @@ export const register: Register = (on, options) => {
       start($, e.isInteractive).catch(error => report($, 'session start', error)),
     ])
     await restartCopies($).catch(() => undefined)
-    await offered($).catch(error => report($, 'gpt', error))
+    await offered($)
     await syncDesktop($, board).catch(error => report($, 'mcp idle', error))
     return next(e)
   })
@@ -313,9 +313,9 @@ export const register: Register = (on, options) => {
     return result
   }).catch(($, e, next) => next(e))
 
-  on('turn.step', gptStep)
+  on('turn.step', guestStep)
   on('classic.PostModelSwitch', async ($, e, next) => {
-    await named($, e.to_model).catch(error => report($, 'gpt', error))
+    await named($, e.to_model).catch(error => report($, 'guest model', error))
     return next(e)
   })
 

@@ -629,7 +629,7 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), setting('gptFallback', 'gpt fallback'), overlayRow()],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), setting('claudeFallback', 'claude fallback'), overlayRow()],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,

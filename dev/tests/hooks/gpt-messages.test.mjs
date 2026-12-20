@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SIGNATURE, callResults, effortOf, historyItems, instructions, needsTool, reasonOf, toolsOf, usageOf, withoutGptThinking } from "../../../plugin/hooks/lib/gpt-messages.mjs";
+import { SIGNATURE, callResults, historyItems, instructions, needsTool, toolsOf, usageOf } from "../../../plugin/hooks/lib/gpt-messages.mjs";
+import { effortOf, reasonOf, withoutGuestThinking } from "../../../plugin/hooks/lib/guest-messages.mjs";
 
 const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "AA" } };
 const result = (id, content, more) => ({ type: "tool_result", tool_use_id: id, content, ...more });
@@ -79,8 +80,8 @@ test("thinking a GPT model wrote is taken out of a request to Claude, with a mes
   const ours = { type: "thinking", thinking: "x", signature: SIGNATURE };
   const theirs = { type: "thinking", thinking: "y", signature: "abc" };
   const said = { type: "text", text: "hi" };
-  assert.equal(withoutGptThinking({ messages: [{ role: "assistant", content: [theirs, said] }] }), undefined);
-  assert.deepEqual(withoutGptThinking({ model: "m", messages: [{ role: "user", content: "q" }, { role: "assistant", content: [ours] }, { role: "assistant", content: [ours, said] }] }), {
+  assert.equal(withoutGuestThinking({ messages: [{ role: "assistant", content: [theirs, said] }] }), undefined);
+  assert.deepEqual(withoutGuestThinking({ model: "m", messages: [{ role: "user", content: "q" }, { role: "assistant", content: [ours] }, { role: "assistant", content: [ours, said] }] }), {
     model: "m",
     messages: [{ role: "user", content: "q" }, { role: "assistant", content: [said] }],
   });

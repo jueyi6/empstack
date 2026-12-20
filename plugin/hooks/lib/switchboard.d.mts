@@ -4,7 +4,7 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 // pins them. autocompact, at least 100000, is where the subagent auto-compacts.
 export type SwitchValue =
   | { model: 'auto' | 'inherit'; effort?: never; autocompact?: number }
-  | { model: Model | Gpt; effort?: Effort; autocompact?: number }
+  | { model: Model | Guest; effort?: Effort; autocompact?: number }
 // A `<model> autocompact` line's value: a size, or auto for the model's own
 // context window.
 export type AutocompactSize = number | 'auto'
@@ -23,7 +23,7 @@ export type Switchboard = {
   bugReview: 'on' | 'off'
   skillFold: 'on' | 'off'
   toolOutputFold: 'on' | 'off'
-  gptFallback: 'on' | 'off'
+  claudeFallback: 'on' | 'off'
   promptOverlay: 'on' | 'off'
   cliUpdate: 'on' | 'off'
   models: Map<string, SwitchValue | SwitchValue[]>
@@ -60,5 +60,6 @@ export declare function parseSwitches(text: string): Switchboard
 export declare function sizeName(tokens: number): string
 export declare function valueFor(models: Switchboard['models'], prompt: unknown): SwitchValue
 export declare function isSeat(raw: string): boolean
-export type Gpt = `gpt${string}`
-export declare function isGpt(model: unknown): model is Gpt
+export type Company = 'gpt' | 'gemini'
+export type Guest = `${Company}${string}`
+export declare function guestOf(model: unknown): Company | undefined

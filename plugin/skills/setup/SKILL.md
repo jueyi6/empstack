@@ -99,6 +99,7 @@ With empstack turned off or removed, Claude Code passes over the line and starts
    - `<model> <effort>`, a pin: that switch always runs on this model, for example `sonnet` to save usage or `opus xhigh` for care. A hook replaces the call's model, and its effort when the pin names one. The effort may be left off.
    - A size at the end of any value, such as `auto 150k` or `sonnet 150k` (a size alone reads as `auto`): that switch's subagents that run as `empstack:worker` auto-compact there. It only lowers the size their model's autocompact line gives them, and a size under `100k` reads the whole value as `auto`.
    - `gpt <effort>`, or a full model name (`gpt-<name> <effort>`): that switch's subagents run on GPT through the user's own Codex CLI, with Claude Code's tools and permissions. It must be installed and signed in (`codex login`, or `codex.cmd login` in PowerShell, with a ChatGPT account or an OpenAI API key; a free account gets only a small model). What such a subagent reads goes to OpenAI and spends their Codex limit. When GPT cannot answer, the call's Claude model goes on and says why.
+   - `gemini <effort>`, or a full model name (`gemini-<name> <effort>`): the same on Gemini, with the user's own Gemini API key in the environment variable `GEMINI_API_KEY` (aistudio.google.com/apikey). They set it themselves; never ask for the key in the chat. A key without billing is free but allows few requests a day, and Google may use what it is sent.
    - The `claude -p` switch is for the `claude` commands Claude runs in the shell, which are no subagents. At `auto`, a hook refuses one that leaves out its model or effort, because it would run on the account's default. A pin is what every such command must name, and `inherit` checks none.
 2. Ask whether to keep every switch automatic or pin some. Recommend automatic, or keeping the user's pins when the switchboard has some.
    - Pin some → show every switch in one table, with what its subagents do and its current value, and ask which to change. `arena runners` and `interrogate reviewers` are panels: several subagents take the same question separately, none seeing another's answer, so a panel pin is a comma-separated list with one entry per subagent. A value the Agent tool would reject reads as `auto`.
@@ -124,7 +125,7 @@ file collisions: on           # off: no warning when an agent edits a file anoth
 bug review: on                # off: no bug hunt by a fresh subagent before a request that added 20+ lines of code ends
 skill fold: on                # off: list every skill's description, even ones this repository's last 20 sessions never called
 tool output fold: on          # off: long tool outputs stay whole in every later request
-gpt fallback: on              # off: when a GPT model cannot answer, the error shows and no Claude model answers instead
+claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead
 system prompt overlay: on     # off: requests carry Claude Code's own system prompt and tool descriptions, unpatched
 sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point

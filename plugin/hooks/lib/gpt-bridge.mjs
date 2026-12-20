@@ -1,25 +1,15 @@
 // Answers Claude Code's requests for a GPT model from the Codex app-server. Each conversation is one Codex thread, and a tool call leaves the
 // thread's turn open until the next request brings its result. A conversation this does not hold is refused as a lost thread: Claude Code then
 // sends all of it again, and a new thread starts from that.
-import { SIGNATURE, callResults, effortOf, historyItems, instructions, needsTool, reasonOf, saidBlock, saidIn, toolsOf, usageOf } from "./gpt-messages.mjs";
+import { SIGNATURE, callResults, historyItems, instructions, needsTool, saidBlock, saidIn, toolsOf, usageOf } from "./gpt-messages.mjs";
+import { Refusal, answerIn, answerTry, isObject, lost, tooLong, unavailable } from "./guest-answer.mjs";
+import { effortOf, reasonOf } from "./guest-messages.mjs";
 
 // Conversations kept for the next request; the one unused longest goes first.
 const KEPT = 32;
 
-export class Refusal extends Error {
-  constructor(status, type, message, details) {
-    super(message);
-    Object.assign(this, { status, type, details });
-  }
-}
-
-const lost = () => new Refusal(404, "not_found_error", "empstack does not hold this conversation", { error_code: "thread_not_found" });
-// Overloaded is the one refusal on which Claude Code goes over to its own fallback model, where the person set one.
-const unavailable = (message) => new Refusal(529, "overloaded_error", message);
-
 function refusalOf({ message, codexErrorInfo: info } = {}, model) {
-  // Claude Code compacts on this wording; the numbers only have to read as over the limit.
-  if (info === "contextWindowExceeded") return new Refusal(400, "invalid_request_error", "prompt is too long: 200001 tokens > 200000 maximum");
+  if (info === "contextWindowExceeded") return tooLong();
   if (info === "modelNotFound") return new Refusal(404, "not_found_error", `model: ${model}`);
   return unavailable(reasonOf(message));
 }
@@ -144,58 +134,17 @@ export function gptBridge({ rpc, models, newId }) {
   // Emits one answer as the events of Claude's stream.
   async function answer(conversation, emit) {
     const id = newId();
-    let index = -1;
-    let kind;
-    let text = "";
+    const answering = answerIn(emit, { id, model: conversation.model.model, signature: () => SIGNATURE });
     let usage = usageOf();
-    let isOpen = false;
     const calls = [];
-    const begin = () => {
-      if (isOpen) return;
-      isOpen = true;
-      emit("message_start", { message: { id, type: "message", role: "assistant", model: conversation.model.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
-    };
-    const close = () => {
-      if (kind === "thinking") emit("content_block_delta", { index, delta: { type: "signature_delta", signature: SIGNATURE } });
-      if (kind) emit("content_block_stop", { index });
-      if (kind === "text") conversation.said.push(...saidBlock({ type: "text", text }));
-      kind = undefined;
-      text = "";
-    };
-    const into = (next, block) => {
-      begin();
-      if (kind === next) return;
-      close();
-      kind = next;
-      index++;
-      emit("content_block_start", { index, content_block: block });
-    };
-    const write = (piece) => {
-      into("text", { type: "text", text: "" });
-      text += piece;
-      emit("content_block_delta", { index, delta: { type: "text_delta", text: piece } });
-    };
-    const think = (piece) => {
-      into("thinking", { type: "thinking", thinking: "", signature: "" });
-      emit("content_block_delta", { index, delta: { type: "thinking_delta", thinking: piece } });
-    };
     const end = (reason) => {
-      begin();
-      close();
-      for (const call of calls) {
-        index++;
-        emit("content_block_start", { index, content_block: { type: "tool_use", id: call.id, name: call.name, input: {} } });
-        emit("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: call.json } });
-        emit("content_block_stop", { index });
-        conversation.said.push(...saidBlock({ type: "tool_use", id: call.id }));
-      }
+      // Before the last event goes out, since the next request may come on it.
       byMessage.delete(conversation.lastId);
       conversation.lastId = id;
       byMessage.set(id, conversation);
       conversation.isBusy = false;
       conversation.usedAt = Date.now();
-      emit("message_delta", { delta: { stop_reason: reason, stop_sequence: null }, usage });
-      emit("message_stop", {});
+      conversation.said.push(...answering.end(reason, usage, calls).content.flatMap(saidBlock));
     };
 
     let paragraph = false;
@@ -204,10 +153,10 @@ export function gptBridge({ rpc, models, newId }) {
       if (method === "stopped") throw unavailable(params.reason);
       if (method === "turn/started") conversation.isStarted = true;
       if (!conversation.isStarted) continue;
-      if (method === "item/agentMessage/delta") write(params.delta);
-      else if (method === "item/reasoning/summaryPartAdded") paragraph = kind === "thinking";
+      if (method === "item/agentMessage/delta") answering.write(params.delta);
+      else if (method === "item/reasoning/summaryPartAdded") paragraph = answering.isThinking();
       else if (method === "item/reasoning/summaryTextDelta") {
-        think(paragraph ? `\n\n${params.delta}` : params.delta);
+        answering.think(paragraph ? `\n\n${params.delta}` : params.delta);
         paragraph = false;
       } else if (method === "rawResponseItem/completed" && params.item?.type === "function_call") {
         // A call to no tool of ours is answered by Codex, one with broken arguments below; the model then goes on.
@@ -250,13 +199,7 @@ export function gptBridge({ rpc, models, newId }) {
     async ask(body, emit, signal) {
       const model = modelOf(body.model);
       if (!model) throw new Refusal(404, "not_found_error", `model: ${body.model}; this ChatGPT account has ${models.filter((one) => !one.hidden).map((one) => one.model).join(", ")}`);
-      // /model tries a model with a request for one token.
-      if (body.max_tokens === 1) {
-        emit("message_start", { message: { id: newId(), type: "message", role: "assistant", model: model.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 0 } } });
-        emit("message_delta", { delta: { stop_reason: "max_tokens", stop_sequence: null }, usage: { input_tokens: 1, output_tokens: 1 } });
-        emit("message_stop", {});
-        return;
-      }
+      if (body.max_tokens === 1) return answerTry(emit, { id: newId(), model: model.model });
       let conversation;
       try {
         conversation = await conversationFor(body, model);
@@ -275,36 +218,5 @@ export function gptBridge({ rpc, models, newId }) {
         signal?.removeEventListener("abort", leave);
       }
     },
-  };
-}
-
-function isObject(json) {
-  if (!json) return true;
-  try {
-    const value = JSON.parse(json);
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-  } catch {
-    return false;
-  }
-}
-
-// The events of one answer as the message a request without `stream` gets.
-export function collector() {
-  let message;
-  const blocks = [];
-  return {
-    emit(type, data) {
-      if (type === "message_start") message = data.message;
-      else if (type === "content_block_start") blocks[data.index] = { ...data.content_block, ...(data.content_block.type === "tool_use" && { json: "" }) };
-      else if (type === "content_block_delta") {
-        const block = blocks[data.index];
-        const { delta } = data;
-        if (delta.type === "text_delta") block.text += delta.text;
-        else if (delta.type === "thinking_delta") block.thinking += delta.thinking;
-        else if (delta.type === "signature_delta") block.signature = delta.signature;
-        else block.json += delta.partial_json;
-      } else if (type === "message_delta") message = { ...message, stop_reason: data.delta.stop_reason, usage: { ...message.usage, ...data.usage } };
-    },
-    message: () => ({ ...message, content: blocks.map(({ json, ...block }) => (block.type === "tool_use" ? { ...block, input: JSON.parse(json) } : block)) }),
   };
 }

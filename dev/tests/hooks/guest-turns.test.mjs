@@ -1,16 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gptTurns, isCount } from "../../../plugin/hooks/lib/gpt-turns.mjs";
+import { guestTurns, isCount } from "../../../plugin/hooks/lib/guest-turns.mjs";
 
 const BRIDGE = { port: 7, token: "secret" };
 const engineRequest = (body) => ({ url: "https://api.anthropic.com/v1/messages?beta=true", init: { method: "POST", headers: { authorization: "[redacted]" }, body: JSON.stringify(body), compress: "gzip" } });
 const ok = { value: { status: 200, headers: {}, isStreaming: true } };
 
 function routes({ bridge = BRIDGE, answer = ok } = {}) {
-  const turns = gptTurns();
+  const turns = guestTurns();
   const went = { gpt: [], claude: [] };
+  const companies = [];
   const ways = {
-    bridge: async () => bridge,
+    bridge: async (company) => (companies.push(company), bridge),
     next: async (e) => {
       went.gpt.push(e);
       if (answer instanceof Error) throw answer;
@@ -18,7 +19,7 @@ function routes({ bridge = BRIDGE, answer = ok } = {}) {
     },
     toClaude: async (e) => (went.claude.push(e), ok),
   };
-  return { turns, went, send: (body) => turns.route(engineRequest(body), ways) };
+  return { turns, went, companies, send: (body) => turns.route(engineRequest(body), ways) };
 }
 
 test("a GPT model's request goes to the bridge with none of Claude Code's headers, any other to Claude as it came", async () => {
@@ -32,6 +33,19 @@ test("a GPT model's request goes to the bridge with none of Claude Code's header
   assert.deepEqual(went.claude, [engineRequest(claudes)]);
 });
 
+test("each company's models go to its own bridge", async () => {
+  const { companies, went, send } = routes();
+  await send({ model: "gemini-helium", messages: [] });
+  await send({ model: "gpt-a", messages: [] });
+  assert.deepEqual([companies, went.claude], [["gemini", "gpt"], []]);
+});
+
+test("a request to Claude leaves the thinking Gemini wrote behind too", async () => {
+  const { went, send } = routes();
+  await send({ model: "claude-x", messages: [{ role: "assistant", content: [{ type: "thinking", thinking: "", signature: 'empstack-gemini:{"thought":"S"}' }, { type: "text", text: "hi" }] }] });
+  assert.deepEqual(JSON.parse(went.claude[0].init.body).messages, [{ role: "assistant", content: [{ type: "text", text: "hi" }] }]);
+});
+
 test("a request to Claude leaves the thinking GPT wrote behind", async () => {
   const { went, send } = routes();
   await send({ model: "claude-x", messages: [{ role: "assistant", content: [{ type: "thinking", thinking: "t", signature: "empstack-gpt" }, { type: "text", text: "hi" }] }] });
@@ -41,7 +55,7 @@ test("a request to Claude leaves the thinking GPT wrote behind", async () => {
 const countRequest = (body) => ({ ...engineRequest(body), url: "https://api.anthropic.com/v1/messages/count_tokens?beta=true" });
 
 test("a token count for a GPT model is answered here, near what GPT counts, and neither Anthropic nor the bridge is asked", async () => {
-  const turns = gptTurns();
+  const turns = guestTurns();
   const nobody = async () => assert.fail("the count left this computer");
   const counted = async (body) => {
     const { value } = await turns.route(countRequest({ model: "gpt-a", ...body }), { bridge: nobody, next: nobody, toClaude: nobody });
@@ -64,7 +78,7 @@ test("a token count for a GPT model is answered here, near what GPT counts, and 
 });
 
 test("a token count for a Claude model goes to Claude, without the thinking GPT wrote", async () => {
-  const turns = gptTurns();
+  const turns = guestTurns();
   const went = [];
   const send = (body) => turns.route(countRequest(body), { bridge: assert.fail, next: assert.fail, toClaude: async (e) => (went.push(e), ok) });
   const plain = { model: "claude-x", messages: [{ role: "user", content: "hi" }] };
@@ -146,7 +160,7 @@ test("an interrupt is no failure, and Claude is not asked", async () => {
 });
 
 test("each step of the main conversation tells its model, and a subagent's does not", async () => {
-  const { step } = gptTurns();
+  const { step } = guestTurns();
   const told = [];
   const next = Object.assign(async function* () { return { answer: "", stopReason: "end_turn" }; }, { signal: { aborted: false } });
   for (const e of [{ model: "gpt-a" }, { model: "opus" }, { model: "gpt-b", agentId: "a1" }])

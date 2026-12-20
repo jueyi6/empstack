@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { collector, gptBridge } from "../../../plugin/hooks/lib/gpt-bridge.mjs";
+import { gptBridge } from "../../../plugin/hooks/lib/gpt-bridge.mjs";
+import { collector } from "../../../plugin/hooks/lib/guest-answer.mjs";
 
 const MODELS = [
   { id: "gpt-a", model: "gpt-a", displayName: "GPT-A", isDefault: true, hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "high" }] },

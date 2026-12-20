@@ -54,7 +54,7 @@ const SETTINGS = {
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill fold": { key: "skillFold", fallback: "on", options: ["on", "off"] },
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
-  "gpt fallback": { key: "gptFallback", fallback: "on", options: ["on", "off"] },
+  "claude fallback": { key: "claudeFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },
   "cli update": { key: "cliUpdate", fallback: "on", options: ["on", "off"] },
 };
@@ -70,13 +70,13 @@ export const settingLines = (text) =>
 
 const AUTO = Object.freeze({ model: "auto" });
 
-// A seat is { model, effort?, autocompact? }: model is "auto", "inherit", one the Agent tool accepts or a GPT model (hooks/gpt.ts); effort only with a named model.
+// A seat is { model, effort?, autocompact? }: model is "auto", "inherit", one the Agent tool accepts or a guest model (hooks/guests.ts); effort only with a named model.
 // A switch holds one seat or a list for a panel. isSeat tells an invalid seat (a size under 100k included), which reads as auto.
 export const isSeat = (raw) => parseSeat(raw) !== AUTO || /^auto$/i.test(raw.trim());
 
-// `gpt` is the account's default GPT model.
-const GPT = /^gpt(-[a-z0-9][a-z0-9.-]*)?$/;
-export const isGpt = (model) => typeof model === "string" && GPT.test(model);
+// A guest model is another company's. The company's name alone is its default model.
+const GUEST = /^(gpt|gemini)(?:-[a-z0-9][a-z0-9.-]*)?$/;
+export const guestOf = (model) => (typeof model === "string" ? GUEST.exec(model)?.[1] : undefined);
 
 const BUG_REVIEWER = "bug reviewer";
 
@@ -86,7 +86,7 @@ function parseSeat(raw) {
   const autocompact = typeof last === "number" ? last : undefined;
   if (autocompact !== undefined) tokens.pop();
   const [model, effort, ...rest] = tokens;
-  const isNamed = MODELS.includes(model) || isGpt(model);
+  const isNamed = MODELS.includes(model) || guestOf(model) !== undefined;
   if (rest.length || !(isNamed || model === "auto" || model === "inherit") || (effort !== undefined && !(isNamed && EFFORTS.includes(effort)))) return AUTO;
   return { model, ...(effort && { effort }), ...(autocompact && { autocompact }) };
 }

@@ -1079,7 +1079,7 @@ const SETTINGS = [
   'bug review: [on] · off',
   'skill fold: [on] · off [20]',
   'tool output fold: [on] · off',
-  'gpt fallback: [on] · off',
+  'claude fallback: [on] · off',
   'system prompt overlay: [on] · off',
 ]
 const ADAPTIVE = 'adaptive autocompact: [on] · off'
@@ -2835,7 +2835,7 @@ test('a switch typed in the sidebar writes its seat; a seat Claude Code would re
   expect(world.board().split('\n').at(-2)).toBe('claude -p: haiku low')
 
   const before = world.board()
-  await typeIn(ui, 'edit:feature', 'gemini high')
+  await typeIn(ui, 'edit:feature', 'grok high')
   expect(world.board()).toBe(before)
   expect((await refusal(ui))[0]).toMatch(/^저장 안 함: auto, inherit/)
   await ui.unmount()
@@ -2989,7 +2989,7 @@ test('a size or a switch rests as its value in green; a press opens it in a fiel
   await typeIn(ui, 'edit:haiku autocompact', '200k')
 
   // A value that does not read keeps the field open, the reason in red under the row.
-  await typeIn(ui, 'edit:feature', 'gemini high')
+  await typeIn(ui, 'edit:feature', 'grok high')
   expect(await fields()).toEqual([['edit:feature', 'auto', '적용']])
   expect((await refusal(ui))[0]).toMatch(/^저장 안 함: auto, inherit/)
   await ui.input({ key: 'edit:feature', text: 'opus high' })
@@ -4430,7 +4430,8 @@ for (const [name, world] of Object.entries({
   })
 
 const GPT_MODEL = { id: 'gpt-one', name: 'GPT-One', window: 272_000 }
-// A world with the Codex CLI on the PATH, whose bridge answers `line` as its first.
+const GEMINI_MODEL = { id: 'gemini-helium', name: 'Gemini Helium', window: 1_048_576 }
+// A world with the Codex CLI on the PATH, whose bridge answers `line` as its first. The Gemini bridge, which a key in `env` starts, answers with its model.
 const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', model: GPT_MODEL } as object, ...world }: World & { line?: object } = {}) => {
   const opened: (readonly string[])[] = []
   const base = engine(on, { platform: 'linux', env: { PATH: '/usr/bin:/opt/bin' }, switches: 'feature: gpt high\n', ...world, disk: { '/opt/bin/codex': '', '/opt/bin/node': '', ...world.disk } })
@@ -4439,8 +4440,13 @@ const gptWorld = (on: Parameters<TestBody>[1], { line = { port: 7, token: 't', m
     return { value: { token: 'child' } } as never
   })
   const said = [`${JSON.stringify(line)}\n`]
+  // The engine gives each child a token of its own, first read in the order they were opened.
+  const readers: string[] = []
   let wake = () => {}
-  on('process.read', async () => {
+  on('process.read', async (_, e) => {
+    const isFirst = !readers.includes(e.token)
+    if (isFirst) readers.push(e.token)
+    if (opened[readers.indexOf(e.token)][1].endsWith('/gemini-bridge.mjs')) return { value: isFirst ? { stream: 'stdout', text: `${JSON.stringify({ port: 8, token: 'g', model: GEMINI_MODEL })}\n` } : await new Promise(() => {}) } as never
     while (said.length === 0) await new Promise<void>(resolve => (wake = resolve))
     return { value: { stream: 'stdout', text: said.shift() } } as never
   })
@@ -4492,6 +4498,32 @@ test('the sidebar shows how much of the ChatGPT plan is used once GPT has answer
   expect(invalidations()).toBeGreaterThan(before)
 })
 
+test('a Gemini key alone gives a Gemini subagent type and switches pinned to Gemini, and the key is on no command line', async ($, on) => {
+  const { models, opened, registered, variable } = gptWorld(on, { switches: 'feature: gemini high\nrefactor: gemini-4-neon\n', env: { PATH: '/usr/bin:/opt/node', GEMINI_API_KEY: 'secret' }, disk: { '/opt/node/node': '' } })
+  await $.session.start(START)
+  await settled()
+  expect(registered.map(({ name }) => name).filter(name => name === 'gpt' || name === 'gemini')).toEqual(['gemini'])
+  for (const prompt of ['Go.\nSwitch: feature', 'Go.\nSwitch: refactor']) await $.agent.spawn({ ...SPAWN, prompt, model: 'opus' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gemini', model: 'opus' })
+  expect(models).toEqual(['gemini-helium', 'gemini-4-neon', 'gemini-helium'])
+  expect(opened.length).toBe(1)
+  expect(opened[0].length).toBe(2)
+  expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual(['gemini-helium', '1048576'])
+})
+
+test('with both companies, the window told to Claude Code is the main conversation\'s model\'s, and the smaller one under a Claude model', async ($, on) => {
+  const { variable } = gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'secret' } })
+  on('classic.PostModelSwitch', () => ({}))
+  await $.session.start(START)
+  await settled()
+  const told = async (model: string) => {
+    await $.classic.PostModelSwitch(switched(model))
+    return variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
+  }
+  expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('272000')
+  expect([await told('gemini-helium'), await told('gpt-one'), await told('gemini-helium'), await told('claude-opus-5-5')]).toEqual(['1048576', '272000', '1048576', '272000'])
+})
+
 test('a computer without the Codex CLI gets no GPT subagent type and starts nothing', async ($, on) => {
   const { registered, opened } = gptWorld(on, { env: { PATH: '/usr/bin' } })
   await $.session.start(START)
@@ -4539,8 +4571,9 @@ test('in the desktop app, whose model button cannot name a GPT model, a line und
   await $.classic.PostModelSwitch(switched('gpt-6.2-sol'))
   expect(lines).toEqual(['Model: GPT-6.2-Sol (Codex)'])
   await $.classic.PostModelSwitch(switched('gpt-6.2-sol'))
+  await $.classic.PostModelSwitch(switched('gemini-4-neon'))
   await $.classic.PostModelSwitch(switched('claude-opus-5-5'))
-  expect(lines).toEqual(['Model: GPT-6.2-Sol (Codex)', undefined])
+  expect(lines).toEqual(['Model: GPT-6.2-Sol (Codex)', 'Model: Gemini 4 Neon', undefined])
 })
 
 test('a terminal names the model itself, so no line is added there', async ($, on) => {

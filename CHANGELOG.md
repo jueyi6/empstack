@@ -4,7 +4,8 @@
 
 ### Added
 
-- GPT models work in Claude Code wherever a Claude model does: `/model gpt-6-luna` for the conversation (typed, in the desktop app, where a line by the message box names the model), `<switch>: gpt high` in the switchboard or a new `empstack:gpt` subagent for the rest. They run on Claude Code's own tools and permissions, through your own signed-in Codex CLI. When GPT cannot answer, a Claude model does and says why; `gpt fallback: off` shows the error instead. The end-of-request bug review has its own `bug reviewer` switch; without that line the `verifier` one still applies.
+- GPT models work in Claude Code wherever a Claude model does: `/model gpt-6-luna` for the conversation (typed, in the desktop app, where a line by the message box names the model), `<switch>: gpt high` in the switchboard or a new `empstack:gpt` subagent for the rest. They run on Claude Code's own tools and permissions, through your own signed-in Codex CLI. When GPT cannot answer, a Claude model does and says why; `claude fallback: off` shows the error instead. The end-of-request bug review has its own `bug reviewer` switch; without that line the `verifier` one still applies.
+- Gemini models work the same way, with your own Gemini API key in `GEMINI_API_KEY`: `/model gemini-helium`, `<switch>: gemini high`, or the new `empstack:gemini` subagent. A limit of a minute is waited out, and at the day's a Claude model takes over.
 - On a GPT model, `/context` and the sidebar's parts count tokens the way GPT does, on your computer. Those counts went to Anthropic under the GPT name and failed, and the stand-in numbers ran about a third too high.
 - The sidebar shows how much of your ChatGPT plan's Codex limit is used and when it starts over, once GPT has answered in the session.
 

@@ -175,26 +175,41 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 Claude Code 워크플로(`Workflow` 도구)가 띄우는 에이전트는 Agent 호출을 거치지 않습니다. 고정한 스위치가 모델은 정하지만 추론 강도는 정하지 못하고, `auto`도 거부하지 않습니다.
 
-### GPT 모델
+### GPT·Gemini 모델
 
-[Codex CLI](https://developers.openai.com/codex/cli)를 설치하고 로그인하면(`npm install -g @openai/codex`, 그다음 `codex login`. Windows PowerShell에서는 이름만 쓰면 기본 보안 정책이 막는 스크립트가 실행되니 `npm.cmd`, `codex.cmd`로 입력하세요) Claude Code가 모델을 받는 모든 곳에서 GPT 모델을 쓸 수 있습니다.
+아래 중 하나를 갖추면 Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수 있습니다.
 
-- **지금 대화:** `/model gpt-6-luna` 또는 `claude --model gpt-6-luna`. Codex를 찾은 첫 세션 다음부터는 계정의 기본 GPT 모델이 터미널의 `/model` 목록에도 나옵니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model gpt-6-luna`를 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 GPT 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
-- **모든 서브에이전트:** 스위치보드에 `<스위치>: gpt high`, `gpt-6.2-sol high` 같은 전체 이름, 또는 에이전트 파일의 `model: gpt-6-luna`. `gpt`는 계정의 기본 모델입니다. 말로 GPT 서브에이전트를 부탁하면 `empstack:gpt`가 시작됩니다.
+- **GPT:** [Codex CLI](https://developers.openai.com/codex/cli)를 설치하고 로그인합니다(`npm install -g @openai/codex`, 그다음 `codex login`. Windows PowerShell에서는 이름만 쓰면 기본 보안 정책이 막는 스크립트가 실행되니 `npm.cmd`, `codex.cmd`로 입력하세요).
+- **Gemini:** [Google AI Studio](https://aistudio.google.com/apikey)에서 받은 Gemini API 키를 환경 변수 `GEMINI_API_KEY`에 넣고 터미널이나 데스크톱 앱을 다시 켭니다. Google AI Pro·Ultra 구독으로는 키를 대신할 수 없습니다.
 
-실행은 그대로 Claude Code가 합니다. GPT는 Claude Code의 도구를 쓰고, 권한, 훅, 스킬, MCP 서버, 압축, `--resume`도 똑같이 적용되며, 대화 기록에는 GPT 모델 이름이 남습니다. 대화 도중에 Claude와 GPT를 바꿔도 이어집니다. 다른 곳으로 가는 것은 GPT 모델에 보내는 요청뿐입니다. 내 컴퓨터의 프로세스가 그 요청을 내 Codex CLI에 넘깁니다. empstack은 Codex 로그인 정보를 읽지 않고, Claude Code의 로그인 정보는 Anthropic에 보내는 요청에만 쓰입니다.
+이름을 적으면 그 모델로 동작합니다.
 
-GPT가 답할 수 없으면(Codex가 없거나, 로그아웃됐거나, 한도가 찼을 때) 같은 단계를 Claude 모델이 이어받고 첫머리에 이유를 적습니다. 서브에이전트는 호출에 적힌 모델이, 대화는 마지막으로 쓴 Claude 모델(없으면 Sonnet)이 맡습니다. 다음 턴에는 GPT를 다시 시도합니다. 스위치보드에 `gpt fallback: off`를 적으면 Claude가 대신 답하지 않고 오류만 보이며, `/model`로 다른 모델을 고르면 됩니다. `/compact`는 대신할 모델 없이 오류를 보여 주며, `/model`로 Claude 모델을 고르면 됩니다.
+- **지금 대화:** `/model gpt-6-luna`, `/model gemini-helium`처럼 치거나 `claude --model` 뒤에 같은 이름을 적습니다. Codex나 키를 찾은 첫 세션 다음부터는 기본 모델이 터미널의 `/model` 목록에도 나옵니다. 이 목록에는 한 자리뿐이라 둘 다 있으면 GPT가 나옵니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model`과 이름을 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
+- **모든 서브에이전트:** 스위치보드에 `<스위치>: gpt high`, `gpt-6.2-sol high`나 `gemini-4-neon high` 같은 전체 이름, 또는 에이전트 파일의 `model: gpt-6-luna`. `gpt`는 계정의 기본 모델이고 `gemini`는 Gemini Helium입니다. 말로 GPT나 Gemini 서브에이전트를 부탁하면 `empstack:gpt`나 `empstack:gemini`가 시작됩니다.
 
-알아 둘 점:
+실행은 그대로 Claude Code가 합니다. 모델은 Claude Code의 도구를 쓰고, 권한, 훅, 스킬, MCP 서버, 압축, `--resume`도 똑같이 적용되며, 대화 기록에는 그 모델 이름이 남습니다. 대화 도중에 Claude, GPT, Gemini를 바꿔도 이어집니다. 다른 곳으로 가는 것은 그 모델에 보내는 요청뿐입니다. 내 컴퓨터의 프로세스가 그 요청을 내 Codex CLI에 넘기거나, 내 키로 Google에 보냅니다. empstack은 Codex 로그인 정보를 읽지 않고, 키를 파일이나 명령줄에 남기지 않으며, Claude Code의 로그인 정보는 Anthropic에 보내는 요청에만 쓰입니다.
 
-- CLAUDE.md와 읽은 파일을 포함한 대화 전체가 OpenAI로 가고 Codex 한도를 씁니다. 2026-12-20에 무료 ChatGPT 계정으로도 됐지만 작은 모델인 GPT-6 Luna만 나왔고, OpenAI [요금 안내](https://developers.openai.com/codex/pricing)에는 CLI가 Plus부터 들어 있습니다. 쓴 만큼 내는 OpenAI API 키로도 됩니다.
-- 세션에서 GPT가 한 번 답하면 사이드바에 요금제의 Codex 한도를 쓴 비율과 초기화 시점이 나옵니다(`GPT 한도  5% · 1월 19일 초기화`). Codex가 답할 때마다 알려 주는 값이며, 80%부터 노란색, 100%면 빨간색입니다. API 키로 쓰면 나오지 않습니다.
+모델이 답할 수 없으면(Codex가 없거나 로그아웃됐을 때, 키가 없을 때, 한도가 찼을 때) 같은 단계를 Claude 모델이 이어받고 첫머리에 이유를 적습니다. 서브에이전트는 호출에 적힌 모델이, 대화는 마지막으로 쓴 Claude 모델(없으면 Sonnet)이 맡습니다. 다음 턴에는 그 모델을 다시 시도합니다. 스위치보드에 `claude fallback: off`를 적으면 Claude가 대신 답하지 않고 오류만 보이며, `/model`로 다른 모델을 고르면 됩니다. `/compact`는 대신할 모델 없이 오류를 보여 주며, `/model`로 Claude 모델을 고르면 됩니다.
+
+둘 다 알아 둘 점:
+
+- CLAUDE.md와 읽은 파일을 포함한 대화 전체가 OpenAI나 Google로 갑니다.
 - Claude 로그인은 여전히 필요합니다. 웹 검색, 세션 제목, 자동 모드의 안전 검사는 Claude가 맡습니다.
-- 자동 모드에서 GPT 대화는 검사가 필요한 첫 명령이 한 번 거부되고, GPT가 같은 호출을 다시 하면 그 세션 동안 Claude Code의 내장 검사로 넘어갑니다. Anthropic은 2027년 2월 16일에 이 [내장 검사를 끝냅니다](https://code.claude.com/docs/en/auto-mode-classifier-billing). 그 뒤로 이런 명령은 승인을 묻거나 거부됩니다.
-- Claude Code는 GPT 모델의 가격을 모르므로 화면에 나오는 GPT 비용은 실제 값이 아닙니다.
+- 자동 모드에서 이런 모델의 대화는 검사가 필요한 첫 명령이 한 번 거부되고, 모델이 같은 호출을 다시 하면 그 세션 동안 Claude Code의 내장 검사로 넘어갑니다. Anthropic은 2027년 2월 16일에 이 [내장 검사를 끝냅니다](https://code.claude.com/docs/en/auto-mode-classifier-billing). 그 뒤로 이런 명령은 승인을 묻거나 거부됩니다.
+- Claude Code는 이런 모델의 가격을 모르므로 화면에 나오는 비용은 실제 값이 아닙니다.
+
+GPT:
+
+- Codex 한도를 씁니다. 2026-12-20에 무료 ChatGPT 계정으로도 됐지만 작은 모델인 GPT-6 Luna만 나왔고, OpenAI [요금 안내](https://developers.openai.com/codex/pricing)에는 CLI가 Plus부터 들어 있습니다. 쓴 만큼 내는 OpenAI API 키로도 됩니다.
+- 세션에서 GPT가 한 번 답하면 사이드바에 요금제의 Codex 한도를 쓴 비율과 초기화 시점이 나옵니다(`GPT 한도  5% · 1월 19일 초기화`). Codex가 답할 때마다 알려 주는 값이며, 80%부터 노란색, 100%면 빨간색입니다. API 키로 쓰면 나오지 않습니다.
 - GPT는 PDF를 직접 열지 못합니다.
 - Codex가 실험용으로 표시한 인터페이스를 쓰므로 Codex 업데이트로 깨질 수 있습니다. codex-cli 0.179.0으로 확인했습니다.
+
+Gemini:
+
+- 프로젝트에 결제를 연결하지 않은 키는 무료지만 Gemini 4 Neon과 Carbon은 쓸 수 없고, 분당·하루 요청 수가 정해져 있습니다([AI Studio](https://aistudio.google.com/rate-limit)에서 확인). 에이전트는 단계마다 요청을 하나씩 보내므로 하루치가 금방 끝날 수 있습니다. 2026-12-20에 무료 키는 Gemini Helium에서 하루 20번이었고, 작은 작업 하나로도 다 쓸 수 있는 양입니다. `gemini-3.5-flash-lite`는 더 넉넉하고(분당 15번) 작은 작업은 똑같이 해냈습니다. 1분짜리 한도는 empstack이 기다렸다 이어 가고, 하루 한도가 차면 Claude가 이어받습니다.
+- 무료 키로 보낸 내용은 Google이 제품 개선에 쓸 수 있고 사람이 읽을 수도 있습니다([약관](https://ai.google.dev/gemini-api/terms)). 밖에 알려지면 안 되는 작업에는 결제를 연결한 키를 쓰세요.
+- PDF를 직접 엽니다.
 
 ### 위임 승인
 
@@ -232,7 +247,7 @@ GPT가 답할 수 없으면(Codex가 없거나, 로그아웃됐거나, 한도가
 
 에이전트가 Bash나 PowerShell에서 실행한 `claude -p`는 모델, 추론 강도, 시작 시각, 상태, 걸린 시간, 토큰을 보여 주고, 토큰 합계는 실행 목록 머리줄에 붙습니다. 명령에 `claude`가 없는 셸 실행이 띄운 세션(스크립트 안의 `claude -p`, 그 포크와 그 아래)도 보입니다. 이런 세션은 첫 프롬프트에서 자기 transcript를 적은 기록을 남기므로 토큰도 보입니다. empstack을 불러오지 않는 세션(`--setting-sources ''`)은 기록을 남기지 않습니다. empstack은 명령을 보낸 그대로 두고, 세션 기록에서 마지막 요청(입력, 캐시 읽기·쓰기, 출력)을 읽습니다. `--session-id`나 `--resume`이 가리키는 세션을 읽고, 없으면 프로젝트 폴더에 새로 생긴 기록 중 첫 줄이 그 호출의 프롬프트인 것을 읽습니다. 프롬프트가 인자가 아닌 호출(stdin, 변수), 반복문, `--continue`, 한 명령 안의 여러 호출은 토큰 없이 보입니다. 단계, 서브에이전트, `claude -p` 실행 목록은 머리줄을 눌러 접고 펼칩니다. 다섯 개가 넘는 목록은 접힌 채로 시작하고, 접히면 개수와 진행 중이거나 실행 중인 것만 남습니다.
 
-맨 아래 "스위치" 묶음은 스위치보드의 모든 설정을 소제목 아래에 한 줄씩 보여 주고, 설정 줄은 받는 값을 모두 나열하며 지금 값을 녹색 굵은 글씨로 씁니다(`mode:  solo · focused · balanced · swarm`). Claude Code가 `settings.json`에서 적용하는 행은 이름 앞에 Claude 주황색 네모가 붙고, 위에 그 뜻을 적은 범례 줄이 있습니다. `서브에이전트 위임`(`mode`, `subagent approval`, `nested subagents`), `중첩 세션`(`nested sessions start sessions`), `무인 실행`(`autonomous scope`), `empstack specials`(`prose check`, `serial reads`, `file collisions`, `bug review`, `skill fold`, `tool output fold`, `gpt fallback`, `system prompt overlay`), `autocompact`(`settings.json`의 `autoCompactEnabled`와 `idleCompaction`을 켜고 끄는 `auto-compact`와 `유휴 압축`, 유휴 압축 스위치 옆에서 `settings.json`의 `env`에 `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`로 쓰는 유휴 압축 기준 컨텍스트, 켜져 있는데 설정 때문에 돌 수 없으면 그 줄 끝에 붙는 이유, `adaptive autocompact`, `이 세션:`, `haiku`, `sonnet`, `opus`, `fable` 네 모델 줄, 그리고 `worker`와 `~/.claude/agents/`와 프로젝트 `.claude/agents/`의 에이전트 파일, 줄이 이름을 든 유형마다 한 줄), `프롬프트 캐시`(`settings.json`에 `promptCacheTtl`과 `subagentPromptCacheTtl`로 쓰는 `세션`과 `서브에이전트`), `대화 기록`(`cleanupPeriodDays`로 쓰는 `보관 일수`), `모델 · 추론 강도`(`no switch`, 이어서 파일 순서대로 나머지 모델 스위치와 크기를 적었으면 그 크기: `feature:  opus high 150k`), `비대화형 모드 (claude -p)`(`claude -p`), `Claude 데스크톱 앱`(`mcp idle`, 서버 이름을 적었으면 `mcp idle keep`, `cli update`)이 나옵니다. empstack이 읽지 못하는 줄은 빨간색으로, 대신 쓰는 값과 함께 "(unreadable)"로 표시됩니다(`mode:  swram → balanced (unreadable)`). 각 줄은 바로 고치는 자리이기도 합니다. 값을 누르면 스위치보드에 쓰이고 주석은 남습니다. 크기나 스위치는 누르면 `set` 버튼이 있는 입력란이 열립니다. 읽히지 않는 값은 저장되지 않고 이유가 줄 아래에 빨간색으로 나옵니다. 단계, playbook, 스킬, 묶음, 설정에 마우스를 올리면 하는 일이 한 줄로 나오고, 바꿀 수 있는 값에는 밑줄이 생깁니다. `이 세션:`은 `/empstack-adaptive-autocompact`처럼 이 세션만 바꾸고, 모델이나 에이전트 유형의 크기는 다음 세션부터 적용됩니다. `default`(또는 `auto`)는 모델 줄에는 `auto`를 쓰고(`settings.json`과 맞물리는 줄이라 남겨 둠), 에이전트 유형 줄은 주석 처리합니다. `mcp idle`은 시간이나 `off`가 데스크톱 설정에 바로 적용되고, `untouched`는 줄을 주석 처리합니다. empstack이 복사하지 못하는 필드(읽지 못하는 `tools` 목록 등)가 있는 에이전트 파일은 크기 사본이 없고, 그 줄이 이유를 알려 줍니다. 사이드바는 프롬프트마다 스위치보드를 다시 읽습니다. `adaptive autocompact`, `skill fold`, `system prompt overlay`, `sidebar`, autocompact 줄은 새 세션에서만 적용되어 그 줄에 "(다음 세션)"이 붙습니다. 닫은 뒤에는 `/empstack-sidebar`로 다시 엽니다. `sidebar: start`(기본값, 예전의 `empstack`과 `on`도 이것으로 읽음)이면 세션을 시작할 때, 그리고 `/reload-plugins` 뒤에 다시 열립니다. `sidebar: off`이면 그 명령으로만 열립니다. `/reload-plugins` 뒤나 이어받은 세션에서는 대화에서 다시 만들어집니다. 모델의 컨텍스트에는 아무것도 더하지 않습니다. 답변 언어가 한국어이면 사이드바도 한국어입니다.
+맨 아래 "스위치" 묶음은 스위치보드의 모든 설정을 소제목 아래에 한 줄씩 보여 주고, 설정 줄은 받는 값을 모두 나열하며 지금 값을 녹색 굵은 글씨로 씁니다(`mode:  solo · focused · balanced · swarm`). Claude Code가 `settings.json`에서 적용하는 행은 이름 앞에 Claude 주황색 네모가 붙고, 위에 그 뜻을 적은 범례 줄이 있습니다. `서브에이전트 위임`(`mode`, `subagent approval`, `nested subagents`), `중첩 세션`(`nested sessions start sessions`), `무인 실행`(`autonomous scope`), `empstack specials`(`prose check`, `serial reads`, `file collisions`, `bug review`, `skill fold`, `tool output fold`, `claude fallback`, `system prompt overlay`), `autocompact`(`settings.json`의 `autoCompactEnabled`와 `idleCompaction`을 켜고 끄는 `auto-compact`와 `유휴 압축`, 유휴 압축 스위치 옆에서 `settings.json`의 `env`에 `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`로 쓰는 유휴 압축 기준 컨텍스트, 켜져 있는데 설정 때문에 돌 수 없으면 그 줄 끝에 붙는 이유, `adaptive autocompact`, `이 세션:`, `haiku`, `sonnet`, `opus`, `fable` 네 모델 줄, 그리고 `worker`와 `~/.claude/agents/`와 프로젝트 `.claude/agents/`의 에이전트 파일, 줄이 이름을 든 유형마다 한 줄), `프롬프트 캐시`(`settings.json`에 `promptCacheTtl`과 `subagentPromptCacheTtl`로 쓰는 `세션`과 `서브에이전트`), `대화 기록`(`cleanupPeriodDays`로 쓰는 `보관 일수`), `모델 · 추론 강도`(`no switch`, 이어서 파일 순서대로 나머지 모델 스위치와 크기를 적었으면 그 크기: `feature:  opus high 150k`), `비대화형 모드 (claude -p)`(`claude -p`), `Claude 데스크톱 앱`(`mcp idle`, 서버 이름을 적었으면 `mcp idle keep`, `cli update`)이 나옵니다. empstack이 읽지 못하는 줄은 빨간색으로, 대신 쓰는 값과 함께 "(unreadable)"로 표시됩니다(`mode:  swram → balanced (unreadable)`). 각 줄은 바로 고치는 자리이기도 합니다. 값을 누르면 스위치보드에 쓰이고 주석은 남습니다. 크기나 스위치는 누르면 `set` 버튼이 있는 입력란이 열립니다. 읽히지 않는 값은 저장되지 않고 이유가 줄 아래에 빨간색으로 나옵니다. 단계, playbook, 스킬, 묶음, 설정에 마우스를 올리면 하는 일이 한 줄로 나오고, 바꿀 수 있는 값에는 밑줄이 생깁니다. `이 세션:`은 `/empstack-adaptive-autocompact`처럼 이 세션만 바꾸고, 모델이나 에이전트 유형의 크기는 다음 세션부터 적용됩니다. `default`(또는 `auto`)는 모델 줄에는 `auto`를 쓰고(`settings.json`과 맞물리는 줄이라 남겨 둠), 에이전트 유형 줄은 주석 처리합니다. `mcp idle`은 시간이나 `off`가 데스크톱 설정에 바로 적용되고, `untouched`는 줄을 주석 처리합니다. empstack이 복사하지 못하는 필드(읽지 못하는 `tools` 목록 등)가 있는 에이전트 파일은 크기 사본이 없고, 그 줄이 이유를 알려 줍니다. 사이드바는 프롬프트마다 스위치보드를 다시 읽습니다. `adaptive autocompact`, `skill fold`, `system prompt overlay`, `sidebar`, autocompact 줄은 새 세션에서만 적용되어 그 줄에 "(다음 세션)"이 붙습니다. 닫은 뒤에는 `/empstack-sidebar`로 다시 엽니다. `sidebar: start`(기본값, 예전의 `empstack`과 `on`도 이것으로 읽음)이면 세션을 시작할 때, 그리고 `/reload-plugins` 뒤에 다시 열립니다. `sidebar: off`이면 그 명령으로만 열립니다. `/reload-plugins` 뒤나 이어받은 세션에서는 대화에서 다시 만들어집니다. 모델의 컨텍스트에는 아무것도 더하지 않습니다. 답변 언어가 한국어이면 사이드바도 한국어입니다.
 
 ### 컬러 다이어그램
 

@@ -7,7 +7,7 @@ import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { isWorker, workerBrief } from './lib/contract.mjs'
 import { under } from './lib/paths.mjs'
 import { isEmpstackSession } from './lib/pretool.mjs'
-import { CLAUDE_CALLS, WORKER, agentSize, isAgentTypeName, isGpt, sizeName, valueFor } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, WORKER, agentSize, guestOf, isAgentTypeName, sizeName, valueFor } from './lib/switchboard.mjs'
 import type { Switchboard } from './lib/switchboard.mjs'
 import type { Uncopied } from './panel'
 import { board } from './switches'
@@ -115,7 +115,7 @@ export async function restartCopies($: EngineInterface) {
 function pinned(e: AgentSpawnInput): AgentSpawnInput {
   if (e.workflow === undefined) return e
   const { model } = valueFor(board.models, e.prompt)
-  if (model === 'auto' || isGpt(model)) return e
+  if (model === 'auto' || guestOf(model)) return e
   if (model !== 'inherit') return { ...e, model }
   const { model: _, ...rest } = e
   return rest

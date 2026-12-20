@@ -1,0 +1,68 @@
+// The HTTP side of a guest model's bridge: Claude's Messages API on 127.0.0.1, behind a token only guests.ts is told.
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+
+import { Refusal, collector, unavailable } from "./guest-answer.mjs";
+import { reasonOf } from "./guest-messages.mjs";
+
+// Claude Code gives up on a stream that stays silent.
+const PING_MS = 15_000;
+// A refusal can only be an HTTP status while nothing is sent, and a model may think this long before its first word.
+const HEADERS_MS = 20_000;
+
+export const say = (line, done) => process.stdout.write(`${JSON.stringify(line)}\n`, done);
+export const newId = () => `msg_guest_${randomBytes(12).toString("hex")}`;
+
+async function bodyOf(request) {
+  const pieces = [];
+  for await (const piece of request) pieces.push(piece);
+  return JSON.parse(Buffer.concat(pieces).toString("utf8"));
+}
+
+const errorOf = ({ type, message, details }) => ({ type: "error", error: { type, message, ...(details && { details }) } });
+
+// `x-empstack-reason` is for guests.ts, which cannot read a body that streams.
+function refuse(response, error) {
+  const refusal = error instanceof Refusal ? error : unavailable(reasonOf(error.message));
+  if (response.headersSent) return response.end(`event: error\ndata: ${JSON.stringify(errorOf(refusal))}\n\n`);
+  response.writeHead(refusal.status, { "content-type": "application/json", "x-should-retry": "false", "x-empstack-reason": encodeURIComponent(refusal.message) });
+  response.end(JSON.stringify(errorOf(refusal)));
+}
+
+// `ask(body, emit, signal)` answers one request. Gives where it listens.
+export function serve(ask) {
+  const token = randomBytes(24).toString("hex");
+
+  async function stream(response, body, signal) {
+    const open = () => {
+      if (!response.headersSent) response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    };
+    const emit = (type, data) => {
+      open();
+      response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+    };
+    const timers = [setTimeout(open, HEADERS_MS), setInterval(() => response.headersSent && emit("ping", {}), PING_MS)];
+    try {
+      await ask(body, emit, signal);
+      response.end();
+    } finally {
+      timers.forEach(clearInterval);
+    }
+  }
+
+  const server = createServer(async (request, response) => {
+    if (request.headers["x-empstack-token"] !== token) return response.writeHead(403).end();
+    const hungUp = new AbortController();
+    response.on("close", () => response.writableFinished || hungUp.abort());
+    try {
+      const body = await bodyOf(request);
+      if (body.stream) return await stream(response, body, hungUp.signal);
+      const whole = collector();
+      await ask(body, whole.emit, hungUp.signal);
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(whole.message()));
+    } catch (error) {
+      refuse(response, error);
+    }
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ port: server.address().port, token })));
+}
