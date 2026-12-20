@@ -4,7 +4,7 @@
 import { OLDEST_CODEX } from "./codex.mjs";
 import { SIGNATURE, callResults, historyItems, instructions, needsTool, saidBlock, saidIn, toolsOf, usageOf } from "./gpt-messages.mjs";
 import { Refusal, answerIn, answerTry, isObject, lost, noModel, tooLong, unavailable } from "./guest-answer.mjs";
-import { effortOf, reasonOf } from "./guest-messages.mjs";
+import { effortOf, promptTexts, reasonOf } from "./guest-messages.mjs";
 
 // Conversations kept for the next request; the one unused longest goes first.
 const KEPT = 32;
@@ -14,6 +14,9 @@ function refusalOf({ message, codexErrorInfo: info } = {}, model) {
   if (info === "modelNotFound") return noModel(model, "OpenAI does not offer it to this ChatGPT account");
   return Object.assign(unavailable(reasonOf(message)), info === "unauthorized" && { isSignIn: true });
 }
+
+// What a thread is started with and keeps: the system prompt and the tools.
+const setupOf = (body, specs) => JSON.stringify([promptTexts(body.system), specs]);
 
 // The tools a request lists, whatever the conversation has loaded of them since.
 const listOf = (body) => JSON.stringify(toolsOf(body, []).specs);
@@ -73,7 +76,7 @@ export function gptBridge({ rpc, models, newId }) {
       void rpc.call("thread/unsubscribe", { threadId: thread.id }).catch(() => undefined);
       throw unavailable(`this Codex is too old for empstack; update it to ${OLDEST_CODEX} or newer`);
     }
-    const conversation = { thread: thread.id, model, toolKey: JSON.stringify(specs), listKey: listOf(body), names, said: [], calls: new Map(), answers: new Map(), events: queue(), isBusy: true, usedAt: Date.now() };
+    const conversation = { thread: thread.id, model, setup: setupOf(body, specs), listKey: listOf(body), names, said: [], calls: new Map(), answers: new Map(), events: queue(), isBusy: true, usedAt: Date.now() };
     threads.set(thread.id, conversation);
     trim();
     return conversation;
@@ -141,8 +144,8 @@ export function gptBridge({ rpc, models, newId }) {
     const said = saidIn(messages);
     if (last >= 0) {
       const before = saidIn(messages.slice(0, last + 1));
-      const toolKey = JSON.stringify(toolsOf(body, messages).specs);
-      const held = [...threads.values()].find((one) => !one.isBusy && one.model === model && one.toolKey === toolKey && one.said.length === before.length && one.said.every((text, at) => text === before[at]));
+      const setup = setupOf(body, toolsOf(body, messages).specs);
+      const held = [...threads.values()].find((one) => !one.isBusy && one.model === model && one.setup === setup && one.said.length === before.length && one.said.every((text, at) => text === before[at]));
       if (held) {
         if (await goOn(held, messages.slice(last + 1), body)) {
           held.said = said;

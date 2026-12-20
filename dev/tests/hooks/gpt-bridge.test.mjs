@@ -134,6 +134,18 @@ test("a conversation in which the person said something else is not taken for on
   assert.equal(count("thread/start"), 2, "a reminder that comes and goes is not the person's word");
 });
 
+test("a whole request with another system prompt, or another picture, is not taken for a conversation that otherwise said the same", async () => {
+  const { ask, count } = world([[...says("One"), done(), ends()], [...says("Two"), done(), ends()], [...says("Three"), done(), ends()]]);
+  const image = (data) => ({ type: "image", source: { type: "base64", media_type: "image/png", data } });
+  const whole = (data, more) => request({ messages: [{ role: "user", content: [image(data), { type: "text", text: "Hi" }] }], ...more });
+  const { content } = await ask(whole("AAAA"));
+  const goingOn = (data, more) => ask(request({ messages: [...whole(data).messages, { role: "assistant", content }, { role: "user", content: "Next" }], ...more }));
+  await goingOn("BBBB");
+  assert.equal(count("thread/start"), 2, "another picture");
+  await goingOn("AAAA", { system: "Be brief." });
+  assert.equal(count("thread/start"), 3, "another system prompt");
+});
+
 test("a conversation whose turn Codex does not start is let go", async () => {
   const { ask, count } = world([undefined, undefined]);
   const first = { thread: undefined };

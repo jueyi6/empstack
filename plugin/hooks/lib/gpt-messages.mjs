@@ -1,4 +1,6 @@
 // Claude's Messages API on one side, the Codex app-server's items on the other.
+import { createHash } from "node:crypto";
+
 import { GUIDE, MARK, listOf, loadedTools, offeredTools, partsOf, promptFor, resultParts, shortName } from "./guest-messages.mjs";
 
 // On thinking a GPT model wrote. OpenAI keeps the real signature, so this only says whose the block is.
@@ -78,10 +80,13 @@ export const instructions = (system, model, names) => ({
 
 // What the model has said so far, to tell whether a whole request goes on from a live thread.
 export const saidIn = (messages) => messages.flatMap(({ role, content }) => (role === "assistant" ? listOf(content).flatMap(saidBlock) : askedIn(content)));
-// The person's own words: Claude Code's reminders beside them come and go.
+// The person's own words and pictures: Claude Code's reminders beside them come and go.
 function askedIn(content) {
-  const texts = listOf(content).map(({ type, text }) => (type === "text" ? text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim() : ""));
-  return texts.filter(Boolean).map((text) => `asked: ${text}`);
+  return listOf(content).flatMap(({ type, text, source }) => {
+    if (type === "image") return [`shown: ${createHash("sha256").update(JSON.stringify(source)).digest("hex")}`];
+    const words = type === "text" && text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
+    return words ? [`asked: ${words}`] : [];
+  });
 }
 export const saidBlock = (block) => (block.type === "text" && block.text?.trim() ? [`t:${block.text.trim()}`] : block.type === "tool_use" ? [`c:${block.id}`] : []);
 
