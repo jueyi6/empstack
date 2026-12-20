@@ -16,6 +16,10 @@ export const usable = new Set<Company>()
 
 export const defaults = (): Partial<Record<Company, string>> => Object.fromEntries([...guests].map(([company, { id }]) => [company, id]))
 
+// Their rows in Claude Code's /model list (lib/hub.mjs). The mark at the end tells empstack's rows from the person's.
+const VIA: Record<Company, string> = { gpt: 'Through your Codex CLI (empstack)', gemini: 'Through your Gemini API key (empstack)' }
+export const rows = () => COMPANIES.flatMap(company => (guests.get(company)?.models ?? []).map(({ id, name }) => ({ model: id, label: name, description: VIA[company] })))
+
 export async function guestFile($: EngineInterface, company: Company) {
   return `${await stateRoot($)}/${company}-model.json`
 }

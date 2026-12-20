@@ -184,7 +184,7 @@ A GPT or Gemini model works wherever Claude Code takes a model, once you have on
 
 Use it by name:
 
-- **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`, or the same name after `claude --model`. After the first session that finds Codex or the key, the default model is also in the terminal's `/model` list, which has room for one: GPT's, if you have both. The desktop app's model picker lists Claude models only: type `/model` and the name in the message box there. The app's own button then says the model is unsupported, since it names only its own list; empstack adds a line by the message box with the model that runs.
+- **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`, or the same name after `claude --model`. Every model you have is also in the terminal's `/model` list, from the first session that finds Codex or the key: empstack keeps those rows in `settings.json` (`modelPicker`), and leaves rows you put there yourself. The desktop app's model picker lists Claude models only: type `/model` and the name in the message box there. The app's own button then says the model is unsupported, since it names only its own list; empstack adds a line by the message box with the model that runs.
 - **Any subagent:** `<switch>: gpt high` in the switchboard, a full name such as `gpt-6.2-sol high` or `gemini-4-neon high`, or `model: gpt-6-luna` in an agent's own file. `gpt` is your account's default model, and `gemini` is Gemini Helium, unless you set another (below). Ask for a GPT or Gemini subagent in words and the lead starts `empstack:gpt` or `empstack:gemini`.
 
 The sidebar's Switches block has a `GPT and Gemini` group once empstack has found Codex or the key. The switchboard takes the same lines:

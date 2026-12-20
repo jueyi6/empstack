@@ -4537,7 +4537,7 @@ test('a Gemini key alone gives a Gemini subagent type and switches pinned to Gem
   expect(models).toEqual(['gemini-helium', 'gemini-4-neon', 'gemini-helium'])
   expect(opened.length).toBe(1)
   expect(opened[0].length).toBe(2)
-  expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual(['gemini-helium', '1048576'])
+  expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('1048576')
 })
 
 test('with both companies, the window told to Claude Code is the main conversation\'s model\'s, and the smaller one under a Claude model', async ($, on) => {
@@ -4577,6 +4577,19 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
   expect(world.models).toEqual(['gpt-two'])
   await ui.unmount()
+})
+
+test('every GPT and Gemini model the person has is in the /model list from the first session', async ($, on) => {
+  const { files } = gptWorld(on, { settingsFile: '{}\n', settings: {}, env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'secret' } })
+  await $.session.start(START)
+  await settled()
+  expect(JSON.parse(files['settings.json'] ?? '{}').modelPicker).toEqual({
+    options: [
+      { model: 'gpt-one', label: 'GPT-One', description: 'Through your Codex CLI (empstack)' },
+      { model: 'gpt-two', label: 'GPT-Two', description: 'Through your Codex CLI (empstack)' },
+      { model: 'gemini-helium', label: 'Gemini Helium', description: 'Through your Gemini API key (empstack)' },
+    ],
+  })
 })
 
 test('a company found while another\'s size is being saved: both sizes reach settings.json and no line is lost', async ($, on) => {
@@ -4631,7 +4644,7 @@ test('the model and its window are told to Claude Code at the start, from Codex 
   await $.session.start(START)
   await settled()
   expect(opened.length).toBe(1)
-  expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('ANTHROPIC_CUSTOM_MODEL_OPTION_NAME'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual(['gpt-one', 'GPT-One', '272000'])
+  expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('272000')
   expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }))
 })
 
@@ -4643,7 +4656,7 @@ test('a Codex CLI that is not signed in is started once, and what the person set
   await $.session.start(START)
   await settled()
   expect(opened.length).toBe(1)
-  expect([variable('ANTHROPIC_CUSTOM_MODEL_OPTION'), variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')]).toEqual([undefined, '5'])
+  expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('5')
 })
 
 const switched = (to_model: string) => ({ ...AT, from_model: 'x', to_model, requested_model: to_model, source: 'sdk' }) as never

@@ -128,6 +128,29 @@ test("a company whose models are not known here keeps its line, settings and rec
   assert.deepEqual(syncHub({ board, settings: settingsOf({ "gpt-one": 200_000 }), hub: hubOf({ gpt: 200_000 }) }), IN_STEP);
 });
 
+const rowOf = (model, via = "Codex CLI") => ({ model, label: model.toUpperCase(), description: `Through your ${via} (empstack)` });
+const ROWS = [rowOf("gpt-one"), rowOf("gpt-two"), rowOf("gemini-helium", "Gemini API key")];
+const pickerAfter = (modelPicker, rows = ROWS) => {
+  const { settings } = syncHub({ board: BOARD, settings: JSON.stringify({ theme: "dark", modelPicker }), hub: hubOf({}), rows });
+  return settings && JSON.parse(settings).modelPicker;
+};
+
+test("every model a company offers goes into the /model list, after the person's own rows, once", () => {
+  assert.deepEqual(pickerAfter(undefined), { options: ROWS });
+  const own = [{ model: "claude-x", label: "Mine" }, { model: "gpt-two", label: "My GPT" }];
+  assert.deepEqual(pickerAfter({ options: own }), { options: [...own, ROWS[0], ROWS[2]] });
+  assert.equal(pickerAfter({ options: ROWS }), undefined, "in step, nothing is written");
+});
+
+test("a model a company no longer offers leaves the list, and one whose company is not known now stays", () => {
+  assert.deepEqual(pickerAfter({ options: [rowOf("gpt-old"), ...ROWS] }, ROWS.slice(0, 2)), { options: [ROWS[2], ROWS[0], ROWS[1]] });
+  assert.equal(pickerAfter({ options: ROWS }, []), undefined);
+});
+
+test("a list the person made to replace Claude Code's own, or one that does not read, is left alone", () => {
+  for (const picker of [{ options: [{ model: "opus" }], replaceBuiltInOptions: true }, { options: "x" }, "x", []]) assert.equal(pickerAfter(picker), undefined, JSON.stringify(picker));
+});
+
 test("a switch moved to auto deletes the key, and the model's entry once it is empty", () => {
   const settings = JSON.stringify({ modelSettings: { "claude-haiku-5-5": { autoCompactWindow: 200_000 }, "claude-sonnet-5-5": { autoCompactWindow: 250_000, other: true } } });
   const out = syncHub({ board: BOARD, settings, hub: hubOf({ haiku: 200_000, sonnet: 250_000 }) });

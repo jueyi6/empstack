@@ -69,6 +69,21 @@ function syncCompany(settings, { line, last = "auto", ids, company }) {
   return { size, isChanged: due.length > 0 };
 }
 
+// Claude Code's /model list takes a person's rows in modelPicker. empstack keeps its own there, one for each model of a company whose models are known, and leaves
+// the person's, a lineup made to replace Claude Code's, and anything that does not read. Says whether it changed something.
+const isOurs = (row) => typeof row?.description === "string" && row.description.endsWith("(empstack)");
+function syncPicker(settings, rows) {
+  const picker = settings.modelPicker ?? {};
+  const options = picker.options ?? [];
+  if (rows.length === 0 || !isObject(picker) || !Array.isArray(options) || picker.replaceBuiltInOptions) return false;
+  const known = new Set(rows.map(({ model }) => guestOf(model)));
+  const kept = options.filter((row) => !isOurs(row) || !known.has(guestOf(row.model)));
+  const next = [...kept, ...rows.filter(({ model }) => !kept.some((row) => row?.model === model))];
+  if (JSON.stringify(next) === JSON.stringify(options)) return false;
+  settings.modelPicker = { ...picker, options: next };
+  return true;
+}
+
 const valueText = (value) => (value === "auto" ? "auto" : sizeName(value));
 
 function nameOf(line) {
@@ -229,9 +244,9 @@ export function withoutLine(text, name) {
 
 // One sync. `board` is switches.md, `settings` settings.json, `hub` hub.json. Old-name lines are renamed first. Per model, s = switch, t = settings, last = record:
 // no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
-// `guests` is each company's own default model, where this computer knows it; a company with none in use stays as it is.
+// `guests` is each company's own default model, where this computer knows it; a company with none in use stays as it is. `rows` are their models for the /model list.
 // Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
-export function syncHub({ board, settings, hub, guests = {} }) {
+export function syncHub({ board, settings, hub, guests = {}, rows = [] }) {
   let text = withLegacyLinesRenamed(board);
   let parsed;
   try {
@@ -246,7 +261,7 @@ export function syncHub({ board, settings, hub, guests = {} }) {
   const switches = read.autocompact;
   const now = autocompactIn(parsed);
   const last = recordOf(hub);
-  let isSettingsChanged = false;
+  let isSettingsChanged = syncPicker(parsed, rows);
   const record = {};
   for (const model of MODELS) {
     const [s, t, l] = [switches[model], now[model], last[model]];

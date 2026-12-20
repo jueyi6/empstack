@@ -184,7 +184,7 @@ Claude Code 워크플로(`Workflow` 도구)가 띄우는 에이전트는 Agent �
 
 이름을 적으면 그 모델로 동작합니다.
 
-- **지금 대화:** `/model gpt-6-luna`, `/model gemini-helium`처럼 치거나 `claude --model` 뒤에 같은 이름을 적습니다. Codex나 키를 찾은 첫 세션 다음부터는 기본 모델이 터미널의 `/model` 목록에도 나옵니다. 이 목록에는 한 자리뿐이라 둘 다 있으면 GPT가 나옵니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model`과 이름을 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
+- **지금 대화:** `/model gpt-6-luna`, `/model gemini-helium`처럼 치거나 `claude --model` 뒤에 같은 이름을 적습니다. Codex나 키를 찾은 첫 세션부터는 쓸 수 있는 모델이 모두 터미널의 `/model` 목록에도 나옵니다. empstack이 `settings.json`의 `modelPicker`에 그 줄을 적어 두며, 직접 넣은 줄은 건드리지 않습니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model`과 이름을 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
 - **모든 서브에이전트:** 스위치보드에 `<스위치>: gpt high`, `gpt-6.2-sol high`나 `gemini-4-neon high` 같은 전체 이름, 또는 에이전트 파일의 `model: gpt-6-luna`. `gpt`는 계정의 기본 모델이고 `gemini`는 Gemini Helium이며, 아래처럼 바꿀 수 있습니다. 말로 GPT나 Gemini 서브에이전트를 부탁하면 `empstack:gpt`나 `empstack:gemini`가 시작됩니다.
 
 empstack이 Codex나 키를 찾으면 사이드바의 스위치 블록에 `GPT · Gemini` 묶음이 생깁니다. 스위치보드에 같은 줄을 직접 적어도 됩니다.

@@ -19,14 +19,12 @@ type Refused = { reason: string }
 // What starts a company's bridge on this computer, or why nothing can.
 type Way = { args: readonly string[]; hint?: (reason: string) => string; reason?: undefined } | Refused
 
-const COMPANIES: Record<Company, { via: string; about: string; shown: (model: string) => string }> = {
+const COMPANIES: Record<Company, { about: string; shown: (model: string) => string }> = {
   gpt: {
-    via: 'Through your Codex CLI (empstack)',
     about: "a GPT model, through the person's own Codex CLI. For when the person asks for GPT",
     shown: model => `${model.replace(/^gpt/, 'GPT').replace(/-([a-z])/g, (_, first) => `-${first.toUpperCase()}`)} (Codex)`,
   },
   gemini: {
-    via: 'Through your Gemini API key (empstack)',
     about: "a Gemini model, with the person's own Gemini API key. For when the person asks for Gemini",
     shown: model => model.replace(/-/g, ' ').replace(/\b[a-z]/g, first => first.toUpperCase()),
   },
@@ -127,23 +125,12 @@ async function tellWindow($: EngineInterface) {
   await $.env.set('CLAUDE_CODE_MAX_CONTEXT_TOKENS', String(window))
 }
 
-// Puts the company's model in the /model list, which has room for one such model.
-async function announce($: EngineInterface, company: Company) {
-  const id = modelOf(company)
-  if (id && !(await $.env.get('ANTHROPIC_CUSTOM_MODEL_OPTION'))) {
-    await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION', id)
-    await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION_NAME', guests.get(company)?.models.find(model => model.id === id)?.name ?? id)
-    await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION', COMPANIES[company].via)
-  }
-  await tellWindow($)
-}
-
 async function known($: EngineInterface, company: Company, guest: Guest) {
   const isNew = JSON.stringify(guests.get(company)) !== JSON.stringify(guest)
   if (isNew) await keep($, company, guest)
-  await announce($, company)
+  await tellWindow($)
   if (!isNew) return
-  // A size written before the model was known reaches settings.json now.
+  // Its models reach the /model list now, and a size written before they were known settings.json.
   await syncBoard($)
   $.ui.invalidate('ui.render')
 }
@@ -155,7 +142,7 @@ async function offer($: EngineInterface, company: Company) {
   const guest = await readGuest($, company)
   // Asked once; a refusal is kept too, so a computer whose Codex is not signed in starts it once and not at every session.
   if (guest === undefined) void bridge($, company).then(async found => (found.reason === undefined ? undefined : $.fs.write(await guestFile($, company), JSON.stringify({ reason: found.reason })))).catch(() => undefined)
-  else if ('models' in guest) await announce($, company)
+  else if ('models' in guest) await tellWindow($)
   await $.agent.register({
     name: company,
     description: `General-purpose subagent on ${COMPANIES[company].about}, or a second opinion from outside Claude.`,
