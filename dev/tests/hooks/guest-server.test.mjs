@@ -29,12 +29,14 @@ test("a bridge that a dead network keeps from starting gives up and says so", as
 
 test("a try of a model, which asks the company nothing, does not say that a refused sign-in works again", async (t) => {
   const said = [];
-  t.mock.method(process.stdout, "write", (line) => said.push(line));
+  // The test runner's reports go the same way.
+  const write = process.stdout.write.bind(process.stdout);
+  t.mock.method(process.stdout, "write", (line, ...rest) => (String(line).includes('"lost"') ? said.push(line) : write(line, ...rest)));
   const { port, token, close } = await serve(async (body) => {
     if (body.max_tokens !== 1) throw Object.assign(unavailable("Sign in again"), { isSignIn: true });
   });
   t.after(close);
   for (const max_tokens of [9, 1]) await (await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model: "gpt-a", stream: true, max_tokens, messages: [] }) })).text();
   t.mock.restoreAll();
-  assert.deepEqual(said.filter((line) => String(line).includes("lost")).map((line) => JSON.parse(line)), [{ lost: "Sign in again" }]);
+  assert.deepEqual(said.map((line) => JSON.parse(line)), [{ lost: "Sign in again" }]);
 });
