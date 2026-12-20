@@ -177,9 +177,9 @@ Claude Code 워크플로(`Workflow` 도구)가 띄우는 에이전트는 Agent �
 
 ### GPT·Gemini 모델
 
-Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수 있습니다. 사이드바 스위치 블록의 `GPT · Gemini` 묶음에서 한 번만 연결하면, 이후 모든 세션에서 터미널이든 데스크톱 앱이든 그대로 쓰입니다.
+Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수 있습니다(Claude Code 2.1.346 이상). 사이드바 스위치 블록의 `GPT · Gemini` 묶음에서 한 번만 연결하면, 이후 모든 세션에서 터미널이든 데스크톱 앱이든 그대로 쓰입니다.
 
-- **GPT:** `gpt` 옆의 `연결`을 누르고, 열린 페이지에서 ChatGPT에 로그인합니다. [Codex CLI](https://developers.openai.com/codex/cli)를 거치며, 컴퓨터에 이미 있으면 그것을 씁니다. OpenAI 데스크톱 앱이나 VS Code·Cursor·Windsurf의 Codex 확장에 든 것도 찾습니다. 하나도 없으면 버튼이 `Codex 설치하고 연결`로 바뀌어 empstack 폴더에 설치합니다(약 500MB). 이렇게 설치한 Codex는 empstack이 일주일에 한 번 새 버전으로 바꿉니다. 이미 로그인한 Codex가 있으면 누르지 않아도 연결되고, 나중에 로그인하면 한 시간 안에 새 세션에서 연결됩니다.
+- **GPT:** `gpt` 옆의 `연결`을 누르고, 열린 페이지에서 ChatGPT에 로그인합니다. [Codex CLI](https://developers.openai.com/codex/cli)를 거치며, 컴퓨터에 이미 있으면 그것을 씁니다. OpenAI 데스크톱 앱이나 VS Code·Cursor·Windsurf의 Codex 확장에 든 것도 찾습니다. 하나도 없으면 버튼이 `Codex 설치하고 연결`로 바뀌어 empstack 폴더에 설치합니다(약 500MB). 이렇게 설치한 Codex는 empstack이 일주일에 한 번 새 버전으로 바꿉니다. 이미 로그인한 Codex가 있으면 누르지 않아도 연결됩니다. 나중에 로그인했다면 새 세션이 한 시간에 한 번 확인하고, `연결`을 누르면 바로 연결됩니다.
 - **Gemini:** `GEMINI_API_KEY`에 키가 있으면 누르지 않아도 그 키를 씁니다. 없으면 `gemini` 옆의 `연결`을 누르세요. `GOOGLE_API_KEY`나 Gemini CLI의 `~/.gemini/.env`에 쓸 수 있는 키가 있으면 바로 연결되고, 없으면 [Google AI Studio](https://aistudio.google.com/apikey)가 열립니다. 거기서 키를 만들어 복사하면 끝입니다. 줄이 키를 기다리는 동안에만 empstack이 클립보드에서 Gemini 키 모양의 글자를 찾아, Google에 확인한 뒤 보관합니다. 클립보드를 읽을 수 없는 환경이면 줄 아래 칸에 붙여넣으세요. Google AI Pro·Ultra 구독으로는 키를 대신할 수 없습니다.
 
 `연결 해제`를 누르면 그 회사 모델이 `/model` 목록에서 빠지고, 다시 `연결`을 누를 때까지 쓰지 않습니다. 보관한 Gemini 키는 지우고, Codex 로그인은 그대로 둡니다. SSH로 접속했을 때는 내 컴퓨터에서 열 링크를 보여 주고, GPT는 코드도 함께 보여 줍니다. OpenAI나 Google이 로그인이나 키를 더 받아 주지 않으면 그 줄에 이유와 `연결`이 다시 나옵니다.
