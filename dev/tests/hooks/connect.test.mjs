@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { clipboardReaders } from "../../../plugin/hooks/lib/browser.mjs";
 import { dropKey, isKeyText, keepKey, keptKey } from "../../../plugin/hooks/lib/kept-key.mjs";
 
 const CONNECT = fileURLToPath(new URL("../../../plugin/hooks/connect.mjs", import.meta.url));
@@ -49,6 +50,13 @@ async function google(t, answers) {
   t.after(() => server.close());
   return { GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${server.address().port}` };
 }
+
+test("the clipboard of an X11 desktop is not asked of Wayland's program, which can be installed there too", () => {
+  const names = (env) => clipboardReaders("linux", env).map(([name]) => name);
+  assert.deepEqual(names({ DISPLAY: ":0" }), ["xclip", "xsel"]);
+  assert.deepEqual(names({ DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0" }), ["wl-paste", "xclip", "xsel"]);
+  assert.deepEqual(clipboardReaders("darwin", {}), [["pbpaste"]]);
+});
 
 test("a kept key comes back whole, is in no readable file on Windows, and is gone once dropped", async (t) => {
   const folder = await folderFor(t);

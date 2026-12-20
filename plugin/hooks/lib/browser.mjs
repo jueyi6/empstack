@@ -20,7 +20,7 @@ const WHOLE = new RegExp(`^\\s*(${KEY})\\s*$`);
 
 // The process filters, so nothing else on the clipboard leaves it. It ends with this one, even when that is killed.
 const WINDOWS = `$last=''; while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { $t=''; try { $t=[string](Get-Clipboard -Raw) } catch {}; if ($t -cne $last) { $last=$t; if ($t -cmatch '^\\s*(${KEY})\\s*$') { [Console]::Out.WriteLine($Matches[1]) } }; Start-Sleep -Milliseconds 500 }`;
-const POLLED = platform === "darwin" ? [["pbpaste"]] : [["wl-paste", "-n"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "-b"]];
+export const clipboardReaders = (platform, env) => (platform === "darwin" ? [["pbpaste"]] : [...(env.WAYLAND_DISPLAY ? [["wl-paste", "-n"]] : []), ["xclip", "-selection", "clipboard", "-o"], ["xsel", "-b"]]);
 const EVERY_MS = 700;
 
 const pasted = ([program, ...args]) => outputOf(spawn(program, args, { stdio: ["pipe", "pipe", "ignore"] }));
@@ -40,7 +40,7 @@ export async function watchClipboard(found) {
   }
   let reader;
   // An empty clipboard fails as a missing program does, but with an exit code.
-  for (const way of POLLED) if ((reader ??= await pasted(way).then(() => way, (error) => (error.code === "ENOENT" ? undefined : way)))) break;
+  for (const way of clipboardReaders(platform, env)) if ((reader ??= await pasted(way).then(() => way, (error) => (error.code === "ENOENT" ? undefined : way)))) break;
   if (!reader || (platform === "linux" && isFar())) return undefined;
   let last;
   let isReading = false;
