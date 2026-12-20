@@ -94,6 +94,17 @@ export function gptBridge({ rpc, models, newId }) {
 
   // The thread takes the results of the calls it waits on, or a new turn. False when the request does not fit what it waits on.
   async function goOn(conversation, messages, body) {
+    conversation.isBusy = true;
+    try {
+      return await taken(conversation, messages, body);
+    } catch (error) {
+      // Busy for good, it would push the others out.
+      drop(conversation);
+      throw error;
+    }
+  }
+
+  async function taken(conversation, messages, body) {
     const waiting = [...conversation.calls.keys()];
     if (waiting.length === 0) {
       await start(conversation, messages, body);
@@ -116,24 +127,30 @@ export function gptBridge({ rpc, models, newId }) {
       const held = byMessage.get(thread.previous_message_id);
       const isSame = held && !held.isBusy && held.model === model && !needsTool(messages, held.names) && (!body.tools || JSON.stringify(toolsOf(body, messages).specs) === held.toolKey);
       if (!isSame) throw lost();
-      held.isBusy = true;
-      if (await goOn(held, messages, body)) return held;
+      if (await goOn(held, messages, body)) {
+        held.said.push(...saidIn(messages));
+        return held;
+      }
       drop(held);
       throw lost();
     }
+    const last = messages.findLastIndex(({ role }) => role === "assistant");
     const said = saidIn(messages);
-    if (said.length) {
+    if (last >= 0) {
+      const before = saidIn(messages.slice(0, last + 1));
       const toolKey = JSON.stringify(toolsOf(body, messages).specs);
-      const held = [...threads.values()].find((one) => !one.isBusy && one.model === model && one.toolKey === toolKey && one.said.length === said.length && one.said.every((text, at) => text === said[at]));
+      const held = [...threads.values()].find((one) => !one.isBusy && one.model === model && one.toolKey === toolKey && one.said.length === before.length && one.said.every((text, at) => text === before[at]));
       if (held) {
-        held.isBusy = true;
-        if (await goOn(held, messages.slice(messages.findLastIndex(({ role }) => role === "assistant") + 1), body)) return held;
+        if (await goOn(held, messages.slice(last + 1), body)) {
+          held.said = said;
+          return held;
+        }
         drop(held);
       }
     }
     const conversation = await open(body, model);
     conversation.said = said;
-    await start(conversation, messages, body);
+    await goOn(conversation, messages, body);
     return conversation;
   }
 

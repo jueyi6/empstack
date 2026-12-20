@@ -112,6 +112,24 @@ test("a whole request goes on in the thread that said the same, and opens a new 
   assert.equal(count("thread/start"), 2);
 });
 
+test("a conversation in which the person said something else is not taken for one with the same answers", async () => {
+  const { ask, count } = world([[...says("Done."), done(), ends()], [...says("B"), done(), ends()], [...says("A"), done(), ends()]]);
+  const whole = (first, reminder) => request({ thread: undefined, messages: [{ role: "user", content: [{ type: "text", text: `<system-reminder>${reminder}</system-reminder>` }, { type: "text", text: first }] }, { role: "assistant", content: [{ type: "text", text: "Done." }] }, { role: "user", content: "Next" }] });
+  await ask(request({ thread: undefined, messages: [{ role: "user", content: "Fix a.ts" }] }));
+  assert.equal((await ask(whole("Fix b.ts", "x"))).content[0].text, "B");
+  assert.equal(count("thread/start"), 2);
+  assert.equal((await ask(whole("Fix a.ts", "y"))).content[0].text, "A");
+  assert.equal(count("thread/start"), 2, "a reminder that comes and goes is not the person's word");
+});
+
+test("a conversation whose turn Codex does not start is let go", async () => {
+  const { ask, count } = world([undefined, undefined]);
+  const first = { thread: undefined };
+  await assert.rejects(ask(request(first)));
+  await new Promise(setImmediate);
+  assert.deepEqual([count("thread/start"), count("thread/unsubscribe")], [1, 1]);
+});
+
 test("a conversation it does not hold, or one that now needs another tool, is refused as a lost thread, so Claude Code sends it whole", async () => {
   const { ask } = world([[calls("a"), asks("a", 0), done()], [...says("ok"), done(), ends()]]);
   const isLost = (error) => error.status === 404 && error.details.error_code === "thread_not_found";
