@@ -119,6 +119,17 @@ export async function startDetached($: EngineInterface, log: string, argv: strin
   await $.process.run([shell, '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000 })
 }
 
+// What `te` prints for a command the person typed. `toolprune refresh-catalog` starts a `claude -p` of its own.
+export async function askTe($: EngineInterface, args: string[]) {
+  const shell = await sh($)
+  if (!shell) throw new Error('no sh found to run te')
+  const [cwd, env] = await Promise.all([$.session.cwd(), $.process.hookEnv()])
+  const { exitCode, stdout, stderr } = await $.process.run([shell, under($.plugin.root, 'te', 'scripts', 'te'), '--host', 'claude', '--cwd', cwd, ...args], { timeoutMs: 180_000, env })
+  const text = [stdout, stderr].map(part => part.trim()).filter(Boolean).join('\n')
+  if (!text && exitCode !== 0) throw new Error(`te ${args[0]} exited ${exitCode}`)
+  return text
+}
+
 // Empties the file whose time says when a job last ran, as this session takes the job. False where another took it since `seen`, the file's stat
 // from before the check, or undefined where there was no file.
 export async function takes($: EngineInterface, path: string, seen: { version?: number } | undefined) {

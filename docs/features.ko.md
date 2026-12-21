@@ -137,7 +137,7 @@ Sonnet 5.5에서 자체 벤치마크의 긴 출력 과제 3개로 측정함(7회
 
 컨텍스트마다 한 번, 압축한 뒤 다시 한 번입니다. 읽기 전용이 아닌 호출에서는 파일을 읽지 않고, 읽기 전용 호출은 대화 기록의 마지막 64 KB만 읽습니다.
 
-TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos` ([TokenEconomizer](playbooks-and-skills.ko.md#tokeneconomizer) 참고).
+TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`. 모델 요청 없이 바로 답합니다([TokenEconomizer](playbooks-and-skills.ko.md#tokeneconomizer) 참고).
 
 ## 컨텍스트와 압축
 

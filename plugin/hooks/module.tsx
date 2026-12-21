@@ -34,6 +34,7 @@ import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
 import { board, isAdaptive, labels, loadConfigs, reread, started, syncBoard } from './switches'
 import { keepUsage, noteCall } from './totals'
 import { folded, saw, withNote } from './tool-output-fold'
+import { register as teCommands } from './te-commands'
 import { register as tools } from './tools'
 
 const COMMAND = 'empstack-sidebar'
@@ -243,6 +244,7 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: [START_SESSION] }, ($, e, next) => raisedStart($, e, next, started.promptOverlay === 'on'))
 
+  teCommands(on)
   running(on)
   events(on)
   sidebar(on)

@@ -4754,6 +4754,31 @@ test("a press on a skill puts its command before the person's draft, in place of
   await ui.unmount()
 })
 
+test('a typed te command is answered by te itself with no model request; where te cannot start, its skill answers', async ($, on) => {
+  const asked: string[] = []
+  let canRun = true
+  engine(on, {
+    env: { PATH: '/usr/bin', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' },
+    disk: { '/usr/bin/sh': '' },
+    run: argv => {
+      const at = argv.indexOf('--cwd')
+      if (!argv.some(arg => /[\\/]te$/.test(arg)) || at < 0) return undefined
+      if (!canRun) throw new Error('ENOENT: sh')
+      asked.push(argv.slice(at + 1).join('|'))
+      return 'loopguard = on\n'
+    },
+    logs: [/^te-config: /],
+  })
+  on('command.run', () => ({ text: 'the skill' }))
+  await $.session.start(START)
+  const run = async (args: string) => (await $.command.run({ command: 'empstack:te-config', args } as never)).text
+  // Fenced, as the app draws Markdown.
+  expect(await run(`set "note=two words" --global`)).toBe('```\nloopguard = on\n```')
+  expect(asked).toEqual(['/repo/src|config|set|note=two words|--global'])
+  canRun = false
+  expect(await run('show')).toBe('the skill')
+})
+
 const PLAN = [{ content: 'Read the code', status: 'completed' }, { content: 'Fix the test', status: 'in_progress', activeForm: 'Fixing' }, { content: 'Ship it', status: 'pending' }]
 
 test('minimized in the desktop app, the sidebar draws only what reads at a glance: the context, the stage and the step in progress', async ($, on) => {
