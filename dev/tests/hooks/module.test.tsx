@@ -4942,6 +4942,29 @@ test('the image tool draws by the ChatGPT plan first and by Gemini where that fa
   await ui.unmount()
 })
 
+test("the person's deny rules hold for the image tool: no denied picture is sent and nothing is written where writing is denied", async ($, on) => {
+  const drawn: unknown[] = []
+  gptWorld(on, {
+    env: { PATH: '/usr/bin:/opt/bin' },
+    disk: { '/data/gpt-model.json': JSON.stringify(DRAWS) },
+    run: argv => (argv[1]?.endsWith('image.mjs') ? (drawn.push(argv), '{"file":"/cat.png"}') : ''),
+  })
+  on('tool.check', (_, e) => {
+    const path = String((e.input as { file_path?: string }).file_path).replace(/\\/g, '/')
+    if (e.tool === 'Read' && path.endsWith('/secret/plan.png')) return { decision: 'deny', rule: 'Read(/secret/**)' }
+    if (e.tool === 'Write' && path.endsWith('/kept/cat.png')) return { decision: 'deny', rule: 'Edit(/kept/**)' }
+    // As under dontAsk, where no rule of the person's decided.
+    return { decision: 'deny', reason: 'mode' }
+  })
+  await $.session.start(START)
+  await settled()
+  const draw = async (file: string, images?: string[]) => JSON.stringify(await $.tool.run({ tool: IMAGE, prompt: 'A cat', file, ...(images && { images }) } as never))
+  expect(await draw('cat.png', ['/a.png', '/secret/plan.png'])).toContain('Read(/secret/**)')
+  expect(await draw('/kept/cat.png')).toContain('Edit(/kept/**)')
+  expect(drawn).toEqual([])
+  expect(await draw('cat.png', ['/a.png'])).toContain('Saved')
+})
+
 for (const [name, rules, reason] of [
   ['under a data rule of the organization', ['zdr'], /data rules \(zdr\)/i],
   ['while the data rules are not known', undefined, /has not said yet/],

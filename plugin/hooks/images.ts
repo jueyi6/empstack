@@ -52,6 +52,12 @@ export async function offerImages($: EngineInterface) {
 const DRAW_MS = 5 * 60_000
 const isAbsolute = (path: string) => /^(?:[a-z]:[\\/]|[\\/])/i.test(path)
 
+// The drawing process reads and writes on its own, past the person's rules for Read and Edit. A mode that denies without a rule let the call itself through.
+async function deniedBy($: EngineInterface, tool: 'Read' | 'Write', path: string): Promise<string | undefined> {
+  const { decision, rule } = await $.tool.check({ tool, input: { file_path: path } }).catch(() => ({ decision: undefined, rule: undefined }))
+  return decision === 'deny' && rule !== undefined ? `The person's rule ${rule} denies ${path}. No picture was asked for.` : undefined
+}
+
 export async function draw($: EngineInterface, e: { prompt?: unknown; file?: unknown; images?: unknown }) {
   const images = e.images ?? []
   if (typeof e.prompt !== 'string' || !e.prompt.trim() || typeof e.file !== 'string' || !e.file.trim() || !Array.isArray(images) || !images.every(path => typeof path === 'string'))
@@ -61,6 +67,8 @@ export async function draw($: EngineInterface, e: { prompt?: unknown; file?: unk
   const [node, cwd, folder] = await Promise.all([nodeHere($), $.session.cwd(), stateRoot($)])
   if (node === undefined) return { deny: NO_NODE }
   const whole = (path: string) => (isAbsolute(path) ? path : `${cwd}/${path}`)
+  const denied = (await Promise.all([deniedBy($, 'Write', whole(e.file)), ...images.map(path => deniedBy($, 'Read', whole(path)))])).find(Boolean)
+  if (denied) return { deny: denied }
   const drawing = chosen()
   if (drawing.length === 0) return { deny: 'No image model is connected, or `image model` is off in empstack\'s sidebar.' }
   const tries: { company: Company; id: string; reason: string }[] = []

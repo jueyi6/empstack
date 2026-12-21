@@ -23,6 +23,7 @@
 - Sessions that start at the same moment, as when the desktop app opens again, start the daily `claude update` and the weekly renewal of empstack's own Codex once between them. Each used to start its own, two installs into one folder at once.
 - The request Claude carries over an adaptive compaction is sent also when a report of the desktop app, on a session it started or a pull request it watches, comes in first. empstack took the report for the person speaking, dropped the request and told Claude so.
 - A sidebar you closed stays closed in that conversation until `/empstack-sidebar`. The desktop app ends an idle session's process and starts it again at the next prompt, which opened the sidebar anew.
+- The `image` tool keeps to your deny rules: a picture `Read(...)` denies is not sent to OpenAI or Google, and nothing is saved where `Edit(...)` is denied. Its own process read and wrote the files past them.
 
 ## 0.15.51.24 (2026-12-22)
 
