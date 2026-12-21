@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { configDir, languageFile, readOr, switchesFile, textOf } from './config'
-import { defaults, off, readGuests, rows } from './guest-models'
+import { off, readGuests, rows } from './guest-models'
 import { syncHub } from './lib/hub.mjs'
 import { parseSwitches } from './lib/switchboard.mjs'
 import type { Switchboard } from './lib/switchboard.mjs'
@@ -39,7 +39,7 @@ export function inTurn<T>(work: () => Promise<T>): Promise<T> {
 async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
   if (boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
   const [settings, hub] = await Promise.all([textOf($, settingsPath), textOf($, hubPath), readGuests($)])
-  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub, guests: defaults(), rows: rows(), gone: [...off] })
+  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub, rows: rows(), gone: [...off] })
   if (!out) return text
   if (out.settings !== undefined) await $.fs.write(settingsPath, out.settings)
   if (out.board !== undefined) await $.fs.write(boardPath, out.board)

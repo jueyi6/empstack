@@ -7,7 +7,7 @@ const STAND_IN = "sonnet";
 const MAIN = "main";
 
 // Parsing a whole conversation takes time, and most requests are Claude's and hold nothing of a guest's. Inside a string the quotes are escaped.
-const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini)|"signature":"${MARK}`);
+const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini|gemma)|"signature":"${MARK}`);
 
 const isAnthropic = (url) => /^https:\/\/(?:[\w-]+\.)*anthropic\.com[:/]/.test(url);
 

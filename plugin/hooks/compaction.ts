@@ -1,12 +1,11 @@
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 
 import { report } from './config'
-import { defaults } from './guest-models'
+import { rows } from './guest-models'
 import { CHECKPOINT_NOTE, isHalf, isNear, meterNote, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
-import { board } from './switches'
 
 // Adaptive autocompact, on with `adaptive autocompact: on`. A window set by the tool or /empstack-adaptive-autocompact sets CLAUDE_CODE_AUTO_COMPACT_WINDOW in this session's process alone, outranking autoCompactWindow settings.
 // The person's window is the base; the Lead's goes at most 25% above it (mostOf) until the next compaction restores the base.
@@ -63,7 +62,7 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
     model,
     size: windowFrom(context.window, current, model, byModel, general),
     isSessionOnly: typeof windowOf(current ?? '') === 'number',
-    autocompact: autocompactIn({ modelSettings: byModel }, { ...defaults(), ...board.guestModel }),
+    autocompact: autocompactIn({ modelSettings: byModel }, rows().map(({ model }) => model)),
   }
 }
 

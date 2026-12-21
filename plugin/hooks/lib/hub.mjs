@@ -1,9 +1,9 @@
-// Keeps each model's and company's autocompact switch and settings.json autoCompactWindow in step both ways.
+// Keeps each model's autocompact switch and settings.json autoCompactWindow in step both ways.
 // hub.json records the last agreed value of each, so a sync can tell which side changed.
 import { windowOf } from "./compaction.mjs";
 import { format } from "./mcp-idle.mjs";
 import { autocompactKey, modelKey } from "./model-key.mjs";
-import { COMPANIES, MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestIds, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
+import { MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
 import { switchName } from "./switch-line.mjs";
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -15,22 +15,22 @@ function sizeIn(settings, id) {
   return typeof w === "number" ? w : "auto";
 }
 
-// `guests`: each company's model whose size is the company's.
-export const autocompactIn = (settings, guests = {}) =>
-  Object.fromEntries(Object.entries({ ...MODEL_IDS, ...guests }).map(([name, id]) => [name, sizeIn(settings, id)]));
+// `guests`: the ids of other companies' models.
+export const autocompactIn = (settings, guests = []) =>
+  Object.fromEntries([...Object.entries(MODEL_IDS), ...guests.map((id) => [id, id])].map(([name, id]) => [name, sizeIn(settings, id)]));
 
-// hub.json's record, each value checked, and the model each company's name stood for then; a record written before the rename keeps its values under `windows`.
+// hub.json's record, each value checked; a record written before the rename keeps its values under `windows`.
 function recordOf(text) {
   let parsed;
   try {
     parsed = JSON.parse(text ?? "");
   } catch {}
   const record = isObject(parsed?.autocompact) ? parsed.autocompact : parsed?.windows;
-  const sizes = [...MODELS, ...COMPANIES].flatMap((model) => {
-    const value = record?.[model] === undefined ? undefined : autocompactValue(String(record[model]));
+  const sizes = Object.entries(isObject(record) ? record : {}).flatMap(([model, raw]) => {
+    const value = MODELS.includes(model) || guestOf(model) ? autocompactValue(String(raw)) : undefined;
     return value === undefined ? [] : [[model, value]];
   });
-  return { last: Object.fromEntries(sizes), stoodFor: isObject(parsed?.models) ? parsed.models : {} };
+  return Object.fromEntries(sizes);
 }
 
 function clearAutocompact(settings, isMeant) {
@@ -48,25 +48,6 @@ function setAutocompact(settings, id, value) {
   const key = autocompactKey(settings.modelSettings, id) ?? id;
   if (!isObject(settings.modelSettings[key])) settings.modelSettings[key] = {};
   settings.modelSettings[key].autoCompactWindow = value;
-}
-
-// A company's size is one for all its models: settings.json keeps it by model, so each one in use holds it, and any other that had a size.
-// Follows the rules of syncHub, but a company with no record was at auto, so a line written by hand counts. `stoodFor` is the model of the last sync: where
-// the name stands for another now, that one's own size is no change of the company's.
-function syncCompany(settings, { ids, line, last = "auto", stoodFor = ids[0], company }) {
-  const held = Object.keys(settings.modelSettings ?? {}).map(modelKey).filter((id) => guestOf(id) === company && sizeIn(settings, id) !== "auto");
-  const isMoved = stoodFor !== ids[0] && last !== "auto";
-  const now = isMoved ? last : ([ids[0], ...held].map((id) => sizeIn(settings, id)).find((size) => size !== "auto") ?? "auto");
-  const isLineKept = line !== undefined && line !== now && (now === last || line !== last);
-  const size = isLineKept ? line : now;
-  if (size === "auto") {
-    if (held.length > 0) clearAutocompact(settings, (id) => guestOf(id) === company);
-    return { size, isChanged: held.length > 0 };
-  }
-  // While the size stands, a model given its own in settings.json keeps it.
-  const due = size === last ? ids.filter((id) => sizeIn(settings, id) === "auto" || (isMoved && id === ids[0] && sizeIn(settings, id) !== size)) : [...new Set([...ids, ...held])].filter((id) => sizeIn(settings, id) !== size);
-  for (const id of due) setAutocompact(settings, id, size);
-  return { size, isChanged: due.length > 0 };
 }
 
 // Claude Code's /model list takes a person's rows in modelPicker. empstack keeps its own there, one for each model of a company whose models are known, and leaves
@@ -173,7 +154,7 @@ export function withAutocompactLine(text, model, value) {
   // Align with the settings' first comment, else the template's column; a line added earlier may have pushed its own past it.
   const commented = lines.find((line) => isSetting(line) && commentAt(line.replace(/\r$/, "")) !== undefined);
   const column = commented === undefined ? 30 : commentAt(commented.replace(/\r$/, ""));
-  const family = model === "gpt" ? "GPT" : model[0].toUpperCase() + model.slice(1);
+  const family = model[0].toUpperCase() + model.slice(1);
   const article = /^[AEIOU]/.test(family) ? "an" : "a";
   const added = withComment(head, column, `# where ${article} ${family} session or subagent auto-compacts; kept in step with settings.json`);
   const first = lines.findIndex((line) => nameOf(line) !== undefined);
@@ -248,11 +229,10 @@ export function withoutLine(text, name) {
 
 // One sync. `board` is switches.md, `settings` settings.json, `hub` hub.json. Old-name lines are renamed first. Per model, s = switch, t = settings, last = record:
 // no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
-// `guests` is each company's own default model, where this computer knows it; a company with none in use stays as it is. `rows` are their models for the /model list,
-// and `gone` the companies whose rows leave it.
+// `rows` are the other companies' models for the /model list, and `gone` the companies whose rows leave it. For such a model no line and no record both mean auto.
 // Without a switchboard only the rows are kept, and none is made.
 // Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
-export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [] }) {
+export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
   let text = board === undefined ? undefined : withLegacyLinesRenamed(board);
   let parsed;
   try {
@@ -266,12 +246,10 @@ export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [
   let isSettingsChanged = syncPicker(parsed, rows, gone);
   const settingsText = () => (isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined);
   if (text === undefined) return { board: undefined, settings: settingsText(), hub: undefined };
-  const read = parseSwitches(text);
-  const switches = read.autocompact;
+  const { autocompact: switches, agentAutocompact } = parseSwitches(text);
   const now = autocompactIn(parsed);
-  const { last, stoodFor } = recordOf(hub);
+  const last = recordOf(hub);
   const record = {};
-  const models = {};
   for (const model of MODELS) {
     const [s, t, l] = [switches[model], now[model], last[model]];
     const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
@@ -281,21 +259,17 @@ export function syncHub({ board, settings, hub, guests = {}, rows = [], gone = [
     } else if (s !== t) text = withAutocompactLine(text, model, t);
     record[model] = isSwitchKept ? s : t;
   }
-  for (const company of COMPANIES) {
-    const ids = guestIds(read, company, guests[company]);
-    const line = switches[company];
-    if (ids.length === 0) {
-      if (last[company] !== undefined) record[company] = last[company];
-      if (stoodFor[company] !== undefined) models[company] = stoodFor[company];
-      continue;
-    }
-    const { size, isChanged } = syncCompany(parsed, { line, last: last[company], stoodFor: stoodFor[company], ids, company });
-    if (isChanged) isSettingsChanged = true;
-    if (size !== (line ?? "auto")) text = withAutocompactLine(text, company, size);
-    if (size !== "auto" || last[company] !== undefined) record[company] = size;
-    if (size !== "auto") models[company] = ids[0];
+  for (const id of new Set([...rows.map(({ model }) => model), ...Object.keys(last).filter(guestOf)])) {
+    const [s, t, l] = [agentAutocompact.get(id) ?? "auto", sizeIn(parsed, id), last[id] ?? "auto"];
+    const isSwitchKept = s !== t && (t === l || s !== l);
+    if (isSwitchKept) {
+      setAutocompact(parsed, id, s);
+      isSettingsChanged = true;
+    } else if (s !== t) text = t === "auto" ? withoutLine(text, `${id} autocompact`) : withLine(text, `${id} autocompact`, sizeName(t));
+    const size = isSwitchKept ? s : t;
+    if (size !== "auto") record[id] = size;
   }
-  const recorded = `${JSON.stringify({ autocompact: record, ...(Object.keys(models).length > 0 && { models }) }, null, 2)}\n`;
+  const recorded = `${JSON.stringify({ autocompact: record }, null, 2)}\n`;
   return {
     board: text === board ? undefined : text,
     settings: settingsText(),

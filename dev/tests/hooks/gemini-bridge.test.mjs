@@ -189,7 +189,7 @@ test("the process asks Google's address with the person's key and streams the an
     for await (const piece of req) body += piece;
     asked.push([req.method, req.url, req.headers["x-goog-api-key"]]);
     if (req.headers["x-goog-api-key"] !== "k" || isRevoked) return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: 400, message: "API key not valid.", status: "INVALID_ARGUMENT" } }));
-    if (req.method === "GET") return res.end(JSON.stringify({ models: ["embedding-1", "gemini-old", "gemini-voice", "gemini-small", "gemini-helium"].map((id) => ({ name: `models/${id}`, displayName: id.toUpperCase(), inputTokenLimit: id === "gemini-small" ? 131072 : 1048576, thinking: id !== "gemini-voice", supportedGenerationMethods: [id.startsWith("gemini") ? "generateContent" : "embedContent"] })) }));
+    if (req.method === "GET") return res.end(JSON.stringify({ models: ["embedding-1", "gemma-4", "gemini-old", "gemini-voice", "gemini-small", "gemini-robot", "gemini-robot-image", "gemini-nano-banana-3", "gemini-helium"].map((id) => ({ name: `models/${id}`, displayName: id.toUpperCase(), inputTokenLimit: id === "gemini-small" ? 65536 : id.startsWith("gemini-robot") ? 131072 : 1048576, thinking: id !== "gemini-voice", supportedGenerationMethods: [id.startsWith("gem") ? "generateContent" : "embedContent"] })) }));
     if (JSON.parse(body).input.at(-1).content[0].text === "Limit") return res.writeHead(429).end(JSON.stringify([{ error: { code: 429, message: "Spent", details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "9000s" }] } }]));
     if (JSON.parse(body).input.at(-1).content[0].text === "Day") return res.writeHead(429).end(JSON.stringify({ error: { code: 429, message: "You exceeded your current quota.", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }, { retryDelay: "3s" }] } }));
     if (JSON.parse(body).input.at(-1).content[0].text === "Break" && breaks++ === 0) return res.write(`data: ${JSON.stringify(says(0, "Hal")[0])}\n\n`, () => res.destroy());
@@ -212,7 +212,7 @@ test("the process asks Google's address with the person's key and streams the an
   assert.deepEqual([reason, isSignIn], ["API key not valid.", true]);
   const { next, port, token, model, models } = await start("k");
   assert.deepEqual(model, { id: "gemini-helium", name: "GEMINI-HELIUM", window: 1048576 });
-  assert.deepEqual(models.map(({ id }) => id), ["gemini-helium", "gemini-old"], "one with a small window or no thinking, such as a speech model, cannot run Claude Code's tools");
+  assert.deepEqual(models.map(({ id }) => id), ["gemini-helium", "gemini-old", "gemini-robot", "gemma-4"], "a model with a small window or no thinking, such as a speech model, or one that draws, cannot run Claude Code's tools");
   const ask = (content, model = "gemini") => fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model, messages: [{ role: "user", content }] }) });
   assert.deepEqual((await (await ask("Hi")).json()).content, [text("안녕 [DONE]")]);
   assert.deepEqual(asked.at(-1), ["POST", "/v1beta/interactions", "k"]);

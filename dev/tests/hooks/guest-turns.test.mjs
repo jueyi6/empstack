@@ -40,8 +40,9 @@ test("a GPT model's request goes to the bridge with none of Claude Code's header
 test("each company's models go to its own bridge", async () => {
   const { companies, went, send } = routes();
   await send({ model: "gemini-helium", messages: [] });
+  await send({ model: "gemma-4-31b-it", messages: [] });
   await send({ model: "gpt-a", messages: [] });
-  assert.deepEqual([companies, went.claude], [["gemini", "gpt"], []]);
+  assert.deepEqual([companies, went.claude], [["gemini", "gemini", "gpt"], []]);
 });
 
 test("a company's name alone goes out as the model the person chose for it, a full name as it is", async () => {

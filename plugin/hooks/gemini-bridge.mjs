@@ -13,8 +13,10 @@ import { keptKey } from "./lib/kept-key.mjs";
 // Google names no default. Helium is the strongest model a key without billing may use.
 const FIRST = ["gemini-helium", "gemini-flash-latest"];
 
-// A picture, speech or robot model has a smaller window or does not think.
-const ROOM = 200_000;
+// Claude Code's prompt and tools need room. A speech model has less or does not think.
+const ROOM = 128_000;
+// These draw, film or click: Google gives them no tools of ours.
+const TOOLLESS = /image|nano-banana|omni|computer-use/;
 
 process.stdin.resume().on("end", () => process.exit()).on("error", () => process.exit());
 
@@ -23,7 +25,7 @@ try {
   if (!key) throw new Error("the kept Gemini API key cannot be opened");
   const ask = google(key);
   const { models: all } = JSON.parse(await inTime(ask("/v1beta/models?pageSize=1000").then(textOf), "Google"));
-  const models = all.filter(({ name, supportedGenerationMethods: methods }) => name.startsWith("models/gemini-") && methods?.includes("generateContent")).map(({ name, displayName, inputTokenLimit: window, thinking }) => ({ id: name.slice("models/".length), name: displayName, window, thinking }));
+  const models = all.filter(({ name, supportedGenerationMethods: methods }) => /^models\/gem(?:ini|ma)-/.test(name) && methods?.includes("generateContent")).map(({ name, displayName, inputTokenLimit: window, thinking }) => ({ id: name.slice("models/".length), name: displayName, window, thinking }));
   const told = ({ id, name, window }) => ({ id, name, window });
   const first = FIRST.map((name) => models.find(({ id }) => id === name)).find(Boolean) ?? models[0];
   if (!first) throw new Error("this key has no Gemini model");
@@ -37,7 +39,7 @@ try {
     }
   }
   const bridge = geminiBridge({ send, models, first, newId, wait });
-  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && model.thinking && model.window >= ROOM)].map(told) });
+  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && model.thinking && model.window >= ROOM && !TOOLLESS.test(model.id)).sort((a, b) => a.id.startsWith("gemma-") - b.id.startsWith("gemma-"))].map(told) });
 } catch (error) {
   say({ reason: reasonOf(error.message, "Google"), ...(isKeyRefused(error) && { isSignIn: true }) }, () => process.exit());
 }

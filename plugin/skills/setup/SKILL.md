@@ -135,7 +135,6 @@ opus autocompact: auto        # where an Opus session or subagent auto-compacts;
 fable autocompact: auto       # where a Fable session or subagent auto-compacts; kept in step with settings.json
 cli update: on                # off: the desktop app's sessions leave the terminal `claude`, which `claude -p` runs, at its version
 # gpt model: auto             # the model `gpt` alone means; gemini model is the same. For someone who connected GPT or Gemini
-# gpt autocompact: auto       # where a GPT session or subagent auto-compacts; gemini autocompact is the same. Kept in step with settings.json
 # mcp idle: 60m               # without the first #: the Claude desktop app's local MCP servers start on first use and stop after 60 idle minutes
 
 default: auto                 # a spawn whose brief names no switch below
@@ -170,7 +169,7 @@ upstream port: auto           # carries an upstream change into empstack's own f
 2. From an existing switchboard, keep every line setup did not ask about as it sets it, in place of the shape's defaults.
    - Comment lines the user added, below the header.
    - Every setting setup did not ask about, such as `sidebar` (`pane` in an older switchboard), `prose check` or `bug review`.
-   - Each `<model> autocompact` line (`<model> window` in an older switchboard), and each `gpt` or `gemini` `model` and `autocompact` line.
+   - Each `<model> autocompact` line (`<model> window` in an older switchboard), and the `gpt model` and `gemini model` lines.
    - Each `<agent type> autocompact` line, such as `worker autocompact: 150k`, after the model autocompact lines. `adaptive autocompact` is a setting, not an agent type.
    - `mcp idle` and `mcp idle keep`. If the user asks about them, [`mcp-proxy/README.md`](../../mcp-proxy/README.md) explains them.
 3. Drop any other switch the shape lacks, and tell the user it is retired.
@@ -180,7 +179,7 @@ upstream port: auto           # carries an upstream change into empstack's own f
 
 Ask whether the user wants a short tour of autocompact, the sizes at which chats compact. Recommend no for a user who has not changed a size before. On yes, explain these in a few plain sentences, pointing at the sidebar's autocompact block, where each row shows its size and takes a new one:
 
-- `<model> autocompact`, one line per model: where sessions and subagents on that model compact, as a size such as `200k`, or `auto` for the model's own limit. empstack keeps it in step both ways with `modelSettings.<model id>.autoCompactWindow` in Claude Code's `settings.json`: a switchboard edit is written there at the next prompt, and a `settings.json` edit reaches the switchboard at the next session start. A changed size applies from the next session. `gpt autocompact` and `gemini autocompact` size those companies' models the same way.
+- `<model> autocompact`, one line per model: where sessions and subagents on that model compact, as a size such as `200k`, or `auto` for the model's own limit. empstack keeps it in step both ways with `modelSettings.<model id>.autoCompactWindow` in Claude Code's `settings.json`: a switchboard edit is written there at the next prompt, and a `settings.json` edit reaches the switchboard at the next session start. A changed size applies from the next session. A connected GPT or Gemini model takes a line under its own name, such as `gpt-6-luna autocompact: 200k`.
 - `<agent type> autocompact`, such as `worker autocompact: 150k` or one for an agent the user wrote in `~/.claude/agents/`: where subagents of that type compact, when lower than their model's size. No line, or `auto`, keeps their model's size. empstack registers a copy of the agent's definition with that size and moves each spawn of the type to it. The sidebar lists `worker` and every agent file in `~/.claude/agents/` and the project's `.claude/agents/`. Built-in types (general-purpose, Explore, Plan) have no definition to copy and keep their model's size. For `worker`, a switch's own size wins over the line. The `worker` line sizes `empstack:worker` only; an agent of the user's own named `worker` keeps its model's size.
 - This session alone: `/empstack-adaptive-autocompact 400k`, the sidebar's `this session` row, or asking in words sets it at once, and `default` puts it back.
 

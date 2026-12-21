@@ -5,7 +5,7 @@ import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
-import { CLAUDE_CALLS, COMPANIES, MODELS, SETTING_OPTIONS, WORKER, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, COMPANIES, MODELS, SETTING_OPTIONS, WORKER, guestOf, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Company, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for a session's own requests on a subscription, 1h.
@@ -41,7 +41,7 @@ export function idleBlock(compaction: Compaction, mainTtl: string, labels: Label
   return undefined
 }
 
-export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> & Partial<Record<Company, AutocompactSize>> }
+export type SessionAutocompact = { model: string; size: number; isSessionOnly: boolean; autocompact: Record<Model, AutocompactSize> & Partial<Record<string, AutocompactSize>> }
 // Each company whose models the person has: its default model, and all of them.
 // Where connect.mjs stands while it connects a company.
 export type LinkStep =
@@ -505,6 +505,12 @@ const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
 const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillFold', 'promptOverlay']
 
 const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
+// What a press on a listed value writes: in a switch's row it is the model, and the effort and size written beside the last one stay.
+export function picked({ edit, value }: SwitchRow, choice: string): string {
+  if (edit?.kind !== 'seat' || choice === 'auto' || choice === 'inherit') return choice
+  return [choice, ...value.split(' ').slice(1)].join(' ')
+}
+export const isPicked = ({ edit, value }: SwitchRow, choice: string) => choice === (edit?.kind === 'seat' ? value.split(' ')[0] : value)
 const seatsText = (value: SwitchValue | SwitchValue[]): string => (Array.isArray(value) ? value : [value]).map(seatText).join(', ')
 
 function cacheRows(ttl: CacheTtl, labels: Labels): SwitchRow[] {
@@ -570,25 +576,27 @@ export function switchesOf(
     edit: { kind: 'session', line: '', text: sizeName(session.size) },
   }
   const nameOf = (size: AutocompactSize) => (size === 'auto' ? labels.defaultSize : sizeName(size))
-  const sizeRow = (model: Model | Company, name: string): SwitchRow => {
-    const size = board.autocompact[model] ?? session?.autocompact[model] ?? 'auto'
+  const sizeRow = (model: string, size: AutocompactSize): SwitchRow => {
     const isNextSession = session !== undefined && (session.autocompact[model] ?? 'auto') !== size
     return {
-      name,
+      name: model,
       value: nameOf(size),
       isClaudeCode: true,
       edit: { kind: 'autocompact', line: `${model} autocompact`, text: nameOf(size) },
       ...(isNextSession ? { hint: labels.nextSession } : {}),
     }
   }
-  const autocompact = MODELS.map(model => sizeRow(model, model))
+  const autocompact = [
+    ...MODELS.map(model => sizeRow(model, board.autocompact[model] ?? session?.autocompact[model] ?? 'auto')),
+    ...COMPANIES.flatMap(company => guests[company]?.models ?? []).map(id => sizeRow(id, board.agentAutocompact.get(id) ?? 'auto')),
+  ]
   const linkRow = (company: Company): SwitchRow[] => {
     const now = guests[company]?.link
     if (now === undefined) return []
     const trouble = now.at === 'off' ? now.trouble : now.at === 'on' ? now.note : now.at === 'key' ? now.refused : undefined
     return [{ name: company, value: '', link: { company, now }, ...(trouble ? { problem: trouble } : {}) }]
   }
-  const modelRows = COMPANIES.filter(company => guests[company]?.id || board.autocompact[company] !== undefined || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {
+  const modelRows = COMPANIES.filter(company => guests[company]?.id || board.guestModel[company] || board.unreadable.has(`${company} model`)).flatMap((company): SwitchRow[] => {
     const line = `${company} model`
     const value = board.guestModel[company] ?? 'auto'
     return [
@@ -600,12 +608,12 @@ export function switchesOf(
         ...(value === 'auto' && guests[company]?.id ? { hint: `(${guests[company].id})` } : {}),
         ...unreadable(line),
       },
-      sizeRow(company, `${company} autocompact`),
     ]
   })
   // A type with no file (built-in or a typo) has no copy, so its size never applies.
   const lined = [...board.agentAutocompact.keys(), ...[...board.unreadable.keys()].filter(isAgentAutocompactLine).map(line => line.slice(0, -' autocompact'.length))]
-  const types = [...agents, ...lined.filter(type => !agents.some(agent => agent.toLowerCase() === type))]
+  // A guest model's size has its row with the models.
+  const types = [...agents, ...lined.filter(type => !guestOf(type) && !agents.some(agent => agent.toLowerCase() === type))]
   const subagent = [...new Set(types)].map((type): SwitchRow => {
     const line = `${type} autocompact`
     const size = board.agentAutocompact.get(type.toLowerCase())
@@ -625,7 +633,9 @@ export function switchesOf(
   const seat = (name: string, line: string): SwitchRow => {
     const written = board.models.get(line)
     const value = written ? seatsText(written) : 'auto'
-    return { name, value, edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value }, ...unreadable(line) }
+    // A pick would drop a panel's other seats, and a shell `claude` has nothing to inherit.
+    const choices = Array.isArray(written) ? undefined : ['auto', ...(line === CLAUDE_CALLS ? [] : ['inherit']), ...MODELS, ...COMPANIES.flatMap(company => guests[company]?.models ?? [])]
+    return { name, value, ...(choices && { choices }), edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value }, ...unreadable(line) }
   }
   const models: SwitchRow[] = [
     seat(labels.noSwitch, 'default'),
@@ -690,7 +700,6 @@ export function switchesOf(
       : [],
     subagent,
     modelsNote: [labels.modelsAuto, labels.modelsInherit, labels.modelsCustom],
-    // A shell `claude` is a process of its own, so it has nothing to inherit.
     claudeCalls: [seat(CLAUDE_CALLS, CLAUDE_CALLS)],
     claudeCallsNote: [labels.modelsAuto, labels.modelsCustom],
     models,

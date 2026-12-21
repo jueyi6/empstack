@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { switchLine } from "../../../plugin/hooks/lib/switch-line.mjs";
-import { agentSize, currentName, guestIds, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
+import { agentSize, currentName, guestOf, currentValue, isAgentTypeName, isSeat, MODEL_IDS, parseSwitches, SETTING_OPTIONS, sizeName, valueFor } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switches. auto: empstack picks. Pin with \"<model> <effort>\".",
@@ -221,23 +221,19 @@ test("the legacy `approval` and `side fixes` lines read as subagent approval and
   assert.deepEqual([...parseSwitches("approval: maybe\n").unreadable], [["subagent approval", "maybe"]]);
 });
 
-test("gpt and gemini take an autocompact size like a Claude model, and a line for what each name alone stands for", () => {
-  const board = parseSwitches("gpt autocompact: 200k\ngemini autocompact: auto\ngpt model: GPT-5.6-Luna\ngemini model: auto\n");
-  assert.deepEqual(board.autocompact, { gpt: 200_000, gemini: "auto" });
+test("gpt and gemini take a line for what each name alone stands for", () => {
+  const board = parseSwitches("gpt model: GPT-5.6-Luna\ngemini model: auto\n");
   assert.deepEqual(board.guestModel, { gpt: "gpt-5.6-luna" });
-  assert.deepEqual([board.agentAutocompact.size, board.models.size, board.unreadable.size], [0, 0, 0], "none of them is an agent type's size or a switch");
+  assert.deepEqual([board.agentAutocompact.size, board.models.size, board.unreadable.size], [0, 0, 0], "neither is an agent type's size or a switch");
   for (const wrong of ["gemini-helium", "gpt", "gpt-6 high", "sonnet"]) {
     const read = parseSwitches(`gpt model: ${wrong}\n`);
     assert.deepEqual([read.guestModel, read.unreadable], [{}, new Map([["gpt model", wrong]])], wrong);
   }
-  assert.deepEqual(["gpt", "gemini", "reviewer"].map(isAgentTypeName), [false, false, true]);
 });
 
-test("the models a company's size is for: the one its name stands for first, then those a switch names", () => {
-  const board = parseSwitches("feature: gpt-two high\narena runners: gemini-a, gpt, gpt-two, opus\n");
-  assert.deepEqual([guestIds(board, "gpt", "gpt-one"), guestIds(board, "gemini", "gemini-helium")], [["gpt-one", "gpt-two"], ["gemini-helium", "gemini-a"]]);
-  assert.deepEqual(guestIds(parseSwitches("gpt model: gpt-three\n"), "gpt", "gpt-one"), ["gpt-three"]);
-  assert.deepEqual(guestIds(parseSwitches(""), "gpt", undefined), []);
+test("a guest model is one of GPT's, or one of the Gemini API's, Gemma included", () => {
+  assert.deepEqual(["gpt", "gpt-6-luna", "gemini", "gemini-helium", "gemma-4-31b-it", "gemma", "opus", "gptx"].map(guestOf), ["gpt", "gpt", "gemini", "gemini", "gemini", undefined, undefined, undefined]);
+  assert.deepEqual(parseSwitches("feature: gemma-4-31b-it\ngemini model: gemma-4-31b-it\n").guestModel, { gemini: "gemma-4-31b-it" });
 });
 
 test("each setting lists every value it takes, its fallback among them", () => {
@@ -332,3 +328,4 @@ test("a board with no bug reviewer line keeps the verifier's pin for it", () => 
   assert.deepEqual(valueFor(parseSwitches("verifier: opus high\nbug reviewer: auto\n").models, prompt), AUTO);
   assert.deepEqual(valueFor(parseSwitches("default: haiku\n").models, prompt), { model: "haiku" });
 });
+

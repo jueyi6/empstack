@@ -7,6 +7,7 @@ import { guests } from './guest-models'
 import { windowOf } from './lib/compaction.mjs'
 import { withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
 import { autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
+import { MODELS } from './lib/switchboard.mjs'
 import type { Company, Model } from './lib/switchboard.mjs'
 import { LABELS } from './panel'
 import type { SwitchEdit } from './panel'
@@ -52,7 +53,9 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
   if (edit.kind === 'autocompact') {
     const size = autocompactValue(raw)
     if (size === undefined) return labels.badAutocompact
-    await editBoard($, text => withAutocompactLine(text, edit.line.split(' ')[0] as Model | Company, size))
+    const model = MODELS.find(name => edit.line === `${name} autocompact`)
+    if (model) await editBoard($, text => withAutocompactLine(text, model, size))
+    else await editBoard($, text => (size === 'auto' ? withoutLine(text, edit.line) : withLine(text, edit.line, sizeName(size))))
     return undefined
   }
   if (edit.kind === 'guest') {

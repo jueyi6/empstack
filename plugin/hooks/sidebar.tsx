@@ -12,7 +12,7 @@ import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { LABELS, agentLine, agentNumbers, foldStep, isFolded, limitRows, note, runLine, viewOf } from './panel'
+import { LABELS, agentLine, agentNumbers, foldStep, isFolded, isPicked, limitRows, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
@@ -25,7 +25,8 @@ import { board, isSidebarOn, labels, started } from './switches'
 export const PANE = 'empstack'
 // The Switches name column in cells, indent included: the longest name with its colon and a space. The size groups indent 4.
 const SIZE_GROUPS: ReadonlySet<string> = new Set(['autocompact', 'subagent'])
-const switchNameWidth = (switches: SwitchesView) =>
+// A model's long name pushes its own value, not every row's.
+const switchNameWidth = ({ autocompact: _, ...switches }: SwitchesView) =>
   Math.max(
     ...Object.entries(switches).flatMap(([group, rows]) =>
       [rows].flat().flatMap(row => (typeof row === 'object' && row ? [(SIZE_GROUPS.has(group) ? 4 : 2) + row.name.length + 2] : [])),
@@ -703,7 +704,7 @@ export const register = (on: Parameters<Register>[0]) => {
                       switchTip(row),
                       inset + 2,
                     <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset - SQUARE}>
-                      <Box flexDirection="row" width={switchNameWidth(view.switches) - inset + SQUARE}>
+                      <Box flexDirection="row" width={Math.max(switchNameWidth(view.switches) - inset, row.name.length + 2) + SQUARE}>
                         <Box key="mark" width={SQUARE}>{row.isClaudeCode ? claudeMark : null}</Box>
                         <Text dimColor>{`${row.name}:`}</Text>
                       </Box>
@@ -734,8 +735,8 @@ export const register = (on: Parameters<Register>[0]) => {
                             {row.choices.flatMap((choice, j) => [
                               ...(j > 0 ? [<Text key={`gap-${choice}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
                               pressed(
-                                <Button key={`pick:${row.edit!.line}:${choice}`} plain hover={{ underline: true }} onPress={() => edited($, row.edit!, choice)}>
-                                  <Text dimColor={choice !== row.value} bold={choice === row.value}>{choice}</Text>
+                                <Button key={`pick:${row.edit!.line}:${choice}`} plain hover={{ underline: true }} onPress={() => edited($, row.edit!, picked(row, choice))}>
+                                  <Text dimColor={!isPicked(row, choice)} bold={isPicked(row, choice)}>{choice}</Text>
                                 </Button>,
                               ),
                             ])}

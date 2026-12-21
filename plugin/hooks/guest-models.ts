@@ -22,8 +22,6 @@ export const failed = new Map<Company, string>()
 // When each was last connected by a press, in any session, which tells a new sign-in or key behind the same models.
 export const linked = new Map<Company, number>()
 
-export const defaults = (): Partial<Record<Company, string>> => Object.fromEntries([...guests].map(([company, { id }]) => [company, id]))
-
 // Their rows in Claude Code's /model list (lib/hub.mjs). The mark at the end tells empstack's rows from the person's.
 const VIA: Record<Company, string> = { gpt: 'Through your Codex CLI (empstack)', gemini: 'Through your Gemini API key (empstack)' }
 export const rows = () => COMPANIES.flatMap(company => (guests.get(company)?.models ?? []).map(({ id, name }) => ({ model: id, label: name, description: VIA[company] })))

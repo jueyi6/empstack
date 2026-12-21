@@ -5,11 +5,11 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
 import { placesOf, report, stateRoot } from './config'
-import { defaults, failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, turnOff, usable } from './guest-models'
+import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, turnOff, usable } from './guest-models'
 import { startDetached } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
-import { COMPANIES as NAMES, type Company, guestIds, guestOf, valueFor } from './lib/switchboard.mjs'
+import { COMPANIES as NAMES, type Company, guestOf, valueFor } from './lib/switchboard.mjs'
 import type { GptLimit } from './panel'
 import { board, labels, syncBoard } from './switches'
 import type { Fetch } from './tool-output-fold'
@@ -187,22 +187,14 @@ async function bridge($: EngineInterface, company: Company): Promise<Bridge | Re
 // The main conversation's model while it is a guest.
 let main: string | undefined
 
-// settings.json holds a company's size for its models in use (lib/hub.mjs); a main conversation on any other gets the size as its window.
-function mainWindow() {
-  const company = guestOf(main)
-  const window = company && windowOf(company, main)
-  const size = company && board.autocompact[company]
-  if (window === undefined || typeof size !== 'number' || guestIds(board, company!, defaults()[company!]).includes(main!)) return window
-  return Math.min(window, size)
-}
-
 // Claude Code takes a model it does not know for one of a million tokens, and compacts too late. It reads one variable for all such models and for
 // those alone, so that holds the main conversation's window, or the smallest while a Claude model runs it. What the person set is kept: a second
 // variable tells it from what an earlier load of this module, or the session that started this one, set.
 async function tellWindow($: EngineInterface) {
   const now = await $.env.get('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
   if (now && now !== (await $.env.get('EMPSTACK_CONTEXT_TOLD'))) return
-  const window = mainWindow() ?? Math.min(...[...usable].map(company => windowOf(company) ?? Infinity))
+  const company = guestOf(main)
+  const window = (company && windowOf(company, main)) ?? Math.min(...[...usable].map(company => windowOf(company) ?? Infinity))
   if (window === Infinity || String(window) === now) return
   await $.env.set('EMPSTACK_CONTEXT_TOLD', String(window))
   await $.env.set('CLAUDE_CODE_MAX_CONTEXT_TOKENS', String(window))

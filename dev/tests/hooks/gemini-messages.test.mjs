@@ -126,3 +126,8 @@ test("Google's cached tokens come out of its input, and thinking counts as outpu
   assert.deepEqual(usageOf({ total_input_tokens: 100, total_cached_tokens: 70, total_output_tokens: 5, total_thought_tokens: 9 }), { input_tokens: 30, cache_read_input_tokens: 70, cache_creation_input_tokens: 0, output_tokens: 14 });
   assert.ok(SIGNATURE.startsWith("empstack-"));
 });
+
+test("Gemma takes no thinking level, so none is sent", () => {
+  const levelOf = (id) => requestOf({ messages: [], output_config: { effort: "high" } }, { id, name: id }).generation_config.thinking_level;
+  assert.deepEqual(["gemini-a", "gemma-4-31b-it"].map(levelOf), ["high", undefined]);
+});

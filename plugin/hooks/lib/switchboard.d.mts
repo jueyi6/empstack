@@ -8,7 +8,7 @@ export type SwitchValue =
 // A `<model> autocompact` line's value: a size, or auto for the model's own
 // context window.
 export type AutocompactSize = number | 'auto'
-export type Autocompact = Partial<Record<Model | Company, AutocompactSize>>
+export type Autocompact = Partial<Record<Model, AutocompactSize>>
 export type Switchboard = {
   mode: 'solo' | 'focused' | 'balanced' | 'swarm'
   approval: 'on' | 'off'
@@ -64,7 +64,6 @@ export declare function sizeName(tokens: number): string
 export declare function valueFor(models: Switchboard['models'], prompt: unknown): SwitchValue
 export declare function isSeat(raw: string): boolean
 export type Company = 'gpt' | 'gemini'
-export type Guest = `${Company}${string}`
+export type Guest = `${Company | 'gemma'}${string}`
 export declare const COMPANIES: readonly Company[]
-export declare function guestIds(board: Switchboard, company: Company, first: string | undefined): string[]
 export declare function guestOf(model: unknown): Company | undefined

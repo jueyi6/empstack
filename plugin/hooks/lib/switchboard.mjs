@@ -10,11 +10,12 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export { MODEL_IDS } from "./model-key.mjs";
 
-const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable|gpt|gemini) autocompact$/;
+const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
 // What a company's name alone stands for.
 const GUEST_MODEL_LINE = /^(gpt|gemini) model$/;
 // Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/spawn.ts).
+// A guest model's size reads the same way, since only its company says which names are models (lib/hub.mjs).
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
 const DROPPED_LINE = /^(haiku|sonnet|opus|fable) subagent autocompact$/;
 // Switches that are gone: a leftover line is ignored.
@@ -78,15 +79,12 @@ const AUTO = Object.freeze({ model: "auto" });
 // A switch holds one seat or a list for a panel. isSeat tells an invalid seat (a size under 100k included), which reads as auto.
 export const isSeat = (raw) => parseSeat(raw) !== AUTO || /^auto$/i.test(raw.trim());
 
-// A guest model is another company's. The company's name alone is its default model.
-const GUEST = /^(gpt|gemini)(?:-[a-z0-9][a-z0-9.-]*)?$/;
-export const guestOf = (model) => (typeof model === "string" ? GUEST.exec(model)?.[1] : undefined);
-
-// The models of a company a person has in use, for what settings.json keeps by model: the one its name stands for, then those a switch names. `first` is the company's own default.
-export function guestIds(board, company, first) {
-  const named = [...board.models.values()].flat().map(({ model }) => model).filter((model) => guestOf(model) === company && model !== company);
-  return [...new Set([board.guestModel[company] ?? first, ...named])].filter(Boolean);
-}
+// A guest model is another company's. The company's name alone is its default model. Google serves Gemma beside Gemini.
+const GUEST = /^(?:(gpt|gemini)(?:-[a-z0-9][a-z0-9.-]*)?|gemma-[a-z0-9][a-z0-9.-]*)$/;
+export const guestOf = (model) => {
+  const match = typeof model === "string" && GUEST.exec(model);
+  return match ? (match[1] ?? "gemini") : undefined;
+};
 
 const BUG_REVIEWER = "bug reviewer";
 

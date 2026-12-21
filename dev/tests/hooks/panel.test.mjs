@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { NEXT, nextLine } from "../../../plugin/hooks/lib/stages.mjs";
 import {
   LABELS,
+  isPicked,
+  picked,
   agentLine,
   agentNumbers,
   answered,
@@ -351,29 +353,43 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual([LABELS.English.switches, LABELS.Korean.switches], ["Switches", "스위치"]);
 });
 
-const GUESTS = { gpt: { id: "gpt-one", models: ["gpt-one", "gpt-two"] } };
-const guestRows = (lines, guests, session) => {
+const GUESTS = { gpt: { id: "gpt-one", models: ["gpt-one", "gpt-two"] }, gemini: { id: "gemini-helium", models: ["gemini-helium", "gemma-4"] } };
+const withGuests = (lines, guests = GUESTS, session = undefined, agents = undefined) => {
   const board = parseSwitches(lines);
-  return switchesOf(board, board, session, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, guests).guests;
+  return switchesOf(board, board, session, undefined, undefined, agents, undefined, undefined, undefined, undefined, undefined, guests);
 };
+const guestRows = (lines, guests) => withGuests(lines, guests).guests;
 
-test("a company whose models the person has gets a row for its model and one for its size, and Claude's takeover one for all", () => {
-  const rows = guestRows("gpt autocompact: 150k\n", GUESTS);
-  assert.deepEqual(rows.map(text), ["gpt model: auto (gpt-one)", "gpt autocompact: 150k", "claude fallback: [on] · off"]);
+test("every model the person has gets a row for its size, beside Claude's, and its line is no agent type's", () => {
+  const view = withGuests("gpt-two autocompact: 150k\nworker autocompact: 200k\n");
+  assert.deepEqual(view.autocompact.map(text), ["haiku: default", "sonnet: default", "opus: default", "fable: default", "gpt-one: default", "gpt-two: 150k", "gemini-helium: default", "gemma-4: default"]);
+  assert.deepEqual(view.autocompact[5], { name: "gpt-two", value: "150k", isClaudeCode: true, edit: { kind: "autocompact", line: "gpt-two autocompact", text: "150k" } });
+  assert.deepEqual(view.subagent.map(text), ["worker: 200k"]);
+  const session = { model: "opus", size: 150_000, isSessionOnly: false, autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", "gpt-two": 150_000 } };
+  assert.deepEqual(["150k", "200k", "auto"].map((size) => text(withGuests(`gpt-two autocompact: ${size}\n`, GUESTS, session).autocompact[5])), ["gpt-two: 150k", "gpt-two: 200k (next session)", "gpt-two: default (next session)"]);
+});
+
+test("a switch's field lists every model there is, and a pick keeps the effort and size", () => {
+  const [row] = withGuests("default: opus high 150k\n").models;
+  assert.deepEqual(row.choices, ["auto", "inherit", "haiku", "sonnet", "opus", "fable", "gpt-one", "gpt-two", "gemini-helium", "gemma-4"]);
+  assert.deepEqual(["gpt-two", "inherit", "opus"].map((choice) => picked(row, choice)), ["gpt-two high 150k", "inherit", "opus high 150k"]);
+  assert.deepEqual(row.choices.filter((choice) => isPicked(row, choice)), ["opus"]);
+  const view = withGuests("claude -p: opus high\narena runners: opus, gpt-one\n");
+  assert.equal(view.claudeCalls[0].choices.includes("inherit"), false, "a shell claude inherits nothing");
+  assert.equal(view.models.find(({ name }) => name === "arena runners").choices, undefined, "a pick would drop a panel's other seats");
+});
+
+test("a company whose models the person has gets a row for the model its name means, and Claude's takeover one for all", () => {
+  const rows = guestRows("", { gpt: GUESTS.gpt });
+  assert.deepEqual(rows.map(text), ["gpt model: auto (gpt-one)", "claude fallback: [on] · off"]);
   assert.deepEqual(rows[0].choices, ["auto", "gpt-one", "gpt-two"]);
-  assert.deepEqual(rows.map((row) => row.edit), [{ kind: "guest", line: "gpt model", text: "auto" }, { kind: "autocompact", line: "gpt autocompact", text: "150k" }, { kind: "option", line: "claude fallback" }]);
-  assert.deepEqual(rows.map((row) => row.isClaudeCode), [undefined, true, undefined]);
-  assert.deepEqual(guestRows("gpt model: gpt-two\n", GUESTS).map(text).slice(0, 2), ["gpt model: gpt-two", "gpt autocompact: default"]);
+  assert.deepEqual(rows.map((row) => row.edit), [{ kind: "guest", line: "gpt model", text: "auto" }, { kind: "option", line: "claude fallback" }]);
+  assert.deepEqual(guestRows("gpt model: gpt-two\n", { gpt: GUESTS.gpt }).map(text)[0], "gpt model: gpt-two");
 });
 
 test("with no such company here there are no rows, but for one a line names", () => {
   assert.deepEqual(guestRows("claude fallback: off\n", {}), []);
-  assert.deepEqual(guestRows("gemini model: gpt-one\n", {}).map(text), ["gemini model: gpt-one → auto (unreadable)", "gemini autocompact: default", "claude fallback: [on] · off"]);
-});
-
-test("a company's size that this session did not start with waits for the next one", () => {
-  const session = { model: "gpt-one", size: 150_000, isSessionOnly: false, autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", gpt: 150_000 } };
-  assert.deepEqual(["150k", "200k", "auto"].map((size) => text(guestRows(`gpt autocompact: ${size}\n`, GUESTS, session)[1])), ["gpt autocompact: 150k", "gpt autocompact: 200k (next session)", "gpt autocompact: default (next session)"]);
+  assert.deepEqual(guestRows("gemini model: gpt-one\n", {}).map(text), ["gemini model: gpt-one → auto (unreadable)", "claude fallback: [on] · off"]);
 });
 
 test("the Switches sub-headings, notes and the default row speak the sidebar's language", () => {

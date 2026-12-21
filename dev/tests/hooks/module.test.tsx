@@ -4620,13 +4620,13 @@ test('with both companies, the window told to Claude Code is the main conversati
   expect([await told('gemini-helium'), await told('gpt-one'), await told('gemini-helium'), await told('claude-opus-5-5')]).toEqual(['1048576', '272000', '1048576', '272000'])
 })
 
-test('the sidebar sets what `gpt` stands for from the models the person has, and where GPT compacts', async ($, on) => {
+test('the sidebar sets what `gpt` stands for from the models the person has, and where each of them compacts', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n', settings: {} })
   await $.session.start(START)
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = async () => between(await switchRows(ui, 'Switches'), 'GPT and Gemini', 'claude fallback:')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [auto] (gpt-one)', 'gpt autocompact: [default]', 'claude fallback: [on] · off'])
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [auto] (gpt-one)', 'claude fallback: [on] · off'])
   const choices = async () => (await ui.findAll({ type: 'Button' })).map(button => button.key).filter(key => key?.startsWith('pick:'))
   expect(await choices()).toEqual([])
 
@@ -4636,13 +4636,22 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   expect(await refusal(ui)).toEqual(['not saved: one of the models listed, or auto'])
   await ui.press({ key: 'pick:gpt model:gpt-two' })
   expect(await choices()).toEqual([])
-  await typeIn(ui, 'edit:gpt autocompact', '150k')
-  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [gpt-two]', 'gpt autocompact: [150k] (next session)', 'claude fallback: [on] · off'])
+  await typeIn(ui, 'edit:gpt-two autocompact', '150k')
+  expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [gpt-two]', 'claude fallback: [on] · off'])
+  expect((await switchRows(ui, 'Switches')).filter(row => /^(fable|gpt-\w+): \[/.test(row))).toEqual(['fable: [default]', 'gpt-one: [default]', 'gpt-two: [150k] (next session)'])
   expect(world.board()).toMatch(/^gpt model: gpt-two$/m)
+  expect(world.board()).toMatch(/^gpt-two autocompact: 150k$/m)
   expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({ 'gpt-two': { autoCompactWindow: 150_000 } })
 
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
   expect(world.models).toEqual(['gpt-two'])
+
+  await typeIn(ui, 'edit:gpt-two autocompact', 'default')
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({})
+  await typeIn(ui, 'edit:default', 'opus high')
+  await ui.press({ key: 'edit:default' })
+  await ui.press({ key: 'pick:default:gpt-one' })
+  expect(world.board()).toMatch(/^default: gpt-one high\b/m)
   await ui.unmount()
 })
 
@@ -4891,7 +4900,7 @@ test('without a switchboard the models are in the /model list too, a disconnect 
 })
 
 test('a company found while another\'s size is being saved: both sizes reach settings.json and no line is lost', async ($, on) => {
-  const lines = 'gpt autocompact: 150k\ngemini autocompact: 400k\n'
+  const lines = 'gpt-one autocompact: 150k\ngemini-helium autocompact: 400k\n'
   let release = () => {}
   const held = new Promise<void>(resolve => (release = resolve))
   let saves = 0
@@ -4905,8 +4914,8 @@ test('a company found while another\'s size is being saved: both sizes reach set
   release()
   await settled()
   expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({ 'gpt-one': { autoCompactWindow: 150_000 }, 'gemini-helium': { autoCompactWindow: 400_000 } })
-  expect(world.board()).toMatch(/^gpt autocompact: 150k\ngemini autocompact: 400k$/m)
-  expect(JSON.parse(world.files['empstack/hub.json'] ?? '{}').autocompact).toMatchObject({ gpt: 150_000, gemini: 400_000 })
+  expect(world.board()).toMatch(/^gpt-one autocompact: 150k\ngemini-helium autocompact: 400k$/m)
+  expect(JSON.parse(world.files['empstack/hub.json'] ?? '{}').autocompact).toMatchObject({ 'gpt-one': 150_000, 'gemini-helium': 400_000 })
 })
 
 test('a setting pressed while the model list is being saved is kept, and so is the list', async ($, on) => {
@@ -4927,19 +4936,6 @@ test('a setting pressed while the model list is being saved is kept, and so is t
   const { modelPicker, promptSuggestionEnabled } = JSON.parse(world.files['settings.json'] ?? '{}')
   expect([modelPicker?.options.length, promptSuggestionEnabled]).toEqual([2, false])
   await ui.unmount()
-})
-
-test('a model the size in settings.json does not cover compacts there by the window told to Claude Code', async ($, on) => {
-  const { variable } = gptWorld(on, { switches: 'gpt autocompact: 150k\n', settingsFile: '{}\n', settings: {} })
-  on('classic.PostModelSwitch', () => ({}))
-  await $.session.start(START)
-  await settled()
-  const told: (string | undefined)[] = []
-  for (const model of ['gpt-one', 'gpt-two', 'claude-opus-5-5']) {
-    await $.classic.PostModelSwitch(switched(model))
-    told.push(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS'))
-  }
-  expect(told).toEqual(['272000', '150000', '272000'])
 })
 
 test('a window an earlier load of the hooks told is not taken for the person\'s', async ($, on) => {

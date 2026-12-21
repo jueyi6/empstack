@@ -96,7 +96,8 @@ function choiceOf(choice) {
 // A request of Claude Code's as the body Google is sent. Nothing of it is kept there for later requests (`store`).
 export function requestOf(body, model) {
   const tools = offeredTools(body, body.messages);
-  const level = effortOf(body.output_config?.effort, levelsOf(model.id));
+  // Gemma thinks at its own depth: Google refuses a level for it.
+  const level = model.id.startsWith("gemma-") ? undefined : effortOf(body.output_config?.effort, levelsOf(model.id));
   const choice = tools.length ? choiceOf(body.tool_choice) : undefined;
   const format = body.output_config?.format;
   return {
