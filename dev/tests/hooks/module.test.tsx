@@ -4666,6 +4666,21 @@ test('cli update: a session in the desktop app starts `claude update` in the bac
   expect(updates(runs).length).toBe(1)
 })
 
+test('cli update: a newer Claude Code in the app starts the update at once, once for that version', async ($, on) => {
+  const { disk, runs } = engine(on, { env: { ...APP, AI_AGENT: 'claude-code_2-1-354_harness' }, disk: { ...NATIVE } })
+  await $.session.start(START)
+  await settled()
+  expect(updates(runs).length).toBe(1)
+  expect(disk.get('/data/cli-update.version')).toBe('2.1.354')
+  disk.set('/data/cli-update.version', '2.1.353')
+  await $.session.start(START)
+  await settled()
+  expect(updates(runs).length).toBe(2)
+  await $.session.start(START)
+  await settled()
+  expect(updates(runs).length).toBe(2)
+})
+
 test('cli update: of two sessions that start at once, one starts the update', async ($, on) => {
   const { runs } = engine(on, { env: APP, disk: { ...NATIVE } })
   await Promise.all([$.session.start(START), $.session.start(START)])

@@ -303,7 +303,7 @@ empstack writes a config only when its text changes, after a one-time `<config>.
 
 ### CLI update
 
-On by default; `cli update: off` turns it off. The desktop app runs its own copy of Claude Code and turns the updater off for everything its sessions start, so the `claude` in your terminal, which `claude -p` runs, stays old unless you open a terminal session. Once a day, a session in the app starts `claude update` in the background.
+On by default; `cli update: off` turns it off. The desktop app runs its own copy of Claude Code and turns the updater off for everything its sessions start, so the `claude` in your terminal, which `claude -p` runs, stays old unless you open a terminal session. A session in the app starts `claude update` in the background once a day, and at once when the app has moved to a newer Claude Code. It compares version numbers already on your machine at session start; only the update itself goes online.
 
 It touches only a native install, leaves your channel and minimum version to `claude update`, and does nothing when your settings turn updates off (`DISABLE_AUTOUPDATER` or `DISABLE_UPDATES` under `env`). A `DISABLE_AUTOUPDATER` you set in the operating system looks the same as the app's own, so there use the switch.
 

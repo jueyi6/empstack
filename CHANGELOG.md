@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The `claude` in your terminal follows the desktop app within a session start: when the app has moved to a newer Claude Code, the next session there starts `claude update` at once, once for each version. It waited for the daily check, so a version out just after one left the terminal behind for up to a day or more.
+
 ## 0.15.51.25 (2026-12-22)
 
 ### Added

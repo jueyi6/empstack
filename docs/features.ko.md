@@ -279,7 +279,7 @@ empstack은 내용이 바뀔 때만 설정 파일을 쓰고, 처음 쓰기 전�
 
 ### CLI 업데이트
 
-기본은 켜짐이고 `cli update: off`로 끕니다. 데스크톱 앱은 Claude Code를 따로 하나 갖고 있고, 세션이 실행하는 프로그램에는 자동 업데이트를 꺼 둡니다. 그래서 `claude -p`가 쓰는 터미널의 `claude`는 터미널에서 세션을 열지 않으면 옛 버전에 머뭅니다. 앱의 세션이 하루 한 번 `claude update`를 백그라운드로 시작합니다. 네이티브 설치만 건드리고, 업데이트 채널과 최소 버전은 `claude update`가 따르며, 설정의 `env`에서 업데이트를 껐다면(`DISABLE_AUTOUPDATER`, `DISABLE_UPDATES`) 아무것도 하지 않습니다. 운영체제 환경 변수로 건 `DISABLE_AUTOUPDATER`는 앱이 넣은 값과 구별되지 않으니 그때는 이 스위치로 끄세요.
+기본은 켜짐이고 `cli update: off`로 끕니다. 데스크톱 앱은 Claude Code를 따로 하나 갖고 있고, 세션이 실행하는 프로그램에는 자동 업데이트를 꺼 둡니다. 그래서 `claude -p`가 쓰는 터미널의 `claude`는 터미널에서 세션을 열지 않으면 옛 버전에 머뭅니다. 앱의 세션이 하루 한 번, 그리고 앱의 Claude Code가 새 버전으로 바뀌면 바로 `claude update`를 백그라운드로 시작합니다. 세션 시작 때 이 컴퓨터에 있는 버전 번호만 비교하고, 네트워크는 업데이트할 때만 씁니다. 네이티브 설치만 건드리고, 업데이트 채널과 최소 버전은 `claude update`가 따르며, 설정의 `env`에서 업데이트를 껐다면(`DISABLE_AUTOUPDATER`, `DISABLE_UPDATES`) 아무것도 하지 않습니다. 운영체제 환경 변수로 건 `DISABLE_AUTOUPDATER`는 앱이 넣은 값과 구별되지 않으니 그때는 이 스위치로 끄세요.
 
 ## 작게 만든 이유
 
