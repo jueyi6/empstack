@@ -50,6 +50,18 @@ async function replay($: EngineInterface) {
   await ready
   const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
   replayed($, rows, agents)
+  $.ui.invalidate('ui.render')
+}
+
+// A rewind keeps the session and ends nothing. It shows at the next prompt, where the row the last turn ended with is not in the conversation.
+// `session.load` would say it at once, but Claude Code before 2.1.346 may not know that event and then loads none of this module.
+let endedWith: string | undefined
+async function lastRow($: EngineInterface) {
+  const rows = await $.session.messages({ last: 1 })
+  return Array.isArray(rows) ? rows[0]?.uuid : undefined
+}
+async function isRewound($: EngineInterface) {
+  return endedWith !== undefined && !Array.isArray(await $.session.messages({ after: endedWith }))
 }
 
 // Claude Code refuses a plugin's tool in a session with no built-in tools (--tools "").
@@ -261,6 +273,7 @@ export const register: Register = (on, options) => {
     if (e.reason === 'clear' || e.reason === 'resume') {
       forgetRunning()
       isReplayDue = true
+      endedWith = undefined
       forgetReadings()
       forgetRules()
       forgetSpent()
@@ -268,16 +281,6 @@ export const register: Register = (on, options) => {
       $.ui.invalidate('ui.render')
     }
     return next(e)
-  })
-
-  // A rewind keeps the session and ends nothing, so what the sidebar saw since goes here.
-  on('session.load', async ($, e, next) => {
-    const result = await next(e)
-    if (result.id === undefined) return result
-    forgetRunning()
-    forgetReadings()
-    await replay($).catch(error => report($, 'replay', error))
-    return redrawn($, result)
   })
 
   on('prompt.submit', async ($, submitted, next) => {
@@ -288,6 +291,11 @@ export const register: Register = (on, options) => {
     await children($).catch(() => undefined)
     const e = (isMain(submitted) && (await firstPrompt($, submitted, next.budget.ms).catch(() => undefined))) || submitted
     if (e.origin?.kind === 'task-notification') await heard($, e.text).catch(() => undefined)
+    if (isMain(e) && (await isRewound($).catch(() => false))) {
+      forgetRunning()
+      forgetReadings()
+      isReplayDue = true
+    }
     if (isReplayDue) await replay($)
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
@@ -310,6 +318,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     await Promise.all([children($).catch(() => undefined), keepUsage($)])
     if (isMain(e)) {
+      endedWith = await lastRow($).catch(() => undefined)
       if (isAdaptive) await turnEnded($, e.durationMs)
       await act($, e.reason === 'answer')
       void glanced($)
@@ -329,6 +338,7 @@ export const register: Register = (on, options) => {
     const instructions = withShape(e.instructions || adaptive)
     const result = await next(instructions === e.instructions ? e : { ...e, instructions })
     if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) {
+      endedWith = undefined
       remeasured()
       redrawn($, await compacted($))
     }

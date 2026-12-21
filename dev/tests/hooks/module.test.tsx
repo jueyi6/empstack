@@ -248,7 +248,13 @@ const engine = (
     vars[e.name] = e.value
     return { value: {} }
   })
-  on('session.messages', () => ({ value: history() }))
+  // As Claude Code answers: a row that is not in the conversation anchors nothing.
+  on('session.messages', (_, { after, last }) => {
+    const rows = history()
+    const from = after === undefined ? 0 : rows.findIndex(row => row.uuid === after) + 1
+    if (after !== undefined && from === 0) return { value: { deny: `no row ${after}` } }
+    return { value: last === undefined ? rows.slice(from) : rows.slice(from).slice(-last) }
+  })
   on('agent.list', () => ({ value: agents() }))
   // The sidebar's timers run only as far as a test moves this clock.
   const clock = mock.clock(on)
@@ -1035,15 +1041,35 @@ test('a /clear starts the sidebar over, and a resume shows the conversation that
   expect(await sidebar()).toEqual({ stage: 'No playbook yet', steps: ' ● Resumed step', agents: undefined })
 })
 
-// The test kit lets no test answer a conversation that loaded, so a rewind that lands is checked in a real terminal.
-test('a rewind Claude Code refuses leaves the sidebar as it was', async ($, on) => {
-  engine(on, { language: '{"language":"English"}' })
-  on('session.load', () => ({ skip: 'busy' }))
+test('the prompt after a rewind shows the conversation as it is now, and one after a plain turn or a compaction keeps the sidebar', async ($, on) => {
+  const plan = (uuid: string, content: string) => ({ uuid, role: 'assistant', text: '', toolUses: [{ tool_use_id: uuid, tool: 'mcp__ccd_turn__update_plan', input: { items: [{ content, status: 'in_progress' }] } }] }) as unknown as SessionMessage
+  let rows: SessionMessage[] = []
+  engine(on, { language: '{"language":"English"}', history: () => rows })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
   await $.session.start(START)
-  await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content: 'Kept step', status: 'in_progress' }] })
-  await $.session.load({ id: 'S1', messages: [] } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /Kept step$/ }))?.text).toBe(' ● Kept step')
+  const step = async () => (await ui.find({ type: 'Text', text: /^ ● / }))?.text
+  const turn = async (content: string, after: SessionMessage[]) => {
+    await $.prompt.submit(typed('go on'))
+    await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content, status: 'in_progress' }] })
+    rows = after
+    await $.turn.complete(answered('Done.'))
+  }
+  const first = plan('m1', 'Kept step')
+  await turn('Kept step', [first])
+  await turn('Undone step', [first, plan('m2', 'Undone step')])
+  await $.prompt.submit(typed('and then'))
+  const plain = await step()
+  rows = [first]
+  await $.prompt.submit(typed('another way'))
+  const rewound = await step()
+
+  await turn('Last step', [first, plan('m3', 'Last step')])
+  await $.session.compact({ trigger: 'manual', messages: SAID_HI } as never)
+  rows = [plan('m4', 'From the summary')]
+  await $.prompt.submit(typed('go on'))
+  expect([plain, rewound, await step()]).toEqual([' ● Undone step', ' ● Kept step', ' ● Last step'])
   await ui.unmount()
 })
 
