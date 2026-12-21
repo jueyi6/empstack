@@ -17,7 +17,7 @@
 - The notice that a turn still looks stuck stays in the chat as a line of its own. It was a toast, gone in four seconds, and Claude was told to copy it word for word into two messages; that is left for `claude -p`, which prints Claude's words alone.
 - A subagent's report no longer waits for the sidebar to read the list of subagents.
 - With `mcp idle` on and only fnm's per-shell node on the PATH, a session start no longer runs node to find the install behind it.
-- The hooks module type-checks against Claude Code's own declarations but for nine judged places: process handles have their type and five libraries a declaration file. An update that breaks a call shows sooner.
+- The hooks module type-checks against Claude Code's own declarations but for thirteen judged places: process handles have their type and five libraries a declaration file. An update that breaks a call shows sooner.
 
 ### Fixed
 
@@ -30,6 +30,7 @@
 - After `/rewind` the sidebar shows the plan and subagents of the conversation as it is now. It kept those of the turns taken back, and after `/resume` it stayed empty until the next prompt.
 - A GPT or Gemini subagent auto-compacts at its own model's window. Under a Gemini conversation a GPT one took Gemini's 1M for its own, and compacted only once GPT refused it as too long.
 - With `EMPSTACK_DEBUG=1`, a TokenEconomizer job that fails, as with no Python installed, is in `hook-errors.log` with its reason. It failed without a trace.
+- While a subagent or a command runs, the conversation's own rows are no longer redrawn twice a second with the sidebar's running mark. In a terminal with 4 prompts that was 76 needless redraws in 10 seconds, and it grew with the conversation.
 
 ## 0.15.51.24 (2026-12-22)
 

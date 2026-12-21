@@ -243,7 +243,8 @@ export const register = (on: Parameters<Register>[0]) => {
   })
 
   // A prompt empstack submits is not the person's words, so its row draws empty; ctrl+o shows it dim.
-  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+  // The matcher keeps the person's own rows out of the redraws of a running mark, twice a second.
+  on('ui.render', { component: 'UserMessage', props: { origin: { kind: 'plugin' } } }, async ($, e, next) => {
     const { origin, text, isExpanded } = e.props
     if (origin.kind !== 'plugin' || origin.name !== $.plugin.name) return next(e)
     const { Box, Text } = $.ui.resolve(e)
