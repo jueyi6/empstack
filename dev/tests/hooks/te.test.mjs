@@ -294,7 +294,8 @@ test("a tool a resumed session called after its fold stays out of the deny list"
 });
 
 test("a list is written as the fold forms it, however short the quiet, with no process left waiting and no settings file touched", needsTe, () => {
-  const box = pruneLab({ toolprune_quiet_minutes: 60 });
+  // An import of earlier sessions would run detached here, and no session folds while it does.
+  const box = pruneLab({ toolprune_quiet_minutes: 60, history_import: false });
   delete box.env.TE_FOLD_SYNC;
   const listed = ["mcp__srv__idle"];
   session(box, "s1", { listed });
@@ -302,6 +303,17 @@ test("a list is written as the fold forms it, however short the quiet, with no p
   assert.deepEqual(pruned(box), ["mcp__srv__idle"]);
   assert.equal(JSON.parse(readFileSync(stateFile(box, "untool.json"), "utf8")).auto_pending, undefined);
   assert.deepEqual([existsSync(stateFile(box, "toolprune-waiter")), existsSync(settingsOf(box.repo))], [false, false]);
+});
+
+test("a session writing while the list is written leaves no process waiting", needsTe, () => {
+  const box = pruneLab({ toolprune_quiet_minutes: 60 });
+  const listed = ["mcp__srv__idle"];
+  session(box, "s1", { listed });
+  const running = session(box, "s-running", { listed, fold: false });
+  const later = new Date(Date.now() + 3600e3);
+  utimesSync(running, later, later);
+  session(box, "s2", { listed });
+  assert.deepEqual(pruned(box), ["mcp__srv__idle"]);
 });
 
 test("empstack's own MCP tools, the desktop app's turn tools and the tools empstack's start raise calls are never pruned", needsTe, () => {

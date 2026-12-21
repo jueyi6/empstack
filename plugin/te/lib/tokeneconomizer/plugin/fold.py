@@ -555,7 +555,7 @@ def apply_pending(ctx, now=None):
             # empstack: an open Claude Code session keeps its own list (see denylist).
             quiet_s = 0 if ctx.host.name == "claude" else ctx.config.toolprune_quiet_minutes * 60
             waited = now - float(pend.get("since") or now)
-            if idle < quiet_s and waited < PENDING_MAX_S:
+            if quiet_s and idle < quiet_s and waited < PENDING_MAX_S:
                 return min(quiet_s - idle, PENDING_MAX_S - waited)
             # empstack: a tool a session called where the streaks cannot see it yet stays loaded;
             # the next fold proposes it again or not.

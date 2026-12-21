@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- On Claude Code, a pruned list is written at once also while another session of the repository is writing its log. empstack took that session's later time for one to wait out, left a process waiting for a moment, and wrote the list only then.
+- For maintainers: the test that a pruned list is written with no process left waiting no longer fails by chance on a fast machine. It left the import of earlier sessions running beside it, and no session folds while that runs.
+
 ## 0.15.51.23 (2026-12-21)
 
 ### Added
