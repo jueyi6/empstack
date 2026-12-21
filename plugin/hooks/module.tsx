@@ -45,6 +45,13 @@ const LEGACY_AUTOCOMPACT = 'empstack-session-autocompact'
 // A /clear or a resume in the running process ends the conversation with no session.start; the next prompt replays the one that took its place.
 let isReplayDue = false
 
+async function replay($: EngineInterface) {
+  isReplayDue = false
+  await ready
+  const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
+  replayed($, rows, agents)
+}
+
 // Claude Code refuses a plugin's tool in a session with no built-in tools (--tools "").
 const listContextTool = async ($: EngineInterface) =>
   (await $.tool.list()).some(tool => !tool.mcp) &&
@@ -263,6 +270,16 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // A rewind keeps the session and ends nothing, so what the sidebar saw since goes here.
+  on('session.load', async ($, e, next) => {
+    const result = await next(e)
+    if (result.id === undefined) return result
+    forgetRunning()
+    forgetReadings()
+    await replay($).catch(error => report($, 'replay', error))
+    return redrawn($, result)
+  })
+
   on('prompt.submit', async ($, submitted, next) => {
     if (isMain(submitted))
       await link($)
@@ -271,12 +288,7 @@ export const register: Register = (on, options) => {
     await children($).catch(() => undefined)
     const e = (isMain(submitted) && (await firstPrompt($, submitted, next.budget.ms).catch(() => undefined))) || submitted
     if (e.origin?.kind === 'task-notification') await heard($, e.text).catch(() => undefined)
-    if (isReplayDue) {
-      isReplayDue = false
-      await ready
-      const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
-      replayed($, rows, agents)
-    }
+    if (isReplayDue) await replay($)
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)

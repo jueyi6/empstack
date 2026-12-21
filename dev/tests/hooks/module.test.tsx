@@ -1032,6 +1032,18 @@ test('a /clear starts the sidebar over, and a resume shows the conversation that
   expect(await sidebar()).toEqual({ stage: 'No playbook yet', steps: ' ● Resumed step', agents: undefined })
 })
 
+// The test kit lets no test answer a conversation that loaded, so a rewind that lands is checked in a real terminal.
+test('a rewind Claude Code refuses leaves the sidebar as it was', async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  on('session.load', () => ({ skip: 'busy' }))
+  await $.session.start(START)
+  await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content: 'Kept step', status: 'in_progress' }] })
+  await $.session.load({ id: 'S1', messages: [] } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /Kept step$/ }))?.text).toBe(' ● Kept step')
+  await ui.unmount()
+})
+
 test('a module that starts fresh shows the conversation so far', async ($, on) => {
   const conversation = (root: string): SessionMessage[] => [
     { role: 'user', text: 'fix the parser', toolUses: [] },
