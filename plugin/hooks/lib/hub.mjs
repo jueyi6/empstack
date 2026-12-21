@@ -2,7 +2,7 @@
 // hub.json records the last agreed value of each, so a sync can tell which side changed.
 import { windowOf } from "./compaction.mjs";
 import { format } from "./mcp-idle.mjs";
-import { autocompactKey, modelKey } from "./model-key.mjs";
+import { LAST_IDS, autocompactKey, modelKey } from "./model-key.mjs";
 import { MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
 import { switchName } from "./switch-line.mjs";
 
@@ -18,6 +18,23 @@ function sizeIn(settings, id) {
 // `guests`: the ids of other companies' models.
 export const autocompactIn = (settings, guests = []) =>
   Object.fromEntries([...Object.entries(MODEL_IDS), ...guests.map((id) => [id, id])].map(([name, id]) => [name, sizeIn(settings, id)]));
+
+// Gives a model named since `hub` was written the size its predecessor has, unless it has its own. Says whether it did.
+function carriedOver(settings, hub) {
+  let named = [];
+  try {
+    named = JSON.parse(hub).models ?? [];
+  } catch {}
+  let isChanged = false;
+  for (const [model, last] of Object.entries(LAST_IDS)) {
+    const id = MODEL_IDS[model];
+    const size = sizeIn(settings, last);
+    if (named.includes(id) || size === "auto" || autocompactKey(settings.modelSettings, id) !== undefined) continue;
+    setAutocompact(settings, id, size);
+    isChanged = true;
+  }
+  return isChanged;
+}
 
 // hub.json's record, each value checked; a record written before the rename keeps its values under `windows`.
 function recordOf(text) {
@@ -247,6 +264,7 @@ export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
   const settingsText = () => (isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined);
   if (text === undefined) return { board: undefined, settings: settingsText(), hub: undefined };
   const { autocompact: switches, agentAutocompact } = parseSwitches(text);
+  if (carriedOver(parsed, hub)) isSettingsChanged = true;
   const now = autocompactIn(parsed);
   const last = recordOf(hub);
   const record = {};
@@ -254,7 +272,7 @@ export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
     const [s, t, l] = [switches[model], now[model], last[model]];
     const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
     if (isSwitchKept) {
-      setAutocompact(parsed, MODEL_IDS[model], s);
+      for (const id of [LAST_IDS[model], MODEL_IDS[model]]) if (id) setAutocompact(parsed, id, s);
       isSettingsChanged = true;
     } else if (s !== t) text = withAutocompactLine(text, model, t);
     record[model] = isSwitchKept ? s : t;
@@ -269,7 +287,7 @@ export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
     const size = isSwitchKept ? s : t;
     if (size !== "auto") record[id] = size;
   }
-  const recorded = `${JSON.stringify({ autocompact: record }, null, 2)}\n`;
+  const recorded = `${JSON.stringify({ autocompact: record, models: Object.values(MODEL_IDS) }, null, 2)}\n`;
   return {
     board: text === board ? undefined : text,
     settings: settingsText(),

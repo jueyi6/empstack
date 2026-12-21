@@ -1405,7 +1405,7 @@ test('at session start, a switchboard with no autocompact lines gets them from s
     '',
   ])
   expect(files['settings.json']).toBe(settingsFile)
-  expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' } })
+  expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' }, models: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2'] })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(between(await switchRows(ui, 'Switches'), 'autocompact', 'worker:')).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
@@ -1442,7 +1442,7 @@ test('at session start, a switchboard from before the renames is migrated in pla
     '',
   ])
   expect(JSON.parse(files['settings.json'] ?? '').modelSettings['claude-haiku-5-5'].autoCompactWindow).toBe(300_000)
-  expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 300_000, sonnet: 250_000, opus: 'auto', fable: 'auto' } })
+  expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 300_000, sonnet: 250_000, opus: 'auto', fable: 'auto' }, models: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2'] })
   await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
   expect(opens()).toBe(0)
   const written = writes.length
@@ -1495,7 +1495,7 @@ test('an autocompact line edited mid-session writes settings.json at the next pr
 test('settings.json edited mid-session reaches the switch line at the next session start', async ($, on) => {
   const { board, files } = engine(on, { language: '{"language":"English"}', switches: HUB_BOARD, settingsFile: '{}\n' })
   await $.session.start(START)
-  files['settings.json'] = '{ "modelSettings": { "claude-sonnet-5-5": { "autoCompactWindow": 300000 } } }'
+  files['settings.json'] = '{ "modelSettings": { "claude-sonnet-5-6": { "autoCompactWindow": 300000 } } }'
   await $.prompt.submit(typed('hi'))
   expect(autocompactLine(board(), 'sonnet')).toBe('sonnet autocompact: auto')
   await $.session.start(START)
@@ -2694,7 +2694,7 @@ test('a hub.json that cannot be read skips the autocompact sync, so a line edite
   // As after a write that failed, the next session start syncs.
   failing.isOn = false
   await $.session.start(START)
-  expect(JSON.parse(files['settings.json'] ?? '').modelSettings['claude-opus-5-5']).toEqual({ autoCompactWindow: 300_000 })
+  expect(JSON.parse(files['settings.json'] ?? '').modelSettings['claude-opus-5-6']).toEqual({ autoCompactWindow: 300_000 })
 })
 
 test('a press on an option writes that line, its comment kept, and the sidebar shows it at once', async ($, on) => {
@@ -3098,10 +3098,11 @@ const REVIEWER = '---\nname: reviewer\ndescription: Reviews.\ntools:\n  - Read\n
 const BROKEN = '---\nname: broken\ndescription: Breaks.\ntools: [Read, Grep\n---\n\nBreak.\n'
 
 test('a legacy switchboard edited in mid-session draws its migrated rows in Korean on the desktop', async ($, on) => {
-  const settings = { modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 310_000 } } }
+  const settings = { modelSettings: { 'claude-opus-5-6': { autoCompactWindow: 310_000 } } }
   const world = engine(on, {
     language: '{"language":"한국어"}',
     switches: 'mode: balanced\n',
+    sessionModel: () => 'claude-opus-5-6',
     settings,
     settingsFile: JSON.stringify(settings),
     disk: { '/home/me/.claude/agents/aaa.md': AAA, '/home/me/.claude/agents/broken.md': BROKEN, '/repo/src/.claude/agents/reviewer.md': REVIEWER },

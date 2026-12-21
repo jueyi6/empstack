@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { autocompactIn, syncHub, withAutocompactLine, withLegacyLinesRenamed, withLine, withoutLine } from "../../../plugin/hooks/lib/hub.mjs";
-import { parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
+import { MODEL_IDS, parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const BOARD = [
   "# empstack switchboard.",
@@ -19,12 +19,12 @@ const BOARD = [
 
 const settingsOf = (sizes, more = {}) =>
   `${JSON.stringify({ ...more, modelSettings: Object.fromEntries(Object.entries(sizes).map(([id, w]) => [id, { autoCompactWindow: w }])) }, null, 2)}\n`;
-const hubOf = (sizes) => `${JSON.stringify({ autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", ...sizes } }, null, 2)}\n`;
+const hubOf = (sizes) => `${JSON.stringify({ autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", ...sizes }, models: Object.values(MODEL_IDS) }, null, 2)}\n`;
 const lineOf = (text, model) => text.split("\n").find((line) => line.startsWith(`${model} autocompact:`));
 const boardWith = (model, value) => withAutocompactLine(BOARD, model, value);
 
 test("each model's autocompact size in settings.json: a size, else auto", () => {
-  assert.deepEqual(autocompactIn({ modelSettings: { "claude-haiku-5-5": { autoCompactWindow: 110_000 }, "claude-opus-5-5": { autoCompactWindow: "auto" }, "claude-sonnet-5-5": { autoCompactWindow: 50_000 }, "claude-fable-5-2": { other: 1 } } }), {
+  assert.deepEqual(autocompactIn({ modelSettings: { "claude-haiku-5-5": { autoCompactWindow: 110_000 }, "claude-opus-5-6": { autoCompactWindow: "auto" }, "claude-sonnet-5-6": { autoCompactWindow: 50_000 }, "claude-fable-5-2": { other: 1 } } }), {
     haiku: 110_000,
     sonnet: "auto",
     opus: "auto",
@@ -58,7 +58,7 @@ test("a first sync takes settings.json's sizes into the switchboard and writes n
   const out = syncHub({ board: BOARD, settings: settingsOf({ "claude-haiku-5-5": 110_000 }), hub: undefined });
   assert.equal(lineOf(out.board, "haiku").split(" #")[0].trim(), "haiku autocompact: 110k");
   assert.equal(out.settings, undefined);
-  assert.deepEqual(JSON.parse(out.hub), { autocompact: { haiku: 110_000, sonnet: "auto", opus: "auto", fable: "auto" } });
+  assert.deepEqual(JSON.parse(out.hub), { autocompact: { haiku: 110_000, sonnet: "auto", opus: "auto", fable: "auto" }, models: Object.values(MODEL_IDS) });
 });
 
 test("a first sync over a switchboard that names a size still lets settings win", () => {
@@ -68,7 +68,7 @@ test("a first sync over a switchboard that names a size still lets settings win"
 });
 
 test("a switchboard with no autocompact lines gets them, at settings.json's values", () => {
-  const out = syncHub({ board: "mode: solo\n", settings: settingsOf({ "claude-sonnet-5-5": 250_000 }), hub: hubOf({ sonnet: 250_000 }) });
+  const out = syncHub({ board: "mode: solo\n", settings: settingsOf({ "claude-sonnet-5-6": 250_000 }), hub: hubOf({ sonnet: 250_000 }) });
   assert.deepEqual(parseSwitches(out.board).autocompact, { haiku: "auto", sonnet: 250_000, opus: "auto", fable: "auto" });
   assert.equal(out.settings, undefined);
   assert.equal(out.hub, undefined, "the record already says so");
@@ -80,17 +80,47 @@ test("in step, a sync writes nothing", () => {
 });
 
 test("a switch that moved writes settings.json, changing only that key", () => {
-  const settings = settingsOf({ "claude-opus-5-5": 300_000 }, { theme: "dark", env: { A: "1" } });
+  const settings = settingsOf({ "claude-opus-5-6": 300_000 }, { theme: "dark", env: { A: "1" } });
   const board = withAutocompactLine(boardWith("haiku", 200_000), "opus", 300_000);
   const out = syncHub({ board, settings, hub: hubOf({ opus: 300_000 }) });
   assert.equal(out.board, undefined);
   assert.deepEqual(JSON.parse(out.settings), {
     theme: "dark",
     env: { A: "1" },
-    modelSettings: { "claude-opus-5-5": { autoCompactWindow: 300_000 }, "claude-haiku-5-5": { autoCompactWindow: 200_000 } },
+    modelSettings: { "claude-opus-5-6": { autoCompactWindow: 300_000 }, "claude-haiku-5-5": { autoCompactWindow: 200_000 } },
   });
   assert.ok(out.settings.startsWith('{\n  "theme": "dark",') && out.settings.endsWith("}\n"));
   assert.equal(JSON.parse(out.hub).autocompact.haiku, 200_000);
+});
+
+const sizesIn = (settings) => Object.fromEntries(Object.entries(JSON.parse(settings).modelSettings).map(([id, entry]) => [id, entry.autoCompactWindow]));
+const UNNAMED = (sizes) => JSON.stringify({ autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", ...sizes } });
+
+test("a size kept for the last Opus and Sonnet carries over to the new ones once, and the lines stay", () => {
+  const board = withAutocompactLine(boardWith("opus", 350_000), "sonnet", 280_000);
+  const old = { "claude-opus-5-5": 350_000, "claude-sonnet-5-5": 280_000 };
+  const out = syncHub({ board, settings: settingsOf(old), hub: UNNAMED({ opus: 350_000, sonnet: 280_000 }) });
+  assert.equal(out.board, undefined);
+  assert.deepEqual(sizesIn(out.settings), { ...old, "claude-opus-5-6": 350_000, "claude-sonnet-5-6": 280_000 });
+  assert.deepEqual(syncHub({ board, settings: out.settings, hub: out.hub }), { board: undefined, settings: undefined, hub: undefined });
+  const cleared = syncHub({ board, settings: settingsOf({ ...old, "claude-sonnet-5-6": 280_000 }), hub: out.hub });
+  assert.equal(parseSwitches(cleared.board).autocompact.opus, "auto", "a size the person took off the new model stays off");
+  assert.equal(cleared.settings, undefined);
+});
+
+test("a size the person already gave the new model wins over the last one's", () => {
+  for (const [size, line] of [[300_000, 300_000], ["auto", "auto"]]) {
+    const out = syncHub({ board: boardWith("opus", 350_000), settings: settingsOf({ "claude-opus-5-5": 350_000, "claude-opus-5-6": size }), hub: UNNAMED({ opus: 350_000 }) });
+    assert.equal(parseSwitches(out.board).autocompact.opus, line);
+    assert.equal(out.settings, undefined);
+  }
+});
+
+test("a switch that moved reaches the last model of the family too, where Claude Code or the account still runs it", () => {
+  const settings = settingsOf({ "claude-opus-5-5": 350_000, "claude-opus-5-6": 350_000 });
+  const to = (value) => syncHub({ board: boardWith("opus", value), settings, hub: hubOf({ opus: 350_000 }) }).settings;
+  assert.deepEqual(sizesIn(to(400_000)), { "claude-opus-5-5": 400_000, "claude-opus-5-6": 400_000 });
+  assert.deepEqual(sizesIn(to("auto")), {});
 });
 
 const rowOf = (model, via = "Codex CLI") => ({ model, label: model.toUpperCase(), description: `Through your ${via} (empstack)` });
@@ -160,9 +190,9 @@ test("a list the person made to replace Claude Code's own, or one that does not 
 });
 
 test("a switch moved to auto deletes the key, and the model's entry once it is empty", () => {
-  const settings = JSON.stringify({ modelSettings: { "claude-haiku-5-5": { autoCompactWindow: 200_000 }, "claude-sonnet-5-5": { autoCompactWindow: 250_000, other: true } } });
+  const settings = JSON.stringify({ modelSettings: { "claude-haiku-5-5": { autoCompactWindow: 200_000 }, "claude-sonnet-5-6": { autoCompactWindow: 250_000, other: true } } });
   const out = syncHub({ board: BOARD, settings, hub: hubOf({ haiku: 200_000, sonnet: 250_000 }) });
-  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { "claude-sonnet-5-5": { other: true } } });
+  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { "claude-sonnet-5-6": { other: true } } });
   assert.deepEqual(JSON.parse(out.hub).autocompact, { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto" });
 });
 
@@ -174,9 +204,9 @@ test("settings.json that moved rewrites the switch line", () => {
 });
 
 test("when both moved, the switchboard wins", () => {
-  const out = syncHub({ board: boardWith("sonnet", 200_000), settings: settingsOf({ "claude-sonnet-5-5": 500_000 }), hub: hubOf({ sonnet: 300_000 }) });
+  const out = syncHub({ board: boardWith("sonnet", 200_000), settings: settingsOf({ "claude-sonnet-5-6": 500_000 }), hub: hubOf({ sonnet: 300_000 }) });
   assert.equal(out.board, undefined);
-  assert.equal(JSON.parse(out.settings).modelSettings["claude-sonnet-5-5"].autoCompactWindow, 200_000);
+  assert.equal(JSON.parse(out.settings).modelSettings["claude-sonnet-5-6"].autoCompactWindow, 200_000);
   assert.equal(JSON.parse(out.hub).autocompact.sonnet, 200_000);
 });
 
@@ -247,7 +277,7 @@ test("a legacy record under `windows` still counts, and the next record is writt
   // The record says settings and the switch agreed at 200k: the switch moved, so settings follow it.
   const out = syncHub({ board: "haiku window: 300k\n", settings: settingsOf({ "claude-haiku-5-5": 200_000 }), hub: legacy });
   assert.equal(JSON.parse(out.settings).modelSettings["claude-haiku-5-5"].autoCompactWindow, 300_000);
-  assert.deepEqual(JSON.parse(out.hub), { autocompact: { haiku: 300_000, sonnet: "auto", opus: "auto", fable: "auto" } });
+  assert.deepEqual(JSON.parse(out.hub), { autocompact: { haiku: 300_000, sonnet: "auto", opus: "auto", fable: "auto" }, models: Object.values(MODEL_IDS) });
   assert.equal(out.board.split("\n")[0], "haiku autocompact: 300k");
 });
 
@@ -368,7 +398,7 @@ test("the sidebar's edits set a line in place, its comment and column kept, brin
 });
 
 test("an alias key in settings.json reads the way Claude Code applies it", () => {
-  assert.deepEqual(autocompactIn({ modelSettings: { opus: { autoCompactWindow: 300_000 }, "Haiku[1m]": { autoCompactWindow: 200_000 }, sonnet: { autoCompactWindow: 400_000 }, "claude-sonnet-5-5": { autoCompactWindow: 250_000 } } }), {
+  assert.deepEqual(autocompactIn({ modelSettings: { opus: { autoCompactWindow: 300_000 }, "Haiku[1m]": { autoCompactWindow: 200_000 }, sonnet: { autoCompactWindow: 400_000 }, "claude-sonnet-5-6": { autoCompactWindow: 250_000 } } }), {
     haiku: 200_000,
     sonnet: 250_000,
     opus: 300_000,
@@ -379,16 +409,16 @@ test("an alias key in settings.json reads the way Claude Code applies it", () =>
 });
 
 test("a switch moved to auto deletes every key that applies to the model, alias keys too", () => {
-  const settings = JSON.stringify({ modelSettings: { opus: { autoCompactWindow: 300_000 }, "claude-opus-5-5[1m]": { autoCompactWindow: 300_000, effortLevel: "high" }, sonnet: { autoCompactWindow: 250_000 } } });
+  const settings = JSON.stringify({ modelSettings: { opus: { autoCompactWindow: 300_000 }, "claude-opus-5-6[1m]": { autoCompactWindow: 300_000, effortLevel: "high" }, sonnet: { autoCompactWindow: 250_000 } } });
   const out = syncHub({ board: withAutocompactLine(BOARD, "sonnet", 250_000), settings, hub: hubOf({ opus: 300_000, sonnet: 250_000 }) });
-  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { "claude-opus-5-5[1m]": { effortLevel: "high" }, sonnet: { autoCompactWindow: 250_000 } } });
+  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { "claude-opus-5-6[1m]": { effortLevel: "high" }, sonnet: { autoCompactWindow: 250_000 } } });
   assert.equal(autocompactIn(JSON.parse(out.settings)).opus, "auto");
 });
 
 test("a switch moved to a size writes the key Claude Code applies, so the new size takes effect", () => {
   const settings = settingsOf({ opus: 300_000 });
   const out = syncHub({ board: boardWith("opus", 400_000), settings, hub: hubOf({ opus: 300_000 }) });
-  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { opus: { autoCompactWindow: 400_000 } } });
+  assert.deepEqual(JSON.parse(out.settings), { modelSettings: { opus: { autoCompactWindow: 400_000 }, "claude-opus-5-5": { autoCompactWindow: 400_000 } } });
   assert.equal(autocompactIn(JSON.parse(out.settings)).opus, 400_000);
 });
 

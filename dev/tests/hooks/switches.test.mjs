@@ -164,7 +164,7 @@ test("a model's autocompact line reads a size or auto, never joins the model swi
   assert.deepEqual(parseSwitches("haiku autocompact: 200k\nhaiku autocompact: Default\n").autocompact, { haiku: "auto" }, "default, the sidebar's word, is auto");
   assert.deepEqual(parseSwitches("reviewer autocompact: 200k\nreviewer autocompact: default\n").agentAutocompact, new Map(), "default on an agent type is no size, as auto is");
   assert.deepEqual(valueFor(board.models, brief("Switch: haiku autocompact")), AUTO, "a brief cannot name an autocompact line as its switch");
-  assert.deepEqual(MODEL_IDS, { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2" });
+  assert.deepEqual(MODEL_IDS, { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-6", opus: "claude-opus-5-6", fable: "claude-fable-5-2" });
 });
 
 test("a new autocompact line that does not read wins over a legacy line, as the rename has it", () => {

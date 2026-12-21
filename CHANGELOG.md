@@ -6,6 +6,10 @@
 
 - The `claude` in your terminal follows the desktop app within a session start: when the app has moved to a newer Claude Code, the next session there starts `claude update` at once, once for each version. It waited for the daily check, so a version out just after one left the terminal behind for up to a day or more.
 
+### Fixed
+
+- Your auto-compact sizes for Opus and Sonnet hold on 5.6, which Claude Code 2.1.354 runs under those names. They were kept for 5.5 alone, so a 5.6 session fell back to the general size. The first session start copies each size to the new model unless you gave it one, and a size set in the switchboard now goes to 5.6 and 5.5, for an account or cloud still on 5.5.
+
 ## 0.15.51.25 (2026-12-22)
 
 ### Added

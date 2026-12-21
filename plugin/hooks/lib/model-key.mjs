@@ -1,6 +1,8 @@
 // How Claude Code (2.1.332) keys modelSettings: by canonical model, which an alias and the model's other spellings also name.
 
-export const MODEL_IDS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5", fable: "claude-fable-5-2" };
+export const MODEL_IDS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-6", opus: "claude-opus-5-6", fable: "claude-fable-5-2" };
+// The model before it, which an older Claude Code, some clouds and some organizations still run under the same name.
+export const LAST_IDS = { sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" };
 
 // opusplan is Sonnet outside plan mode. "best" depends on the account and provider, so it names no model here.
 const ALIASES = { ...MODEL_IDS, opusplan: MODEL_IDS.sonnet };
