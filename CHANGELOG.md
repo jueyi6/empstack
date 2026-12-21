@@ -5,6 +5,7 @@
 ### Added
 
 - The sidebar shows how much of the Claude plan's 5-hour and 7-day limits is used and when each starts over, beside the GPT limit, and until when the prompt cache holds the conversation.
+- Minimized in the desktop app, the sidebar draws what reads at a glance: the context, the stage, the step in progress and the subagents that run. On a terminal too narrow for the sidebar, the context and the step stand in the status line.
 
 ### Changed
 

@@ -123,9 +123,39 @@ export async function readVersion($: EngineInterface) {
   version = typeof manifest.version === 'string' ? manifest.version : ''
 }
 
+// A terminal too narrow for the pane leaves it undrawn; its glance then stands in the status line until the pane is drawn.
+let isUndrawn = false
 export async function open($: EngineInterface, placement?: 'widget') {
   isOpened = true
-  await $.ui.open({ id: PANE, title: version ? `empstack v${version}` : 'empstack', ...(placement && { placement }) })
+  const at = await $.ui.open({ id: PANE, title: version ? `empstack v${version}` : 'empstack', ...(placement && { placement }) })
+  isUndrawn = !at.isPlaced && !at.reason.startsWith('no-surface')
+  await glanced($)
+}
+
+type Now = Awaited<ReturnType<typeof contextNow>>
+const pointNow = (now: Now | undefined) => now && (compaction.isAutoOn && compaction.disabledBy === undefined ? now.point : now.max)
+const usageText = ({ tokens }: Now, point: number) => (tokens === undefined ? `— / ${sizeText(point)}` : `${sizeText(tokens)} / ${sizeText(point)} (${Math.round((100 * tokens) / point)}%)`)
+
+function stepNow() {
+  const { stage, steps, agentTally } = viewOf(catalog, seen, board, started, undefined, labels)
+  const step = steps.find(({ status }) => status === 'in_progress')
+  return {
+    stage: stage && `${labels[stage.group]} · ${stage.name}`,
+    step: step && `${steps.filter(({ status }) => status === 'completed').length}/${steps.length} ${step.text}`,
+    agents: agentTally.running > 0 ? `${labels.agents} · ${labels.running} ${agentTally.running}` : undefined,
+  }
+}
+
+export async function glanced($: EngineInterface) {
+  if (!isUndrawn) return
+  try {
+    const now = await contextNow($)
+    const point = pointNow(now)
+    if (!isUndrawn) return
+    $.ui.status([point !== undefined && `${labels.context} ${usageText(now, point)}`, stepNow().step, '/empstack-sidebar'].filter(Boolean).join(' · '))
+  } catch (error) {
+    report($, 'status line', error)
+  }
 }
 
 export function show($: EngineInterface, key: () => string | undefined, fromMain: boolean) {
@@ -179,6 +209,29 @@ export const register = (on: Parameters<Register>[0]) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input, Link: WebLink } = $.ui.resolve(e)
+    if (isUndrawn) {
+      isUndrawn = false
+      $.ui.status(undefined)
+    }
+    const barOf = ({ tokens }: Now, point: number) => (
+      <Box key="ctx-bar" width="100%" height={1} backgroundColor={TRACK}>
+        <Box key="ctx-bar:fill" width={fillOf(tokens, point)} height={1} backgroundColor={LEVEL[levelOf(tokens, point)]} />
+      </Box>
+    )
+    // Minimized in the desktop app: a click may not reach it, so it holds no button.
+    if (e.props.placement === 'widget') {
+      const [now] = await Promise.all([contextNow($).catch(() => undefined), ready])
+      const point = pointNow(now)
+      const { stage, step, agents } = stepNow()
+      return (
+        <Box flexDirection="column">
+          {now !== undefined && point !== undefined && [<Text key="ctx" bold wrap="truncate">{`${labels.context} ${usageText(now, point)}`}</Text>, barOf(now, point)]}
+          {stage && <Text wrap="truncate">{stage}</Text>}
+          {step && <Text wrap="truncate" color={NOW}>{step}</Text>}
+          {agents && <Text wrap="truncate" dimColor>{agents}</Text>}
+        </Box>
+      )
+    }
     const claudeMark = <Box width={1} height={1} backgroundColor={CLAUDE} />
     const isTerminal = e.surface === 'terminal'
     const sizeWidth = isTerminal ? SIZE_WIDTH.terminal : SIZE_WIDTH.other
@@ -496,7 +549,7 @@ export const register = (on: Parameters<Register>[0]) => {
           return spread(`ctx-item:${i}`, 6, <Text wrap="truncate-middle">{line.name}</Text>, <Text dimColor>{line.count === 0 ? labels.wholeServer : String(line.count)}</Text>)
       }
     }
-    const point = now && (compaction.isAutoOn && compaction.disabledBy === undefined ? now.point : now.max)
+    const point = pointNow(now)
     const contextCard = now !== undefined && point !== undefined && (
       <Box key="ctx" flexDirection="column" marginBottom={1}>
         {tipped(
@@ -505,12 +558,10 @@ export const register = (on: Parameters<Register>[0]) => {
           <Box key="ctx-line:usage" flexDirection="row" flexWrap="wrap">
             <Text bold>{labels.context}</Text>
             <Text> </Text>
-            <Text>{now.tokens === undefined ? `— / ${sizeText(point)}` : `${sizeText(now.tokens)} / ${sizeText(point)} (${Math.round((100 * now.tokens) / point)}%)`}</Text>
+            <Text>{usageText(now, point)}</Text>
           </Box>,
         )}
-        <Box key="ctx-bar" width="100%" height={1} backgroundColor={TRACK}>
-          <Box key="ctx-bar:fill" width={fillOf(now.tokens, point)} height={1} backgroundColor={LEVEL[levelOf(now.tokens, point)]} />
-        </Box>
+        {barOf(now, point)}
         {tipped(
           'ui/context parts',
           2,

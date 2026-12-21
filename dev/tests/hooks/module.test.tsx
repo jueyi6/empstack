@@ -132,6 +132,8 @@ type World = {
   sessionModel?: () => string
   // US dollars Claude Code says the session cost so far.
   usd?: () => number
+  // Why the surface leaves an opened pane undrawn; undefined where it draws it.
+  unplaced?: string
   // The plan's windows and the prompt cache, as `$.session.usage()` tells them at each call.
   planUse?: { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; promptCache?: { isWarm: boolean; ttl: '5m' | '1h'; expiresAt?: number } }
 }
@@ -182,6 +184,7 @@ const engine = (
     breakdown,
     usd,
     planUse = {},
+    unplaced,
     sessionId = () => 'S1',
   }: World = {},
 ) => {
@@ -193,6 +196,7 @@ const engine = (
   let active = 0
   let busiest = 0
   const toasts: string[] = []
+  const statuses: (string | undefined)[] = []
   const breakdowns: string[] = []
   const transcriptLines: string[] = []
   const calls: Record<string, unknown>[] = []
@@ -431,7 +435,11 @@ const engine = (
   })
   on('ui.open', (_, e) => {
     opened.push(e)
-    return { value: { isPlaced: true } }
+    return { value: unplaced === undefined ? { isPlaced: true } : { isPlaced: false, reason: unplaced } }
+  })
+  on('ui.status', (_, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
   })
   on('ui.panes', () => ({ value: [] }))
   on('ui.toast', (_, e) => {
@@ -479,6 +487,7 @@ const engine = (
   })
   return {
     clock,
+    statuses,
     dialogs,
     registered,
     types,
@@ -4686,6 +4695,43 @@ test('the sidebar shows how much of the ChatGPT plan is used once GPT has answer
   await settled()
   expect(await row()).toEqual(['84%', 'warning'])
   expect(invalidations()).toBeGreaterThan(before)
+})
+
+const PLAN = [{ content: 'Read the code', status: 'completed' }, { content: 'Fix the test', status: 'in_progress', activeForm: 'Fixing' }, { content: 'Ship it', status: 'pending' }]
+
+test('minimized in the desktop app, the sidebar draws only what reads at a glance: the context, the stage and the step in progress', async ($, on) => {
+  const { root } = engine(on, { language: '{"language":"English"}', usage: () => ({ tokens: 96_700, window: 1_000_000 }) })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  await $.tool.call({ tool: 'TodoWrite', todos: PLAN } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } } as never)
+  expect((await ui.findAll({ type: 'Text' })).map(({ text }) => text)).toEqual(['Context 96.7k / 967k (10%)', 'Build · Bug fix', '1/3 Fix the test'])
+  expect((await ui.findAll({ type: 'Button' })).length).toBe(0)
+  await ui.unmount()
+})
+
+test('on a terminal too narrow for the sidebar its glance stands in the status line until the sidebar is drawn', async ($, on) => {
+  const { statuses } = engine(on, { language: '{"language":"English"}', usage: () => ({ tokens: 96_700, window: 1_000_000 }), unplaced: 'needs 144 columns, the terminal has 100' })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  await settled()
+  expect(statuses).toEqual(['Context 96.7k / 967k (10%) · /empstack-sidebar'])
+  await $.tool.call({ tool: 'TodoWrite', todos: PLAN } as never)
+  await $.turn.complete(answered('Done.'))
+  await settled()
+  expect(statuses.at(-1)).toBe('Context 96.7k / 967k (10%) · 1/3 Fix the test · /empstack-sidebar')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(statuses.at(-1)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a session no surface is attached to, as claude -p, gets no status line', async ($, on) => {
+  const { statuses } = engine(on, { unplaced: 'no-surface: none is attached' })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  await $.turn.complete(answered('Done.'))
+  await settled()
+  expect(statuses).toEqual([])
 })
 
 test("the sidebar shows the Claude plan's two windows and until when the prompt cache holds, and draws again as they move", async ($, on) => {

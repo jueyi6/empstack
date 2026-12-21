@@ -27,7 +27,7 @@ import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './r
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
-import { PANE, forgetReadings, open, readVersion, register as sidebar, remeasured, show } from './sidebar'
+import { PANE, forgetReadings, glanced, open, readVersion, register as sidebar, remeasured, show } from './sidebar'
 import { foldSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
@@ -220,6 +220,7 @@ export const register: Register = (on, options) => {
     try {
       planned(seen, e.tool, e, result)
       $.ui.invalidate('ui.render')
+      void glanced($)
     } catch {}
     return isAdaptive && doneSteps() > done ? withSize($, result) : result
   })
@@ -297,6 +298,7 @@ export const register: Register = (on, options) => {
     if (isMain(e)) {
       if (isAdaptive) await turnEnded($, e.durationMs)
       await act($, e.reason === 'answer')
+      void glanced($)
     }
     return result
   })
