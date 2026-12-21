@@ -7,7 +7,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk,
 import { placesOf, report, stateRoot } from './config'
 import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, toldAt, turnOff, usable } from './guest-models'
 import { offerImages } from './images'
-import { startDetached } from './io'
+import { startDetached, takes } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
 import { COMPANIES as NAMES, type Company, guestOf, valueFor } from './lib/switchboard.mjs'
@@ -57,11 +57,11 @@ const RENEW_MS = 7 * 24 * 3_600_000
 async function renewCodex($: EngineInterface) {
   const folder = await stateRoot($)
   const stamp = `${folder}/codex/renewed`
-  const last = await $.fs.stat(stamp).then(stat => stat.mtimeMs, () => undefined)
-  if (last === undefined || (await $.clock.now()) - last < RENEW_MS || (await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'))) return
+  const last = await $.fs.stat(stamp).catch(() => undefined)
+  if (last === undefined || (await $.clock.now()) - last.mtimeMs < RENEW_MS || (await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'))) return
   const [{ program }, node] = [await codexHere($), await nodeHere($)]
   if (node === undefined || !program?.replace(/\\/g, '/').startsWith(`${folder.replace(/\\/g, '/')}/`)) return
-  await $.fs.write(stamp, '')
+  if (!(await takes($, stamp, last))) return
   await startDetached($, `${folder}/codex/renewed`, [node, `${$.plugin.root}/hooks/connect.mjs`, 'update', folder])
 }
 

@@ -327,11 +327,14 @@ const engine = (
     touched.push(slashed(e.path))
     return { value: held(e.path) !== undefined || inside(e.path).length > 0 }
   })
+  // 0 where no file is, as `ifVersion` takes it.
+  const versions = new Map<string, number>()
+  const versionOf = (path: string) => (held(path) === undefined ? 0 : (versions.get(slashed(path)) ?? 1))
   on('fs.stat', (_, e) => {
     touched.push(slashed(e.path))
     const stored = held(e.path)
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false } }
+    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path) } }
   })
   on('session.id', () => ({ value: sessionId() }))
   on('session.cwd', () => ({ value: cwd }))
@@ -362,15 +365,16 @@ const engine = (
       if (!logs.some(pattern => pattern.test(entry))) expect(`hook-errors.log: ${entry}`).toBe('no hook-errors.log entry')
       return { value: undefined }
     }
-    if (e.ifVersion === 0 && disk.has(slashed(e.path))) return { value: { isSet: false, version: 1 } }
+    if (e.ifVersion !== undefined && e.ifVersion !== versionOf(e.path)) return { value: { isSet: false, version: versionOf(e.path) } }
     changed.set(slashed(e.path), Date.now())
+    versions.set(slashed(e.path), versionOf(e.path) + 1)
     if (diskFiles) disk.set(slashed(e.path), e.text)
     const name = inConfig(e.path)
     // A record of the session's skill calls is no settings write.
     if (!/\/repos\/[^/]+\/skills\//.test(slashed(e.path))) writes.push(name)
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
-    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: 1 } }
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: versionOf(e.path) } }
   }
   on('fs.write', (_, e) => writeHeld?.(e.path)?.then(() => save(e)) ?? save(e))
   let refusals = busy
@@ -4569,6 +4573,13 @@ test('cli update: a session in the desktop app starts `claude update` in the bac
   expect(updates(runs).length).toBe(1)
 })
 
+test('cli update: of two sessions that start at once, one starts the update', async ($, on) => {
+  const { runs } = engine(on, { env: APP, disk: { ...NATIVE } })
+  await Promise.all([$.session.start(START), $.session.start(START)])
+  await settled()
+  expect(updates(runs).length).toBe(1)
+})
+
 for (const [name, world] of Object.entries({
   'with `cli update: off`': { env: APP, switches: 'cli update: off\n', disk: NATIVE },
   'in a terminal session': { env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, disk: NATIVE },
@@ -4990,6 +5001,14 @@ for (const [name, path, times] of [['the Codex empstack installed is renewed bes
       expect(renewals()).toBe(times)
     }
   })
+
+test('of two sessions that start at once, one renews the Codex empstack installed', async ($, on) => {
+  const { runs, clock } = gptWorld(on, { env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '', '/data/codex/node_modules/.bin/codex': '', '/data/codex/renewed': '' } })
+  await clock.advance(8 * 24 * 3_600_000)
+  await Promise.all([$.session.start(START), $.session.start(START)])
+  await settled()
+  expect(runs.filter(argv => argv.slice(-2).join() === 'update,/data').length).toBe(1)
+})
 
 test('a Codex that is only inside an editor\'s extension is used, with no install', async ($, on) => {
   const inEditor = '/home/me/.vscode/extensions/openai.chatgpt-26.1007.2-linux-x64/bin/linux-x86_64/codex'

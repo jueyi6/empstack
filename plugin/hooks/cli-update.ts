@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { placesOf, stateRoot } from './config'
-import { startDetached } from './io'
+import { startDetached, takes } from './io'
 import { isDue } from './lib/cli-update.mjs'
 import { under } from './lib/paths.mjs'
 
@@ -17,14 +17,14 @@ export async function updateCli($: EngineInterface) {
     $.settings.read({ key: 'env' }).catch(() => undefined),
     $.env.get('DISABLE_UPDATES'),
     $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'),
-    $.fs.stat(log).then(stat => stat.mtimeMs, () => undefined),
+    $.fs.stat(log).catch(() => undefined),
     $.session.info(),
   ])
   const env = { DISABLE_UPDATES: updates, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: traffic }
-  if (!isDue({ entrypoint, config, settingsEnv: settingsEnv as Record<string, unknown> | undefined, env, last, now: await $.clock.now() })) return
+  if (!isDue({ entrypoint, config, settingsEnv: settingsEnv as Record<string, unknown> | undefined, env, last: last?.mtimeMs, now: await $.clock.now() })) return
   // Where a native install puts it.
   const program = under(home, '.local', 'bin', platform === 'windows' ? 'claude.exe' : 'claude')
   if (!(await $.fs.exists(program).catch(() => false))) return
-  await $.fs.write(log, '')
+  if (!(await takes($, log, last))) return
   await startDetached($, log, [program, 'update'])
 }

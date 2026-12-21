@@ -119,6 +119,13 @@ export async function startDetached($: EngineInterface, log: string, argv: strin
   await $.process.run([shell, '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000 })
 }
 
+// Empties the file whose time says when a job last ran, as this session takes the job. False where another took it since `seen`, the file's stat
+// from before the check, or undefined where there was no file.
+export async function takes($: EngineInterface, path: string, seen: { version?: number } | undefined) {
+  if (seen && seen.version === undefined) return $.fs.write(path, '').then(() => true)
+  return (await $.fs.write(path, '', { ifVersion: seen?.version ?? 0 })).isSet
+}
+
 // What a hook left to do after its answer; a Python run and the next event's hook commands read it, so both wait for it.
 let saving: Promise<unknown> = Promise.resolve()
 export const saved = () => saving
