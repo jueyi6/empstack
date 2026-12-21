@@ -5,7 +5,7 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
 import { placesOf, report, stateRoot } from './config'
-import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, turnOff, usable } from './guest-models'
+import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, toldAt, turnOff, usable } from './guest-models'
 import { startDetached } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
@@ -200,11 +200,16 @@ async function tellWindow($: EngineInterface) {
   await $.env.set('CLAUDE_CODE_MAX_CONTEXT_TOKENS', String(window))
 }
 
+const RELIST_MS = 24 * 3_600_000
+async function isOld($: EngineInterface, company: Company) {
+  return (await $.clock.now()) - (toldAt.get(company) ?? 0) >= RELIST_MS
+}
+
 async function known($: EngineInterface, company: Company, guest: Guest) {
   const isNew = JSON.stringify(guests.get(company)) !== JSON.stringify(guest)
   usable.add(company)
   works(company)
-  if (isNew) await keep($, company, guest)
+  if (isNew || (await isOld($, company))) await keep($, company, guest)
   await tellWindow($)
   if (!isNew) return
   // Its models reach the /model list now, and a size written before they were known settings.json.
@@ -240,7 +245,10 @@ async function offer($: EngineInterface, company: Company) {
         $.ui.invalidate('ui.render')
       })
   }
-  else if ('models' in guest) await tellWindow($)
+  else if ('models' in guest) {
+    await tellWindow($)
+    if (await isOld($, company)) void bridge($, company).catch(() => undefined)
+  }
   await types.get(company)?.dispose()
   types.set(company, await $.agent.register({
     name: company,

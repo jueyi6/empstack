@@ -4666,6 +4666,15 @@ test('the sidebar draws again once the kept models are in use, since it opened b
   expect(world.registeredWhenDrawn()).toBe(world.registered.length)
 })
 
+test('a company whose models were listed over a day ago is asked again beside the session, and one listed today is not', async ($, on) => {
+  const day = 24 * 3_600_000
+  const kept = (told: number) => JSON.stringify({ ...GEMINI_MODEL, models: [GEMINI_MODEL], told })
+  const world = gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'k' }, disk: { '/data/gpt-model.json': JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS, told: Date.now() + 365 * day }), '/data/gemini-model.json': kept(-365 * day) } })
+  await $.session.start(START)
+  await settled()
+  expect(world.opened.map(argv => argv[1].split('/').at(-1))).toEqual(['gemini-bridge.mjs'])
+})
+
 const linkRows = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) => (await switchRows(ui, 'Switches')).filter(row => /^(gpt|gemini):/.test(row))
 
 test('one press connects Gemini: the key goes to its process alone, and the models are in use at once', async ($, on) => {
@@ -4791,7 +4800,7 @@ test('a connection made again keeps the models for the next session and tells th
   await ui.press({ key: 'connect:gpt' })
   await settled()
   await world.links({ done: true })
-  const { linked, ...guest } = JSON.parse(world.disk.get('/data/gpt-model.json')!)
+  const { linked, told: _, ...guest } = JSON.parse(world.disk.get('/data/gpt-model.json')!)
   expect([guest, typeof linked]).toEqual([{ ...GPT_MODEL, models: GPT_MODELS }, 'number'])
   await ui.unmount()
 })
@@ -4978,7 +4987,7 @@ test('the model and its window are told to Claude Code at the start, from Codex 
   await settled()
   expect(opened.length).toBe(1)
   expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('272000')
-  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }))
+  expect([...disk].find(([path]) => path.endsWith('/gpt-model.json'))?.[1]).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS, told: 0 }))
 })
 
 test('a Codex CLI that is not signed in is started once an hour at most, and what the person set stays', async ($, on) => {
@@ -5018,7 +5027,7 @@ test('a bridge whose first words are the plan\'s limits, with its address right 
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect([(await linkRows(ui))[0], await ui.find({ type: 'Text', text: 'Sign in again' })]).toMatchObject(['gpt: [Connect]', {}])
-  expect(world.disk.get('/data/gpt-model.json')).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }))
+  expect(world.disk.get('/data/gpt-model.json')).toBe(JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS, told: 0 }))
   await ui.unmount()
 })
 

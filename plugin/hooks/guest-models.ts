@@ -15,6 +15,8 @@ export const guests = new Map<Company, Guest>()
 export const usable = new Set<Company>()
 // The companies the person disconnected. empstack stays away from their Codex sign-in and their key until they press Connect.
 export const off = new Set<Company>()
+// When its bridge last told each company's models, so a new one is found without the person using that company.
+export const toldAt = new Map<Company, number>()
 // Why a company that worked takes the person's sign-in or key no longer.
 export const lost = new Map<Company, string>()
 // Why the last try to connect one failed (connect.ts).
@@ -32,16 +34,18 @@ export async function guestFile($: EngineInterface, company: Company) {
 
 export async function keep($: EngineInterface, company: Company, guest: Guest) {
   guests.set(company, guest)
+  toldAt.set(company, await $.clock.now())
   off.delete(company)
-  await $.fs.write(await guestFile($, company), JSON.stringify({ ...guest, linked: linked.get(company) }))
+  await $.fs.write(await guestFile($, company), JSON.stringify({ ...guest, linked: linked.get(company), told: toldAt.get(company) }))
 }
 
 // A reason in place of a model is why the bridge refused the sign-in or key, and `at` when; `isOff` is the person's own press.
-type Kept = (Guest & { linked?: number }) | { reason: string; at?: number } | { isOff: true }
+type Kept = (Guest & { linked?: number; told?: number }) | { reason: string; at?: number } | { isOff: true }
 export async function readGuest($: EngineInterface, company: Company): Promise<Kept | undefined> {
   const kept = await $.fs.read(await guestFile($, company)).then(text => JSON.parse(text) as Kept).catch(() => undefined)
   if (kept && 'models' in kept) {
-    const { linked: at, ...guest } = kept
+    const { linked: at, told, ...guest } = kept
+    toldAt.set(company, told ?? 0)
     guests.set(company, guest)
     if (at !== undefined) linked.set(company, at)
   }
