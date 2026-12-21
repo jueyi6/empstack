@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
 
+import { LOADED_IN_FULL } from './lib/pruning.mjs'
 
 // Tools whose full schema every request carries though few tasks call them; a deferred tool is listed by name and ToolSearch loads it. Claude Code defers most others itself.
 // Tokens each one saves per request, measured with `node dev/tools/tool-cost.mjs`
@@ -15,12 +16,7 @@ export const DEFER: (string | RegExp)[] = [
   'SuggestPluginInstall',
   'SuggestSkills',
   'ReadNotifications', // desktop app; uncalled in 247 sessions over 14 days
-  /^mcp__Claude_Browser__/,
-  /^mcp__visualize__/,
-  /^mcp__claude-artifacts__/,
-  /^mcp__(claude_ai_Claude_Docs|1a59c906-04da-521d-bda7-7f71b9f9e01c)__/,
-  /^mcp__ccd_session__(dismiss_task|hand_off_to_session|mark_chapter|read_widget_context)$/,
-  /^mcp__terminal__read_terminal$/,
+  ...LOADED_IN_FULL,
 ]
 
 export const defers = (name: string) => DEFER.some(m => (typeof m === 'string' ? m === name : m.test(name)))

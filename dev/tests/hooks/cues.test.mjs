@@ -42,8 +42,9 @@ test("one session-start text counts as each note it holds, and none of it is los
 
 test("every text a check builds has an id of its own", () => {
   const texts = {
-    "tool-pruning": prunedLine(["LS"], "Tool pruning left out tools this repository's sessions have not used lately"),
-    "tool-pruning-late": prunedLine(["LS"], "Since this session's last prompt, tool pruning took these tools out of its list"),
+    "tool-pruning": prunedLine(["mcp__x__y"]),
+    // Transcripts from before each session kept its own list have this one.
+    "tool-pruning-late": "[empstack] Since this session's last prompt, tool pruning took these tools out of its list: LS. A ToolSearch gives the tools back.",
     meter: meterNote(1000, 400_000),
     "worker-contract": workerContract("empstack:worker", "/p"),
     "summary-shape": SUMMARY_SHAPE,
@@ -203,7 +204,7 @@ test("a language offer that names only the script is followed by a reply in it",
 });
 
 test("a search follows a pruned tool by whole words", () => {
-  const line = (tool) => hook(prunedLine([tool], "Tool pruning left out tools this repository's sessions have not used lately"));
+  const line = (tool) => hook(tool.startsWith("mcp__") ? prunedLine([tool]) : `[empstack] Tool pruning left out tools: ${tool}. A ToolSearch gives them back.`);
   const search = (tool, query) => followed([line(tool), call("ToolSearch", { query })]).length;
   assert.deepEqual([search("LS", "select:mcp__x__tools"), search("LS", "read emails"), search("LS", "select:LS")], [0, 0, 1]);
   assert.deepEqual([search("mcp__Claude_Browser__click", "browser click"), search("mcp__Claude_Browser__click", "claude docs"), search("mcp__Claude_Browser__click", "select:mcp__Claude_Browser__click")], [1, 0, 1]);

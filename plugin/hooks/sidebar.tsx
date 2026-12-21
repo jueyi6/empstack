@@ -7,6 +7,7 @@ import { cancel, connect, disconnect, notes, pasted, steps } from './connect'
 import { isRestartDue } from './desktop-sync'
 import { asking, isCodexMissing, limits } from './guests'
 import { failed, guests, lost, usable } from './guest-models'
+import { io } from './io'
 import { DEFAULT_OPEN, EVERY_KEY, announce, fillOf, hiddenTools, levelOf, linesOf, overlaidBreakdown, readingOf, sizeText, startOf, systemNames } from './lib/context-card.mjs'
 import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-card.mjs'
 import { STAGES } from './lib/stages.mjs'
@@ -320,8 +321,8 @@ export const register = (on: Parameters<Register>[0]) => {
     const [session, now, , clockNow] = await Promise.all([sessionAutocompact($).catch(() => undefined), contextNow($).catch(() => undefined), ready, $.clock.now().catch(() => Date.now())])
     if (opened.has('parts') && parts?.at !== measured) {
       const at = measured
-      const [usage, permissions] = await Promise.all([$.session.usage({ breakdown: 'summary' }), $.settings.read({ key: 'permissions' }).catch(() => undefined)]).catch(() => [undefined, undefined] as const)
-      if (usage) parts = { at, breakdown: usage.context.breakdown, hidden: hiddenTools((permissions as { deny?: unknown } | undefined)?.deny) }
+      const [usage, denied] = await Promise.all([$.session.usage({ breakdown: 'summary' }), io($).deniedTools?.()]).catch(() => [undefined, undefined] as const)
+      if (usage) parts = { at, breakdown: usage.context.breakdown, hidden: hiddenTools(denied) }
     }
     const listsBuiltins = (b: unknown) => typeof b === 'object' && b !== null && ('systemTools' in b || 'deferredBuiltinTools' in b)
     const isNamed = opened.has('parts') && detail && parts !== undefined && !listsBuiltins(parts.breakdown)

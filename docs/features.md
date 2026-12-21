@@ -56,7 +56,7 @@ With a language set (Korean, Japanese, Chinese, Russian and others not written i
 ### At a glance
 
 - **slim agent.** A shorter system prompt and fewer tools. The first request is 52% smaller in a terminal and 65% smaller in the app's shell ([measured here](../README.md#a-smaller-first-request)).
-- **Tool pruning.** Tools this repository has not used lately are left out. Calling one brings it back.
+- **Tool pruning.** Tools this repository has not used lately are left out. Searching for one brings it back.
 - **Deferred tools.** Rarely used tools ship as names only.
 - **Skill fold.** Unused skills lose their descriptions. Listing 8,440 → 958 characters, first request 19,377 → 16,747 tokens (Haiku session with only the built-in and empstack skills).
 - **Repository facts.** Failures repeated across sessions are flagged up front in under 150 tokens.
@@ -73,9 +73,9 @@ With a language set (Korean, Japanese, Chinese, Russian and others not written i
 
 A tool a repository leaves unused over several sessions is no longer loaded there.
 
-When the model later searches for it or calls it, a hook gives it back in the same session and says pruning, not the user, had refused it. A tool given back this way, or one used before, is left out again once it goes as long unused; one a session called that pruning has not counted yet, empstack's own MCP tools and the desktop app's turn tools never are. A built-in tool Claude Code keeps listed under a rule is never pruned, since the rule would save nothing.
+The tools of MCP servers are hidden. Built-in tools, and the desktop app's own that every request would carry in full, are listed by name only, since hiding them would cost the prompt cache when one comes back. When the model searches for a hidden tool, the same search brings it back and loads it. A tool a session used is in the repository's next sessions again, until it goes as long unused; one a session called that pruning has not counted yet, empstack's own MCP tools and the desktop app's turn tools are never left out.
 
-Each session starts with one line naming what was left out, an MCP server for its tools: about 460 tokens where the names took about 6,300. A session already running when a list is written hears at its next prompt which tools left and how to get them back, since Claude Code applies the list at once and refuses a call of a removed tool before any hook runs. In auto mode, where Claude Code lists your deny rules to Claude, the rules pruning wrote are left out of that list.
+Each session keeps the list it started with, when you resume it too, so a new list never costs an open conversation its prompt cache. Nothing is written to your settings files; the deny rules earlier versions wrote to `.claude/settings.local.json` are lifted at the next session start. A session starts with one line naming the MCP servers whose tools were left out: about 460 tokens where the names took about 6,300.
 
 ### Deferred tools
 
@@ -259,7 +259,7 @@ A light opens to its groups (skills, plugins, MCP, agents, system, memory) and a
 
 With the system prompt overlay on, the system prompt and tool rows show what the model received, with what the overlay changed dim before the number (`overlay -1.2k`; `+` where text moved into a tool): Claude Code counts them from its own unrewritten copy and leaves the difference in messages, so the card scales each by its characters before and after the overlay and gives messages the difference back, keeping the total.
 
-`Expand all` and `Fold all` open and close every light and group, and `Detail` adds each MCP server's tools, each plugin's skills and the built-in tools by name. `Hidden` counts the tools a deny rule keeps out, tool pruning's among them.
+`Expand all` and `Fold all` open and close every light and group, and `Detail` adds each MCP server's tools, each plugin's skills and the built-in tools by name. `Hidden` counts the tools a deny rule or tool pruning keeps out.
 
 Below it, the sidebar shows the stage and playbook, the playbook's steps or the session's task list with the step in progress, each subagent under the step it started in, in the traffic-light plugin's form: its switch, model, effort and tokens, a mark that turns while it runs, then `start` (its first request's input, measured from its transcript), `read`, `wrote` and `tools`, and the tools it called with their counts; a Subagents line totals them, the playbooks passed through and the next one, what this turn opened, and, folded, every playbook and skill by group.
 

@@ -9,13 +9,14 @@
     te microskills unforget ID ...    bring forgotten facts back, as they were
     te toolprune show                 the proposed deny list, and the evidence behind it
     te toolprune apply [ITEM ...]     write the proposal (or the named items) to the repository's
-                                      settings: tools (Claude Code), capabilities (Codex) or
-                                      MCP servers (Copilot)
+                                      list: tools (Claude Code, empstack's own list), or to its
+                                      settings: capabilities (Codex) or MCP servers (Copilot)
     te toolprune restore [ITEM ...]   remove entries this plugin added
     te toolprune refresh-catalog      record the tool list a fresh session loads (Claude, Copilot)
     te toolprune measure              measure the request with and without the proposal
     te toolprune apply-pending        write a pending `auto` deny list once the repository has
-                                      been idle long enough (the fold starts it, detached)
+                                      been idle long enough (the fold starts it, detached; not
+                                      on Claude Code, which waits for nothing)
     te config show                    each mechanism on or off, its settings, the guard's thresholds
     te config set KEY=VALUE ...       e.g. `loopguard=off`, `microskills=on`,
                                       `loopguard.min_turns=12` (this repository; `--global` for
@@ -177,7 +178,8 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
     if not denylist.supports(host):
         notes["toolprune"] = f"tool pruning is not available on {host}"
     elif cfg.toolprune == "off":
-        notes["toolprune"] = "off; previously applied rules are not restored automatically"
+        notes["toolprune"] = ("off" if host == "claude" else    # empstack: no rules to restore
+                              "off; previously applied rules are not restored automatically")
     else:
         proposal = _proposal(ctx, unt)
         held = unt.get("auto_pending")
@@ -195,7 +197,7 @@ def _status_explanations(ctx, inj, unt, tracker, applied):
             else:
                 why = "unapplied proposal recorded"
         elif applied:
-            why = "deny rules recorded as applied for this checkout"
+            why = "a list recorded as applied for this checkout"
         elif not unt:
             why = "no tool-usage snapshot recorded for this agent/repository yet"
         else:
@@ -400,7 +402,7 @@ def _toolprune_show(ctx, unt):
     print(f"sessions observed: {unt.get('sessions', 0)} ({unt.get('prompts', 0)} prompts)  "
           f"catalog: {unt.get('catalog_source') or 'none yet'}")
     print(f"applied ({denylist.unit(host, plural=True)} this plugin added to "
-          f"{denylist.settings_path(ctx.repo.root, host)}): "
+          f"{_place(ctx)}): "
           f"{', '.join(denylist.applied_for(ctx.store, ctx.repo.root, host)) or '-'}")
     print(f"proposed: {', '.join(_proposal(ctx, unt)) or '-'}")
     if unt.get("imported_sessions"):
@@ -409,7 +411,10 @@ def _toolprune_show(ctx, unt):
     # empstack: no "waiting for `toolprune apply`" line: `auto` holds what history supports too.
     pending =[t for t in (unt.get("auto_pending") or {}).get("items") or []
                if t in _proposal(ctx, unt)]
-    if pending and ctx.config.toolprune == "auto":
+    if pending and ctx.config.toolprune == "auto" and host == "claude":     # empstack: no wait
+        print("pending: joins the list when the next session's evidence is read "
+              "(`toolprune apply` adds it now)")
+    elif pending and ctx.config.toolprune == "auto":
         print(f"pending: written once this repository's sessions have been idle "
               f"{ctx.config.toolprune_quiet_minutes} minutes, so that no conversation you "
               f"resume re-reads its cached prompt (`toolprune apply` writes it now)")
@@ -499,9 +504,10 @@ def _proposal(ctx, unt):
     return fold.unprotected(ctx, [t for t in unt.get("proposal", []) if t not in mine])
 
 
-def _takes_effect(host):
-    # empstack: Claude Code 2.1.335 reads a changed deny list at a running session's next request.
-    return "at once, in running sessions too" if host == "claude" else "from the next session"
+def _place(ctx):
+    # empstack: on Claude Code the hooks module reads the plugin's own record.
+    return ("empstack's own list" if ctx.host.name == "claude"
+            else denylist.settings_path(ctx.repo.root, ctx.host.name))
 
 
 def cmd_toolprune(args):
@@ -535,8 +541,7 @@ def cmd_toolprune(args):
         # Named by the person: no longer one they gave back, whatever `restore` said before.
         denylist.set_kept(ctx.store, ctx.repo.root, host, remove=tools)
         print(f"added: {', '.join(added) or '(already present)'}\n"
-              f"in {denylist.settings_path(ctx.repo.root, host)} -- takes effect "
-              f"{_takes_effect(host)}.")
+              f"in {_place(ctx)} -- takes effect from the next session.")
         if host == "copilot" and added:
             if denylist.copilot_folder_trusted(ctx.repo.root) is False:
                 print("warning: Copilot reads a repository's .github/copilot settings only in a "
@@ -565,15 +570,11 @@ def cmd_toolprune(args):
         except RuntimeError as e:
             print(f"not restored: {e}")
             return 1
-        if args.hook:
-            # empstack: given back for a session that asked for it, by empstack's hooks: the
-            # evidence decides again, so a tool that stays unused is proposed again.
-            print(f"removed: {', '.join(removed) or '-'} ({_takes_effect(host)})")
-            return 0
         # Given back by the person: `toolprune: auto` must not take them away again at the next
         # fold, and a proposal does not ask for them again.
         denylist.set_kept(ctx.store, ctx.repo.root, host, add=removed)
-        print(f"removed: {', '.join(removed) or '-'} ({_takes_effect(host)})"
+        print(f"removed: {', '.join(removed) or '-'} (from the next session"
+              + ("; in this one a ToolSearch for it brings it back)" if host == "claude" else ")")
               + (f"; kept from now on (`toolprune apply {removed[0]}` removes one again)"
                  if removed else ""))
         return 0
@@ -851,6 +852,8 @@ def cmd_upkeep(args):
              lambda: repos.note_repo(ctx.root, ctx.repo),
              lambda: repos.prune_pins(ctx.root, ctx.host.name),
              lambda: _drop_old_queues(ctx.root),
+             lambda: (ctx.host.name == "claude"
+                      and denylist.lift_rules(ctx.store, ctx.repo.root)),
              lambda: "migration" in args.shown and repos.migration_notice(ctx.root),
              lambda: "history" in args.shown and history.notice(ctx),
              lambda: repos.start_migration(ctx),
@@ -1182,8 +1185,6 @@ def build_parser():
                    choices=("show", "apply", "restore", "refresh-catalog", "measure",
                             "apply-pending"))
     p.add_argument("tools", nargs="*")
-    # empstack: a restore for a session that asked for the tool, not the person's choice to keep it
-    p.add_argument("--hook", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_toolprune)
     p = add("config")
     p.add_argument("action", nargs="?", default="show", choices=("show", "set", "unset"))

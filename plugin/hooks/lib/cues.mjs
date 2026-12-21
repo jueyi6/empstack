@@ -10,7 +10,7 @@ import { keysOf } from "./mcp-instructions.mjs";
 import { modelCalls } from "./model-calls.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
 import { NOTE as REREAD } from "./posttool.mjs";
-import { selected } from "./pretool.mjs";
+import { selected } from "./pruning.mjs";
 import { EDIT_TOOLS as EDITS } from "./same-file.mjs";
 import { SHELLS, isPlanTool, isReadOnly } from "./serial-reads.mjs";
 import { SUMMARY_SHAPE } from "./summary.mjs";

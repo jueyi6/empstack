@@ -120,10 +120,6 @@ export const nodeIo = (env = process.env) => ({
   agents: async () => [],
   report: () => {},
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
-  // The plugin stops this after 4 s so a tool call never waits longer. A busy machine can take longer to start Python, and the tests check what a restore does.
-  restore: async (root, tools) => {
-    spawnSync("sh", [TE, "--cwd", root, "--host", "claude", "toolprune", "restore", "--hook", ...tools], { env, timeout: 60_000, stdio: "ignore", windowsHide: true });
-  },
   te: {
     home: async () => activeTeHome(env),
     env: async () => env,

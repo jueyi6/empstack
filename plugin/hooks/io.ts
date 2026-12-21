@@ -6,7 +6,9 @@ import { slimMemory } from './lib/entry.mjs'
 import { lastBytes, linesPast } from './lib/file-window.mjs'
 import type { Io } from './lib/io.mjs'
 import { isAbsolute, under } from './lib/paths.mjs'
+import { NONE } from './lib/pruning.mjs'
 import { findGit, findShell } from './lib/programs.mjs'
+import { leftOut } from './lib/te/events.mjs'
 
 const READ_MAX = 4 * 1024 * 1024
 
@@ -47,14 +49,6 @@ function write($: EngineInterface, path: string, text: string) {
   return done
 }
 const claimed = new Set<string>()
-
-// Restores edit one settings file, so a second starts after the first ends.
-let restoring: Promise<unknown> = Promise.resolve()
-function one<T>(work: () => Promise<T>) {
-  const done = restoring.then(work)
-  restoring = done.catch(() => undefined)
-  return done
-}
 
 // Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second.
 let copies = 0
@@ -129,6 +123,25 @@ export async function startDetached($: EngineInterface, log: string, argv: strin
 let saving: Promise<unknown> = Promise.resolve()
 export const saved = () => saving
 
+// The settings' own deny rules.
+function deniedIn($: EngineInterface) {
+  return $.settings.read({ key: 'permissions' }).then(
+    permissions => {
+      const deny = (permissions as { deny?: unknown } | undefined)?.deny
+      return Array.isArray(deny) ? deny.filter((rule): rule is string => typeof rule === 'string') : []
+    },
+    () => undefined,
+  )
+}
+
+async function leftOutOf($: EngineInterface, made: Io) {
+  const [session_id, cwd] = await Promise.all([$.session.id(), $.session.cwd()])
+  return leftOut({ session_id, cwd }, made).catch(error => {
+    report($, 'tool pruning', error)
+    return NONE
+  })
+}
+
 // One event's io: its environment is read once.
 export function io($: EngineInterface): Io {
   const root = $.plugin.root
@@ -138,7 +151,7 @@ export function io($: EngineInterface): Io {
     if (!shell) throw new Error('no sh found to run te')
     return [shell, under(root, 'te', 'scripts', 'te'), ...args, '--host', 'claude', '--cwd', cwd]
   }
-  return {
+  const made: Io = {
     read: path => after(path).then(() => $.fs.read(path)).catch(() => undefined),
     exists: path => $.fs.exists(path).catch(() => false),
     list: path => $.fs.list(path).then(entries => entries.map(({ name, mtimeMs }) => ({ name, mtime: mtimeMs })), () => []),
@@ -163,15 +176,15 @@ export function io($: EngineInterface): Io {
     },
     create: async path => (await $.fs.write(path, '', { ifVersion: 0 })).isSet,
     mtime: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => undefined),
-    deniedTools: () =>
-      $.settings.read({ key: 'permissions' }).then(
-        permissions => {
-          const deny = (permissions as { deny?: unknown } | undefined)?.deny
-          return Array.isArray(deny) ? deny.filter((rule): rule is string => typeof rule === 'string') : []
-        },
-        () => undefined,
-      ),
-    toolNames: () => $.tool.list().then(tools => tools.map(tool => tool.name)),
+    deniedTools: async () => {
+      const denied = await deniedIn($)
+      const { hidden } = await leftOutOf($, made)
+      return denied || hidden.size > 0 ? [...(denied ?? []), ...hidden] : undefined
+    },
+    toolNames: async () => {
+      const [tools, { hidden }] = await Promise.all([$.tool.list(), leftOutOf($, made)])
+      return tools.map(tool => tool.name).filter(name => !hidden.has(name))
+    },
     keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
     memoryOn: async () => {
       const read = (key: string) => $.settings.read({ key }).catch(() => undefined)
@@ -185,12 +198,6 @@ export function io($: EngineInterface): Io {
       if (typeof dir !== 'string' || !dir.trim()) return undefined
       const home = /^~[\\/]/.test(dir) ? (await placesOf($)).home : undefined
       return home ? under(home, dir.slice(2)) : dir
-    },
-    restore: async (cwd, tools) => {
-      const shell = await sh($).catch(() => undefined)
-      if (!shell) return
-      const argv = [shell, under(root, 'te', 'scripts', 'te'), '--cwd', cwd, '--host', 'claude', 'toolprune', 'restore', '--hook', ...tools]
-      await one(async () => $.process.run(argv, { timeoutMs: 4000, env: await env() })).catch(() => undefined)
     },
     wait: ms => new Promise(done => setTimeout(done, ms)),
     report: (where, error) => report($, where, error),
@@ -218,4 +225,5 @@ export function io($: EngineInterface): Io {
       },
     },
   }
+  return made
 }

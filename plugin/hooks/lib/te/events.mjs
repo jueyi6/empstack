@@ -1,6 +1,7 @@
 // What TokenEconomizer does at each hook event, from upstream's plugin/controller.py, on the state files its Python (te/lib) reads and writes.
 import { canonical } from "../identity.mjs";
 import { json } from "../lines.mjs";
+import { NONE, leaving } from "../pruning.mjs";
 import { merge } from "../result.mjs";
 import { toolCall } from "./call.mjs";
 import { config, isHeadless } from "./config.mjs";
@@ -9,7 +10,7 @@ import { limits, withTurn } from "./envelope.mjs";
 import { isObject } from "./py.mjs";
 import { identity, isElsewhere, pin, pinned, safe } from "./repo.mjs";
 import * as start from "./start.mjs";
-import { appliedIn, prunedLine } from "./toolprune.mjs";
+import { appliedIn } from "./toolprune.mjs";
 import { fold, nudge, openTurn, summary } from "./turn.mjs";
 
 const TURN_HISTORY = 200;
@@ -133,6 +134,7 @@ export async function release(input, io) {
   const entry = held.get(sid);
   held.delete(sid);
   looked.delete(sid);
+  lists.delete(sid);
   if (entry?.unsaved) await save(input, io, entry);
 }
 
@@ -162,16 +164,6 @@ function turnOf(session, key) {
   // A turn whose end never came.
   if (isOpen(g) && key && g.turn_key && g.turn_key !== key) closeTurn(session, false);
   return isOpen(session.turn) ? session.turn : (reopened(session, key) ?? openTurn(key));
-}
-
-// A tool that tool pruning took from this running session fails with "do not call it again" before any hook runs, so the way back is said here.
-async function newlyPruned(session, applied, root, io) {
-  const { removed } = await appliedIn(applied, root, io);
-  if (same(session.pruned_seen, removed)) return;
-  const seen = session.pruned_seen;
-  session.pruned_seen = removed;
-  const fresh = seen && [...new Set(removed)].filter((tool) => !seen.includes(tool));
-  return fresh && prunedLine(fresh, "Since this session's last prompt, tool pruning took these tools out of its list");
 }
 
 const logged = (session, cfg, entry) => void (session.log = [...(session.log ?? []), { ...entry, at: seconds(), shadow: cfg.shadow }].slice(-LOG_KEPT));
@@ -204,10 +196,10 @@ export async function sessionStart(input, io) {
   }
   const here = await appliedIn(applied, repo.root, io);
   if (cfg.toolprune !== "off" && !cfg.shadow) answers.push(start.proposed(here, untool, cfg.toolprune, seen));
-  if (isFresh) {
-    answers.push(start.prunedAtStart(here.removed));
-    session.pruned_seen = here.removed;
-  }
+  const left = await leftOut(input, io);
+  // Kept for the session's life: a list that changed under a resumed session would change its tools.
+  if (left !== NONE) session.pruned_seen ??= left.listed;
+  if (isFresh) answers.push(start.prunedAtStart([...left.hidden]));
   const shown = [];
   if (!cfg.shadow) {
     if (pausedAt && (cfg.microskills.includes("distiller") || cfg.loopguard !== "off")) answers.push(start.paused(pausedAt, seen));
@@ -240,24 +232,35 @@ async function firstMap(input, io, at, session) {
   return answer;
 }
 
-// The deny rules tool pruning wrote for this checkout that its settings still hold.
-export async function prunedRules(input, io) {
-  const at = await lastLook(input, io);
-  if (!at?.repo) return [];
-  const [doc, denied] = await Promise.all([io.read(`${at.store}/untool_applied.json`), io.deniedTools()]);
-  const { removed } = await appliedIn(json(doc), at.repo.root, io);
-  return denied ? removed.filter((rule) => denied.includes(rule)) : removed;
+// What tool pruning leaves out of this session: the list it started with, or the checkout's as it is now.
+const lists = new Map();
+export function leftOut(input, io) {
+  const sid = safe(input.session_id);
+  if (!lists.has(sid)) {
+    const read = readLeftOut(input, io, sid);
+    lists.set(sid, read);
+    read.catch(() => lists.delete(sid));
+  }
+  return lists.get(sid);
+}
+
+// The first request can ask before the session start has pinned the repository.
+async function readLeftOut(input, io, sid) {
+  const first = await lastLook(input, io);
+  const at = first && !first.repo ? await look(input, io, await identity(input.cwd, first.env, io)) : first;
+  if (!at || at.cfg.toolprune === "off" || at.cfg.shadow) return NONE;
+  const [session, applied] = (await Promise.all([`${at.store}/sessions/${sid}.json`, `${at.store}/untool_applied.json`].map((path) => io.read(path)))).map(json);
+  return leaving(session?.pruned_seen ?? (await appliedIn(applied, at.repo.root, io)).removed, input, io);
 }
 
 export async function userPrompt(input, io) {
   const at = await arrive(input, io);
   if (!at) return;
-  const { home, repo, store, cfg } = at;
-  const [applied, launcher] = await Promise.all([`${store}/untool_applied.json`, `${home}/bin/te`].map((path) => io.read(path)));
+  const { home, cfg } = at;
+  const launcher = await io.read(`${home}/bin/te`);
   const entry = hold(input, io, at, true);
   const session = await entry.session;
   const before = JSON.stringify(session);
-  const line = cfg.toolprune === "off" ? undefined : await newlyPruned(session, json(applied), repo.root, io);
   const map = cfg.repomap === "on" && !session.repomap_done ? await firstMap(input, io, at, session) : undefined;
   if (cfg.loopguard !== "off") {
     // A turn still open never reached Stop: the person interrupted it.
@@ -267,7 +270,7 @@ export async function userPrompt(input, io) {
   if (before !== JSON.stringify(session)) await save(input, io, entry);
   // The plugin was updated under a running session.
   if (!keptUp.has(home) && !launcher?.includes(`${io.pluginRoot.replace(/\\/g, "/")}/te/`)) await keepUp(input, io, at);
-  return merge([{ context: line }, map]);
+  return merge([map]);
 }
 
 // A judge's answer is a paid call of some seconds, so `te judge` runs in the background and a later call finds its verdict. While Claude Code's

@@ -1,5 +1,5 @@
-// MCP server instructions whose every tool a deny rule hides, such as tool pruning's: Claude Code sends
-// them once a session, at the first request, and not again when a rule is lifted (2.1.346), so they wait
+// MCP server instructions whose every tool a deny rule or tool pruning hides: Claude Code sends
+// them once a session, at the first request, and not again when the tools come back (2.1.346), so they wait
 // in the session's state and come back with the tools.
 import { claim, facts, hasFacts, saveFact } from "./session.mjs";
 
@@ -57,7 +57,7 @@ export async function handBack(input, io) {
   return due.map((h) => `[empstack] Instructions of the MCP server ${h.server}, held while its tools were pruned:\n\n${h.body}`).join("\n\n");
 }
 
-// Tool pruning's lifts come through ToolSearch or a call of the pruned tool; the person's, before a prompt.
+// The person's lift of a rule shows at a ToolSearch, a call of the tool or a prompt; tool pruning's hands its own back (../pruning.ts).
 export async function heldInstructions(input, io) {
   const tool = String(input.tool_name ?? "");
   if (!io.toolNames || (input.hook_event_name !== "UserPromptSubmit" && tool !== "ToolSearch" && !tool.startsWith("mcp__"))) return undefined;

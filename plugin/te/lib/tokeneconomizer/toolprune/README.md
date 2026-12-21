@@ -22,8 +22,9 @@ How tool pruning (see the [main README](../../README.md)) decides what to drop, 
 This package decides *what* to drop. Writing the decision into an agent's own settings file is
 the plugin's job (`tokeneconomizer/plugin/denylist.py`): by itself under `toolprune=auto` (the
 default), once the repository's sessions have been idle `toolprune_quiet_minutes`, or on
-`toolprune apply` under `propose`. On Claude Code it reaches running sessions at once; on Codex
-and Copilot, from the next session.
+`toolprune apply` under `propose`. It reaches a repository from its next session. On Claude Code
+(empstack) nothing is written to a settings file and nothing waits: empstack's hooks module reads
+the list as a session starts.
 
 | Module | |
 |---|---|

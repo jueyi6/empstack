@@ -8,7 +8,6 @@ import { okDoc } from "./layout.mjs";
 import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
 import { modelKey, modelTier } from "./model-key.mjs";
-import { inside, parent } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { rootScan, rootScanDenial } from "./root-scan.mjs";
 import { collisionNote, collisions } from "./same-file.mjs";
@@ -17,54 +16,6 @@ import { switchLine } from "./switch-line.mjs";
 import { CLAUDE_CALLS, MODEL_IDS, claudeCallValue, guestOf, readSwitches, valueFor } from "./switchboard.mjs";
 
 const inPlugin = (io, path) => (io.pluginRoot.includes("\\") ? `${io.pluginRoot}\\${path.replace(/\//g, "\\")}` : `${io.pluginRoot}/${path}`);
-
-async function prunedTools(cwd, io) {
-  for (let dir = cwd; dir; ) {
-    const deny = json(await io.read(inside(dir, ".claude/settings.local.json")))?.permissions?.deny;
-    if (Array.isArray(deny)) return { root: dir, deny: deny.filter((d) => typeof d === "string") };
-    if (await io.exists(inside(dir, ".git"))) return;
-    const up = parent(dir);
-    dir = up === dir ? undefined : up;
-  }
-}
-
-// Lifts TokenEconomizer's deny rules for the tools `pick` chooses; `restore` never removes a rule the person wrote.
-export async function restore(cwd, pick, io) {
-  const pruned = await prunedTools(cwd, io);
-  const wanted = pruned?.deny.filter(pick) ?? [];
-  if (!wanted.length) return [];
-  await io.restore(pruned.root, wanted);
-  const still = new Set((await prunedTools(cwd, io))?.deny ?? []);
-  return wanted.filter((t) => !still.has(t));
-}
-
-// Claude Code sees a changed deny list about a second later (2.1.335, desktop app:
-// a ToolSearch 1.1 s after the lift missed, one 1.5 s after found the tool).
-export const SEEN_MS = 2000;
-
-export const selected = (query) => {
-  const q = String(query ?? "").trim();
-  return q.startsWith("select:") ? q.slice(7).split(",").map((n) => n.trim()) : [];
-};
-
-// Claude Code runs PreToolUse before it applies a deny rule, and reads the
-// settings file again when it changes, so the next call goes through.
-async function te(input, io) {
-  if (!input.cwd || !input.tool_name) return;
-  const tool = input.tool_name;
-  const names = tool === "ToolSearch" ? selected(input.tool_input?.query) : [tool];
-  // A rule the engine does not hold denies nothing, so most calls skip the walk up the folders.
-  const denied = await io.deniedTools?.();
-  if (denied && !names.some((name) => denied.includes(name))) return;
-  if (tool === "ToolSearch") {
-    if (names.length && (await restore(input.cwd, (t) => names.includes(t), io)).length) await io.wait(SEEN_MS);
-    return;
-  }
-  if (!(await restore(input.cwd, (t) => t === tool, io)).length) return;
-  return {
-    deny: `[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ${tool} in this repository, because its earlier sessions did not use it. The rule is lifted now: call ${tool} again.`,
-  };
-}
 
 const LIMIT = 3;
 const REPEATED =
@@ -386,7 +337,7 @@ async function sessionModel(input, io) {
   };
 }
 
-const CHECKS = { nestedStart, walk, te, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
+const CHECKS = { nestedStart, walk, repeat, delegateAndRoute, claudeCall, sessionModel, sameFile };
 
 export async function preToolUse(input, io) {
   return merge(await runChecks(CHECKS, "PreToolUse", input, io));

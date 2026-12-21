@@ -2,7 +2,6 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { EngineInterface, Register } from 'claude-code'
 
-import { withoutPruned } from './auto-mode-rules'
 import { updateCli } from './cli-update'
 import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
@@ -22,6 +21,7 @@ import { withShape } from './lib/summary.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { calledTool, newTurn, planned, readKey, skillKey, spawned } from './panel'
 import { register as pretool } from './pretool'
+import { register as pruning } from './pruning'
 import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
@@ -126,6 +126,7 @@ const doneSteps = () => planItems(seen.plan).filter(step => step.status === 'com
 
 export const register: Register = (on, options) => {
   tools(on, options)
+  pruning(on)
 
   on('prompt.attachment', async ($, e, next) => {
     const sent = await next(e)
@@ -226,12 +227,12 @@ export const register: Register = (on, options) => {
     },
     (e, out) => withNote(e, out, board.toolOutputFold !== 'off'),
   )
-  // The engine takes one http.fetch hook without a matcher, so the auto mode rules, system prompt overlay and tool output fold share it.
+  // The engine takes one http.fetch hook without a matcher, so the system prompt overlay and tool output fold share it.
   on('http.fetch', async ($, e, next) => {
     if (next.origin?.plugin !== 'engine') return next(e)
     if (isCount(e.url, e.init)) return routed($, e, next, next)
     if (!isMessages(e.url, e.init)) return next(e)
-    return routed($, e, next, claudes => withoutPruned($, claudes, shorter => overlaid($, shorter, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next))))
+    return routed($, e, next, claudes => overlaid($, claudes, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
   })
 
   on('tool.call', { tool: [START_SESSION] }, ($, e, next) => raisedStart($, e, next, started.promptOverlay === 'on'))

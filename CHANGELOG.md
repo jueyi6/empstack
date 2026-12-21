@@ -7,6 +7,10 @@
 - The sidebar has two tabs, Now and Totals. Totals adds up every session on this computer for 7 days, 30 days or all: cost at API list prices by day, by who ran (sessions, subagents, `claude -p`), by model and by project, and cache hits, what the cache saved and what rebuilding it cost. It adds up when you press the tab and uses no tokens. The first count reads every transcript (11 to 24 seconds for 5.4 GB here), later ones only what was added. Each turn's end, in a `claude -p` run too, writes down what its calls used, from inside the plugin with no program started, so a session you delete still counts, and daily sums stay after Claude Code deletes old transcripts.
 - For maintainers: `plugin/skills/empstack/scripts/callers.mjs` lists the uses of a JavaScript or TypeScript function through its imports. No playbook calls it: in 9 edit tasks that named it, the agent never used it.
 
+### Changed
+
+- Tool pruning works in each session by itself and no longer writes deny rules to `.claude/settings.local.json`; the ones it wrote are lifted at the next session start. A session keeps the list it started with, so a new list costs no open or resumed conversation its prompt cache: a resumed session rewrote 41 tokens where a new deny rule for an always-loaded tool rewrote 35,745 (Haiku 5.5, Claude Code 2.1.353). No Python process waits up to a day for a quiet moment any more. A search for a hidden tool brings it back and loads it at once, with no second search, no program started and no 2-second wait. Built-in tools on the list, and the desktop app's that every request would carry in full, are listed by name instead of removed, since bringing a removed one back rewrites the whole cache.
+
 ### Fixed
 
 - For maintainers: the macOS install smoke runs inside the macOS `check` job, so a pull request waits for one scarce hosted macOS runner, not two.

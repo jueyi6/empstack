@@ -258,7 +258,7 @@ export function systemNames(tools, { names, hidden }) {
   return { loaded: system.filter((n) => !names.has(n)), waiting: system.filter((n) => names.has(n)) };
 }
 
-// Tools denied by name, tool pruning's rules among them, are in no breakdown row. A rule with a
+// Tools denied by name or hidden by tool pruning are in no breakdown row. A rule with a
 // pattern, such as Bash(rm:*), takes no whole tool out; `mcp__server` or `mcp__server__*` takes all of a
 // server's (count 0), and so counts as one.
 export function hiddenTools(deny) {

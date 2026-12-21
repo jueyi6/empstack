@@ -1,4 +1,4 @@
-// plugin/denylist.py: the tools the plugin's deny rules took out of a checkout, and the lines about them.
+// plugin/denylist.py: the tools tool pruning leaves out of a checkout, and the line about them.
 import { isObject } from "./py.mjs";
 const slashed = (path) => path.replace(/\\/g, "/");
 
@@ -17,15 +17,12 @@ export async function appliedIn(doc, root, io) {
 }
 
 // A server stands for its tools: 250 MCP tool names cost 6,293 prompt tokens a request (Claude Code 2.1.332).
-export function prunedLine(tools, lead) {
+export function prunedLine(tools) {
   const servers = new Map();
-  const named = [];
   for (const tool of [...tools].sort()) {
-    const [kind, server, name] = tool.split("__");
-    if (kind === "mcp" && name !== undefined) servers.set(server, (servers.get(server) ?? 0) + 1);
-    else named.push(tool);
+    const [, server] = tool.split("__");
+    servers.set(server, (servers.get(server) ?? 0) + 1);
   }
-  const parts = [...(named.length ? [named.join(", ")] : []), ...(servers.size ? [`the tools of these MCP servers: ${[...servers].map(([server, n]) => `${server} (${n})`).join(", ")}`] : [])];
-  if (!parts.length) return;
-  return `[empstack] ${lead}: ${parts.join("; ")}. A ToolSearch with the server's name, plus words from a tool's name if you know them, gives the tools back; then search again.`;
+  if (!servers.size) return;
+  return `[empstack] Tool pruning left out tools this repository's sessions have not used lately: the tools of these MCP servers: ${[...servers].map(([server, n]) => `${server} (${n})`).join(", ")}. A ToolSearch with the server's name, plus words from a tool's name if you know them, brings them back.`;
 }

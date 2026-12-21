@@ -5,7 +5,6 @@ import { readLanguage } from "./language-names.mjs";
 import { compactedDoc, okDoc } from "./layout.mjs";
 import { agentFile, json, linesAbove, opensTurn, readLines, textOf } from "./lines.mjs";
 import { inside, parent } from "./paths.mjs";
-import { restore, SEEN_MS, selected } from "./pretool.mjs";
 import { addedText, hasComment, isAgentProse, isThrowaway } from "./prose.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { recordEdit } from "./same-file.mjs";
@@ -42,35 +41,6 @@ async function throwaway({ cwd }, io) {
     const folder = inside(dir, ".empstack");
     if ((await io.exists(folder)) && !(await io.exists(`${folder}/.gitignore`))) await io.write(`${folder}/.gitignore`, "*\n");
   }
-}
-
-function asked(query, tool) {
-  const names = selected(query);
-  if (names.length) return names.includes(tool);
-  const words = String(query ?? "").trim().toLowerCase().replace(/\+/g, " ").split(/\s+/).filter(Boolean);
-  return words.length > 0 && words.every((w) => tool.toLowerCase().includes(w));
-}
-
-// A `__` inside a server or tool name makes the split ambiguous; splitting at the last one
-// may miss a sibling but never restores another server's tools.
-const server = (tool) => (tool.startsWith("mcp__") && tool.lastIndexOf("__") > 4 ? tool.slice(0, tool.lastIndexOf("__")) : undefined);
-
-// A select by name was lifted at PreToolUse; this catches a miss by words, and the
-// pruned tools of a server it loaded: a model that cannot see a tool's name believes it is missing.
-async function toolSearch(input, io) {
-  if (input.tool_name !== "ToolSearch" || !input.cwd) return;
-  const found = new Set(input.tool_response?.matches ?? []);
-  const loaded = new Set([...found].map(server).filter(Boolean));
-  const pick = (t) => !found.has(t) && (asked(input.tool_input?.query, t) || loaded.has(server(t)));
-  const restored = await restore(input.cwd, pick, io);
-  if (!restored.length) return;
-  await io.wait(SEEN_MS);
-  return {
-    context:
-      restored.length === 1
-        ? `[empstack] Tool pruning had left ${restored[0]} out of this repository's sessions. It is back in your tool list now: ToolSearch \`select:${restored[0]}\` loads it.`
-        : `[empstack] Tool pruning had left ${restored.join(", ")} out of this repository's sessions. They are back in your tool list now; load one when you need it.`,
-  };
 }
 
 // Below this the note saves too little to send the model back to an earlier result.
@@ -224,7 +194,7 @@ const sameFile = async (input) => recordEdit(input);
 const afterAnswer = (name, check) => (input, io) => io.later(() => check(input, io).catch((error) => io.report(`PostToolUse ${name}`, error)));
 
 const CHECKS = {
-  PostToolUse: { repeat, throwaway: afterAnswer("throwaway", throwaway), toolSearch, reread, language, prose, serialReads, sameFile, testRuns },
+  PostToolUse: { repeat, throwaway: afterAnswer("throwaway", throwaway), reread, language, prose, serialReads, sameFile, testRuns },
   PostToolUseFailure: { repeat, language, serialReads, testRuns },
 };
 

@@ -50,10 +50,9 @@ FOLD_LOCK_WAIT_S = sidecall.TIMEOUT_S + 60
 
 # A deny list changes the tools a session sends, and the tools open the cached prompt prefix, so
 # a session that sends the new tools writes its whole history to the prompt cache again instead of
-# reading it. empstack: on Claude Code 2.1.335 a running session picks up a changed deny list at
-# once, at its next request; Codex 0.163.0 and Copilot 1.0.102 keep the tools a session started
-# with until it is resumed (all three as verified then). Either way the cost lands on a warm cache,
-# so `auto` holds a new list as pending and writes it only once every session of the repository
+# reading it. empstack: Codex 0.163.0 and Copilot 1.0.102 keep the tools a session started with
+# until it is resumed (as verified then), and there the cost lands on a warm cache. Claude Code
+# waits for nothing, as each session keeps its own list (see denylist). Elsewhere `auto` holds a new list as pending and writes it only once every session of the repository
 # has been idle longer than a prompt cache lives (`toolprune_quiet_minutes`): then a running,
 # resumed or new session finds the cache cold anyway. A list that has waited a day is written
 # regardless, so a repository whose sessions never pause still gets it.
@@ -212,28 +211,6 @@ def enough_evidence(sessions, prompts, cfg, high_risk=False):
             or sessions >= cfg.toolprune_sessions * k)
 
 
-def deny_ignored(previous, deferred, applied, started=None, written=None):
-    """empstack: the built-in tools a deny rule did not take out of the session's deferred listing.
-
-    Claude Code does not take a denied tool out of a running session's listing, so a session
-    whose listing began (`started`) before the last rule was written (`written`) proves nothing."""
-    if written is not None and (started is None or started < written):
-        return set(previous)
-    return set(previous) | {t for t in deferred if t in set(applied) and not t.startswith("mcp__")}
-
-
-def _listing_started(path):
-    """empstack: when the session's first deferred-tool listing was written, or None."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if '"deferred_tools_delta"' in line:
-                    return _timestamp(line)
-    except OSError:
-        return None
-    return None
-
-
 def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=None,
                     prompts=None, imported=False):
     """Tool pruning's evidence: the sessions a tool went unused (`ToolingStage`'s streaks) and
@@ -252,16 +229,6 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     from tokeneconomizer.config import ToolingConfig
     from tokeneconomizer.toolprune import ToolingStage
     st = ctx.store.read("untool.json") or {}
-    # empstack: Claude Code 2.1.330 kept some built-in deferred tools listed under a deny rule
-    # (see denylist), so the rule saved nothing; one a session still lists under its rule is protected.
-    listed = set(st.get("deny_ignored") or [])
-    if host == "claude" and transcript:
-        listed = deny_ignored(listed, trace.claude_deferred_tools(transcript),
-                              denylist.applied_for(ctx.store, ctx.repo.root, ctx.host.name),
-                              started=_listing_started(transcript),
-                              written=(ctx.store.read(denylist.APPLIED) or {}).get("updated"))
-        adapter = LiveAdapter(ctx.host, ctx.repo.root, vocabulary=ctx.config.vocabulary,
-                              catalog=adapter.catalog, protect=(*adapter.protect, *sorted(listed)))
     # The stage proposes tools unused for the session floor; `enough_evidence` decides among
     # them. empstack: a tool used once is no longer kept for good (`reprune_used`).
     stage = ToolingStage(ToolingConfig(evidence=max(1, ctx.config.toolprune_min_sessions),
@@ -309,6 +276,13 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
         elif n == before.get(t, 0) + 1:                    # unused this session
             prompt_streaks[t] = prompt_streaks.get(t, 0) + (1 if prompts is None else prompts)
     # empstack: no separate live-only streaks; `auto` no longer sets history's evidence apart.
+    # empstack: on Claude Code a session brings a tool back for itself; one it then used comes
+    # back for the repository here, until it has gone unused as long again.
+    used = [t for t in applied if host == "claude" and before.get(t)
+            and stage.tool_unused_streaks.get(t) == 0]
+    if used and not imported and not ctx.config.shadow:
+        restored += denylist.restore(ctx.repo.root, ctx.store, used, host=host)
+        applied = [t for t in applied if t not in used]
     imported_n = int(st.get("imported_sessions", 0)) + bool(imported)
     sessions = int(st.get("sessions", 0)) + 1
     raw = [t for t in stage.build_tools({"instance_id": f"after-{session_id}"}, sessions) or []
@@ -348,8 +322,6 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
         _hold(doc, st, proposal, ctx.repo.root)
     if restored:
         doc["restored_protected"] = restored
-    if listed:      # empstack: kept, so a session that lists fewer does not propose them again
-        doc["deny_ignored"] = sorted(listed)
     ctx.store.write("untool.json", doc)
     return {"proposal": doc["proposal"], "pending": bool(doc.get("auto_pending")),
             "restored": restored}
@@ -580,7 +552,8 @@ def apply_pending(ctx, now=None):
         items = unprotected(ctx, [t for t in pend.get("items") or [] if t not in done])
         if items and ctx.config.toolprune == "auto" and not ctx.config.shadow:
             idle = now - last_activity(ctx)
-            quiet_s = ctx.config.toolprune_quiet_minutes * 60
+            # empstack: an open Claude Code session keeps its own list (see denylist).
+            quiet_s = 0 if ctx.host.name == "claude" else ctx.config.toolprune_quiet_minutes * 60
             waited = now - float(pend.get("since") or now)
             if idle < quiet_s and waited < PENDING_MAX_S:
                 return min(quiet_s - idle, PENDING_MAX_S - waited)

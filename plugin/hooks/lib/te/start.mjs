@@ -30,7 +30,7 @@ export async function withFacts({ rendered, rendered_ids }, session, seen, label
   return { context: rendered, notice: isNews ? say(`added ${factsIn(rendered)} learned fact(s) about ${label} to this session's context (review with \`/empstack:te-microskills\`).`) : undefined };
 }
 
-export const prunedAtStart = (removed) => ({ context: prunedLine(removed, "Tool pruning left out tools this repository's sessions have not used lately") });
+export const prunedAtStart = (removed) => ({ context: prunedLine(removed) });
 
 const PRUNE = "/empstack:te-toolprune";
 

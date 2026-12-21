@@ -4,15 +4,13 @@ Tool pruning decides WHICH tools to drop (`toolprune.ToolingStage`, run by `fold
 launches nothing, so on each host the lever is a per-repository settings file the agent reads at
 session start, and the unit of removal is whatever that file can express:
 
-  * Claude Code -- a TOOL. A bare-name `permissions.deny` rule removes the tool from the
-    session's tool list, not merely refusing the call. Verified on 2.1.286: three deny rules
-    took a session from 30 tools to 27, the same list `--disallowed-tools` produced, and the
-    same rules in a project's `.claude/settings.local.json` took it to 23. empstack: on
-    2.1.330 a built-in deferred tool (ListPlugins, CronCreate) stayed listed under such a rule
-    and only its call was refused; on 2.1.346 and 2.1.347 (desktop entrypoint) the rule takes
-    CronCreate, NotebookEdit, DesignSync and the like out too. `fold` protects a tool only once a
-    session that began after the rule still lists it; a running session keeps listing a tool
-    denied after it began (2.1.346).
+  * Claude Code -- a TOOL. empstack: no settings file. The record below is the list, and
+    empstack's hooks module takes it out of each new session (hooks/pruning.ts): an MCP tool is
+    kept from the model with `tool.offer`, a built-in one is listed by name only. A session keeps
+    the list it started with, so a new list costs no open or resumed session its prompt cache;
+    a `permissions.deny` rule for an always-loaded tool re-wrote a resumed session's whole cache
+    (35,745 tokens against 41, 2.1.353). Rules an earlier version wrote are lifted once
+    (`lift_rules`).
   * Codex -- a CAPABILITY package (`toolprune.codex`), written as config toggles into the
     project's `.codex/config.toml`. Verified on 0.153.1 with `codex debug prompt-input`: the
     collaboration, goals and image toggles take effect from a project-local file -- but ONLY in
@@ -28,14 +26,12 @@ session start, and the unit of removal is whatever that file can express:
 
 Rules common to all three:
 
-  * `toolprune: auto` (the default) writes the file once a proposal forms and the repository's
-    sessions have been idle for `toolprune_quiet_minutes` (`fold.apply_pending`), and the next
-    session's model is told which tools are out; with `toolprune: propose` only the person's
-    approval (`te toolprune apply`) does. empstack: on Claude Code 2.1.335 a change reaches a
-    RUNNING session at its next request, a lifted rule as well as a new one; Codex 0.163.0 and
-    Copilot 1.0.102 keep the tools a session started with until it is resumed (docs/PLUGIN.md
-    §3). A session that sends the new tools re-writes its whole history to the prompt cache --
-    hence the wait.
+  * `toolprune: auto` (the default) writes the list once a proposal forms -- on Claude Code at
+    once, elsewhere when the repository's sessions have been idle for `toolprune_quiet_minutes`
+    (`fold.apply_pending`); with `toolprune: propose` only the person's approval
+    (`te toolprune apply`) does. Codex 0.163.0 and Copilot 1.0.102 keep the tools a session
+    started with until it is resumed (docs/PLUGIN.md §3), and a session that sends the new tools
+    re-writes its whole history to the prompt cache -- hence the wait there.
   * The writer adds and removes exactly the entries it recorded adding (`untool_applied.json`,
     per settings file, since the clones of one repository share its state but not their
     settings); an entry the person wrote is never touched.
@@ -211,6 +207,9 @@ def _exclude_from_git(repo_root, rel=SETTINGS_REL):
 # state (and so its proposal), but each checkout has its own settings file. Up to 0.1.0 the
 # record held one file's entries (`{"tools", "path"}`); that shape is still read.
 APPLIED = "untool_applied.json"
+# empstack: {settings file: [rules]} an earlier version's Claude Code deny rules still stand in.
+# A record without the key is that version's, and all it names may be in a settings file.
+IN_SETTINGS = "in_settings"
 
 
 def _canon(path):
@@ -236,9 +235,12 @@ def kept_by_path(doc):
 def write_applied(store, by_path, kept=None):
     doc = store.read(APPLIED) or {}
     kept = kept_by_path(doc) if kept is None else kept
-    store.write(APPLIED, {"by_path": {p: sorted(t) for p, t in by_path.items() if t},
-                          "kept": {p: sorted(t) for p, t in kept.items() if t},
-                          "updated": time.time()})
+    out = {"by_path": {p: sorted(t) for p, t in by_path.items() if t},
+           "kept": {p: sorted(t) for p, t in kept.items() if t},
+           "updated": time.time()}
+    if IN_SETTINGS in doc:
+        out[IN_SETTINGS] = doc[IN_SETTINGS]
+    store.write(APPLIED, out)
 
 
 def kept_for(store, repo_root, host="claude"):
@@ -308,12 +310,7 @@ def _apply_json_list(repo_root, items, store, host):
     return added
 
 
-def _restore_json_list(repo_root, store, items, host):
-    mine = set(applied(store, settings_path(repo_root, host)))
-    target = mine if not items else mine & set(items)
-    if not target:
-        return []
-    path = settings_path(repo_root, host)
+def _remove_from_json_list(repo_root, path, target, host):
     _guard_target(repo_root, path)
     data = _read_settings(path)
     outer, key = _json_list_keys(host)
@@ -328,8 +325,66 @@ def _restore_json_list(repo_root, store, items, host):
         if outer and not holder:
             data.pop(outer, None)
         write_json(path, data)
+    return removed
+
+
+def _restore_json_list(repo_root, store, items, host):
+    path = settings_path(repo_root, host)
+    mine = set(applied(store, path))
+    target = mine if not items else mine & set(items)
+    if not target:
+        return []
+    removed = _remove_from_json_list(repo_root, path, target, host)
     _record(store, mine - target, path)
     return removed
+
+
+# ---- Claude Code: the record alone, which the hooks module reads (empstack) ----------------
+def _lift_rules(store, repo_root):
+    doc = store.read(APPLIED)
+    if not doc:
+        return
+    waiting = doc.get(IN_SETTINGS, applied_by_path(doc))
+    left = {}
+    for path, tools in waiting.items():
+        path = path or settings_path(repo_root)
+        try:
+            if tools and os.path.exists(path):
+                _remove_from_json_list(os.path.dirname(os.path.dirname(path)), path, set(tools),
+                                       "claude")
+        except (RuntimeError, OSError):     # unreadable, committed or redirected: tried again
+            left[path] = tools
+    if doc.get(IN_SETTINGS) != left:
+        store.write(APPLIED, dict(doc, **{IN_SETTINGS: left}))
+
+
+def lift_rules(store, repo_root):
+    """Take the deny rules an earlier version wrote out of the settings files of every checkout
+    in the record, which stays: the hooks module leaves the same tools out by itself."""
+    with store.locked("denylist", timeout=_LOCK_WAIT_S):
+        _lift_rules(store, repo_root)
+
+
+def _apply_record(repo_root, items, store):
+    _lift_rules(store, repo_root)
+    path = settings_path(repo_root)
+    before = set(applied(store, path))
+    added = [t for t in items if t not in before]
+    if added:
+        if not store.read(APPLIED):         # a new record: none of it is in a settings file
+            store.write(APPLIED, {IN_SETTINGS: {}})
+        _record(store, before | set(added), path)
+    return added
+
+
+def _restore_record(repo_root, store, items):
+    _lift_rules(store, repo_root)
+    path = settings_path(repo_root)
+    mine = set(applied(store, path))
+    target = mine if not items else mine & set(items)
+    if target:
+        _record(store, mine - target, path)
+    return sorted(target)
 
 
 # ---- Codex: marked lines in the project's .codex/config.toml ----------------------------
@@ -584,6 +639,8 @@ def apply(repo_root, tools, store, host="claude"):
     with store.locked("denylist", timeout=_LOCK_WAIT_S):   # empstack: one writer at a time
         if host == "codex":
             return _apply_codex(repo_root, tools, store)
+        if host == "claude":
+            return _apply_record(repo_root, tools, store)
         return _apply_json_list(repo_root, tools, store, host)
 
 
@@ -592,6 +649,8 @@ def restore(repo_root, store, tools=None, host="claude"):
     with store.locked("denylist", timeout=_LOCK_WAIT_S):   # empstack: one writer at a time
         if host == "codex":
             return _restore_codex(repo_root, store, tools)
+        if host == "claude":
+            return _restore_record(repo_root, store, tools)
         return _restore_json_list(repo_root, store, tools, host)
 
 

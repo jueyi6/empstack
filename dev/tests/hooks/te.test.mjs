@@ -130,105 +130,6 @@ test("te doctor reads rtk's hook from the settings under CLAUDE_CONFIG_DIR", nee
   assert.ok(!line.includes(slash(home)), line);
 });
 
-const search =(repo, query, matches = []) => ({
-  ...events.PostToolUse,
-  cwd: join(repo, "src"),
-  tool_name: "ToolSearch",
-  tool_input: { query, max_results: 5 },
-  tool_response: { matches, query, total_deferred_tools: 69 },
-});
-
-// Claude Code reads a changed deny list about a second later, and a ToolSearch searches the live list.
-const waiting = (env) => {
-  const waits = [];
-  return { io: { ...testIo({ ...process.env, ...env }), wait: async (ms) => waits.push(ms) }, waits };
-};
-
-test("a ToolSearch that selects a pruned tool by name lifts it and waits before the search runs", needsTe, async () => {
-  const { env, repo } = lab();
-  mkdirSync(join(repo, "src"));
-  prune(repo, env, "CronList", "CronCreate");
-  const { io, waits } = waiting(env);
-
-  const before = { ...search(repo, "select:CronList,Bash"), hook_event_name: "PreToolUse", tool_response: undefined };
-  assert.equal((await preToolUse(before, io)).deny, undefined);
-  assert.deepEqual(deny(repo), ["CronCreate"]);
-  assert.equal(waits.length, 1);
-  assert.ok(waits[0] >= 1500, `waited ${waits[0]} ms`);
-
-  await preToolUse({ ...before, tool_input: { query: "cron create" } }, io);
-  assert.deepEqual([deny(repo), waits.length], [["CronCreate"], 1]);
-});
-
-test("a ToolSearch whose words miss a pruned tool restores it, waits, and names the select that loads it", needsTe, async () => {
-  const { env, repo } = lab();
-  mkdirSync(join(repo, "src"));
-  prune(repo, env, "CronList", "CronCreate");
-  const { io, waits } = waiting(env);
-
-  const out = await postToolUse(search(repo, "cron create"), io);
-  assert.equal(
-    out.context,
-    "[empstack] Tool pruning had left CronCreate out of this repository's sessions. It is back in your tool list now: ToolSearch `select:CronCreate` loads it.",
-  );
-  assert.deepEqual(deny(repo), ["CronList"]);
-  assert.equal(waits.length, 1);
-});
-
-test("a ToolSearch that loads one tool of an MCP server restores that server's pruned tools", needsTe, async () => {
-  const { env, repo } = lab();
-  mkdirSync(join(repo, "src"));
-  prune(repo, env, "mcp__srv__set_model", "mcp__srv__stop", "mcp__other__x");
-  const { io, waits } = waiting(env);
-
-  const out = await postToolUse(search(repo, "select:mcp__srv__start", ["mcp__srv__start"]), io);
-  assert.equal(
-    out.context,
-    "[empstack] Tool pruning had left mcp__srv__set_model, mcp__srv__stop out of this repository's sessions. They are back in your tool list now; load one when you need it.",
-  );
-  assert.deepEqual(deny(repo), ["mcp__other__x"]);
-  assert.equal(waits.length, 1);
-});
-
-test("a ToolSearch that loads a tool leaves alone a server whose name only starts like its server's", needsTe, async () => {
-  const { env, repo } = lab();
-  mkdirSync(join(repo, "src"));
-  prune(repo, env, "mcp__gh__ent__x", "mcp__a__y");
-  const { io } = waiting(env);
-
-  assert.equal((await postToolUse(search(repo, "select:mcp__gh__list", ["mcp__gh__list"]), io)).context, undefined);
-  assert.equal((await postToolUse(search(repo, "select:mcp__a__b__x", ["mcp__a__b__x"]), io)).context, undefined);
-  assert.deepEqual(deny(repo), ["mcp__gh__ent__x", "mcp__a__y"]);
-});
-
-const use = (repo, tool_name) => ({ ...events.PreToolUse, cwd: join(repo, "src"), tool_name, tool_input: {} });
-
-test("a call of a pruned tool is refused once with a reason that names TokenEconomizer, and the rule is lifted", needsTe, async () => {
-  const { env, repo } = lab();
-  mkdirSync(join(repo, "src"));
-  prune(repo, env, "ListPlugins", "CronList");
-
-  const out = JSON.parse((await runPreToolUse(use(repo, "ListPlugins"), env)).stdout).hookSpecificOutput;
-  assert.equal(out.permissionDecision, "deny");
-  assert.equal(
-    out.permissionDecisionReason,
-    "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
-  );
-  assert.deepEqual(deny(repo), ["CronList"]);
-  assert.equal((await runPreToolUse(use(repo, "ListPlugins"), env)).stdout, "");
-});
-
-test("a deny rule the person wrote, a found tool, or an unrelated search gets no note", async () => {
-  const { env, repo } = lab();
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "src"));
-  writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["CronList"] } }));
-  for (const stdin of [search(repo, "select:CronList"), search(repo, "select:CronList", ["CronList"]), search(repo, "notebook")])
-    assert.equal(runGuard(stdin, env).stdout, "");
-  for (const stdin of [use(repo, "CronList"), use(repo, "Bash")]) assert.equal((await runPreToolUse(stdin, env)).stdout, "");
-  assert.deepEqual(deny(repo), ["CronList"]);
-});
-
 function prunedLine(repo, env) {
   const r = runGuard({ ...events.SessionStart, session_id: `s-${Math.random()}`, cwd: repo, transcript_path: "" }, teEnv(env));
   assert.equal(r.code, 0, r.stderr);
@@ -242,9 +143,10 @@ test("a session starts knowing which tools pruning left out, by MCP server, and 
   writeFileSync(join(repo, ".claude", "settings.local.json"), JSON.stringify({ permissions: { deny: ["mcp__mine__tool"] } }));
   assert.equal(prunedLine(repo, env), null);
 
-  prune(repo, env, "mcp__comfy-mcp__run_workflow", "mcp__comfy-mcp__server_info", "mcp__claude-artifacts__publish", "CronCreate");
-  const line = "[empstack] Tool pruning left out tools this repository's sessions have not used lately: CronCreate; the tools of these MCP servers: claude-artifacts (1), comfy-mcp (2). A ToolSearch with the server's name, plus words from a tool's name if you know them, gives the tools back; then search again.";
+  assert.equal(prune(repo, env, "mcp__comfy-mcp__run_workflow", "mcp__comfy-mcp__server_info", "mcp__aws__publish", "CronCreate").status, 0);
+  const line = "[empstack] Tool pruning left out tools this repository's sessions have not used lately: the tools of these MCP servers: aws (1), comfy-mcp (2). A ToolSearch with the server's name, plus words from a tool's name if you know them, brings them back.";
   assert.equal(prunedLine(repo, env), line);
+  assert.deepEqual(deny(repo), ["mcp__mine__tool"]);
 });
 
 function foldSession({ dir, env, repo }, id, listed) {
@@ -260,23 +162,12 @@ function foldSession({ dir, env, repo }, id, listed) {
   assert.equal(fold.status, 0, fold.stderr);
 }
 
-test("a built-in tool a session lists is never pruned, in sessions that do not list it too, and an MCP tool keeps its rule", needsTe, () => {
-  const box = lab();
-  prune(box.repo, box.env, "ListPlugins", "mcp__srv__tool");
-  foldSession(box, "s-desktop", ["CronList", "ListPlugins"]);
-  assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
-
-  prune(box.repo, box.env, "ListPlugins");
-  foldSession(box, "s-cli", []);
-  assert.deepEqual(deny(box.repo), ["mcp__srv__tool"]);
-});
-
-// `auto` writes as soon as a fold forms a list (quiet window 0), in the fold's own process.
+// `auto` writes as soon as a fold forms a list.
 function pruneLab(settings = {}) {
   const box = lab();
   box.env.TE_FOLD_SYNC = "1";
   mkdirSync(box.env.TOKENECONOMIZER_HOME, { recursive: true });
-  writeFileSync(join(box.env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ toolprune_quiet_minutes: 0, ...settings }));
+  writeFileSync(join(box.env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify(settings));
   return box;
 }
 
@@ -304,35 +195,73 @@ function session(box, id, { listed = [], used = [], prompts = 5, fold = true } =
   return transcript;
 }
 
-const denied = (repo) => (existsSync(join(repo, ".claude", "settings.local.json")) ? (JSON.parse(readFileSync(join(repo, ".claude", "settings.local.json"), "utf8")).permissions?.deny ?? []).sort() : []);
 const stateFile = (box, name) => {
   const repos = join(box.env.TOKENECONOMIZER_HOME, "repos");
   const [label] = readdirSync(repos);
   return join(repos, label, "claude", name);
 };
-const kept = (box) => Object.values(JSON.parse(readFileSync(stateFile(box, "untool_applied.json"), "utf8")).kept ?? {}).flat();
+const applied = (box) => JSON.parse(readFileSync(stateFile(box, "untool_applied.json"), "utf8"));
+const pruned = (box) => (existsSync(stateFile(box, "untool_applied.json")) ? Object.values(applied(box).by_path).flat().sort() : []);
+const kept = (box) => Object.values(applied(box).kept ?? {}).flat();
 
 test("a tool used once is pruned again after the same idle window as a never-used one", needsTe, () => {
   const box = pruneLab();
   const listed = ["mcp__srv__once", "mcp__srv__never"];
   session(box, "s1", { listed, used: ["mcp__srv__once"] });
   session(box, "s2", { listed });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__never"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__never"]);
   session(box, "s3", { listed });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__never", "mcp__srv__once"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__never", "mcp__srv__once"]);
 });
 
-test("a tool a hook gave back is not kept: unused, it is pruned again", needsTe, () => {
+test("a pruned tool a session used is in the next sessions again, and pruned again once it goes as long unused", needsTe, () => {
   const box = pruneLab();
-  mkdirSync(join(box.repo, "src"));
+  const listed = ["mcp__srv__x"];
+  session(box, "s1", { listed });
+  session(box, "s2", { listed });
+  assert.deepEqual(pruned(box), ["mcp__srv__x"]);
+  session(box, "s3", { listed, used: ["mcp__srv__x"] });
+  assert.deepEqual([pruned(box), kept(box)], [[], []]);
+  session(box, "s4", { listed });
+  session(box, "s5", { listed });
+  assert.deepEqual(pruned(box), ["mcp__srv__x"]);
+});
+
+const settingsOf = (repo) => join(repo, ".claude", "settings.local.json");
+const upkeep = (box) => spawnSync("sh", [te, "--cwd", box.repo, "--host", "claude", "upkeep", "--session", "s0"], { env: teEnv(box.env), encoding: "utf8" });
+
+test("deny rules an earlier version wrote are lifted once, and the tools stay on the list", needsTe, () => {
+  const box = pruneLab();
+  prune(box.repo, box.env, "mcp__srv__x", "Workflow");
+  const file = stateFile(box, "untool_applied.json");
+  const { in_settings, ...old } = applied(box);
+  writeFileSync(file, JSON.stringify(old));
+  mkdirSync(join(box.repo, ".claude"));
+  writeFileSync(settingsOf(box.repo), JSON.stringify({ permissions: { deny: ["Mine", "mcp__srv__x", "Workflow"], allow: ["Bash(ls)"] } }));
+
+  assert.equal(upkeep(box).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(settingsOf(box.repo), "utf8")), { permissions: { deny: ["Mine"], allow: ["Bash(ls)"] } });
+  assert.deepEqual([in_settings, applied(box).in_settings, pruned(box)], [{}, {}, ["Workflow", "mcp__srv__x"]]);
+
+  // A rule the person writes for the same tool later is theirs.
+  writeFileSync(settingsOf(box.repo), JSON.stringify({ permissions: { deny: ["mcp__srv__x"] } }));
+  assert.equal(upkeep(box).status, 0);
+  prune(box.repo, box.env, "mcp__srv__y");
+  assert.deepEqual(deny(box.repo), ["mcp__srv__x"]);
+});
+
+test("rules in a settings file that cannot be read now are lifted at a later start", needsTe, () => {
+  const box = pruneLab();
   prune(box.repo, box.env, "mcp__srv__x");
-  const r = runGuard(search(box.repo, "select:mcp__srv__x"), box.env);
-  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /left mcp__srv__x out/);
-  assert.deepEqual(denied(box.repo), []);
-  assert.deepEqual(kept(box), []);
-  session(box, "s1", { listed: ["mcp__srv__x"] });
-  session(box, "s2", { listed: ["mcp__srv__x"] });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__x"]);
+  const { in_settings: _, ...old } = applied(box);
+  writeFileSync(stateFile(box, "untool_applied.json"), JSON.stringify(old));
+  mkdirSync(join(box.repo, ".claude"));
+  writeFileSync(settingsOf(box.repo), '{ "permissions": ');
+  assert.equal(upkeep(box).status, 0);
+  assert.deepEqual(Object.values(applied(box).in_settings), [["mcp__srv__x"]]);
+  writeFileSync(settingsOf(box.repo), JSON.stringify({ permissions: { deny: ["mcp__srv__x", "Mine"] } }));
+  assert.equal(upkeep(box).status, 0);
+  assert.deepEqual([deny(box.repo), applied(box).in_settings], [["Mine"], {}]);
 });
 
 test("a tool the person gave back stays kept", needsTe, () => {
@@ -343,7 +272,7 @@ test("a tool the person gave back stays kept", needsTe, () => {
   const listed = ["mcp__srv__x", "mcp__srv__y"];
   session(box, "s1", { listed });
   session(box, "s2", { listed });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__y"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__y"]);
 });
 
 test("a tool an unfolded session called stays out of the deny list it would join", needsTe, () => {
@@ -352,7 +281,7 @@ test("a tool an unfolded session called stays out of the deny list it would join
   session(box, "s1", { listed });
   session(box, "s-running", { listed, used: ["mcp__srv__live"], fold: false });
   session(box, "s2", { listed });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__idle"]);
 });
 
 test("a tool a resumed session called after its fold stays out of the deny list", needsTe, () => {
@@ -361,22 +290,18 @@ test("a tool a resumed session called after its fold stays out of the deny list"
   const resumed = session(box, "s1", { listed });
   appendFileSync(resumed, useLines(["mcp__srv__live"], new Date().toISOString()).map((l) => JSON.stringify(l) + "\n").join(""));
   session(box, "s2", { listed });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__idle"]);
 });
 
-test("a list written after a day of waiting holds back a tool an unfolded session called", needsTe, () => {
+test("a list is written as the fold forms it, however short the quiet, with no process left waiting and no settings file touched", needsTe, () => {
   const box = pruneLab({ toolprune_quiet_minutes: 60 });
-  const listed = ["mcp__srv__live", "mcp__srv__idle"];
+  delete box.env.TE_FOLD_SYNC;
+  const listed = ["mcp__srv__idle"];
   session(box, "s1", { listed });
-  session(box, "s-running", { listed, used: ["mcp__srv__live"], fold: false });
   session(box, "s2", { listed });
-  assert.deepEqual(denied(box.repo), []);
-  const file = stateFile(box, "untool.json");
-  const unt = JSON.parse(readFileSync(file, "utf8"));
-  unt.auto_pending.since = Date.now() / 1000 - 25 * 3600;
-  writeFileSync(file, JSON.stringify(unt));
-  assert.equal(spawnSync("sh", [te, "--cwd", box.repo, "toolprune", "apply-pending"], { env: teEnv(box.env), encoding: "utf8" }).status, 0);
-  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__idle"]);
+  assert.equal(JSON.parse(readFileSync(stateFile(box, "untool.json"), "utf8")).auto_pending, undefined);
+  assert.deepEqual([existsSync(stateFile(box, "toolprune-waiter")), existsSync(settingsOf(box.repo))], [false, false]);
 });
 
 test("empstack's own MCP tools, the desktop app's turn tools and the tools empstack's start raise calls are never pruned", needsTe, () => {
@@ -384,7 +309,7 @@ test("empstack's own MCP tools, the desktop app's turn tools and the tools empst
   const listed = ["mcp__empstack__adaptive-autocompact", "mcp__ccd_settings__get_settings", "mcp__ccd_settings__set_setting", "mcp__ccd_turn__update_plan", "mcp__ccd_session_mgmt__get_session", "mcp__ccd_session_mgmt__set_session_model", "mcp__ccd_session_mgmt__set_session_effort", "mcp__srv__y"];
   session(box, "s1", { listed });
   session(box, "s2", { listed });
-  assert.deepEqual(denied(box.repo), ["mcp__srv__y"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__y"]);
 });
 
 // Claude Code's own log of a session from before the plugin, ended `hours` ago, that listed `listed`.
@@ -409,7 +334,7 @@ test("under auto, a list that rests on sessions from before the plugin is writte
   earlier(box, "h2", listed, 2);
   session(box, "s-first", { listed });
   assert.equal(JSON.parse(readFileSync(stateFile(box, "history.json"), "utf8")).imported, 2);
-  assert.deepEqual(denied(box.repo), ["mcp__srv__idle"]);
+  assert.deepEqual(pruned(box), ["mcp__srv__idle"]);
 });
 
 test("the first session start on a fresh machine imports the repository's earlier sessions", needsTe, () => {

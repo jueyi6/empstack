@@ -8,9 +8,10 @@ The defaults:
                                 calls a model through the agent's own CLI (charged to the
                                 ledger) to write facts beyond them, as in the experiments.
                                 "envfacts" alone makes no model call;
-  * toolprune   = "auto"     -- a deny list is applied once the evidence forms it and the
-                                repository's sessions have been idle (toolprune_quiet_minutes),
-                                and named to the next session's model;
+  * toolprune   = "auto"     -- a deny list is applied once the evidence forms it and, but on
+                                Claude Code (empstack), the repository's sessions have been
+                                idle (toolprune_quiet_minutes), and named to the next session's
+                                model;
                                 `toolprune restore` gives it back. "propose" only proposes it,
                                 and writes nothing to the agent's settings until the person
                                 runs `toolprune apply`;
@@ -43,7 +44,8 @@ person can tune by hand:
                                    removed at the next fold;
   * toolprune_quiet_minutes     -- how long every session of the repository must have been idle
                                    before `auto` writes a deny list (0: at once), so that no
-                                   conversation resumed with a warm prompt cache loses it;
+                                   conversation resumed with a warm prompt cache loses it. Not
+                                   on Claude Code (empstack), where each keeps its own list;
   * tool_roles                  -- tools the mechanisms do not know by name, each given the role
                                    of a built-in one, comma-separated `tool=role` (a tool may be
                                    a pattern; role: shell, edit or read), such as an MCP server's

@@ -46,7 +46,7 @@ test("a config.json with a BOM is read by te config show", needsTe, () => {
   assert.equal(JSON.parse(run("config", "show").stdout).loopguard.loopguard_aggr, "aggressive");
 });
 
-// ---- the deny list's writer: restores that overlap, a write that fails ----
+// ---- the deny list's writer, in the settings file Copilot reads: restores that overlap, a write that fails ----
 const lib = fileURLToPath(new URL("../../../plugin/te/lib", import.meta.url));
 const pyEnv = { ...process.env, PYTHONPATH: lib, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" };
 const py = (code, ...args) => spawnSync(python, ["-c", code, ...args], { env: pyEnv, encoding: "utf8", windowsHide: true });
@@ -56,7 +56,7 @@ import sys
 from tokeneconomizer.plugin import denylist
 from tokeneconomizer.plugin.store import Store
 repo, state, *tools = sys.argv[1:]
-denylist.apply(repo, tools, Store(state))
+denylist.apply(repo, tools, Store(state), host="copilot")
 `;
 const RESTORE_AT = `
 import sys, time
@@ -65,14 +65,14 @@ from tokeneconomizer.plugin.store import Store
 repo, state, start, tool = sys.argv[1:]
 while time.time() < float(start): pass
 try:
-    denylist.restore(repo, Store(state), [tool])
+    denylist.restore(repo, Store(state), [tool], host="copilot")
 except Exception as e:
     print(type(e).__name__, e)
     sys.exit(1)
 `;
-const settings = (repo) => join(repo, ".claude", "settings.local.json");
-const denied = (repo) => JSON.parse(readFileSync(settings(repo), "utf8")).permissions?.deny ?? [];
-const left = (repo) => readdirSync(join(repo, ".claude")).filter((f) => f !== "settings.local.json");
+const settings = (repo) => join(repo, ".github", "copilot", "settings.local.json");
+const denied = (repo) => JSON.parse(readFileSync(settings(repo), "utf8")).disabledMcpServers ?? [];
+const left = (repo) => readdirSync(join(repo, ".github", "copilot")).filter((f) => f !== "settings.local.json");
 
 test("restores that overlap each lift their own tool and leave no temporary file", needsPython, async () => {
   const tools = ["mcp__a__x", "mcp__b__x", "mcp__c__x", "mcp__d__x", "mcp__e__x", "mcp__f__x"];
@@ -102,29 +102,6 @@ test("restores that overlap each lift their own tool and leave no temporary file
   }
 });
 
-test("a built-in tool is protected only after a session still listed it under its deny rule", needsPython, () => {
-  const r = py(`
-import json
-from tokeneconomizer.plugin.fold import deny_ignored
-print(json.dumps(sorted(deny_ignored(["CronList"], {"CronCreate", "NotebookEdit", "mcp__x__y"}, ["NotebookEdit", "mcp__x__y", "Workflow"]))))
-`);
-  assert.equal(r.stderr, "");
-  assert.deepEqual(JSON.parse(r.stdout), ["CronList", "NotebookEdit"]);
-});
-
-test("a session that began before the last deny rule was written cannot show the rule ignored", needsPython, () => {
-  // Claude Code does not take a denied tool out of a running session's listing.
-  const r = py(`
-import json
-from tokeneconomizer.plugin.fold import deny_ignored
-print(json.dumps([sorted(deny_ignored(["CronList"], {"NotebookEdit"}, ["NotebookEdit"], started=100, written=200)),
-                  sorted(deny_ignored([], {"NotebookEdit"}, ["NotebookEdit"], started=300, written=200)),
-                  sorted(deny_ignored([], {"NotebookEdit"}, ["NotebookEdit"], started=None, written=200))]))
-`);
-  assert.equal(r.stderr, "");
-  assert.deepEqual(JSON.parse(r.stdout), [["CronList"], ["NotebookEdit"], []]);
-});
-
 test("a deny list write that fails leaves no temporary file and no record of the rule", needsPython, () => {
   const { dir, repo } = lab();
   const state = join(dir, "state");
@@ -142,7 +119,7 @@ def refuse(src, dst):
     return real(src, dst)
 os.replace = refuse
 try:
-    denylist.apply(repo, ["mcp__a__x"], store)
+    denylist.apply(repo, ["mcp__a__x"], store, host="copilot")
 except PermissionError:
     print("raised")
 print(denylist.applied(store))
@@ -152,7 +129,7 @@ print(denylist.applied(store))
   );
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["raised", "[]"]);
-  assert.deepEqual(readdirSync(join(repo, ".claude")), []);
+  assert.deepEqual(readdirSync(join(repo, ".github", "copilot")), []);
 });
 
 test("a settings.local.json that another process holds for a moment is replaced once it is let go", needsPython, () => {
@@ -173,13 +150,13 @@ def flaky(src, dst):
     return real(src, dst)
 os.replace = flaky
 s._WINDOWS = True
-print(denylist.apply(repo, ["mcp__a__x"], Store(state)))
+print(denylist.apply(repo, ["a"], Store(state), host="copilot"))
 `,
     repo,
     state,
   );
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(denied(repo), ["mcp__a__x"]);
+  assert.deepEqual(denied(repo), ["a"]);
 });
 
 test("te without --host does not die on a state file another process removes meanwhile", needsPython, () => {
@@ -208,8 +185,8 @@ print(cli._recent_host(repo))
 test("a settings.local.json that starts with a BOM can be restored from and added to", needsPython, () => {
   const here = lab();
   const { dir, repo } = here;
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  writeFileSync(settings(repo), BOM + JSON.stringify({ permissions: { deny: ["Mine"], allow: ["Bash(ls)"] } }));
+  mkdirSync(join(repo, ".github", "copilot"), { recursive: true });
+  writeFileSync(settings(repo), BOM + JSON.stringify({ disabledMcpServers: ["Mine"], theme: "dark" }));
   const r = pyIn(
     here,
     `
@@ -218,15 +195,15 @@ from tokeneconomizer.plugin import denylist
 from tokeneconomizer.plugin.store import Store
 repo, state = sys.argv[1:]
 store = Store(state)
-print(denylist.apply(repo, ["mcp__a__x"], store))
-print(denylist.restore(repo, store, ["mcp__a__x"]))
+print(denylist.apply(repo, ["a"], store, host="copilot"))
+print(denylist.restore(repo, store, ["a"], host="copilot"))
 `,
     repo,
     join(dir, "state"),
   );
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["['mcp__a__x']", "['mcp__a__x']"]);
-  assert.deepEqual(JSON.parse(readFileSync(settings(repo), "utf8")), { permissions: { deny: ["Mine"], allow: ["Bash(ls)"] } });
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ["['a']", "['a']"]);
+  assert.deepEqual(JSON.parse(readFileSync(settings(repo), "utf8")), { disabledMcpServers: ["Mine"], theme: "dark" });
 });
 
 test("a detached te starts in its state folder and not in the repository, which Windows then cannot move or remove", needsPython, () => {

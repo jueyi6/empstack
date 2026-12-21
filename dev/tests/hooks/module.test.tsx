@@ -2101,52 +2101,6 @@ const jsonl = (...lines: unknown[]) => lines.map(line => `${JSON.stringify(line)
 let useId = 0
 const used = (name: string, input: Record<string, unknown>) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `u${++useId}`, name, input }] } })
 const said = (text: string) => ({ type: 'user', message: { role: 'user', content: text } })
-const PRUNED = '/repo/.claude/settings.local.json'
-const denied = (...tools: string[]) => JSON.stringify({ permissions: { deny: tools } })
-const restore = (mine: string[]) => (argv: readonly string[], disk: Map<string, string>) => {
-  const lifted = argv.slice(argv.indexOf('restore') + 1).filter(tool => !mine.includes(tool))
-  const deny = (JSON.parse(disk.get(PRUNED) ?? '{}').permissions?.deny ?? []) as string[]
-  disk.set(PRUNED, denied(...deny.filter(tool => !lifted.includes(tool))))
-}
-
-test('a call of a tool TokenEconomizer pruned is refused once, with its rule lifted, and the next call runs', async ($, on) => {
-  const { runs, calls } = engine(on, { disk: { [PRUNED]: denied('ListPlugins', 'CronList'), '/repo/.git/HEAD': 'ref' }, run: restore([]) })
-  await $.session.start(START)
-  expect((await $.tool.call({ tool: 'ListPlugins' })).deny).toBe(
-    "[empstack] The user did not decline this. TokenEconomizer's tool pruning had denied ListPlugins in this repository, because its earlier sessions did not use it. The rule is lifted now: call ListPlugins again.",
-  )
-  expect(runs.length).toBe(1)
-  expect([runs[0]?.[0], runs[0]?.slice(2)]).toEqual(['sh', ['--cwd', '/repo', '--host', 'claude', 'toolprune', 'restore', '--hook', 'ListPlugins']])
-  expect(runs[0]?.[1]).toMatch(/[\\/]te[\\/]scripts[\\/]te$/)
-  expect((await $.tool.call({ tool: 'ListPlugins' })).deny).toBeUndefined()
-  expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toBeUndefined()
-  expect(calls.map(call => call.tool)).toEqual(['ListPlugins', 'Bash'])
-  expect(runs.length).toBe(1)
-})
-
-test('restores that start at once run one after the other', async ($, on) => {
-  const { runs, busiest } = engine(on, { disk: { [PRUNED]: denied('ListPlugins', 'CronList'), '/repo/.git/HEAD': 'ref' }, run: restore([]), runTakes: 30 })
-  await $.session.start(START)
-  await Promise.all([$.tool.call({ tool: 'ListPlugins' }), $.tool.call({ tool: 'CronList' })])
-  expect([runs.length, busiest()]).toEqual([2, 1])
-})
-
-test('a deny rule the person wrote, or one past the repository root, is left to Claude Code', async ($, on) => {
-  const { runs, calls } = engine(on, { disk: { [PRUNED]: denied('CronList'), '/repo/src/.git/HEAD': 'ref' }, run: restore(['CronList']) })
-  await $.session.start(START)
-  expect((await $.tool.call({ tool: 'CronList' })).deny).toBeUndefined()
-  expect(runs).toEqual([])
-  expect(calls.map(call => call.tool)).toEqual(['CronList'])
-})
-
-test('a pruned tool restore keeps is not refused', async ($, on) => {
-  const { runs, calls } = engine(on, { disk: { [PRUNED]: denied('CronList'), '/repo/.git/HEAD': 'ref' }, run: restore(['CronList']) })
-  await $.session.start(START)
-  expect((await $.tool.call({ tool: 'CronList' })).deny).toBeUndefined()
-  expect(runs.length).toBe(1)
-  expect(calls.map(call => call.tool)).toEqual(['CronList'])
-})
-
 test('a worker subagent starts with the worker contract after what the hooks beneath add, and another type with only theirs', async ($, on) => {
   const { root } = engine(on)
   on('classic.SubagentStart', (_, e) => ({ additionalContext: [`beneath ${e.agent_type}`] }))
@@ -2197,12 +2151,12 @@ test("a state folder that could not be named at one event is named at the next, 
 })
 
 test('a shell that could not be looked for at one event is looked for at the next', async ($, on) => {
-  const { runs } = engine(on, { disk: { [PRUNED]: denied('ListPlugins', 'CronList'), '/repo/.git/HEAD': 'ref' }, run: restore([]), envRefusedOnce: ['CLAUDE_CODE_GIT_BASH_PATH'] })
+  const { runs } = engine(on, { disk: tePin(), envRefusedOnce: ['CLAUDE_CODE_GIT_BASH_PATH'], logs: [/no sh found to run te/, /EIO: CLAUDE_CODE_GIT_BASH_PATH/] })
   await $.session.start(START)
-  await $.tool.call({ tool: 'ListPlugins' })
+  await $.classic.SessionStart({ ...AT, source: 'startup' } as never)
   expect(runs).toEqual([])
-  await $.tool.call({ tool: 'CronList' })
-  expect(runs.map(argv => argv[0])).toEqual(['sh'])
+  await $.classic.SessionEnd(END)
+  expect(detached(runs)).toEqual([FOLD()])
 })
 
 const PICK = /bigger model than Haiku/
@@ -3134,6 +3088,74 @@ const END = { ...AT, reason: 'other' } as never
 const detached = (runs: (readonly string[])[]) => runs.map(argv => [argv[2]?.endsWith('&'), argv[4]?.replace(/\\/g, '/').replace(/^[A-Z]:/, ''), argv.slice(7)])
 const FOLD = (home = TE) => [true, `${home}/repos/repo-1/claude/fold.log`, ['fold', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']]
 
+const OFF_LIST = (...tools: string[]) => ({ ...tePin(), [`${TE}/repos/repo-1/claude/untool_applied.json`]: JSON.stringify({ by_path: { '/repo/.claude/settings.local.json': tools }, kept: {}, in_settings: {} }) })
+const POOL = ['Bash', 'ToolSearch', 'Workflow', 'mcp__gh__list', 'mcp__gh__issue', 'mcp__gh__pull', 'mcp__docs__read'].map(name => ({ name, description: '', mcp: name.startsWith('mcp__') }))
+const offers = async ($: Parameters<TestBody>[0], agentId?: string) => {
+  const shown = []
+  for (const { name } of POOL) if (((await $.tool.offer({ tool: name, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered) shown.push(name)
+  return shown
+}
+const pruning = (on: Parameters<TestBody>[1], world: World = {}, found: string[] = []) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  on('tool.describe', (_, e) => ({ ...e, isDeferred: false }) as never)
+  const box = engine(on, { listed: POOL as never, disk: OFF_LIST('Workflow', 'mcp__gh__issue', 'mcp__gh__pull', 'mcp__gone__x'), ...world })
+  on('tool.run', { tool: ['ToolSearch'] }, (_, e) => ({ result: { matches: found, query: (e as { query: string }).query, total_deferred_tools: 9 } }) as never)
+  return box
+}
+const search = ($: Parameters<TestBody>[0], query: string, more: object = {}) => $.tool.call({ tool: 'ToolSearch', query, max_results: 5, ...more } as never) as Promise<{ result: { matches: string[] }; context?: string[] }>
+
+test("tool pruning hides its MCP tools from the session, folds its built-in ones to a name, and starts no process", async ($, on) => {
+  const { runs } = pruning(on)
+  await $.session.start(START)
+  expect(await offers($)).toEqual(['Bash', 'ToolSearch', 'Workflow', 'mcp__gh__list', 'mcp__docs__read'])
+  expect(((await $.tool.describe({ tool: 'Workflow', description: 'd', provider: { kind: 'engine' } } as never)) as { isDeferred?: boolean }).isDeferred).toBe(true)
+  expect(((await $.tool.describe({ tool: 'Bash', description: 'd', provider: { kind: 'engine' } } as never)) as { isDeferred?: boolean }).isDeferred).toBe(false)
+  expect(runs).toEqual([])
+})
+
+test("one search for a pruned tool loads it, in the conversation that searched and the process that resumes it", async ($, on) => {
+  const { disk, runs } = pruning(on)
+  await $.session.start(START)
+  await offers($)
+  expect((await search($, 'select:mcp__gh__issue')).result.matches).toEqual(['mcp__gh__issue'])
+  expect(await offers($)).toContain('mcp__gh__issue')
+  expect(((await $.tool.offer({ tool: 'mcp__gh__issue', for: 'list', provider: { kind: 'engine' } } as never)) as { breakPromptCache?: boolean }).breakPromptCache).toBe(true)
+  // Its server's other pruned tool is named again too.
+  expect(await offers($)).toContain('mcp__gh__pull')
+  expect([...disk.keys()].filter(path => path.includes('shown-tools')).length).toBe(2)
+  expect(runs).toEqual([])
+})
+
+test('a search for a pruned tool of a server that is gone, or for no pruned tool, is answered as it was', async ($, on) => {
+  pruning(on, {}, ['mcp__docs__read'])
+  await $.session.start(START)
+  for (const query of ['select:mcp__gone__x', 'docs read']) expect((await search($, query)).result.matches).toEqual(['mcp__docs__read'])
+  expect(await offers($)).not.toContain('mcp__gh__issue')
+})
+
+test("a tool one agent brought back can be brought back by another's search", async ($, on) => {
+  pruning(on)
+  await $.session.start(START)
+  expect((await search($, 'select:mcp__gh__issue', { agentId: 'a1' })).result.matches).toEqual(['mcp__gh__issue'])
+  expect((await search($, 'select:mcp__gh__issue')).result.matches).toEqual(['mcp__gh__issue'])
+})
+
+test('a session keeps the list it started with, whatever the repository prunes after', async ($, on) => {
+  const { disk } = pruning(on)
+  const doc = `${TE}/repos/repo-1/claude/sessions/S1.json`
+  disk.set(doc, JSON.stringify({ session_id: 'S1', pruned_seen: ['mcp__docs__read'] }))
+  await $.session.start(START)
+  expect(await offers($)).toEqual(['Bash', 'ToolSearch', 'Workflow', 'mcp__gh__list', 'mcp__gh__issue', 'mcp__gh__pull'])
+  await $.classic.SessionStart({ ...AT, source: 'resume' } as never)
+  expect(teDoc(disk).pruned_seen).toEqual(['mcp__docs__read'])
+})
+
+test('with tool pruning off every tool is offered', async ($, on) => {
+  pruning(on, { disk: { ...OFF_LIST('Workflow', 'mcp__gh__issue'), [`${TE}/config.json`]: '{"toolprune":"off"}' } })
+  await $.session.start(START)
+  expect(await offers($)).toEqual(POOL.map(({ name }) => name))
+})
+
 test('a session TokenEconomizer never recorded leaves it out', async ($, on) => {
   const { disk, runs } = engine(on, { disk: {} })
   await $.session.start(START)
@@ -3403,25 +3425,21 @@ test("on Windows TokenEconomizer's command line runs under the sh of the Git on 
       [`${home}/repos/repo-1/claude/envelope.json`]: usual(40)[`${TE}/repos/repo-1/claude/envelope.json`],
       '/Program Files/Git/cmd/git.exe': '',
       '/Program Files/Git/bin/sh.exe': '',
-      [PRUNED]: denied('CronList'),
-      '/repo/.git/HEAD': 'ref',
     },
     platform: 'windows',
     env: { USERPROFILE: 'C:\\Users\\me', PATH: 'C:\\Windows\\system32;"C:\\Program Files\\Git\\cmd"' },
-    run: (argv, disk) => (argv.includes('toolprune') ? restore([])(argv, disk) : ''),
   })
   const sh = 'C:\\Program Files\\Git\\bin\\sh.exe'
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'CronList' })).deny).toMatch(/The rule is lifted now: call CronList again\.$/)
   for (let n = 1; n <= 20; n++) await $.classic.PostToolUseFailure(failingEdit(n))
   await $.classic.SessionEnd(END)
   const { id } = JSON.parse(disk.get(`${home}/repos/repo-1/claude/judge/S1.request.json`) ?? '{}')
   expect(id).toMatch(/^p1:0:1:\d+\.\d{3}$/)
-  expect(runs.map(argv => argv[0])).toEqual([sh, sh, sh])
-  expect(runs[0]?.[1]?.replace(/\\/g, '/')).toMatch(/\/te\/scripts\/te$/)
-  expect(runs[1]?.[2]).toMatch(/&$/)
-  expect(runs[1]?.slice(5, 6)).toEqual([sh])
-  expect(runs[1]?.slice(7)).toEqual(['judge', '--session', 'S1', '--job', id, '--host', 'claude', '--cwd', '/repo'])
+  expect(runs.map(argv => argv[0])).toEqual([sh, sh])
+  expect(runs[0]?.[2]).toMatch(/&$/)
+  expect(runs[0]?.slice(5, 6)).toEqual([sh])
+  expect(runs[0]?.[6]?.replace(/\\/g, '/')).toMatch(/\/te\/scripts\/te$/)
+  expect(runs[0]?.slice(7)).toEqual(['judge', '--session', 'S1', '--job', id, '--host', 'claude', '--cwd', '/repo'])
 })
 
 for (const env of [{ TE_DISABLE: '1' }, { TE_SIDECALL: 'yes' }])
@@ -3822,14 +3840,6 @@ test('the folders a session uses are worked out from the environment once, not a
     await $.classic.PostToolUse({ tool_name: 'Grep', tool_input: { pattern: `p${n}` }, tool_use_id: `u${n}`, tool_response: {} } as never)
   }
   expect(envReads.filter(name => name === 'CLAUDE_CONFIG_DIR').length).toBe(1)
-})
-
-test('a call of a tool no settings deny reads no tool pruning rule', async ($, on) => {
-  const { touched } = engine(on, { disk: { '/repo/.git/HEAD': 'ref' } })
-  await $.session.start(START)
-  touched.length = 0
-  await $.tool.call({ tool: 'Bash', command: 'ls' })
-  expect(touched.filter(path => path.endsWith('settings.local.json'))).toEqual([])
 })
 
 test('session start waits for no playbook read, and a playbook read meanwhile still shows once they land', async ($, on) => {
