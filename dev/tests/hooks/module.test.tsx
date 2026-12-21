@@ -1907,6 +1907,9 @@ test('adaptive: what comes in while empstack compacts from no person, or a slash
   sent.meanwhile = async () => {
     for (const kind of ['task-notification', 'peer', 'unclassified', 'scheduled-trigger']) await $.prompt.submit({ text: 'not the person', wait: false, origin: { kind } } as never)
     await $.prompt.submit({ text: '/cost', wait: false, command: { name: 'cost', args: '' }, origin: { kind: 'composer' } } as never)
+    // The desktop app reports on a session or a pull request through the SDK, the way a host sends a person's words.
+    for (const event of ['side-sessions-event', 'ci-monitor-event'])
+      await $.prompt.submit({ text: `<system-reminder>\nThe session you started ended its turn.\n</system-reminder>\n<${event}>\nstate: idle\n</${event}>`, wait: false, origin: { kind: 'sdk' } } as never)
   }
   await ask($, KEEP)
   await $.turn.complete(answered('Done.'))

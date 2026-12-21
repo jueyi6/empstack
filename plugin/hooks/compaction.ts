@@ -32,6 +32,9 @@ let keep: string | undefined
 const carried: { text: string; isOvertaken: boolean }[] = []
 // Typed in the terminal, sent through Remote Control, an SDK host, or the desktop app (`human`, 2.1.347).
 const PERSON = new Set(['composer', 'bridge', 'sdk', 'human'])
+// The desktop app's own reports, on a session it started or a pull request it watches, come through the SDK too.
+const APP_EVENT = /^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)*<[a-z-]+-event[\s>]/
+const isPersons = (e: PromptSubmitInput) => PERSON.has(e.origin.kind) && !(e.origin.kind === 'sdk' && APP_EVENT.test(e.text))
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
 // The checkpoint note comes once per compaction cycle.
@@ -76,7 +79,7 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
     return isOvertaken ? { drop: 'empstack did not send the request it carried: your message came first.' } : []
   }
   // A slash command may never reach the model, and the request would go with it unseen.
-  if (e.command || !PERSON.has(e.origin.kind)) return []
+  if (e.command || !isPersons(e)) return []
   const open = carried.filter(entry => !entry.isOvertaken)
   for (const entry of open) entry.isOvertaken = true
   return open.map(entry => `empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: ${entry.text}`)
