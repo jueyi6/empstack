@@ -306,6 +306,13 @@
    "to": "\"worktree\": temporary git worktree (isolated repo copy). \"remote\": remote cloud environment (always background; availability gated)."
   },
   {
+   "at": "tool Agent isolation",
+   "lines": [
+    "642fada3517fd430bc124681f0bed1d2ae52ea29636212b44543eac1f19cdc0e"
+   ],
+   "to": "\"worktree\": temporary git worktree (isolated repo copy). \"remote\": a separate app session on this machine (always background; availability gated)."
+  },
+  {
    "at": "tool AskUserQuestion",
    "lines": [
     "8981b8b3874ffd0a913965d968dff9dc5755d4eaf6fbf1fb5ead84aefea718c7"
@@ -713,6 +720,16 @@
    "at": "tool SendUserFile display",
    "lines": [
     "ed20338d4304961722fa0ef2ff0667fb61c9561ae60498c60087c3ebb7df91c2"
+   ],
+   "to": null,
+   "if": [
+    "a65cd7c0736eea04a8a9d53aca859f58d0039f11abd978767baf80ffa40247ee"
+   ]
+  },
+  {
+   "at": "tool SendUserFile display",
+   "lines": [
+    "f5e51a3c969bac36e1f63d7b146897b1c17f44dc890e0422acaddc35a6aebde3"
    ],
    "to": null,
    "if": [
