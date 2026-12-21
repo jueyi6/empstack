@@ -198,6 +198,7 @@ const engine = (
   let board = switches
   let boardReads = 0
   let invalidations = 0
+  let registeredWhenDrawn = 0
   let settingsReads = 0
   const files: Record<string, string | undefined> = { 'settings.json': settingsFile, 'empstack/hub.json': hubFile }
   const writes: string[] = []
@@ -425,6 +426,7 @@ const engine = (
   })
   on('ui.invalidate', (_, e, next) => {
     invalidations++
+    registeredWhenDrawn = registered.length
     return next(e)
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -480,7 +482,7 @@ const engine = (
     writes,
     settingsReads: () => settingsReads,
     boardReads: () => boardReads,
-    invalidations: () => invalidations,
+    invalidations: () => invalidations, registeredWhenDrawn: () => registeredWhenDrawn,
     disk,
     runs,
     inits,
@@ -4653,6 +4655,15 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   await ui.press({ key: 'pick:default:gpt-one' })
   expect(world.board()).toMatch(/^default: gpt-one high\b/m)
   await ui.unmount()
+})
+
+test('the sidebar draws again once the kept models are in use, since it opened before', async ($, on) => {
+  const world = gptWorld(on, { settingsFile: '{}\n', settings: {}, disk: { '/data/gpt-model.json': JSON.stringify({ ...GPT_MODEL, models: GPT_MODELS }) } })
+  await $.session.start(START)
+  await settled()
+  expect(world.opened).toEqual([])
+  expect(world.registered.map(({ name }) => name)).toContain('gpt')
+  expect(world.registeredWhenDrawn()).toBe(world.registered.length)
 })
 
 const linkRows = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) => (await switchRows(ui, 'Switches')).filter(row => /^(gpt|gemini):/.test(row))

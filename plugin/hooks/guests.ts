@@ -311,6 +311,8 @@ export async function followAll($: EngineInterface) {
 export async function offered($: EngineInterface) {
   void renewCodex($).catch(error => report($, 'Codex update', error))
   for (const company of NAMES) await offer($, company).catch(error => report($, company, error))
+  // The sidebar opened before the companies here were known.
+  $.ui.invalidate('ui.render')
 }
 
 const turns = guestTurns()
