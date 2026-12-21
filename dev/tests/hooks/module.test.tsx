@@ -95,6 +95,8 @@ type World = {
   settingsFile?: string
   hubFile?: string
   usage?: () => { tokens: number; window: number }
+  // The organization's data rules `$.session.info()` tells; undefined while they are not known.
+  dataRules?: () => string[] | undefined
   isRegisterRefused?: boolean
   disk?: Record<string, string>
   run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | { exitCode: number } | void
@@ -156,6 +158,7 @@ const engine = (
     settingsFile,
     hubFile,
     usage = () => ({ tokens: 50_000, window: 1_000_000 }),
+    dataRules = () => [],
     isRegisterRefused = false,
     disk: diskFiles,
     sessionModel,
@@ -411,7 +414,7 @@ const engine = (
     return { value: names.map(name => ({ name, kind: isPlaybooks ? ('file' as const) : ('dir' as const), size: 0, mtimeMs: 0, isLink: false })) }
   })
   // As Claude Code answers it: only session.start's input says whether a person is at the prompt.
-  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform } }))
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, dataRules: dataRules() } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.list', () => ({ value: listed }))
   on('tool.register', (_, e) => {
@@ -4758,6 +4761,31 @@ test('the image tool draws by the ChatGPT plan first and by Gemini where that fa
   expect(asked.map(({ company }) => company)).toEqual(['gpt', 'gemini', 'gpt'])
   await ui.unmount()
 })
+
+for (const [name, rules, reason] of [
+  ['under a data rule of the organization', ['zdr'], /data rules \(zdr\)/i],
+  ['while the data rules are not known', undefined, /has not said yet/],
+] as const)
+  test(`nothing goes to OpenAI or Google ${name}: no picture request and no bridge for a conversation, and Claude is told why`, async ($, on) => {
+    const drawn: unknown[] = []
+    const world = gptWorld(on, {
+      switches: 'image model: auto\nfeature: gpt high\n',
+      dataRules: () => rules && [...rules],
+      disk: { '/data/gpt-model.json': JSON.stringify(DRAWS) },
+      run: argv => (argv[1]?.endsWith('image.mjs') ? (drawn.push(argv), '{"file":"/cat.png"}') : ''),
+    })
+    // The rules are asked for again for two seconds before they count as not known.
+    const waited = async <T,>(call: Promise<T>) => {
+      for (let i = 0; i < 6; i++) await world.clock.advance(500)
+      return call
+    }
+    await $.session.start(START)
+    await settled()
+    expect(((await waited($.tool.run({ tool: IMAGE, prompt: 'A cat', file: 'cat.png' } as never))) as { deny?: string }).deny).toMatch(reason)
+    // The kit has no http.fetch: a spawn asks for the bridge as a conversation's request does.
+    await waited($.agent.spawn({ ...SPAWN, prompt: 'Go.\nSwitch: feature', model: 'opus' }))
+    expect([drawn, world.opened]).toEqual([[], []])
+  })
 
 test('a company whose models were listed over a day ago is asked again beside the session, and one listed today is not', async ($, on) => {
   const day = 24 * 3_600_000

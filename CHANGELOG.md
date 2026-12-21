@@ -9,6 +9,7 @@
 ### Fixed
 
 - The finish check leaves a turn alone that scheduled its own wake-up (`CronCreate`, `ScheduleWakeup`, `/loop`) and ends with its plan open. It read running background work only, so it told Claude to go on with a plan that waits for the clock.
+- Nothing of a session goes to OpenAI or Google while data rules of the organization (HIPAA, zero data retention) apply to it, or while Claude Code cannot tell yet: Claude answers in place of a GPT or Gemini model and says why, and the `image` tool draws nothing. Requests went out whatever the rules said.
 
 ## 0.15.51.24 (2026-12-22)
 

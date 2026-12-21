@@ -185,6 +185,25 @@ async function bridge($: EngineInterface, company: Company): Promise<Bridge | Re
   return found
 }
 
+// An organization's data rules (HIPAA, zero data retention) are with Anthropic, so under one nothing of the session goes to another company. The
+// engine's word is to read them before each send and to take rules that are not known for rules in force; its answer may come a moment late.
+const RULES_WAIT_MS = 500
+export async function heldBack($: EngineInterface): Promise<string | undefined> {
+  const read = async () => (await $.session.info()).dataRules
+  let rules = await read()
+  for (let tries = 0; rules === undefined && tries < 4; tries++) {
+    await $.clock.sleep(RULES_WAIT_MS)
+    rules = await read()
+  }
+  if (rules === undefined) return 'Claude Code has not said yet whether data rules of your organization apply, so nothing was sent outside Claude'
+  if (rules.length > 0) return `data rules (${rules.join(', ')}) of your organization apply to this session, so nothing goes outside Claude`
+}
+
+async function bridgeToSend($: EngineInterface, company: Company): Promise<Bridge | Refused> {
+  const reason = await heldBack($)
+  return reason === undefined ? bridge($, company) : { reason }
+}
+
 // The main conversation's model while it is a guest.
 let main: string | undefined
 
@@ -339,7 +358,7 @@ export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e
   const wanted = e.fork ? undefined : guestOf(seat) ? seat : seat === 'auto' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
-  const found = await bridge($, company)
+  const found = await bridgeToSend($, company)
   const model = wanted === company && found.reason === undefined ? modelOf(company) : wanted
   const result = await next({ ...e, model })
   if (result.agentId !== undefined) turns.fallsBackOn(result.agentId, e.model)
@@ -351,7 +370,7 @@ export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => P
     await follow($, company)
     return usable.has(company) && guests.has(company)
   }
-  return turns.route(e, { bridge: company => bridge($, company), next, toClaude, named: company => board.guestModel[company], isConnected })
+  return turns.route(e, { bridge: company => bridgeToSend($, company), next, toClaude, named: company => board.guestModel[company], isConnected })
 }
 
 // The desktop app's model button names only the models of its own list and calls any other unsupported, so there a line under the prompt names the

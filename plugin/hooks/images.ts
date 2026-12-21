@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { stateRoot } from './config'
 import { guests, usable } from './guest-models'
-import { NO_NODE, codexHere, messageOf, nodeHere } from './guests'
+import { NO_NODE, codexHere, heldBack, messageOf, nodeHere } from './guests'
 import { blocked } from './lib/blocked.mjs'
 import { COMPANIES, type Company } from './lib/switchboard.mjs'
 import { board } from './switches'
@@ -56,6 +56,8 @@ export async function draw($: EngineInterface, e: { prompt?: unknown; file?: unk
   const images = e.images ?? []
   if (typeof e.prompt !== 'string' || !e.prompt.trim() || typeof e.file !== 'string' || !e.file.trim() || !Array.isArray(images) || !images.every(path => typeof path === 'string'))
     return { deny: 'image takes prompt and file, and images as a list of paths.' }
+  const held = await heldBack($)
+  if (held !== undefined) return { deny: `${held[0].toUpperCase()}${held.slice(1)}. No picture was asked for.` }
   const [node, cwd, folder] = await Promise.all([nodeHere($), $.session.cwd(), stateRoot($)])
   if (node === undefined) return { deny: NO_NODE }
   const whole = (path: string) => (isAbsolute(path) ? path : `${cwd}/${path}`)
