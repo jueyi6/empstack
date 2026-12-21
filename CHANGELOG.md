@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- An MCP server's instructions, held while its tools are pruned, come back with the tools after the plugin was reloaded in between. Claude Code sent the line that stands in for them again, and empstack kept that line as the instructions.
 - For maintainers: the macOS install smoke runs inside the macOS `check` job, so a pull request waits for one scarce hosted macOS runner, not two.
 - For maintainers: `engine-bench.mjs` times a session's exit to the end of the process. It stopped at the debug log's last line, which without empstack comes about half a second before the process ends, so the docs gave an exit cost of 750 to 900 ms; it is about 180 to 330. The tool call figures take in two new rounds.
 

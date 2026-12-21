@@ -64,6 +64,14 @@ test("once the server's tools are back, its instructions are handed over once in
   assert.equal(await handBack({ ...main, agent_id: "a1" }, io), back);
 });
 
+test("a delta sent again with its held line, as after a plugin reload, keeps the instructions held before", async () => {
+  const io = world({ deny: ["mcp__probe__ping"] });
+  const held = await holdBack(delta("## probe\nCall ping first."), main, io);
+  assert.equal(await holdBack(held, main, io), held);
+  io.tools.push("mcp__probe__ping");
+  assert.equal(await handBack(main, io), "[empstack] Instructions of the MCP server probe, held while its tools were pruned:\n\nCall ping first.");
+});
+
 test("with nothing held, handing back reads no tool list", async () => {
   const io = { ...world(), toolNames: async () => assert.fail("no tool list needed") };
   assert.equal(await handBack(main, io), undefined);

@@ -33,7 +33,8 @@ export async function holdBack(text, input, io) {
   // and one sent whole again, its tools back, leaves a record with no text, which voids the earlier one.
   const held = await Promise.all(
     blocks.map(async ({ server, body, isDenied, isBack }) => {
-      if (!isDenied) return false;
+      // Claude Code can send a delta again as it was changed here: the text is in the record of the first time.
+      if (!isDenied || body === STUB) return false;
       const record = isBack ? { server, id } : { server, body, id };
       return saveFact(input, io, KIND, undefined, fileOf(server), record).then(() => !isBack, () => false);
     }),
