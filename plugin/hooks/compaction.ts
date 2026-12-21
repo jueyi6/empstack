@@ -250,7 +250,8 @@ export async function request($: EngineInterface, e: Request) {
     queued = { compact, next: given(e.next) }
     said.push('empstack compacts as this turn ends. End it now in one line.')
   }
-  return { result: said.join(' ') }
+  // The call ends the turn, which saves the request that only closes it. A Claude Code without isEnd reads the words.
+  return { result: said.join(' '), ...(compact && queued && { isEnd: true }) }
 }
 
 // The request carried on arrives as its own message, so the summary leaves it out.

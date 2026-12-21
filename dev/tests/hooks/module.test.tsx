@@ -1668,7 +1668,7 @@ test('adaptive: Stop sends nothing back while a compaction is queued, and checks
   const sent = adaptive(on, undefined, undefined, false, [], { '/t.jsonl': jsonl(said('go'), used('TodoWrite', plan)) })
   await $.session.start(START)
   const isSentBack = async () => JSON.stringify(await $.classic.Stop({ ...AT, prompt_id: 'p1', stop_hook_active: false } as never)).includes('Your plan still has open items')
-  expect(await ask($, KEEP)).toEqual({ result: QUEUED })
+  expect(await ask($, KEEP)).toEqual({ result: QUEUED, isEnd: true })
   expect(await isSentBack()).toBe(false)
   expect(sent.compactions).toEqual([])
   await $.turn.complete(answered('Compacting first.'))
@@ -1677,6 +1677,16 @@ test('adaptive: Stop sends nothing back while a compaction is queued, and checks
   await $.prompt.submit(typed('next task'))
   await ask($, { autocompact: '600k' })
   expect(await isSentBack()).toBe(true)
+})
+
+test('adaptive: the context tool ends the turn only where it queued a compaction, and is on no subagent\'s list', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  adaptive(on)
+  await $.session.start(START)
+  expect(((await ask($, { autocompact: '600k' })) as { isEnd?: boolean }).isEnd).toBeUndefined()
+  expect(((await ask($, KEEP)) as { isEnd?: boolean }).isEnd).toBe(true)
+  const isOffered = async (tool: string, agentId?: string) => ((await $.tool.offer({ tool, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered
+  expect([await isOffered(CONTEXT), await isOffered(CONTEXT, 'a1'), await isOffered('mcp__gh__list', 'a1')]).toEqual([true, false, true])
 })
 
 test('adaptive: every prompt carries a short meter, asking about room past 75% of where it compacts', async ($, on) => {
@@ -1841,7 +1851,7 @@ test('adaptive: the size line keeps the settings the session started with; a set
 test('adaptive: a compact call compacts as the turn ends, then sends the next request, once per prompt the person sends', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start(START)
-  expect(await ask($, KEEP)).toEqual({ result: QUEUED })
+  expect(await ask($, KEEP)).toEqual({ result: QUEUED, isEnd: true })
   expect(sent.compactions).toEqual([])
   await $.turn.complete(answered('Done.'))
   expect(sent.compactions).toEqual([KEPT])

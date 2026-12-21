@@ -5,6 +5,8 @@
 ### Changed
 
 - The context line Claude gets beside each prompt is a sentence, `Context: 153k tokens in use, auto-compacts at 317k.`, in place of `ctx 153k/317k`, and it goes on with what the last turn and the conversation took: turns, model requests, tokens, cost and working time, subagents included. Claude can now report those instead of guessing. Three fresh Haiku runs of three took the 317k of the old line for the model's whole window; all three read the new one as the compaction point.
+- When Claude compacts the chat with the `adaptive-autocompact` tool, the call ends the turn. Claude used to answer once more just to end it, with the whole conversation read again: 70 times in 30 days of one person's sessions, 256k tokens each at the median.
+- Subagents no longer get the `adaptive-autocompact` tool, which refused them anyway. Each of their requests is 322 tokens shorter.
 
 ### Fixed
 

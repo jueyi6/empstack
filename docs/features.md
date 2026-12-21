@@ -147,7 +147,7 @@ On by default; `adaptive autocompact: off` turns it off. The lead sees a meter, 
 
 The lead gets a tool, `mcp__empstack__adaptive-autocompact`, listed only while adaptive autocompact is on, with `compact` (what the summary must keep), `next` (the request to start once compacted), `autocompact` (a size you asked for, `400k` or `default`; with `once`, only until the next compaction) and `raise` (the lead's own move). Its description tells the lead to compact before a request that does not build on the chat, at any size.
 
-When the turn ends, the session compacts the way `/compact` does, keeps its ID, and sends `next`.
+A call with `compact` ends the turn. The session then compacts the way `/compact` does, keeps its ID, and sends `next`.
 
 `autocompact` sets this session's point as `/empstack-adaptive-autocompact` does. `raise` changes this session alone, at most 25% above the size you set or the session started with, and the next compaction puts it back. The `next` request shows as nothing in the chat (dim in the full transcript, ctrl+o), so nothing appears as yours. Adaptive autocompact compacts at most once per request, so the lead cannot loop.
 

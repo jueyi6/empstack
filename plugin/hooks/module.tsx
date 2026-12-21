@@ -165,6 +165,9 @@ export const register: Register = (on, options) => {
       : { deny: 'Only the main conversation compacts or moves where it auto-compacts.' },
   )
 
+  // A fork keeps its parent's list, so the refusal above stays.
+  on('tool.offer', { tool: 'mcp__empstack__adaptive-autocompact', for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
+
   on('tool.run', { tool: 'mcp__empstack__image' }, ($, e) => draw($, e))
 
   for (const command of [COMMAND, LEGACY_COMMAND])

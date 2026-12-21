@@ -147,7 +147,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 리드는 adaptive autocompact가 켜져 있을 때만 목록에 오르는 도구 `mcp__empstack__adaptive-autocompact`를 받습니다. 입력은 `compact`(요약에 남길 것), `next`(압축 뒤 바로 시작할 요청), `autocompact`(사용자가 요청한 크기, `400k` 또는 `default`. `once`를 함께 주면 다음 압축까지만), `raise`(lead가 스스로 하는 이동)입니다. 도구 설명은 요청이 앞선 대화를 이어받지 않으면 크기와 상관없이 먼저 압축하라고 알려 줍니다.
 
-턴이 끝나면 `/compact`와 같은 압축을 돌려 세션 ID가 그대로이고, 이어서 `next` 요청을 보냅니다.
+`compact`를 담아 부르면 턴이 바로 끝납니다. 이어서 `/compact`와 같은 압축을 돌려 세션 ID가 그대로이고, 이어서 `next` 요청을 보냅니다.
 
 `autocompact`는 `/empstack-adaptive-autocompact`처럼 이 세션의 지점을 정합니다. `raise`는 이 세션만 바꾸며, 사용자가 정한 크기나 세션 시작 때 크기보다 25%까지만 올릴 수 있고, 다음 압축이 일어나면 되돌아갑니다. `next` 요청은 대화에 그려지지 않아(전체 기록 ctrl+o에는 흐리게 남음) 사용자 메시지처럼 보이지 않습니다. adaptive autocompact는 요청 하나에 한 번만 압축해서 리드가 루프에 빠지지 않습니다.
 
