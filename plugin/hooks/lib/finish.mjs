@@ -145,15 +145,18 @@ function leadWaits(input, cycleLines) {
 }
 
 const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
+const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 const QUESTION = /[?？][)\]*_`"'”’]*$/;
 
 // A turn that ends on a question waits for the person's answer. One that started or messaged a nested session waits
-// for that session, and the app wakes the lead when the session ends its turn.
+// for that session, and the app wakes the lead when the session ends its turn. One that scheduled its own wake-up waits
+// for that; a schedule of an earlier request may repeat all session and holds nothing.
 function waitsOnOthers(input, lines, cycleLines) {
   const { results } = scan(cycleLines);
+  const isWakeSet = Array.isArray(input.session_crons) && input.session_crons.length > 0;
   for (const { id, name, input: args } of toolUses(cycleLines)) {
-    const linked = LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_"));
-    if (linked && results.has(id) && !results.get(id).failed) return true;
+    const waits = LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_")) || (isWakeSet && WAKES.has(name));
+    if (waits && results.has(id) && !results.get(id).failed) return true;
   }
   return QUESTION.test(currentReply(input, lines).trimEnd());
 }

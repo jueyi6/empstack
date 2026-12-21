@@ -84,6 +84,29 @@ test("Stop: a running background task means the turn is not over", () => {
   assert.ok(stop([todos("pending")], { background_tasks: finished }));
 });
 
+test("Stop: a plan waiting on a wake-up this request scheduled is not sent back; an earlier request's schedule holds nothing", () => {
+  const { prompt, stop } = lab();
+  prompt("Check the build in half an hour.", "p1");
+  const session_crons = [{ id: "3ffa7704", schedule: "48 1 22 12 *", recurring: false, prompt: "check the build" }];
+  for (const name of ["CronCreate", "ScheduleWakeup"]) {
+    const wake = call(name, { prompt: "check the build" });
+    const id = wake.message.content[0].id;
+    const answer = (more) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Scheduled one-shot task 3ffa7704.", ...more }] } });
+    assert.equal(stop([todos("pending"), wake, answer()], { session_crons }), undefined, name);
+  }
+  prompt("Now fix the bug.", "p2");
+  assert.match(stop([call("CronCreate", { prompt: "check the build" }), kickoff("Now fix the bug."), todos("pending")], { session_crons }), /- step 1 \(pending\)/);
+});
+
+test("Stop: a wake-up that was refused, or has already fired, holds no plan", () => {
+  const { prompt, stop } = lab();
+  prompt("Check the build in half an hour.", "p1");
+  const wake = call("CronCreate", { prompt: "check the build" });
+  const answer = (more) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: wake.message.content[0].id, content: "x", ...more }] } });
+  assert.match(stop([todos("pending"), wake, answer({ is_error: true })], { session_crons: [{ id: "other" }] }), /- step 1 \(pending\)/);
+  assert.match(stop([todos("pending"), wake, answer()], { session_crons: [] }), /- step 1 \(pending\)/);
+});
+
 const started = (text) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tbg", content: text }] } });
 
 test("Stop: a shell or Monitor started in an earlier request does not hold the checks; one started in this request does", () => {

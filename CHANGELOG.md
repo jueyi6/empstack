@@ -6,6 +6,10 @@
 
 - The context line Claude gets beside each prompt is a sentence, `Context: 153k tokens in use, auto-compacts at 317k.`, in place of `ctx 153k/317k`, and it goes on with what the last turn and the conversation took: turns, model requests, tokens, cost and working time, subagents included. Claude can now report those instead of guessing. Three fresh Haiku runs of three took the 317k of the old line for the model's whole window; all three read the new one as the compaction point.
 
+### Fixed
+
+- The finish check leaves a turn alone that scheduled its own wake-up (`CronCreate`, `ScheduleWakeup`, `/loop`) and ends with its plan open. It read running background work only, so it told Claude to go on with a plan that waits for the clock.
+
 ## 0.15.51.24 (2026-12-22)
 
 ### Changed
