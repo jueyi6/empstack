@@ -305,8 +305,12 @@ export const register = (on: Parameters<Register>[0]) => {
 
   on('agent.report', async ($, e, next) => {
     reported(seen, e.agentId, e.status)
-    await readAgents($).catch(() => undefined)
     $.ui.invalidate('ui.render')
-    return next(e)
+    const result = await next(e)
+    // For the sidebar's last numbers alone, so the report does not wait.
+    void readAgents($)
+      .then(() => $.ui.invalidate('ui.render'))
+      .catch(() => undefined)
+    return result
   })
 }

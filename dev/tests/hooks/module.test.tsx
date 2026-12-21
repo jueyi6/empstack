@@ -4728,6 +4728,22 @@ test('the sidebar shows how much of the ChatGPT plan is used once GPT has answer
   expect(invalidations()).toBeGreaterThan(before)
 })
 
+test("a subagent's report reaches the conversation before the sidebar reads the agent list for it", async ($, on) => {
+  const order: string[] = []
+  engine(on, { agents: () => (order.push('list'), []) })
+  on('agent.report', (_, e) => {
+    order.push('report')
+    return { text: e.text }
+  })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', model: 'opus' })
+  await settled()
+  order.length = 0
+  await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+  await settled()
+  expect(order).toEqual(['report', 'list'])
+})
+
 test('a press opens the subagent whose row it is, and says why where it cannot', async ($, on) => {
   const views: (string | undefined)[] = []
   let denied: string | undefined

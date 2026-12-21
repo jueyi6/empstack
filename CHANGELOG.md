@@ -15,6 +15,7 @@
 - When Claude compacts the chat with the `adaptive-autocompact` tool, the call ends the turn. Claude used to answer once more just to end it, with the whole conversation read again: 70 times in 30 days of one person's sessions, 256k tokens each at the median.
 - Subagents no longer get the `adaptive-autocompact` tool, which refused them anyway. Each of their requests is 322 tokens shorter.
 - The notice that a turn still looks stuck stays in the chat as a line of its own. It was a toast, gone in four seconds, and Claude was told to copy it word for word into two messages; that is left for `claude -p`, which prints Claude's words alone.
+- A subagent's report no longer waits for the sidebar to read the list of subagents.
 
 ### Fixed
 
