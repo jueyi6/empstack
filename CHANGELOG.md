@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- For maintainers: a check run on GitHub that failed or was cancelled runs its unfinished jobs again by itself, four times at most, while its commit is still its branch's last one. The `rerun` workflow did so only when every such job had found no runner, so one test that failed by chance beside a macOS job with no runner left the release waiting for a person.
+
 ### Fixed
 
 - On Claude Code, a pruned list is written at once also while another session of the repository is writing its log. empstack took that session's later time for one to wait out, left a process waiting for a moment, and wrote the list only then.

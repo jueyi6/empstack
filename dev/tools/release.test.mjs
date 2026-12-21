@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { blockers, checksOf, deleteArgs, dropBranch, installedShas, landBlockers, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -142,4 +142,31 @@ test("the ship workflow runs only after this repository's own release PR passed 
   assert.ok(yml.includes(`    if: >-\n      ${guards.join(" &&\n      ")}\n`));
   // The code that pushes main is main's own, never the PR's.
   assert.doesNotMatch(yml, /^\s*ref:/m);
+});
+
+test("a check run that failed or was cancelled runs again by itself while it is its branch's last commit", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/rerun.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.ok(yml.includes("    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5\n"));
+  const script = yml.split("      - run: |\n")[1].replace(/^ {10}/gm, "");
+  // One job failed and another found no runner; `gh` stands in for GitHub.
+  const gh = `gh() {
+    case "$*" in
+      *git/ref/heads/*) [ -n "$TIP" ] && echo "$TIP" ;;
+      *attempts/*) printf '1 failure 10\\n2 cancelled 0\\n' ;;
+      "run rerun"*) echo "RERUN $*" ;;
+    esac
+  }
+  `;
+  const dir = mkdtempSync(join(tmpdir(), "empstack-rerun-"));
+  try {
+    writeFileSync(join(dir, "run.sh"), gh + script);
+    const runs = (TIP) => spawnSync("sh", ["run.sh"], { cwd: dir, encoding: "utf8", env: { ...process.env, TIP, SHA: "aaa", RUN: "7", ATTEMPT: "1", BRANCH: "release/1.2.3", HEAD_REPO: "o/r", GH_REPO: "o/r" } });
+    assert.match(runs("aaa").stdout, /^RERUN run rerun 7 --failed$/m);
+    for (const tip of ["bbb", ""]) {
+      const r = runs(tip);
+      assert.deepEqual([r.status, /RERUN/.test(r.stdout)], [0, false]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
