@@ -4819,8 +4819,12 @@ test('on a terminal too narrow for the sidebar its glance stands in the status l
   await ui.unmount()
 })
 
-test('a session no surface is attached to, as claude -p, gets no status line', async ($, on) => {
-  const { statuses } = engine(on, { unplaced: 'no-surface: none is attached' })
+for (const [name, world] of [
+  ['a session no surface is attached to, as claude -p,', { unplaced: 'no-surface: none is attached' }],
+  // There the line under the prompt names a guest model.
+  ['the desktop app', { unplaced: 'the surface places no pane', env: { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' } }],
+] as const) test(`${name} gets no glance in the status line`, async ($, on) => {
+  const { statuses } = engine(on, world)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.session.start(START)
   await $.turn.complete(answered('Done.'))

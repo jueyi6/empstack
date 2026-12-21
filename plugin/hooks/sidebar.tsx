@@ -147,7 +147,8 @@ let isUndrawn = false
 export async function open($: EngineInterface, placement?: 'widget') {
   isOpened = true
   const at = await $.ui.open({ id: PANE, title: version ? `empstack v${version}` : 'empstack', ...(placement && { placement }) })
-  isUndrawn = !at.isPlaced && !at.reason.startsWith('no-surface')
+  // The desktop app's line names a guest model (guests.ts).
+  isUndrawn = !at.isPlaced && !at.reason.startsWith('no-surface') && (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) !== 'claude-desktop'
   await glanced($)
 }
 
