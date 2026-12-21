@@ -59,7 +59,7 @@ export type Io = {
     home(): Promise<string | undefined>
     /** Its settings among the environment variables. */
     env(): Promise<Record<string, string | undefined>>
-    /** The stdout of its command line for the checkout at `cwd`; rejects when it cannot run or takes over 20 s. */
+    /** The stdout of its command line for the checkout at `cwd`; rejects when it cannot run, fails or takes over 20 s. */
     run(args: string[], cwd: string, stdin?: string): Promise<string>
     /** Starts its command line in the background, and adds what it prints to the file `log`. */
     start(args: string[], cwd: string, log: string): Promise<void>

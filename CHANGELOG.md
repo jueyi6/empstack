@@ -17,6 +17,7 @@
 - The notice that a turn still looks stuck stays in the chat as a line of its own. It was a toast, gone in four seconds, and Claude was told to copy it word for word into two messages; that is left for `claude -p`, which prints Claude's words alone.
 - A subagent's report no longer waits for the sidebar to read the list of subagents.
 - With `mcp idle` on and only fnm's per-shell node on the PATH, a session start no longer runs node to find the install behind it.
+- The hooks module type-checks against Claude Code's own declarations but for nine judged places: process handles have their type and five libraries a declaration file. An update that breaks a call shows sooner.
 
 ### Fixed
 

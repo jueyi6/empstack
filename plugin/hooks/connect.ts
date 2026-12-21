@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { stateRoot } from './config'
 import { failed, lost } from './guest-models'
-import { NO_NODE, codexHere, joined, messageOf, nodeHere, parted } from './guests'
+import { type Child, NO_NODE, codexHere, joined, messageOf, nodeHere, parted } from './guests'
 import type { Company } from './lib/switchboard.mjs'
 import type { LinkStep } from './panel'
 
@@ -12,7 +12,7 @@ export const steps = new Map<Company, LinkStep>()
 // What the person should know of one that worked.
 export const notes = new Map<Company, string>()
 // The try under way of each company. A cancelled one is no longer here, and whatever still comes of it is dropped.
-type Try = { token?: string }
+type Try = { token?: Child }
 const tries = new Map<Company, Try>()
 
 // Gives why it failed.

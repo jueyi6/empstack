@@ -75,8 +75,8 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) {
     const at = carried.findIndex(entry => entry.text === e.text)
     if (at < 0) return []
-    const [{ isOvertaken }] = carried.splice(at, 1)
-    return isOvertaken ? { drop: 'empstack did not send the request it carried: your message came first.' } : []
+    const [entry] = carried.splice(at, 1)
+    return entry?.isOvertaken ? { drop: 'empstack did not send the request it carried: your message came first.' } : []
   }
   // A slash command may never reach the model, and the request would go with it unseen.
   if (e.command || !isPersons(e)) return []

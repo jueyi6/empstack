@@ -58,12 +58,12 @@ async function deniedBy($: EngineInterface, tool: 'Read' | 'Write', path: string
   return decision === 'deny' && rule !== undefined ? `The person's rule ${rule} denies ${path}. No picture was asked for.` : undefined
 }
 
-export async function draw($: EngineInterface, e: { prompt?: unknown; file?: unknown; images?: unknown }) {
+export async function draw($: EngineInterface, e: { readonly [name: string]: unknown }) {
   const images = e.images ?? []
   if (typeof e.prompt !== 'string' || !e.prompt.trim() || typeof e.file !== 'string' || !e.file.trim() || !Array.isArray(images) || !images.every(path => typeof path === 'string'))
     return { deny: 'image takes prompt and file, and images as a list of paths.' }
   const held = await heldBack($)
-  if (held !== undefined) return { deny: `${held[0].toUpperCase()}${held.slice(1)}. No picture was asked for.` }
+  if (held !== undefined) return { deny: `${held.charAt(0).toUpperCase()}${held.slice(1)}. No picture was asked for.` }
   const [node, cwd, folder] = await Promise.all([nodeHere($), $.session.cwd(), stateRoot($)])
   if (node === undefined) return { deny: NO_NODE }
   const whole = (path: string) => (isAbsolute(path) ? path : `${cwd}/${path}`)

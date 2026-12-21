@@ -107,7 +107,8 @@ export let limits: readonly GptLimit[] = []
 
 // The bridge's lines, until its process ends.
 type Line = Bridge | Refused | { limits: GptLimit[] } | { lost: string | null }
-async function* linesOf($: EngineInterface, token: string): AsyncGenerator<Line, void> {
+export type Child = Awaited<ReturnType<EngineInterface['process']['open']>>['token']
+async function* linesOf($: EngineInterface, token: Child): AsyncGenerator<Line, void> {
   let rest = ''
   for (;;) {
     const piece = await $.process.read({ token })
@@ -139,7 +140,7 @@ export async function nodeHere($: EngineInterface) {
 export const NO_NODE = 'Node.js is not on the PATH (nodejs.org)'
 
 // Each company's bridge process, by its token.
-const processes = new Map<Company, string>()
+const processes = new Map<Company, Child>()
 async function started($: EngineInterface, company: Company): Promise<Bridge | Refused> {
   const way = await wayTo($, company)
   if (way.reason !== undefined) return way
