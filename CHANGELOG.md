@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- For maintainers: the macOS install smoke runs inside the macOS `check` job, so a pull request waits for one scarce hosted macOS runner, not two.
 - For maintainers: `engine-bench.mjs` times a session's exit to the end of the process. It stopped at the debug log's last line, which without empstack comes about half a second before the process ends, so the docs gave an exit cost of 750 to 900 ms; it is about 180 to 330. The tool call figures take in two new rounds.
 
 ## 0.15.51.22 (2026-12-21)
