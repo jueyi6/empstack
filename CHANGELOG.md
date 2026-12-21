@@ -9,6 +9,7 @@
 ### Fixed
 
 - Your auto-compact sizes for Opus and Sonnet hold on 5.6, which Claude Code 2.1.354 runs under those names. They were kept for 5.5 alone, so a 5.6 session fell back to the general size. The first session start copies each size to the new model unless you gave it one, and a size set in the switchboard now goes to 5.6 and 5.5, for an account or cloud still on 5.5.
+- Costs of Opus 5.6 and Sonnet 5.6 are counted at their own prices. Opus 5.6 went by Opus 5's, 1.25 times the output price and 2.5 times the cache-read price, and Sonnet 5.6's cache reads counted double, in the usage totals and in TokenEconomizer's cache share.
 
 ## 0.15.51.25 (2026-12-22)
 

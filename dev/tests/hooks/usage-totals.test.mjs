@@ -44,6 +44,8 @@ const call = ({ id = `msg_${String(++ids).padStart(20, "0")}`, model = "claude-o
 test("a call is priced by its model's list price, each cache kind at its own", () => {
   const usage = { input_tokens: M, cache_creation_input_tokens: 2 * M, cache_creation: { ephemeral_5m_input_tokens: M, ephemeral_1h_input_tokens: M }, cache_read_input_tokens: M, output_tokens: M };
   assert.equal(costOf("claude-opus-5-5", usage), 4 + 5 + 8 + 0.2 + 20);
+  assert.equal(costOf("claude-opus-5-6", usage), costOf("claude-opus-5-5", usage));
+  assert.equal(costOf("claude-sonnet-5-6", usage), 2 + 2.5 + 4 + 0.1 + 10);
   assert.equal(costOf("claude-fable-5-2", { ...usage, speed: "fast" }), 2 * (8 + 10 + 16 + 0.2 + 40));
   assert.equal(costOf("claude-haiku-4-5-20251001", { input_tokens: M }), 1);
   // Haiku 5.5 costs five times as much once the prompt passes 100,000 tokens.

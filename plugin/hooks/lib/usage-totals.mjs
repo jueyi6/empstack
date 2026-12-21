@@ -21,16 +21,16 @@ const KEPT_MS = 2 * 24 * 60 * 60_000;
 const ledgerOf = (state) => `${slashed(state)}/usage-totals.json`;
 const keptIn = (state) => `${slashed(state)}/usage-kept`;
 
-// USD per million tokens, from platform.claude.com/docs/en/about-claude/pricing on 2026-12-21: input, output, and a cache read as a
+// USD per million tokens, from platform.claude.com/docs/en/about-claude/pricing on 2026-12-22: input, output, and a cache read as a
 // share of input. A cache write is 1.25 times input for five minutes and 2 times for an hour. The first match wins.
 const PRICES = [
   [/^claude-(fable|mythos)-5-2/, 8, 40, 0.025],
   [/^claude-(fable|mythos)-5-1/, 10, 50, 0.025],
   [/^claude-(fable|mythos)-5/, 10, 50, 0.1],
-  [/^claude-opus-5-5/, 4, 20, 0.05],
+  [/^claude-opus-5-[56]/, 4, 20, 0.05],
   [/^claude-opus-(5|4-[5-8])(?!\d)/, 5, 25, 0.1],
   [/^claude-opus-4/, 15, 75, 0.1],
-  [/^claude-sonnet-5-5/, 2, 10, 0.05],
+  [/^claude-sonnet-5-[56]/, 2, 10, 0.05],
   [/^claude-sonnet-5/, 2, 10, 0.1],
   [/^claude-sonnet-4/, 3, 15, 0.1],
   [/^claude-haiku-5-5/, 0.1, 0.5, 0.1],

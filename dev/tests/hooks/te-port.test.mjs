@@ -58,3 +58,11 @@ test("a glob of many stars that cannot match answers at once, as Python's fnmatc
   const took = performance.now() - start;
   assert.ok(took < 500, `${Math.round(took)} ms`);
 });
+
+test("a cache read counts at the model's own share of input", needsPython, () => {
+  const models = ["claude-opus-5-6", "claude-sonnet-5-6", "anthropic/claude-sonnet-5.6", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5"];
+  const found = inPython(`import json, sys
+from tokeneconomizer.pricing import weights_for
+print(json.dumps([weights_for({"model": m})["cache_read"] for m in json.load(sys.stdin)]))`, models);
+  assert.deepEqual(found, [0.05, 0.05, 0.05, 0.05, 0.025, 0.1]);
+});

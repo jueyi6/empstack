@@ -32,7 +32,7 @@ one. A row that says how many of its cache-write tokens went to the 1-hour cache
 cache-write token at `cache_write` as before.
 
 Claude's cache-hit price is not uniform either: Anthropic bills a cache hit at 0.1x input, but at
-0.05x on Opus 5.5 and Sonnet 5.5 and at 0.025x on Fable and Mythos 5.1 and 5.2
+0.05x on Opus and Sonnet 5.5 and 5.6 and at 0.025x on Fable and Mythos 5.1 and 5.2
 (`_CLAUDE_CACHE_READ`). Cache hits are 90% or more of an agent session's tokens, so a wrong ratio
 moves the whole figure.
 
@@ -170,7 +170,7 @@ WEIGHTS = WEIGHTS_CLAUDE
 # curve is the same on every model. Matched on the id with dots as dashes, so a router's
 # `claude-sonnet-5.5` and a dated snapshot match too.
 _CLAUDE_CACHE_READ = (
-    (re.compile(r"claude-(opus|sonnet)-5-5\b"), 0.05),
+    (re.compile(r"claude-(opus|sonnet)-5-[56]\b"), 0.05),
     (re.compile(r"claude-(fable|mythos)-5-[12]\b"), 0.025),
 )
 
