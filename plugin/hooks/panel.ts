@@ -781,7 +781,7 @@ export type Labels = Record<
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays' | 'inputName' | 'suggestions' | 'archives'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
-  | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'pasteKey'
+  | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'copy' | 'copied' | 'notCopiedText' | 'notFilled' | 'pasteKey'
   | 'tabNow' | 'tabTotals' | 'last7' | 'last30' | 'allTime' | 'reload' | 'asOf' | 'counting' | 'countingFirst' | 'totalsFailed' | 'atListPrice' | 'calls' | 'daily' | 'highest' | 'cacheHit' | 'cacheSaved' | 'cacheBroken' | 'times' | 'byWho' | 'byModel' | 'byProject' | 'runs' | 'tempFolders' | 'noPrice' | 'restOf'
   | 'gptLimit' | 'claudeLimit' | 'cacheHeld' | 'until' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
@@ -805,7 +805,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
-    connected: 'connected', connect: 'Connect', connectInstall: 'Install Codex and connect', disconnect: 'disconnect', cancel: 'cancel', starting: 'connecting…', installing: 'installing Codex…', checking: 'checking the key…', browser: 'sign in on the page that opened', browserFar: 'open the page and enter the code', key: 'copy a key on the page that opened', keyFar: 'make a key and paste it', openPage: 'open the page', enterCode: 'code', pasteKey: 'or paste the key here',
+    connected: 'connected', connect: 'Connect', connectInstall: 'Install Codex and connect', disconnect: 'disconnect', cancel: 'cancel', starting: 'connecting…', installing: 'installing Codex…', checking: 'checking the key…', browser: 'sign in on the page that opened', browserFar: 'open the page and enter the code', key: 'copy a key on the page that opened', keyFar: 'make a key and paste it', openPage: 'open the page', enterCode: 'code', copy: 'copy', copied: 'Code copied.', notCopiedText: 'The code could not be copied.', notFilled: 'The prompt box took no text.', pasteKey: 'or paste the key here',
     badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel', badGuest: 'one of the models listed, or auto',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
@@ -831,7 +831,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
-    connected: '연결됨', connect: '연결', connectInstall: 'Codex 설치하고 연결', disconnect: '연결 해제', cancel: '취소', starting: '연결하는 중…', installing: 'Codex 설치 중…', checking: '키 확인 중…', browser: '열린 페이지에서 로그인', browserFar: '페이지를 열어 코드 입력', key: '열린 페이지에서 키를 복사하면 연결됨', keyFar: '키를 만들어 붙여넣기', openPage: '페이지 열기', enterCode: '코드', pasteKey: '키를 여기 붙여넣어도 됨',
+    connected: '연결됨', connect: '연결', connectInstall: 'Codex 설치하고 연결', disconnect: '연결 해제', cancel: '취소', starting: '연결하는 중…', installing: 'Codex 설치 중…', checking: '키 확인 중…', browser: '열린 페이지에서 로그인', browserFar: '페이지를 열어 코드 입력', key: '열린 페이지에서 키를 복사하면 연결됨', keyFar: '키를 만들어 붙여넣기', openPage: '페이지 열기', enterCode: '코드', copy: '복사', copied: '코드를 복사했음', notCopiedText: '코드를 복사하지 못함', notFilled: '입력창에 넣지 못함', pasteKey: '키를 여기 붙여넣어도 됨',
     badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열', badGuest: '아래 목록의 모델이나 auto',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',

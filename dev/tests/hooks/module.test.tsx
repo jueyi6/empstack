@@ -4697,6 +4697,44 @@ test('the sidebar shows how much of the ChatGPT plan is used once GPT has answer
   expect(invalidations()).toBeGreaterThan(before)
 })
 
+test('a press opens the subagent whose row it is, and says why where it cannot', async ($, on) => {
+  const views: (string | undefined)[] = []
+  let denied: string | undefined
+  const { toasts } = engine(on, { language: '{"language":"English"}' })
+  on('ui.view', (_, e) => {
+    views.push(e.agentId)
+    return { value: denied === undefined ? {} : { deny: denied } }
+  })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', model: 'opus' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'agent:a1' })
+  expect([views, toasts]).toEqual([['a1'], []])
+  denied = 'the tasks list shows none for it'
+  await ui.press({ key: 'agent:a1' })
+  expect(toasts).toEqual(['the tasks list shows none for it'])
+  await ui.unmount()
+})
+
+test("a press on a skill puts its command before the person's draft, in place of one there", async ($, on) => {
+  let draft = 'why is this slow?'
+  engine(on, { language: '{"language":"English"}' })
+  on('prompt.read', () => ({ value: { text: draft, cursor: draft.length } }))
+  on('prompt.fill', (_, e) => {
+    draft = e.text
+    return { isFilled: true }
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'all' })
+  await ui.press({ key: 'g-Skills' })
+  await ui.press({ key: 'fill:skill/grill' })
+  expect(draft).toBe('/empstack:grill why is this slow?')
+  await ui.press({ key: 'fill:skill/grill' })
+  expect(draft).toBe('/empstack:grill why is this slow?')
+  await ui.unmount()
+})
+
 const PLAN = [{ content: 'Read the code', status: 'completed' }, { content: 'Fix the test', status: 'in_progress', activeForm: 'Fixing' }, { content: 'Ship it', status: 'pending' }]
 
 test('minimized in the desktop app, the sidebar draws only what reads at a glance: the context, the stage and the step in progress', async ($, on) => {
@@ -5043,6 +5081,11 @@ test('a failed try to connect again leaves the row once GPT answers again by its
 
 test('a sign-in shows its code and can be cancelled, one that fails says why, and one that runs out asks for another', async ($, on) => {
   const world = gptWorld(on, { language: '{"language":"English"}', line: { reason: 'Codex is not signed in', isSignIn: true } })
+  const copies: unknown[] = []
+  on('ui.copy', (_, e) => {
+    copies.push([e.text, e.surface])
+    return { value: { isCopied: true } }
+  })
   await $.session.start(START)
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -5052,6 +5095,8 @@ test('a sign-in shows its code and can be cancelled, one that fails says why, an
   await settled()
   await world.links({ at: 'browser', url: 'https://code', code: 'AB-12' })
   expect([(await linkRows(ui))[0], await isShown('AB-12')]).toEqual(['gpt: open the page and enter the code · cancel', true])
+  await ui.press({ key: 'copy:gpt' })
+  expect(copies).toEqual([['AB-12', 'desktop']])
   await ui.press({ key: 'cancel:gpt' })
   await settled()
   expect([(await linkRows(ui))[0], world.closed.at(-1)]).toEqual(['gpt: [Connect]', 'connect.mjs'])

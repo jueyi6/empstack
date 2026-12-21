@@ -167,6 +167,24 @@ export function show($: EngineInterface, key: () => string | undefined, fromMain
   } catch {}
 }
 
+// A press moves the main view to a subagent's transcript, as the tasks list does.
+async function viewed($: EngineInterface, agentId: string) {
+  const { deny } = await $.ui.view({ agentId })
+  if (deny) $.ui.toast(deny)
+}
+
+async function copied($: EngineInterface, code: Parameters<EngineInterface['ui']['copy']>[0]) {
+  const { isCopied } = await $.ui.copy(code)
+  $.ui.toast(isCopied ? labels.copied : labels.notCopiedText)
+}
+
+// A command counts only at the prompt's start, so it goes before the draft.
+async function commanded($: EngineInterface, skill: string) {
+  const { text } = await $.prompt.read()
+  const { isFilled } = await $.prompt.fill({ text: `/${$.plugin.name}:${skill} ${text.replace(/^\/\S+\s*/, '')}` })
+  if (!isFilled) $.ui.toast(labels.notFilled)
+}
+
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
@@ -297,9 +315,9 @@ export const register = (on: Parameters<Register>[0]) => {
             <Text key="extra-gap" dimColor> </Text>,
             extra.edit ? field(extra.edit, false) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
           ]
-    const pressLink = (key: string, text: string, onPress: () => Promise<void>, isMain = false) =>
+    const pressLink = (key: string, text: string, onPress: (press: { surface: typeof e.surface }) => Promise<void>, isMain = false) =>
       pressed(
-        <Button key={key} plain hover={{ underline: true }} onPress={() => void onPress().catch(error => report($, key, error))}>
+        <Button key={key} plain hover={{ underline: true }} onPress={press => void onPress(press).catch(error => report($, key, error))}>
           <Text bold={isMain} color={isMain ? HEAD : undefined} dimColor={!isMain}>{text}</Text>
         </Button>,
       )
@@ -338,7 +356,7 @@ export const register = (on: Parameters<Register>[0]) => {
         ? [
             <Box key={`link-page:${company}`} flexDirection="row" flexWrap="wrap" paddingLeft={4}>
               <WebLink href={now.url} label={labels.openPage} />
-              {now.at === 'browser' && now.code ? <Text>{`  ${labels.enterCode} `}<Text bold>{now.code}</Text></Text> : null}
+              {now.at === 'browser' && now.code ? [<Text>{`  ${labels.enterCode} `}<Text bold>{now.code}</Text>{'  '}</Text>, pressLink(`copy:${company}`, labels.copy, press => copied($, { text: now.code ?? '', surface: press.surface }))] : null}
             </Box>,
             ...(now.at === 'key'
               ? [
@@ -427,7 +445,11 @@ export const register = (on: Parameters<Register>[0]) => {
       ].filter(part => part !== false)
       return (
         <Box flexDirection="column">
-          {row(indent, mark, `${agentLine(agent)}${tokens > 0 ? `  ${sizeText(tokens)}` : ''}`, agent.status !== 'running')}
+          {pressed(
+            <Button key={`agent:${agent.id}`} plain hover={{ underline: true }} onPress={() => void viewed($, agent.id).catch(error => report($, 'subagent view', error))}>
+              {row(indent, mark, `${agentLine(agent)}${tokens > 0 ? `  ${sizeText(tokens)}` : ''}`, agent.status !== 'running')}
+            </Button>,
+          )}
           {numbers.length > 0 && (
             <Text wrap="wrap">
               {`${indent}   `}
@@ -705,7 +727,11 @@ export const register = (on: Parameters<Register>[0]) => {
                       {`  ${unfolded.has(group) ? '∨' : '>'} ${labels[group]} ${entries.filter(x => x.mark !== 'idle').length}/${entries.length}`}
                     </Button>,
                   )}
-                  {unfolded.has(group) && entries.map(({ entry, mark }) => tipped(entry.key, 6, row('    ', MARK[mark], entry.name, mark === 'idle')))}
+                  {unfolded.has(group) && entries.map(({ entry, mark }) => {
+                    const line = row('    ', MARK[mark], entry.name, mark === 'idle')
+                    const [kind, skill] = entry.key.split('/')
+                    return tipped(entry.key, 6, kind === 'skill' && skill ? <Button key={`fill:${entry.key}`} plain hover={{ underline: true }} onPress={() => void commanded($, skill).catch(error => report($, 'skill command', error))}>{line}</Button> : line)
+                  })}
                 </Box>
               )
             })}
