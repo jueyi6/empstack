@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, checksOf, deleteArgs, dropBranch, installedShas, landBlockers, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
+import { blockers, checksOf, deleteArgs, dropBranch, installedShas, landBlockers, landedReleases, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -126,6 +126,24 @@ test("a release branch that moved past the landed commit is not deleted", () => 
     git("push", "-q", "--force", "origin", `${landed}:refs/heads/release/1.2.3`);
     assert.equal(remove(), true);
     assert.equal(heads(), "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("every release branch whose commits are in the landed one is up for deletion, and no other", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-release-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    git("init", "-q");
+    git("init", "-q", "--bare", "origin.git");
+    git("remote", "add", "origin", "./origin.git");
+    const commit = (m) => (git("commit", "-q", "--allow-empty", "-m", m), git("rev-parse", "HEAD"));
+    const first = commit("first");
+    const landed = commit("landed");
+    const later = commit("later");
+    git("push", "-q", "origin", `${first}:refs/heads/release/1.2.2`, `${landed}:refs/heads/release/1.2.3`, `${later}:refs/heads/release/1.2.4`, `${first}:refs/heads/topic`);
+    assert.deepEqual(landedReleases(landed, dir), [["release/1.2.2", first], ["release/1.2.3", landed]]);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

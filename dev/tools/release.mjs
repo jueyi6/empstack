@@ -11,11 +11,12 @@
 //       release/<version> and opens a PR to main, or names the one open. The body defaults to the version's
 //       CHANGELOG section. Once every check on that PR passes, .github/workflows/ship.yml runs "land".
 //   node dev/tools/release.mjs land <sha> <branch>
-//       in that workflow: fast-forwards GitHub's main to the PR's head, tags it v<version> and deletes the PR's branch.
+//       in that workflow: fast-forwards GitHub's main to the PR's head, tags it v<version> and deletes every release
+//       branch whose commits that took in: the PR's own, and any earlier release's still there.
 //   node dev/tools/release.mjs ship
 //       by hand, for a release the workflow cannot land, such as one that changes a workflow: lands it from
 //       local main, then confirms that local main, origin/main, GitHub's main, the installed copy and the tag
-//       v<version> are all HEAD, and deletes the PR's branch. The tag is plain git: `claude plugin tag` refuses a version of four numbers.
+//       v<version> are all HEAD, and deletes those branches as land does. The tag is plain git: `claude plugin tag` refuses a version of four numbers.
 // Needs git and a signed-in gh; pr and ship also need claude on PATH.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -122,6 +123,17 @@ export function dropBranch(branch, { state, remove, wait }, tries = 10) {
     if (state() === "MERGED") return remove() ? `deleted ${branch}` : `${branch} stays: GitHub did not delete it`;
   }
   return `${branch} stays: GitHub does not show its PR merged yet`;
+}
+
+// [branch, tip] of each release/* on origin whose tip `sha` holds: a later release lands an earlier one's commits too.
+export function landedReleases(sha, cwd = root) {
+  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
+  return (git("ls-remote", "--heads", "origin", "refs/heads/release/*").stdout ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split(/\s+/))
+    .filter(([tip]) => git("merge-base", "--is-ancestor", tip, sha).status === 0)
+    .map(([tip, ref]) => [ref.slice("refs/heads/".length), tip]);
 }
 
 function stop(message) {
@@ -248,13 +260,15 @@ function confirm(ends, version, sha) {
 }
 
 // The release is out by now, so nothing here stops it.
-function drop(url, branch, sha) {
+function drop(repo, sha) {
   const quiet = (file, args) => spawnSync(file, args, { cwd: root, encoding: "utf8", windowsHide: true });
-  console.log(dropBranch(branch, {
-    state: () => quiet("gh", ["pr", "view", url, "--json", "state", "--jq", ".state"]).stdout?.trim(),
-    remove: () => quiet("git", deleteArgs(branch, sha)).status === 0,
-    wait: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000),
-  }));
+  for (const [branch, tip] of landedReleases(sha)) {
+    console.log(dropBranch(branch, {
+      state: () => quiet("gh", ["pr", "view", branch, "--repo", repo, "--json", "state", "--jq", ".state"]).stdout?.trim(),
+      remove: () => quiet("git", deleteArgs(branch, tip)).status === 0,
+      wait: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000),
+    }));
+  }
 }
 
 function ship() {
@@ -271,7 +285,7 @@ function ship() {
     installed: same(installed(), sha) ? sha : installed().join(" ") || "nothing",
   };
   confirm(ends, version, sha);
-  drop(view.url, branch, sha);
+  drop(repo, sha);
 }
 
 function land(sha, branch) {
@@ -285,7 +299,7 @@ function land(sha, branch) {
   const problems = landBlockers({ version, branch, workflows }, view, sha);
   if (problems.length) stop(`${view.url}: ${problems.join(", ")}`);
   confirm(publish(repo, version, sha), version, sha);
-  drop(view.url, branch, sha);
+  drop(repo, sha);
 }
 
 if (isMain(import.meta.url)) {

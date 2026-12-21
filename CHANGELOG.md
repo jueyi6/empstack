@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Repo tooling: landing a release deletes every `release/*` branch whose commits it took in. It deleted its own alone, so releases that landed together left the earlier branches on GitHub.
+
 ## 0.15.51.26 (2026-12-22)
 
 ### Changed
