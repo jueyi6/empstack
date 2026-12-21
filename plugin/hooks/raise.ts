@@ -17,12 +17,12 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 const rank = (model: unknown) => (typeof model === 'string' ? RANKS.find(([re]) => re.test(model))?.[1] : undefined)
 const above = (asked: number | undefined, own: number | undefined) => asked !== undefined && own !== undefined && asked > own
 
-const textOf = (out: ToolCallResult | undefined): string => {
+export const textOf = (out: ToolCallResult | undefined): string => {
   const o = out as { text?: unknown; result?: unknown } | undefined
   if (typeof o?.text === 'string') return o.text
   return typeof o?.result === 'string' ? o.result : JSON.stringify(o?.result ?? '')
 }
-const failed = (out: ToolCallResult | undefined) => {
+export const failed = (out: ToolCallResult | undefined) => {
   const o = out as { deny?: unknown; isError?: unknown } | undefined
   return o === undefined || o.deny !== undefined || o.isError === true
 }

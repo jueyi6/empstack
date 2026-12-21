@@ -131,6 +131,7 @@ export type SwitchEdit =
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
   | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
+  | { kind: 'archive'; line: 'auto_archive_on_pr_close' }
 export type Uncopied = { unreadable: readonly string[] } | { refused: string } | { sameName: true }
 export type SwitchesView = {
   sidebar: SwitchRow[]
@@ -540,6 +541,7 @@ export function switchesOf(
   overlay?: OverlayHealth,
   guests: Guests = {},
   suggestions?: Suggestions,
+  archives?: boolean,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -709,7 +711,7 @@ export function switchesOf(
     claudeCalls: [seat(CLAUDE_CALLS, CLAUDE_CALLS)],
     claudeCallsNote: [labels.modelsAuto, labels.modelsCustom],
     models,
-    desktop,
+    desktop: [...desktop, ...(archives === undefined ? [] : [{ name: labels.archives, value: archives ? 'on' : 'off', options: ['on', 'off'], edit: { kind: 'archive', line: 'auto_archive_on_pr_close' } as const }])],
   }
 }
 
@@ -729,6 +731,7 @@ export function viewOf(
   overlay?: OverlayHealth,
   guests?: Guests,
   suggestions?: Suggestions,
+  archives?: boolean,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -757,7 +760,7 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests, suggestions),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests, suggestions, archives),
   }
 }
 
@@ -766,7 +769,7 @@ export type Labels = Record<
   | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
-  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays' | 'inputName' | 'suggestions'
+  | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays' | 'inputName' | 'suggestions' | 'archives'
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
   | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'pasteKey'
   | 'gptLimit' | 'days' | 'hours' | 'resets' | 'locale'
@@ -787,7 +790,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: 'no switch', unreadable: '(unreadable)', notCopied: 'size not applied, unreadable:', refused: 'size not applied, refused:', noAgentFile: 'size not applied, no agent file', sameName: 'sizes empstack:worker, not your own agent named worker',
     cacheName: 'prompt cache', cacheMain: 'sessions', cacheSub: 'subagents', badCache: '5m or 1h',
     transcriptsName: 'transcripts', keptDays: 'days kept', badDays: 'a whole number of days from 1 to 9007199254740991',
-    inputName: 'prompt input', suggestions: 'prompt suggestions',
+    inputName: 'prompt input', suggestions: 'prompt suggestions', archives: 'archive on PR close',
     idleName: 'idle compaction', inactive: 'inactive', autoCompactOff: 'auto-compact off', mainCacheNot1h: 'session cache not 1h',
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
@@ -811,7 +814,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noSwitch: '스위치 없음', unreadable: '(읽을 수 없음)', notCopied: '크기 적용 안 됨, 읽을 수 없음:', refused: '크기 적용 안 됨, 거부됨:', noAgentFile: '크기 적용 안 됨, 에이전트 파일 없음', sameName: 'empstack:worker에 적용, 같은 이름의 내 에이전트에는 적용 안 됨',
     cacheName: '프롬프트 캐시', cacheMain: '세션', cacheSub: '서브에이전트', badCache: '5m 또는 1h',
     transcriptsName: '대화 기록', keptDays: '보관 일수', badDays: '1부터 9007199254740991 사이의 정수(일)',
-    inputName: '입력창', suggestions: '프롬프트 제안',
+    inputName: '입력창', suggestions: '프롬프트 제안', archives: 'PR이 끝나면 세션 보관',
     idleName: '유휴 압축', inactive: '비활성', autoCompactOff: 'auto-compact 꺼짐', mainCacheNot1h: '세션 캐시 1h 아님',
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',

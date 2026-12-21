@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { textOf } from './config'
 import { format } from './lib/mcp-idle.mjs'
+import { failed, textOf as answerOf } from './raise'
 import { IDLE_MIN_TOKENS, compactionOf } from './panel'
 import type { CacheTtl, Compaction, Suggestions } from './panel'
 import { configs, inTurn, settingsPath } from './switches'
@@ -31,6 +32,23 @@ export async function readSuggestions($: EngineInterface): Promise<boolean> {
   const before = JSON.stringify(suggestions)
   suggestions = { isOn: env === '' ? setting !== false : !['0', 'false', 'no', 'off'].includes(env), ...(env !== '' && inFile === undefined && { isEnvSet: true }) }
   return JSON.stringify(suggestions) !== before
+}
+// Whether the desktop app archives a session once its PR merges or closes; undefined outside the app. The app keeps it with the person's account, so it is read and set by the app's own tools.
+const ARCHIVE = 'auto_archive_on_pr_close'
+export let archives: boolean | undefined
+export async function readArchives($: EngineInterface): Promise<boolean> {
+  if ((await $.env.get('CLAUDE_CODE_ENTRYPOINT')) !== 'claude-desktop') return false
+  const before = archives
+  const out = await $.tool.call({ tool: 'mcp__ccd_settings__get_settings' } as never)
+  const { settings } = failed(out) ? {} : (JSON.parse(answerOf(out)) as { settings?: { key: string; value: unknown }[] })
+  const value = settings?.find(({ key }) => key === ARCHIVE)?.value
+  if (typeof value === 'boolean') archives = value
+  return archives !== before
+}
+export async function setArchives($: EngineInterface, isOn: boolean) {
+  const out = await $.tool.call({ tool: 'mcp__ccd_settings__set_setting', key: ARCHIVE, value: isOn } as never)
+  await readArchives($)
+  return archives === isOn ? undefined : ((out as { deny?: string }).deny ?? answerOf(out)).slice(0, 200)
 }
 export async function readCacheTtl($: EngineInterface): Promise<boolean> {
   const [force, one, main, sub, mainSet, subSet, block] = await Promise.all([

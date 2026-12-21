@@ -3584,6 +3584,47 @@ test("a prompt suggestion variable in settings.json's env block moves with the p
   await ui.unmount()
 })
 
+test("the desktop app's own archive setting shows in the app, and a press asks the app to change it", async ($, on) => {
+  const app = { value: true, refusal: undefined as string | undefined, waits: undefined as Promise<void> | undefined }
+  const asked: unknown[] = []
+  on('tool.call', { tool: 'mcp__ccd_settings__get_settings' }, () => ({ result: JSON.stringify({ settings: [{ key: 'branch_prefix', value: 'claude' }, { key: 'auto_archive_on_pr_close', value: app.value }] }) }) as never)
+  on('tool.call', { tool: 'mcp__ccd_settings__set_setting' }, async (_, e) => {
+    await app.waits
+    const { key, value } = e as unknown as { key: string; value: boolean }
+    asked.push([key, value])
+    if (app.refusal) return { deny: app.refusal } as never
+    app.value = value
+    return { result: 'Changed.' } as never
+  })
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}', env: { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const row = async () => (await switchRows(ui, 'Switches')).find(line => line.startsWith('archive on PR close:'))
+  expect(await row()).toBe('archive on PR close: [on] · off')
+  await ui.press({ key: 'set:auto_archive_on_pr_close:off' })
+  expect([asked, await row()]).toEqual([[['auto_archive_on_pr_close', false]], 'archive on PR close: on · [off]'])
+  // The app asks the person first, who can say no.
+  app.refusal = 'The user declined'
+  await ui.press({ key: 'set:auto_archive_on_pr_close:on' })
+  expect(await row()).toContain('on · [off]')
+  expect(await refusal(ui)).toEqual(['not saved: The user declined'])
+  // While the app waits for the person's answer, the other switches still work.
+  let answer = () => {}
+  app.waits = new Promise<void>(done => (answer = done))
+  const waiting = ui.press({ key: 'set:auto_archive_on_pr_close:on' })
+  await ui.press({ key: 'set:mode:swarm' })
+  expect(world.board()).toMatch(/^mode: swarm\b/m)
+  answer()
+  await waiting
+  // Changed in the app's Settings, it shows after the next prompt.
+  app.value = true
+  await $.prompt.submit(typed('go'))
+  await settled()
+  expect(await row()).toContain('[on] · off')
+  await ui.unmount()
+})
+
 test('a switchboard with many switch lines lists every one in the model block', async ($, on) => {
   const names = ['bug-fix', 'feature', 'refactoring', 'perf-issue', 'hillclimb', 'autopilot owner', 'watcher', 'artifact parser', 'swarm workers', 'verifier', 'visual-parity workers', 'arena runners', 'arena cross-judge', 'interrogate reviewers', 'comment-sicko', 'explorer', 'research', 'history reader', 'record investigator', 'feature reader', 'trail reviewer', 'figure-it-out workers', 'upstream reader', 'upstream port']
   const board = `${EDIT_BOARD}\ndefault: auto                 # a spawn whose brief names no switch below\n${names.map(name => `${name}: auto   # note`).join('\n')}\n`

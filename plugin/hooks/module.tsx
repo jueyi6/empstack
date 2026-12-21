@@ -26,7 +26,7 @@ import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
-import { readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
+import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, open, readVersion, register as sidebar, remeasured, show } from './sidebar'
 import { foldSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
@@ -51,6 +51,13 @@ const listContextTool = async ($: EngineInterface) =>
     inputSchema: { type: 'object', properties: { compact: { type: 'string' }, next: { type: 'string' }, autocompact: { type: 'string' }, once: { type: 'boolean' }, raise: { type: 'string' } } },
     isDeferred: false,
   })
+
+// Beside the prompt, since the app answers in its own time.
+function freshArchives($: EngineInterface) {
+  void readArchives($)
+    .then(isChanged => isChanged && $.ui.invalidate('ui.render'))
+    .catch(error => report($, 'archive setting', error))
+}
 
 // Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
 async function start($: EngineInterface, isInteractive: boolean) {
@@ -85,6 +92,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
     $.command.register({ name: LEGACY_AUTOCOMPACT, description: `Old name of /${AUTOCOMPACT}`, argumentHint: '[400k | default]', immediate: true }).catch(logged(LEGACY_AUTOCOMPACT, undefined)),
   ])
+  freshArchives($)
   await syncBoard($).catch(logged('autocompact sync', undefined))
   if (board.cliUpdate === 'on') void updateCli($).catch(logged('cli update', undefined))
   readyAfter(
@@ -262,6 +270,7 @@ export const register: Register = (on, options) => {
     if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)
     const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), followAll($)])
+    freshArchives($)
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
     const isMidTurn = e.turnId !== undefined
