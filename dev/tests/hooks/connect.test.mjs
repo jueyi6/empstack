@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { clipboardReaders } from "../../../plugin/hooks/lib/browser.mjs";
+import { outputOf } from "../../../plugin/hooks/lib/powershell.mjs";
 import { dropKey, isKeyText, keepKey, keptKey } from "../../../plugin/hooks/lib/kept-key.mjs";
 
 const CONNECT = fileURLToPath(new URL("../../../plugin/hooks/connect.mjs", import.meta.url));
@@ -56,6 +57,14 @@ test("the clipboard of an X11 desktop is not asked of Wayland's program, which c
   assert.deepEqual(names({ DISPLAY: ":0" }), ["xclip", "xsel"]);
   assert.deepEqual(names({ DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0" }), ["wl-paste", "xclip", "xsel"]);
   assert.deepEqual(clipboardReaders("darwin", {}), [["pbpaste"]]);
+});
+
+test("a child that never answers is stopped and fails, so a locked Keychain cannot hold setup", async () => {
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: ["pipe", "pipe", "ignore"] });
+  const early = new Promise((resolve) => setTimeout(resolve, 3000, "still waiting"));
+  const ended = await Promise.race([outputOf(child, "", 200).then(() => "answered", () => "failed"), early]);
+  child.kill();
+  assert.equal(ended, "failed");
 });
 
 test("a kept key comes back whole, is in no readable file on Windows, and is gone once dropped", async (t) => {

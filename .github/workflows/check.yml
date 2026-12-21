@@ -10,6 +10,8 @@ permissions:
   contents: read
 jobs:
   check:
+    # The macOS job once hung for hours with no output; a hung step now fails in minutes.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

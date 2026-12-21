@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- Connecting Gemini on a Mac gives up on a locked Keychain after 15 seconds and keeps the key in a file, instead of waiting for a prompt nobody can answer. The CI `check` job also stops after 20 minutes.
+
 - The sidebar shows GPT and Gemini as connected, with their models, from the start of a session. It was drawn before they were known and kept saying `Connect` until something else redrew it.
 - The sidebar no longer shows a killed `claude -p` run as running for the rest of the session. After Claude stopped a background command itself, which sends no end notice, empstack took that command for running still and never closed a run that had died without one.
 - For maintainers: `dev/tools/live-check.mjs` no longer ends in `EPERM` after its checks pass. Its sessions started TokenEconomizer's import of earlier sessions, which holds the scratch folder open while it runs: about 4 s, and over a minute when the disk was busy. The sessions of `dev/tools` now run with that import off.
