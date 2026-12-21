@@ -8,6 +8,7 @@
 - Minimized in the desktop app, the sidebar draws what reads at a glance: the context, the stage, the step in progress and the subagents that run. On a terminal too narrow for the sidebar, the context and the step stand in the status line.
 - Three presses in the sidebar: a subagent's row opens its transcript, a skill's row puts its command in the prompt box before what you typed, and `copy` takes the sign-in code of GPT to the clipboard.
 - `/empstack:te-status`, `te-config`, `te-repos`, `te-toolprune` and `te-microskills` answer at once, with no model request. Claude used to run the program and repeat its output.
+- The plugin's manifest names the hosts it can reach, so Claude Code can show them before you install: Google AI Studio for Gemini, ChatGPT and its sign-in through the Codex CLI, and the form `te feedback` sends to when you say so.
 
 ### Changed
 
