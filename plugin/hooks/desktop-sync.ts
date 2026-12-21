@@ -37,9 +37,7 @@ async function findNode($: EngineInterface, isWindows: boolean, tempDirs: string
   for (const node of nodeCandidates({ path: path ?? '', isWindows, fnmDir })) if (await isFileAt($, node)) found.push(node)
   const node = pickNode(found, tempDirs)
   if (node === undefined || !isTemporaryNode(node, tempDirs)) return node
-  const real = await $.process
-    .run([node, '-p', 'require("fs").realpathSync(process.execPath)'], { timeoutMs: 4000 })
-    .then(({ stdout }) => stdout.trim(), () => '')
+  const real = await $.fs.stat(node, { resolve: true }).then(stat => stat.realPath, () => undefined)
   return real && !isTemporaryNode(real, tempDirs) && (await isFileAt($, real)) ? real : node
 }
 

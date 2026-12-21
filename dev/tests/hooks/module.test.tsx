@@ -134,6 +134,8 @@ type World = {
   usd?: () => number
   // What `$.store` holds from earlier sessions.
   kept?: [string, unknown][]
+  // The file a linked path stands for, by path.
+  links?: Record<string, string>
   // Why the surface leaves an opened pane undrawn; undefined where it draws it.
   unplaced?: string
   // The plan's windows and the prompt cache, as `$.session.usage()` tells them at each call.
@@ -188,6 +190,7 @@ const engine = (
     planUse = {},
     unplaced,
     kept = [],
+    links = {},
     sessionId = () => 'S1',
   }: World = {},
 ) => {
@@ -344,7 +347,7 @@ const engine = (
     touched.push(slashed(e.path))
     const stored = held(e.path)
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path) } }
+    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
   })
   on('session.id', () => ({ value: sessionId() }))
   on('session.cwd', () => ({ value: cwd }))
@@ -2549,14 +2552,15 @@ test("mcp idle: fnm's per-shell node is passed over for a stable one later on PA
 
 test("mcp idle: with only fnm's per-shell node on PATH, the install it links to is written", async ($, on) => {
   const real = '/home/me/.local/share/fnm/node-versions/v24.11.0/installation/bin/node'
-  const { files } = engine(on, {
+  const { files, runs } = engine(on, {
     ...desktop('mcp idle: 60m\n'),
     env: { PATH: '/run/user/1000/fnm_multishells/4242_1733400000000/bin' },
     disk: { [DESKTOP_CONFIG]: DESKTOP_TEXT, [FNM_NODE]: '', [real]: '' },
-    run: argv => (argv[0] === FNM_NODE && argv.includes('-p') ? `${real}\n` : undefined),
+    links: { [FNM_NODE]: real },
   })
   await $.session.start(START)
   expect(nodeOf(files)).toBe(real)
+  expect(runs.filter(argv => argv[0] === FNM_NODE)).toEqual([])
 })
 
 test('the Switches block colors its headings, the value each row has, and a value it cannot read', async ($, on) => {
