@@ -1,7 +1,7 @@
 // Which empstack text a transcript shows, and which later act counts as following it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKPOINT_NOTE, CONTEXT_TOOL, meterNote, raiseNote } from "../../../plugin/hooks/lib/compaction.mjs";
+import { CHECKPOINT_NOTE, CONTEXT_TOOL, meterNote, raiseNote, spentNote } from "../../../plugin/hooks/lib/compaction.mjs";
 import { workerContract } from "../../../plugin/hooks/lib/contract.mjs";
 import { CUES, cueOf, matters, split, tracker } from "../../../plugin/hooks/lib/cues.mjs";
 import { note } from "../../../plugin/hooks/lib/entry.mjs";
@@ -58,6 +58,10 @@ test("every text a check builds has an id of its own", () => {
   };
   for (const [id, words] of Object.entries(texts)) assert.deepEqual(split(words).map((p) => p.id), [id], id);
   assert.deepEqual(split(`${meterNote(1, 400_000)}. ${raiseNote(500_000, 400_000)} ${CHECKPOINT_NOTE}`).map((p) => p.id), ["meter", "meter-raise", "meter-checkpoint"]);
+  const spent = spentNote({ turns: 2, usd: 3, ms: 60_000, last: { requests: 1, tokens: 5_000, usd: 1, ms: 9_000 } });
+  assert.deepEqual(split(`${meterNote(1, 400_000)}. ${spent} ${CHECKPOINT_NOTE}`).map((p) => p.id), ["meter", "meter-checkpoint"]);
+  // Transcripts from before the meter was a sentence have this one.
+  assert.deepEqual(split(`ctx 120k/267k. ${CHECKPOINT_NOTE}`).map((p) => p.id), ["meter", "meter-checkpoint"]);
   assert.deepEqual(split("[empstack] a text no cue names").map((p) => p.id), ["other"]);
   assert.deepEqual(split("another plugin's note"), []);
   assert.equal(new Set(CUES.map(({ id }) => id)).size, CUES.length);

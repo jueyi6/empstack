@@ -64,7 +64,7 @@ With a language set (Korean, Japanese, Chinese, Russian and others not written i
 - **Tool output fold.** A long output enters the conversation once; after that the agent greps the saved copy. On three long-output tasks, 7 Sonnet 5.5 runs each against runs without it, cost per task fell 76%, 37% and 76%; scores were 113–114 of 114 and 105–106 of 106.
 - **Repeat reads.** Rereading an unchanged file returns one line instead of the content.
 - **Serial reads.** Reads sent one at a time get a nudge to batch them.
-- **Adaptive autocompact.** Every prompt carries a meter such as `ctx 66k/317k` (in use / compaction point), and the model picks when to compact.
+- **Adaptive autocompact.** Every prompt carries a meter such as `Context: 66k tokens in use, auto-compacts at 317k`, and the model picks when to compact.
 - **Loop guard.** A call that failed three times with the same input is refused outright. On long turns a judge model catches loops.
 - **Model routing.** Each subagent gets its model and effort.
 - **`claude -p` in the shell.** Blocked unless it names a model and effort.
@@ -143,7 +143,7 @@ Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`
 
 ### Adaptive autocompact
 
-On by default; `adaptive autocompact: off` turns it off. The lead sees a meter, `ctx 120k/267k` (tokens in use / where the chat auto-compacts), beside every prompt, after a playbook it reads and after a step it finishes. Past 75% of the compaction point it adds when to raise the point: only for short remaining work that needs details living only in the chat. The size is the one Claude Code compacts at, from `autoCompactWindow` in settings (the model's own under `modelSettings` first).
+On by default; `adaptive autocompact: off` turns it off. The lead sees a meter, `Context: 120k tokens in use, auto-compacts at 267k.`, beside every prompt, after a playbook it reads and after a step it finishes. Beside a prompt it goes on with what the last turn and the conversation took: `Last turn: 14 model requests, 1.9M tokens processed (re-read cache included), about $1.32, 9 min. This conversation so far: 23 turns, about $41, 3 h 10 min of work.` Subagents count; `claude -p` runs do not. The cost is Claude Code's own estimate, the one `/cost` shows. Past 75% of the compaction point it adds when to raise the point: only for short remaining work that needs details living only in the chat. The size is the one Claude Code compacts at, from `autoCompactWindow` in settings (the model's own under `modelSettings` first).
 
 The lead gets a tool, `mcp__empstack__adaptive-autocompact`, listed only while adaptive autocompact is on, with `compact` (what the summary must keep), `next` (the request to start once compacted), `autocompact` (a size you asked for, `400k` or `default`; with `once`, only until the next compaction) and `raise` (the lead's own move). Its description tells the lead to compact before a request that does not build on the chat, at any size.
 

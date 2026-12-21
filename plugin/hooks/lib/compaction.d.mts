@@ -4,6 +4,8 @@ export declare function onceNote(base: number): string
 export declare function asksCompaction(line: unknown): boolean
 export declare function windowOf(raw: string): number | 'default' | undefined
 export declare function meterNote(tokens: number, window: number): string
+export type Spent = { turns: number; usd: number; ms: number; isLate?: boolean; last?: { requests: number; tokens: number; usd: number; ms: number } }
+export declare function spentNote(spent: Spent): string | undefined
 export declare function sizeNote(tokens: number | undefined, window: number): string
 export declare const NEAR_NOTE: string
 export declare const CHECKPOINT_NOTE: string

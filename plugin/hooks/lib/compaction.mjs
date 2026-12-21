@@ -60,8 +60,23 @@ export const onceNote = (base) => `Until the next compaction, then back to ${k(b
 
 const k = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1_000)}k`);
 
-// The meter beside every prompt and finished step: tokens in use / where it auto-compacts.
-export const meterNote = (tokens, window) => `ctx ${k(tokens)}/${k(pointOf(window))}`;
+// The meter beside every prompt and finished step. Three fresh Haiku runs of three read `ctx 153k/317k` as the model's window.
+export const meterNote = (tokens, window) => `Context: ${k(tokens)} tokens in use, auto-compacts at ${k(pointOf(window))}`;
+
+const usdOf = (usd) => (usd < 0.01 ? "under $0.01" : `about $${usd.toFixed(usd < 10 ? 2 : 0)}`);
+function timeOf(ms) {
+  if (ms < 60_000) return `${Math.max(1, Math.round(ms / 1000))} s`;
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+const counted = (n, name) => `${n} ${name}${n === 1 ? "" : "s"}`;
+
+// `isLate`: the conversation had answers before the count began, so its sum is not the whole.
+export function spentNote({ last, turns, usd, ms, isLate }) {
+  if (!last) return undefined;
+  const turn = `Last turn: ${counted(last.requests, "model request")}, ${k(last.tokens)} tokens processed (re-read cache included), ${usdOf(last.usd)}, ${timeOf(last.ms)}.`;
+  return `${turn} This conversation ${isLate ? "since counting began" : "so far"}: ${counted(turns, "turn")}, ${usdOf(usd)}, ${timeOf(ms)} of work.`;
+}
 
 export function sizeNote(tokens, window) {
   const near = `auto-compacts near ${k(pointOf(window))} (autocompact ${k(window)}).`;

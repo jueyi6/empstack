@@ -6,6 +6,7 @@ import { CHECKPOINT_NOTE, isHalf, isNear, meterNote, mostOf, onceNote, pointOf, 
 import { autocompactIn } from './lib/hub.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
+import { spentLine } from './spend'
 
 // Adaptive autocompact, on with `adaptive autocompact: on`. A window set by the tool or /empstack-adaptive-autocompact sets CLAUDE_CODE_AUTO_COMPACT_WINDOW in this session's process alone, outranking autoCompactWindow settings.
 // The person's window is the base; the Lead's goes at most 25% above it (mostOf) until the next compaction restores the base.
@@ -88,7 +89,7 @@ export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<
   failure = undefined
   // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
-  const line = await size($)
+  const line = await size($, await spentLine($))
   return line ? [...failed, line] : failed
 }
 
@@ -109,7 +110,7 @@ export async function contextNow($: EngineInterface) {
   return { tokens, point: pointOf(window), max }
 }
 
-async function size($: EngineInterface): Promise<string | undefined> {
+async function size($: EngineInterface, spent?: string): Promise<string | undefined> {
   try {
     const { tokens, window, base, most } = await measure($)
     if (typeof tokens !== 'number') return undefined
@@ -117,8 +118,8 @@ async function size($: EngineInterface): Promise<string | undefined> {
     const due = !isCheckpointed && isHalf(tokens, window)
     if (due) isCheckpointed = true
     // Past the most it may raise to, nothing is left to decide.
-    const line = near && most > window ? `${meterNote(tokens, window)}. ${raiseNote(most, base)}` : meterNote(tokens, window)
-    return due ? `${line}. ${CHECKPOINT_NOTE}` : line
+    const notes = [`${meterNote(tokens, window)}.`, spent, near && most > window && raiseNote(most, base), due && CHECKPOINT_NOTE]
+    return notes.filter(Boolean).join(' ')
   } catch {
     return undefined
   }

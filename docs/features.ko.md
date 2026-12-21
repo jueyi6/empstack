@@ -64,7 +64,7 @@ empstack을 설치하면 알아서 돌아가는 것들입니다. 각각 어떻�
 - **도구 출력 접기.** 긴 출력은 대화에 한 번만 싣고, 그 뒤로는 저장본을 grep하게 합니다. Sonnet 5.5로 긴 출력 과제 3개를 7회씩 돌려 끈 경우와 비교하니 과제당 비용이 76%, 37%, 76% 줄었고 점수는 114개 중 113~114개, 106개 중 105~106개였습니다.
 - **반복 읽기.** 바뀌지 않은 파일을 다시 읽으면 내용 대신 한 줄을 돌려줍니다.
 - **연속 읽기 점검.** 읽기를 하나씩 보내면 묶어 보내라고 알립니다.
-- **adaptive autocompact.** 프롬프트마다 `ctx 66k/317k`(사용량/압축 지점) 미터기를 붙이고, 압축 시점은 모델이 정합니다.
+- **adaptive autocompact.** 프롬프트마다 `Context: 66k tokens in use, auto-compacts at 317k` 미터기를 붙이고, 압축 시점은 모델이 정합니다.
 - **루프 가드.** 같은 입력으로 세 번 실패한 호출은 바로 거부합니다. 긴 턴에서는 판정 모델이 반복을 잡습니다.
 - **모델 배정.** 서브에이전트마다 모델과 effort를 정합니다.
 - **셸의 `claude -p`.** 모델과 effort를 적지 않으면 막습니다.
@@ -143,7 +143,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 ### adaptive autocompact
 
-기본은 켜짐이고 `adaptive autocompact: off`로 끕니다. 리드는 프롬프트마다, 그리고 playbook을 읽은 뒤와 작업 목록의 단계를 마친 뒤에 `ctx 120k/267k`(쓰는 토큰/자동 압축 지점) 미터기를 봅니다. 압축 지점의 75%를 넘으면 크기를 올릴 조건을 덧붙입니다. 남은 일이 짧고, 파일에서 다시 읽을 수 없이 대화에만 있는 세부가 필요할 때만 올립니다. 이 크기는 Claude Code가 실제로 압축하는 값이며, settings의 `modelSettings`에 있는 모델별 `autoCompactWindow`를 먼저 읽습니다.
+기본은 켜짐이고 `adaptive autocompact: off`로 끕니다. 리드는 프롬프트마다, 그리고 playbook을 읽은 뒤와 작업 목록의 단계를 마친 뒤에 `Context: 120k tokens in use, auto-compacts at 267k.` 미터기(쓰는 토큰과 자동 압축 지점)를 봅니다. 프롬프트 옆에는 직전 턴과 대화 전체에 든 것도 붙습니다: `Last turn: 14 model requests, 1.9M tokens processed (re-read cache included), about $1.32, 9 min. This conversation so far: 23 turns, about $41, 3 h 10 min of work.` 서브에이전트는 포함하고 `claude -p` 실행은 뺍니다. 비용은 `/cost`에 나오는 Claude Code의 추정치입니다. 압축 지점의 75%를 넘으면 크기를 올릴 조건을 덧붙입니다. 남은 일이 짧고, 파일에서 다시 읽을 수 없이 대화에만 있는 세부가 필요할 때만 올립니다. 이 크기는 Claude Code가 실제로 압축하는 값이며, settings의 `modelSettings`에 있는 모델별 `autoCompactWindow`를 먼저 읽습니다.
 
 리드는 adaptive autocompact가 켜져 있을 때만 목록에 오르는 도구 `mcp__empstack__adaptive-autocompact`를 받습니다. 입력은 `compact`(요약에 남길 것), `next`(압축 뒤 바로 시작할 요청), `autocompact`(사용자가 요청한 크기, `400k` 또는 `default`. `once`를 함께 주면 다음 압축까지만), `raise`(lead가 스스로 하는 이동)입니다. 도구 설명은 요청이 앞선 대화를 이어받지 않으면 크기와 상관없이 먼저 압축하라고 알려 줍니다.
 

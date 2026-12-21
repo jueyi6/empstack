@@ -79,7 +79,7 @@ export const CUES = [
   { id: "compact-reload", is: /^empstack skills and playbooks used before this compaction/, names: (t) => [...t.matchAll(/skills\/(\S+\.md)$/gm)].map((m) => m[1]), used: (act, s) => namesAny(act, s) || (act.name === "Skill" && s.text.includes(`- ${act.input.skill}:`)), act: "a listed file or skill opened again" },
   { id: "compact-record", is: /^The full pre-compact record is in /, names: (t) => [/([\w-]+\.jsonl)/.exec(t)?.[1]], used: namesAny, act: "a tool call with the transcript's name" },
   { id: "summary-shape", is: /^Write this summary as a handoff to an engineer/, once: true, act: "a summary with 5 of its 7 headings" },
-  { id: "meter", is: /^(ctx \d|empstack context:)/, used: (act) => act.name === CONTEXT_TOOL, act: "adaptive-autocompact called", weak: "the tool's own description asks for the same call" },
+  { id: "meter", is: /^(Context: \d|ctx \d|empstack context:)/, used: (act) => act.name === CONTEXT_TOOL, act: "adaptive-autocompact called", weak: "the tool's own description asks for the same call" },
   { id: "meter-raise", is: /^Raise it \(/, used: (act) => act.name === CONTEXT_TOOL, act: "adaptive-autocompact called", weak: "leaving it to compact also follows the note" },
   { id: "meter-checkpoint", is: new RegExp(`^${CHECKPOINT_NOTE.split(".")[0]}`), until: "turn", used: (act) => EDITS.has(act.name) && /\.(md|txt)$/i.test(act.input.file_path ?? ""), act: "a .md or .txt written in that turn", weak: "any such file counts" },
   { id: "entry-cue", is: /^\[empstack\] In an unattended run/, used: opens("skills/empstack/references/unattended.md"), act: "a read of references/unattended.md", weak: "only an unattended request calls for it" },
@@ -155,7 +155,7 @@ export function split(text) {
       out.at(-1).text += `\n\n${paragraph}`;
       continue;
     }
-    const sentences = /^(empstack is|ctx \d|empstack context:)/.test(paragraph) ? paragraph.split(INLINE) : [paragraph];
+    const sentences = /^(empstack is|Context: \d|ctx \d|empstack context:)/.test(paragraph) ? paragraph.split(INLINE) : [paragraph];
     for (const [i, part] of sentences.entries()) {
       const cue = cueFor(part);
       if (cue) out.push({ id: cue.id, text: part });

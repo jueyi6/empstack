@@ -30,6 +30,7 @@ import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestio
 import { PANE, forgetReadings, open, readVersion, register as sidebar, remeasured, show } from './sidebar'
 import { foldSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
+import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
 import { board, isAdaptive, labels, loadConfigs, reread, started, syncBoard } from './switches'
 import { keepUsage, noteCall } from './totals'
 import { folded, saw, withNote } from './tool-output-fold'
@@ -62,6 +63,7 @@ function freshArchives($: EngineInterface) {
 
 // Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
 async function start($: EngineInterface, isInteractive: boolean) {
+  keepSpent(isInteractive)
   const logged =
     <T,>(where: string, fallback: T) =>
     (error: unknown) => {
@@ -248,6 +250,7 @@ export const register: Register = (on, options) => {
       isReplayDue = true
       forgetReadings()
       forgetRules()
+      forgetSpent()
       await restarted($).catch(() => undefined)
       $.ui.invalidate('ui.render')
     }
@@ -289,6 +292,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     await Promise.all([children($).catch(() => undefined), keepUsage($)])
     if (isMain(e)) {
+      if (isAdaptive) await turnEnded($, e.durationMs)
       await act($, e.reason === 'answer')
     }
     return result
@@ -331,6 +335,7 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     const result = yield* guestStep($, e, next)
     noteCall(e.agentId, result)
+    countCall(result)
     return result
   })
   on('classic.PostModelSwitch', async ($, e, next) => {

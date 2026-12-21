@@ -128,6 +128,8 @@ type World = {
   sessionId?: () => string
   // What `$.session.model()` answers.
   sessionModel?: () => string
+  // US dollars Claude Code says the session cost so far.
+  usd?: () => number
 }
 
 const VERSION = '9.8.7'
@@ -173,6 +175,7 @@ const engine = (
     held: holding,
     listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }],
     breakdown,
+    usd,
     sessionId = () => 'S1',
   }: World = {},
 ) => {
@@ -387,9 +390,14 @@ const engine = (
     return { value: undefined }
   })
   on('session.measure', (_, e) => ({ changed: e.changed }))
+  const store = new Map<string, unknown>()
+  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  on('store.set', (_, e) => ({ value: void store.set(e.key, e.value) }))
+  on('store.keys', () => ({ value: [...store.keys()] }))
+  on('store.delete', (_, e) => ({ value: void store.delete(e.key) }))
   on('session.usage', (_, e) => {
     if (e?.breakdown) breakdowns.push(e.breakdown)
-    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && breakdown && { breakdown }) }, rateLimits: [] } }
+    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && breakdown && { breakdown }) }, rateLimits: [], ...(usd && { cost: { usd: usd() } }) } }
   })
   on('fs.list', (_, e) => {
     touched.push(slashed(e.path))
@@ -1675,11 +1683,11 @@ test('adaptive: every prompt carries a short meter, asking about room past 75% o
     sent.tokens = t
     await $.prompt.submit(typed('hi'))
   }
-  const near = (tokens: string) => [`ctx ${tokens}/267k. Raise it (the raise argument of mcp__empstack__adaptive-autocompact) only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact. At most 375k, back to 300k once compacted.`]
+  const near = (tokens: string) => [`Context: ${tokens} tokens in use, auto-compacts at 267k. Raise it (the raise argument of mcp__empstack__adaptive-autocompact) only if the work left is short and needs details that live only in this chat, not in files you can read again; otherwise let it compact. At most 375k, back to 300k once compacted.`]
   expect(sent.contexts()).toEqual([
-    ['ctx 120k/267k'],
-    [`ctx 150k/267k. ${CHECKPOINT_NOTE}`],
-    ['ctx 200k/267k'],
+    ['Context: 120k tokens in use, auto-compacts at 267k.'],
+    [`Context: 150k tokens in use, auto-compacts at 267k. ${CHECKPOINT_NOTE}`],
+    ['Context: 200k tokens in use, auto-compacts at 267k.'],
     near('201k'),
     near('210k'),
   ])
@@ -1690,7 +1698,7 @@ test('adaptive: near the window of the model itself, with no room to raise it, t
   await $.session.start(START)
   sent.tokens = 740_000
   await $.prompt.submit(typed('hi'))
-  expect(sent.contexts()).toEqual([[`ctx 740k/967k. ${CHECKPOINT_NOTE}`]])
+  expect(sent.contexts()).toEqual([[`Context: 740k tokens in use, auto-compacts at 967k. ${CHECKPOINT_NOTE}`]])
 })
 
 test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {
@@ -1709,8 +1717,8 @@ test('adaptive: the Lead raises the window 25% above the base at most, and a com
   await $.prompt.submit(typed('next'))
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='])
   expect(sent.contexts()).toEqual([
-    ['ctx 120k/342k'],
-    ['ctx 120k/267k'],
+    ['Context: 120k tokens in use, auto-compacts at 342k.'],
+    ['Context: 120k tokens in use, auto-compacts at 267k.'],
   ])
 })
 
@@ -1742,8 +1750,8 @@ test('adaptive: a /clear or a resume puts back the base the Lead raised from, as
   const RAISED = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=375000'
   const BASE = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW='
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', RAISED, BASE, RAISED, BASE, RAISED])
-  const AT_BASE = ['ctx 120k/267k']
-  expect(sent.contexts()).toEqual([AT_BASE, AT_BASE, AT_BASE, ['ctx 120k/342k']])
+  const AT_BASE = ['Context: 120k tokens in use, auto-compacts at 267k.']
+  expect(sent.contexts()).toEqual([AT_BASE, AT_BASE, AT_BASE, ['Context: 120k tokens in use, auto-compacts at 342k.']])
 })
 
 test('adaptive: the window the person sets is the base, which a compaction puts back unless vetoed', async ($, on) => {
@@ -1758,13 +1766,13 @@ test('adaptive: the window the person sets is the base, which a compaction puts 
   sent.veto = undefined
   await $.session.compact({ trigger: 'manual', messages: SAID_HI })
   expect(sent.env).toEqual(['EMPSTACK_AUTOCOMPACT_START=unset', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000', 'EMPSTACK_AUTOCOMPACT_BASE=400000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000'])
-  expect(sent.contexts()).toEqual([['ctx 120k/467k']])
+  expect(sent.contexts()).toEqual([['Context: 120k tokens in use, auto-compacts at 467k.']])
 })
 
 test('adaptive: in a workflow the meter also comes as a playbook is read or a step is done', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start(START)
-  const line = (tokens: string) => [`ctx ${tokens}/967k`]
+  const line = (tokens: string) => [`Context: ${tokens} tokens in use, auto-compacts at 967k.`]
   const read = await $.tool.call({ tool: 'Read', file_path: `${sent.root()}/skills/empstack/playbooks/bug-fix.md` })
   expect(read.context).toEqual(line('120k'))
   const plan = (items: { content: string; status: 'pending' | 'in_progress' | 'completed' }[]) =>
@@ -1811,9 +1819,9 @@ test('adaptive: the size line counts from the autoCompactWindow settings, the mo
   await $.turn.complete(answered('All done.'))
   await $.prompt.submit(typed('thanks'))
   expect(sent.contexts()).toEqual([
-    ['ctx 120k/267k'],
-    ['ctx 120k/342k'],
-    ['ctx 120k/267k'],
+    ['Context: 120k tokens in use, auto-compacts at 267k.'],
+    ['Context: 120k tokens in use, auto-compacts at 342k.'],
+    ['Context: 120k tokens in use, auto-compacts at 267k.'],
   ])
 })
 
@@ -1824,7 +1832,7 @@ test('adaptive: the size line keeps the settings the session started with; a set
   settings.modelSettings = { 'claude-opus-5-5': { autoCompactWindow: 500_000 } }
   settings.autoCompactWindow = 200_000
   await $.prompt.submit(typed('hi'))
-  expect(sent.contexts()).toEqual([['ctx 120k/267k']])
+  expect(sent.contexts()).toEqual([['Context: 120k tokens in use, auto-compacts at 267k.']])
 })
 
 test('adaptive: a compact call compacts as the turn ends, then sends the next request, once per prompt the person sends', async ($, on) => {
@@ -1870,10 +1878,10 @@ test('adaptive: a prompt of the person\'s that comes in while empstack compacts 
   await ask($, KEEP)
   await $.turn.complete(answered('Done.'))
   expect(sent.prompts()).toEqual([])
-  expect(sent.contexts()).toEqual([['empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: build the importer', 'ctx 120k/967k']])
+  expect(sent.contexts()).toEqual([['empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: build the importer', 'Context: 120k tokens in use, auto-compacts at 967k.']])
   sent.meanwhile = undefined
   await $.prompt.submit(typed('and then'))
-  expect(sent.contexts()[1]).toEqual(['ctx 120k/967k'])
+  expect(sent.contexts()[1]).toEqual(['Context: 120k tokens in use, auto-compacts at 967k.'])
 })
 
 test('adaptive: what comes in while empstack compacts from no person, or a slash command that may never reach the model, leaves the carried request to be sent', async ($, on) => {
@@ -1936,7 +1944,7 @@ test('adaptive: a failed compaction with no request to carry on is told with the
   await $.prompt.submit(typed('go on'))
   await $.prompt.submit(typed('and then'))
   expect(sent.prompts()).toEqual([])
-  expect(sent.contexts()).toEqual([[NOT_COMPACTED, 'ctx 120k/967k'], ['ctx 120k/967k']])
+  expect(sent.contexts()).toEqual([[NOT_COMPACTED, 'Context: 120k tokens in use, auto-compacts at 967k.'], ['Context: 120k tokens in use, auto-compacts at 967k.']])
 })
 
 test('adaptive: a headless /compact that fails leaves its instructions to no later compaction', async ($, on) => {
@@ -2038,7 +2046,7 @@ test('adaptive: a playbook a subagent reads gets no size line and leaves the sta
   const stage = async () => (await ui.find({ type: 'Text', text: /^(Build · |No playbook)/ }))?.text
   expect((await read('a1')).context).toBeUndefined()
   expect(await stage()).toBe('No playbook yet')
-  expect((await read()).context).toEqual(['ctx 120k/967k'])
+  expect((await read()).context).toEqual(['Context: 120k tokens in use, auto-compacts at 967k.'])
   expect(await stage()).toBe('Build · Bug fix')
   await ui.unmount()
 })
@@ -2048,7 +2056,7 @@ test('adaptive: a slash command prompt carries no size line; the next typed one 
   await $.session.start(START)
   await $.prompt.submit({ ...typed('/review'), command: { name: 'review', args: '' } })
   await $.prompt.submit(typed('go on'))
-  expect(sent.contexts()).toEqual([undefined, ['ctx 120k/967k']])
+  expect(sent.contexts()).toEqual([undefined, ['Context: 120k tokens in use, auto-compacts at 967k.']])
 })
 
 test('adaptive: a subagent cannot call the context tool, and its turn end runs nothing the main conversation queued', async ($, on) => {
@@ -2094,7 +2102,7 @@ test('CLAUDE_CONFIG_DIR wins over the home folder', async ($, on) => {
   const { submitted } = engine(on, { switches: 'adaptive autocompact: on\n', env: { CLAUDE_CONFIG_DIR: '/elsewhere' }, usage: () => ({ tokens: 50_000, window: 200_000 }) })
   await $.session.start(START)
   await $.prompt.submit(typed('hi'))
-  expect(submitted.map(e => e.context)).toEqual([['ctx 50k/167k']])
+  expect(submitted.map(e => e.context)).toEqual([['Context: 50k tokens in use, auto-compacts at 167k.']])
 })
 
 const jsonl = (...lines: unknown[]) => lines.map(line => `${JSON.stringify(line)}\n`).join('')
@@ -5205,6 +5213,57 @@ test('the Totals tab says why it could not add up', async ($, on) => {
   await ui.press({ key: 'tab:totals' })
   expect(await comes(async () => (await ui.find({ type: 'Text', text: /^could not add up/ }))?.text)).toBe('could not add up: exit 1')
   await ui.unmount()
+})
+
+test('the context line says what the last turn and the conversation took, a subagent\'s calls too, and a reopened conversation goes on from there', async ($, on) => {
+  let usd = 0
+  let sid = 'S1'
+  let rows: unknown[] = []
+  const { submitted } = engine(on, { language: '{"language":"English"}', switches: 'adaptive autocompact: on\n', usd: () => usd, sessionId: () => sid, history: () => rows as never })
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1_000, output_tokens: 9_000, cache_read_input_tokens: 600_000, cache_creation_input_tokens: 10_000 } }
+  } as never)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const call = async (cost: number, agentId?: string) => {
+    for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5', ...(agentId && { agentId }) } as never)) void _
+    usd += cost
+  }
+  const end = (durationMs: number) => $.turn.complete({ ...answered('Done.'), durationMs })
+  const said = async () => {
+    await $.prompt.submit(typed('go on'))
+    return submitted.at(-1)!.context!.at(-1)!.replace(/^Context: \S+ tokens in use, auto-compacts at \S+\. ?/, '')
+  }
+  await $.session.start({ ...START, isInteractive: true } as never)
+  expect(await said()).toBe('')
+  await call(1)
+  await call(0.25, 'a1')
+  await $.turn.complete({ ...answered('found it', 'a1'), durationMs: 5_000 })
+  await call(0.07)
+  await end(9 * 60_000)
+  expect(await said()).toBe('Last turn: 3 model requests, 1.86M tokens processed (re-read cache included), about $1.32, 9 min. This conversation so far: 1 turn, about $1.32, 9 min of work.')
+  await call(0.001)
+  await end(40_000)
+  // A turn with no request, such as a slash command's, is no turn of work.
+  await end(1_000)
+  expect(await said()).toBe('Last turn: 1 model request, 620k tokens processed (re-read cache included), under $0.01, 40 s. This conversation so far: 2 turns, about $1.32, 10 min of work.')
+  // Another conversation counts for itself, and says so when it began before the count.
+  await $.session.end({ reason: 'resume', sessionId: sid } as never)
+  sid = 'S2'
+  usd = 0
+  rows = [{ role: 'user', text: 'hi', toolUses: [] }, { role: 'assistant', text: 'yes', toolUses: [] }]
+  expect(await said()).toBe('')
+  await call(30)
+  await end(3 * 3_600_000 + 10 * 60_000)
+  expect(await said()).toBe('Last turn: 1 model request, 620k tokens processed (re-read cache included), about $30, 3 h 10 min. This conversation since counting began: 1 turn, about $30, 3 h 10 min of work.')
+  // Back in the first one, Claude Code counts its cost from 0.
+  await $.session.end({ reason: 'resume', sessionId: sid } as never)
+  sid = 'S1'
+  usd = 0
+  await said()
+  await call(2)
+  await end(60_000)
+  expect(await said()).toBe('Last turn: 1 model request, 620k tokens processed (re-read cache included), about $2.00, 1 min. This conversation so far: 3 turns, about $3.32, 11 min of work.')
 })
 
 test("each turn's end writes down what its calls used, a subagent's too, and starts no program", async ($, on) => {
