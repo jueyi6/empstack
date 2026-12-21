@@ -25,6 +25,7 @@
 - A sidebar you closed stays closed in that conversation until `/empstack-sidebar`. The desktop app ends an idle session's process and starts it again at the next prompt, which opened the sidebar anew.
 - The `image` tool keeps to your deny rules: a picture `Read(...)` denies is not sent to OpenAI or Google, and nothing is saved where `Edit(...)` is denied. Its own process read and wrote the files past them.
 - After `/rewind` the sidebar shows the plan and subagents of the conversation as it is now. It kept those of the turns taken back, and after `/resume` it stayed empty until the next prompt.
+- A GPT or Gemini subagent auto-compacts at its own model's window. Under a Gemini conversation a GPT one took Gemini's 1M for its own, and compacted only once GPT refused it as too long.
 
 ## 0.15.51.24 (2026-12-22)
 

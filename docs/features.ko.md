@@ -192,7 +192,7 @@ Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수
 연결하면 같은 묶음에서 아래도 정할 수 있습니다. 스위치보드에 같은 줄을 직접 적어도 됩니다.
 
 - `gpt model: gpt-5.6-luna`, `gemini model: gemini-3.5-flash-lite`: `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`면 위의 기본 모델입니다. 사이드바에서 값을 누르면 쓸 수 있는 모델이 나옵니다.
-- `gpt-6-luna autocompact: 200k`, `gemini-3.8-flash autocompact: 200k`: 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. 사이드바에는 Haiku, Sonnet, Opus, Fable 아래에 쓸 수 있는 모델이 모두 한 줄씩 나옵니다. 줄이 없거나 `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 대부분 1M). Claude Code는 모르는 모델의 크기를 대화 모델의 것 하나로만 기억합니다. 그래서 Gemini로 대화할 때 크기를 정하지 않은 GPT 서브에이전트는 GPT가 너무 길다고 거절한 뒤에야 압축됩니다. 오래 도는 작업이 많으면 그 GPT 모델에 크기를 정해 두세요.
+- `gpt-6-luna autocompact: 200k`, `gemini-3.8-flash autocompact: 200k`: 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. 사이드바에는 Haiku, Sonnet, Opus, Fable 아래에 쓸 수 있는 모델이 모두 한 줄씩 나옵니다. 줄이 없거나 `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 대부분 1M). GPT나 Gemini 서브에이전트는 그 종류가 쓰는 모델의 크기에 맞춰 압축됩니다.
 - `image model: gemini-nano-banana-3`: 그림을 부탁했을 때 그릴 모델입니다. 어떤 모델과 대화하든 쓸 수 있습니다. 대화하던 모델이 empstack의 `image` 도구를 부르면 그림을 파일로 저장해 보여 주고, 가진 그림을 고칠 수도 있습니다. `gpt`는 Codex의 이미지 생성으로, OpenAI 무료 요금제에는 없고 Codex 한도에서 나갑니다. Google의 이미지 모델은 결제를 연결한 키가 필요하고 장당 요금이 나갑니다(2026-12-21 기준 Nano Banana 3의 1K 그림이 $0.034). `auto`는 요금제에 있으면 `gpt`로 그리고, 안 되면 Gemini로 그립니다. `off`면 도구가 빠집니다. 그림을 못 그리면 모델이 이유와 해결 방법을 알려 주고, ChatGPT나 Gemini 웹에 붙여넣을 프롬프트도 줍니다. 웹에서는 무료 계정도 하루 몇 장을 만들 수 있습니다. 다른 도구처럼 실행 전에 Claude Code가 승인을 묻습니다.
 - `claude fallback`: 모델이 답할 수 없을 때 Claude가 이어받을지 정합니다.
 

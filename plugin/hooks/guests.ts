@@ -232,6 +232,7 @@ async function known($: EngineInterface, company: Company, guest: Guest) {
   if (isNew || (await isOld($, company))) await keep($, company, guest)
   await tellWindow($)
   if (!isNew) return
+  if (types.has(company) && sized.get(company) !== windowOf(company)) await offerType($, company).catch(error => report($, 'subagent type', error))
   await offerImages($).catch(error => report($, 'image tool', error))
   // Its models reach the /model list now, and a size written before they were known settings.json.
   await syncBoard($)
@@ -270,9 +271,19 @@ async function offer($: EngineInterface, company: Company) {
     await tellWindow($)
     if (await isOld($, company)) void bridge($, company).catch(() => undefined)
   }
+  await offerType($, company)
+}
+
+// Claude Code holds one window for every model it does not know, so a type carries its own model's. It takes no size under 100k.
+const LEAST_SIZE = 100_000
+const sized = new Map<Company, number | undefined>()
+async function offerType($: EngineInterface, company: Company) {
   await types.get(company)?.dispose()
+  const window = windowOf(company)
+  sized.set(company, window)
   types.set(company, await $.agent.register({
     name: company,
+    ...(window !== undefined && window >= LEAST_SIZE && { autoCompactWindow: window }),
     description: `General-purpose subagent on ${COMPANIES[company].about}, or a second opinion from outside Claude.`,
     prompt:
       'You are a subagent in Claude Code. Do the task you are given completely, with the tools you have, and nothing beyond it. Your last message is all the caller sees: give what was found or changed, with file paths, and what you could not do.',

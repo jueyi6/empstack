@@ -4850,11 +4850,20 @@ test("the sidebar shows the Claude plan's two windows and until when the prompt 
   await ui.unmount()
 })
 
+test("a GPT or Gemini subagent type auto-compacts at its own model's window, also once the bridge first tells it", async ($, on) => {
+  const { registered } = gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'secret' }, disk: { '/data/gemini-model.json': JSON.stringify({ ...GEMINI_MODEL, models: [GEMINI_MODEL] }) } })
+  await $.session.start(START)
+  await settled()
+  const sizes = Object.fromEntries(registered.map(({ name, autoCompactWindow }) => [name, autoCompactWindow]))
+  expect(sizes).toEqual({ gpt: GPT_MODEL.window, gemini: GEMINI_MODEL.window })
+})
+
 test('a Gemini key alone gives a Gemini subagent type and switches pinned to Gemini, and the key is on no command line', async ($, on) => {
   const { models, opened, registered, variable } = gptWorld(on, { switches: 'feature: gemini high\nrefactor: gemini-4-neon\n', env: { PATH: '/usr/bin:/opt/node', GEMINI_API_KEY: 'secret' }, disk: { '/opt/node/node': '' } })
   await $.session.start(START)
   await settled()
-  expect(registered.map(({ name }) => name).filter(name => name === 'gpt' || name === 'gemini')).toEqual(['gemini'])
+  // Registered again once its window is known.
+  expect([...new Set(registered.map(({ name }) => name).filter(name => name === 'gpt' || name === 'gemini'))]).toEqual(['gemini'])
   for (const prompt of ['Go.\nSwitch: feature', 'Go.\nSwitch: refactor']) await $.agent.spawn({ ...SPAWN, prompt, model: 'opus' })
   await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gemini', model: 'opus' })
   expect(models).toEqual(['gemini-helium', 'gemini-4-neon', 'gemini-helium'])
@@ -5395,12 +5404,7 @@ test('a conversation on the bare name has the window of the model the name stand
 const switched = (to_model: string) => ({ ...AT, from_model: 'x', to_model, requested_model: to_model, source: 'sdk' }) as never
 
 const lined = (on: Parameters<TestBody>[1], entrypoint: string) => {
-  gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', CLAUDE_CODE_ENTRYPOINT: entrypoint } })
-  const lines: (string | undefined)[] = []
-  on('ui.status', (_, e) => {
-    lines.push(e.text)
-    return { value: undefined } as never
-  })
+  const { statuses: lines } = gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', CLAUDE_CODE_ENTRYPOINT: entrypoint } })
   on('classic.PostModelSwitch', () => ({}))
   return lines
 }
