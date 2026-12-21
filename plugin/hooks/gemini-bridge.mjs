@@ -1,7 +1,7 @@
 // A process of its own, started by guests.ts: serves Claude's Messages API on 127.0.0.1 for Gemini models, from Google's Interactions API with the
 // person's own key: the one empstack keeps (lib/kept-key.mjs), else GEMINI_API_KEY. Argument: empstack's data folder. The first output line is JSON,
-// { port, token, model, models } or { reason }, `model` being the one `gemini` stands for and `models` the ones that can run Claude Code's tools, that one
-// first. A later line is { lost } (guest-server.mjs). Ends with its input.
+// { port, token, model, models, images } or { reason }, `model` being the one `gemini` stands for and `models` the ones that can run Claude Code's tools, that one
+// first, and `images` the ones that draw, the best first. A later line is { lost } (guest-server.mjs). Ends with its input.
 import { setTimeout as wait } from "node:timers/promises";
 
 import { geminiBridge } from "./lib/gemini-bridge.mjs";
@@ -16,6 +16,8 @@ const FIRST = ["gemini-helium", "gemini-flash-latest"];
 // Claude Code's prompt and tools need room. A speech model has less or does not think.
 const ROOM = 128_000;
 // These draw, film or click: Google gives them no tools of ours.
+const DRAWS = /image|nano-banana/;
+const FIRST_TO_DRAW = "gemini-nano-banana-3";
 const TOOLLESS = /image|nano-banana|omni|computer-use/;
 
 process.stdin.resume().on("end", () => process.exit()).on("error", () => process.exit());
@@ -39,7 +41,7 @@ try {
     }
   }
   const bridge = geminiBridge({ send, models, first, newId, wait });
-  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && model.thinking && model.window >= ROOM && !TOOLLESS.test(model.id)).sort((a, b) => a.id.startsWith("gemma-") - b.id.startsWith("gemma-"))].map(told) });
+  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && model.thinking && model.window >= ROOM && !TOOLLESS.test(model.id)).sort((a, b) => a.id.startsWith("gemma-") - b.id.startsWith("gemma-"))].map(told), images: models.filter(({ id }) => DRAWS.test(id)).sort((a, b) => (b.id === FIRST_TO_DRAW) - (a.id === FIRST_TO_DRAW)).map(told) });
 } catch (error) {
   say({ reason: reasonOf(error.message, "Google"), ...(isKeyRefused(error) && { isSignIn: true }) }, () => process.exit());
 }

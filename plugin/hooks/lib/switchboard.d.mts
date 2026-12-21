@@ -31,6 +31,8 @@ export type Switchboard = {
   agentAutocompact: Map<string, number>
   // What `gpt` and `gemini` alone stand for, where a line names it.
   guestModel: Partial<Record<Company, Guest>>
+  // Unset is auto.
+  imageModel?: string
   // The `mcp idle` line's value as the sidebar writes it (off, 30m, 2h), or
   // undefined with no line, or one that is neither a time nor off: then
   // empstack never reads or writes a desktop config.
@@ -42,7 +44,7 @@ export type Switchboard = {
   // written: it counts as the setting's fallback, or auto for a seat.
   unreadable: Map<string, string>
 }
-export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillFoldSessions' | 'unreadable'>
+export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'imageModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillFoldSessions' | 'unreadable'>
 export declare const MODELS: readonly Model[]
 export declare const EFFORTS: readonly Effort[]
 export declare const CLAUDE_CALLS: string
@@ -66,4 +68,5 @@ export declare function isSeat(raw: string): boolean
 export type Company = 'gpt' | 'gemini'
 export type Guest = `${Company | 'gemma'}${string}`
 export declare const COMPANIES: readonly Company[]
+export declare function isImageModel(value: string): boolean
 export declare function guestOf(model: unknown): Company | undefined

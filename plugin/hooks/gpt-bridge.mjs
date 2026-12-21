@@ -55,13 +55,16 @@ async function start() {
   if (!models.length) throw new Error("this ChatGPT account has no GPT model");
   bridge = gptBridge({ rpc: codex, models, newId });
   const [sizes] = await Promise.all([windows, bridge.ready()]);
-  return { models, first: models.find((model) => model.isDefault) ?? models[0], sizes };
+  // OpenAI's free plan has no pictures in Codex.
+  const { imageGeneration } = await codex.call("modelProvider/capabilities/read", {}).catch(() => ({}));
+  const images = imageGeneration && account?.planType !== "free" ? [{ id: "gpt", name: "GPT" }] : [];
+  return { images, models, first: models.find((model) => model.isDefault) ?? models[0], sizes };
 }
 
 try {
-  const { models, first, sizes } = await inTime(start(), "Codex");
+  const { images, models, first, sizes } = await inTime(start(), "Codex");
   const told = ({ model, displayName: name }) => ({ id: model, name, ...(sizes.has(model) && { window: sizes.get(model) }) });
-  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && !model.hidden)].map(told) });
+  say({ ...(await serve(bridge.ask)), model: told(first), models: [first, ...models.filter((model) => model !== first && !model.hidden)].map(told), images });
 } catch (error) {
   say({ reason: reasonOf(error.message), ...(error.isSignIn && { isSignIn: true }) }, leave);
 }

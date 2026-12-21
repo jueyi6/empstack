@@ -4666,6 +4666,40 @@ test('the sidebar draws again once the kept models are in use, since it opened b
   expect(world.registeredWhenDrawn()).toBe(world.registered.length)
 })
 
+const IMAGE = 'mcp__empstack__image'
+const DRAWS = { ...GPT_MODEL, models: GPT_MODELS, images: [{ id: 'gpt', name: 'GPT' }] }
+const DRAWN = { ...GEMINI_MODEL, models: [GEMINI_MODEL], images: [{ id: 'gemini-nano-banana-3', name: 'Nano Banana 3' }] }
+
+test('the image tool draws by the ChatGPT plan first and by Gemini where that fails, or by the one the switch names alone', async ($, on) => {
+  const asked: { company: string; file: string; images: string[] }[] = []
+  const world = gptWorld(on, {
+    language: '{"language":"English"}',
+    switches: 'image model: auto\n',
+    env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'k' },
+    disk: { '/data/gpt-model.json': JSON.stringify(DRAWS), '/data/gemini-model.json': JSON.stringify(DRAWN) },
+    run: (argv, _, stdin) => {
+      if (!argv[1]?.endsWith('image.mjs')) return ''
+      const request = JSON.parse(stdin ?? '')
+      asked.push(request)
+      return JSON.stringify(request.company === 'gpt' ? { reason: 'limit' } : { file: request.file })
+    },
+  })
+  await $.session.start(START)
+  await settled()
+  const draw = () => $.tool.run({ tool: IMAGE, prompt: 'A cat', file: 'cat.png', images: ['/old.png'] } as never)
+  expect(JSON.stringify(await draw())).toMatch(/Saved .*cat\.png, drawn by gemini-nano-banana-3\. The person has not seen it yet\.\\ngpt drew nothing: limit/)
+  expect(asked.map(({ company }) => company)).toEqual(['gpt', 'gemini'])
+  expect([/^\S+[\\/]cat\.png$/.test(asked[0].file), asked[0].images]).toEqual([true, ['/old.png']])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'edit:image model' })
+  await ui.press({ key: 'pick:image model:gpt' })
+  expect(world.board()).toMatch(/^image model: gpt$/m)
+  expect(JSON.stringify(await draw())).toContain('gpt drew nothing: limit')
+  expect(asked.map(({ company }) => company)).toEqual(['gpt', 'gemini', 'gpt'])
+  await ui.unmount()
+})
+
 test('a company whose models were listed over a day ago is asked again beside the session, and one listed today is not', async ($, on) => {
   const day = 24 * 3_600_000
   const kept = (told: number) => JSON.stringify({ ...GEMINI_MODEL, models: [GEMINI_MODEL], told })

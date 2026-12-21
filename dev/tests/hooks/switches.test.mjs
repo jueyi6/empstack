@@ -329,3 +329,8 @@ test("a board with no bug reviewer line keeps the verifier's pin for it", () => 
   assert.deepEqual(valueFor(parseSwitches("default: haiku\n").models, prompt), { model: "haiku" });
 });
 
+test("the image model is one of Google's, the one in Codex, or none; auto and what does not read leave it unset", () => {
+  const read = (value) => parseSwitches(`image model: ${value}\n`);
+  assert.deepEqual(["GPT", "off", "gemini-nano-banana-3", "auto", "gemini", "gpt-6-luna", "opus"].map((value) => read(value).imageModel), ["gpt", "off", "gemini-nano-banana-3", undefined, undefined, undefined, undefined]);
+  assert.deepEqual([read("opus").unreadable, read("auto").unreadable.size, read("gpt").models.size], [new Map([["image model", "opus"]]), 0, 0]);
+});

@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { setSessionAutocompact } from './compaction'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { guests } from './guest-models'
+import { drawers, offerImages } from './images'
 import { windowOf } from './lib/compaction.mjs'
 import { withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
 import { autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
@@ -63,6 +64,13 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
     const known = guests.get(edit.line.split(' ')[0] as Company)?.models ?? []
     if (model !== 'auto' && !known.some(({ id }) => id === model)) return labels.badGuest
     await editBoard($, text => withLine(text, edit.line, model))
+    return undefined
+  }
+  if (edit.kind === 'image') {
+    const model = raw === 'default' ? 'auto' : raw.toLowerCase()
+    if (model !== 'auto' && model !== 'off' && !drawers().some(({ id }) => id === model)) return labels.badGuest
+    await editBoard($, text => withLine(text, edit.line, model))
+    await offerImages($)
     return undefined
   }
   if (edit.kind === 'subagent') {

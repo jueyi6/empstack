@@ -387,6 +387,13 @@ test("a company whose models the person has gets a row for the model its name me
   assert.deepEqual(guestRows("gpt model: gpt-two\n", { gpt: GUESTS.gpt }).map(text)[0], "gpt model: gpt-two");
 });
 
+test("who draws is chosen among the image models there are, and has no row where there are none", () => {
+  const draws = { gpt: { ...GUESTS.gpt, images: ["gpt"] }, gemini: { ...GUESTS.gemini, images: ["gemini-nano-banana-3"] } };
+  const row = guestRows("image model: gpt\n", draws).find(({ name }) => name === "image model");
+  assert.deepEqual([row.value, row.choices, row.edit.kind], ["gpt", ["auto", "off", "gpt", "gemini-nano-banana-3"], "image"]);
+  assert.equal(guestRows("", GUESTS).some(({ name }) => name === "image model"), false);
+});
+
 test("with no such company here there are no rows, but for one a line names", () => {
   assert.deepEqual(guestRows("claude fallback: off\n", {}), []);
   assert.deepEqual(guestRows("gemini model: gpt-one\n", {}).map(text), ["gemini model: gpt-one → auto (unreadable)", "claude fallback: [on] · off"]);

@@ -50,7 +50,7 @@ export type LinkStep =
   | { at: 'key'; url: string; watches: boolean; refused?: string }
 // `asking`: the company's bridge starts; nothing is left to cancel.
 export type Link = LinkStep | { at: 'on'; note?: string } | { at: 'off'; installs?: boolean; trouble?: string }
-export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; link?: Link }>>
+export type Guests = Partial<Record<Company, { id?: string; models?: readonly string[]; images?: readonly string[]; link?: Link }>>
 
 const GROUPS = [...STAGES, 'Skills', 'Principles', 'TokenEconomizer'] as const
 export type Group = (typeof GROUPS)[number]
@@ -127,7 +127,7 @@ export type SwitchRow = {
 }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
   | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
@@ -610,6 +610,12 @@ export function switchesOf(
       },
     ]
   })
+  const drawing = COMPANIES.flatMap(company => guests[company]?.images ?? [])
+  const image = board.imageModel ?? 'auto'
+  const imageRow: SwitchRow[] =
+    drawing.length > 0 || board.imageModel || board.unreadable.has('image model')
+      ? [{ name: 'image model', value: image, choices: ['auto', 'off', ...drawing], edit: { kind: 'image', line: 'image model', text: image }, ...unreadable('image model') }]
+      : []
   // A type with no file (built-in or a typo) has no copy, so its size never applies.
   const lined = [...board.agentAutocompact.keys(), ...[...board.unreadable.keys()].filter(isAgentAutocompactLine).map(line => line.slice(0, -' autocompact'.length))]
   // A guest model's size has its row with the models.
@@ -681,7 +687,7 @@ export function switchesOf(
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
-    guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
+    guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
     thisSession,

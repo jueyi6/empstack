@@ -210,7 +210,8 @@ test("the process asks Google's address with the person's key and streams the an
   };
   const { reason, isSignIn } = await start("bad");
   assert.deepEqual([reason, isSignIn], ["API key not valid.", true]);
-  const { next, port, token, model, models } = await start("k");
+  const { next, port, token, model, models, images } = await start("k");
+  assert.deepEqual(images.map(({ id }) => id), ["gemini-nano-banana-3", "gemini-robot-image"], "the ones that draw are told apart");
   assert.deepEqual(model, { id: "gemini-helium", name: "GEMINI-HELIUM", window: 1048576 });
   assert.deepEqual(models.map(({ id }) => id), ["gemini-helium", "gemini-old", "gemini-robot", "gemma-4"], "a model with a small window or no thinking, such as a speech model, or one that draws, cannot run Claude Code's tools");
   const ask = (content, model = "gemini") => fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model, messages: [{ role: "user", content }] }) });

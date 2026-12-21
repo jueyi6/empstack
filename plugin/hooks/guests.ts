@@ -6,6 +6,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk,
 
 import { placesOf, report, stateRoot } from './config'
 import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, toldAt, turnOff, usable } from './guest-models'
+import { offerImages } from './images'
 import { startDetached } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
@@ -15,7 +16,7 @@ import { board, labels, syncBoard } from './switches'
 import type { Fetch } from './tool-output-fold'
 
 type Stream = AsyncGenerator<TurnStepChunk, TurnStepResult>
-type Bridge = { port: number; token: string; model: Omit<Guest, 'models'>; models: Guest['models']; reason?: undefined }
+type Bridge = { port: number; token: string; model: Omit<Guest, 'models'>; models: Guest['models']; images?: Guest['images']; reason?: undefined }
 // `isSignIn`: the company took no sign-in or key.
 type Refused = { reason: string; isSignIn?: true }
 // What starts a company's bridge on this computer, or why nothing can.
@@ -161,7 +162,7 @@ async function started($: EngineInterface, company: Company): Promise<Bridge | R
     return { ...first, reason: pressConnect(company, first.reason) }
   }
   const mine = running.get(company)
-  await known($, company, { ...first.model, models: first.models }).catch(error => report($, company, error))
+  await known($, company, { ...first.model, models: first.models, ...(first.images && { images: first.images }) }).catch(error => report($, company, error))
   // Its later lines. When the process ends, the next request starts another.
   void (async () => {
     for await (const told of lines) heard($, company, told)
@@ -212,6 +213,7 @@ async function known($: EngineInterface, company: Company, guest: Guest) {
   if (isNew || (await isOld($, company))) await keep($, company, guest)
   await tellWindow($)
   if (!isNew) return
+  await offerImages($).catch(error => report($, 'image tool', error))
   // Its models reach the /model list now, and a size written before they were known settings.json.
   await syncBoard($)
   $.ui.invalidate('ui.render')
@@ -289,6 +291,11 @@ async function leave($: EngineInterface, company: Company) {
 }
 
 export async function parted($: EngineInterface, company: Company) {
+  await partedFrom($, company)
+  await offerImages($).catch(error => report($, 'image tool', error))
+}
+
+async function partedFrom($: EngineInterface, company: Company) {
   await turnOff($, company)
   await leave($, company)
   await syncBoard($)
@@ -319,6 +326,7 @@ export async function followAll($: EngineInterface) {
 export async function offered($: EngineInterface) {
   void renewCodex($).catch(error => report($, 'Codex update', error))
   for (const company of NAMES) await offer($, company).catch(error => report($, company, error))
+  await offerImages($).catch(error => report($, 'image tool', error))
   // The sidebar opened before the companies here were known.
   $.ui.invalidate('ui.render')
 }

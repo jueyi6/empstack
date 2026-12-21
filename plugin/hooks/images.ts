@@ -1,0 +1,76 @@
+// The image tool: any model asks for a picture, and an image model of the person's draws it in a process of its own (image.mjs).
+import type { EngineInterface } from 'claude-code'
+
+import { stateRoot } from './config'
+import { guests, usable } from './guest-models'
+import { NO_NODE, codexHere, messageOf, nodeHere } from './guests'
+import { blocked } from './lib/blocked.mjs'
+import { COMPANIES, type Company } from './lib/switchboard.mjs'
+import { board } from './switches'
+
+type Drawer = { company: Company; id: string }
+export const drawers = (): Drawer[] => COMPANIES.filter(company => usable.has(company)).flatMap(company => (guests.get(company)?.images ?? []).map(({ id }) => ({ company, id })))
+
+// The one the `image model` line names, else each company's best, GPT's first: the ChatGPT plan includes it and Google bills each picture.
+function chosen(): Drawer[] {
+  const all = drawers()
+  if (board.imageModel === 'off') return []
+  if (board.imageModel) return all.filter(({ id }) => id === board.imageModel)
+  return COMPANIES.flatMap(company => all.find(drawer => drawer.company === company) ?? [])
+}
+
+const INPUT = {
+  type: 'object',
+  properties: {
+    prompt: { type: 'string', description: 'What to draw, or what to change in `images`' },
+    file: { type: 'string', description: 'Where to save it. The ending follows the type that comes back, and a file already there stays' },
+    images: { type: 'array', items: { type: 'string' }, description: 'Picture files to change or draw from' },
+  },
+  required: ['prompt', 'file'],
+}
+
+let offered: { dispose: () => Promise<void> } | undefined
+export async function offerImages($: EngineInterface) {
+  const isWanted = chosen().length > 0
+  if (isWanted === (offered !== undefined)) return
+  if (!isWanted) {
+    const last = offered
+    offered = undefined
+    return last?.dispose()
+  }
+  // Claude Code refuses a plugin's tool in a session with no built-in tools (--tools "").
+  if (!(await $.tool.list()).some((tool: { mcp?: unknown }) => !tool.mcp)) return
+  offered = await $.tool.register({
+    name: 'image',
+    description: "Draws or edits a picture with the person's own image model (GPT or Gemini) and saves it to a file. Use it when they ask for a picture, drawing, photo or illustration, not code that draws one; a chart or diagram is not its job. Each call uses their plan or costs them money: one call per picture. The person sees none of it until you show them: after each picture call SendUserFile with display render (ToolSearch finds it), or where there is none, open the file on their computer.",
+    inputSchema: INPUT,
+    // Deferred, a model sees the name alone and draws with code instead.
+    isDeferred: false,
+  })
+}
+
+const DRAW_MS = 5 * 60_000
+const isAbsolute = (path: string) => /^(?:[a-z]:[\\/]|[\\/])/i.test(path)
+
+export async function draw($: EngineInterface, e: { prompt?: unknown; file?: unknown; images?: unknown }) {
+  const images = e.images ?? []
+  if (typeof e.prompt !== 'string' || !e.prompt.trim() || typeof e.file !== 'string' || !e.file.trim() || !Array.isArray(images) || !images.every(path => typeof path === 'string'))
+    return { deny: 'image takes prompt and file, and images as a list of paths.' }
+  const [node, cwd, folder] = await Promise.all([nodeHere($), $.session.cwd(), stateRoot($)])
+  if (node === undefined) return { deny: NO_NODE }
+  const whole = (path: string) => (isAbsolute(path) ? path : `${cwd}/${path}`)
+  const drawing = chosen()
+  if (drawing.length === 0) return { deny: 'No image model is connected, or `image model` is off in empstack\'s sidebar.' }
+  const tries: { company: Company; id: string; reason: string }[] = []
+  for (const { company, id } of drawing) {
+    const program = company === 'gpt' ? (await codexHere($)).program : undefined
+    const stdin = JSON.stringify({ company, model: id, prompt: e.prompt, file: whole(e.file), images: images.map(whole), folder, program })
+    const told: { file?: string; reason?: string } = await $.process
+      .run([node, `${$.plugin.root}/hooks/image.mjs`], { stdin, timeoutMs: DRAW_MS })
+      .then(({ stdout }: { stdout: string }) => JSON.parse(stdout))
+      .catch((error: unknown) => ({ reason: messageOf(error) }))
+    if (told.file) return { result: [`Saved ${told.file}, drawn by ${id}. The person has not seen it yet.`, ...tries.map(({ id, reason }) => `${id} drew nothing: ${reason}`)].join('\n') }
+    tries.push({ company, id, reason: told.reason ?? 'no answer' })
+  }
+  return { deny: blocked(tries, e.prompt) }
+}

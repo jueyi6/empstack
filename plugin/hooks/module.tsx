@@ -9,6 +9,7 @@ import type { Request } from './compaction'
 import { report } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events } from './events'
+import { draw } from './images'
 import { followAll, named, offered, routed, spawnedOn, step as guestStep } from './guests'
 import { io } from './io'
 import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
@@ -151,6 +152,8 @@ export const register: Register = (on, options) => {
       ? redrawn($, await request($, e as Request))
       : { deny: 'Only the main conversation compacts or moves where it auto-compacts.' },
   )
+
+  on('tool.run', { tool: 'mcp__empstack__image' }, ($, e) => draw($, e))
 
   for (const command of [COMMAND, LEGACY_COMMAND])
     on('command.run', { command }, async $ => {

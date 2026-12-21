@@ -8,7 +8,7 @@ import { COMPANIES, type Company } from './lib/switchboard.mjs'
 // `window` is in tokens.
 type Model = { id: string; name: string; window?: number }
 // The company's default model for the person, and every model Claude Code can run on, that one first.
-export type Guest = Model & { models: Model[] }
+export type Guest = Model & { models: Model[]; images?: Model[] }
 
 export const guests = new Map<Company, Guest>()
 // The companies whose models this computer can start now.

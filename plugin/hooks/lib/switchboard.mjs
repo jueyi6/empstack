@@ -14,6 +14,9 @@ const AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) autocompact$/;
 const LEGACY_AUTOCOMPACT_LINE = /^(haiku|sonnet|opus|fable) window$/;
 // What a company's name alone stands for.
 const GUEST_MODEL_LINE = /^(gpt|gemini) model$/;
+// Who draws a picture for the image tool: one of Google's image models by name, gpt for the one in Codex, or none.
+const IMAGE_LINE = "image model";
+export const isImageModel = (value) => ["auto", "off", "gpt"].includes(value) || (value !== "gemini" && guestOf(value) === "gemini");
 // Where an agent type's subagents auto-compact (`worker autocompact`): a spawn runs on a copy registered at that size (hooks/spawn.ts).
 // A guest model's size reads the same way, since only its company says which names are models (lib/hub.mjs).
 const AGENT_AUTOCOMPACT_LINE = /^(\S+) autocompact$/;
@@ -105,6 +108,7 @@ export function parseSwitches(text) {
   const autocompact = {};
   const agentAutocompact = new Map();
   const guestModel = {};
+  let imageModel;
   let mcpIdle;
   let mcpIdleKeep = [];
   let skillFoldSessions = SESSIONS;
@@ -140,6 +144,10 @@ export function parseSwitches(text) {
       if (isOwn) guestModel[company] = value;
       else delete guestModel[company];
       if (!isOwn && value !== "auto") unreadable.set(name, raw.trim());
+    } else if (name === IMAGE_LINE) {
+      const value = raw.trim().toLowerCase();
+      imageModel = isImageModel(value) && value !== "auto" ? value : undefined;
+      if (!isImageModel(value)) unreadable.set(name, raw.trim());
     } else if (agent) {
       const value = autocompactValue(raw);
       if (typeof value === "number") agentAutocompact.set(agent, value);
@@ -162,7 +170,7 @@ export function parseSwitches(text) {
       if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
     }
   }
-  return { ...out, models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable };
+  return { ...out, models, autocompact, agentAutocompact, guestModel, ...(imageModel && { imageModel }), mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable };
 }
 
 export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");
@@ -170,7 +178,7 @@ export const readSwitches = async (io) => parseSwitches((await io.read(await io.
 export const SETTING_NAMES = Object.keys(SETTINGS);
 export const currentValue = (name, value) => (Object.hasOwn(SETTINGS, name) ? SETTINGS[name].legacy?.[value.trim().toLowerCase()] : undefined);
 export const isAutocompactLine = (name) => AUTOCOMPACT_LINE.test(currentName(name) ?? name);
-export const isGuestModelLine = (name) => GUEST_MODEL_LINE.test(name);
+export const isGuestModelLine = (name) => GUEST_MODEL_LINE.test(name) || name === IMAGE_LINE;
 // `adaptive autocompact` is a setting, not an agent type's size.
 export const isAgentAutocompactLine = (name) => !isAutocompactLine(name) && !Object.hasOwn(SETTINGS, name) && AGENT_AUTOCOMPACT_LINE.test(name);
 // An agent type a `<type> autocompact` line can name: one word, no colon or markup, not a model name.
