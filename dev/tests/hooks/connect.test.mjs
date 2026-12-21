@@ -14,6 +14,9 @@ import { dropKey, isKeyText, keepKey, keptKey } from "../../../plugin/hooks/lib/
 const CONNECT = fileURLToPath(new URL("../../../plugin/hooks/connect.mjs", import.meta.url));
 const KEY = `AQ.${"a".repeat(40)}`;
 
+// A hosted Mac has no Keychain a person can unlock, so there the key lands in a file and the last event carries a note about it.
+const sansNote = ({ note, ...event }) => event;
+
 async function folderFor(t) {
   const folder = await mkdtemp(join(tmpdir(), "empstack-connect-"));
   t.after(() => rm(folder, { recursive: true, force: true, maxRetries: 5 }));
@@ -108,7 +111,7 @@ test("a pasted key is checked with Google and kept, and a wrong one says why and
   assert.deepEqual([await next(), await next()], [{ at: "checking" }, { ...page, refused: "API key not valid." }]);
   assert.equal(await keptKey(folder), undefined);
   type(`  ${KEY} `);
-  assert.deepEqual([await next(), await next()], [{ at: "checking" }, { done: true }]);
+  assert.deepEqual([await next(), sansNote(await next())], [{ at: "checking" }, { done: true }]);
   assert.equal(await keptKey(folder), KEY);
 });
 
@@ -133,12 +136,12 @@ test("a press takes the key the person has for Google's other tools, and asks fo
   const OTHER = `AIza${"c".repeat(35)}`;
   const answers = { [KEY]: [200], [OTHER]: [403] };
   const inVariable = await folderFor(t);
-  assert.deepEqual(await connecting(t, ["gemini", inVariable], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: KEY } }).next(), { done: true });
+  assert.deepEqual(sansNote(await connecting(t, ["gemini", inVariable], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: KEY } }).next()), { done: true });
   assert.equal(await keptKey(inVariable), KEY);
   const inFile = await folderFor(t);
   await mkdir(join(inFile, ".gemini"));
   await writeFile(join(inFile, ".gemini", ".env"), `# mine\nGOOGLE_CLOUD_PROJECT=x\nexport GEMINI_API_KEY="${KEY}"\n`);
-  assert.deepEqual(await connecting(t, ["gemini", inFile], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: OTHER } }).next(), { done: true });
+  assert.deepEqual(sansNote(await connecting(t, ["gemini", inFile], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: OTHER } }).next()), { done: true });
   assert.equal(await keptKey(inFile), KEY);
   assert.equal((await connecting(t, ["gemini", await folderFor(t)], { env: { ...(await google(t, answers)), GOOGLE_API_KEY: OTHER } }).next()).at, "key");
 });
@@ -156,7 +159,7 @@ test("a new key that Google does not take yet is asked about again", async (t) =
   const { next, type } = connecting(t, ["gemini", folder], { env: await google(t, { [KEY]: [401, 200] }) });
   await next();
   type(KEY);
-  assert.deepEqual([await next(), await next()], [{ at: "checking" }, { done: true }]);
+  assert.deepEqual([await next(), sansNote(await next())], [{ at: "checking" }, { done: true }]);
 });
 
 test("a key that is there already connects without a question, and Google being down is no reason to ask for another", async (t) => {
