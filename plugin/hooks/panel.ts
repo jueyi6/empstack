@@ -123,11 +123,11 @@ export type SwitchRow = {
   // Claude Code applies it from settings.json; the rest are the switchboard's.
   isClaudeCode?: true
   link?: { company: Company; now: Link }
-  extra?: { value: string; isWarning?: boolean; edit?: { kind: 'idleMin' | 'foldSessions'; line: string; text: string } }
+  extra?: { value: string; isWarning?: boolean; edit?: { kind: 'idleMin' | 'pruningSessions'; line: string; text: string } }
 }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'foldSessions'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'pruningSessions'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
   | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
@@ -513,7 +513,7 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
 }
 
 const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
-const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillFold', 'promptOverlay']
+const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillPruning', 'promptOverlay']
 
 const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
 // What a press on a listed value writes: in a switch's row it is the model, and the effort and size written beside the last one stay.
@@ -557,15 +557,15 @@ export function switchesOf(
     const raw = board.unreadable.get(name)
     return raw === undefined ? {} : { unreadable: raw, hint: labels.unreadable }
   }
-  const skillFold = (): SwitchRow => {
-    const row = setting('skillFold', 'skill fold')
-    const count = String(board.skillFoldSessions)
-    const isChanged = board.skillFoldSessions !== started.skillFoldSessions
+  const skillPruning = (): SwitchRow => {
+    const row = setting('skillPruning', 'skill pruning')
+    const count = String(board.skillPruningSessions)
+    const isChanged = board.skillPruningSessions !== started.skillPruningSessions
     return {
       ...row,
-      extra: { value: count, edit: { kind: 'foldSessions', line: 'skill fold sessions', text: count } },
+      extra: { value: count, edit: { kind: 'pruningSessions', line: 'skill pruning sessions', text: count } },
       ...(isChanged && !row.hint ? { hint: labels.nextSession } : {}),
-      ...(board.unreadable.has('skill fold sessions') && !row.hint ? { hint: labels.unreadable } : {}),
+      ...(board.unreadable.has('skill pruning sessions') && !row.hint ? { hint: labels.unreadable } : {}),
     }
   }
   const overlayRow = (): SwitchRow => ({
@@ -698,7 +698,7 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillFold(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),

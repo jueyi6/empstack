@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Skill fold is now called skill pruning, since it drops what the repository has not used, as tool pruning does. The switchboard lines are `skill pruning` and `skill pruning sessions`; old `skill fold` lines are still read and get the new name.
+
 ### Fixed
 
 - Repo tooling: landing a release deletes every `release/*` branch whose commits it took in. It deleted its own alone, so releases that landed together left the earlier branches on GitHub.

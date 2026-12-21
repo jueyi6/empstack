@@ -28,7 +28,7 @@ import { children, endRecord, forgetRunning, heard, link, readAgents, recordChil
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
-import { foldSkills, recordSkill, recordsOf } from './skill-records'
+import { pruneSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
 import { board, isAdaptive, labels, loadConfigs, reread, started, syncBoard } from './switches'
@@ -156,7 +156,7 @@ export const register: Register = (on, options) => {
     if (typeof text !== 'string') return sent
     const change =
       e.type === 'skill_listing'
-        ? { where: 'skill listing', work: () => foldSkills($, text) }
+        ? { where: 'skill listing', work: () => pruneSkills($, text) }
         : e.type === 'mcp_instructions_delta'
           ? { where: 'MCP instructions', work: async () => holdBack(text, { session_id: await $.session.id() }, io($)) }
           : undefined

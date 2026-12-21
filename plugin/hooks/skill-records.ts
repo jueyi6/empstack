@@ -1,9 +1,9 @@
-// The repository's records of which skills its sessions call, and the skill listing folded by them.
+// The repository's records of which skills its sessions call, and the skill listing pruned by them.
 import type { EngineInterface } from 'claude-code'
 
 import { report } from './config'
 import { io } from './io'
-import { foldedListing, recordCall, recordSession, skillsDir } from './lib/skill-listing.mjs'
+import { prunedListing, recordCall, recordSession, skillsDir } from './lib/skill-listing.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { started } from './switches'
 
@@ -18,7 +18,7 @@ export async function recordsOf($: EngineInterface) {
     const at = io($)
     const [cwd, env] = await Promise.all([$.session.cwd(), at.te.env()])
     const records = { dir: await skillsDir(cwd, at), sid, isRecorded: !isHeadless({ mode: 'auto' }, env) }
-    if (records.isRecorded) await recordSession(records.dir, sid, at, Date.now(), started.skillFoldSessions).catch(error => report($, 'skill records', error))
+    if (records.isRecorded) await recordSession(records.dir, sid, at, Date.now(), started.skillPruningSessions).catch(error => report($, 'skill records', error))
     return records
   })()
   skillRecords = { sid, found }
@@ -31,10 +31,10 @@ export async function recordSkill($: EngineInterface, skill: string) {
   if (isRecorded) await recordCall(dir, sid, io($), skill)
 }
 
-export async function foldSkills($: EngineInterface, text: string) {
-  if (started.skillFold === 'off') return text
+export async function pruneSkills($: EngineInterface, text: string) {
+  if (started.skillPruning === 'off') return text
   const [{ dir, sid }, usage] = await Promise.all([recordsOf($), $.session.usage({ breakdown: 'summary' })])
   const skills = usage.context.breakdown?.skills?.skillFrontmatter
   if (!skills) return text
-  return foldedListing(text, dir, sid, io($), { skills: new Set(skills.map(s => s.name)), own: $.plugin.name, sessions: started.skillFoldSessions })
+  return prunedListing(text, dir, sid, io($), { skills: new Set(skills.map(s => s.name)), own: $.plugin.name, sessions: started.skillPruningSessions })
 }

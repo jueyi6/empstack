@@ -32,6 +32,8 @@ const RENAMED = {
   approval: "subagent approval",
   "side fixes": "autonomous scope",
   "poteto-agent autocompact": `${WORKER} autocompact`,
+  "skill fold": "skill pruning",
+  "skill fold sessions": "skill pruning sessions",
 };
 
 export function currentName(name) {
@@ -60,7 +62,7 @@ const SETTINGS = {
   "serial reads": { key: "serialReads", fallback: "on", options: ["on", "off"] },
   "file collisions": { key: "fileCollisions", fallback: "on", options: ["on", "off"] },
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
-  "skill fold": { key: "skillFold", fallback: "on", options: ["on", "off"] },
+  "skill pruning": { key: "skillPruning", fallback: "on", options: ["on", "off"] },
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
   "claude fallback": { key: "claudeFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },
@@ -111,7 +113,7 @@ export function parseSwitches(text) {
   let imageModel;
   let mcpIdle;
   let mcpIdleKeep = [];
-  let skillFoldSessions = SESSIONS;
+  let skillPruningSessions = SESSIONS;
   const unreadable = new Map();
   const lines = settingLines(text).map((line) => {
     const at = line.indexOf(":");
@@ -160,17 +162,17 @@ export function parseSwitches(text) {
       mcpIdle = setting ? mcpIdleName(setting) : undefined;
       if (!setting) unreadable.set(name, raw.trim());
     } else if (name === "mcp idle keep") mcpIdleKeep = parseKeep(raw);
-    else if (name === "skill fold sessions") {
+    else if (name === "skill pruning sessions") {
       const n = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : 0;
-      skillFoldSessions = n >= 1 && n <= 200 ? n : SESSIONS;
-      if (skillFoldSessions !== n) unreadable.set(name, raw.trim());
+      skillPruningSessions = n >= 1 && n <= 200 ? n : SESSIONS;
+      if (skillPruningSessions !== n) unreadable.set(name, raw.trim());
     } else {
       const seats = raw.split(",");
       models.set(name, seats.length > 1 ? seats.map(parseSeat) : parseSeat(raw));
       if (!seats.every(isSeat)) unreadable.set(name, raw.trim());
     }
   }
-  return { ...out, models, autocompact, agentAutocompact, guestModel, ...(imageModel && { imageModel }), mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable };
+  return { ...out, models, autocompact, agentAutocompact, guestModel, ...(imageModel && { imageModel }), mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable };
 }
 
 export const readSwitches = async (io) => parseSwitches((await io.read(await io.switchesFile())) ?? "");

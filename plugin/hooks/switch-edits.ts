@@ -37,7 +37,7 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
     return setKeptDays($, days)
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
-  if (edit.kind === 'foldSessions') {
+  if (edit.kind === 'pruningSessions') {
     const count = /^\d+$/.test(typed) ? Number(typed) : 0
     if (count < 1 || count > 200) return labels.badCount
     await editBoard($, text => withLine(text, edit.line, String(count)))

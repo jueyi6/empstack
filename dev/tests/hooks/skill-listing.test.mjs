@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SESSIONS, foldListing, foldedListing, recordCall, recordSession } from "../../../plugin/hooks/lib/skill-listing.mjs";
+import { SESSIONS, pruneListing, prunedListing, recordCall, recordSession } from "../../../plugin/hooks/lib/skill-listing.mjs";
 
 const HEAD = "The following skills are available for use with the Skill tool:\n\n";
 const listing = (...lines) => HEAD + lines.join("\n");
@@ -35,11 +35,11 @@ const record = (io, sid, at, calls = []) => io.files.set(`${DIR}/${sid}.json`, J
 const earlier = (io, calls = {}) => {
   for (let i = 0; i < SESSIONS; i++) record(io, `old-${i}`, 1000 + i, calls[i] ?? []);
 };
-const fold = (io, text = LISTING) => foldedListing(text, DIR, "now", io, { skills: NAMES, own: "empstack" });
+const prune = (io, text = LISTING) => prunedListing(text, DIR, "now", io, { skills: NAMES, own: "empstack" });
 
-test("a skill folded keeps its `- name` line alone, its description's further lines with it, and every other line stays", () => {
-  const folded = foldListing(LISTING, (name) => name === "docx" || name === "claude-api");
-  assert.equal(folded, listing("- docx", "- claude-api", "- dataviz", "- empstack:diagram: Draw a flow as a picture.", "- simplify: Review the changed code."));
+test("a skill pruninged keeps its `- name` line alone, its description's further lines with it, and every other line stays", () => {
+  const pruned = pruneListing(LISTING, (name) => name === "docx" || name === "claude-api");
+  assert.equal(pruned, listing("- docx", "- claude-api", "- dataviz", "- empstack:diagram: Draw a flow as a picture.", "- simplify: Review the changed code."));
 });
 
 test("a listing in another shape passes through as it came", () => {
@@ -50,57 +50,57 @@ test("a listing in another shape passes through as it came", () => {
     HEAD + "Skills:\n- docx: Word documents.",
     "",
   ])
-    assert.equal(foldListing(text, all), text);
+    assert.equal(pruneListing(text, all), text);
 });
 
-test("a `- ` line inside a description ends what folding drops, and one not a skill's name never folds", () => {
+test("a `- ` line inside a description ends what pruning drops, and one not a skill's name is never pruned", () => {
   const text = listing("- docx: Word documents.", "- the user asks for a memo", "- simplify: Review code.", "- note: a line of simplify's description.", "- dataviz");
-  const folded = foldListing(text, (name) => name === "docx");
-  assert.equal(folded, listing("- docx", "- the user asks for a memo", "- simplify: Review code.", "- note: a line of simplify's description.", "- dataviz"));
+  const pruned = pruneListing(text, (name) => name === "docx");
+  assert.equal(pruned, listing("- docx", "- the user asks for a memo", "- simplify: Review code.", "- note: a line of simplify's description.", "- dataviz"));
 });
 
-test("a name that starts more than one line never folds, so a line of a description that names a skill stays as it is", () => {
+test("a name that starts more than one line is never pruned, so a line of a description that names a skill stays as it is", () => {
   const text = listing("- simplify: Review code. Before it:", "- docx: run first on Word files.", "- docx: Word documents.", "- pdf: PDF files.");
-  assert.equal(foldListing(text, (name) => name === "docx" || name === "pdf"), listing("- simplify: Review code. Before it:", "- docx: run first on Word files.", "- docx: Word documents.", "- pdf"));
+  assert.equal(pruneListing(text, (name) => name === "docx" || name === "pdf"), listing("- simplify: Review code. Before it:", "- docx: run first on Word files.", "- docx: Word documents.", "- pdf"));
 });
 
-test("a name that also starts a line of its own or under another prefix counts as said twice, so neither line folds", () => {
+test("a name that also starts a line of its own or under another prefix counts as said twice, so neither line is pruned", () => {
   const text = listing("- pdf: PDF files. Before it:", "- dataviz: run it on the charts.", "- dataviz", "- simplify: Review code. Also:", "- docx: Word files first.", "- anthropic-skills:docx: Word documents.", "- xlsx: Sheets.");
-  const folded = foldListing(text, (name) => name !== "pdf" && name !== "simplify");
-  assert.equal(folded, text.replace("- xlsx: Sheets.", "- xlsx"));
+  const pruned = pruneListing(text, (name) => name !== "pdf" && name !== "simplify");
+  assert.equal(pruned, text.replace("- xlsx: Sheets.", "- xlsx"));
 });
 
-test("what follows the entries after a blank line stays, even after a folded entry", () => {
+test("what follows the entries after a blank line stays, even after a pruned entry", () => {
   const text = LISTING + "\n\nA script loads one with `await tools.Skill({skill: \"name\"})`.";
-  assert.equal(foldListing(text, (name) => name === "simplify"), text.replace("- simplify: Review the changed code.", "- simplify"));
+  assert.equal(pruneListing(text, (name) => name === "simplify"), text.replace("- simplify: Review the changed code.", "- simplify"));
 });
 
-test(`nothing folds until ${SESSIONS} earlier sessions of the repository are recorded`, async () => {
+test(`nothing is pruned until ${SESSIONS} earlier sessions of the repository are recorded`, async () => {
   const io = world();
   for (let i = 0; i < SESSIONS - 1; i++) record(io, `old-${i}`, 1000 + i);
   record(io, "now", 5000);
-  assert.equal(await fold(io), LISTING, "this session does not count");
+  assert.equal(await prune(io), LISTING, "this session does not count");
   record(io, `old-${SESSIONS - 1}`, 900);
-  assert.equal(await fold(io), listing("- docx", "- claude-api", "- dataviz", "- empstack:diagram: Draw a flow as a picture.", "- simplify"));
+  assert.equal(await prune(io), listing("- docx", "- claude-api", "- dataviz", "- empstack:diagram: Draw a flow as a picture.", "- simplify"));
 });
 
-test("a skill called in any of the last sessions keeps its description, by its listed name or the bare one; empstack's own never fold", async () => {
+test("a skill called in any of the last sessions keeps its description, by its listed name or the bare one; empstack's own are never pruned", async () => {
   const io = world();
   earlier(io, { 3: ["docx"], 19: ["api"] });
-  assert.equal(await fold(io), LISTING.replace("- simplify: Review the changed code.", "- simplify").replace("- claude-api: Reference for the Claude API.\nTRIGGER — read FIRST whenever the prompt names Claude.", "- claude-api"));
+  assert.equal(await prune(io), LISTING.replace("- simplify: Review the changed code.", "- simplify").replace("- claude-api: Reference for the Claude API.\nTRIGGER — read FIRST whenever the prompt names Claude.", "- claude-api"));
   const bare = world();
   earlier(bare, { 0: ["docx"], 1: ["simplify"] });
   const synced = listing("- anthropic-skills:docx: Word.", "- anthropic-skills:pdf: PDF.", "- simplify: Review.");
   const skills = new Set([...NAMES, "pdf"]);
-  assert.equal(await foldedListing(synced, DIR, "now", bare, { skills, own: "empstack" }), synced.replace("- anthropic-skills:pdf: PDF.", "- anthropic-skills:pdf"), "a synced skill, which the breakdown names bare");
+  assert.equal(await prunedListing(synced, DIR, "now", bare, { skills, own: "empstack" }), synced.replace("- anthropic-skills:pdf: PDF.", "- anthropic-skills:pdf"), "a synced skill, which the breakdown names bare");
 });
 
-test("only the newest sessions count, and a name that is no skill of the session never folds", async () => {
+test("only the newest sessions count, and a name that is no skill of the session is never pruned", async () => {
   const io = world();
   earlier(io);
   record(io, "oldest", 1, ["simplify", "docx"]);
-  const folded = await foldedListing(LISTING, DIR, "now", io, { skills: new Set(["simplify"]), own: "empstack" });
-  assert.equal(folded, LISTING.replace("- simplify: Review the changed code.", "- simplify"));
+  const pruned = await prunedListing(LISTING, DIR, "now", io, { skills: new Set(["simplify"]), own: "empstack" });
+  assert.equal(pruned, LISTING.replace("- simplify: Review the changed code.", "- simplify"));
 });
 
 test("a session is recorded once, with its calls, the bare name of a slash spelling, each name once", async () => {
@@ -147,15 +147,15 @@ test("a record that cannot be read counts as no session", async () => {
   const io = world();
   earlier(io);
   io.files.set(`${DIR}/old-0.json`, "{");
-  assert.equal(await fold(io), LISTING);
+  assert.equal(await prune(io), LISTING);
 });
 
-test("a session count set lower folds after that many earlier sessions", async () => {
+test("a session count set lower prunes after that many earlier sessions", async () => {
   const io = world();
   for (let i = 0; i < 5; i++) record(io, `old-${i}`, 1000 + i);
-  const folded = (sessions) => foldedListing(LISTING, DIR, "now", io, { skills: NAMES, own: "empstack", sessions });
-  assert.equal(await folded(undefined), LISTING);
-  assert.notEqual(await folded(5), LISTING);
+  const pruned = (sessions) => prunedListing(LISTING, DIR, "now", io, { skills: NAMES, own: "empstack", sessions });
+  assert.equal(await pruned(undefined), LISTING);
+  assert.notEqual(await pruned(5), LISTING);
 });
 
 test("a session count set higher keeps twice that many records", async () => {

@@ -208,7 +208,7 @@ async function commanded($: EngineInterface, skill: string) {
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'image' | 'cache' | 'compaction' | 'suggestions' | 'archive' | 'idleMin' | 'foldSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'image' | 'cache' | 'compaction' | 'suggestions' | 'archive' | 'idleMin' | 'pruningSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction' || edit?.kind === 'suggestions' || edit?.kind === 'archive'

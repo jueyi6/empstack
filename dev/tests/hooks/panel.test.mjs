@@ -324,7 +324,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
   assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
-  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill fold: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
+  assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill pruning: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
   assert.equal(text(adaptive), "adaptive autocompact: [on] · off");
   assert.deepEqual([...delegation, ...sessions, ...autonomous, ...checks, adaptive].filter((row) => row.edit.line !== row.name).map((row) => row.name), [], "each row edits its own line");
   assert.deepEqual(delegation[0].options, SETTING_OPTIONS.mode, "the options come from the parser's own lists");
@@ -484,13 +484,13 @@ test("a leftover `workflow:`, `auto prune:` or `adaptive prune:` line leaves the
   }
 });
 
-test("sidebar, adaptive autocompact, skill fold and system prompt overlay, read only at session start, are marked when the file has moved on since", () => {
+test("sidebar, adaptive autocompact, skill pruning and system prompt overlay, read only at session start, are marked when the file has moved on since", () => {
   const started = parseSwitches("sidebar: off\nadaptive autocompact: on\nmode: solo\n");
   const now = parseSwitches("sidebar: on\nadaptive autocompact: on\nmode: swarm\n");
   const marked = (view) => settingRows(view).filter((row) => row.hint).map(text);
   assert.deepEqual(marked(switchesOf(now, started)), ["sidebar: [start] · off (next session)"], "mode applies at once, and adaptive autocompact did not change");
   assert.deepEqual(marked(switchesOf(parseSwitches("adaptive autocompact: off\n"), started)), ["sidebar: [start] · off (next session)", "adaptive autocompact: on · [off] (next session)"]);
-  assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nskill fold: off\n"), started)), ["skill fold: on · [off] (next session)"]);
+  assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nskill pruning: off\n"), started)), ["skill pruning: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(parseSwitches("sidebar: off\nsystem prompt overlay: off\n"), started)), ["system prompt overlay: on · [off] (next session)"]);
   assert.deepEqual(marked(switchesOf(now)), [], "with no start given, nothing waits");
   assert.equal(settingRows(switchesOf(now))[0].name, "sidebar", "sidebar comes first");
@@ -607,12 +607,12 @@ test("past 1000 runs the oldest ended one goes, else the oldest", () => {
   assert.deepEqual(["r0", "r5"].filter((id) => ids.includes(id)), []);
 });
 
-test("skill fold carries its session count as a number field, and a changed count waits for the next session", () => {
-  const fold = (board, started) => switchesOf(parseSwitches(board), started && parseSwitches(started)).checks.find((r) => r.name === "skill fold");
-  assert.deepEqual(fold("skill fold sessions: 8").extra, { value: "8", edit: { kind: "foldSessions", line: "skill fold sessions", text: "8" } });
-  assert.equal(fold("").extra.value, "20");
-  assert.equal(fold("skill fold sessions: 8", "").hint, LABELS.English.nextSession);
-  assert.equal(fold("skill fold sessions: 8").hint, undefined);
+test("skill pruning carries its session count as a number field, and a changed count waits for the next session", () => {
+  const pruningRow = (board, started) => switchesOf(parseSwitches(board), started && parseSwitches(started)).checks.find((r) => r.name === "skill pruning");
+  assert.deepEqual(pruningRow("skill pruning sessions: 8").extra, { value: "8", edit: { kind: "pruningSessions", line: "skill pruning sessions", text: "8" } });
+  assert.equal(pruningRow("").extra.value, "20");
+  assert.equal(pruningRow("skill pruning sessions: 8", "").hint, LABELS.English.nextSession);
+  assert.equal(pruningRow("skill pruning sessions: 8").hint, undefined);
 });
 
 test("the system prompt overlay row shows only on and off, with a warning while it is on but not working", () => {

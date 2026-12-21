@@ -15,7 +15,7 @@ const BOARD = [
   "serial reads: off",
   "file collisions: off",
   "bug review: off",
-  "skill fold: off",
+  "skill pruning: off",
   "tool output fold: off",
   "claude fallback: off",
   "system prompt overlay: on",
@@ -39,14 +39,14 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillFold: "on", toolOutputFold: "on", claudeFallback: "on", promptOverlay: "on", cliUpdate: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "allow", autonomousScope: "goal", sidebar: "start", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillPruning: "on", toolOutputFold: "on", claudeFallback: "on", promptOverlay: "on", cliUpdate: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
-  const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillFold: "off", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", cliUpdate: "on" });
-  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, guestModel: noGuest, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillFoldSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
+  const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable, ...settings } = parseSwitches(BOARD);
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "allow", autonomousScope: "nearby", sidebar: "off", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillPruning: "off", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", cliUpdate: "on" });
+  const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, guestModel: noGuest, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillPruningSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub, noGuest], [{}, new Map(), {}]);
   assert.deepEqual(defaults, DEFAULTS);
@@ -54,9 +54,9 @@ test("the delegation settings read from the board, and a missing board gives the
 });
 
 test("a setting with a value it does not know keeps its default", () => {
-  const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillFoldSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill fold: maybe\nsystem prompt overlay: maybe\n");
+  const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill pruning: maybe\nsystem prompt overlay: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
-  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill fold", "maybe"], ["system prompt overlay", "maybe"]]));
+  assert.deepEqual(unreadable, new Map([["mode", "turbo"], ["subagent approval", "maybe"], ["nested subagents", "all"], ["autonomous scope", "some"], ["sidebar", "hidden"], ["adaptive autocompact", "auto"], ["prose check", "maybe"], ["serial reads", "some"], ["file collisions", "never"], ["bug review", "sometimes"], ["skill pruning", "maybe"], ["system prompt overlay", "maybe"]]));
 });
 
 test("switch values: pinned, model only, inherit, a panel list, and rejected values as auto", () => {
@@ -221,6 +221,13 @@ test("the legacy `approval` and `side fixes` lines read as subagent approval and
   assert.deepEqual([...parseSwitches("approval: maybe\n").unreadable], [["subagent approval", "maybe"]]);
 });
 
+test("the legacy `skill fold` lines read as skill pruning; a line with the new name wins", () => {
+  const legacy = parseSwitches("skill fold: off\nskill fold sessions: 8\n");
+  assert.deepEqual([legacy.skillPruning, legacy.skillPruningSessions, legacy.unreadable.size], ["off", 8, 0]);
+  const both = parseSwitches("skill pruning: on\nskill fold: off\nskill pruning sessions: 5\nskill fold sessions: 8\n");
+  assert.deepEqual([both.skillPruning, both.skillPruningSessions], ["on", 5]);
+});
+
 test("gpt and gemini take a line for what each name alone stands for", () => {
   const board = parseSwitches("gpt model: GPT-5.6-Luna\ngemini model: auto\n");
   assert.deepEqual(board.guestModel, { gpt: "gpt-5.6-luna" });
@@ -249,7 +256,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     serialReads: ["on", "off"],
     fileCollisions: ["on", "off"],
     bugReview: ["on", "off"],
-    skillFold: ["on", "off"],
+    skillPruning: ["on", "off"],
     toolOutputFold: ["on", "off"],
     claudeFallback: ["on", "off"],
     promptOverlay: ["on", "off"],
@@ -293,13 +300,13 @@ test("sidebar takes start or off, an older empstack or on reads as start, and no
   assert.equal(parseSwitches("").sidebar, "start");
 });
 
-test("skill fold sessions reads a whole number from 1 to 200, else stays 20 and is named unreadable", () => {
-  assert.equal(parseSwitches("").skillFoldSessions, 20);
-  assert.equal(parseSwitches("skill fold sessions: 5").skillFoldSessions, 5);
+test("skill pruning sessions reads a whole number from 1 to 200, else stays 20 and is named unreadable", () => {
+  assert.equal(parseSwitches("").skillPruningSessions, 20);
+  assert.equal(parseSwitches("skill pruning sessions: 5").skillPruningSessions, 5);
   for (const bad of ["0", "201", "2.5", "ten"]) {
-    const read = parseSwitches(`skill fold sessions: ${bad}`);
-    assert.equal(read.skillFoldSessions, 20, bad);
-    assert.equal(read.unreadable.get("skill fold sessions")?.trim(), bad);
+    const read = parseSwitches(`skill pruning sessions: ${bad}`);
+    assert.equal(read.skillPruningSessions, 20, bad);
+    assert.equal(read.unreadable.get("skill pruning sessions")?.trim(), bad);
   }
 });
 

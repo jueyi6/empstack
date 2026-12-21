@@ -13,8 +13,8 @@ const NAMED = new RegExp(`^- (${NAME})(?:: |$)`);
 const bare = (name) => name.slice(name.lastIndexOf(":") + 1);
 
 // An entry's description runs to the next `- ` line or the blank line that ends the entries. A name that starts
-// two lines, alone, with a description or under another prefix, may be named in a description, so neither line folds.
-export function foldListing(text, isFolded) {
+// two lines, alone, with a description or under another prefix, may be named in a description, so neither line is pruned.
+export function pruneListing(text, isPruned) {
   if (!text.startsWith(HEAD)) return text;
   const body = text.slice(HEAD.length);
   const end = body.indexOf("\n\n");
@@ -29,7 +29,7 @@ export function foldListing(text, isFolded) {
   const kept = lines.flatMap((line) => {
     if (!line.startsWith("- ")) return isDropping ? [] : [line];
     const name = ENTRY.exec(line)?.[1];
-    isDropping = name !== undefined && starts.get(bare(name)) === 1 && isFolded(name);
+    isDropping = name !== undefined && starts.get(bare(name)) === 1 && isPruned(name);
     return [isDropping ? `- ${name}` : line];
   });
   return HEAD + kept.join("\n") + (end < 0 ? "" : body.slice(end));
@@ -88,12 +88,12 @@ export function recordCall(dir, sid, io, skill, now = Date.now()) {
 
 // `skills`: the names the session's context breakdown gives its skills, so no line of a description is taken for
 // an entry unless it starts with a skill's name. It names a synced skill without the prefix the listing gives it.
-export async function foldedListing(text, dir, sid, io, { skills, own, sessions = SESSIONS }) {
+export async function prunedListing(text, dir, sid, io, { skills, own, sessions = SESSIONS }) {
   const mine = `${segment(sid)}.json`;
   const last = (await records(dir, io)).filter(({ name, record }) => record && name !== mine).slice(0, sessions);
   if (last.length < sessions) return text;
   const called = last.flatMap(({ record }) => record.calls.map(String));
   const isCalled = (name) => called.some((c) => c === name || name.endsWith(`:${c}`) || c.endsWith(`:${name}`));
   const isSkill = (name) => skills.has(name) || skills.has(bare(name));
-  return foldListing(text, (name) => isSkill(name) && !name.startsWith(`${own}:`) && !isCalled(name));
+  return pruneListing(text, (name) => isSkill(name) && !name.startsWith(`${own}:`) && !isCalled(name));
 }

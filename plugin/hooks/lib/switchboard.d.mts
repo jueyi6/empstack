@@ -21,7 +21,7 @@ export type Switchboard = {
   serialReads: 'on' | 'off'
   fileCollisions: 'on' | 'off'
   bugReview: 'on' | 'off'
-  skillFold: 'on' | 'off'
+  skillPruning: 'on' | 'off'
   toolOutputFold: 'on' | 'off'
   claudeFallback: 'on' | 'off'
   promptOverlay: 'on' | 'off'
@@ -38,13 +38,13 @@ export type Switchboard = {
   // empstack never reads or writes a desktop config.
   mcpIdle: string | undefined
   mcpIdleKeep: string[]
-  // Sessions the skill fold looks back over, 1 to 200.
-  skillFoldSessions: number
+  // Sessions the skill pruning looks back over, 1 to 200.
+  skillPruningSessions: number
   // Each line whose value does not read, by its name, with the value as
   // written: it counts as the setting's fallback, or auto for a seat.
   unreadable: Map<string, string>
 }
-export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'imageModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillFoldSessions' | 'unreadable'>
+export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'imageModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillPruningSessions' | 'unreadable'>
 export declare const MODELS: readonly Model[]
 export declare const EFFORTS: readonly Effort[]
 export declare const CLAUDE_CALLS: string

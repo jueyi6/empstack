@@ -30,7 +30,7 @@
 //    loaded the skill's file (a Read of it, a Skill call, or a /empstack:<skill> request),
 //    and `expect`, a regex, matches the session's trace: one line per tool call
 //    (`Read: <path>`, `Skill: <name>`, `Bash: <command>`, paths with forward slashes),
-//    then `text: <final reply>`. `skill` is a skill folder (no-prose) or a file under
+//    then `text: <final reply>`. `skill` is a skill pruninger (no-prose) or a file under
 //    skills/ without .md (empstack/playbooks/eval). `files` seeds the session's folder.
 //    --skill matches the whole name, its first or its last part.
 // f  an MCP server in --mcp-config, wrapped as the mcp idle switch wraps one (node with

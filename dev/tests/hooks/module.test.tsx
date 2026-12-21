@@ -1200,7 +1200,7 @@ const SETTINGS = [
   'serial reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
-  'skill fold: [on] · off [20]',
+  'skill pruning: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
   'GPT and Gemini',
@@ -3028,7 +3028,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.findAll({ type: 'Input' })).toEqual([])
     expect((await ui.findAll({ type: 'Button' })).flatMap(button => ((button.key ?? '').startsWith('edit:') ? [button.key] : []))).toEqual([
-      'edit:skill fold sessions',
+      'edit:skill pruning sessions',
       'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS',
       'edit:this session',
       'edit:haiku autocompact',
@@ -3438,7 +3438,7 @@ test("a line of a skill's description that starts with a command's name is no en
   expect((await listing($, text)).text).toBe(text.replace('- docx: Word documents.', '- docx'))
 })
 
-test('a record that cannot be written leaves the listing folded', async ($, on) => {
+test('a record that cannot be written leaves the listing pruned', async ($, on) => {
   let id = 'S1'
   let isFailing = false
   const unwritable = { test: (path: string) => isFailing && /[\\/]skills[\\/]/.test(path) }
@@ -3453,8 +3453,8 @@ test('a record that cannot be written leaves the listing folded', async ($, on) 
   expect((await listing($)).text).toBe(LISTING.replace('- docx: Word documents.', '- docx'))
 })
 
-test('skill fold: off lists every skill as Claude Code does', async ($, on) => {
-  const disk = skillWorld(on, { switches: 'skill fold: off\n' })
+test('skill pruning: off lists every skill as Claude Code does', async ($, on) => {
+  const disk = skillWorld(on, { switches: 'skill pruning: off\n' })
   await $.session.start(START)
   const mine = [...disk.keys()].find(path => path.endsWith('/skills/S1.json')) ?? ''
   expect(mine).not.toBe('')

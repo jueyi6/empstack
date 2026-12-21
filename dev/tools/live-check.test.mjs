@@ -65,7 +65,7 @@ test("the stream gives the calls, their results, the reply and the cost", () => 
   assert.equal(loadedBy({ skill: "domain-modeling/ADR-FORMAT", request: "/empstack:domain-modeling x" }, run), undefined);
 });
 
-test("follow lines name a skill folder or a file under skills/, and --skill picks by any part", () => {
+test("follow lines name a skill pruninger or a file under skills/, and --skill picks by any part", () => {
   assert.equal(followFile("no-prose"), "skills/no-prose/SKILL.md");
   assert.equal(followFile("empstack/playbooks/eval"), "skills/empstack/playbooks/eval.md");
   const lines = [{ skill: "no-prose" }, { skill: "empstack/playbooks/eval" }, { skill: "domain-modeling/ADR-FORMAT" }];
