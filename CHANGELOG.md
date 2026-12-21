@@ -24,6 +24,7 @@
 
 - The sidebar no longer shows a killed `claude -p` run as running for the rest of the session. After Claude stopped a background command itself, which sends no end notice, empstack took that command for running still and never closed a run that had died without one.
 - For maintainers: `dev/tools/live-check.mjs` no longer ends in `EPERM` after its checks pass. Its sessions started TokenEconomizer's import of earlier sessions, which holds the scratch folder open while it runs: about 4 s, and over a minute when the disk was busy. The sessions of `dev/tools` now run with that import off.
+- For maintainers: `check.mjs` no longer fails on a busy machine because a passing module test took over 5 s; a test may now take 30 s before it counts as hung. The Node tests also stop overwriting the log a real module test run left.
 
 ## 0.15.51.21 (2026-12-19)
 

@@ -18,7 +18,7 @@ test("a claude plugin test that never finishes fails the module test at its time
   try {
     const env = { ...process.env, PATH: `${hungClaude(dir)}${delimiter}${process.env.PATH}` };
     const started = Date.now();
-    const result = moduleTest({ env, timeout: 3000 });
+    const result = moduleTest({ env, timeout: 3000, log: join(dir, "module-test.log") });
     assert.match(result.failed ?? "", /^claude plugin test did not finish in 3 s$/);
     assert.ok(Date.now() - started < 30_000, `returned after ${Date.now() - started} ms`);
   } finally {
@@ -31,7 +31,7 @@ test("the module test's parts register every test once between them", () => {
   const wrapper = /^const PART = .*\n[\s\S]*?^const test = .*\n[\s\S]*?^}\n/m;
   const names = Array.from({ length: 10 }, (_, i) => `t${i}`);
   const ran = parts(source).map((part) => {
-    const js = part.match(wrapper)[0].replace("(name: string, body: TestBody, timeoutMs = 5000)", "(name, body, timeoutMs)").replace(" as never", "");
+    const js = part.match(wrapper)[0].replace("(name: string, body: TestBody, timeoutMs = 30_000)", "(name, body, timeoutMs)").replace(" as never", "");
     const seen = [];
     new Function("kitTest", "settled", "names", `${js}\nfor (const name of names) test(name);`)((name) => seen.push(name), () => {}, names);
     return seen;

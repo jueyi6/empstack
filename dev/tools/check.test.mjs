@@ -146,7 +146,8 @@ function fakeClaude(dir) {
 }
 
 function gate(dir, bin, vars) {
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CI: "", EMPSTACK_REQUIRE_MODULE_TEST: "", FAKE_VERSION: "0", FAKE_CODE: "0", FAKE_STDERR: "", ...vars };
+  // Its own temp folder, so the log of a real module test run stays as that run left it.
+  const env = { ...process.env, TMPDIR: bin, TMP: bin, TEMP: bin, PATH: `${bin}${delimiter}${process.env.PATH}`, CI: "", EMPSTACK_REQUIRE_MODULE_TEST: "", FAKE_VERSION: "0", FAKE_CODE: "0", FAKE_STDERR: "", ...vars };
   return spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--skip-node-tests"], { cwd: dir, env, encoding: "utf8" });
 }
 

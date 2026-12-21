@@ -9,7 +9,8 @@ import { claudeSync } from "./routing/lib.mjs";
 import { verdict } from "./quiet-run.mjs";
 
 const pluginRoot = join(root, "plugin");
-export const TIMEOUT_MS = 10 * 60_000; // a run takes about a minute
+export const TIMEOUT_MS = 10 * 60_000; // a run takes one to four minutes, by how busy the machine is
+const LOG = join(tmpdir(), "empstack-check", "module-test.log");
 
 // `claude plugin test` runs a file's tests in turn and files side by side.
 // Measured 2026-12-19 on 8 cores, alternating: 142-145 s as one file, 79-80 s as two, 60-62 s as three.
@@ -25,7 +26,7 @@ export function parts(source) {
 // { skipped: <why> } where it cannot run, { failed: <why> } where it ran and did not pass, else {}.
 // `claude plugin test` takes every *.test.ts under the folder it is given,
 // watch-pr's node tests too, so it gets a copy holding the manifest, hooks/ and the module test.
-export function moduleTest({ env = process.env, timeout = TIMEOUT_MS } = {}) {
+export function moduleTest({ env = process.env, timeout = TIMEOUT_MS, log = LOG } = {}) {
   if (claudeSync(["--version"], { env, timeout: 30_000 }).status !== 0) return { skipped: "claude is not on PATH" };
   const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
   try {
@@ -41,7 +42,6 @@ export function moduleTest({ env = process.env, timeout = TIMEOUT_MS } = {}) {
     // with "hooks modules are turned off here", which says nothing about the module.
     // On Windows the timeout ends cmd.exe, which runs claude, and not claude itself: a hung claude is left running.
     const run = claudeSync(["plugin", "test", copy], { env, timeout, stdio: ["inherit", "pipe", "pipe"], encoding: "utf8", maxBuffer: 1 << 26 });
-    const log = join(tmpdir(), "empstack-check", "module-test.log");
     mkdirSync(dirname(log), { recursive: true });
     const text = `${run.stdout ?? ""}\n${run.stderr ?? ""}`.replace(/\r\n/g, "\n").trim();
     writeFileSync(log, text);

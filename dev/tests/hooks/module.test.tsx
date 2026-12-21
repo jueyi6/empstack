@@ -16,7 +16,8 @@ const settled = () => new Promise(done => setTimeout(done, 10))
 // dev/tools/module-test.mjs writes copies with other numbers here; each registers its share of the tests.
 const PART = { index: 0, of: 1 }
 let registered = 0
-const test = (name: string, body: TestBody, timeoutMs = 5000) => {
+// The limit ends a hung test. On a busy machine tests that pass take over 5 s, so it is well past that.
+const test = (name: string, body: TestBody, timeoutMs = 30_000) => {
   if (registered++ % PART.of !== PART.index) return
   kitTest(name, { timeoutMs } as never, async ($, on) => {
     await body($, on)
@@ -3172,8 +3173,7 @@ for (const [busy, saved, logs] of [[3, 'p1', []], [Infinity, undefined, [/^after
     await $.classic.Stop(STOP)
     await $.classic.SessionEnd(END)
     expect([teDoc(disk).turns?.[0].turn_key, logged.length > 0, [...disk.keys()].filter(path => path.endsWith('.tmp'))]).toEqual([saved, logs.length > 0, []])
-    // Held open, each write waits out a real second, about four seconds in all.
-  }, 15_000)
+  })
 
 test('a session that ends is saved with its open turn closed before it is handed to a fold, which the end waits to see started', async ($, on) => {
   const found: unknown[] = []
