@@ -3419,11 +3419,14 @@ const stuck = () => ({ ...tePin(), ...usual(2), [`${TE}/hosts/claude/sidecall.js
 
 for (const [attended, hint] of [['1', 'Press Esc to interrupt it.'], ['0', 'Press Ctrl+C to end the run.']] as const)
   test(`a turn still stuck after a redirect says how to stop it, CLAUDE_CODE_SESSION_ATTENDED=${attended}`, async ($, on) => {
-    const { toasts } = engine(on, { disk: stuck(), hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: attended } })
+    const { toasts, transcriptLines } = engine(on, { disk: stuck(), hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: attended } })
     await $.session.start(START)
-    for (let n = 1; n <= 18; n++) await $.classic.PostToolUseFailure(failingEdit(n))
-    expect(toasts).toHaveLength(2)
-    expect(toasts[1]).toContain(hint)
+    const told = []
+    for (let n = 1; n <= 18; n++) told.push(...((await $.classic.PostToolUseFailure(failingEdit(n)))?.additionalContext ?? []))
+    // A line that stays in the chat, where a toast is gone in seconds. A plain `claude -p` shows neither, so there the model passes it on.
+    expect(toasts).toHaveLength(1)
+    expect(transcriptLines.filter(line => line.includes(hint))).toHaveLength(1)
+    expect(told.filter(text => text.includes('Put this line, word for word'))).toHaveLength(attended === '0' ? 1 : 0)
   })
 
 test("a turn that keeps failing is redirected: the model gets the text and the person a toast", async ($, on) => {

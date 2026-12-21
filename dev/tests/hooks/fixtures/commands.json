@@ -569,7 +569,7 @@
     {"context":"","notice":""},
     {"context":"","notice":""},
     {"context":"","notice":""},
-    {"context":"TokenEconomizer, a plugin the user runs, has a notice for them, and their main view does not show plugin messages. Put this line, word for word, in your next message to the user, and again in your final reply:\n\nTokenEconomizer: this turn still looks stuck after a redirect (cum-backstop, 16 tool calls). Press Esc to interrupt it.\n\nIt is for the user to act on; it does not change your task.","notice":"TokenEconomizer: this turn still looks stuck after a redirect (cum-backstop, 16 tool calls). Press Esc to interrupt it."},
+    {"context":"","notice":"TokenEconomizer: this turn still looks stuck after a redirect (cum-backstop, 16 tool calls). Press Esc to interrupt it."},
     {"context":"","notice":""},
     {"context":"","notice":""},
     {"context":"","notice":""}

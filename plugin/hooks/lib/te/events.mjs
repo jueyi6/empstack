@@ -291,7 +291,7 @@ function judgeOf({ limits: { envelope, thr }, hasJudge }, answer, input) {
   return asked;
 }
 
-// Claude Code shows a hook's notice as a toast at most, and `claude -p` not at all, so the model passes it on.
+// A plain `claude -p` prints the model's words alone, so there the model passes the notice on.
 const relay = (notice) =>
   `TokenEconomizer, a plugin the user runs, has a notice for them, and their main view does not show plugin messages. Put this line, word for word, in your next message to the user, and again in your final reply:\n\n${notice}\n\nIt is for the user to act on; it does not change your task.`;
 
@@ -304,9 +304,10 @@ function act({ action, reason }, session, g, { cfg, env }) {
   }
   g.abort_delivered = true;
   session.aborts = (Number(session.aborts) || 0) + 1;
-  const hint = isHeadless(cfg, env) ? "Press Ctrl+C to end the run." : "Press Esc to interrupt it.";
+  const isAlone = isHeadless(cfg, env);
+  const hint = isAlone ? "Press Ctrl+C to end the run." : "Press Esc to interrupt it.";
   const notice = `TokenEconomizer: this turn still looks stuck after a redirect (${short}, ${g.cum_turns} tool calls). ${hint}`;
-  return { context: relay(notice), notice };
+  return { ...(isAlone && { context: relay(notice) }), notice, isLasting: true };
 }
 
 export async function postTool(input, io) {
