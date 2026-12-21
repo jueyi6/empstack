@@ -159,7 +159,7 @@ test("the note goes on log-shaped output only, and counts its patterns", () => {
 });
 
 test("models that take system messages in messages[], and none else", () => {
-  for (const m of ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-4-8"]) assert.ok(supports(m), m);
+  for (const m of ["claude-sonnet-5-6", "claude-opus-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-opus-4-8"]) assert.ok(supports(m), m);
   for (const m of ["claude-sonnet-5", "claude-haiku-4-5", "claude-sonnet-4-6", undefined]) assert.equal(supports(m), false, m);
 });
 
