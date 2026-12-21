@@ -27,7 +27,7 @@ import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './r
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
-import { PANE, forgetReadings, glanced, open, readVersion, register as sidebar, remeasured, show } from './sidebar'
+import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
 import { foldSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
@@ -107,7 +107,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
   )
   // A reload leaves the sidebar drawn by the old module; open it again so its buttons are live.
   if (panes.some(pane => pane.id === PANE)) await open($)
-  else if (board.sidebar === 'start') await open($, 'widget').catch(logged('sidebar', undefined))
+  else if (board.sidebar === 'start') await openAtStart($).catch(logged('sidebar', undefined))
   $.ui.invalidate('ui.render')
 }
 
@@ -172,7 +172,7 @@ export const register: Register = (on, options) => {
 
   for (const command of [COMMAND, LEGACY_COMMAND])
     on('command.run', { command }, async $ => {
-      await open($).catch(() => undefined)
+      await reopen($).catch(() => undefined)
       return { text: labels.opened }
     })
   on('command.describe', { command: LEGACY_COMMAND }, ($, e, next) => next({ ...e, isHidden: true }))

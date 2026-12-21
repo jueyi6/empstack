@@ -123,6 +123,25 @@ export async function readVersion($: EngineInterface) {
   version = typeof manifest.version === 'string' ? manifest.version : ''
 }
 
+// The desktop app ends a session's process while it is idle and starts it again, so what the person closed is kept by conversation.
+const CLOSED = 'sidebar-closed/'
+const KEPT_CLOSED = 100
+export async function openAtStart($: EngineInterface) {
+  isOpened = (await $.store.get(CLOSED + (await $.session.id()))) !== undefined
+  if (!isOpened) await open($, 'widget')
+}
+
+async function keepClosed($: EngineInterface) {
+  await $.store.set(CLOSED + (await $.session.id()), true)
+  const old = (await $.store.keys()).filter(key => key.startsWith(CLOSED)).slice(0, -KEPT_CLOSED)
+  for (const key of old) await $.store.delete(key)
+}
+
+export async function reopen($: EngineInterface) {
+  await open($)
+  await $.store.delete(CLOSED + (await $.session.id()))
+}
+
 // A terminal too narrow for the pane leaves it undrawn; its glance then stands in the status line until the pane is drawn.
 let isUndrawn = false
 export async function open($: EngineInterface, placement?: 'widget') {
@@ -217,6 +236,11 @@ function edited($: EngineInterface, edit: SwitchEdit, value: string) {
 }
 
 export const register = (on: Parameters<Register>[0]) => {
+  on('ui.close', { id: PANE }, async ($, e, next) => {
+    if (e.origin.kind === 'person') await keepClosed($).catch(error => report($, 'closed sidebar', error))
+    return next(e)
+  })
+
   // A prompt empstack submits is not the person's words, so its row draws empty; ctrl+o shows it dim.
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const { origin, text, isExpanded } = e.props

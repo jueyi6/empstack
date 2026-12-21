@@ -21,6 +21,7 @@
 - Nothing of a session goes to OpenAI or Google while data rules of the organization (HIPAA, zero data retention) apply to it, or while Claude Code cannot tell yet: Claude answers in place of a GPT or Gemini model and says why, and the `image` tool draws nothing. Requests went out whatever the rules said.
 - Sessions that start at the same moment, as when the desktop app opens again, start the daily `claude update` and the weekly renewal of empstack's own Codex once between them. Each used to start its own, two installs into one folder at once.
 - The request Claude carries over an adaptive compaction is sent also when a report of the desktop app, on a session it started or a pull request it watches, comes in first. empstack took the report for the person speaking, dropped the request and told Claude so.
+- A sidebar you closed stays closed in that conversation until `/empstack-sidebar`. The desktop app ends an idle session's process and starts it again at the next prompt, which opened the sidebar anew.
 
 ## 0.15.51.24 (2026-12-22)
 

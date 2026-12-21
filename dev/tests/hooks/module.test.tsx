@@ -132,6 +132,8 @@ type World = {
   sessionModel?: () => string
   // US dollars Claude Code says the session cost so far.
   usd?: () => number
+  // What `$.store` holds from earlier sessions.
+  kept?: [string, unknown][]
   // Why the surface leaves an opened pane undrawn; undefined where it draws it.
   unplaced?: string
   // The plan's windows and the prompt cache, as `$.session.usage()` tells them at each call.
@@ -185,6 +187,7 @@ const engine = (
     usd,
     planUse = {},
     unplaced,
+    kept = [],
     sessionId = () => 'S1',
   }: World = {},
 ) => {
@@ -404,7 +407,7 @@ const engine = (
     return { value: undefined }
   })
   on('session.measure', (_, e) => ({ changed: e.changed }))
-  const store = new Map<string, unknown>()
+  const store = new Map<string, unknown>(kept)
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => ({ value: void store.set(e.key, e.value) }))
   on('store.keys', () => ({ value: [...store.keys()] }))
@@ -487,6 +490,7 @@ const engine = (
   })
   return {
     clock,
+    store,
     statuses,
     dialogs,
     registered,
@@ -522,6 +526,21 @@ const engine = (
     breakdowns,
   }
 }
+
+test('a sidebar the person closed stays closed when Claude Code starts the conversation again, until they open it', async ($, on) => {
+  const { opens, root, store } = engine(on, { switches: 'sidebar: start\n', kept: [['sidebar-closed/S1', true]] })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
+  expect(opens()).toBe(0)
+  await $.command.run({ command: 'empstack-sidebar', args: '' } as never)
+  expect([opens(), store.has('sidebar-closed/S1')]).toEqual([1, false])
+})
+
+test('a sidebar closed in another conversation opens here', async ($, on) => {
+  const { opens } = engine(on, { switches: 'sidebar: start\n', kept: [['sidebar-closed/S2', true]] })
+  await $.session.start(START)
+  expect(opens()).toBe(1)
+})
 
 test('sidebar: start opens the sidebar at session start, before any skill or playbook', async ($, on) => {
   const { opened } = engine(on, { language: '{"language":"English"}', switches: 'sidebar: start\n' })

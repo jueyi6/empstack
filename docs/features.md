@@ -283,7 +283,7 @@ Each row is also where you change it: press a value to write it into the switchb
 
 The sidebar rereads the switchboard at each prompt. `adaptive autocompact`, `skill fold`, `system prompt overlay`, `sidebar` and the autocompact lines take effect only in a new session, and their rows show "(next session)".
 
-`/empstack-sidebar` opens it again after you close it. `sidebar: start`, the default (an older `empstack` or `on` reads as it), opens it at session start, and again after `/reload-plugins`; with `sidebar: off` it opens only by that command.
+`/empstack-sidebar` opens it again after you close it. `sidebar: start`, the default (an older `empstack` or `on` reads as it), opens it at session start, and again after `/reload-plugins`, but not in a conversation you closed it in; with `sidebar: off` it opens only by that command.
 
 After `/reload-plugins` or in a resumed session it rebuilds from the conversation. It adds nothing to the model's context. With Korean set as the reply language, it is in Korean.
 
