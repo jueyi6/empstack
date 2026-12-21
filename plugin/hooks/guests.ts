@@ -351,7 +351,7 @@ async function follow($: EngineInterface, company: Company) {
 }
 
 export async function followAll($: EngineInterface) {
-  promptSent()
+  await promptSent()
   return (await Promise.all(NAMES.map(company => follow($, company).catch(() => false)))).includes(true)
 }
 

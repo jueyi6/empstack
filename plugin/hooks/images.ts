@@ -33,8 +33,11 @@ const INPUT = {
 // Later requests carry no tools array: a tool added after the first reaches the model as an addition. So a registration waits out the first request.
 let first: 'before' | 'sending' | 'sent' = 'before'
 let isDue = false
+// One at a time, and the first prompt waits for one under way.
+let offering = Promise.resolve()
 export const promptSent = () => {
   if (first === 'before') first = 'sending'
+  return offering.catch(() => undefined)
 }
 export async function firstRequestSent($: EngineInterface) {
   first = 'sent'
@@ -44,7 +47,11 @@ export async function firstRequestSent($: EngineInterface) {
 }
 
 let offered: { dispose: () => Promise<void> } | undefined
-export async function offerImages($: EngineInterface) {
+export function offerImages($: EngineInterface) {
+  return (offering = offering.catch(() => undefined).then(() => offer($)))
+}
+
+async function offer($: EngineInterface) {
   if (first === 'sending') {
     isDue = true
     return

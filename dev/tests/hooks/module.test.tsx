@@ -117,6 +117,8 @@ type World = {
   envRefusedOnce?: string[]
   // How long each `$.process.run` takes, in ms.
   runTakes?: number
+  // How long `$.tool.register` takes, as Claude Code replaces the plugin's tool server meanwhile.
+  registerTakes?: number
   // What the hooks beneath the module's answer.
   beneath?: (event: string, disk: Map<string, string>) => { additionalContext?: string[] }
   // The hook-errors.log entries the test causes on purpose. Any other entry fails the test.
@@ -180,6 +182,7 @@ const engine = (
     hookEnv = {},
     hookEnvDown = () => false,
     runTakes = 0,
+    registerTakes = 0,
     envRefusedOnce = [],
     beneath = () => ({}),
     logs = [],
@@ -440,8 +443,9 @@ const engine = (
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, dataRules: dataRules() } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.list', () => ({ value: listed }))
-  on('tool.register', (_, e) => {
+  on('tool.register', async (_, e) => {
     if (!listed.some(tool => !tool.mcp)) throw new Error(`$.tool.register: "${e.name}" refused: this session has no built-in tools (--tools ""), so it takes none from plugins`)
+    if (registerTakes) await new Promise(done => setTimeout(done, registerTakes))
     tools.push({ name: e.name, description: e.description, inputSchema: e.inputSchema })
     return { value: { tool: `mcp__empstack__${e.name}` } }
   })
@@ -5090,6 +5094,18 @@ test('the image tool, offered once the first request is on its way, joins after 
   for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5' } as never)) void _
   await settled()
   expect(names()).toContain('image')
+})
+
+test('a first prompt waits for an image tool that is still registering', async ($, on) => {
+  const { says, tools } = gptWorld(on, { switches: 'feature: gpt high\nimage model: auto\n', line: null, registerTakes: 100 })
+  await $.session.start(START)
+  await settled()
+  says(`${JSON.stringify({ port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS, images: DRAWS.images })}\n`)
+  await settled()
+  const names = () => tools.map(({ name }) => name)
+  const before = names()
+  await $.prompt.submit(typed('Hi'))
+  expect([before, names()]).toEqual([['adaptive-autocompact'], ['adaptive-autocompact', 'image']])
 })
 
 test('a company whose models were listed over a day ago is asked again beside the session, and one listed today is not', async ($, on) => {
