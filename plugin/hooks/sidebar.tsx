@@ -19,6 +19,7 @@ import { spinner } from './running'
 import { catalog, ready, seen } from './seen'
 import { archives, cacheTtl, compaction, keptDays, suggestions } from './settings'
 import { agentTypes, uncopied } from './spawn'
+import { openTab, tab, totalsPane } from './totals'
 import { applyEdit } from './switch-edits'
 import { board, isSidebarOn, labels, started } from './switches'
 
@@ -247,6 +248,25 @@ export const register = (on: Parameters<Register>[0]) => {
         <Button key={key} plain hover={{ underline: true }} onPress={() => void onPress().catch(error => report($, key, error))}>
           <Text bold={isMain} color={isMain ? HEAD : undefined} dimColor={!isMain}>{text}</Text>
         </Button>,
+      )
+    const tabs = (
+      <Box key="tabs" flexDirection="row" flexWrap="wrap" marginBottom={1}>
+        {(['now', 'totals'] as const).flatMap((name, i) => [
+          ...(i > 0 ? [<Text key="tab-gap" dimColor>{isTerminal ? ' │ ' : '│'}</Text>] : []),
+          pressed(
+            <Button key={`tab:${name}`} plain hover={{ underline: true }} onPress={() => openTab($, name)}>
+              <Text bold={tab === name} color={tab === name ? HEAD : undefined} dimColor={tab !== name}>{name === 'now' ? labels.tabNow : labels.tabTotals}</Text>
+            </Button>,
+          ),
+        ])}
+      </Box>
+    )
+    if (tab === 'totals')
+      return (
+        <Box flexDirection="column">
+          {tabs}
+          {totalsPane($, { Box, Text, Button }, labels, tipped)}
+        </Box>
       )
     const linkControls = ({ company, now }: NonNullable<SwitchRow['link']>) => {
       if (now.at === 'off') return [pressLink(`connect:${company}`, now.installs ? labels.connectInstall : labels.connect, () => connect($, company), true)]
@@ -540,6 +560,7 @@ export const register = (on: Parameters<Register>[0]) => {
 
     const pane = (
       <Box flexDirection="column">
+        {tabs}
         {contextCard}
         {limitCard}
         {tipped(

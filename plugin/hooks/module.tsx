@@ -31,6 +31,7 @@ import { PANE, forgetReadings, open, readVersion, register as sidebar, remeasure
 import { foldSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { board, isAdaptive, labels, loadConfigs, reread, started, syncBoard } from './switches'
+import { keepUsage, noteCall } from './totals'
 import { folded, saw, withNote } from './tool-output-fold'
 import { register as tools } from './tools'
 
@@ -285,7 +286,7 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    await children($).catch(() => undefined)
+    await Promise.all([children($).catch(() => undefined), keepUsage($)])
     if (isMain(e)) {
       await act($, e.reason === 'answer')
     }
@@ -326,7 +327,11 @@ export const register: Register = (on, options) => {
     return result
   }).catch(($, e, next) => next(e))
 
-  on('turn.step', guestStep)
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* guestStep($, e, next)
+    noteCall(e.agentId, result)
+    return result
+  })
   on('classic.PostModelSwitch', async ($, e, next) => {
     await named($, e.to_model).catch(error => report($, 'guest model', error))
     return next(e)

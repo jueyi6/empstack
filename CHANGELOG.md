@@ -4,6 +4,7 @@
 
 ### Added
 
+- The sidebar has two tabs, Now and Totals. Totals adds up every session on this computer for 7 days, 30 days or all: cost at API list prices by day, by who ran (sessions, subagents, `claude -p`), by model and by project, and cache hits, what the cache saved and what rebuilding it cost. It adds up when you press the tab and uses no tokens. The first count reads every transcript (11 to 24 seconds for 5.4 GB here), later ones only what was added. Each turn's end, in a `claude -p` run too, writes down what its calls used, from inside the plugin with no program started, so a session you delete still counts, and daily sums stay after Claude Code deletes old transcripts.
 - For maintainers: `plugin/skills/empstack/scripts/callers.mjs` lists the uses of a JavaScript or TypeScript function through its imports. No playbook calls it: in 9 edit tasks that named it, the agent never used it.
 
 ### Fixed

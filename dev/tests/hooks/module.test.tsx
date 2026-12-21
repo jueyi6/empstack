@@ -5146,3 +5146,82 @@ test('a terminal names the model itself, so no line is added there', async ($, o
   await $.classic.PostModelSwitch(switched('gpt-one'))
   expect(lines).toEqual([])
 })
+
+const usageOf = (cost: number) => {
+  const row = (key: string, share: number, hit: number) => ({ key, calls: 10, cost: cost * share, hit })
+  const period = { calls: 1234, cost, hit: 0.956, saved: 900, broken: { count: 3, cost: 4.5 }, who: [row('sessions', 0.75, 0.97), row('subagents', 0.25, 0.9)], models: [row('claude-opus-5-5', 1, 0.95)], projects: [row('/work/app', 0.5, 0.9), row('temp', 0.5, 0.9)], unpriced: [{ key: 'gemini-helium', calls: 7, tokens: 9 }] }
+  return JSON.stringify({ at: Date.now(), periods: { 7: { ...period, cost: cost / 2 }, 30: period, all: period }, days: [] })
+}
+const comes = async (read: () => Promise<string | undefined>) => {
+  for (let i = 0; i < 100; i++) {
+    const text = await read()
+    if (text !== undefined) return text
+    await new Promise(done => setTimeout(done, 20))
+  }
+  return undefined
+}
+const isUsage = (argv: readonly string[]) => argv.some(arg => arg.endsWith('/usage-totals.mjs'))
+
+test('the Totals tab adds up usage only when it is pressed, and shows cost and cache hits for the period picked', async ($, on) => {
+  let cost = 1000
+  const { runs } = engine(on, { language: '{"language":"Korean"}', env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' }, run: argv => (isUsage(argv) ? usageOf(cost) : undefined) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
+  const counted = () => runs.filter(isUsage).length
+  expect({ counted: counted(), stage: await text(/^아직 playbook/) }).toEqual({ counted: 0, stage: '아직 playbook 없음' })
+
+  await ui.press({ key: 'tab:totals' })
+  expect(await comes(() => text(/^\$1,000$/))).toBe('$1,000')
+  expect({ counted: counted(), stage: await text(/^아직 playbook/), hit: await text(/^96%$/), who: await text(/^\$750 /), saved: await text(/^\$900$/), broken: await text(/^캐시를 다시 씀/), unpriced: await text(/^gemini-helium$/) }).toEqual({
+    counted: 1, stage: undefined, hit: '96%', who: '$750  75%', saved: '$900', broken: '캐시를 다시 씀 3번', unpriced: 'gemini-helium',
+  })
+  await ui.press({ key: 'totals:7' })
+  expect({ counted: counted(), cost: await text(/^\$500$/) }).toEqual({ counted: 1, cost: '$500' })
+
+  await ui.press({ key: 'tab:now' })
+  expect({ counted: counted(), stage: await text(/^아직 playbook/) }).toEqual({ counted: 1, stage: '아직 playbook 없음' })
+  cost = 3000
+  await ui.press({ key: 'tab:totals' })
+  expect(await comes(() => text(/^\$1,500$/))).toBe('$1,500')
+  expect(counted()).toBe(2)
+  await ui.unmount()
+})
+
+test('the Totals tab says why it could not add up', async ($, on) => {
+  engine(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' }, run: argv => (isUsage(argv) ? { exitCode: 1 } : undefined), logs: [/^usage totals: /] })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab:totals' })
+  expect(await comes(async () => (await ui.find({ type: 'Text', text: /^could not add up/ }))?.text)).toBe('could not add up: exit 1')
+  await ui.unmount()
+})
+
+test("each turn's end writes down what its calls used, a subagent's too, and starts no program", async ($, on) => {
+  const { runs, disk } = engine(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }, disk: { '/usr/bin/node': '' } })
+  const usage = (read: number) => ({ model: 'claude-haiku-5-5', input_tokens: 2, output_tokens: 7, cache_read_input_tokens: read, cache_creation_input_tokens: 5, ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5 })
+  let read = 0
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: usage(++read) }
+  } as never)
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  const before = runs.length
+  const call = async (agentId?: string) => {
+    for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5', ...(agentId && { agentId }) } as never)) void _
+  }
+  await call()
+  await call('a1')
+  await $.turn.complete(answered('Done.'))
+  await call()
+  await $.turn.complete(answered('Done.'))
+  const kept = [...disk].filter(([path]) => /\/usage-kept\/S1\.\d+\.jsonl$/.test(path))
+  expect(kept.length).toBe(1)
+  const rows = kept[0]![1].trim().split('\n').map(line => JSON.parse(line))
+  expect(rows.map(row => [row.isSidechain, row.isFirst, row.model, row.entrypoint, row.usage.cache_read_input_tokens, row.usage.cache_creation.ephemeral_1h_input_tokens])).toEqual([
+    [false, true, 'claude-haiku-5-5', 'sdk-cli', 1, 5],
+    [true, true, 'claude-haiku-5-5', 'sdk-cli', 2, 5],
+    [false, false, 'claude-haiku-5-5', 'sdk-cli', 3, 5],
+  ])
+  expect(runs.length).toBe(before)
+})

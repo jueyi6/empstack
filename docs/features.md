@@ -283,6 +283,8 @@ The sidebar rereads the switchboard at each prompt. `adaptive autocompact`, `ski
 
 After `/reload-plugins` or in a resumed session it rebuilds from the conversation. It adds nothing to the model's context. With Korean set as the reply language, it is in Korean.
 
+The tabs at the top switch between `Now` and `Totals`. `Totals` adds up every session on this computer over 7 days, 30 days or all time, at public API prices: by day, by who ran (sessions, subagents, `claude -p`), by model and by project. It also shows the cache hit rate, what the cache saved, and how often and at what cost a session rebuilt its cache. It adds up when you press the tab and uses no tokens. The first count reads every transcript (11 to 24 seconds for 5.4 GB, measured); later ones read only what was added. Each turn's end, in a `claude -p` run too, writes down what its calls used, from inside the plugin with no program started, so a session you delete still counts, and the daily sums stay after Claude Code deletes old transcripts. `sidebar: off` stops all of it. Runs that leave no transcript (`claude -p --no-session-persistence`) and use on other computers and on the web are not counted, and a model with no known price shows its calls only.
+
 ### Color diagrams
 
 Asked for a picture, the model writes Mermaid text and the `diagram` skill draws it as a color SVG that follows the light or dark theme. The desktop app shows it in the file pane, and a terminal opens it in the browser. The renderer, Pele, installs on first use into `~/.claude/empstack/diagram` (2.3 MB from npm). The desktop app's file-sending tool is told that a `.mmd` file shows as plain text.
