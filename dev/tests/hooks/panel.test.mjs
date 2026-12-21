@@ -638,5 +638,7 @@ test("a GPT limit's row gives its use and when it starts over; two windows give 
   assert.deepEqual(texts([hours, week], LABELS.Korean), ["GPT 한도 5시간  82% · 13:05 초기화", "GPT 한도 7일  100% · 1월 9일 초기화"]);
   assert.deepEqual(limitRows([month, hours, week], now, LABELS.English).map(({ level }) => level), ["low", "near", "full"]);
   assert.deepEqual(texts([{ ...hours, resetsAt: at(2027, 0, 5, 8, 59) }, week], LABELS.English), ["GPT limit  100% · resets Jan 9"]);
+  // Claude Code can tell one of the plan's windows alone, so each says which it is.
+  assert.deepEqual(limitRows([{ ...week, resetsAt: null }], now, LABELS.Korean, LABELS.Korean.claudeLimit).map(({ name }) => name), ["Claude 한도 7일"]);
   assert.deepEqual(texts([{ usedPercent: 7, windowDurationMins: null, resetsAt: null }], LABELS.English), ["GPT limit  7%"]);
 });

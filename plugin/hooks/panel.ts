@@ -423,17 +423,17 @@ const NEAR_LIMIT = 80
 const timeText = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`
 export const cacheText = (until: number, labels: Labels) => labels.until.replace('{at}', timeText(new Date(until)))
 
-export function limitRows(limits: readonly GptLimit[], now: number, labels: Labels, name = labels.gptLimit): { name: string; value: string; level: 'low' | 'near' | 'full' }[] {
+export function limitRows(limits: readonly GptLimit[], now: number, labels: Labels, name?: string): { name: string; value: string; level: 'low' | 'near' | 'full' }[] {
   // The use is told only with an answer of the model, so a window that has started over since has no known use.
   const open = limits.filter(({ resetsAt }) => resetsAt === null || resetsAt * 1000 > now)
   return open.map(({ usedPercent, windowDurationMins: minutes, resetsAt }) => {
     const used = Math.round(usedPercent)
-    const length = open.length < 2 || minutes === null ? '' : minutes % DAY === 0 ? ` ${minutes / DAY}${labels.days}` : ` ${Math.round(minutes / 60)}${labels.hours}`
+    const length = (name === undefined && open.length < 2) || minutes === null ? '' : minutes % DAY === 0 ? ` ${minutes / DAY}${labels.days}` : ` ${Math.round(minutes / 60)}${labels.hours}`
     const at = new Date((resetsAt ?? 0) * 1000)
     const isToday = at.toDateString() === new Date(now).toDateString()
     const when = isToday ? timeText(at) : at.toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
     return {
-      name: `${name}${length}`,
+      name: `${name ?? labels.gptLimit}${length}`,
       value: resetsAt === null ? `${used}%` : `${used}% · ${labels.resets.replace('{at}', when)}`,
       level: used >= 100 ? 'full' : used >= NEAR_LIMIT ? 'near' : 'low',
     }
