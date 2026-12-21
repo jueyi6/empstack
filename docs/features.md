@@ -261,6 +261,8 @@ With the system prompt overlay on, the system prompt and tool rows show what the
 
 `Expand all` and `Fold all` open and close every light and group, and `Detail` adds each MCP server's tools, each plugin's skills and the built-in tools by name. `Hidden` counts the tools a deny rule or tool pruning keeps out.
 
+Under the card it shows how much of your Claude plan's 5-hour and 7-day limits is used (`Claude limit 5h  24% · resets 14:00`), yellow at 80% and red at 100%, and until when the prompt cache holds the conversation (`Prompt cache  until 14:32`): a prompt sent later writes it again at the full price.
+
 Below it, the sidebar shows the stage and playbook, the playbook's steps or the session's task list with the step in progress, each subagent under the step it started in, in the traffic-light plugin's form: its switch, model, effort and tokens, a mark that turns while it runs, then `start` (its first request's input, measured from its transcript), `read`, `wrote` and `tools`, and the tools it called with their counts; a Subagents line totals them, the playbooks passed through and the next one, what this turn opened, and, folded, every playbook and skill by group.
 
 Each `claude -p` run an agent starts in Bash or PowerShell shows its model, effort, start time, state, time taken and tokens, totalled on the runs header: empstack leaves the command as sent and reads the latest request (input, cache reads and writes, output) from the session's transcript: the one a `--session-id` or `--resume` names, else the new one in the project folder whose first line is the call's prompt; a prompt that is not an argument (stdin, a variable), a loop, `--continue` or more than one call shows no tokens.

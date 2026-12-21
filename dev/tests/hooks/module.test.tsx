@@ -132,6 +132,8 @@ type World = {
   sessionModel?: () => string
   // US dollars Claude Code says the session cost so far.
   usd?: () => number
+  // The plan's windows and the prompt cache, as `$.session.usage()` tells them at each call.
+  planUse?: { rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; promptCache?: { isWarm: boolean; ttl: '5m' | '1h'; expiresAt?: number } }
 }
 
 const VERSION = '9.8.7'
@@ -179,6 +181,7 @@ const engine = (
     listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }],
     breakdown,
     usd,
+    planUse = {},
     sessionId = () => 'S1',
   }: World = {},
 ) => {
@@ -404,7 +407,7 @@ const engine = (
   on('store.delete', (_, e) => ({ value: void store.delete(e.key) }))
   on('session.usage', (_, e) => {
     if (e?.breakdown) breakdowns.push(e.breakdown)
-    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && breakdown && { breakdown }) }, rateLimits: [], ...(usd && { cost: { usd: usd() } }) } }
+    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && breakdown && { breakdown }) }, rateLimits: planUse.rateLimits ?? [], ...(planUse.promptCache && { promptCache: planUse.promptCache }), ...(usd && { cost: { usd: usd() } }) } }
   })
   on('fs.list', (_, e) => {
     touched.push(slashed(e.path))
@@ -4683,6 +4686,28 @@ test('the sidebar shows how much of the ChatGPT plan is used once GPT has answer
   await settled()
   expect(await row()).toEqual(['84%', 'warning'])
   expect(invalidations()).toBeGreaterThan(before)
+})
+
+test("the sidebar shows the Claude plan's two windows and until when the prompt cache holds, and draws again as they move", async ($, on) => {
+  const planUse: NonNullable<World['planUse']> = {}
+  const world = engine(on, { language: '{"language":"English"}', planUse })
+  const near = new Date(world.clock.now() + 60_000)
+  const clockTime = `${String(near.getHours()).padStart(2, '0')}:${String(near.getMinutes()).padStart(2, '0')}`
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const rows = async () => (await ui.findAll({ type: 'Text' })).map(({ text }) => text).filter(text => /^(Claude limit|Prompt cache|\d+%|until )/.test(text))
+  expect(await rows()).toEqual([])
+  planUse.rateLimits = [{ kind: 'five_hour', percentUsed: 23.5 }, { kind: 'seven_day', percentUsed: 91 }]
+  planUse.promptCache = { isWarm: true, ttl: '1h', expiresAt: near.getTime() }
+  const before = world.invalidations()
+  const measured = (part: string) => $.session.measure({ context: { tokens: 50_000, window: 1_000_000, percent: 5 }, rateLimits: planUse.rateLimits ?? [], changed: [part] } as never)
+  await measured('rateLimits')
+  expect(world.invalidations()).toBeGreaterThan(before)
+  expect(await rows()).toEqual(['Claude limit 5h', '24%', 'Claude limit 7d', '91%', 'Prompt cache', `until ${clockTime}`])
+  planUse.promptCache = { isWarm: false, ttl: '1h' }
+  await measured('promptCache')
+  expect((await rows()).slice(4)).toEqual([])
+  await ui.unmount()
 })
 
 test('a Gemini key alone gives a Gemini subagent type and switches pinned to Gemini, and the key is on no command line', async ($, on) => {

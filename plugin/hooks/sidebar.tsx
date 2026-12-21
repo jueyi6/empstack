@@ -13,7 +13,7 @@ import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { LABELS, agentLine, agentNumbers, foldStep, isFolded, isPicked, limitRows, note, picked, runLine, viewOf } from './panel'
+import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, isPicked, limitRows, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
@@ -542,14 +542,19 @@ export const register = (on: Parameters<Register>[0]) => {
       </Box>
     )
 
-    const spent = limitRows(limits, clockNow, labels)
+    const cacheUntil = now?.cacheUntil
+    const spent = [
+      ...limitRows(claudeLimits(now?.limits ?? []), clockNow, labels, labels.claudeLimit).map(row => ({ ...row, tip: 'ui/claude limit' })),
+      ...limitRows(limits, clockNow, labels).map(row => ({ ...row, tip: 'ui/gpt limit' })),
+      ...(cacheUntil !== undefined && cacheUntil > clockNow ? [{ name: labels.cacheHeld, value: cacheText(cacheUntil, labels), level: 'low' as const, tip: 'ui/cache held' }] : []),
+    ]
     const limitCard = spent.length > 0 && (
-      <Box key="gpt-limit" flexDirection="column" marginBottom={1}>
-        {spent.map(({ name, value, level }, i) =>
+      <Box key="limits" flexDirection="column" marginBottom={1}>
+        {spent.map(({ name, value, level, tip }, i) =>
           tipped(
-            'ui/gpt limit',
+            tip,
             0,
-            <Box key={`gpt-limit:${i}`} flexDirection="row" flexWrap="wrap">
+            <Box key={`limit:${i}`} flexDirection="row" flexWrap="wrap">
               <Text bold>{name}</Text>
               <Text>{'  '}</Text>
               <Text color={LIMIT_LEVEL[level]}>{value}</Text>

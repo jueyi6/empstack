@@ -408,22 +408,32 @@ export function runLine(run: Run, now: number, labels: Labels = LABELS.English):
   return `${models.join(', ')} · ${two(start.getHours())}:${two(start.getMinutes())} · ${elapsedText((run.end ?? now) - run.start)}`
 }
 
-// One window of the ChatGPT plan's limit, as Codex tells it: `resetsAt` is in seconds.
+// One window of a plan's limit, as Codex tells it: `resetsAt` is in seconds.
 export type GptLimit = { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null }
+// The windows of the Claude plan, as Claude Code names them. Any other, such as a gateway's spend limit, has no length.
+const CLAUDE_WINDOW: Record<string, number> = { five_hour: 5 * 60, seven_day: 7 * 24 * 60 }
+export const claudeLimits = (windows: readonly { kind: string; percentUsed: number; resetsAt?: string }[]): GptLimit[] =>
+  windows.map(({ kind, percentUsed, resetsAt }) => {
+    const at = Date.parse(resetsAt ?? '')
+    return { usedPercent: percentUsed, windowDurationMins: CLAUDE_WINDOW[kind] ?? null, resetsAt: Number.isNaN(at) ? null : at / 1000 }
+  })
 const DAY = 24 * 60
 const NEAR_LIMIT = 80
 
-export function limitRows(limits: readonly GptLimit[], now: number, labels: Labels): { name: string; value: string; level: 'low' | 'near' | 'full' }[] {
-  // Codex tells the use only when GPT answers, so a window that has started over since has no known use.
+const timeText = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`
+export const cacheText = (until: number, labels: Labels) => labels.until.replace('{at}', timeText(new Date(until)))
+
+export function limitRows(limits: readonly GptLimit[], now: number, labels: Labels, name = labels.gptLimit): { name: string; value: string; level: 'low' | 'near' | 'full' }[] {
+  // The use is told only with an answer of the model, so a window that has started over since has no known use.
   const open = limits.filter(({ resetsAt }) => resetsAt === null || resetsAt * 1000 > now)
   return open.map(({ usedPercent, windowDurationMins: minutes, resetsAt }) => {
     const used = Math.round(usedPercent)
     const length = open.length < 2 || minutes === null ? '' : minutes % DAY === 0 ? ` ${minutes / DAY}${labels.days}` : ` ${Math.round(minutes / 60)}${labels.hours}`
     const at = new Date((resetsAt ?? 0) * 1000)
     const isToday = at.toDateString() === new Date(now).toDateString()
-    const when = isToday ? `${two(at.getHours())}:${two(at.getMinutes())}` : at.toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
+    const when = isToday ? timeText(at) : at.toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
     return {
-      name: `${labels.gptLimit}${length}`,
+      name: `${name}${length}`,
       value: resetsAt === null ? `${used}%` : `${used}% · ${labels.resets.replace('{at}', when)}`,
       level: used >= 100 ? 'full' : used >= NEAR_LIMIT ? 'near' : 'low',
     }
@@ -773,7 +783,7 @@ export type Labels = Record<
   | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
   | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'pasteKey'
   | 'tabNow' | 'tabTotals' | 'last7' | 'last30' | 'allTime' | 'reload' | 'asOf' | 'counting' | 'countingFirst' | 'totalsFailed' | 'atListPrice' | 'calls' | 'daily' | 'highest' | 'cacheHit' | 'cacheSaved' | 'cacheBroken' | 'times' | 'byWho' | 'byModel' | 'byProject' | 'runs' | 'tempFolders' | 'noPrice' | 'restOf'
-  | 'gptLimit' | 'days' | 'hours' | 'resets' | 'locale'
+  | 'gptLimit' | 'claudeLimit' | 'cacheHeld' | 'until' | 'days' | 'hours' | 'resets' | 'locale'
   | 'context' | 'parts' | 'hidden' | 'unit' | 'wholeServer' | 'expandAll' | 'foldAll' | 'detailOn' | 'detailOff'
   | 'loaded' | 'listed' | 'waiting' | 'messages' | 'systemPrompt' | 'mcpInstructions'
   | 'skills' | 'plugins' | 'mcp' | 'agentTypes' | 'system' | 'memory' | 'systemTools' | 'systemToolsDeferred' | 'other',
@@ -801,7 +811,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
     tabNow: 'Now', tabTotals: 'Totals', last7: '7 days', last30: '30 days', allTime: 'all', reload: 'refresh', asOf: 'as of {at}', counting: 'updating…', countingFirst: 'Reading every transcript once. This can take a minute.', totalsFailed: 'could not add up:',
     atListPrice: 'at API list prices', calls: 'calls', daily: 'By day', highest: 'highest', cacheHit: 'Cache hits', cacheSaved: 'saved by the cache', cacheBroken: 'cache rebuilt', times: '', byWho: 'By who ran', byModel: 'By model', byProject: 'By project', runs: 'claude -p', tempFolders: 'temp folders', noPrice: 'no price known', restOf: '{n} more',
-    gptLimit: 'GPT limit', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
+    gptLimit: 'GPT limit', claudeLimit: 'Claude limit', cacheHeld: 'Prompt cache', until: 'until {at}', days: 'd', hours: 'h', resets: 'resets {at}', locale: 'en-US',
     context: 'Context', parts: 'Breakdown', hidden: 'Hidden', unit: '', wholeServer: 'all',
     expandAll: 'Expand all', foldAll: 'Fold all', detailOn: 'Detail on', detailOff: 'Detail off',
     loaded: 'Loaded', listed: 'Listed', waiting: 'Deferred', messages: 'Messages', systemPrompt: 'System prompt', mcpInstructions: 'MCP server instructions',
@@ -827,7 +837,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
     tabNow: '현재', tabTotals: '전체 통계', last7: '7일', last30: '30일', allTime: '전체', reload: '새로고침', asOf: '{at} 기준', counting: '갱신 중…', countingFirst: '처음 한 번은 기록을 모두 읽음. 1분쯤 걸릴 수 있음', totalsFailed: '집계 실패:',
     atListPrice: 'API 정가 환산', calls: '호출', daily: '날짜별', highest: '최고', cacheHit: '캐시 적중', cacheSaved: '캐시로 아낀 금액', cacheBroken: '캐시를 다시 씀', times: '번', byWho: '누가 썼나', byModel: '모델별', byProject: '프로젝트별', runs: 'claude -p', tempFolders: '임시 폴더', noPrice: '가격 모름', restOf: '그 밖 {n}개',
-    gptLimit: 'GPT 한도', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',
+    gptLimit: 'GPT 한도', claudeLimit: 'Claude 한도', cacheHeld: '프롬프트 캐시', until: '{at}까지', days: '일', hours: '시간', resets: '{at} 초기화', locale: 'ko-KR',
     context: '컨텍스트', parts: '구성', hidden: '숨김', unit: '개', wholeServer: '전체',
     expandAll: '펼침', foldAll: '접음', detailOn: '상세 켬', detailOff: '상세 끔',
     loaded: '로드됨', listed: '목록만', waiting: '지연 로드', messages: '메시지', systemPrompt: '시스템 프롬프트', mcpInstructions: 'MCP 서버 지침',

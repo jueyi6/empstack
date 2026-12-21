@@ -302,8 +302,8 @@ export const register: Register = (on, options) => {
   })
 
   on('session.measure', ($, e, next) => {
-    if (!e.changed.includes('context')) return next(e)
-    remeasured()
+    if (e.changed.includes('context')) remeasured()
+    else if (!e.changed.some(part => part === 'rateLimits' || part === 'promptCache')) return next(e)
     return redrawn($, next(e))
   })
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The sidebar shows how much of the Claude plan's 5-hour and 7-day limits is used and when each starts over, beside the GPT limit, and until when the prompt cache holds the conversation.
+
 ### Changed
 
 - The context line Claude gets beside each prompt is a sentence, `Context: 153k tokens in use, auto-compacts at 317k.`, in place of `ctx 153k/317k`, and it goes on with what the last turn and the conversation took: turns, model requests, tokens, cost and working time, subagents included. Claude can now report those instead of guessing. Three fresh Haiku runs of three took the 317k of the old line for the model's whole window; all three read the new one as the compaction point.

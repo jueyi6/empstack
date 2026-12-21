@@ -101,16 +101,17 @@ export async function stepSize($: EngineInterface): Promise<string | undefined> 
 }
 
 async function measure($: EngineInterface) {
-  const [{ context }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
+  const [{ context, rateLimits, promptCache }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
   const of = (env: string | undefined) => windowFrom(context.window, env, model, byModel, general)
   const based = of(base)
-  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window), max: context.window }
+  return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window), max: context.window, rateLimits, promptCache }
 }
 
-// The sidebar's context card: where this session auto-compacts, and the model's window for when it never does.
+// The sidebar's context card: where this session auto-compacts, and the model's window for when it never does. Beside it, the
+// plan's windows, and until when the prompt cache holds.
 export async function contextNow($: EngineInterface) {
-  const { tokens, window, max } = await measure($)
-  return { tokens, point: pointOf(window), max }
+  const { tokens, window, max, rateLimits, promptCache } = await measure($)
+  return { tokens, point: pointOf(window), max, limits: rateLimits ?? [], cacheUntil: promptCache?.isWarm ? promptCache.expiresAt : undefined }
 }
 
 async function size($: EngineInterface, spent?: string): Promise<string | undefined> {
