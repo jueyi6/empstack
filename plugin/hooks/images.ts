@@ -29,8 +29,26 @@ const INPUT = {
   required: ['prompt', 'file'],
 }
 
+// A tool registered after a plugin's first replaces its tool server, and the first request, sent while that reconnects, goes out without the plugin's tools.
+// Later requests carry no tools array: a tool added after the first reaches the model as an addition. So a registration waits out the first request.
+let first: 'before' | 'sending' | 'sent' = 'before'
+let isDue = false
+export const promptSent = () => {
+  if (first === 'before') first = 'sending'
+}
+export async function firstRequestSent($: EngineInterface) {
+  first = 'sent'
+  if (!isDue) return
+  isDue = false
+  await offerImages($)
+}
+
 let offered: { dispose: () => Promise<void> } | undefined
 export async function offerImages($: EngineInterface) {
+  if (first === 'sending') {
+    isDue = true
+    return
+  }
   const isWanted = chosen().length > 0
   if (isWanted === (offered !== undefined)) return
   if (!isWanted) {

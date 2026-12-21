@@ -32,6 +32,7 @@
 - A GPT or Gemini subagent auto-compacts at its own model's window. Under a Gemini conversation a GPT one took Gemini's 1M for its own, and compacted only once GPT refused it as too long.
 - With `EMPSTACK_DEBUG=1`, a TokenEconomizer job that fails, as with no Python installed, is in `hook-errors.log` with its reason. It failed without a trace.
 - While a subagent or a command runs, the conversation's own rows are no longer redrawn twice a second with the sidebar's running mark. In a terminal with 4 prompts that was 76 needless redraws in 10 seconds, and it grew with the conversation.
+- In a session with no saved GPT or Gemini models, the first request could go out without the `adaptive-autocompact` tool (about 1 start in 30): the `image` tool registered while that request was being sent and replaced the plugin's tool server. `image` now registers once the first request is done.
 
 ## 0.15.51.24 (2026-12-22)
 

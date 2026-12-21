@@ -5074,6 +5074,24 @@ for (const [name, rules, reason] of [
     expect([drawn, world.opened]).toEqual([[], []])
   })
 
+// Each `$.tool.register` after a plugin's first replaces its tool server, and a first request sent while that reconnects goes out with none of the plugin's tools.
+test('the image tool, offered once the first request is on its way, joins after that request', async ($, on) => {
+  const { says, tools } = gptWorld(on, { language: '{"language":"English"}', switches: 'feature: gpt high\nimage model: auto\n', line: null })
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+  } as never)
+  const names = () => tools.map(({ name }) => name)
+  await $.session.start(START)
+  await settled()
+  await $.prompt.submit(typed('Hi'))
+  says(`${JSON.stringify({ port: 7, token: 't', model: GPT_MODEL, models: GPT_MODELS, images: DRAWS.images })}\n`)
+  await settled()
+  expect(names()).not.toContain('image')
+  for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5' } as never)) void _
+  await settled()
+  expect(names()).toContain('image')
+})
+
 test('a company whose models were listed over a day ago is asked again beside the session, and one listed today is not', async ($, on) => {
   const day = 24 * 3_600_000
   const kept = (told: number) => JSON.stringify({ ...GEMINI_MODEL, models: [GEMINI_MODEL], told })

@@ -6,7 +6,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk,
 
 import { placesOf, report, stateRoot } from './config'
 import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, toldAt, turnOff, usable } from './guest-models'
-import { offerImages } from './images'
+import { firstRequestSent, offerImages, promptSent } from './images'
 import { startDetached, takes } from './io'
 import { findCodex, findNode } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
@@ -351,6 +351,7 @@ async function follow($: EngineInterface, company: Company) {
 }
 
 export async function followAll($: EngineInterface) {
+  promptSent()
   return (await Promise.all(NAMES.map(company => follow($, company).catch(() => false)))).includes(true)
 }
 
@@ -399,9 +400,13 @@ export async function named($: EngineInterface, model: string) {
 }
 
 export async function* step($: EngineInterface, e: TurnStepInput, next: (e: TurnStepInput) => Stream): Stream {
-  return yield* turns.step(e, next, {
-    canFall: board.claudeFallback === 'on',
-    onFall: reason => report($, 'guest model', new Error(reason)),
-    onMain: model => named($, model).catch(error => report($, 'guest model', error)),
-  })
+  try {
+    return yield* turns.step(e, next, {
+      canFall: board.claudeFallback === 'on',
+      onFall: reason => report($, 'guest model', new Error(reason)),
+      onMain: model => named($, model).catch(error => report($, 'guest model', error)),
+    })
+  } finally {
+    if (e.agentId === undefined) await firstRequestSent($).catch(error => report($, 'image tool', error))
+  }
 }
