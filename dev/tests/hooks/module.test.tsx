@@ -99,7 +99,7 @@ type World = {
   dataRules?: () => string[] | undefined
   isRegisterRefused?: boolean
   disk?: Record<string, string>
-  run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | { exitCode: number } | void
+  run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | { exitCode: number; stderr?: string } | void
   cwd?: string
   unreadable?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
@@ -3291,6 +3291,19 @@ test("the end of a session waits for the fold's shell to start, not for it to ex
   await $.classic.PostToolUse(echo(1, { prompt_id: 'p1' }))
   await $.classic.SessionEnd(END)
   expect([detached(runs), isOver]).toEqual([[FOLD()], false])
+})
+
+test('a map te could not make, as with no Python installed, is logged with what te said', async ($, on) => {
+  const { logged } = engine(on, {
+    disk: { ...tePin(), '/usr/bin/sh': '' },
+    env: { PATH: '/usr/bin', TE_REPOMAP: 'on' },
+    run: argv => (argv.includes('repomap') ? { exitCode: 1, stderr: 'te: no python3 on PATH (set TE_PYTHON)\n' } : undefined),
+    logs: [/^te repomap: /],
+  })
+  await $.session.start(START)
+  await $.classic.UserPromptSubmit({ ...AT, prompt: 'fix the importer', prompt_id: 'p1' } as never)
+  await settled()
+  expect(logged).toEqual(['te repomap: Error: te repomap exited 1: te: no python3 on PATH (set TE_PYTHON)'])
 })
 
 const starting = (source: string) => ({ ...AT, source }) as never

@@ -231,7 +231,9 @@ export function io($: EngineInterface): Io {
       env: () => teEnv($),
       run: async (args, cwd, stdin = '') => {
         await saving
-        return (await $.process.run(await teArgv(args, cwd), { stdin, timeoutMs: 20_000, env: await env() })).stdout
+        const { exitCode, stdout, stderr } = await $.process.run(await teArgv(args, cwd), { stdin, timeoutMs: 20_000, env: await env() })
+        if (exitCode !== 0) throw new Error(`te ${args[0]} exited ${exitCode}: ${stderr.trim().slice(-500)}`)
+        return stdout
       },
       start: async (args, cwd, log) => {
         const argv = await teArgv(args, cwd)
