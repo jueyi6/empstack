@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Sidebar: a subagent's calls by tool show only after a press on `> tool calls` beside the Subagents header. They then list every tool, not the first eight, and an MCP tool goes without its server's name.
 - Skill fold is now called skill pruning, since it drops what the repository has not used, as tool pruning does. The switchboard lines are `skill pruning` and `skill pruning sessions`; old `skill fold` lines are still read and get the new name.
 
 ### Fixed

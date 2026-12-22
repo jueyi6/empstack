@@ -71,6 +71,8 @@ const unfolded = new Set<Fold>()
 const folds = new Map<List, boolean>()
 // Steps whose older finished subagents are open.
 const openSteps = new Set<string>()
+// Whether the subagents' rows also list their calls by tool.
+let areCallsOpen = false
 // The context card's breakdown costs a local count (about 100 ms on 2.1.346), so it is read again only after the engine measures the session.
 let measured = 0
 let parts: { at: number; breakdown: unknown; hidden: Hidden } | undefined
@@ -482,7 +484,11 @@ export const register = (on: Parameters<Register>[0]) => {
               {numbers.map((part, i) => <Text color={part.color}>{`${i > 0 ? '  ' : ''}${part.text}`}</Text>)}
             </Text>
           )}
-          {tools.length > 0 && <Text wrap="wrap" dimColor>{`${indent}   ${tools.slice(0, 8).map(([tool, count]) => `${tool} ×${count}`).join('  ')}`}</Text>}
+          {areCallsOpen && tools.length > 0 && (
+            <Box flexDirection="row" flexWrap="wrap" columnGap={2} paddingLeft={indent.length + 3}>
+              {tools.map(([tool, count]) => <Text key={tool} dimColor>{`${tool.replace(/^mcp__.+?__/, '')} ×${count}`}</Text>)}
+            </Box>
+          )}
         </Box>
       )
     }
@@ -528,6 +534,10 @@ export const register = (on: Parameters<Register>[0]) => {
         ...(isOpen ? rest.map(agent => agentRow(agent, '     ')) : []),
       ]
     }
+    const shownSteps = view.steps.filter(step => !isStepsFolded || step.status === 'in_progress' || step.agents.some(agent => agent.status === 'running'))
+    const shownAgents = view.agents.filter(agent => !folded('agents', view.agents.length) || agent.status === 'running')
+    const shownInStep = ({ text, agents }: { text: string; agents: Agent[] }) => (openSteps.has(text) ? agents : foldStep(agents).shown)
+    const hasCalls = [...shownAgents, ...shownSteps.flatMap(shownInStep)].some(agent => Object.keys(agent.calls).length > 0)
     const doneSteps = view.steps.filter(step => step.status === 'completed').length
     const isTaskList = view.steps.some(step => step.status !== undefined)
 
@@ -686,14 +696,12 @@ export const register = (on: Parameters<Register>[0]) => {
         {view.steps.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
             {tipped('ui/steps', 2, header('steps', view.steps.length, `${labels.steps} ${isTaskList ? `${doneSteps}/` : ''}${view.steps.length}`))}
-            {view.steps
-              .filter(step => !isStepsFolded || step.status === 'in_progress' || step.agents.some(agent => agent.status === 'running'))
-              .map(step => (
-                <Box flexDirection="column">
-                  {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
-                  {stepAgents(step.text, step.agents)}
-                </Box>
-              ))}
+            {shownSteps.map(step => (
+              <Box flexDirection="column">
+                {row(' ', STEP[step.status ?? 'outline'], step.text, step.status === 'completed')}
+                {stepAgents(step.text, step.agents)}
+              </Box>
+            ))}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>
@@ -718,9 +726,24 @@ export const register = (on: Parameters<Register>[0]) => {
               'ui/agents',
               2,
               // Subagents all under steps fold with the steps.
-              view.agents.length > 0 ? header('agents', view.agents.length, agentsText) : <Text bold>{agentsText}</Text>,
+              <Box key="agents-head" flexDirection="row" flexWrap="wrap" columnGap={2}>
+                {view.agents.length > 0 ? header('agents', view.agents.length, agentsText) : <Text bold>{agentsText}</Text>}
+                {hasCalls && (
+                  <Button
+                    key="agent-tools"
+                    plain
+                    hover={{ underline: true }}
+                    onPress={() => {
+                      areCallsOpen = !areCallsOpen
+                      $.ui.invalidate('ui.render')
+                    }}
+                  >
+                    <Text dimColor>{`${areCallsOpen ? '∨' : '>'} ${labels.agentCalls}`}</Text>
+                  </Button>
+                )}
+              </Box>,
             )}
-            {view.agents.filter(agent => !folded('agents', view.agents.length) || agent.status === 'running').map(agent => agentRow(agent, '  '))}
+            {shownAgents.map(agent => agentRow(agent, '  '))}
           </Box>
         )}
         {view.runs.length > 0 && (

@@ -667,7 +667,7 @@ test('a subagent with no task list shows by its switch while it runs, and with a
   await ui.unmount()
 })
 
-test("a subagent's row shows its tokens, what it started with and worked through, its output and its calls by tool, read again while it runs and once it reports", async ($, on) => {
+test("a subagent's row shows its tokens, what it started with and worked through, its output and its call count, read again while it runs and once it reports", async ($, on) => {
   const first = '{"type":"assistant","message":{"usage":{"input_tokens":3,"cache_creation_input_tokens":12000,"cache_read_input_tokens":4297,"output_tokens":9}}}\n'
   let listed: unknown[] = [{ id: 'a1', status: 'running', effort: 'medium', tokenCount: 0 }]
   const { clock } = engine(on, { language: '{"language":"English"}', agents: () => listed as AgentInfo[], disk: { '/t/subagents/agent-a1.jsonl': first } })
@@ -681,16 +681,50 @@ test("a subagent's row shows its tokens, what it started with and worked through
   const drawn = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
     const text = async (pattern: RegExp) => (await ui.find({ type: 'Text', text: pattern }))?.text
-    const rows = [await text(/^. Subagents/), await text(/verifier/), await text(/^ +start /), await text(/×/)]
+    const rows = [await text(/^. Subagents/), await text(/verifier/), await text(/^ +start /)]
     await ui.unmount()
     return rows
   }
   const running = await drawn()
   expect(running[1]).toMatch(/^ {2}[◜◝◞◟] verifier · opus-5-5 medium {2}41\.2k$/)
-  expect([running[0], running[2], running[3]]).toEqual(['∨ Subagents 1 · 41.2k · running 1', '     start 16.3k  read 22.1k  wrote 2.8k  tools 3', '     Read ×2  Grep ×1'])
+  expect([running[0], running[2]]).toEqual(['∨ Subagents 1 · 41.2k · running 1', '     start 16.3k  read 22.1k  wrote 2.8k  tools 3'])
   listed = [{ id: 'a1', status: 'completed', effort: 'medium', tokenCount: 50_000, usage: [{ output_tokens: 3_000 }] }]
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
-  expect(await drawn()).toEqual(['∨ Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  read 30.7k  wrote 3k  tools 3', '     Read ×2  Grep ×1'])
+  expect(await drawn()).toEqual(['∨ Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  read 30.7k  wrote 3k  tools 3'])
+})
+
+test("the calls by tool stay out of the subagents' rows until the button beside the header is pressed, for a list of their own and for a step's", async ($, on) => {
+  engine(on, { language: '{"language":"English"}' })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  const start = (i: number) => $.agent.spawn({ ...SPAWN, tool_use_id: `t${i}`, prompt: `Read worker.md first.\nSwitch: worker${i}\n` })
+  const report = (i: number) => $.agent.report({ agentId: `a${i}`, subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
+  for (let i = 1; i <= 7; i++) await start(i)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const calls = async () => (await ui.findAll({ type: 'Text', text: /^\S+ ×\d+$/ })).map(node => node.text)
+  const button = async () => (await ui.find({ type: 'Button', key: 'agent-tools' }))?.text
+  expect(await button()).toBe(undefined)
+  await $.tool.call({ tool: 'Read', file_path: '/repo/a.ts', agentId: 'a1' } as never)
+  for (let i = 0; i < 2; i++) await $.tool.call({ tool: 'mcp__battle-brothers__ui_call', agentId: 'a1' } as never)
+  for (let i = 1; i <= 7; i++) await report(i)
+
+  // Folded, no row shows, so there is nothing for the button to open.
+  expect([await button(), await calls()]).toEqual([undefined, []])
+  await ui.press({ key: 'fold-agents' })
+  expect([await button(), await calls()]).toEqual(['> tool calls', []])
+  await ui.press({ key: 'agent-tools' })
+  expect([await button(), await calls()]).toEqual(['∨ tool calls', ['ui_call ×2', 'Read ×1']])
+  await ui.press({ key: 'agent-tools' })
+  expect([await button(), await calls()]).toEqual(['> tool calls', []])
+
+  await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [{ content: 'Fix it', status: 'in_progress' }] })
+  await start(8)
+  for (let i = 1; i <= 9; i++) await $.tool.call({ tool: `mcp__srv__t${i}`, agentId: 'a8' } as never)
+  await ui.press({ key: 'fold-agents' })
+  expect([await button(), await calls()]).toEqual(['> tool calls', []])
+  await ui.press({ key: 'agent-tools' })
+  expect([await button(), await calls()]).toEqual(['∨ tool calls', [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `t${i} ×1`)])
+  await ui.unmount()
 })
 
 test('a claude -p run from Bash or PowerShell shows in its own card while it runs and once it ends, its answer untouched; one sent to the background ends as its notification is queued', async ($, on) => {
