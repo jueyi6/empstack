@@ -187,6 +187,14 @@ export const RAISE_RULES = [
   { find: `"fresh" only, optional: reasoning effort at or below yours. Omit to inherit.`, replace: "" },
 ];
 
+// Claude Code 2.1.354 stopped telling Opus 5.6 and Sonnet 5.6 to confirm hard-to-undo actions first and still tells every
+// other model, so empstack:slim's own sentence goes for those two.
+const UNASKED = /claude-(?:opus|sonnet)-5-6(?!\d)/;
+const ASK_RULE = { find: "Ask before actions that are hard to undo or reach outside this machine: deleting data, force-pushing, deploying, sending messages, publishing. ", replace: "" };
+
+// empstack's own rules for a request to `model`, laid before the person's.
+export const rulesFor = (model) => (UNASKED.test(model ?? "") ? [...RAISE_RULES, ASK_RULE] : RAISE_RULES);
+
 const isRefusal = (got) => !("deny" in got) && got.value?.status === 400;
 
 // Sends the overlaid request; after a 400 sends the original once, and calls `refused` when only the overlaid one got it.

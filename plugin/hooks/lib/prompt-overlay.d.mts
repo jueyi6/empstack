@@ -18,3 +18,4 @@ export type Rule = { find: string; replace: string }
 export declare function parseRules(text: string): { rules: Rule[]; errors: string[] }
 export declare function applyRules<T extends object>(body: T, rules: Rule[]): { body: T; applied: number }
 export declare const RAISE_RULES: Rule[]
+export declare function rulesFor(model: string | undefined): Rule[]

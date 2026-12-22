@@ -285,7 +285,7 @@ empstack은 내용이 바뀔 때만 설정 파일을 쓰고, 처음 쓰기 전�
 
 이 방식은 [Freehand](https://arxiv.org/abs/2612.02442)에서 왔습니다. 강한 모델에게 정해 둔 작업 절차 대신 셸과 최소한의 규칙을 준다는 생각입니다. empstack은 이 바탕을 지키고, 트리거가 이득이라고 할 때만 절차를 더합니다.
 
-[`empstack:slim`](../plugin/agents/slim.md)은 Claude Code의 안전 규칙과 보고 규칙을 담은 1.4k자쯤의 메인 에이전트로, 11k자쯤인 기본 시스템 프롬프트를 대신합니다. `/empstack:setup`이 권하고, 승낙하면 `~/.claude/settings.json`에 `"agent": "empstack:slim"`을 씁니다. 그 줄을 빼면 기본 프롬프트로 돌아갑니다. Glob과 Grep은 셸의 `rg`로 되므로 뺐습니다. 나머지 도구는 그대로이고, 지연 로딩된 도구는 ToolSearch로 불러옵니다. 자동 메모리가 켜져 있으면 세션 시작 안내가 에이전트에 없는 메모리 규칙을 덧붙입니다. empstack을 끄거나 지우면 Claude Code는 그 줄을 건너뛰고 기본 프롬프트로 시작합니다. 데스크톱 앱 안의 세션은 재지 않았습니다. 앱은 프롬프트에 자체 안내를 덧붙이고, 플러그인 설정으로는 그것을 뺄 수 없습니다.
+[`empstack:slim`](../plugin/agents/slim.md)은 Claude Code의 안전 규칙과 보고 규칙을 담은 1.4k자쯤의 메인 에이전트로, 11k자쯤인 기본 시스템 프롬프트를 대신합니다. 되돌리기 어려운 작업 전에 먼저 물으라는 규칙은 Claude Code가 Opus 5.6과 Sonnet 5.6에만 넣지 않으므로, 이 두 모델에서는 시스템 프롬프트 오버레이가 뺍니다. `/empstack:setup`이 권하고, 승낙하면 `~/.claude/settings.json`에 `"agent": "empstack:slim"`을 씁니다. 그 줄을 빼면 기본 프롬프트로 돌아갑니다. Glob과 Grep은 셸의 `rg`로 되므로 뺐습니다. 나머지 도구는 그대로이고, 지연 로딩된 도구는 ToolSearch로 불러옵니다. 자동 메모리가 켜져 있으면 세션 시작 안내가 에이전트에 없는 메모리 규칙을 덧붙입니다. empstack을 끄거나 지우면 Claude Code는 그 줄을 건너뛰고 기본 프롬프트로 시작합니다. 데스크톱 앱 안의 세션은 재지 않았습니다. 앱은 프롬프트에 자체 안내를 덧붙이고, 플러그인 설정으로는 그것을 뺄 수 없습니다.
 
 모델의 스킬 목록에는 5개만 보입니다. 진입 스킬, 그리고 작업 밖에서 하는 요청에 쓰는 `help`, `diagram`, `adaptive-autocompact`, `prompt-overlay`입니다. 나머지 스킬과 명령 50개는 단계에서 열 때까지 비용이 0입니다. 그중 `setup`, `recall`, `sharpen`이나 TokenEconomizer 명령처럼 직접 입력해야만 시작하는 것도 있고, 아무것도 시작하지 않는 스킬이 있으면 `dev/tools/check.mjs`가 실패합니다. 항상 실리는 글도 `dev/tools/check.mjs`가 글자 수 상한을 지킵니다. 진입 스킬 4,000자, 목록에 오른 스킬 설명 각 150자, 에이전트 설명 각 250자, 세션 시작 글 1,305자(플러그인 폴더 경로 제외), `adaptive-autocompact` 도구 설명 660자입니다.
 

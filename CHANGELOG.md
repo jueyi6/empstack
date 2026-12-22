@@ -5,6 +5,7 @@
 ### Changed
 
 - Sidebar: a subagent's calls by tool show only after a press on `> tool calls` beside the Subagents header. They then list every tool, not the first eight, and an MCP tool goes without its server's name.
+- `empstack:slim` no longer tells Opus 5.6 and Sonnet 5.6 to ask before hard-to-undo or outward actions, as Claude Code 2.1.354's own prompt no longer does for those two. Other models still get the sentence, as does everyone with `system prompt overlay: off`. Looking at a target before deleting it, and committing or pushing only when asked, stay for all.
 - Skill fold is now called skill pruning, since it drops what the repository has not used, as tool pruning does. The switchboard lines are `skill pruning` and `skill pruning sessions`; old `skill fold` lines are still read and get the new name.
 
 ### Fixed

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { applyRules, aroundOf, overlay, parseRules, sections, seenOf, sendOverlaid, shrinkOf } from "../../../plugin/hooks/lib/prompt-overlay.mjs";
 import { withContexts } from "../../tools/overlay-table.mjs";
@@ -289,4 +290,16 @@ test("start_session's model and effort texts go, the rest of the request as it w
   const [start, ask] = sent.tools;
   assert.deepEqual([start.input_schema.properties.model.description, start.input_schema.properties.effort.description], ["", ""]);
   assert.deepEqual([sent.system, ask, sent.messages], [original.system, body().tools[0], original.messages]);
+});
+
+test("empstack:slim asks before hard-to-undo actions except on the models Claude Code itself no longer tells to", async () => {
+  const lib = await import("../../../plugin/hooks/lib/prompt-overlay.mjs");
+  const slim = readFileSync(new URL("../../../plugin/agents/slim.md", import.meta.url), "utf8");
+  const table = JSON.parse(readFileSync(new URL("../../../plugin/hooks/lib/prompt-overlay.json", import.meta.url), "utf8"));
+  const sent = async (model) => lib.applyRules((await lib.overlay({ model, system: [{ type: "text", text: slim }] }, table)).body, lib.rulesFor?.(model) ?? []).body.system[0].text;
+  for (const model of ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-6[1m]", "us.anthropic.claude-sonnet-5-6-v1:0"]) {
+    assert.doesNotMatch(await sent(model), /Ask before actions/, model);
+    assert.match(await sent(model), /^- (Commit or push only when asked\. )?Look at a target before deleting or overwriting it\.$/m, model);
+  }
+  for (const model of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5", undefined]) assert.match(await sent(model), /^- Ask before actions that are hard to undo/m, String(model));
 });
