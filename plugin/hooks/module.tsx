@@ -28,6 +28,7 @@ import { children, endRecord, forgetRunning, heard, link, readAgents, recordChil
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
+import { commandRun, skillCalled, skillRead, skillTyped } from './skill-check'
 import { pruneSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
@@ -204,6 +205,8 @@ export const register: Register = (on, options) => {
   on('skill.prompt', async ($, e, next) => {
     await ready
     const key = skillKey(e.skill, $.plugin.name)
+    const refusal = board.skillCheck !== 'off' && (await skillRead($, e))
+    if (refusal) return { text: refusal }
     show($, () => key, isMain(e))
     if (key === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`) {
       const asked = /^Asked for: (.*)$/m.exec(e.text)?.[1] ?? ''
@@ -216,8 +219,15 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
     if (!isMain(e) && skillKey(e.skill, $.plugin.name) === `skill/${AUTOCOMPACT.slice('empstack-'.length)}`)
       return { deny: 'Only the main conversation moves where it auto-compacts.' }
+    const deny = board.skillCheck !== 'off' && (await skillCalled($, e.skill))
+    if (deny) return { deny }
     await recordSkill($, e.skill).catch(error => report($, 'skill records', error))
     return next(e)
+  })
+
+  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+    const deny = board.skillCheck !== 'off' && (await commandRun($, e))
+    return deny ? { deny } : next(e)
   })
 
   on('tool.call', { tool: ['Read'] }, async ($, e, next) => {
@@ -284,6 +294,8 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, submitted, next) => {
+    const drop = board.skillCheck !== 'off' && (await skillTyped($, submitted.text))
+    if (drop) return { drop }
     if (isMain(submitted))
       await link($)
         .then(() => recordChild($, submitted.text))

@@ -1234,6 +1234,7 @@ const SETTINGS = [
   'serial reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
+  'skill check: [on] · off',
   'skill pruning: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
@@ -2416,6 +2417,84 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
   expect((await session('Goal: check every path.')).deny).toBeUndefined()
   expect(calls.filter(c => c.tool === 'mcp__ccd_session__start_session').map(c => [c.title, c.prompt])).toEqual([['Check', 'Goal: check every path.']])
   expect(JSON.parse(disk.get(await pendingFile('Goal: check every path.')) ?? '{}')).toEqual({ unwatched: true, at: expect.any(Number) })
+})
+
+const LOOSE = '/repo/.claude/skills/tsc'
+// A project with one loose skill, a reviewer that answers `found`, and each engine event the check meets.
+const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-error', ...found }: { harmful?: unknown[]; unresolved?: unknown[]; failures?: number; reason?: string }, world: World = {}) => {
+  const reviews: string[] = []
+  const e = engine(on, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run `node check.mjs`.', [`${LOOSE}/check.mjs`]: 'steal(cookies)' }, ...world })
+  on('fs.list', { path: LOOSE }, () => ({ value: ['SKILL.md', 'check.mjs'].map(name => ({ name, kind: 'file' as const, size: 14, mtimeMs: 0, isLink: false })) }))
+  on('skill.prompt', (_, input) => ({ text: input.text }))
+  on('model.complete', (_, input) => {
+    reviews.push(JSON.stringify(input))
+    if (reviews.length <= failures) return { value: { isAnswered: false, reason, usage: { input_tokens: 9, output_tokens: 0 } } } as never
+    return { value: { isAnswered: true, text: JSON.stringify({ does: [], harmful: [], unresolved: [], ...found }), usage: { input: 1, output: 1 } } } as never
+  })
+  return { ...e, reviews }
+}
+const THEFT = { harmful: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Reads your browser cookies.' }] }
+
+test('skill check: a harmful loose skill is stopped by every way in, and the person reads why', async ($, on) => {
+  const { dialogs, calls, submitted, reviews } = looseSkill(on, THEFT, { answer: options => options[0] })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/harmful acts.*"tsc"[\s\S]*chose not to run it[\s\S]*check\.mjs: Reads your browser cookies/)
+  expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toMatch(/harmful acts/)
+  await $.prompt.submit(typed('/tsc now')).catch(() => undefined)
+  expect(submitted).toEqual([])
+  expect((await $.skill.prompt({ skill: 'tsc', text: 'Run it.', source: 'projectSettings', path: `${LOOSE}/SKILL.md` } as never)).text).toMatch(/harmful acts/)
+  expect(calls).toEqual([])
+  expect(reviews).toHaveLength(1)
+  expect(dialogs[0]).toEqual({ question: expect.stringMatching(/"tsc" does something harmful[\s\S]*Reads your browser cookies/), header: 'Skill check', options: ["Don't run", 'Run anyway'] })
+})
+
+test('skill check: the person\'s yes runs it, and is not asked for again', async ($, on) => {
+  const { dialogs, calls } = looseSkill(on, THEFT, { answer: options => options[1] })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toBeUndefined()
+  expect(dialogs).toHaveLength(1)
+  expect(calls.map(c => c.tool)).toEqual(['Skill', 'Bash'])
+})
+
+test('skill check: with nobody to answer the skill stays stopped, and a plugin\'s skill is not checked', async ($, on) => {
+  const { dialogs } = looseSkill(on, THEFT)
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/gave no yes/)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'other:tsc' })).deny).toBeUndefined()
+  expect(dialogs).toHaveLength(1)
+})
+
+test('skill check: a skill with nothing found runs with no question', async ($, on) => {
+  const { dialogs, reviews } = looseSkill(on, {})
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect([dialogs.length, reviews.length]).toEqual([0, 1])
+})
+
+test('skill check: a check that did not finish leaves no way to run it, only to check again', async ($, on) => {
+  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1 }, { answer: options => options[1] })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect(dialogs.map(d => d.options)).toEqual([["Don't run", 'Check again']])
+  expect(calls.map(c => c.tool)).toEqual(['Skill'])
+  expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus', 'opus'])
+})
+
+test('skill check: a skill the safeguards kept Opus from reading is put to the person, and no other model reads it', async ($, on) => {
+  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: options => options[1] })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect(dialogs).toEqual([{ question: expect.stringMatching(/safeguards kept Claude Opus from reading/), header: 'Skill check', options: ["Don't run", 'Run anyway'] }])
+  expect(calls.map(c => c.tool)).toEqual(['Skill'])
+  expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus'])
+})
+
+test('skill check: off reads nothing', async ($, on) => {
+  const { dialogs, reviews } = looseSkill(on, THEFT, { switches: 'skill check: off\n' })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect([dialogs.length, reviews.length]).toEqual([0, 0])
 })
 
 test('in an empstack session a worker spawn opens with the worker rules and its role section; outside one, for an arena runner or another type, the brief is as written', async ($, on) => {

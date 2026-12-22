@@ -22,6 +22,7 @@ export type Switchboard = {
   fileCollisions: 'on' | 'off'
   bugReview: 'on' | 'off'
   skillPruning: 'on' | 'off'
+  skillCheck: 'on' | 'off'
   toolOutputFold: 'on' | 'off'
   claudeFallback: 'on' | 'off'
   promptOverlay: 'on' | 'off'

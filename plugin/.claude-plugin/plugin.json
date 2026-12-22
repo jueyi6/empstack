@@ -9,7 +9,7 @@
   "repository": "https://github.com/jueyi6/empstack",
   "license": "MIT",
   "network": {
-    "hosts": ["generativelanguage.googleapis.com", "chatgpt.com", "auth.openai.com", "docs.google.com"]
+    "hosts": ["generativelanguage.googleapis.com", "chatgpt.com", "auth.openai.com", "docs.google.com", "data.jsdelivr.com"]
   },
   "keywords": [
     "pstack",

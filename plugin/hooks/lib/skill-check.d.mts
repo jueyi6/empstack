@@ -1,0 +1,17 @@
+export type Skill = { name: string; dir: string; language?: string }
+export type Finding = { file: string; quote?: string; what?: string; why?: string; detail?: string }
+export type Verdict = { color: 'black' | 'gray' | 'none'; does: string[]; harmful: Finding[]; unresolved: Finding[]; id?: string; isChecked: boolean; isAllowed: boolean }
+export type SkillIo = {
+  entries: (dir: string) => Promise<{ name: string; kind: 'file' | 'dir' | 'other'; size: number }[]>
+  bytes: (path: string) => Promise<Uint8Array>
+  linkTarget: (path: string) => Promise<string | undefined>
+  fetchJson: (url: string) => Promise<{ status: number; body?: unknown }>
+  review: (request: { system: string; prompt: string; schema: Record<string, unknown> }) => Promise<unknown>
+  load: (key: string) => Promise<any>
+  save: (key: string, doc: unknown) => Promise<unknown>
+}
+export function checkSkill(skill: Skill, io: SkillIo): Promise<Verdict>
+export function allowSkill(skill: Skill, verdict: Verdict, io: SkillIo): Promise<void>
+export function findSkill(name: string, roots: string[], io: Pick<SkillIo, 'entries' | 'bytes'>): Promise<string | undefined>
+export function skillsNamed(cwd: string, claudeDir: string): string[]
+export function runsSkillFile(command: string, cwd: string, home: string): string | undefined

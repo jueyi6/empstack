@@ -14,7 +14,7 @@ const READ_MAX = 4 * 1024 * 1024
 
 const fromBase64 = (base64: string) => (Uint8Array as unknown as { fromBase64(text: string): Uint8Array }).fromBase64(base64)
 
-async function bytesFrom($: EngineInterface, path: string, start: number, size: number) {
+export async function bytesFrom($: EngineInterface, path: string, start: number, size: number) {
   const parts: Uint8Array[] = []
   for (let at = start; at < size; at += READ_MAX) parts.push(fromBase64((await $.fs.read(path, { as: 'bytes', offset: at, length: Math.min(READ_MAX, size - at) })).base64))
   const all = new Uint8Array(size - start)

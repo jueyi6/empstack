@@ -63,6 +63,7 @@ const SETTINGS = {
   "file collisions": { key: "fileCollisions", fallback: "on", options: ["on", "off"] },
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill pruning": { key: "skillPruning", fallback: "on", options: ["on", "off"] },
+  "skill check": { key: "skillCheck", fallback: "on", options: ["on", "off"] },
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
   "claude fallback": { key: "claudeFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },
