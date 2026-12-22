@@ -4,7 +4,7 @@
 
 ### Added
 
-- Skill check: a skill copied into a `.claude/skills` folder cannot run until it has been read, and is read again when its code or instructions change. Its `node_modules` is compared with what npm publishes, packed text is opened, and Opus reads the code and the instructions with no tools. When it finds harm, or a part it could not check, you see which file does what and choose `Don't run` or `Run anyway`; otherwise the skill runs with no message. `skill check: off` turns it off. npm package names and versions go to `data.jsdelivr.com`, which the plugin's manifest now names. ([details](docs/features.md#skill-check))
+- Skill check: a skill copied into a `.claude/skills` folder cannot run until it has been read, and is read again when its code or instructions change. Its `node_modules` is compared with what npm publishes, packed text is opened, and Opus reads the code and the instructions with no tools. When it finds harm, or a part it could not check, you see which file does what and choose `Don't run`, `Turn this skill off` or `Run anyway`. A skill Opus's safeguards refuse to read is called highly suspicious, and you see what it says about itself beside what its code touches. Otherwise the skill runs with no message. `skill check: off` turns it off. npm package names and versions go to `data.jsdelivr.com`, which the plugin's manifest now names. ([details](docs/features.md#skill-check))
 
 ### Changed
 

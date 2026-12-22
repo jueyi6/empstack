@@ -1,6 +1,8 @@
+import type { Trace } from './skill-traces.mjs'
+
 export type Skill = { name: string; dir: string; language?: string }
 export type Finding = { file: string; quote?: string; what?: string; why?: string; detail?: string }
-export type Verdict = { color: 'black' | 'gray' | 'none'; does: string[]; harmful: Finding[]; unresolved: Finding[]; id?: string; isChecked: boolean; isAllowed: boolean }
+export type Verdict = { color: 'black' | 'gray' | 'none'; intro?: string; does: string[]; traces: Trace[]; harmful: Finding[]; unresolved: Finding[]; id?: string; isChecked: boolean; isAllowed: boolean }
 export type SkillIo = {
   entries: (dir: string) => Promise<{ name: string; kind: 'file' | 'dir' | 'other'; size: number }[]>
   bytes: (path: string) => Promise<Uint8Array>

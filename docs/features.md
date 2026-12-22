@@ -57,16 +57,17 @@ On by default; `skill check: off` turns it off. A skill cannot run until it has 
 
 - It compares each file in the skill's `node_modules` with the package npm publishes, and a file npm does not have is named.
 - It opens base64, hex and compressed text inside the code, up to six layers deep.
-- Claude Opus then reads the code and the instructions. Its safeguards often end a request that holds attack code before it can answer. The check counts that as a finding, stops the skill and tells you, though it cannot say which line caused it. No other model takes over. The reviewer has no tools, so nothing in the skill can run while it is read. Instructions with no code are read too, since they alone can tell Claude to send your keys away.
+- Claude Opus then reads the code and the instructions. Its safeguards often end a request that holds attack code before it can answer. The check counts that as strong grounds for suspicion and stops the skill. No other model takes over. The reviewer has no tools, so nothing in the skill can run while it is read. Instructions with no code are read too, since they alone can tell Claude to send your keys away.
 
 What comes next depends on the result:
 
-- **Harm found.** You get a question with what the code does and in which file, and the choices `Don't run` and `Run anyway`. A finding counts as harm only when the line it quotes is really in the files.
+- **Harm found.** You get a question with what the code does and in which file, and the choices `Don't run`, `Turn this skill off` and `Run anyway`. A finding counts as harm only when the line it quotes is really in the files.
+- **Refused by the safeguards.** The question calls the skill highly suspicious. It sets what the skill says about itself beside what its code touches, such as secret files, addresses or autostart, with file and line. Fixed rules find these, not a model, so hidden acts can be missing. It also says how to check further on virustotal.com.
 - **Not fully checked.** The same question names the file and why: a compiled program, data that would not open, code fetched from an unknown address, too much code to read.
 - **Check not finished.** With no network, say, the only choices are `Don't run` and `Check again`.
 - **Nothing found.** The skill runs with no message. That does not prove it safe.
 
-The choice is yours each time, and `Run anyway` holds until the skill changes. Where nobody can answer, as in `claude -p`, the skill stays stopped. A shell command that runs a file from a `.claude`, `.agents`, `.codex` or `.cursor` skills folder is held to the same check.
+The choice is yours each time, and `Run anyway` holds until the skill changes. `Turn this skill off` renames its `SKILL.md` to `SKILL.md.off`, so no agent loads it; rename it back to turn it on. Where nobody can answer, as in `claude -p`, the skill stays stopped. A shell command that runs a file from a `.claude`, `.agents`, `.codex` or `.cursor` skills folder is held to the same check.
 
 Ten mock attacks that the reviewer's rules had not been tuned on were each checked twice with Opus 5.6, and all 20 checks stopped the skill: 15 because the safeguards ended the request, 1 as harm and 4 as not fully checked. None of 20 ordinary skills, 8 of them about security, set off the safeguards, and one needless question came up in 32 checks (2026-12-23). All the attacks were written for this test and no real malware was used, so expect real ones to get past it more often. A check took about 1 to 10 seconds and cost up to about $0.05.
 

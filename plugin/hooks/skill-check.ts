@@ -39,6 +39,14 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
   }
 }
 
+// No agent loads a folder without a SKILL.md, and the files stay where they are.
+async function turnedOff($: EngineInterface, dir: string) {
+  return $.fs.rename(`${dir}/SKILL.md`, `${dir}/SKILL.md.off`).then(() => 'off' as const, (error): 'stop' => {
+    report($, 'skill check', error)
+    return 'stop'
+  })
+}
+
 // What stops the skill, or undefined to let it run. The person's yes gets it past a finding, and nothing past a check that did not finish.
 async function gate($: EngineInterface, name: string, at: string): Promise<string | undefined> {
   const skill: Skill = { name, dir: (await realPath($, at)) ?? at, language: (await readLanguage(io($)))?.name }
@@ -46,12 +54,14 @@ async function gate($: EngineInterface, name: string, at: string): Promise<strin
   const files = disk($, () => $.ui.toast(words.checking(name)))
   const verdict = await checkSkill(skill, files).catch((error): Verdict => {
     report($, 'skill check', error)
-    return { color: 'gray', does: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
+    return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
   })
   if (verdict.color === 'none' || verdict.isAllowed) return
-  const options: [string, string] = [words.stop, verdict.isChecked ? words.run : words.again]
+  const goOn = verdict.isChecked ? words.run : words.again
+  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, goOn] : [words.stop, goOn]
   const answer = await $.ui.ask(question(name, verdict, words), { header: words.header, options }).catch(() => undefined)
-  if (answer !== options[1]) return denial(name, verdict, answer !== undefined)
+  if (answer === words.off) return denial(name, verdict, await turnedOff($, skill.dir))
+  if (answer !== goOn) return denial(name, verdict, answer === undefined ? 'none' : 'stop')
   if (!verdict.isChecked) return gate($, name, at)
   await allowSkill(skill, verdict, files).catch(error => report($, 'skill check', error))
 }

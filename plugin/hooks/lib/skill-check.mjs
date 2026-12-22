@@ -3,9 +3,10 @@
 // A verdict is `black` (harm shown by a quote from the files), `gray` (something could not be followed; it says what and where) or `none`.
 // `none` means nothing was found, not that the skill is safe. `isChecked` is false where the review did not finish.
 import { unpack } from "./inflate.mjs";
+import { introOf, tracesOf } from "./skill-traces.mjs";
 
 // Raised when the rules below change, so kept verdicts are made again.
-const VERSION = 1;
+const VERSION = 2;
 const MAX_FILES = 3000;
 const MAX_BYTES = 40_000_000;
 const BATCH_CHARS = 300_000;
@@ -271,7 +272,8 @@ async function check(skill, io) {
   const review = read.blocks.length ? await reviewed(skill, found.files, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
   const open = [...review.unresolved, ...read.unresolved];
   const color = review.harmful.length ? "black" : open.length ? "gray" : "none";
-  const verdict = { color, does: review.does.slice(0, 5), harmful: review.harmful, unresolved: open };
+  const intro = introOf(found.files.find((f) => f.path === "SKILL.md")?.text ?? "");
+  const verdict = { color, intro, does: review.does.slice(0, 5), traces: color === "none" ? [] : tracesOf(read.blocks), harmful: review.harmful, unresolved: open };
   if (review.isChecked) {
     await io.save(id, { name, dir, at: Date.now(), verdict });
     if (color === "none") await io.save(folder, { dir });
