@@ -322,7 +322,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   assert.deepEqual(claudeCallsNote, ["auto: the AI picks per call", "custom: what you write, such as haiku low"]);
   assert.deepEqual(sidebar.map(text), ["sidebar: start · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
-  assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid"]);
+  assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid", "sessions start on any turn: on · [off]"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
   assert.deepEqual(checks.map(text), ["prose check: [on] · off", "serial reads: [on] · off", "file collisions: [on] · off", "bug review: [on] · off", "skill check: [on] · off", "skill pruning: [on] · off", "tool output fold: [on] · off", "system prompt overlay: [on] · off"]);
   assert.equal(text(adaptive), "adaptive autocompact: [on] · off");

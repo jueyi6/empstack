@@ -59,7 +59,7 @@ Ask all four in one `AskUserQuestion` call, one question each.
 - `off`: Claude says in one sentence which subagents it will start and on which model, then starts them. The user can stop it at any time.
 - `on`: Claude shows that plan and waits for a yes before the first subagent, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions.
 
-**`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one. **`nested sessions start sessions`** (`allow` or `forbid`) does the same for sessions: `forbid` refuses `start_session` in a session another session started.
+**`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one. **`nested sessions start sessions`** (`allow` or `forbid`) does the same for sessions: `forbid` refuses `start_session` in a session another session started. **`sessions start on any turn`** (`off` or `on`): the desktop app refuses Claude's `start_session` on a turn the user did not type, such as one a finished background task began. `on` has empstack send that start again, so an unattended session can go on to the next one. It is off because Claude then starts sessions, and spends usage, with nobody there.
 
 - `autopilot`: only inside Autopilot, empstack's hands-off mode that takes a set of pull requests all the way to merge, where one owner subagent per pull request starts its own builders and checkers. Everywhere else a subagent does its work itself.
 - `on`: any subagent may, when its brief says it may.
@@ -118,6 +118,7 @@ mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: a dialog asks before each request's first subagent
 nested subagents: autopilot   # which subagents may start their own: on | autopilot (Autopilot's PR owners) | off
 nested sessions start sessions: allow   # forbid: a session another session started may not start sessions
+sessions start on any turn: off   # on: Claude may start sessions on turns you did not type (desktop app)
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
 prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
 serial reads: on              # off: no note when an agent's last 3 messages each made only read-only calls

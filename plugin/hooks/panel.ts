@@ -696,7 +696,7 @@ export function switchesOf(
   return {
     sidebar: [setting('sidebar', 'sidebar')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
-    sessions: [setting('nestedSessionStarts', 'nested sessions start sessions')],
+    sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
     checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillCheck', 'skill check'), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],

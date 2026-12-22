@@ -55,6 +55,7 @@ const SETTINGS = {
   "subagent approval": { key: "approval", fallback: "off", options: ["on", "off"] },
   "nested subagents": { key: "nestedSubagents", fallback: "autopilot", options: ["on", "autopilot", "off"] },
   "nested sessions start sessions": { key: "nestedSessionStarts", fallback: "allow", options: ["allow", "forbid"] },
+  "sessions start on any turn": { key: "sessionStartsAnyTurn", fallback: "off", options: ["on", "off"] },
   "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
   sidebar: { key: "sidebar", fallback: "start", options: ["start", "off"], legacy: { __proto__: null, on: "start", empstack: "start" } },
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },

@@ -1227,6 +1227,7 @@ const SETTINGS = [
   'nested subagents: on · [autopilot] · off',
   'nested sessions',
   'nested sessions start sessions: [allow] · forbid',
+  'sessions start on any turn: on · [off]',
   'autonomous runs',
   'autonomous scope: [goal] · nearby',
   'empstack specials',
@@ -4402,6 +4403,75 @@ test('a raise that fails after its start\'s answer went back is told at the star
   expect(out.result).toEqual([{ type: 'text', text: STARTED + FOLDER_NOTE }])
   await $.prompt.submit(typed('Next.'))
   expect(submitted.at(-1)?.context?.join(' ')).toContain('the effort raise to high failed (The user declined.)')
+})
+
+// The desktop app's own refusals (v19.39161): on a turn nobody typed, and while it takes the person to be on another device.
+const NOT_TYPED = "Start sessions only on the user's own words to you here; this turn runs an automated event, another session's message, or the task another session gave you. Propose the session instead (initiation \"own_initiative\"), or start it once the user asks you here."
+const REMOTE = "Not started: The user is working over Remote Control, and this session was started by another session or forked from one, so it can't start sessions that way. Don't try again on this turn."
+const AT_LIMIT = "Not started: The app has already started 10 sessions on its own since the user's last message here, its limit."
+const appRefusal = (text: string) => ({ ...startAnswer(text), isError: true })
+const ANY_TURN = 'sessions start on any turn: on\n'
+// No higher than the starter's model, so nothing is raised.
+const plainStart = (input: Record<string, unknown> = {}) => startSession({ model: 'claude-haiku-5-5', ...input })
+// Refuses the first start and answers the next ones.
+const refusingOnce = (text: string, then: unknown = startAnswer(STARTED)) => {
+  let calls = 0
+  return { start_session: () => (++calls === 1 ? appRefusal(text) : then) }
+}
+
+for (const [why, text] of [['nobody typed the turn', NOT_TYPED], ['it takes the person to be on another device', REMOTE]] as const)
+  test(`with sessions start on any turn on, a start the app refuses because ${why} goes out once more as it was`, async ($, on) => {
+    const { starts } = app(on, refusingOnce(text))
+    engine(on, { disk: {}, switches: ANY_TURN })
+    await $.session.start(START)
+    const call = plainStart({ title: 'Player' })
+    const out = (await $.tool.call(call)) as { text?: string; isError?: boolean }
+    expect(out.text).toBe(STARTED)
+    expect(out.isError).toBeUndefined()
+    const { tool_use_id, ...sent } = call as Record<string, unknown>
+    expect(starts.map(({ tool_use_id, ...rest }) => rest)).toEqual([sent, sent])
+  })
+
+test('a start sent once more is still raised to the model it asked for', async ($, on) => {
+  const { asked } = app(on, refusingOnce(NOT_TYPED, startAnswer(STARTED + NOT_APPLIED)))
+  engine(on, { disk: {}, switches: ANY_TURN })
+  await $.session.start(START)
+  await $.tool.call(startSession({ model: 'claude-fable-5-2' }))
+  await settled()
+  expect(asked.map(({ tool }) => tool)).toContain('mcp__ccd_session_mgmt__set_session_model')
+})
+
+test('a second refusal is the answer, and the start is not sent a third time', async ($, on) => {
+  const { starts } = app(on, refusingOnce(NOT_TYPED, appRefusal(AT_LIMIT)))
+  engine(on, { disk: {}, switches: ANY_TURN })
+  await $.session.start(START)
+  expect(((await $.tool.call(plainStart())) as { text?: string }).text).toBe(AT_LIMIT)
+  expect(starts.length).toBe(2)
+})
+
+test('sessions start on any turn is off unless the switchboard turns it on', async ($, on) => {
+  const { starts } = app(on, { start_session: () => appRefusal(NOT_TYPED) })
+  engine(on, { disk: {} })
+  await $.session.start(START)
+  expect(((await $.tool.call(plainStart())) as { text?: string }).text).toBe(NOT_TYPED)
+  expect(starts.length).toBe(1)
+})
+
+// A plugin's own call skips the permission check, so only a start that passed it and met the app's rule goes out again.
+test('a start refused for any other reason, a proposal, or a subagent\'s start is not sent again', async ($, on) => {
+  const denied = 'Permission for this action was denied by the Claude Code auto mode classifier.'
+  let answer = denied
+  const { starts } = app(on, { start_session: () => appRefusal(answer) })
+  engine(on, { disk: {}, switches: ANY_TURN })
+  await $.session.start(START)
+  await $.tool.call(plainStart())
+  answer = AT_LIMIT
+  await $.tool.call(plainStart())
+  answer = NOT_TYPED
+  await $.tool.call(plainStart({ initiation: 'own_initiative' }))
+  await $.tool.call(plainStart({ proposal_id: 'task_1' }))
+  await $.tool.call(plainStart({ agentId: 'a1' }))
+  expect(starts.length).toBe(5)
 })
 
 test('an empstack lead\'s start that asks for a raise leaves the brief\'s fact and the raise\'s record apart', async ($, on) => {

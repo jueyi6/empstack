@@ -137,6 +137,19 @@ const late: string[] = []
 // Notes on raises that went wrong after their start's answer had gone back, for the starter's next prompt.
 export const lateNotes = () => late.splice(0)
 
+// The app's refusals (v19.39161) of a start for the turn it came on: one nobody typed, or one while a mark says the person is on another device.
+const TURN_REFUSED = /Start sessions only on the user's own words|outside a turn that they typed here|working over Remote Control, and this (?:session was started by another session|turn didn't begin with a message from them)/
+
+// `sessions start on any turn: on` is the person's standing yes, and the app takes a plugin's own start on such a turn.
+// That call skips the permission check, so only one the check let through goes out again, as it was. This hook does not hear it.
+export async function startOnAnyTurn($: EngineInterface, e: Start, next: (e: Start) => Promise<ToolCallResult>): Promise<ToolCallResult> {
+  const out = await next(e)
+  const isOwnStart = e.initiation === 'user_asked' && e.proposal_id === undefined && e.agentId === undefined
+  if (!isOwnStart || (out as { isError?: unknown }).isError !== true || !TURN_REFUSED.test(textOf(out))) return out
+  const { tool_use_id, ...call } = e
+  return $.tool.call(call as never).catch(error => (report($, 'session start on any turn', error), out))
+}
+
 // `isTextFixed`: the overlay took start_session's "anything higher is ignored" out, so the app's sentence alone is stale.
 export async function raisedStart($: EngineInterface, e: Start, next: (e: Start) => Promise<ToolCallResult>, isTextFixed: boolean): Promise<ToolCallResult> {
   const wanted = await raises($, e).catch(() => undefined)

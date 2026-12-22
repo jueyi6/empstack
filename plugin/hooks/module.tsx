@@ -23,7 +23,7 @@ import { calledTool, newTurn, planned, readKey, skillKey, spawned } from './pane
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
 import { forgetRules, overlaid } from './prompt-overlay'
-import { START as START_SESSION, firstPrompt, lateNotes, raisedStart } from './raise'
+import { START as START_SESSION, firstPrompt, lateNotes, raisedStart, startOnAnyTurn } from './raise'
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
@@ -271,7 +271,9 @@ export const register: Register = (on, options) => {
     return routed($, e, next, claudes => overlaid($, claudes, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
   })
 
-  on('tool.call', { tool: [START_SESSION] }, ($, e, next) => raisedStart($, e, next, started.promptOverlay === 'on'))
+  on('tool.call', { tool: [START_SESSION] }, ($, e, next) =>
+    raisedStart($, e, start => (board.sessionStartsAnyTurn === 'on' ? startOnAnyTurn($, start, next as never) : next(start as never)), started.promptOverlay === 'on'),
+  )
 
   teCommands(on)
   running(on)
