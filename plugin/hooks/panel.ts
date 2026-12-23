@@ -5,7 +5,7 @@ import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { switchLine } from './lib/switch-line.mjs'
-import { CLAUDE_CALLS, COMPANIES, MODELS, SETTING_OPTIONS, WORKER, guestOf, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
+import { CLAUDE_CALLS, COMPANIES, EFFORTS, MODELS, READERS, READER_EFFORTS, SETTING_OPTIONS, SKILL_CHECK, WORKER, guestOf, isAgentAutocompactLine, parseSwitches, sizeName } from './lib/switchboard.mjs'
 import type { AutocompactSize, Company, Model, SettingKey, SwitchValue, Switchboard } from './lib/switchboard.mjs'
 
 // How long Claude Code keeps the prompt cache: '' while no env or settings value sets it, then 5m on an API key and, for a session's own requests on a subscription, 1h.
@@ -115,7 +115,6 @@ export type SwitchRow = {
   value: string
   options?: readonly string[]
   // Values too long for a row, listed under it while its field is open.
-  choices?: readonly string[]
   hint?: string
   unreadable?: string
   problem?: string
@@ -123,11 +122,15 @@ export type SwitchRow = {
   // Claude Code applies it from settings.json; the rest are the switchboard's.
   isClaudeCode?: true
   link?: { company: Company; now: Link }
-  extra?: { value: string; isWarning?: boolean; edit?: { kind: 'idleMin' | 'pruningSessions'; line: string; text: string } }
+  extra?: { value: string; isWarning?: boolean; edit?: { kind: 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string } }
+  // What a press on the value opens: a list for each part of it. isFree also takes a typed one.
+  lists?: { parts: readonly Part[]; isFree?: true }
 }
+// `none` is the option that leaves the part unwritten.
+export type Part = { value: string; options: readonly string[]; none?: string }
 export type SwitchEdit =
   | { kind: 'option'; line: string }
-  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'pruningSessions'; line: string; text: string }
+  | { kind: 'session' | 'autocompact' | 'subagent' | 'seat' | 'guest' | 'image' | 'retention' | 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string }
   | { kind: 'cache'; line: 'promptCacheTtl' | 'subagentPromptCacheTtl' }
   | { kind: 'compaction'; line: 'autoCompactEnabled' | 'idleCompaction' }
   | { kind: 'suggestions'; line: 'promptSuggestionEnabled' }
@@ -516,12 +519,14 @@ const MCP_IDLE_OPTIONS = ['off', '30m', '60m', '2h']
 const NEXT_SESSION: readonly SettingKey[] = ['sidebar', 'adaptiveAutocompact', 'skillPruning', 'promptOverlay']
 
 const seatText = (seat: SwitchValue): string => [seat.model, seat.effort, seat.autocompact && sizeName(seat.autocompact)].filter(Boolean).join(' ')
-// What a press on a listed value writes: in a switch's row it is the model, and the effort and size written beside the last one stay.
-export function picked({ edit, value }: SwitchRow, choice: string): string {
-  if (edit?.kind !== 'seat' || choice === 'auto' || choice === 'inherit') return choice
-  return [choice, ...value.split(' ').slice(1)].join(' ')
+// What a pick writes: its part changed, the others as they stand. auto and inherit take nothing beside them.
+export function picked(parts: readonly Part[], at: number, choice: string): string {
+  if (choice === 'auto' || choice === 'inherit') return choice
+  return parts.map((part, i) => ({ ...part, value: i === at ? choice : part.value })).filter(({ value, none }) => value !== none).map(({ value }) => value).join(' ')
 }
-export const isPicked = ({ edit, value }: SwitchRow, choice: string) => choice === (edit?.kind === 'seat' ? value.split(' ')[0] : value)
+// The desktop app's list closes when its scrollbar is pressed (19.39161), and shows nine options without one: default, these, one the person typed, and typing.
+const SIZES = ['100k', '150k', '200k', '300k', '500k', '1M']
+const including = (options: readonly string[], value: string) => (options.includes(value) ? options : [...options, value])
 const seatsText = (value: SwitchValue | SwitchValue[]): string => (Array.isArray(value) ? value : [value]).map(seatText).join(', ')
 
 function cacheRows(ttl: CacheTtl, labels: Labels): SwitchRow[] {
@@ -568,6 +573,27 @@ export function switchesOf(
       ...(board.unreadable.has('skill pruning sessions') && !row.hint ? { hint: labels.unreadable } : {}),
     }
   }
+  const sizeList = (value: string): SwitchRow['lists'] => ({ parts: [{ value, options: including([labels.defaultSize, ...SIZES], value) }], isFree: true })
+  const seatLists = ({ model, effort, autocompact }: SwitchValue, models: readonly string[]): SwitchRow['lists'] => {
+    const isNamed = model !== 'auto' && model !== 'inherit'
+    const size = autocompact ? sizeName(autocompact) : labels.seatSize
+    return {
+      parts: [
+        { value: model, options: including(models, model) },
+        ...(isNamed ? [{ value: effort ?? labels.seatEffort, options: [labels.seatEffort, ...EFFORTS], none: labels.seatEffort }] : []),
+        ...(isNamed || autocompact ? [{ value: size, options: including([labels.seatSize, ...SIZES], size), none: labels.seatSize }] : []),
+      ],
+      isFree: true,
+    }
+  }
+  const skillCheck = (): SwitchRow => {
+    const reader = `${board.skillCheckModel} ${board.skillCheckEffort}`
+    return {
+      ...setting('skillCheck', SKILL_CHECK),
+      extra: { value: reader, edit: { kind: 'reader', line: SKILL_CHECK, text: reader } },
+      lists: { parts: [{ value: board.skillCheckModel, options: READERS }, { value: board.skillCheckEffort, options: READER_EFFORTS }] },
+    }
+  }
   const overlayRow = (): SwitchRow => ({
     ...setting('promptOverlay', 'system prompt overlay'),
     ...(overlay && started.promptOverlay === 'on'
@@ -586,6 +612,7 @@ export function switchesOf(
     name: labels.thisSession,
     value: sizeName(session.size),
     edit: { kind: 'session', line: '', text: sizeName(session.size) },
+    lists: sizeList(sizeName(session.size)),
   }
   const nameOf = (size: AutocompactSize) => (size === 'auto' ? labels.defaultSize : sizeName(size))
   const sizeRow = (model: string, size: AutocompactSize): SwitchRow => {
@@ -595,6 +622,7 @@ export function switchesOf(
       value: nameOf(size),
       isClaudeCode: true,
       edit: { kind: 'autocompact', line: `${model} autocompact`, text: nameOf(size) },
+      lists: sizeList(nameOf(size)),
       ...(isNextSession ? { hint: labels.nextSession } : {}),
     }
   }
@@ -615,7 +643,7 @@ export function switchesOf(
       {
         name: line,
         value,
-        choices: ['auto', ...(guests[company]?.models ?? [])],
+        lists: { parts: [{ value, options: including(['auto', ...(guests[company]?.models ?? [])], value) }] },
         edit: { kind: 'guest', line, text: value },
         ...(value === 'auto' && guests[company]?.id ? { hint: `(${guests[company].id})` } : {}),
         ...unreadable(line),
@@ -626,7 +654,7 @@ export function switchesOf(
   const image = board.imageModel ?? 'auto'
   const imageRow: SwitchRow[] =
     drawing.length > 0 || board.imageModel || board.unreadable.has('image model')
-      ? [{ name: 'image model', value: image, choices: ['auto', 'off', ...drawing], edit: { kind: 'image', line: 'image model', text: image }, ...unreadable('image model') }]
+      ? [{ name: 'image model', value: image, lists: { parts: [{ value: image, options: including(['auto', 'off', ...drawing], image) }] }, edit: { kind: 'image', line: 'image model', text: image }, ...unreadable('image model') }]
       : []
   // A type with no file (built-in or a typo) has no copy, so its size never applies.
   const lined = [...board.agentAutocompact.keys(), ...[...board.unreadable.keys()].filter(isAgentAutocompactLine).map(line => line.slice(0, -' autocompact'.length))]
@@ -644,6 +672,7 @@ export function switchesOf(
       name: type,
       value,
       edit: { kind: 'subagent', line, text: value },
+      lists: sizeList(value),
       ...unreadable(line.toLowerCase()),
       ...(problem ? { problem } : {}),
     }
@@ -652,8 +681,8 @@ export function switchesOf(
     const written = board.models.get(line)
     const value = written ? seatsText(written) : 'auto'
     // A pick would drop a panel's other seats, and a shell `claude` has nothing to inherit.
-    const choices = Array.isArray(written) ? undefined : ['auto', ...(line === CLAUDE_CALLS ? [] : ['inherit']), ...MODELS, ...COMPANIES.flatMap(company => guests[company]?.models ?? [])]
-    return { name, value, ...(choices && { choices }), edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value }, ...unreadable(line) }
+    const choices = ['auto', ...(line === CLAUDE_CALLS ? [] : ['inherit']), ...MODELS, ...COMPANIES.flatMap(company => guests[company]?.models ?? [])]
+    return { name, value, ...(!Array.isArray(written) && { lists: seatLists(written ?? { model: 'auto' }, choices) }), edit: { kind: 'seat', line, text: board.unreadable.get(line) ?? value }, ...unreadable(line) }
   }
   const models: SwitchRow[] = [
     seat(labels.noSwitch, 'default'),
@@ -675,6 +704,7 @@ export function switchesOf(
           {
             ...onOff(labels.idleName, 'idleCompaction', compaction.isIdleOn),
             extra: { value: minText, ...(compaction.isMinFromShell ? {} : { edit: { kind: 'idleMin', line: 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', text: minText } as const }) },
+            ...(compaction.isMinFromShell ? {} : { lists: sizeList(minText) }),
             ...(why ? { hint: `(${labels.inactive}: ${why})` } : {}),
           },
         ]
@@ -698,7 +728,7 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), setting('skillCheck', 'skill security check'), ...(board.skillCheck === 'on' ? [setting('skillCheckModel', 'skill security model'), setting('skillCheckEffort', 'skill security effort')] : []), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
@@ -780,7 +810,7 @@ export type Labels = Record<
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'badDays' | 'inputName' | 'suggestions' | 'archives'
-  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize'
+  | 'idleName' | 'inactive' | 'autoCompactOff' | 'mainCacheNot1h' | 'set' | 'notSaved' | 'badSize' | 'badCount' | 'badAutocompact' | 'badSeat' | 'badGuest' | 'defaultSize' | 'seatEffort' | 'seatSize' | 'typeIt'
   | 'connected' | 'connect' | 'connectInstall' | 'disconnect' | 'cancel' | 'starting' | 'installing' | 'checking' | 'browser' | 'browserFar' | 'key' | 'keyFar' | 'openPage' | 'enterCode' | 'copy' | 'copied' | 'notCopiedText' | 'notFilled' | 'pasteKey'
   | 'tabNow' | 'tabTotals' | 'last7' | 'last30' | 'allTime' | 'reload' | 'asOf' | 'counting' | 'countingFirst' | 'totalsFailed' | 'atListPrice' | 'calls' | 'daily' | 'highest' | 'cacheHit' | 'cacheSaved' | 'cacheBroken' | 'times' | 'byWho' | 'byModel' | 'byProject' | 'runs' | 'tempFolders' | 'noPrice' | 'restOf'
   | 'gptLimit' | 'claudeLimit' | 'cacheHeld' | 'until' | 'days' | 'hours' | 'resets' | 'locale'
@@ -806,7 +836,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     desktopName: 'Claude desktop app', untouched: 'untouched', restartDesktop: '(restart the desktop app)',
     set: 'set', notSaved: 'not saved:', badSize: 'a size of 100k or more, or default', badCount: 'a whole number from 1 to 200', badAutocompact: 'a size of 100k or more, or default', defaultSize: 'default',
     connected: 'connected', connect: 'Connect', connectInstall: 'Install Codex and connect', disconnect: 'disconnect', cancel: 'cancel', starting: 'connecting…', installing: 'installing Codex…', checking: 'checking the key…', browser: 'sign in on the page that opened', browserFar: 'open the page and enter the code', key: 'copy a key on the page that opened', keyFar: 'make a key and paste it', openPage: 'open the page', enterCode: 'code', copy: 'copy', copied: 'Code copied.', notCopiedText: 'The code could not be copied.', notFilled: 'The prompt box took no text.', pasteKey: 'or paste the key here',
-    badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel', badGuest: 'one of the models listed, or auto',
+    badSeat: 'auto, inherit, or a model with an effort and a size (opus high 150k); a list for a panel', badGuest: 'one of the models listed, or auto', seatEffort: 'default effort', seatSize: 'default size', typeIt: 'type a value…',
     Wayfind: 'Wayfind', Decide: 'Decide', Decompose: 'Decompose', Build: 'Build', Ship: 'Ship', 'Any stage': 'Any stage',
     Skills: 'Skills', Principles: 'Principles', TokenEconomizer: 'TokenEconomizer',
     tabNow: 'Now', tabTotals: 'Totals', last7: '7 days', last30: '30 days', allTime: 'all', reload: 'refresh', asOf: 'as of {at}', counting: 'updating…', countingFirst: 'Reading every transcript once. This can take a minute.', totalsFailed: 'could not add up:',
@@ -832,7 +862,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     desktopName: 'Claude 데스크톱 앱', untouched: '손대지 않음', restartDesktop: '(데스크톱 앱 재시작 필요)',
     set: '적용', notSaved: '저장 안 함:', badSize: '100k 이상의 크기나 기본값', badCount: '1에서 200 사이의 정수', badAutocompact: '100k 이상의 크기나 기본값', defaultSize: '기본값',
     connected: '연결됨', connect: '연결', connectInstall: 'Codex 설치하고 연결', disconnect: '연결 해제', cancel: '취소', starting: '연결하는 중…', installing: 'Codex 설치 중…', checking: '키 확인 중…', browser: '열린 페이지에서 로그인', browserFar: '페이지를 열어 코드 입력', key: '열린 페이지에서 키를 복사하면 연결됨', keyFar: '키를 만들어 붙여넣기', openPage: '페이지 열기', enterCode: '코드', copy: '복사', copied: '코드를 복사했음', notCopiedText: '코드를 복사하지 못함', notFilled: '입력창에 넣지 못함', pasteKey: '키를 여기 붙여넣어도 됨',
-    badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열', badGuest: '아래 목록의 모델이나 auto',
+    badSeat: 'auto, inherit, 또는 모델과 추론 강도와 크기(opus high 150k). 패널은 쉼표로 나열', badGuest: '아래 목록의 모델이나 auto', seatEffort: '기본 강도', seatSize: '기본 크기', typeIt: '직접 입력…',
     Wayfind: '지도', Decide: '결정', Decompose: '분해', Build: '구현', Ship: '출하', 'Any stage': '공통',
     Skills: '스킬', Principles: '원칙', TokenEconomizer: 'TokenEconomizer',
     tabNow: '현재', tabTotals: '전체 통계', last7: '7일', last30: '30일', allTime: '전체', reload: '새로고침', asOf: '{at} 기준', counting: '갱신 중…', countingFirst: '처음 한 번은 기록을 모두 읽음. 1분쯤 걸릴 수 있음', totalsFailed: '집계 실패:',

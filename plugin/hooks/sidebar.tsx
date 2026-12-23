@@ -13,7 +13,7 @@ import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, isPicked, limitRows, note, picked, runLine, viewOf } from './panel'
+import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, limitRows, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
@@ -209,8 +209,10 @@ async function commanded($: EngineInterface, skill: string) {
 
 let refused: { line: string; reason: string } | undefined
 let editing: string | undefined
+// The open value is being typed, not picked from its lists.
+let isTyping = false
 // A Switches row's hover explanation, by what editing it changes.
-const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'image' | 'cache' | 'compaction' | 'suggestions' | 'archive' | 'idleMin' | 'pruningSessions'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
+const SWITCH_TIPS: Record<Exclude<SwitchEdit['kind'], 'option' | 'seat' | 'guest' | 'image' | 'cache' | 'compaction' | 'suggestions' | 'archive' | 'idleMin' | 'pruningSessions' | 'reader'>, string> = { session: 'switch/this session', autocompact: 'switch/model autocompact', subagent: 'switch/agent autocompact', retention: 'switch/transcripts' }
 const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE_CALLS]: 'switch/claude calls' }
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction' || edit?.kind === 'suggestions' || edit?.kind === 'archive'
@@ -220,7 +222,7 @@ const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this s
 
 // One edit at a time, so each reads what the one before wrote.
 let edits = Promise.resolve()
-function edited($: EngineInterface, edit: SwitchEdit, value: string) {
+function edited($: EngineInterface, edit: SwitchEdit, value: string, isKeptOpen = false) {
   // The app may wait for the person's yes, so its setting holds up no other edit.
   const isApp = edit.kind === 'archive'
   const done = (isApp ? Promise.resolve(undefined) : edits)
@@ -231,7 +233,7 @@ function edited($: EngineInterface, edit: SwitchEdit, value: string) {
     })
     .then(reason => {
       refused = reason === undefined ? undefined : { line: edit.line, reason }
-      if (reason === undefined && editing === fieldKey(edit)) editing = undefined
+      if (reason === undefined && !isKeptOpen && editing === fieldKey(edit)) editing = undefined
       $.ui.invalidate('ui.render')
     })
   if (!isApp) edits = done
@@ -254,7 +256,7 @@ export const register = (on: Parameters<Register>[0]) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Input, Link: WebLink } = $.ui.resolve(e)
+    const { Box, Text, Button, Input, Select, Link: WebLink } = $.ui.resolve(e)
     if (isUndrawn) {
       isUndrawn = false
       $.ui.status(undefined)
@@ -308,10 +310,10 @@ export const register = (on: Parameters<Register>[0]) => {
       return { on: { scope }, card: card(tips[key] ?? '', indent, { scope, display: 'flex' }) }
     }
     const pressed = (button: unknown) => <Box key={`press${keys++}`}>{button as never}</Box>
-    const field = (edit: Extract<SwitchEdit, { text: string }>, isUnreadable: boolean) => {
+    const field = (edit: Extract<SwitchEdit, { text: string }>, isUnreadable: boolean, lists: SwitchRow['lists']) => {
       const key = fieldKey(edit)
       drawn.add(key)
-      if (editing !== key)
+      if (editing !== key || !isTyping)
         return (
           pressed(
             <Button
@@ -319,7 +321,8 @@ export const register = (on: Parameters<Register>[0]) => {
               plain
               hover={{ underline: true }}
               onPress={() => {
-                editing = key
+                editing = editing === key ? undefined : key
+                isTyping = lists === undefined
                 $.ui.invalidate('ui.render')
               }}
             >
@@ -329,20 +332,44 @@ export const register = (on: Parameters<Register>[0]) => {
             </Button>,
           )
         )
-      const width = edit.kind === 'seat' || edit.kind === 'guest' || edit.kind === 'image' || edit.kind === 'retention' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
+      const width = edit.kind === 'seat' || edit.kind === 'retention' ? Math.max(sizeWidth, edit.text.length + sizeWidth - 4) : sizeWidth
       return (
         <Box key={`field:${key}`} flexShrink={0} width={width + (isTerminal ? 0 : SUBMIT_WIDTH)}>
           <Input key={key} value={edit.text} autoFocus submitLabel={labels.set} onSubmit={(value: string) => edited($, edit, value)} />
         </Box>
       )
     }
-    const extra = ({ extra }: SwitchRow) =>
+    const extra = ({ extra, lists }: SwitchRow) =>
       extra === undefined
         ? []
         : [
             <Text key="extra-gap" dimColor> </Text>,
-            extra.edit ? field(extra.edit, false) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
+            extra.edit ? field(extra.edit, false, lists) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
           ]
+    // Under the row, so a narrow pane still holds the row on one line.
+    const lists = (row: SwitchRow, indent: number) => {
+      const edit = row.extra?.edit ?? row.edit
+      if (row.lists === undefined || edit === undefined || editing !== fieldKey(edit) || isTyping) return []
+      const { parts, isFree } = row.lists
+      const pick = (at: number, choice: string) => {
+        if (choice !== labels.typeIt) return void edited($, edit, picked(parts, at, choice), parts.length > 1)
+        isTyping = true
+        $.ui.invalidate('ui.render')
+      }
+      return [
+        <Box key={`lists:${edit.line}`} flexDirection="row" flexWrap="wrap" gap={1} paddingLeft={indent}>
+          {parts.map(({ value, options }, i) => (
+            <Select
+              key={`list:${edit.line}:${i}`}
+              value={value}
+              options={[...options, ...(isFree && i === 0 ? [labels.typeIt] : [])].map(value => ({ value }))}
+              {...(i === 0 ? { autoFocus: true as const } : {})}
+              onSelect={(choice: string) => pick(i, choice)}
+            />
+          ))}
+        </Box>,
+      ]
+    }
     const pressLink = (key: string, text: string, onPress: (press: { surface: typeof e.surface }) => Promise<void>, isMain = false) =>
       pressed(
         <Button key={key} plain hover={{ underline: true }} onPress={press => void onPress(press).catch(error => report($, key, error))}>
@@ -414,7 +441,7 @@ export const register = (on: Parameters<Register>[0]) => {
             </Button>,
           ),
         ])
-      if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction' && edit.kind !== 'suggestions' && edit.kind !== 'archive') return [field(edit, row.unreadable !== undefined)]
+      if (edit && edit.kind !== 'option' && edit.kind !== 'cache' && edit.kind !== 'compaction' && edit.kind !== 'suggestions' && edit.kind !== 'archive') return [field(edit, row.unreadable !== undefined, row.lists)]
       return [<Text key="value" bold color={VALUE}>{row.value}</Text>]
     }
     const [session, now, , clockNow] = await Promise.all([sessionAutocompact($).catch(() => undefined), contextNow($).catch(() => undefined), ready, $.clock.now().catch(() => Date.now())])
@@ -885,20 +912,7 @@ export const register = (on: Parameters<Register>[0]) => {
                           </Box>,
                         ]
                       : []),
-                    ...(row.choices && row.edit && editing === fieldKey(row.edit)
-                      ? [
-                          <Box key={`choices:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={inset + 2}>
-                            {row.choices.flatMap((choice, j) => [
-                              ...(j > 0 ? [<Text key={`gap-${choice}`} dimColor>{isTerminal ? ' · ' : '·'}</Text>] : []),
-                              pressed(
-                                <Button key={`pick:${row.edit!.line}:${choice}`} plain hover={{ underline: true }} onPress={() => edited($, row.edit!, picked(row, choice))}>
-                                  <Text dimColor={!isPicked(row, choice)} bold={isPicked(row, choice)}>{choice}</Text>
-                                </Button>,
-                              ),
-                            ])}
-                          </Box>,
-                        ]
-                      : []),
+                    ...lists(row, inset + 2),
                     ...(why !== undefined
                       ? [
                           <Box key={`refused:${id}`} paddingLeft={switchNameWidth(view.switches)}>

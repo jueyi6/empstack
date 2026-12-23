@@ -65,13 +65,25 @@ const SETTINGS = {
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill pruning": { key: "skillPruning", fallback: "on", options: ["on", "off"] },
   "skill security check": { key: "skillCheck", fallback: "on", options: ["on", "off"] },
-  "skill security model": { key: "skillCheckModel", fallback: "opus", options: ["opus", "sonnet", "haiku", "fable"] },
-  "skill security effort": { key: "skillCheckEffort", fallback: "medium", options: ["low", "medium", "high"] },
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
   "claude fallback": { key: "claudeFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },
   "cli update": { key: "cliUpdate", fallback: "on", options: ["on", "off"] },
 };
+
+// `skill security check: on opus medium`: on or off, then who reads a skill and how hard. Each part may be left out.
+export const SKILL_CHECK = "skill security check";
+export const READER_EFFORTS = ["low", "medium", "high"];
+export const READERS = ["opus", "sonnet", "haiku", "fable"];
+function parseReader(raw) {
+  const [model = "opus", effort = "medium", ...rest] = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return !rest.length && READERS.includes(model) && READER_EFFORTS.includes(effort) ? { model, effort } : undefined;
+}
+function parseSkillCheck(raw) {
+  const [, skillCheck, reader] = /^(?:(on|off)(?:\s+|$))?(.*)$/.exec(raw.trim().toLowerCase());
+  const read = parseReader(reader);
+  return read && { skillCheck: skillCheck ?? "on", skillCheckModel: read.model, skillCheckEffort: read.effort };
+}
 
 export const SETTING_OPTIONS = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.options]));
 
@@ -110,6 +122,7 @@ function parseSeat(raw) {
 
 export function parseSwitches(text) {
   const out = Object.fromEntries(Object.values(SETTINGS).map((s) => [s.key, s.fallback]));
+  Object.assign(out, parseSkillCheck(""));
   const models = new Map();
   const autocompact = {};
   const agentAutocompact = new Map();
@@ -130,7 +143,11 @@ export function parseSwitches(text) {
     const [, model] = AUTOCOMPACT_LINE.exec(name) ?? [];
     const [, agent] = model ? [] : (AGENT_AUTOCOMPACT_LINE.exec(name) ?? []);
     unreadable.delete(name);
-    if (setting) {
+    if (name === SKILL_CHECK) {
+      const read = parseSkillCheck(raw);
+      Object.assign(out, read ?? parseSkillCheck(""));
+      if (!read) unreadable.set(name, raw.trim());
+    } else if (setting) {
       const written = raw.trim().toLowerCase();
       const value = setting.legacy?.[written] ?? written;
       out[setting.key] = setting.options.includes(value) ? value : setting.fallback;

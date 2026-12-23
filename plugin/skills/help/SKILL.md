@@ -30,7 +30,7 @@ The switchboard, `~/.claude/empstack/switches.md`, holds the delegation settings
 - How the agent applies them (the `Switch:` line, pins, `inherit`, nested subagents): [`subagents.md`](../empstack/references/subagents.md).
 - `mcp idle` and `mcp idle keep`, which stop the Claude desktop app's local MCP servers when idle: [`mcp-proxy/README.md`](../../mcp-proxy/README.md).
 
-Change the file by hand, rerun `/empstack:setup`, or change a row in the empstack sidebar's Switches block: press a value to set it; press a size or a switch to open it in a field, then apply.
+Change the file by hand, rerun `/empstack:setup`, or change a row in the empstack sidebar's Switches block: press a value to set it; press a model, effort or size to open its lists, whose `type a value…` takes any other.
 
 To cut cost, set `mode: solo` to start subagents only when asked, or pin a switch to a cheaper value, such as `swarm workers: sonnet high`.
 

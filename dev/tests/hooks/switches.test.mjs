@@ -53,6 +53,18 @@ test("the delegation settings read from the board, and a missing board gives the
   assert.equal(none.size, 0);
 });
 
+test("skill security check holds on or off, the model and the effort in one line, each optional", () => {
+  const read = (value) => {
+    const { skillCheck, skillCheckModel, skillCheckEffort, unreadable } = parseSwitches(`skill security check: ${value}`);
+    return [skillCheck, skillCheckModel, skillCheckEffort, unreadable.size];
+  };
+  assert.deepEqual(read("on opus medium"), ["on", "opus", "medium", 0]);
+  assert.deepEqual(read("off Sonnet high"), ["off", "sonnet", "high", 0]);
+  assert.deepEqual(read("off"), ["off", "opus", "medium", 0]);
+  assert.deepEqual(read("haiku"), ["on", "haiku", "medium", 0]);
+  for (const bad of ["on gpt", "on opus max", "on high opus", "maybe"]) assert.deepEqual(read(bad), ["on", "opus", "medium", 1], bad);
+});
+
 test("a setting with a value it does not know keeps its default", () => {
   const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable, ...settings } = parseSwitches("mode: turbo\napproval: maybe\nnested subagents: all\nside fixes: some\nsidebar: hidden\nadaptive autocompact: auto\nprose check: maybe\nserial reads: some\nfile collisions: never\nbug review: sometimes\nskill pruning: maybe\nsystem prompt overlay: maybe\n");
   assert.deepEqual(settings, DEFAULTS);
@@ -259,8 +271,6 @@ test("each setting lists every value it takes, its fallback among them", () => {
     bugReview: ["on", "off"],
     skillPruning: ["on", "off"],
     skillCheck: ["on", "off"],
-    skillCheckModel: ["opus", "sonnet", "haiku", "fable"],
-    skillCheckEffort: ["low", "medium", "high"],
     toolOutputFold: ["on", "off"],
     claudeFallback: ["on", "off"],
     promptOverlay: ["on", "off"],

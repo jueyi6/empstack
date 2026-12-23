@@ -53,7 +53,7 @@ With a language set (Korean, Japanese, Chinese, Russian and others not written i
 
 ### Skill security check
 
-On by default; `skill security check: off` turns it off. `skill security model` picks the Claude model that reads the skill (Opus unless you change it), and `skill security effort` how hard it thinks (medium). Only Opus was measured in full, and a weaker model can miss more. Picking a stronger model reads a skill again; a verdict from a stronger one stands. A skill cannot run until it has been checked. One you copied into `.claude/skills`, yours or a project's, is read whole before it first runs, and again when its code or instructions change. The check runs none of it. Harmful code can hide where nobody looks: in December 2026 LeaderboardCoup put it in a fake npm package inside a skill's own `node_modules`.
+On by default; its one line is `skill security check: on opus medium`. `off` turns it off, and the model and effort (`low`, `medium` or `high`) pick who reads the skill. Only Opus was measured in full, and a weaker model can miss more. Picking a stronger model reads a skill again; a verdict from a stronger one stands. A skill cannot run until it has been checked. One you copied into `.claude/skills`, yours or a project's, is read whole before it first runs, and again when its code or instructions change. The check runs none of it. Harmful code can hide where nobody looks: in December 2026 LeaderboardCoup put it in a fake npm package inside a skill's own `node_modules`.
 
 - It compares each file in the skill's `node_modules` with the package npm publishes, and a file npm does not have is named.
 - It opens base64, hex and compressed text inside the code, up to six layers deep.
@@ -303,7 +303,7 @@ A Switches block at the bottom shows every switchboard setting, one per row unde
 
 A line empstack cannot read shows in red with the value it uses instead (`mode:  swram → balanced (unreadable)`).
 
-Each row is also where you change it: press a value to write it into the switchboard, comments kept; press a size or a switch to open a field with a `set` button. A value that does not read is not saved, and the reason shows in red under the row. Under the pointer, each stage, playbook, skill, section and setting shows a line on what it does, and a value you can change underlines.
+Each row is also where you change it: press a value to write it into the switchboard, comments kept; press a model, effort or size to open its lists under the row. `type a value…` in a list turns to a field with a `set` button, for a size not listed or several models. A value that does not read is not saved, and the reason shows in red under the row. Under the pointer, each stage, playbook, skill, section and setting shows a line on what it does, and a value you can change underlines.
 
 `this session:` sets this session alone, as `/empstack-adaptive-autocompact` does; a model's or agent type's size applies from the next session; `default` (or `auto`) writes `auto` on a model's line, which `settings.json` syncs with, and comments an agent type's line out; on `mcp idle`, a time or `off` applies to the desktop configs at once, and `untouched` comments the line out. An agent file with a field empstack cannot copy (a `tools` list it cannot parse, say) gets no size copy, and its row says why.
 

@@ -7,7 +7,7 @@ import { guests } from './guest-models'
 import { drawers, offerImages } from './images'
 import { windowOf } from './lib/compaction.mjs'
 import { withAutocompactLine, withLine, withoutLine } from './lib/hub.mjs'
-import { autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
+import { SKILL_CHECK, autocompactValue, isSeat, sizeName } from './lib/switchboard.mjs'
 import { MODELS } from './lib/switchboard.mjs'
 import type { Company, Model } from './lib/switchboard.mjs'
 import { LABELS } from './panel'
@@ -83,6 +83,14 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
   if (edit.kind === 'seat') {
     if (raw === '' || !raw.split(',').every(isSeat)) return labels.badSeat
     await editBoard($, text => withLine(text, edit.line, raw.toLowerCase()))
+    return undefined
+  }
+  if (edit.kind === 'reader') {
+    await editBoard($, text => withLine(text, edit.line, `${board.skillCheck} ${typed}`))
+    return undefined
+  }
+  if (edit.line === SKILL_CHECK) {
+    await editBoard($, text => withLine(text, edit.line, `${value} ${board.skillCheckModel} ${board.skillCheckEffort}`))
     return undefined
   }
   const isIdle = edit.line === 'mcp idle'

@@ -1235,9 +1235,7 @@ const SETTINGS = [
   'serial reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
-  'skill security check: [on] · off',
-  'skill security model: [opus] · sonnet · haiku · fable',
-  'skill security effort: low · [medium] · high',
+  'skill security check: [on] · off [opus medium]',
   'skill pruning: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
@@ -2526,7 +2524,7 @@ test('skill check: VirusTotal looks while the skill stays stopped, then the pers
 })
 
 test('skill check: the switchboard picks who reads, and how hard', async ($, on) => {
-  const { reviews } = looseSkill(on, THEFT, { switches: 'skill security model: sonnet\nskill security effort: high\n' })
+  const { reviews } = looseSkill(on, THEFT, { switches: 'skill security check: on sonnet high\n' })
   await $.session.start(START)
   await $.tool.call({ tool: 'Skill', skill: 'tsc' })
   expect(JSON.parse(reviews[0]!)).toMatchObject({ model: 'sonnet', effort: 'high' })
@@ -2787,10 +2785,18 @@ const EDIT_BOARD = [
   'feature: auto                 # writes feature code',
   '',
 ].join('\n')
-const typeIn = async (ui: Pick<Mounted, 'press' | 'input'>, key: string, text: string) => {
+// A press opens the value: its lists where it has them, whose last option turns to typing, else the field.
+const openToType = async (ui: Pick<Mounted, 'press' | 'select' | 'findAll'>, key: string) => {
   await ui.press({ key })
+  const list = (await ui.findAll({ type: 'Select' }))[0]
+  if (list?.key) await ui.select({ key: list.key, value: (list.props.options as { value: string }[]).at(-1)!.value })
+}
+const typeIn = async (ui: Pick<Mounted, 'press' | 'input' | 'select' | 'findAll'>, key: string, text: string) => {
+  await openToType(ui, key)
   await ui.input({ key, text })
 }
+const openLists = async (ui: Pick<Mounted, 'findAll'>) =>
+  (await ui.findAll({ type: 'Select' })).map(({ key, props }) => [key, props.value, (props.options as { value: string }[]).map(({ value }) => value).join(' ')])
 const refusal = async (ui: { findAll: (query: { type: string }) => Promise<FoundElement[]> }) =>
   (await ui.findAll({ type: 'Text' })).filter(text => text.props.color === 'error').map(text => text.text)
 
@@ -3058,7 +3064,7 @@ test('an open field stays open while another row is edited, and closes when its 
   await $.session.start(START)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const fields = async () => (await ui.findAll({ type: 'Input' })).map(input => input.key)
-  await ui.press({ key: 'edit:feature' })
+  await openToType(ui, 'edit:feature')
   await ui.press({ key: 'set:mode:swarm' })
   expect([world.board().split('\n')[0], await fields()]).toEqual(['mode: swarm                   # solo | focused | balanced | swarm', ['edit:feature']])
 
@@ -3183,6 +3189,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.findAll({ type: 'Input' })).toEqual([])
     expect((await ui.findAll({ type: 'Button' })).flatMap(button => ((button.key ?? '').startsWith('edit:') ? [button.key] : []))).toEqual([
+      'edit:skill security check',
       'edit:skill pruning sessions',
       'edit:CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS',
       'edit:this session',
@@ -3221,13 +3228,13 @@ test('a size or a switch rests as its value in green; a press opens it in a fiel
   expect(await value('edit:feature')).toEqual(['Button', 'auto', 'success', true])
   expect(await fields()).toEqual([])
 
-  await ui.press({ key: 'edit:haiku autocompact' })
+  await openToType(ui, 'edit:haiku autocompact')
   expect(await fields()).toEqual([['edit:haiku autocompact', '기본값', '적용']])
   // Another value moves the field there; the first rests again, unchanged.
-  await ui.press({ key: 'edit:worker autocompact' })
+  await openToType(ui, 'edit:worker autocompact')
   expect(await fields()).toEqual([['edit:worker autocompact', '기본값', '적용']])
   expect(await value('edit:haiku autocompact')).toEqual(['Button', '기본값', 'success', true])
-  await ui.press({ key: 'edit:haiku autocompact' })
+  await openToType(ui, 'edit:haiku autocompact')
   await ui.input({ key: 'edit:haiku autocompact', text: '200k' })
   expect(world.board().split('\n')[2]).toBe('haiku autocompact: 200k       # where a Haiku session or subagent auto-compacts')
   expect(await fields()).toEqual([])
@@ -3285,7 +3292,7 @@ test('a legacy switchboard edited in mid-session draws its migrated rows in Kore
   world.disk.set('/home/me/.claude/empstack/switches.md', legacy)
   await $.prompt.submit(typed('hi'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'edit:opus autocompact' })
+  await openToType(ui, 'edit:opus autocompact')
   const rows = await switchRows(ui, '스위치')
   const names = ['mode', 'subagent approval', 'autonomous scope', 'adaptive autocompact', '이 세션', '스위치 없음', 'feature', 'verifier']
   expect(names.map(name => named(rows, name))).toEqual([
@@ -4072,7 +4079,7 @@ test('the context idle compaction needs is typed as a size of 100k or more into 
   await typeIn(ui, KEY, '300k')
   expect(file()).toEqual({ theme: 'dark', env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } })
   expect(await idle()).toEqual(['idle compaction: [on] · off [300k]'])
-  await ui.press({ key: KEY })
+  await openToType(ui, KEY)
   for (const bad of ['50k', 'soon']) {
     await ui.input({ key: KEY, text: bad })
     expect(await refusal(ui)).toEqual(['not saved: a size of 100k or more, or default'])
@@ -5199,15 +5206,11 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const rows = async () => between(await switchRows(ui, 'Switches'), 'GPT and Gemini', 'claude fallback:')
   expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [auto] (gpt-one)', 'claude fallback: [on] · off'])
-  const choices = async () => (await ui.findAll({ type: 'Button' })).map(button => button.key).filter(key => key?.startsWith('pick:'))
-  expect(await choices()).toEqual([])
-
   await ui.press({ key: 'edit:gpt model' })
-  expect(await choices()).toEqual(['pick:gpt model:auto', 'pick:gpt model:gpt-one', 'pick:gpt model:gpt-two'])
-  await ui.input({ key: 'edit:gpt model', text: 'gpt-nine' })
-  expect(await refusal(ui)).toEqual(['not saved: one of the models listed, or auto'])
-  await ui.press({ key: 'pick:gpt model:gpt-two' })
-  expect(await choices()).toEqual([])
+  expect(await openLists(ui)).toEqual([['list:gpt model:0', 'auto', 'auto gpt-one gpt-two']])
+  await ui.select({ key: 'list:gpt model:0', value: 'gpt-two' })
+  await settled()
+  expect(await openLists(ui)).toEqual([])
   await typeIn(ui, 'edit:gpt-two autocompact', '150k')
   expect(await rows()).toEqual(['GPT and Gemini', 'gpt: [connected] · disconnect', 'gemini: [Connect]', 'gpt model: [gpt-two]', 'claude fallback: [on] · off'])
   expect((await switchRows(ui, 'Switches')).filter(row => /^(fable|gpt-\w+): \[/.test(row))).toEqual(['fable: [default]', 'gpt-one: [default]', 'gpt-two: [150k] (next session)'])
@@ -5222,8 +5225,30 @@ test('the sidebar sets what `gpt` stands for from the models the person has, and
   expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings).toEqual({})
   await typeIn(ui, 'edit:default', 'opus high')
   await ui.press({ key: 'edit:default' })
-  await ui.press({ key: 'pick:default:gpt-one' })
+  await ui.select({ key: 'list:default:0', value: 'gpt-one' })
+  await settled()
   expect(world.board()).toMatch(/^default: gpt-one high\b/m)
+  await ui.unmount()
+})
+
+test('the skill check\'s model and effort are picked from lists, and a pick keeps the rest of the line', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', switches: 'skill security check: off\n', settingsFile: '{}\n', settings: {} })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await openLists(ui)).toEqual([])
+  await ui.press({ key: 'edit:skill security check' })
+  expect(await openLists(ui)).toEqual([['list:skill security check:0', 'opus', 'opus sonnet haiku fable'], ['list:skill security check:1', 'medium', 'low medium high']])
+  await ui.select({ key: 'list:skill security check:0', value: 'sonnet' })
+  await settled()
+  await ui.select({ key: 'list:skill security check:1', value: 'high' })
+  await settled()
+  expect(world.board()).toMatch(/^skill security check: off sonnet high$/m)
+  await ui.press({ key: 'edit:skill security check' })
+  expect(await openLists(ui)).toEqual([])
+  await ui.press({ key: 'set:skill security check:on' })
+  await settled()
+  expect(world.board()).toMatch(/^skill security check: on sonnet high$/m)
   await ui.unmount()
 })
 
@@ -5263,7 +5288,8 @@ test('the image tool draws by the ChatGPT plan first and by Gemini where that fa
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'edit:image model' })
-  await ui.press({ key: 'pick:image model:gpt' })
+  await ui.select({ key: 'list:image model:0', value: 'gpt' })
+  await settled()
   expect(world.board()).toMatch(/^image model: gpt$/m)
   expect(JSON.stringify(await draw())).toContain('gpt drew nothing: limit')
   expect(asked.map(({ company }) => company)).toEqual(['gpt', 'gemini', 'gpt'])

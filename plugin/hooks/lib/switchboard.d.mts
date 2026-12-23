@@ -48,7 +48,7 @@ export type Switchboard = {
   // written: it counts as the setting's fallback, or auto for a seat.
   unreadable: Map<string, string>
 }
-export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'imageModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillPruningSessions' | 'unreadable'>
+export type SettingKey = Exclude<keyof Switchboard, 'models' | 'autocompact' | 'agentAutocompact' | 'guestModel' | 'imageModel' | 'mcpIdle' | 'mcpIdleKeep' | 'skillPruningSessions' | 'unreadable' | 'skillCheckModel' | 'skillCheckEffort'>
 export declare const MODELS: readonly Model[]
 export declare const EFFORTS: readonly Effort[]
 export declare const CLAUDE_CALLS: string
@@ -74,3 +74,6 @@ export type Guest = `${Company | 'gemma'}${string}`
 export declare const COMPANIES: readonly Company[]
 export declare function isImageModel(value: string): boolean
 export declare function guestOf(model: unknown): Company | undefined
+export declare const SKILL_CHECK: string
+export declare const READERS: readonly Switchboard['skillCheckModel'][]
+export declare const READER_EFFORTS: readonly string[]

@@ -32,7 +32,7 @@ const WORDS = {
     advised: {
       off: "Turn this skill off",
       stop: "Don't run. If you wrote the skill yourself, running it is fine",
-      again: "Check again in a few minutes. If it keeps failing, pick another model for `skill security model` in empstack's sidebar",
+      again: "Check again in a few minutes. If it keeps failing, pick another model at `skill security check` in empstack's sidebar",
     },
     further: "Pressing `Check with VirusTotal` uploads this skill's files only, and security companies get a copy. The first use signs you up there once, anonymously.",
     kept: (name) => `"${name}" runs without asking again until its files change.`,
@@ -108,7 +108,7 @@ const WORDS = {
     advised: {
       off: "이 스킬 끄기",
       stop: "실행 안 함. 직접 만든 스킬이면 실행해도 됨",
-      again: "몇 분 뒤에 다시 검사. 계속 안 되면 empstack 사이드바의 `skill security model`에서 다른 모델 고르기",
+      again: "몇 분 뒤에 다시 검사. 계속 안 되면 empstack 사이드바의 `skill security check` 줄에서 다른 모델 고르기",
     },
     further: "VirusTotal로 검사를 누르면 이 스킬의 파일만 올라가고 보안 업체들과 공유됨. 처음 쓸 때 익명으로 한 번 등록됨.",
     kept: (name) => `"${name}" 스킬은 파일이 바뀔 때까지 다시 묻지 않고 실행함.`,
