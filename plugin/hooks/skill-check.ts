@@ -1,7 +1,7 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { configDir, placesOf, report, stateRoot } from './config'
-import { bytesFrom, io } from './io'
+import { askJson, bytesFrom, io } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from './lib/skill-check.mjs'
@@ -26,10 +26,7 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
     entries: async dir => (await $.fs.list(dir)).map(({ name, kind, size, isLink }) => ({ name, size, kind: isLink ? 'other' : kind })),
     bytes: async path => bytesFrom($, path, 0, (await $.fs.stat(path)).size),
     linkTarget: path => realPath($, path),
-    fetchJson: async (url, body) => {
-      const { status, ok, text } = await $.http.fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-      return { status, body: ok ? JSON.parse(text) : undefined }
-    },
+    fetchJson: (url, body) => askJson($, url, body),
     review: async request => {
       onReview()
       const reply = await $.model.complete({ ...REVIEW, ...request })

@@ -2501,6 +2501,54 @@ test('skill check: turning a skill off renames its SKILL.md, so nothing loads it
   expect(calls).toEqual([])
 })
 
+// npm's registry, PyPI and OSV, where every release of `evil` is reported.
+const registries = (on: Parameters<TestBody>[1], isDown = () => false) => {
+  const asked: string[] = []
+  on('http.fetch', (_, { url, init }) => {
+    asked.push(url)
+    if (isDown()) return { value: { status: 503, ok: false, headers: {}, text: '' } } as never
+    const { queries = [] } = init?.body ? JSON.parse(init.body as string) : {}
+    const body = url.includes('osv.dev') ? { results: queries.map((q: { package: { name: string } }) => (q.package.name === 'evil' ? { vulns: [{ id: 'MAL-2026-1' }] } : {})) } : { version: '1.0.0', info: { version: '1.0.0' } }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } } as never
+  })
+  return asked
+}
+
+test('skill check: a command that installs a package reported as malware is stopped, in either shell and in a subagent', async ($, on) => {
+  const { toasts, dialogs } = looseSkill(on, {})
+  const asked = registries(on)
+  await $.session.start(START)
+  for (const [tool, command] of [['Bash', 'cd app && npm install left-pad evil'], ['Bash', 'npx -y evil@1.0.0 --help'], ['PowerShell', 'pip install evil']] as const) {
+    const { deny } = await $.tool.call({ tool, command })
+    expect(deny).toMatch(/was not run[\s\S]*evil@1\.0\.0 \(MAL-2026-1\)/)
+    expect(deny).not.toMatch(/left-pad/)
+  }
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm i evil', agentId: 'a1' } as never)).deny).toMatch(/MAL-2026-1/)
+  expect(toasts.filter(t => /evil@1\.0\.0/.test(t)).length).toBe(4)
+  expect(dialogs).toEqual([])
+  const before = asked.length
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install left-pad' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm run build && git log --grep "npm install evil"' })).deny).toBeUndefined()
+  expect(asked.length).toBe(before + 1)
+})
+
+test('skill check: an install goes on when the lists do not answer, with a note', async ($, on) => {
+  const { toasts } = looseSkill(on, {}, { logs: [/skill security check: Error: \S+ answered 503/] })
+  const asked = registries(on, () => true)
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
+  expect(toasts.some(t => /could not/.test(t))).toBe(true)
+  expect(asked.length).toBe(1)
+})
+
+test('skill check: off lets an install go unasked', async ($, on) => {
+  looseSkill(on, {}, { switches: 'skill security check: off\n' })
+  const asked = registries(on)
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
+  expect(asked).toEqual([])
+})
+
 test('skill check: VirusTotal looks while the skill stays stopped, then the person is asked again with its answer', async ($, on) => {
   const { dialogs, calls, toasts, clock } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Check with VirusTotal') ?? options.at(-1) })
   const sent: string[] = []

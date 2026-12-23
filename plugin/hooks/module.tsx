@@ -22,6 +22,7 @@ import { isMessages } from './lib/tool-output-fold.mjs'
 import { calledTool, newTurn, planned, readKey, skillKey, spawned } from './panel'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
+import { installRun } from './install-check'
 import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart, startOnAnyTurn } from './raise'
 import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
@@ -226,7 +227,7 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
-    const deny = board.skillCheck !== 'off' && (await commandRun($, e))
+    const deny = board.skillCheck !== 'off' && ((await commandRun($, e)) ?? (await installRun($, e)))
     return deny ? { deny } : next(e)
   })
 

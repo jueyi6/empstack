@@ -22,6 +22,12 @@ export async function bytesFrom($: EngineInterface, path: string, start: number,
   return all
 }
 
+// Asks a web service for JSON, by POST where there is a body.
+export async function askJson($: EngineInterface, url: string, body?: unknown, timeoutMs?: number) {
+  const { status, ok, text } = await $.http.fetch(url, { ...(timeoutMs && { timeoutMs }), ...(body !== undefined && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
+  return { status, body: ok ? JSON.parse(text) : undefined }
+}
+
 async function tail($: EngineInterface, path: string, max: number) {
   const { size } = await $.fs.stat(path)
   return lastBytes(size, max, start => bytesFrom($, path, start, size))

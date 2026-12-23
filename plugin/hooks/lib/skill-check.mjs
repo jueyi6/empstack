@@ -3,6 +3,7 @@
 // A verdict is `black` (harm shown by a quote from the files), `gray` (something could not be followed; it says what and where) or `none`.
 // `none` means nothing was found, not that the skill is safe. `isChecked` is false where the review did not finish.
 import { unpack } from "./inflate.mjs";
+import { eachOf, oldHijack, reported } from "./osv.mjs";
 import { introOf, tracesOf } from "./skill-traces.mjs";
 import { isShareable } from "./virustotal.mjs";
 
@@ -13,8 +14,6 @@ const MAX_BYTES = 40_000_000;
 const BATCH_CHARS = 300_000;
 const MAX_BATCHES = 4;
 const MAX_LAYERS = 6;
-const AT_ONCE = 8;
-const OSV_BATCH = 1000;
 const DAY = 86_400_000;
 
 // Read as bytes that nobody runs. One that holds text is read like any other text file.
@@ -128,14 +127,6 @@ async function walk(dir, io) {
   return { files, links, isCut };
 }
 
-async function eachOf(list, run) {
-  const waiting = [...list];
-  const worker = async () => {
-    while (waiting.length) await run(waiting.pop());
-  };
-  await Promise.all(Array.from({ length: AT_ONCE }, worker));
-}
-
 function releaseIn(manifest) {
   try {
     const { name, version } = JSON.parse(textIn(manifest.bytes));
@@ -156,36 +147,11 @@ function packagesIn(files) {
   return [...packages].map(([root, own]) => ({ root, own, release: releaseIn(own.find((f) => f.inPackage === "package.json")) }));
 }
 
-// The releases OSV, the public list of reported packages, calls malware. A hijacked release equals npm's own copy, so comparing cannot show it.
-// Throws where OSV gives no full answer.
+// The bundled releases that are malware. A hijacked release equals npm's own copy, so comparing cannot show it.
 async function malwareIn(packages, io) {
-  const ask = async (path, body) => {
-    const reply = await io.fetchJson(`https://api.osv.dev/v1/${path}`, body);
-    if (reply.status !== 200) throw new Error(`OSV answered ${reply.status}`);
-    return reply.body;
-  };
-  const query = ({ release: { name, version } }) => ({ package: { name, ecosystem: "npm" }, version });
-  const malware = [];
-  const reported = [];
-  const note = ({ root, release }, id) => malware.push({ file: root, why: "malware", detail: `${release.name}@${release.version} (${id})` });
-  for (let at = 0; at < packages.length; at += OSV_BATCH) {
-    const some = packages.slice(at, at + OSV_BATCH);
-    const { results } = await ask("querybatch", { queries: some.map(query) });
-    some.forEach((one, i) => {
-      const ids = (results[i].vulns ?? []).map(({ id }) => id);
-      const id = ids.find((each) => each.startsWith("MAL-"));
-      if (id) note(one, id);
-      else if (ids.length) reported.push(one);
-    });
-  }
-  // Older hijacks are listed only among ordinary weaknesses, under CWE-506, "embedded malicious code".
-  if (!malware.length)
-    await eachOf(reported, async (one) => {
-      const { vulns = [] } = await ask("query", query(one));
-      const hijack = vulns.find((v) => v.database_specific?.cwe_ids?.includes("CWE-506"));
-      if (hijack) note(one, hijack.id);
-    });
-  return malware;
+  const known = await reported(packages.map(({ root, release }) => ({ root, ...release })), io);
+  if (!known.some(({ id }) => id)) await eachOf(known, async (release) => (release.id = await oldHijack(release, io)));
+  return known.filter(({ id }) => id).map(({ root, name, version, id }) => ({ file: root, why: "malware", detail: `${name}@${version} (${id})` }));
 }
 
 const UNCOMPARED = "its package could not be compared with npm's copy";
@@ -404,7 +370,7 @@ const READS = /^\s*(?:cat|ls|dir|head|tail|less|more|wc|file|stat|rg|grep|find|t
 const HOME = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(?=[\\/]|$)/i;
 const MOVES = /^\s*(?:cd|pushd|sl|Set-Location)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*(?:&&|;|\n)/i;
 
-function absolute(path, cwd, home) {
+export function absolute(path, cwd, home) {
   const given = slashes(path.replace(HOME, () => home));
   const at = /^[A-Za-z]:/.test(cwd) ? given.replace(/^\/([A-Za-z])(?=\/)/, "$1:") : given;
   const parts = [];

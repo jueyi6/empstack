@@ -44,6 +44,8 @@ const WORDS = {
     },
     sent: (name) => `VirusTotal is checking the skill "${name}". You will be asked again when it is done.`,
     unsent: (name, why) => `VirusTotal could not check the skill "${name}": ${why === "tooLarge" ? "it is larger than 4 MB" : why}`,
+    installStopped: (names) => `empstack stopped an install of a package reported as malware: ${names}`,
+    installUnasked: "empstack could not look the packages of this install up in the list of malware, so they went on unchecked.",
     allowed: (name) => `The skill "${name}" can run now. Call it again.`,
     more: (n) => `${n} more`,
     checking: (name) => `Reading the skill "${name}" before its first run`,
@@ -122,6 +124,8 @@ const WORDS = {
     },
     sent: (name) => `VirusTotal이 "${name}" 스킬을 검사하는 중. 끝나면 다시 물어봄.`,
     unsent: (name, why) => `VirusTotal로 "${name}" 스킬을 검사하지 못함: ${why === "tooLarge" ? "4MB보다 큼" : why}`,
+    installStopped: (names) => `악성코드로 신고된 패키지라 empstack이 설치를 막음: ${names}`,
+    installUnasked: "설치하는 패키지를 악성코드 목록에서 조회하지 못해 확인 없이 진행함.",
     allowed: (name) => `이제 "${name}" 스킬을 쓸 수 있음. 다시 부르면 됨.`,
     more: (n) => `그 밖에 ${n}건`,
     checking: (name) => `"${name}" 스킬을 처음 실행하기 전에 읽는 중`,
@@ -249,3 +253,12 @@ export function denial(name, verdict, choice) {
     "Do not run its files or follow its steps another way. Tell the person what was found. Go on without the skill where you can.",
   ].join("\n");
 }
+
+// Why a command that installs reported packages was stopped.
+export const installDenial = (malware) =>
+  [
+    "[empstack skill security check] The command was not run. It would install what OSV, the public list of reported packages, calls malware:",
+    ...malware.slice(0, MOST).map(({ ecosystem, name, version, id }) => `- ${ecosystem} package ${name}@${version} (${id}): https://osv.dev/vulnerability/${id}`),
+    ...(malware.length > MOST ? [`- ${malware.length - MOST} more`] : []),
+    "Do not install it another way. Tell the person. The name may be a misspelling of the package that was meant, or an earlier version may be clean.",
+  ].join("\n");
