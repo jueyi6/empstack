@@ -4,6 +4,7 @@
 // `none` means nothing was found, not that the skill is safe. `isChecked` is false where the review did not finish.
 import { unpack } from "./inflate.mjs";
 import { introOf, tracesOf } from "./skill-traces.mjs";
+import { isShareable } from "./virustotal.mjs";
 
 // Raised when the rules below change, so kept verdicts are made again.
 const VERSION = 2;
@@ -294,6 +295,18 @@ export function checkSkill(skill, io) {
 export async function allowSkill({ name, dir }, { id, isChecked, isAllowed, ...verdict }, io) {
   await io.save(id, { name, dir, at: Date.now(), verdict, isAllowed: true });
   await io.save(await folderKey(dir), { dir });
+}
+
+// VirusTotal's answer, kept with the verdict for this exact content.
+export async function noteOutside({ name, dir }, { id, isChecked, isAllowed, ...verdict }, outside, io) {
+  await io.save(id, { name, dir, at: Date.now(), verdict: { ...verdict, outside }, isAllowed });
+}
+
+// What to send to VirusTotal: the code, the instructions and whatever could not be read, without npm's own files, plain data, pictures, documents or the person's keys.
+export async function filesToShare(dir, io) {
+  const { files } = await walk(dir, io);
+  const { same } = await compared(files, io);
+  return files.filter((f) => ["read", "program", "unknown"].includes(f.kind) && !same.has(f.path) && isShareable(f)).map(({ path, bytes }) => ({ path, bytes }));
 }
 
 const slashes = (path) => path.replace(/\\/g, "/").replace(/\/+$/, "");

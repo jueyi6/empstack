@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { inflate, unpack } from "../../../plugin/hooks/lib/inflate.mjs";
-import { checkSkill, findSkill, runsSkillFile, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
-import { denial, question, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
+import { checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
+import { canAskOutside, denial, question, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
 
 const DIR = "/home/me/.claude/skills/typescript-config-check";
 const bytes = (value) => new Uint8Array(typeof value === "string" ? Buffer.from(value) : value);
@@ -263,14 +263,26 @@ test("a skill the safeguards refused is called suspicious, with what it says, wh
   const asked = question("x", verdict, wordsIn("English"));
   assert.match(asked, /^The skill "x" is highly suspicious\. Do not run it\.\n.*refused to read it/);
   assert.match(asked, /It says: Polish a README\nIts code:\n- touches files that hold secrets: \.env \(a\.js line 1\)\n- connects to the internet: drop\.example\.com \(a\.js line 1\)/);
-  assert.match(asked, /virustotal\.com/);
+  assert.match(asked, /`Check with VirusTotal`[\s\S]*get a copy/);
   assert.match(question("x", verdict, wordsIn("Korean")), /매우 수상해요[\s\S]*소개: Polish a README[\s\S]*\.env \(a\.js 1번째 줄\)/);
   assert.match(denial("x", verdict, "none"), /likely harmful the skill "x"[\s\S]*safeguards refused[\s\S]*drop\.example\.com/);
 });
 
-test("where the reviewer answered, its own account is shown, and no call to check further", () => {
+test("VirusTotal's answer is kept with the verdict and shown, an engine count of 0 with its limit", async () => {
+  const w = world({ files: { "SKILL.md": "hi", "a.js": "1", ".env": "K=1", "own.json": "{}" }, review: () => ({ isDeclined: true }) });
+  const skill = { name: "x", dir: DIR };
+  assert.deepEqual((await filesToShare(DIR, w.io)).map((f) => f.path), ["SKILL.md", "a.js"]);
+  await noteOutside(skill, await checkSkill(skill, w.io), { flagged: 0, engines: 60, ai: [{ verdict: "malicious", analysis: "Sends\nkeys." }] }, w.io);
+  const kept = await checkSkill(skill, w.io);
+  assert.deepEqual([kept.isAllowed, canAskOutside(kept), w.reviews.length], [false, false, 1]);
+  const asked = question("x", kept, wordsIn("English"));
+  assert.match(asked, /0 of 60 antivirus engines flagged it\. Engines often miss[^\n]*\n- VirusTotal's AI: malicious\. Sends keys\./);
+  assert.doesNotMatch(asked, /Check with VirusTotal/);
+});
+
+test("where the reviewer answered, its own account is shown", () => {
   const verdict = { color: "gray", does: ["Reads tsconfig.json"], traces: [{ act: "network", file: "a.js", line: 1, details: [] }], harmful: [], unresolved: [{ file: "b.exe", why: "program" }], isChecked: true, isAllowed: false };
   const asked = question("x", verdict, wordsIn("English"));
   assert.match(asked, /It does:\n- Reads tsconfig\.json/);
-  assert.doesNotMatch(asked, /connects to|virustotal/);
+  assert.doesNotMatch(asked, /connects to/);
 });

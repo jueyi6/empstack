@@ -4,9 +4,11 @@ import { configDir, placesOf, report, stateRoot } from './config'
 import { bytesFrom, io } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
-import { allowSkill, checkSkill, findSkill, runsSkillFile, skillsNamed } from './lib/skill-check.mjs'
+import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
-import { denial, question, wordsIn } from './lib/skill-report.mjs'
+import { canAskOutside, denial, question, wordsIn } from './lib/skill-report.mjs'
+import { scan } from './lib/virustotal.mjs'
+import type { OutsideIo } from './lib/virustotal.mjs'
 
 const REVIEW = { model: 'opus', effort: 'medium', thinking: true, maxTokens: 16_000, timeoutMs: 180_000 } as const
 
@@ -39,6 +41,40 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
   }
 }
 
+function outsideIo($: EngineInterface): OutsideIo {
+  const file = async () => under(await stateRoot($), 'virustotal.json')
+  return {
+    token: async () => $.fs.read(await file()).then(text => JSON.parse(text).token, () => undefined),
+    keepToken: async token => io($).replace(await file(), JSON.stringify({ token })),
+    fetch: async (url, init) => {
+      const { status, text } = await $.http.fetch(url, init)
+      return { status, body: text ? JSON.parse(text) : undefined }
+    },
+    sleep: ms => $.clock.sleep(ms),
+  }
+}
+
+// The skill folders VirusTotal is looking at. They stay stopped, and the person is asked again once it has answered.
+const outside = new Set<string>()
+
+function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
+  const { name, dir } = skill
+  const words = wordsIn(skill.language)
+  const files = disk($, () => undefined)
+  outside.add(dir)
+  $.ui.toast(words.sent(name))
+  // A hook's own time is short, so the wait runs on its own.
+  $.clock.after(0, async () => {
+    const found = await filesToShare(dir, files).then(shared => scan(shared, outsideIo($))).catch(error => {
+      report($, 'skill check', error)
+      $.ui.toast(words.unsent(name, String((error as Error)?.message ?? error).slice(0, 200)))
+    }).finally(() => outside.delete(dir))
+    if (!found) return
+    await noteOutside(skill, verdict, found, files)
+    if ((await gate($, name, dir)) === undefined) $.ui.toast(words.allowed(name))
+  })
+}
+
 // No agent loads a folder without a SKILL.md, and the files stay where they are.
 async function turnedOff($: EngineInterface, dir: string) {
   return $.fs.rename(`${dir}/SKILL.md`, `${dir}/SKILL.md.off`).then(() => 'off' as const, (error): 'stop' => {
@@ -57,9 +93,14 @@ async function gate($: EngineInterface, name: string, at: string): Promise<strin
     return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
   })
   if (verdict.color === 'none' || verdict.isAllowed) return
+  if (outside.has(skill.dir)) return denial(name, verdict, 'sent')
   const goOn = verdict.isChecked ? words.run : words.again
-  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, goOn] : [words.stop, goOn]
+  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(verdict) ? [words.outside] : []), goOn] : [words.stop, goOn]
   const answer = await $.ui.ask(question(name, verdict, words), { header: words.header, options }).catch(() => undefined)
+  if (answer === words.outside && canAskOutside(verdict)) {
+    lookedAtOutside($, skill, verdict)
+    return denial(name, verdict, 'sent')
+  }
   if (answer === words.off) return denial(name, verdict, await turnedOff($, skill.dir))
   if (answer !== goOn) return denial(name, verdict, answer === undefined ? 'none' : 'stop')
   if (!verdict.isChecked) return gate($, name, at)

@@ -62,7 +62,7 @@ On by default; `skill check: off` turns it off. A skill cannot run until it has 
 What comes next depends on the result:
 
 - **Harm found.** You get a question with what the code does and in which file, and the choices `Don't run`, `Turn this skill off` and `Run anyway`. A finding counts as harm only when the line it quotes is really in the files.
-- **Refused by the safeguards.** The question calls the skill highly suspicious. It sets what the skill says about itself beside what its code touches, such as secret files, addresses or autostart, with file and line. Fixed rules find these, not a model, so hidden acts can be missing. It also says how to check further on virustotal.com.
+- **Refused by the safeguards.** The question calls the skill highly suspicious. It sets what the skill says about itself beside what its code touches, such as secret files, addresses or autostart, with file and line. Fixed rules find these, not a model, so hidden acts can be missing.
 - **Not fully checked.** The same question names the file and why: a compiled program, data that would not open, code fetched from an unknown address, too much code to read.
 - **Check not finished.** With no network, say, the only choices are `Don't run` and `Check again`.
 - **Nothing found.** The skill runs with no message. That does not prove it safe.
@@ -70,6 +70,8 @@ What comes next depends on the result:
 The choice is yours each time, and `Run anyway` holds until the skill changes. `Turn this skill off` renames its `SKILL.md` to `SKILL.md.off`, so no agent loads it; rename it back to turn it on. Where nobody can answer, as in `claude -p`, the skill stays stopped. A shell command that runs a file from a `.claude`, `.agents`, `.codex` or `.cursor` skills folder is held to the same check.
 
 Ten mock attacks that the reviewer's rules had not been tuned on were each checked twice with Opus 5.6, and all 20 checks stopped the skill: 15 because the safeguards ended the request, 1 as harm and 4 as not fully checked. None of 20 ordinary skills, 8 of them about security, set off the safeguards, and one needless question came up in 32 checks (2026-12-23). All the attacks were written for this test and no real malware was used, so expect real ones to get past it more often. A check took about 1 to 10 seconds and cost up to about $0.05.
+
+`Check with VirusTotal` appears where harm is suspected but not shown. It sends the skill's code and instructions, up to 4 MB, to VirusTotal's service for agents, where dozens of antivirus engines and an AI look at them. That takes 1 to 5 minutes. The skill stays stopped meanwhile, and you are asked again with the answer. Nothing is sent before you press it. Security companies get a copy of what is sent, so files that look like they hold keys, plain data, pictures and documents stay behind. The first press registers this computer with VirusTotal under no name, and the token is kept in empstack's state folder.
 
 It does not see skills that come inside a plugin, whose own hooks run from the moment you install it, skills synced from your claude.ai account, a skill run by another agent such as Codex or Cursor, or a server that later changes what it sends. The names and versions of npm packages in a skill go to `data.jsdelivr.com`, and the skill's text goes to Claude under your own account.
 

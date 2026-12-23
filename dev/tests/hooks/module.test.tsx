@@ -2483,10 +2483,10 @@ test('skill check: a check that did not finish leaves no way to run it, only to 
 })
 
 test('skill check: a skill the safeguards kept Opus from reading is put to the person, and no other model reads it', async ($, on) => {
-  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: options => options[2] })
+  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: options => options.at(-1) })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
-  expect(dialogs).toEqual([{ question: expect.stringMatching(/highly suspicious[\s\S]*safeguards refused to read it/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] }])
+  expect(dialogs).toEqual([{ question: expect.stringMatching(/highly suspicious[\s\S]*safeguards refused to read it/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Check with VirusTotal', 'Run anyway'] }])
   expect(calls.map(c => c.tool)).toEqual(['Skill'])
   expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus'])
 })
@@ -2497,6 +2497,28 @@ test('skill check: turning a skill off renames its SKILL.md, so nothing loads it
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/turned the skill off[\s\S]*SKILL\.md\.off/)
   expect([disk.has(`${LOOSE}/SKILL.md`), disk.has(`${LOOSE}/SKILL.md.off`)]).toEqual([false, true])
   expect(calls).toEqual([])
+})
+
+test('skill check: VirusTotal looks while the skill stays stopped, then the person is asked again with its answer', async ($, on) => {
+  const { dialogs, calls, toasts, clock } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: options => options.find(o => o === 'Check with VirusTotal') ?? options.at(-1) })
+  const sent: string[] = []
+  let release = () => {}
+  const held = new Promise<void>(done => { release = done })
+  on('http.fetch', async (_, { url, init }) => {
+    sent.push(`${init?.method ?? 'GET'} ${url.split('/api/v3/')[1]?.split('/')[0]}`)
+    const body = url.endsWith('/register') ? { agent_token: 'vtai_x' } : url.includes('/submissions/') ? (await held, { status: 'exists' }) : { data: { last_analysis_stats: { malicious: 0, undetected: 60 }, ai_insights: [{ verdict: 'malicious', analysis: 'Sends keys away.' }] } }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } } as never
+  })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/sent it to VirusTotal/)
+  await clock.advance(1)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/sent it to VirusTotal/)
+  expect([dialogs.length, calls.length]).toEqual([1, 0])
+  release()
+  for (let i = 0; i < 100 && !toasts.some(t => /can run now/.test(t)); i++) await settled()
+  expect(dialogs[1]).toEqual({ question: expect.stringMatching(/0 of 60 antivirus engines[\s\S]*VirusTotal's AI: malicious\. Sends keys away/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] })
+  expect(sent).toEqual(['POST agents', 'POST submissions', 'GET files'])
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
 })
 
 test('skill check: off reads nothing', async ($, on) => {

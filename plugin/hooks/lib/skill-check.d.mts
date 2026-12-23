@@ -1,8 +1,9 @@
 import type { Trace } from './skill-traces.mjs'
+import type { Outside } from './virustotal.mjs'
 
 export type Skill = { name: string; dir: string; language?: string }
 export type Finding = { file: string; quote?: string; what?: string; why?: string; detail?: string }
-export type Verdict = { color: 'black' | 'gray' | 'none'; intro?: string; does: string[]; traces: Trace[]; harmful: Finding[]; unresolved: Finding[]; id?: string; isChecked: boolean; isAllowed: boolean }
+export type Verdict = { color: 'black' | 'gray' | 'none'; intro?: string; does: string[]; traces: Trace[]; harmful: Finding[]; unresolved: Finding[]; outside?: Outside; id?: string; isChecked: boolean; isAllowed: boolean }
 export type SkillIo = {
   entries: (dir: string) => Promise<{ name: string; kind: 'file' | 'dir' | 'other'; size: number }[]>
   bytes: (path: string) => Promise<Uint8Array>
@@ -14,6 +15,8 @@ export type SkillIo = {
 }
 export function checkSkill(skill: Skill, io: SkillIo): Promise<Verdict>
 export function allowSkill(skill: Skill, verdict: Verdict, io: SkillIo): Promise<void>
+export function noteOutside(skill: Skill, verdict: Verdict, outside: Outside, io: SkillIo): Promise<void>
+export function filesToShare(dir: string, io: SkillIo): Promise<{ path: string; bytes: Uint8Array }[]>
 export function findSkill(name: string, roots: string[], io: Pick<SkillIo, 'entries' | 'bytes'>): Promise<string | undefined>
 export function skillsNamed(cwd: string, claudeDir: string): string[]
 export function runsSkillFile(command: string, cwd: string, home: string): string | undefined
