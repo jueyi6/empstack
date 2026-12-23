@@ -386,14 +386,16 @@ export function absolute(path, cwd, home) {
 const withoutReads = (command) => command.split(/(;|&&|\|\||\n)/).map((part) => (READS.test(part) && !part.includes(">") ? "" : part)).join("");
 
 export function runsSkillFile(whole, cwd, home) {
+  // Most commands stop here, since every shell call comes this way.
+  if (![whole, cwd, home].some((text) => text.includes("skills"))) return undefined;
   const command = withoutReads(whole);
   const moved = MOVES.exec(command);
   const from = moved ? absolute(moved[1] ?? moved[2] ?? moved[3], cwd, home) : cwd;
   const isRun = RUNS.test(command);
   for (const match of command.matchAll(/"([^"]+)"|'([^']+)'|([^\s"'|;&<>()]+)/g)) {
     const word = match[1] ?? match[2] ?? match[3];
-    const isFirst = /(^|[;&|(])\s*$/.test(command.slice(0, match.index));
-    const folder = /[\\/]/.test(word) && (isRun || isFirst) ? SKILL_FOLDER.exec(absolute(word, from, home))?.[1] : undefined;
+    const isFirst = () => /(^|[;&|(\n])\s*$/.test(command.slice(Math.max(0, match.index - 200), match.index));
+    const folder = /[\\/]/.test(word) && (isRun || isFirst()) ? SKILL_FOLDER.exec(absolute(word, from, home))?.[1] : undefined;
     if (folder) return folder;
   }
   return isRun ? SKILL_FOLDER.exec(`${slashes(from)}/`)?.[1] : undefined;

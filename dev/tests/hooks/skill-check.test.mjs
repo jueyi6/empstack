@@ -303,6 +303,16 @@ test("which skill folder a shell command runs from", () => {
   for (const command of ["cat .claude/skills/x/SKILL.md", "ls ~/.claude/skills", "rg node .claude/skills/x", "node app.js", "git add .claude/skills/x/a.js", "node check.mjs > out.txt 2>&1; ls .claude/skills/x", "cp -r .claude/skills/x . && ls"]) assert.equal(at(command), undefined, command);
 });
 
+test("a long command is read in time that grows with its length, not its square", () => {
+  for (const last of ["ls", "~/.claude/skills/x/run.sh"]) {
+    const at = performance.now();
+    const found = runsSkillFile(`cat > notes.md <<'EOF'\n${"some words, a/b and (more) here\n".repeat(8000)}EOF\n${last}`, "/repo", "/home/me");
+    const took = performance.now() - at;
+    assert.equal(found, last === "ls" ? undefined : "/home/me/.claude/skills/x");
+    assert.ok(took < 1000, `${Math.round(took)} ms`);
+  }
+});
+
 test("a skill is found by folder, by the name in its file, from the folders above, and plugin names are not", async () => {
   const disk = { "/home/me/.claude/skills/a/SKILL.md": "---\nname: a\n---", "/w/.claude/skills/b/SKILL.md": "---\nname: other\n---" };
   const io = {

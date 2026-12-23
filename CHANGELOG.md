@@ -7,6 +7,10 @@
 - Skill security check: npm packages inside a skill are looked up in OSV, a public list of reported packages. One reported as malware stops the skill, even when it equals the copy npm published, which the check used to skip unread. OSV is asked again once a day. Package names and versions go to `api.osv.dev`.
 - Skill security check: a command of Claude's that would install an npm or PyPI package reported as malware is not run, skill or no skill. It covers `npm`, `npx`, `pnpm`, `yarn`, `bun`, `pip`, `uv`, `pipx` and `poetry`, and a bare `npm install` looks up the project's lock file. Names without an exact version are looked up at `registry.npmjs.org`, `data.jsdelivr.com` or `pypi.org` first. When a list does not answer, the install goes on with a note.
 
+### Fixed
+
+- Skill security check: a long shell command no longer holds up its own call. The search for a skill's files grew with the square of the command's length: 64 ms at 16,000 characters, 10 to 25 seconds at 256,000. A skill's file run on a line of its own after another command is now seen too.
+
 ## 0.15.51.27 (2026-12-23)
 
 ### Added
