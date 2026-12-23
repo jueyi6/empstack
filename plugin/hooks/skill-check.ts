@@ -26,8 +26,8 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
     entries: async dir => (await $.fs.list(dir)).map(({ name, kind, size, isLink }) => ({ name, size, kind: isLink ? 'other' : kind })),
     bytes: async path => bytesFrom($, path, 0, (await $.fs.stat(path)).size),
     linkTarget: path => realPath($, path),
-    fetchJson: async url => {
-      const { status, ok, text } = await $.http.fetch(url)
+    fetchJson: async (url, body) => {
+      const { status, ok, text } = await $.http.fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       return { status, body: ok ? JSON.parse(text) : undefined }
     },
     review: async request => {

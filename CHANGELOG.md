@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Skill security check: npm packages inside a skill are looked up in OSV, a public list of reported packages. One reported as malware stops the skill, even when it equals the copy npm published, which the check used to skip unread. OSV is asked again once a day. Package names and versions go to `api.osv.dev`.
+
 ## 0.15.51.27 (2026-12-23)
 
 ### Added

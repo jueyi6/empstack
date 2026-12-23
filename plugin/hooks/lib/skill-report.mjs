@@ -72,6 +72,8 @@ const WORDS = {
       deep: "holds code packed more layers deep than the check opens",
       packedProgram: "hides a program inside its text",
       encoded: "holds encoded data that could not be opened",
+      malware: (release) => `an npm package reported as malware, ${release}`,
+      osv: "its npm packages could not be looked up in OSV's list of malware",
       review: "the review did not finish",
       failed: "the check failed",
     },
@@ -148,6 +150,8 @@ const WORDS = {
       deep: "코드가 너무 여러 겹으로 숨겨져 있어서 다 못 엶",
       packedProgram: "글 속에 프로그램을 숨겨 놓음",
       encoded: "암호처럼 바꿔 놓은 데이터가 있는데 못 엶",
+      malware: (release) => `악성코드로 신고된 npm 패키지 ${release}`,
+      osv: "OSV의 악성코드 목록에서 npm 패키지를 조회하지 못함",
       review: "검토를 끝내지 못함",
       failed: "검사에 실패함",
     },
@@ -190,14 +194,14 @@ const canLeak = (traces) => traces.some(({ act }) => act === "network") && trace
 // Who checked, what came out and where. Where the reviewer gave its own account, the fixed rules' finds are left out.
 function report(verdict, words, isForModel = false) {
   const { harmful, unresolved, does, by: model = "opus" } = verdict;
-  const reader = model[0].toUpperCase() + model.slice(1);
+  const reader = model === "osv" ? "OSV" : model[0].toUpperCase() + model.slice(1);
   const result = resultOf(verdict);
   const found = [...harmful, ...unresolved.filter(({ why }) => why !== "declined" && (isForModel || why !== "review"))].map((f) => finding(f, words));
   const traces = does.length ? [] : verdict.traces;
   const places = [...found, ...traces.map((t) => trace(t, words))];
   const title = result === "black" ? words.suspicious : result === "suspect" ? words.scanned : words.open;
   return [
-    ...(result === "failed" ? [] : [`${words.by}: Claude ${reader}`]),
+    ...(result === "failed" ? [] : [`${words.by}: ${model === "osv" ? "" : "Claude "}${reader}`]),
     `${words.result}: ${words.results[result](reader, { canLeak: canLeak(traces), isRetry: verdict.isRetry })}`,
     ...outsideLines(verdict, words),
     ...(places.length ? [`${title}:`] : []),

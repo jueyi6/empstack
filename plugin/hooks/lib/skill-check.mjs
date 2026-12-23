@@ -13,7 +13,9 @@ const MAX_BYTES = 40_000_000;
 const BATCH_CHARS = 300_000;
 const MAX_BATCHES = 4;
 const MAX_LAYERS = 6;
-const NPM_AT_ONCE = 8;
+const AT_ONCE = 8;
+const OSV_BATCH = 1000;
+const DAY = 86_400_000;
 
 // Read as bytes that nobody runs. One that holds text is read like any other text file.
 const INERT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|woff2?|ttf|otf|eot|mp[34]|wav|ogg|flac|webm|mov|pdf|docx|xlsx|pptx|ds_store)$/i;
@@ -126,22 +128,75 @@ async function walk(dir, io) {
   return { files, links, isCut };
 }
 
-const UNCOMPARED = "its package could not be compared with npm's copy";
+async function eachOf(list, run) {
+  const waiting = [...list];
+  const worker = async () => {
+    while (waiting.length) await run(waiting.pop());
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, worker));
+}
 
-// Each npm package's files against npm's own copy: `same` are left unread, and `notes` tell what differs.
-async function compared(files, io) {
+function releaseIn(manifest) {
+  try {
+    const { name, version } = JSON.parse(textIn(manifest.bytes));
+    if (/^(@[\w.~-]+\/)?[\w.~-]+$/.test(name) && /^\d[\w.+-]*$/.test(version)) return { name, version };
+  } catch {
+    // No manifest that names a release.
+  }
+  return undefined;
+}
+
+// The npm packages the skill brought along, each with its files and the release its manifest names.
+function packagesIn(files) {
   const packages = new Map();
   for (const file of files) {
     const [, root, path] = PACKAGE.exec(file.path) ?? [];
     if (root) packages.set(root, [...(packages.get(root) ?? []), { ...file, inPackage: path }]);
   }
+  return [...packages].map(([root, own]) => ({ root, own, release: releaseIn(own.find((f) => f.inPackage === "package.json")) }));
+}
+
+// The releases OSV, the public list of reported packages, calls malware. A hijacked release equals npm's own copy, so comparing cannot show it.
+// Throws where OSV gives no full answer.
+async function malwareIn(packages, io) {
+  const ask = async (path, body) => {
+    const reply = await io.fetchJson(`https://api.osv.dev/v1/${path}`, body);
+    if (reply.status !== 200) throw new Error(`OSV answered ${reply.status}`);
+    return reply.body;
+  };
+  const query = ({ release: { name, version } }) => ({ package: { name, ecosystem: "npm" }, version });
+  const malware = [];
+  const reported = [];
+  const note = ({ root, release }, id) => malware.push({ file: root, why: "malware", detail: `${release.name}@${release.version} (${id})` });
+  for (let at = 0; at < packages.length; at += OSV_BATCH) {
+    const some = packages.slice(at, at + OSV_BATCH);
+    const { results } = await ask("querybatch", { queries: some.map(query) });
+    some.forEach((one, i) => {
+      const ids = (results[i].vulns ?? []).map(({ id }) => id);
+      const id = ids.find((each) => each.startsWith("MAL-"));
+      if (id) note(one, id);
+      else if (ids.length) reported.push(one);
+    });
+  }
+  // Older hijacks are listed only among ordinary weaknesses, under CWE-506, "embedded malicious code".
+  if (!malware.length)
+    await eachOf(reported, async (one) => {
+      const { vulns = [] } = await ask("query", query(one));
+      const hijack = vulns.find((v) => v.database_specific?.cwe_ids?.includes("CWE-506"));
+      if (hijack) note(one, hijack.id);
+    });
+  return malware;
+}
+
+const UNCOMPARED = "its package could not be compared with npm's copy";
+
+// Each npm package's files against npm's own copy: `same` are left unread, and `notes` tell what differs.
+async function compared(packages, io) {
   const same = new Set();
   const notes = new Map();
-  const compare = async (own) => {
-    const manifest = own.find((f) => f.inPackage === "package.json");
-    const { name, version } = JSON.parse((manifest && textIn(manifest.bytes)) || "{}");
-    const isNamed = /^(@[\w.~-]+\/)?[\w.~-]+$/.test(name ?? "") && /^\d[\w.+-]*$/.test(version ?? "");
-    const reply = isNamed ? await io.fetchJson(`https://data.jsdelivr.com/v1/packages/npm/${name}@${version}?structure=flat`) : undefined;
+  const compare = async ({ own, release }) => {
+    const { name, version } = release ?? {};
+    const reply = release ? await io.fetchJson(`https://data.jsdelivr.com/v1/packages/npm/${name}@${version}?structure=flat`) : undefined;
     const listed = reply?.status === 200 && Array.isArray(reply.body?.files) ? new Map(reply.body.files.map((f) => [f.name, f.hash])) : undefined;
     for (const file of own) {
       const hash = listed?.get(`/${file.inPackage}`);
@@ -149,20 +204,13 @@ async function compared(files, io) {
       else notes.set(file.path, listed ? `${hash ? "differs from" : "not in"} npm's copy of ${name}@${version}` : UNCOMPARED);
     }
   };
-  const waiting = [...packages.values()];
-  const worker = async () => {
-    for (let own = waiting.pop(); own; own = waiting.pop()) {
-      const mine = own;
-      await compare(mine).catch(() => mine.forEach((f) => notes.set(f.path, UNCOMPARED)));
-    }
-  };
-  await Promise.all(Array.from({ length: NPM_AT_ONCE }, worker));
+  await eachOf(packages, (one) => compare(one).catch(() => one.own.forEach((f) => notes.set(f.path, UNCOMPARED))));
   return { same, notes };
 }
 
 // What there is to read, and what could not be read.
-async function gather({ files, links, isCut }, isKnownFolder, io) {
-  const { same, notes } = await compared(files, io);
+async function gather({ files, links, isCut }, packages, isKnownFolder, io) {
+  const { same, notes } = await compared(packages, io);
   const unresolved = links.map((file) => ({ file, why: "link" }));
   if (isCut) unresolved.push({ file: ".", why: "large" });
   const blocks = [];
@@ -270,13 +318,29 @@ async function check(skill, io) {
   const parts = found.files.filter((f) => !["cache", "media", "plain"].includes(f.kind)).map((f) => `${f.path}\0${hex(f.hash)}`);
   const id = hex(await sha256(utf8.encode([VERSION, ...parts, ...found.links, found.isCut].join("\n"))));
   const kept = await io.load(id);
-  if (kept?.verdict && (kept.isAllowed || STRENGTH.indexOf(kept.verdict.by ?? "opus") >= STRENGTH.indexOf(model))) return { ...kept.verdict, id, isChecked: true, isAllowed: kept.isAllowed === true };
-  const folder = await folderKey(dir);
-  const read = await gather(found, (await io.load(folder)) !== undefined, io);
-  const review = read.blocks.length ? await reviewed(skill, found.files, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
-  const open = [...review.unresolved, ...read.unresolved];
-  const color = review.harmful.length ? "black" : open.length ? "gray" : "none";
   const intro = introOf(found.files.find((f) => f.path === "SKILL.md")?.text ?? "");
+  const packages = packagesIn(found.files);
+  const releases = packages.filter((p) => p.release);
+  // Malware is often reported days after it is published, so OSV is asked again for a kept verdict too, once a day.
+  const isUnasked = !kept?.isAllowed && kept?.verdict?.unresolved.some((u) => u.why === "osv");
+  const isDue = releases.length > 0 && (isUnasked || !(Date.now() - kept?.at < DAY));
+  const malware = isDue ? await malwareIn(releases, io).catch(() => undefined) : [];
+  if (malware?.length) {
+    const verdict = { by: "osv", color: "black", intro, does: [], traces: [], harmful: malware, unresolved: [] };
+    await io.save(id, { name, dir, at: Date.now(), verdict });
+    return { ...verdict, id, isChecked: true, isAllowed: false };
+  }
+  const isCleared = isDue && malware !== undefined;
+  const stands = kept?.verdict && (kept.verdict.by === "osv" ? !isCleared : kept.isAllowed || (!isUnasked && STRENGTH.indexOf(kept.verdict.by ?? "opus") >= STRENGTH.indexOf(model)));
+  if (stands) {
+    if (isCleared) await io.save(id, { ...kept, at: Date.now() });
+    return { ...kept.verdict, id, isChecked: true, isAllowed: kept.isAllowed === true };
+  }
+  const folder = await folderKey(dir);
+  const read = await gather(found, packages, (await io.load(folder)) !== undefined, io);
+  const review = read.blocks.length ? await reviewed(skill, found.files, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
+  const open = [...review.unresolved, ...read.unresolved, ...(malware ? [] : [{ file: ".", why: "osv" }])];
+  const color = review.harmful.length ? "black" : open.length ? "gray" : "none";
   const verdict = { by: model, ...(kept?.verdict.outside && { outside: kept.verdict.outside }), color, intro, does: review.does.slice(0, 5), traces: color === "none" ? [] : tracesOf(read.blocks), harmful: review.harmful, unresolved: open };
   if (review.isChecked) {
     await io.save(id, { name, dir, at: Date.now(), verdict });
@@ -308,7 +372,7 @@ export async function noteOutside({ name, dir }, { id, isChecked, isAllowed, ...
 // What to send to VirusTotal: the code, the instructions and whatever could not be read, without npm's own files, plain data, pictures, documents or the person's keys.
 export async function filesToShare(dir, io) {
   const { files } = await walk(dir, io);
-  const { same } = await compared(files, io);
+  const { same } = await compared(packagesIn(files), io);
   return files.filter((f) => ["read", "program", "unknown"].includes(f.kind) && !same.has(f.path) && isShareable(f)).map(({ path, bytes }) => ({ path, bytes }));
 }
 
