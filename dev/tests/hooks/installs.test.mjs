@@ -34,6 +34,17 @@ test("the packages each package manager's command installs", () => {
     ["uv run --with rich a.py", ["PyPI rich"]],
     ["pipx install black && pipx run cowsay hi", ["PyPI black", "PyPI cowsay"]],
     ["poetry add requests", ["PyPI requests"]],
+    ["npx cowsay -p 3000 --package x -u root", ["npm cowsay"]],
+    ["pnpm dlx cowsay -p 3000; bun x cowsay -p a; bunx cowsay -p a", ["npm cowsay", "npm cowsay", "npm cowsay"]],
+    ["uvx ruff check --from foo; uv tool run ruff --with x; uv run a.py --with alice; pipx run --spec black==1.0 cowsay --spec x", ["PyPI ruff", "PyPI ruff", "PyPI black 1.0"]],
+    ["npm install chalk > install.log 2>&1", ["npm chalk"]],
+    ["pip install requests >pip.log 2> /dev/null", ["PyPI requests"]],
+    ["pnpm add -D -w chalk", ["npm chalk"]],
+    ["npm add -w web chalk", ["npm chalk"]],
+    ["yarn workspace web add chalk", ["npm chalk"]],
+    ["corepack pnpm add chalk", ["npm chalk"]],
+    ["npm install --cpu x64 --os linux sharp", ["npm sharp"]],
+    ["pip install --upgrade-strategy eager requests", ["PyPI requests"]],
   ])
     assert.deepEqual(named(command), want, command);
   assert.deepEqual(named("Set-Location web; npm.cmd install chalk", true), ["npm chalk"]);
@@ -63,6 +74,10 @@ test("a bare install takes the project it runs in", () => {
   assert.deepEqual(named("npm install --prefix web"), ["project /repo/web"]);
   assert.deepEqual(named("pnpm -C /srv/app i --frozen-lockfile"), ["project /srv/app"]);
   assert.deepEqual(named("yarn"), ["project /repo"]);
+  for (const command of ["npm install 2>&1 | tail -5", "pnpm install >/dev/null", "yarn 2>&1", "bun install > log.txt"]) assert.deepEqual(named(command), ["project /repo"], command);
+  assert.deepEqual(named("npm install 2>&1 | Select-Object -Last 5", true), ["project /repo"]);
+  assert.deepEqual(named("(cd web && npm ci) && (cd api && npm ci); npm ci"), ["project /repo/web", "project /repo/api", "project /repo"]);
+  assert.deepEqual(named("echo $(cd web && npm ci) && npm ci"), ["project /repo/web", "project /repo"]);
 });
 
 function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {} } = {}) {
@@ -87,6 +102,12 @@ test("the version that would be installed is the one looked up", async () => {
   const w = world({ latest: { chalk: "5.6.1", "@a/b": "2.0.0", requests: "9.9.9" }, ranges: { "debug@^4": "4.4.2" }, malware: { "chalk@5.6.1": "MAL-1", "debug@4.4.2": "MAL-2", "requests@9.9.9": "MAL-3" } });
   assert.deepEqual((await found("npm i chalk debug@^4 @a/b && pip install 'requests>2'", w)).sort(), ["chalk@5.6.1 MAL-1", "debug@4.4.2 MAL-2", "requests@9.9.9 MAL-3"]);
   assert.deepEqual(await found("npm i chalk@5.6.2", w), []);
+});
+
+test("a pip range that can stop below the newest release is not judged by the newest one", async () => {
+  const w = world({ latest: { foo: "2.0.1" }, malware: { "foo@2.0.1": "MAL-1" } });
+  for (const range of ["foo<2", "foo~=1.4", "foo>1,!=2.0.1", "foo==1.*"]) assert.deepEqual(await found(`pip install '${range}'`, w), [], range);
+  assert.deepEqual(await found("pip install 'foo>=1'", w), ["foo@2.0.1 MAL-1"]);
 });
 
 test("a name the registry does not have is not told to OSV", async () => {

@@ -2537,7 +2537,8 @@ test('skill check: an install goes on when the lists do not answer, with a note'
   const asked = registries(on, () => true)
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
-  expect(toasts.some(t => /could not/.test(t))).toBe(true)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
+  expect(toasts.filter(t => /could not/.test(t)).length).toBe(1)
   expect(asked.length).toBe(1)
 })
 

@@ -127,7 +127,8 @@ function words(command) {
 
 // Each simple command's words, and the heredoc bodies of its line: `bash <<EOF; echo` and `cat <<EOF | bash`
 // both run the body. The words after a substitution go on with the command it stands in.
-function* simpleCommands(command) {
+// With `hasSubshells`, `(` and `)` come as commands of their own around what a subshell or a substitution runs.
+function* simpleCommands(command, hasSubshells = false) {
   const interrupted = [];
   let line = [];
   let argv = [];
@@ -140,10 +141,11 @@ function* simpleCommands(command) {
     if (typeof w === "string") argv.push(w);
     else if (w.op === "$(") {
       interrupted.push({ line, argv });
-      line = [];
+      line = hasSubshells ? [["("]] : [];
       argv = [];
     } else {
       endCommand();
+      if (hasSubshells && /[()]/.test(w.op)) line.push([w.op.at(-1)]);
       if (w.op === "$)") {
         yield* endLine();
         ({ line, argv } = interrupted.pop());
@@ -183,14 +185,14 @@ function unwrapped(argv, wrappers) {
 }
 
 // What one simple command runs: the commands of the script a shell is given, and the command itself without its wrappers.
-export function* commandsOf(words, bodies = [], wrappers = WRAPPERS) {
-  const argv = unwrapped(words, wrappers);
+export function* commandsOf(words, bodies = [], options = {}) {
+  const argv = unwrapped(words, options.wrappers ?? WRAPPERS);
   if (!argv.length) return;
   if (SHELLS.has(programOf(argv[0]))) {
     // A shell runs the script after -c, or else its here-strings and the heredocs it reads.
     const script = argv.findIndex((a) => /^-[a-z]*c$/.test(a));
     const scripts = script > 0 ? argv.slice(script + 1, script + 2) : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
-    for (const text of scripts) yield* shellCommands(text, wrappers);
+    for (const text of scripts) yield* shellCommands(text, options);
   }
   yield argv;
 }
@@ -219,8 +221,8 @@ export function splitFindExpression(expression) {
   return { tests, execs };
 }
 
-export function* shellCommands(text, wrappers = WRAPPERS) {
-  for (const { argv, bodies } of simpleCommands(text)) yield* commandsOf(argv, bodies, wrappers);
+export function* shellCommands(text, options = {}) {
+  for (const { argv, bodies } of simpleCommands(text, options.hasSubshells)) yield* commandsOf(argv, bodies, options);
 }
 
 // PowerShell text as a shell text with the same commands: no here-strings, backtick escapes, `\` escapes or `$name =`,

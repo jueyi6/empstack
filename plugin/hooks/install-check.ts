@@ -2,16 +2,19 @@ import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report } from './config'
 import { askJson, bytesFrom, io } from './io'
-import { installsIn, malwareInstalled } from './lib/installs.mjs'
+import { installsIn, malwareInstalled, mayInstall } from './lib/installs.mjs'
 import { readLanguage } from './lib/language-names.mjs'
 import { installDenial, wordsIn } from './lib/skill-report.mjs'
 
 const LONGEST_MS = 20_000
+// With no network, or behind a proxy that refuses the lists, asking each time would hold up every install.
+const QUIET_MS = 10 * 60_000
+let quietUntil = 0
 
 // What stops a command that would install a package reported as malware. Where the lists do not answer it goes on: an outage must not stop all work.
 export async function installRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
-  if (typeof command !== 'string') return
+  if (typeof command !== 'string' || !mayInstall(command) || Date.now() < quietUntil) return
   const [cwd, { home }] = await Promise.all([$.session.cwd(), placesOf($)])
   const installs = installsIn(command, cwd, home ?? '', e.tool === 'PowerShell')
   if (!installs.length) return
@@ -33,6 +36,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
     return installDenial(malware)
   } catch (error) {
     report($, 'skill security check', error)
+    quietUntil = Date.now() + QUIET_MS
     $.ui.toast(words.installUnasked)
   }
 }

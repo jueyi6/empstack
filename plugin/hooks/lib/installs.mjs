@@ -7,17 +7,22 @@ import { list } from "./te/shell-edits.mjs";
 const DAY = 86_400_000;
 const MANAGERS = /\b(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
 // npx and bunx install what follows them, so here they are commands of their own.
-const KEPT = new Map([...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"));
+const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
+// `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
+const READING = { wrappers: KEPT, hasSubshells: true };
 
-const NPM_VALUES = list("--prefix -C --dir --cwd --registry --tag -w --workspace -F --filter --omit --include --only --loglevel --cache --userconfig --globalconfig --install-strategy --location --depth --before --min-release-age --otp --script-shell --node-options -c --call --backend --linker --reporter --store-dir --virtual-store-dir --network-concurrency --modules-folder --cache-folder --mutex");
-const PIP_VALUES = list("-r --requirement -c --constraint -e --editable -t --target -i --index-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package -P --group -G --optional --extra --project --directory --spec --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
+const NPM_VALUES = list("--prefix -C --dir --cwd --registry --tag -w --workspace -F --filter --omit --include --only --loglevel --cache --userconfig --globalconfig --install-strategy --location --depth --before --min-release-age --otp --script-shell --node-options -c --call --backend --linker --reporter --cpu --os --libc --store-dir --virtual-store-dir --network-concurrency --modules-folder --cache-folder --mutex");
+// In pnpm `-w` is a flag, the workspace root.
+const PNPM_VALUES = new Set([...NPM_VALUES].filter((option) => option !== "-w"));
+const PIP_VALUES = list("-r --requirement -c --constraint -e --editable -t --target -i --index-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
 const NPM_ADD = list("install i in ins inst insta add install-test it");
 const NPM_CLEAN = list("ci clean-install ic install-clean install-ci-test cit");
 const RUNS = list("exec x dlx");
 const CREATES = list("create init innit");
 
-// A manager's words after its name: the options asked for by name, and the rest, up to the program a run starts.
-function split(words, takeValues, wanted = new Set()) {
+// A manager's words after its name: the options asked for by name, and the rest. What follows the program a run starts is the program's own,
+// so nothing is read past the point where `isDone` says the program is named.
+function split(words, takeValues, wanted, isDone) {
   const rest = [];
   const values = [];
   for (let i = 0; i < words.length; i++) {
@@ -27,7 +32,10 @@ function split(words, takeValues, wanted = new Set()) {
       rest.push(...words.slice(i + 1));
       break;
     }
-    if (!option) rest.push(word);
+    if (!option) {
+      rest.push(word);
+      if (isDone(rest)) break;
+    }
     else if (wanted.has(option)) values.push({ option, value: inline ?? words[++i] ?? "" });
     else if (inline === undefined && takeValues.has(option)) i++;
   }
@@ -44,6 +52,8 @@ function pipPackage(word) {
   const [, name, rest] = /^([a-z\d][\w.-]*)(?:\[[^\]]*\])?\s*([^;]*)/is.exec(word) ?? [];
   if (!name || /\.(whl|zip|tar\.gz)$/.test(word) || !/^$|^[=<>!~@]/.test(rest) || /[:/]/.test(rest)) return [];
   const [, version] = /^(?:===?|@)\s*(\d[\w.+!-]*)\s*$/.exec(rest) ?? [];
+  // Which release such a range ends at is not known here, and the newest may be the one it keeps out.
+  if (!version && /<|!=|~=|\*/.test(rest)) return [];
   return [{ ecosystem: "PyPI", name: name.toLowerCase().replace(/[-_.]+/g, "-"), spec: version ?? "" }];
 }
 
@@ -51,11 +61,13 @@ function pipPackage(word) {
 const creator = (word) => word.replace(/^(@[^/@]+)(?:\/([^@]+))?/, (_, scope, name) => `${scope}/create${name ? `-${name}` : ""}`).replace(/^(?!@)/, "create-");
 
 function npmInstall(program, words) {
-  const { rest, values } = split(words, NPM_VALUES, list("--prefix -C --dir --cwd -p --package"));
+  const isRunner = /^(npx|pnpx|bunx)$/.test(program);
+  // npm itself reads options after the program's name too.
+  const isDone = ([verb, name]) => isRunner || (program !== "npm" && RUNS.has(verb) && name !== undefined);
+  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package"), isDone);
   const extra = values.filter(({ option }) => option === "-p" || option === "--package").flatMap(({ value }) => npmPackage(value));
   const at = values.find(({ option }) => option !== "-p" && option !== "--package")?.value;
-  const isRunner = /^(npx|pnpx|bunx)$/.test(program);
-  const [verb, ...args] = rest[0] === "global" && program === "yarn" ? rest.slice(1) : rest;
+  const [verb, ...args] = program !== "yarn" ? rest : rest[0] === "global" ? rest.slice(1) : rest[0] === "workspace" ? rest.slice(2) : rest;
   // pnpm's exec only runs what the project has.
   if (isRunner || (RUNS.has(verb) && !(verb === "exec" && program !== "npm"))) {
     const [first] = isRunner ? rest : args;
@@ -67,9 +79,10 @@ function npmInstall(program, words) {
 }
 
 function pipInstall(program, words) {
-  const { rest, values } = split(words, PIP_VALUES, list("--from --with"));
+  const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
+  const { rest, values } = split(words, PIP_VALUES, list("--from --with --spec"), isDone);
   const asked = values.flatMap(({ value }) => value.split(",").flatMap(pipPackage));
-  const isFrom = values.some(({ option }) => option === "--from");
+  const isFrom = values.some(({ option }) => option !== "--with");
   const [verb, next, ...others] = rest;
   const run = (word) => [...asked, ...(isFrom || !word ? [] : pipPackage(word))];
   if (program === "uvx") return { packages: run(verb) };
@@ -79,7 +92,7 @@ function pipInstall(program, words) {
     if (verb === "add" && next) return { packages: [next, ...others].flatMap(pipPackage) };
     return { packages: (verb === "pip" || verb === "tool") && next === "install" ? [...asked, ...others.flatMap(pipPackage)] : [] };
   }
-  if (program === "pipx" && verb === "run") return { packages: next ? pipPackage(next) : [] };
+  if (program === "pipx" && verb === "run") return { packages: run(next) };
   return { packages: verb === (program === "poetry" ? "add" : "install") && next ? [next, ...others].flatMap(pipPackage) : [] };
 }
 
@@ -91,12 +104,22 @@ function installOf(argv) {
   return undefined;
 }
 
+export const mayInstall = (command) => MANAGERS.test(command);
+
+// `2>&1` leaves its `2>` behind, and a `>` that stands alone takes the next word.
+const withoutRedirections = (argv) => argv.filter((word, i) => !/^(\d*|\*)(>>?|<)/.test(word) && !/^(\d*|\*)(>>?|<)$/.test(argv[i - 1] ?? ""));
+
 // Each install in the command: the packages it names, or the project whose own list it takes, and the folder it runs in.
 export function installsIn(command, cwd, home, isPowerShell = false) {
-  if (!MANAGERS.test(command)) return [];
+  if (!mayInstall(command)) return [];
   const installs = [];
   let dir = absolute(cwd, cwd, home);
-  for (const argv of shellCommands(isPowerShell ? fromPowerShell(command) : command, KEPT)) {
+  const outer = [];
+  for (const words of shellCommands(isPowerShell ? fromPowerShell(command) : command, READING)) {
+    if (words[0] === "(") outer.push(dir);
+    if (words[0] === ")") dir = outer.pop() ?? dir;
+    const argv = withoutRedirections(words);
+    if (!argv.length) continue;
     if (/^(cd|pushd|sl|set-location)$/.test(programOf(argv[0]))) {
       const to = argv.slice(1).find((word) => !word.startsWith("-"));
       if (to) dir = absolute(to, dir, home);

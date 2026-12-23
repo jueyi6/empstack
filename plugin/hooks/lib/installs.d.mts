@@ -6,5 +6,6 @@ export type InstallIo = {
   exists: (path: string) => Promise<boolean>
   fetchJson: (url: string, body?: unknown) => Promise<{ status: number; body?: any }>
 }
+export function mayInstall(command: string): boolean
 export function installsIn(command: string, cwd: string, home: string, isPowerShell?: boolean): Install[]
 export function malwareInstalled(installs: Install[], io: InstallIo): Promise<Malware[]>
