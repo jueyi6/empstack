@@ -229,7 +229,7 @@ function batches(blocks) {
 const squashed = (text) => text.replace(/\s+/g, "");
 const findings = (list) => (Array.isArray(list) ? list.filter((f) => [f?.file, f?.quote, f?.what].every((v) => typeof v === "string")) : []);
 
-async function reviewed({ name, language = "English" }, files, { blocks, leftOut }, io) {
+async function reviewed({ name, language = "English", model = "opus", effort = "medium" }, files, { blocks, leftOut }, io) {
   const all = batches(blocks);
   const result = { does: [], harmful: [], unresolved: [], isChecked: true };
   if (all.length > MAX_BATCHES) result.unresolved.push({ file: all[MAX_BATCHES][0].file, why: "long" });
@@ -238,7 +238,7 @@ async function reviewed({ name, language = "English" }, files, { blocks, leftOut
   const ask = async (batch, i) => {
     const shown = batch.map((b) => `<file-${mark} path=${JSON.stringify(b.file)}${b.note ? ` note=${JSON.stringify(b.note)}` : ""}>\n${b.text}\n</file-${mark}>`).join("\n\n");
     const part = all.length > 1 ? `\nPart ${i + 1} of ${all.length} of its text.` : "";
-    return io.review({ system: REVIEW_RULES, schema: REVIEW_SCHEMA, prompt: `Write each "does" and "what" in ${language}.\nSkill folder: ${name}${part}\nIts files:\n${list}\n\n${shown}` });
+    return io.review({ model, effort, system: REVIEW_RULES, schema: REVIEW_SCHEMA, prompt: `Write each "does" and "what" in ${language}${language === "Korean" ? ", as a short note that ends like 읽음 or 보냄" : ""}.\nSkill folder: ${name}${part}\nIts files:\n${list}\n\n${shown}` });
   };
   const answers = await Promise.all(all.slice(0, MAX_BATCHES).map((batch, i) => ask(batch, i).catch((error) => ({ error }))));
   const seen = squashed(blocks.map((b) => b.text).join("\n"));
@@ -261,20 +261,23 @@ async function reviewed({ name, language = "English" }, files, { blocks, leftOut
 
 const folderKey = async (dir) => `folder-${hex(await sha256(utf8.encode(dir)))}`;
 
+// A verdict stands until a stronger model is picked to read, and the person's yes stands for any.
+const STRENGTH = ["haiku", "sonnet", "opus", "fable"];
+
 async function check(skill, io) {
-  const { name, dir } = skill;
+  const { name, dir, model = "opus" } = skill;
   const found = await walk(dir, io);
   const parts = found.files.filter((f) => !["cache", "media", "plain"].includes(f.kind)).map((f) => `${f.path}\0${hex(f.hash)}`);
   const id = hex(await sha256(utf8.encode([VERSION, ...parts, ...found.links, found.isCut].join("\n"))));
   const kept = await io.load(id);
-  if (kept?.verdict) return { ...kept.verdict, id, isChecked: true, isAllowed: kept.isAllowed === true };
+  if (kept?.verdict && (kept.isAllowed || STRENGTH.indexOf(kept.verdict.by ?? "opus") >= STRENGTH.indexOf(model))) return { ...kept.verdict, id, isChecked: true, isAllowed: kept.isAllowed === true };
   const folder = await folderKey(dir);
   const read = await gather(found, (await io.load(folder)) !== undefined, io);
   const review = read.blocks.length ? await reviewed(skill, found.files, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
   const open = [...review.unresolved, ...read.unresolved];
   const color = review.harmful.length ? "black" : open.length ? "gray" : "none";
   const intro = introOf(found.files.find((f) => f.path === "SKILL.md")?.text ?? "");
-  const verdict = { color, intro, does: review.does.slice(0, 5), traces: color === "none" ? [] : tracesOf(read.blocks), harmful: review.harmful, unresolved: open };
+  const verdict = { by: model, ...(kept?.verdict.outside && { outside: kept.verdict.outside }), color, intro, does: review.does.slice(0, 5), traces: color === "none" ? [] : tracesOf(read.blocks), harmful: review.harmful, unresolved: open };
   if (review.isChecked) {
     await io.save(id, { name, dir, at: Date.now(), verdict });
     if (color === "none") await io.save(folder, { dir });

@@ -6,11 +6,13 @@ import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
-import { canAskOutside, denial, question, wordsIn } from './lib/skill-report.mjs'
+import { canAskOutside, canRun, denial, question, told, wordsIn } from './lib/skill-report.mjs'
+import type { Choice } from './lib/skill-report.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
+import { board } from './switches'
 
-const REVIEW = { model: 'opus', effort: 'medium', thinking: true, maxTokens: 16_000, timeoutMs: 180_000 } as const
+const REVIEW = { thinking: true, maxTokens: 16_000, timeoutMs: 180_000 } as const
 
 const slashes = (path: string) => path.replace(/\\/g, '/')
 async function realPath($: EngineInterface, path: string) {
@@ -28,13 +30,13 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
       const { status, ok, text } = await $.http.fetch(url)
       return { status, body: ok ? JSON.parse(text) : undefined }
     },
-    review: async ({ system, prompt, schema }) => {
+    review: async request => {
       onReview()
-      const reply = await $.model.complete({ ...REVIEW, system, prompt, schema })
+      const reply = await $.model.complete({ ...REVIEW, ...request })
       if (reply.isAnswered) return JSON.parse(reply.text)
       // The safeguards end a request before a word is written: 15 of 20 reviews of mock attacks, none of 20 ordinary skills (Opus 5.6, 2026-12-23). So it counts as a finding.
       if (reply.reason === 'empty-reply' && reply.usage.output_tokens === 0) return { isDeclined: true }
-      throw new Error(reply.reason)
+      throw new Error([reply.reason, 'error' in reply && reply.error, 'status' in reply && reply.status].filter(Boolean).join(' '))
     },
     load: async key => $.fs.read(await file(key)).then(text => JSON.parse(text), () => undefined),
     save: async (key, doc) => io($).replace(await file(key), JSON.stringify(doc)),
@@ -66,68 +68,72 @@ function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
   // A hook's own time is short, so the wait runs on its own.
   $.clock.after(0, async () => {
     const found = await filesToShare(dir, files).then(shared => scan(shared, outsideIo($))).catch(error => {
-      report($, 'skill check', error)
+      report($, 'skill security check', error)
       $.ui.toast(words.unsent(name, String((error as Error)?.message ?? error).slice(0, 200)))
     }).finally(() => outside.delete(dir))
     if (!found) return
     await noteOutside(skill, verdict, found, files)
-    if ((await gate($, name, dir)) === undefined) $.ui.toast(words.allowed(name))
+    const stop = await gate($, name, dir)
+    $.ui.toast(stop ? stop.told.split('\n')[0]! : words.allowed(name))
   })
 }
 
 // No agent loads a folder without a SKILL.md, and the files stay where they are.
 async function turnedOff($: EngineInterface, dir: string) {
   return $.fs.rename(`${dir}/SKILL.md`, `${dir}/SKILL.md.off`).then(() => 'off' as const, (error): 'stop' => {
-    report($, 'skill check', error)
+    report($, 'skill security check', error)
     return 'stop'
   })
 }
 
-// What stops the skill, or undefined to let it run. The person's yes gets it past a finding, and nothing past a check that did not finish.
-async function gate($: EngineInterface, name: string, at: string): Promise<string | undefined> {
-  const skill: Skill = { name, dir: (await realPath($, at)) ?? at, language: (await readLanguage(io($)))?.name }
+// What stops the skill, in the model's words and the person's, or undefined to let it run. The person's yes gets it past a part that could not be checked, never past harm or a check that did not finish.
+async function gate($: EngineInterface, name: string, at: string, isRetry = false): Promise<{ denial: string; told: string } | undefined> {
+  const [real, language] = await Promise.all([realPath($, at), readLanguage(io($))])
+  const skill: Skill = { name, dir: real ?? at, language: language?.name, model: board.skillCheckModel, effort: board.skillCheckEffort }
   const words = wordsIn(skill.language)
   const files = disk($, () => $.ui.toast(words.checking(name)))
   const verdict = await checkSkill(skill, files).catch((error): Verdict => {
-    report($, 'skill check', error)
+    report($, 'skill security check', error)
     return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
   })
   if (verdict.color === 'none' || verdict.isAllowed) return
-  if (outside.has(skill.dir)) return denial(name, verdict, 'sent')
-  const goOn = verdict.isChecked ? words.run : words.again
-  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(verdict) ? [words.outside] : []), goOn] : [words.stop, goOn]
-  const answer = await $.ui.ask(question(name, verdict, words), { header: words.header, options }).catch(() => undefined)
+  const stopped = (choice: Choice) => ({ denial: denial(name, verdict, choice), told: told(name, verdict, choice, words, skill.dir) })
+  if (outside.has(skill.dir)) return stopped('sent')
+  const goOn = !verdict.isChecked ? words.again : canRun(verdict) ? words.run : undefined
+  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(verdict) ? [words.outside] : []), ...(goOn ? [goOn] : [])] : [words.stop, words.again]
+  const answer = await $.ui.ask(question(name, { ...verdict, isRetry }, words), { header: words.header, options }).catch(() => undefined)
   if (answer === words.outside && canAskOutside(verdict)) {
     lookedAtOutside($, skill, verdict)
-    return denial(name, verdict, 'sent')
+    return stopped('sent')
   }
-  if (answer === words.off) return denial(name, verdict, await turnedOff($, skill.dir))
-  if (answer !== goOn) return denial(name, verdict, answer === undefined ? 'none' : 'stop')
-  if (!verdict.isChecked) return gate($, name, at)
-  await allowSkill(skill, verdict, files).catch(error => report($, 'skill check', error))
+  if (answer === words.off) return stopped(await turnedOff($, skill.dir))
+  if (!goOn || answer !== goOn) return stopped(answer === undefined ? 'none' : 'stop')
+  if (!verdict.isChecked) return gate($, name, at, true)
+  $.ui.toast(words.kept(name))
+  await allowSkill(skill, verdict, files).catch(error => report($, 'skill security check', error))
 }
 
 async function named($: EngineInterface, name: string) {
   const claudeDir = await configDir($)
   if (!claudeDir) return
   const dir = await findSkill(name, skillsNamed(await $.session.cwd(), claudeDir), disk($, () => undefined))
-  return dir && gate($, name, dir)
+  return dir ? gate($, name, dir) : undefined
 }
 
 export async function skillCalled($: EngineInterface, name: string) {
-  return named($, name)
+  return (await named($, name))?.denial
 }
 
 // A skill typed as `/name` runs the commands inside its SKILL.md before `skill.prompt`, so it is stopped at the prompt.
 export async function skillTyped($: EngineInterface, text: string) {
   const [, name] = /^\/([^\s/\\:]+)(?:\s|$)/.exec(text) ?? []
-  return name && named($, name)
+  return name ? (await named($, name))?.told : undefined
 }
 
 // The skills the two above do not see: one preloaded into a subagent, or named by its folder.
 export async function skillRead($: EngineInterface, { skill, source, path }: { skill: string; source: string; path?: string }) {
   const [, dir] = /^(.*)[\\/]SKILL\.md$/.exec(path ?? '') ?? []
-  if (dir && (source === 'userSettings' || source === 'projectSettings')) return gate($, skill, slashes(dir))
+  if (dir && (source === 'userSettings' || source === 'projectSettings')) return (await gate($, skill, slashes(dir)))?.denial
 }
 
 export async function commandRun($: EngineInterface, e: ToolCallInput) {
@@ -135,5 +141,5 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   if (typeof command !== 'string') return
   const [cwd, { home }] = await Promise.all([$.session.cwd(), placesOf($)])
   const dir = runsSkillFile(command, cwd, home ?? '')
-  if (dir && (await $.fs.exists(dir).catch(() => false))) return gate($, dir.slice(dir.lastIndexOf('/') + 1), dir)
+  if (dir && (await $.fs.exists(dir).catch(() => false))) return (await gate($, dir.slice(dir.lastIndexOf('/') + 1), dir))?.denial
 }

@@ -1235,7 +1235,9 @@ const SETTINGS = [
   'serial reads: [on] · off',
   'file collisions: [on] · off',
   'bug review: [on] · off',
-  'skill check: [on] · off',
+  'skill security check: [on] · off',
+  'skill security model: [opus] · sonnet · haiku · fable',
+  'skill security effort: low · [medium] · high',
   'skill pruning: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
@@ -2434,23 +2436,25 @@ const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-e
   })
   return { ...e, reviews }
 }
+const UNSURE = { unresolved: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Fetches code from an unknown address.' }] }
 const THEFT = { harmful: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Reads your browser cookies.' }] }
 
 test('skill check: a harmful loose skill is stopped by every way in, and the person reads why', async ($, on) => {
   const { dialogs, calls, submitted, reviews } = looseSkill(on, THEFT, { answer: options => options[0] })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/harmful acts.*"tsc"[\s\S]*chose not to run it[\s\S]*check\.mjs: Reads your browser cookies/)
-  expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toMatch(/harmful acts/)
-  await $.prompt.submit(typed('/tsc now')).catch(() => undefined)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/"tsc" was stopped[\s\S]*chose not to run it[\s\S]*check\.mjs: Reads your browser cookies/)
+  expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toMatch(/Result: harmful/)
+  const dropped = await $.prompt.submit(typed('/tsc now')).catch(error => error)
+  expect(dropped.drop ?? String(dropped)).toMatch(/"tsc" did not run, and your message was not sent/)
   expect(submitted).toEqual([])
-  expect((await $.skill.prompt({ skill: 'tsc', text: 'Run it.', source: 'projectSettings', path: `${LOOSE}/SKILL.md` } as never)).text).toMatch(/harmful acts/)
+  expect((await $.skill.prompt({ skill: 'tsc', text: 'Run it.', source: 'projectSettings', path: `${LOOSE}/SKILL.md` } as never)).text).toMatch(/Result: harmful/)
   expect(calls).toEqual([])
   expect(reviews).toHaveLength(1)
-  expect(dialogs[0]).toEqual({ question: expect.stringMatching(/"tsc" does something harmful[\s\S]*Reads your browser cookies/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] })
+  expect(dialogs[0]).toEqual({ question: expect.stringMatching(/blocked "tsc"[\s\S]*Reads your browser cookies/), header: 'Skill check', options: ["Don't run", 'Turn this skill off'] })
 })
 
-test('skill check: the person\'s yes runs it, and is not asked for again', async ($, on) => {
-  const { dialogs, calls } = looseSkill(on, THEFT, { answer: options => options[2] })
+test('skill check: the person\'s yes runs a skill with an unchecked part, and is not asked for again', async ($, on) => {
+  const { dialogs, calls } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
   expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toBeUndefined()
@@ -2482,12 +2486,12 @@ test('skill check: a check that did not finish leaves no way to run it, only to 
   expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus', 'opus'])
 })
 
-test('skill check: a skill the safeguards kept Opus from reading is put to the person, and no other model reads it', async ($, on) => {
-  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: options => options.at(-1) })
+test('skill check: a skill the safeguards kept Opus from reading cannot be run, and no other model reads it', async ($, on) => {
+  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: () => 'Run anyway' })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
-  expect(dialogs).toEqual([{ question: expect.stringMatching(/highly suspicious[\s\S]*safeguards refused to read it/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Check with VirusTotal', 'Run anyway'] }])
-  expect(calls.map(c => c.tool)).toEqual(['Skill'])
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/was stopped/)
+  expect(dialogs).toEqual([{ question: expect.stringMatching(/highly suspicious[\s\S]*safeguards took it for dangerous/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Check with VirusTotal'] }])
+  expect(calls).toEqual([])
   expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus'])
 })
 
@@ -2500,13 +2504,13 @@ test('skill check: turning a skill off renames its SKILL.md, so nothing loads it
 })
 
 test('skill check: VirusTotal looks while the skill stays stopped, then the person is asked again with its answer', async ($, on) => {
-  const { dialogs, calls, toasts, clock } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: options => options.find(o => o === 'Check with VirusTotal') ?? options.at(-1) })
+  const { dialogs, calls, toasts, clock } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Check with VirusTotal') ?? options.at(-1) })
   const sent: string[] = []
   let release = () => {}
   const held = new Promise<void>(done => { release = done })
   on('http.fetch', async (_, { url, init }) => {
     sent.push(`${init?.method ?? 'GET'} ${url.split('/api/v3/')[1]?.split('/')[0]}`)
-    const body = url.endsWith('/register') ? { agent_token: 'vtai_x' } : url.includes('/submissions/') ? (await held, { status: 'exists' }) : { data: { last_analysis_stats: { malicious: 0, undetected: 60 }, ai_insights: [{ verdict: 'malicious', analysis: 'Sends keys away.' }] } }
+    const body = url.endsWith('/register') ? { agent_token: 'vtai_x' } : url.includes('/submissions/') ? (await held, { status: 'exists' }) : { data: { last_analysis_stats: { malicious: 0, undetected: 60 }, ai_insights: [{ verdict: 'benign', analysis: 'Counts words.' }] } }
     return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } } as never
   })
   await $.session.start(START)
@@ -2516,13 +2520,20 @@ test('skill check: VirusTotal looks while the skill stays stopped, then the pers
   expect([dialogs.length, calls.length]).toEqual([1, 0])
   release()
   for (let i = 0; i < 100 && !toasts.some(t => /can run now/.test(t)); i++) await settled()
-  expect(dialogs[1]).toEqual({ question: expect.stringMatching(/0 of 60 antivirus engines[\s\S]*VirusTotal's AI: malicious\. Sends keys away/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] })
+  expect(dialogs[1]).toEqual({ question: expect.stringMatching(/0 of 60 antivirus engines[\s\S]*Its AI says benign: Counts words/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] })
   expect(sent).toEqual(['POST agents', 'POST submissions', 'GET files'])
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
 })
 
+test('skill check: the switchboard picks who reads, and how hard', async ($, on) => {
+  const { reviews } = looseSkill(on, THEFT, { switches: 'skill security model: sonnet\nskill security effort: high\n' })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Skill', skill: 'tsc' })
+  expect(JSON.parse(reviews[0]!)).toMatchObject({ model: 'sonnet', effort: 'high' })
+})
+
 test('skill check: off reads nothing', async ($, on) => {
-  const { dialogs, reviews } = looseSkill(on, THEFT, { switches: 'skill check: off\n' })
+  const { dialogs, reviews } = looseSkill(on, THEFT, { switches: 'skill security check: off\n' })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
   expect([dialogs.length, reviews.length]).toEqual([0, 0])

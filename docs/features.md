@@ -4,7 +4,7 @@
 
 What empstack does on its own once it is installed, how each part works, and what was measured. Most parts have a switch in `~/.claude/empstack/switches.md`; [the sidebar](#empstack-sidebar) shows the switches and changes nearly all of them with a click.
 
-- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill check](#skill-check)
+- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check)
 - [Saving tokens](#saving-tokens): [Tool pruning](#tool-pruning), [Deferred tools](#deferred-tools), [Skill pruning](#skill-pruning), [Repository facts](#repository-facts), [System prompt overlay](#system-prompt-overlay), [Tool output fold](#tool-output-fold), [Repeat reads](#repeat-reads), [Serial reads](#serial-reads)
 - [Context and compaction](#context-and-compaction): [Adaptive autocompact](#adaptive-autocompact), [Compaction](#compaction)
 - [Subagents and sessions](#subagents-and-sessions): [Model routing](#model-routing), [Delegation approval](#delegation-approval), [Spawn guard](#spawn-guard), [File collisions](#file-collisions), [Model calls in the shell](#model-calls-in-the-shell), [Sessions the agent starts](#sessions-the-agent-starts), [Nested sessions](#nested-sessions)
@@ -51,23 +51,23 @@ An autonomous run fixes only what blocks its goal and lists the rest as follow-u
 
 With a language set (Korean, Japanese, Chinese, Russian and others not written in Latin letters), a reply that comes out mostly English is sent back once to be written again in that language. Notes between tool calls are checked as the turn runs: an English one gets a reminder to write the rest of the turn in that language. With none set, writing in such a language and getting English back makes Claude offer to set it up. The check only corrects: which language to answer in is a line in your own memory (`CLAUDE.md`), which the command offers to add.
 
-### Skill check
+### Skill security check
 
-On by default; `skill check: off` turns it off. A skill cannot run until it has been checked. One you copied into `.claude/skills`, yours or a project's, is read whole before it first runs, and again when its code or instructions change. The check runs none of it. Harmful code can hide where nobody looks: in December 2026 LeaderboardCoup put it in a fake npm package inside a skill's own `node_modules`.
+On by default; `skill security check: off` turns it off. `skill security model` picks the Claude model that reads the skill (Opus unless you change it), and `skill security effort` how hard it thinks (medium). Only Opus was measured in full, and a weaker model can miss more. Picking a stronger model reads a skill again; a verdict from a stronger one stands. A skill cannot run until it has been checked. One you copied into `.claude/skills`, yours or a project's, is read whole before it first runs, and again when its code or instructions change. The check runs none of it. Harmful code can hide where nobody looks: in December 2026 LeaderboardCoup put it in a fake npm package inside a skill's own `node_modules`.
 
 - It compares each file in the skill's `node_modules` with the package npm publishes, and a file npm does not have is named.
 - It opens base64, hex and compressed text inside the code, up to six layers deep.
 - Claude Opus then reads the code and the instructions. Its safeguards often end a request that holds attack code before it can answer. The check counts that as strong grounds for suspicion and stops the skill. No other model takes over. The reviewer has no tools, so nothing in the skill can run while it is read. Instructions with no code are read too, since they alone can tell Claude to send your keys away.
 
-What comes next depends on the result:
+What comes next depends on the result. A stopped skill gets a question of a few lines: who checked, the result, which parts are suspicious, and the advised choice.
 
-- **Harm found.** You get a question with what the code does and in which file, and the choices `Don't run`, `Turn this skill off` and `Run anyway`. A finding counts as harm only when the line it quotes is really in the files.
-- **Refused by the safeguards.** The question calls the skill highly suspicious. It sets what the skill says about itself beside what its code touches, such as secret files, addresses or autostart, with file and line. Fixed rules find these, not a model, so hidden acts can be missing.
-- **Not fully checked.** The same question names the file and why: a compiled program, data that would not open, code fetched from an unknown address, too much code to read.
+- **Harm found.** The question names what the code does and in which file, with the choices `Don't run` and `Turn this skill off`. There is no button to run it. A finding counts as harm only when the line it quotes is really in the files.
+- **Refused by the safeguards.** The question calls the skill highly suspicious and has no button to run it. It lists what the code touches, such as secret files, addresses or autostart, with file and line. Fixed rules find these, not a model, so hidden acts can be missing.
+- **Not fully checked.** No harm was found, so `Run anyway` is there too. The question names the file and why: a compiled program, data that would not open, code fetched from an unknown address, too much code to read.
 - **Check not finished.** With no network, say, the only choices are `Don't run` and `Check again`.
 - **Nothing found.** The skill runs with no message. That does not prove it safe.
 
-The choice is yours each time, and `Run anyway` holds until the skill changes. `Turn this skill off` renames its `SKILL.md` to `SKILL.md.off`, so no agent loads it; rename it back to turn it on. Where nobody can answer, as in `claude -p`, the skill stays stopped. A shell command that runs a file from a `.claude`, `.agents`, `.codex` or `.cursor` skills folder is held to the same check.
+`Run anyway` holds until the skill changes. A skill called harmful or highly suspicious, by the check or by VirusTotal, cannot be run while the check is on; if you are sure it is wrong, turn the check off in the sidebar. `Turn this skill off` renames its `SKILL.md` to `SKILL.md.off`, so no agent loads it; rename it back to turn it on. Where nobody can answer, as in `claude -p`, the skill stays stopped. A shell command that runs a file from a `.claude`, `.agents`, `.codex` or `.cursor` skills folder is held to the same check.
 
 Ten mock attacks that the reviewer's rules had not been tuned on were each checked twice with Opus 5.6, and all 20 checks stopped the skill: 15 because the safeguards ended the request, 1 as harm and 4 as not fully checked. None of 20 ordinary skills, 8 of them about security, set off the safeguards, and one needless question came up in 32 checks (2026-12-23). All the attacks were written for this test and no real malware was used, so expect real ones to get past it more often. A check took about 1 to 10 seconds and cost up to about $0.05.
 

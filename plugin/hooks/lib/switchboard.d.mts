@@ -24,6 +24,8 @@ export type Switchboard = {
   bugReview: 'on' | 'off'
   skillPruning: 'on' | 'off'
   skillCheck: 'on' | 'off'
+  skillCheckModel: 'opus' | 'sonnet' | 'haiku' | 'fable'
+  skillCheckEffort: 'low' | 'medium' | 'high'
   toolOutputFold: 'on' | 'off'
   claudeFallback: 'on' | 'off'
   promptOverlay: 'on' | 'off'
