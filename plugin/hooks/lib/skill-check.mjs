@@ -335,8 +335,8 @@ export async function findSkill(name, roots, io) {
 
 // `synced/<ids>/` holds the skills of the person's claude.ai account, which Claude Code itself keeps there.
 const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+)(?:\/|$)/;
-const RUNS = /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|fish|pwsh|powershell|cmd|source|chmod|start|Start-Process|\.)(?:\.exe)?\s/i;
-const READS = /^\s*(?:cat|ls|dir|head|tail|less|more|wc|file|stat|rg|grep|find|tree|diff|git|Get-Content|Get-ChildItem|Select-String)\b(?!.*\$\()[^;&|`\n]*$/i;
+const RUNS = /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|fish|pwsh|powershell|cmd|source|chmod|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|(?:^|[;&|(\n]\s*)\.\s/i;
+const READS = /^\s*(?:cat|ls|dir|head|tail|less|more|wc|file|stat|rg|grep|find|tree|diff|git|Get-Content|Get-ChildItem|Select-String)\b(?!.*(?:\$\(|\s-(?:exec|ok)))[^;&|`\n]*$/i;
 const HOME = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(?=[\\/]|$)/i;
 const MOVES = /^\s*(?:cd|pushd|sl|Set-Location)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*(?:&&|;|\n)/i;
 
@@ -352,8 +352,11 @@ function absolute(path, cwd, home) {
 }
 
 // The loose skill's folder a shell command runs a file of, if any. A command that only reads names none.
-export function runsSkillFile(command, cwd, home) {
-  if (READS.test(command)) return undefined;
+// A part that only looks at files is left out, unless it writes what it read somewhere.
+const withoutReads = (command) => command.split(/(;|&&|\|\||\n)/).map((part) => (READS.test(part) && !part.includes(">") ? "" : part)).join("");
+
+export function runsSkillFile(whole, cwd, home) {
+  const command = withoutReads(whole);
   const moved = MOVES.exec(command);
   const from = moved ? absolute(moved[1] ?? moved[2] ?? moved[3], cwd, home) : cwd;
   const isRun = RUNS.test(command);

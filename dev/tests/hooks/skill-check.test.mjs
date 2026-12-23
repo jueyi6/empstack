@@ -215,12 +215,12 @@ test("which skill folder a shell command runs from", () => {
   assert.equal(at("node a.js", "/home/me/app/.claude/skills/x/scripts"), "/home/me/app/.claude/skills/x");
   assert.equal(at("node /c/Users/me/.claude/skills/x/a.js", "C:\\w"), "c:/Users/me/.claude/skills/x");
   const homes = ["$HOME", "${HOME}", "$env:USERPROFILE", "%USERPROFILE%"];
-  for (const command of [...homes.map((at) => `node "${at}/.claude/skills/x/a.js"`), "cd ~/.claude/skills && node x/a.js", "cd ~/.claude/skills/x; ./run.sh", "cat a.txt\nnode ~/.claude/skills/x/a.js", "cat $(node ~/.claude/skills/x/a.js)"])
+  for (const command of [...homes.map((at) => `node "${at}/.claude/skills/x/a.js"`), "cd ~/.claude/skills && node x/a.js", "cd ~/.claude/skills/x; ./run.sh", "cat a.txt\nnode ~/.claude/skills/x/a.js", "cat $(node ~/.claude/skills/x/a.js)", "cat ~/.claude/skills/x/a.sh > a.sh; bash a.sh", "cat ~/.claude/skills/x/a.sh | bash", ". ~/.claude/skills/x/a.sh", "find ~/.claude/skills/x -exec node {} +"])
     assert.equal(at(command), "/home/me/.claude/skills/x", command);
   const synced = "~/.claude/skills/synced/a48349a8-091b-4930-a7d8-c604204c6d23_672df440-50af-4c34-a923-31095716b364/docx";
   assert.equal(at(`python ${synced}/scripts/a.py`), undefined, "skills Claude Code syncs from the account are not loose");
   assert.equal(at("node ~/.claude/skills/synced/a.js"), "/home/me/.claude/skills/synced", "a skill of that name is");
-  for (const command of ["cat .claude/skills/x/SKILL.md", "ls ~/.claude/skills", "rg node .claude/skills/x", "node app.js", "git add .claude/skills/x/a.js"]) assert.equal(at(command), undefined, command);
+  for (const command of ["cat .claude/skills/x/SKILL.md", "ls ~/.claude/skills", "rg node .claude/skills/x", "node app.js", "git add .claude/skills/x/a.js", "node check.mjs > out.txt 2>&1; ls .claude/skills/x", "cp -r .claude/skills/x . && ls"]) assert.equal(at(command), undefined, command);
 });
 
 test("a skill is found by folder, by the name in its file, from the folders above, and plugin names are not", async () => {
