@@ -10,6 +10,7 @@
 ### Changed
 
 - Sidebar: models, efforts and sizes are picked from lists. A press on the value opens them under its row, and `type a value…` still takes any other. They were typed.
+- Sidebar: of the GPT and Gemini models, only the newest of each kind is listed, and those with no autocompact size fold into `other models`. Every version had its own row, 27 with both connected. An older model you use or gave a size stays.
 - Sidebar: a subagent's calls by tool show only after a press on `> tool calls` beside the Subagents header. They then list every tool, not the first eight, and an MCP tool goes without its server's name.
 - `empstack:slim` no longer tells Opus 5.6 and Sonnet 5.6 to ask before hard-to-undo or outward actions, as Claude Code 2.1.354's own prompt no longer does for those two. Other models still get the sentence, as does everyone with `system prompt overlay: off`. Looking at a target before deleting it, and committing or pushing only when asked, stay for all.
 - Skill fold is now called skill pruning, since it drops what the repository has not used, as tool pruning does. The switchboard lines are `skill pruning` and `skill pruning sessions`; old `skill fold` lines are still read and get the new name.

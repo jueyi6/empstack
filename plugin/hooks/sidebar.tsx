@@ -28,7 +28,7 @@ export const PANE = 'empstack'
 // The Switches name column in cells, indent included: the longest name with its colon and a space. The size groups indent 4.
 const SIZE_GROUPS: ReadonlySet<string> = new Set(['autocompact', 'subagent'])
 // A model's long name pushes its own value, not every row's.
-const switchNameWidth = ({ autocompact: _, ...switches }: SwitchesView) =>
+const switchNameWidth = ({ autocompact: _, unsized: __, ...switches }: SwitchesView) =>
   Math.max(
     ...Object.entries(switches).flatMap(([group, rows]) =>
       [rows].flat().flatMap(row => (typeof row === 'object' && row ? [(SIZE_GROUPS.has(group) ? 4 : 2) + row.name.length + 2] : [])),
@@ -832,6 +832,7 @@ export const register = (on: Parameters<Register>[0]) => {
                 [
                   { rows: [...view.switches.compaction, view.switches.adaptive, ...(view.switches.thisSession ? [view.switches.thisSession] : [])] },
                   { title: labels.builtinSizes, tipKey: 'ui/builtin sizes', rows: view.switches.autocompact },
+                  { folded: 'sizes', rows: view.switches.unsized },
                   { title: labels.agentSizes, tipKey: 'ui/agent sizes', rows: view.switches.subagent },
                 ],
               ],
@@ -841,7 +842,7 @@ export const register = (on: Parameters<Register>[0]) => {
               [labels.modelsName, 'ui/models', [{ notes: view.switches.modelsNote, rows: view.switches.models }]],
               [labels.callsName, 'ui/claude calls', [{ notes: view.switches.claudeCallsNote, rows: view.switches.claudeCalls }]],
               [labels.desktopName, 'ui/desktop', [{ rows: view.switches.desktop }]],
-            ] as [string, string, { title?: string; tipKey?: string; notes?: readonly string[]; rows: SwitchRow[] }[]][]
+            ] as [string, string, { title?: string; tipKey?: string; folded?: string; notes?: readonly string[]; rows: SwitchRow[] }[]][]
           ).filter(([, , groups]) => groups.some(group => group.rows.length > 0)).map(([title, headKey, groups], i) => {
             return (
             <Box key={`switches-${i}`} flexDirection="column" paddingLeft={2} marginTop={i > 0 ? 1 : 0}>
@@ -855,8 +856,10 @@ export const register = (on: Parameters<Register>[0]) => {
                     </Text>
                   </Box>,
                 )}
-              {groups.flatMap(({ title: sub, tipKey, notes, rows }) => {
+              {groups.flatMap(({ title: sub, tipKey, folded, notes, rows: all }) => {
+                const rows = folded === undefined || opened.has(folded) ? all : []
                 return [
+                ...(folded !== undefined && all.length > 0 ? [<Box key={`switch-fold:${folded}`} paddingLeft={2}>{opener(folded, `${labels.otherModels} ${all.length}${labels.unit}`)}</Box>] : []),
                 ...(sub
                   ? [
                       tipped(
@@ -881,7 +884,7 @@ export const register = (on: Parameters<Register>[0]) => {
                   const hint = row.hint ? <Text dimColor>{` ${row.hint}`}</Text> : null
                   const why = refused !== undefined && (refused.line === row.edit?.line || refused.line === row.extra?.edit?.line) ? refused.reason : undefined
                   const id = `${title}:${sub ?? notes?.[0] ?? ''}:${row.name}`
-                  const inset = sub ? 4 : 2
+                  const inset = sub !== undefined || folded !== undefined ? 4 : 2
                   return [
                     tipped(
                       switchTip(row),

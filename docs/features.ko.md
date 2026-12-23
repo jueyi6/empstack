@@ -211,12 +211,12 @@ Claude Code가 모델을 받는 모든 곳에서 GPT나 Gemini 모델을 쓸 수
 이름을 적으면 그 모델로 동작합니다.
 
 - **지금 대화:** `/model gpt-6-luna`, `/model gemini-helium`처럼 치거나 `claude --model` 뒤에 같은 이름을 적습니다. 연결하면 쓸 수 있는 모델이 모두 터미널의 `/model` 목록에도 나옵니다. empstack이 `settings.json`의 `modelPicker`에 그 줄을 적어 두며, 직접 넣은 줄은 건드리지 않습니다. 데스크톱 앱의 모델 선택 창에는 Claude 모델만 나오므로, 앱에서는 입력창에 `/model`과 이름을 직접 칩니다. 앱의 모델 버튼은 자기 목록에 있는 이름만 알아서 '지원되지 않는 모델'이라고 표시하므로, 실제로 동작하는 모델 이름은 empstack이 입력창 옆에 한 줄로 보여 줍니다.
-- **모든 서브에이전트:** 스위치보드에 `<스위치>: gpt high`, `gpt-6.2-sol high`나 `gemini-4-neon high` 같은 전체 이름, 또는 에이전트 파일의 `model: gpt-6-luna`. 사이드바에서 스위치 값을 누르면 Claude까지 쓸 수 있는 모델이 모두 나옵니다. `gpt`는 계정의 기본 모델이고 `gemini`는 Gemini Helium이며, 아래처럼 바꿀 수 있습니다. 말로 GPT나 Gemini 서브에이전트를 부탁하면 `empstack:gpt`나 `empstack:gemini`가 시작됩니다.
+- **모든 서브에이전트:** 스위치보드에 `<스위치>: gpt high`, `gpt-6.2-sol high`나 `gemini-4-neon high` 같은 전체 이름, 또는 에이전트 파일의 `model: gpt-6-luna`. 사이드바에서 스위치 값을 누르면 Claude 모델과 `gpt`, `gemini`가 나오고, 회사를 고르면 그 회사 모델이 종류마다 최신 하나씩 옆에 나옵니다. `gpt`는 계정의 기본 모델이고 `gemini`는 Gemini Helium이며, 아래처럼 바꿀 수 있습니다. 말로 GPT나 Gemini 서브에이전트를 부탁하면 `empstack:gpt`나 `empstack:gemini`가 시작됩니다.
 
 연결하면 같은 묶음에서 아래도 정할 수 있습니다. 스위치보드에 같은 줄을 직접 적어도 됩니다.
 
-- `gpt model: gpt-5.6-luna`, `gemini model: gemini-3.5-flash-lite`: `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`면 위의 기본 모델입니다. 사이드바에서 값을 누르면 쓸 수 있는 모델이 나옵니다.
-- `gpt-6-luna autocompact: 200k`, `gemini-3.8-flash autocompact: 200k`: 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. 사이드바에는 Haiku, Sonnet, Opus, Fable 아래에 쓸 수 있는 모델이 모두 한 줄씩 나옵니다. 줄이 없거나 `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 대부분 1M). GPT나 Gemini 서브에이전트는 그 종류가 쓰는 모델의 크기에 맞춰 압축됩니다.
+- `gpt model: gpt-5.6-luna`, `gemini model: gemini-3.5-flash-lite`: `gpt`나 `gemini`라고만 적었을 때 쓸 모델입니다. `auto`면 위의 기본 모델입니다. 사이드바에서 값을 누르면 종류마다 최신 모델이 나오고, 구버전은 `직접 입력…`으로 적습니다.
+- `gpt-6-luna autocompact: 200k`, `gemini-3.8-flash autocompact: 200k`: 그 모델로 도는 세션과 서브에이전트가 자동 압축되는 지점이며, 다음 세션부터 적용됩니다. 사이드바에는 Haiku, Sonnet, Opus, Fable 아래에 크기를 정한 모델만 나오고, 나머지는 종류마다 최신 하나씩 `다른 모델`에 접혀 있습니다. 구버전은 스위치보드에 줄을 적으면 됩니다. 줄이 없거나 `auto`면 모델 자체의 컨텍스트 크기입니다(GPT-6 Luna 272k, Gemini 모델 대부분 1M). GPT나 Gemini 서브에이전트는 그 종류가 쓰는 모델의 크기에 맞춰 압축됩니다.
 - `image model: gemini-nano-banana-3`: 그림을 부탁했을 때 그릴 모델입니다. 어떤 모델과 대화하든 쓸 수 있습니다. 대화하던 모델이 empstack의 `image` 도구를 부르면 그림을 파일로 저장해 보여 주고, 가진 그림을 고칠 수도 있습니다. `gpt`는 Codex의 이미지 생성으로, OpenAI 무료 요금제에는 없고 Codex 한도에서 나갑니다. Google의 이미지 모델은 결제를 연결한 키가 필요하고 장당 요금이 나갑니다(2026-12-21 기준 Nano Banana 3의 1K 그림이 $0.034). `auto`는 요금제에 있으면 `gpt`로 그리고, 안 되면 Gemini로 그립니다. `off`면 도구가 빠집니다. 그림을 못 그리면 모델이 이유와 해결 방법을 알려 주고, ChatGPT나 Gemini 웹에 붙여넣을 프롬프트도 줍니다. 웹에서는 무료 계정도 하루 몇 장을 만들 수 있습니다. 다른 도구처럼 실행 전에 Claude Code가 승인을 묻습니다.
 - `claude fallback`: 모델이 답할 수 없을 때 Claude가 이어받을지 정합니다.
 

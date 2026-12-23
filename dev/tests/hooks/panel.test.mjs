@@ -362,23 +362,42 @@ const guestRows = (lines, guests) => withGuests(lines, guests).guests;
 
 test("every model the person has gets a row for its size, beside Claude's, and its line is no agent type's", () => {
   const view = withGuests("gpt-two autocompact: 150k\nworker autocompact: 200k\n");
-  assert.deepEqual(view.autocompact.map(text), ["haiku: default", "sonnet: default", "opus: default", "fable: default", "gpt-one: default", "gpt-two: 150k", "gemini-helium: default", "gemma-4: default"]);
-  const { lists, ...sized } = view.autocompact[5];
+  assert.deepEqual(view.autocompact.map(text), ["haiku: default", "sonnet: default", "opus: default", "fable: default", "gpt-two: 150k"]);
+  assert.deepEqual(view.unsized.map(text), ["gpt-one: default", "gemini-helium: default", "gemma-4: default"]);
+  const { lists, ...sized } = view.autocompact[4];
   assert.deepEqual(sized, { name: "gpt-two", value: "150k", isClaudeCode: true, edit: { kind: "autocompact", line: "gpt-two autocompact", text: "150k" } });
   assert.deepEqual(lists, { parts: [{ value: "150k", options: ["default", "100k", "150k", "200k", "300k", "500k", "1M"] }], isFree: true });
-  assert.ok(withGuests("gpt-two autocompact: 120k\n").autocompact[5].lists.parts[0].options.includes("120k"), "a typed size is listed too");
+  assert.ok(withGuests("gpt-two autocompact: 120k\n").autocompact[4].lists.parts[0].options.includes("120k"), "a typed size is listed too");
   assert.deepEqual(view.subagent.map(text), ["worker: 200k"]);
   const session = { model: "opus", size: 150_000, isSessionOnly: false, autocompact: { haiku: "auto", sonnet: "auto", opus: "auto", fable: "auto", "gpt-two": 150_000 } };
-  assert.deepEqual(["150k", "200k", "auto"].map((size) => text(withGuests(`gpt-two autocompact: ${size}\n`, GUESTS, session).autocompact[5])), ["gpt-two: 150k", "gpt-two: 200k (next session)", "gpt-two: default (next session)"]);
+  assert.deepEqual(["150k", "200k", "auto"].map((size) => text(withGuests(`gpt-two autocompact: ${size}\n`, GUESTS, session).autocompact[4])), ["gpt-two: 150k", "gpt-two: 200k (next session)", "gpt-two: default (next session)"]);
+});
+
+test("an older model of a kind stands in no list, unless it is in use or has a size", () => {
+  const guests = { gpt: { id: "gpt-6-luna", models: ["gpt-6-luna", "gpt-5.6-luna", "gpt-5-luna"] } };
+  const of = (board) => {
+    const view = withGuests(board, guests);
+    return [view.autocompact.slice(4).map(text), view.unsized.map(text), view.guests[0].lists.parts[0].options];
+  };
+  assert.deepEqual(of(""), [[], ["gpt-6-luna: default"], ["auto", "gpt-6-luna"]]);
+  assert.deepEqual(of("gpt-5-luna autocompact: 150k\n"), [["gpt-5-luna: 150k"], ["gpt-6-luna: default"], ["auto", "gpt-6-luna"]]);
+  assert.deepEqual(of("gpt model: gpt-5.6-luna\n"), [[], ["gpt-6-luna: default", "gpt-5.6-luna: default"], ["auto", "gpt-6-luna", "gpt-5.6-luna"]]);
+  assert.deepEqual(withGuests("default: gpt-5-luna\n", guests).models[0].lists.parts[1].options, ["default model", "gpt-6-luna", "gpt-5-luna"]);
 });
 
 test("a switch lists every model there is with its effort and size, and a pick keeps the other parts", () => {
   const [row] = withGuests("default: opus high 150k\n").models;
   const { parts } = row.lists;
-  assert.deepEqual(parts[0].options, ["auto", "inherit", "haiku", "sonnet", "opus", "fable", "gpt-one", "gpt-two", "gemini-helium", "gemma-4"]);
-  assert.deepEqual(["gpt-two", "inherit", "opus"].map((choice) => picked(parts, 0, choice)), ["gpt-two high 150k", "inherit", "opus high 150k"]);
+  assert.deepEqual(parts[0].options, ["auto", "inherit", "haiku", "sonnet", "opus", "fable", "gpt", "gemini"]);
+  assert.deepEqual(["gpt", "inherit", "opus"].map((choice) => picked(parts, 0, choice)), ["gpt high 150k", "inherit", "opus high 150k"]);
   assert.deepEqual(parts.map(({ value }) => value), ["opus", "high", "150k"]);
   assert.deepEqual([picked(parts, 1, "default effort"), picked(parts, 2, "default size"), picked(parts, 2, "1M")], ["opus 150k", "opus high", "opus high 1M"]);
+  const gpt = withGuests("default: gpt high\n").models[0].lists.parts;
+  assert.deepEqual([gpt[1].value, gpt[1].options], ["default model", ["default model", "gpt-one", "gpt-two"]]);
+  assert.deepEqual([picked(gpt, 1, "gpt-two"), picked(gpt, 2, "low"), picked(gpt, 0, "sonnet")], ["gpt-two high", "gpt low", "sonnet high"]);
+  const named = withGuests("default: gpt-two high\n").models[0].lists.parts;
+  assert.deepEqual(named.map(({ value }) => value), ["gpt", "gpt-two", "high", "default size"]);
+  assert.deepEqual([picked(named, 1, "gpt-one"), picked(named, 1, "default model"), picked(named, 2, "low"), picked(named, 0, "gemini")], ["gpt-one high", "gpt high", "gpt-two low", "gemini high"]);
   const auto = withGuests("default: auto\n").models[0].lists.parts;
   assert.deepEqual([auto.length, picked(auto, 0, "sonnet")], [1, "sonnet"], "auto takes no effort or size");
   const view = withGuests("claude -p: opus high\narena runners: opus, gpt-one\n");
