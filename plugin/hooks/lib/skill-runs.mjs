@@ -255,7 +255,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     const head = rest.slice(0, rest.length - argv.length);
     const named = [...new Set([...inner, ...rest.flatMap(skillsIn)])];
     // `a:b`, where a drive's `C:/` stays whole.
-    for (const word of EXPORTS.has(rest[0]) ? rest : head) if (LOADS.test(word)) for (const piece of word.split(/[\s;,"'=]+|:(?![\\/])|(?<=[^\s:;,"'=]{2}):/)) run(skillsIn(piece));
+    for (const word of EXPORTS.has(rest[0]) ? rest : head) if (LOADS.test(word)) for (const piece of word.split(/[\s;,"'=]+|(?<!\$env):(?![\\/])|(?<=[^\s:;,"'=]{2})(?<!\$env):/i)) run(skillsIn(piece));
     if (to.length && (named.length || fed.length)) copied([], to, [...named, ...fed]);
     if (!argv.length) {
       const [, name] = /^(\w+)=$/.exec(rest.at(-1) ?? "") ?? [];

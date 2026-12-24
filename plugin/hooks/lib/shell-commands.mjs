@@ -258,6 +258,6 @@ export const fromPowerShell = (text) =>
     .replace(/`(\r\n|[\s\S])/g, " ")
     .replace(/'[^']*'|"[^"]*"|<#[\s\S]*?#>/g, (m) => (m.startsWith("<#") ? " " : m))
     .replace(/\\/g, "/")
-    .replace(/\$env:(\w+)\s*\+?=\s*(?=["'])/gi, "$1=")
+    .replace(/\$env:(\w+)\s*\+?=\s*(?=["'])/gi, (_, name) => `${name.toUpperCase()}=`)
     .replace(/\$[\w:]+\s*=(?!=)/g, "")
     .replace(/'[^']*'|"[^"]*"|\$\{[^}]*\}|\$?\(|[{}]/g, (m) => (m.endsWith("(") ? "$(" : m === "{" || m === "}" ? ";" : m));
