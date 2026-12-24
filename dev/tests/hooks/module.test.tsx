@@ -83,6 +83,8 @@ function base64(bytes: Uint8Array) {
 }
 
 type World = {
+  // Awaited once an agent has started, before its spawn answers.
+  spawnHeld?: () => Promise<void>
   language?: string
   switches?: string | null
   history?: () => SessionMessage[]
@@ -204,6 +206,7 @@ const engine = (
     breakdown,
     compactsAt,
     usd,
+    spawnHeld,
     planUse = {},
     unplaced,
     kept = [],
@@ -529,11 +532,13 @@ const engine = (
     registered.push(e)
     return { value: { agent: `empstack:${e.name}` } }
   })
-  on('agent.spawn', (_, e) => {
+  on('agent.spawn', async (_, e) => {
     types.push(e.subagentType)
     prompts.push(e.prompt)
     models.push(e.model)
-    return { model: 'claude-opus-5-5', agentId: e.resume?.agentId ?? `a${types.length}` }
+    const result = { model: 'claude-opus-5-5', agentId: e.resume?.agentId ?? `a${types.length}` }
+    await spawnHeld?.()
+    return result
   })
   return {
     clock,
@@ -1980,6 +1985,56 @@ test('adaptive: the context tool ends the turn only where it queued a compaction
   expect(((await ask($, KEEP)) as { isEnd?: boolean }).isEnd).toBe(true)
   const isOffered = async (tool: string, agentId?: string) => ((await $.tool.offer({ tool, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered
   expect([await isOffered(CONTEXT), await isOffered(CONTEXT, 'a1'), await isOffered('mcp__gh__list', 'a1')]).toEqual([true, false, true])
+})
+
+test("in an empstack session the Agent tool is off the list of a subagent that may start none, from its first request on", async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  const IN_EMPSTACK = { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) }
+  const { edit } = engine(on, { switches: '', disk: IN_EMPSTACK })
+  await $.session.start(START)
+  const isOffered = async (agentId?: string, tool = 'Agent') => ((await $.tool.offer({ tool, for: 'list', provider: { kind: 'engine' }, ...(agentId && { agentId }) } as never)) as { isOffered: boolean }).isOffered
+  const spawn = async (e: object = {}) => ((await $.agent.spawn({ ...SPAWN, prompt: 'Goal: x.', ...e } as never)) as { agentId: string }).agentId
+  const plain = await spawn()
+  const owner = await spawn({ prompt: 'Goal: ship it.\nSwitch: autopilot owner' })
+  const nested = await spawn({ prompt: 'Goal: y.\nSwitch: autopilot owner', parentAgentId: owner })
+  const fork = await spawn({ subagentType: 'fork', fork: true })
+  expect([await isOffered(), await isOffered(plain), await isOffered(owner), await isOffered(nested), await isOffered(fork), await isOffered('unknown'), await isOffered(plain, 'Bash')]).toEqual([true, false, true, false, true, true, true])
+  // A switch edited meanwhile holds for the next one: bringing the tool back would write a running agent's cache again.
+  edit('nested subagents: on\n')
+  await $.prompt.submit(typed('hi'))
+  const free = await spawn()
+  expect([await isOffered(plain), await isOffered(free)]).toEqual([false, true])
+})
+
+test('a tool list asked for before its spawn has come back waits for it, half a second at most', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  let started = () => {}
+  const running = new Promise<void>(resolve => (started = resolve))
+  const spawnHeld = () => (started(), held)
+  const { clock } = engine(on, { switches: '', spawnHeld, disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' })) } })
+  await $.session.start(START)
+  const isOffered = async (agentId: string) => ((await $.tool.offer({ tool: 'Agent', for: 'list', provider: { kind: 'engine' }, agentId } as never)) as { isOffered: boolean }).isOffered
+  const spawn = $.agent.spawn({ ...SPAWN, prompt: 'Goal: x.' } as never)
+  await running
+  const stranger = isOffered('a9')
+  await settled()
+  await clock.advance(500)
+  expect(await stranger).toBe(true)
+  const early = isOffered('a1')
+  await settled()
+  release()
+  expect(await early).toBe(false)
+  await spawn
+})
+
+test('outside an empstack session a subagent keeps the Agent tool, as the gate lets it start its own', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  engine(on, { switches: 'nested subagents: off\n', disk: { '/t.jsonl': jsonl(said('fix it')) } })
+  await $.session.start(START)
+  const { agentId } = (await $.agent.spawn({ ...SPAWN, prompt: 'Goal: x.' } as never)) as { agentId: string }
+  expect(((await $.tool.offer({ tool: 'Agent', for: 'list', provider: { kind: 'engine' }, agentId } as never)) as { isOffered: boolean }).isOffered).toBe(true)
 })
 
 test('adaptive: every prompt carries a short meter, asking about room past 75% of where it compacts', async ($, on) => {

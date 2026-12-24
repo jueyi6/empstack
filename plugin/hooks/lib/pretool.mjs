@@ -111,13 +111,14 @@ export async function subagent(transcriptPath, agentId, io) {
   return { depth, brief: textOf(json(end < 0 ? head : head.slice(0, end))?.message?.content) };
 }
 
+// Whether a subagent may start agents of its own, by its depth, its brief and the `nested subagents` switch.
+export const mayStartAgents = ({ depth, brief }, allowed) => depth <= 1 && (allowed === "on" || (allowed === "autopilot" && switchLine(brief) === "autopilot owner"));
+
 async function nested({ transcript_path, agent_id }, allowed, io) {
   const caller = await subagent(transcript_path, agent_id, io);
-  if (!caller) return;
+  if (!caller || mayStartAgents(caller, allowed)) return;
   if (caller.depth > 1) return { deny: nestedDenial("A nested subagent may not start agents.") };
-  if (allowed === "on") return;
   if (allowed === "off") return { deny: nestedDenial(`Subagents may not start agents: "nested subagents: off" in ${await io.switchesFile()}.`) };
-  if (switchLine(caller.brief) === "autopilot owner") return;
   return {
     deny: nestedDenial(
       `Only an autopilot owner may start agents ("nested subagents: autopilot" in ${await io.switchesFile()}), and your brief has no "Switch: autopilot owner" line.`,

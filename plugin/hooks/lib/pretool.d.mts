@@ -12,5 +12,6 @@ export type PreToolInput = {
 }
 export type PreToolResult = { deny?: string; updatedInput?: Record<string, unknown>; context?: string }
 export declare function isEmpstackSession(transcriptPath: string, io: Io): Promise<boolean>
+export declare function mayStartAgents(agent: { depth: number; brief: string }, allowed: string): boolean
 export declare const pickedSpawns: Set<string | undefined>
 export declare function preToolUse(input: PreToolInput, io: Io): Promise<PreToolResult>

@@ -281,7 +281,7 @@ By default the lead states its delegation plan in one sentence and spawns. With 
 
 ### Spawn guard
 
-By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that.
+By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that. In a session that uses the empstack skill, a subagent that may start none does not get the `Agent` tool at all, which saves about 3,600 characters in each of its requests.
 
 ### File collisions
 

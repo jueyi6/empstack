@@ -6,7 +6,7 @@ import { io } from './io'
 import { COPIED, agentFile } from './lib/agent-file.mjs'
 import { isWorker, workerBrief } from './lib/contract.mjs'
 import { under } from './lib/paths.mjs'
-import { isEmpstackSession } from './lib/pretool.mjs'
+import { isEmpstackSession, mayStartAgents } from './lib/pretool.mjs'
 import { CLAUDE_CALLS, WORKER, agentSize, guestOf, isAgentTypeName, sizeName, valueFor } from './lib/switchboard.mjs'
 import type { Switchboard } from './lib/switchboard.mjs'
 import type { Uncopied } from './panel'
@@ -131,14 +131,51 @@ function onCopy(e: AgentSpawnInput, plugin: string): AgentSpawnInput {
 // Transcripts known to have invoked empstack; one never stops being one.
 const empstackSessions = new Set<string>()
 
+async function isInEmpstack($: EngineInterface) {
+  const { transcriptPath } = await $.session.info()
+  if (empstackSessions.has(transcriptPath)) return true
+  if (!(await isEmpstackSession(transcriptPath, io($)))) return false
+  empstackSessions.add(transcriptPath)
+  return true
+}
+
+// Running subagents whose every Agent call the gate (lib/pretool.mjs) would refuse. Their tool list goes without it: 3,600 characters a request on Claude Code 2.1.358 with the system prompt overlay on, 5,400 without.
+// Settled once at the spawn, since a list that changes writes the whole cache again.
+const settledSpawns = new Map<string, boolean>()
+let spawning = 0
+const waiting: (() => void)[] = []
+
+// Every spawn is counted while it starts: Claude Code asks for the list of an agent it has just started before the spawn's hooks have its id.
+export async function settling<T extends { agentId?: string }>(run: () => Promise<T>, isBarred: boolean) {
+  spawning++
+  try {
+    const result = await run()
+    if (result.agentId !== undefined && !settledSpawns.has(result.agentId)) settledSpawns.set(result.agentId, isBarred)
+    return result
+  } finally {
+    spawning--
+    for (const wake of waiting.splice(0)) wake()
+  }
+}
+
+const LIST_WAIT_MS = 500
+
+export async function lacksAgentTool($: EngineInterface, agentId: string) {
+  let isLate = false
+  const late = settledSpawns.has(agentId) || spawning === 0 ? undefined : $.clock.sleep(LIST_WAIT_MS).then(() => (isLate = true))
+  while (!settledSpawns.has(agentId) && spawning > 0 && !isLate) await Promise.race([late, new Promise<void>(resolve => waiting.push(resolve))])
+  return settledSpawns.get(agentId) === true
+}
+
+// A fork reads its parent's cache, so its list stays the parent's.
+export async function startsNone($: EngineInterface, e: AgentSpawnInput) {
+  if (e.fork || mayStartAgents({ depth: e.parentAgentId === undefined ? 1 : 2, brief: e.prompt }, board.nestedSubagents)) return false
+  return isInEmpstack($).catch(() => false)
+}
+
 // In an empstack session a worker's brief opens with the worker rules (lib/contract.mjs).
 async function withRules($: EngineInterface, e: AgentSpawnInput): Promise<AgentSpawnInput> {
-  if (!isWorker(e.subagentType)) return e
-  const { transcriptPath } = await $.session.info()
-  if (!empstackSessions.has(transcriptPath)) {
-    if (!(await isEmpstackSession(transcriptPath, io($)))) return e
-    empstackSessions.add(transcriptPath)
-  }
+  if (!isWorker(e.subagentType) || !(await isInEmpstack($))) return e
   const folder = under($.plugin.root, 'skills', 'empstack')
   const [worker, contract] = await Promise.all([$.fs.read(under(folder, 'worker.md')), $.fs.read(under(folder, 'references', 'worker-contract.md'))])
   const prompt = workerBrief(e.subagentType, e.prompt, { folder, worker, contract })

@@ -33,7 +33,7 @@ import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestio
 import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
 import { commandRun, commandUnfinished, skillCalled, skillRead, skillTyped, skillUnfinished, typedUnfinished } from './skill-check'
 import { pruneSkills, recordSkill, recordsOf } from './skill-records'
-import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
+import { changedSpawn, findAgents, lacksAgentTool, newTurnCopies, registerCopies, restartCopies, settling, startsNone } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
 import { board, isAdaptive, labels, loadConfigs, readLanguages, reread, started, syncBoard } from './switches'
 import { keepUsage, noteCall } from './totals'
@@ -210,6 +210,8 @@ export const register: Register = (on, options) => {
 
   // A fork keeps its parent's list, so the refusal above stays.
   on('tool.offer', { tool: 'mcp__empstack__adaptive-autocompact', for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
+
+  on('tool.offer', { tool: 'Agent', for: 'list' }, async ($, e, next) => (e.agentId !== undefined && (await lacksAgentTool($, e.agentId)) ? { isOffered: false } : next(e)))
 
   on('tool.run', { tool: 'mcp__empstack__image' }, ($, e, next) => draw($, e, next.signal))
 
@@ -421,7 +423,8 @@ export const register: Register = (on, options) => {
   on('agent.spawn', async ($, e, next) => {
     // Claude Code takes no change to a resumed run.
     const spawn = e.resume ? e : await changedSpawn($, e)
-    const result = e.resume ? await next(e) : await spawnedOn($, spawn, next)
+    const isBarred = !e.resume && (await startsNone($, e))
+    const result = await settling(() => (e.resume ? next(e) : spawnedOn($, spawn, next)), isBarred)
     const id = result.agentId
     if (id === undefined) return result
     try {
