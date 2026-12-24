@@ -45,6 +45,7 @@
 - Repo tooling: `routing/descriptions.mjs` shows the score of the skills in the model's listing on a line of its own, as empstack starts every other skill by path. `bench-reach.mjs` prints the 90th percentile beside each median, and the two trees take turns instead of one running after the other.
 - TokenEconomizer no longer tells you at a session's start that it added a map or learned facts, or read earlier sessions. Those notices asked for nothing. `/empstack:te-status` and `/empstack:te-microskills` still show it.
 - docs: the pages describe what changed since the last release in the finish checks, the skill and install checks, autocompact, GPT and Gemini models, sessions and the sidebar.
+- docs: the features page says what a skill check costs, by the size of the skill.
 
 ### Fixed
 
