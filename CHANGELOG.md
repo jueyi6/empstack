@@ -118,6 +118,7 @@
 - A reply that ends on a question for you is no longer sent back over open plan steps when one more sentence, a `Sources:` line or a list of sources comes after the question. The same holds for a question in Japanese or Chinese, which puts no space after it.
 - Claude is no longer sent back to "open plan steps" while a command it started still runs, when a subagent's report or a note of the desktop app comes in meanwhile. Such a message was taken for a new request of yours, which forgot what the work was waiting for.
 - Sidebar: the tips on autocompact sizes say that Claude Code compacts about 33k before the size. They called the size the place where it compacts, so a size of 133k beside a meter at 100k looked wrong.
+- Desktop app: a message that comes in while Claude's own `/compact` still waits no longer leads to two compactions in a row, the second with nothing told to keep. A second call changes the waiting one, and a request your message overtook stays in the summary.
 
 ## 0.15.51.28 (2026-12-24)
 

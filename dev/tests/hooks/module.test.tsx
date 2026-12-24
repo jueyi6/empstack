@@ -1792,6 +1792,7 @@ const KEEP = { compact: 'keep the API design', next: 'build the importer' }
 // The summarizer is told to leave out the request that follows it.
 const KEPT = 'keep the API design\n\nThe next request arrives as its own message right after this summary. Leave it out of the summary: build the importer'
 const QUEUED = 'empstack compacts as this turn ends. End it now in one line.'
+const ALREADY = 'empstack has a compaction queued already, which now keeps this. End this turn in one line.'
 const ONCE = 'Not compacting: this request already compacted once. Answer it.'
 
 test('with adaptive autocompact off, prompts carry no size, no context tool is listed, and a turn end does nothing', async ($, on) => {
@@ -2093,7 +2094,7 @@ test('adaptive: a prompt of the person\'s that comes in while empstack compacts 
   await ask($, KEEP)
   await $.turn.complete(answered('Done.'))
   expect(sent.prompts()).toEqual([])
-  expect(sent.contexts()).toEqual([['empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: build the importer', 'Context: 120k tokens in use, auto-compacts at 967k.']])
+  expect(sent.contexts()).toEqual([['empstack did not send the request you queued before compacting, as the person spoke first; the compaction itself still runs after this turn. Answer them; take it up only if it still fits: build the importer', 'Context: 120k tokens in use, auto-compacts at 967k.']])
   sent.meanwhile = undefined
   await $.prompt.submit(typed('and then'))
   expect(sent.contexts()[1]).toEqual(['Context: 120k tokens in use, auto-compacts at 967k.'])
@@ -2128,6 +2129,54 @@ test('adaptive: a request the person overtook stays unsent when, in their turn, 
   await ask($, KEEP)
   await $.turn.complete(answered('Done.'))
   expect(sent.prompts()).toEqual([['fix the sidebar']])
+})
+
+test('adaptive: a second call while a /compact still waits changes that one, so one compaction runs, with the last text to keep and the last request', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  const compacts = () => $.session.compact({ trigger: 'manual', messages: SAID_HI })
+  sent.meanwhile = async () => {
+    await $.prompt.submit(typed('the sidebar looks off'))
+    expect(await ask($, { compact: 'keep the sidebar', next: 'fix the sidebar' })).toEqual({ result: ALREADY, isEnd: true })
+    await $.turn.complete(answered('Compacting first.'))
+    await compacts()
+  }
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.commands).toEqual([''])
+  expect(sent.compactions).toEqual(['keep the sidebar\n\nThe next request arrives as its own message right after this summary. Leave it out of the summary: fix the sidebar'])
+  expect(sent.prompts()).toEqual([['fix the sidebar']])
+  // It ran, so this request compacts no more and the next one may.
+  expect(await ask($, KEEP)).toEqual({ result: ONCE })
+  sent.meanwhile = compacts
+  await $.prompt.submit(typed('next task'))
+  expect(await ask($, { compact: 'keep the plan' })).toEqual({ result: QUEUED, isEnd: true })
+  await $.turn.complete(answered('Done.'))
+  expect([sent.commands.length, sent.compactions.at(-1)]).toEqual([2, 'keep the plan'])
+})
+
+test('adaptive: a second call in the turn of a report keeps the request the first one queued, and a request the person overtook stays in the summary', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  sent.meanwhile = async () => {
+    await $.prompt.submit({ text: '<task-notification>done</task-notification>', wait: false, origin: { kind: 'task-notification' } } as never)
+    expect(await ask($, { compact: 'keep the report' })).toEqual({ result: ALREADY, isEnd: true })
+    await $.turn.complete(answered('Compacting first.'))
+    await $.session.compact({ trigger: 'manual', messages: SAID_HI })
+  }
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions).toEqual([KEPT.replace('keep the API design', 'keep the report')])
+  expect(sent.prompts().map(([text]) => text)).toEqual(['build the importer'])
+  sent.meanwhile = async () => {
+    await $.prompt.submit(typed('the sidebar looks off'))
+    await $.session.compact({ trigger: 'manual', messages: SAID_HI })
+  }
+  await $.prompt.submit(typed('next task'))
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.compactions.at(-1)).toBe('keep the API design')
+  expect(sent.commands.length).toBe(2)
 })
 
 test('adaptive: a /clear while empstack compacts ends the old request, whether that compaction finishes or fails', async ($, on) => {

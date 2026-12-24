@@ -25,13 +25,18 @@ let general: unknown
 // One adaptive compaction per request, so a Lead that asks again in the turn its
 // own compaction started cannot loop. A task notification is no request.
 let isArmed = true
-let queued: { compact: string; next?: string } | undefined
+type Carried = { text: string; isOvertaken: boolean }
+type Job = { compact: string; next?: Carried; isSent?: boolean }
+let queued: Job | undefined
 export const isCompacting = () => queued !== undefined
-let keep: string | undefined
+// The job whose /compact is in a headless session's queue and has not begun. A message that came in before it takes its turn first,
+// and a call in that turn changes this job, so one compaction runs.
+let waiting: Job | undefined
+// The job whose text the next /compact takes.
+let kept: Job | undefined
 // The requests act() carries on, each from its compaction's start until its own prompt comes in. A prompt the person
 // types while /compact runs is queued ahead of it, so the request would land after the Lead's answer, read as the person's.
-// The person's turn can compact again while one still waits in the queue.
-const carried: { text: string; isOvertaken: boolean }[] = []
+const carried: Carried[] = []
 // Typed in the terminal, sent through Remote Control, an SDK host, or the desktop app (`human`, 2.1.347).
 const PERSON = new Set(['composer', 'bridge', 'sdk', 'human'])
 // The desktop app's own reports come through the SDK too.
@@ -85,7 +90,8 @@ export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string 
   if (e.command || !isPersons(e)) return []
   const open = carried.filter(entry => !entry.isOvertaken)
   for (const entry of open) entry.isOvertaken = true
-  return open.map(entry => `empstack did not send the request you queued before compacting, as the person spoke first. Answer them; take it up only if it still fits: ${entry.text}`)
+  const still = waiting ? '; the compaction itself still runs after this turn' : ''
+  return open.map(entry => `empstack did not send the request you queued before compacting, as the person spoke first${still}. Answer them; take it up only if it still fits: ${entry.text}`)
 }
 
 export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<string[]> {
@@ -185,7 +191,7 @@ export async function restarted($: EngineInterface) {
   failure = undefined
   conversation++
   queued = undefined
-  keep = undefined
+  waiting = kept = undefined
   for (const entry of carried) entry.isOvertaken = true
   await compacted($)
 }
@@ -228,24 +234,28 @@ export async function setSessionAutocompact($: EngineInterface, arg: string): Pr
 
 // The interactive CLI compacts through $.session.compact; a headless session (SDK, -p, desktop app) refuses that and uses /compact, which runs once idle, before `next`.
 // The desktop app shows that /compact as the person's message, so it goes bare and summaryOf hands the summarizer the instructions.
-async function compactWith($: EngineInterface, instructions: string) {
+async function compactWith($: EngineInterface, job: Job) {
   if (!isInteractive) {
-    keep = instructions
+    waiting = kept = job
     try {
       await $.command.run({ command: 'compact' })
     } catch (error) {
-      keep = undefined
+      kept = undefined
       throw error
+    } finally {
+      if (waiting === job) waiting = undefined
     }
     return true
   }
-  return !('skip' in (await $.session.compact({ instructions: withShape(instructions) })))
+  return !('skip' in (await $.session.compact({ instructions: withShape(instructionsOf(job)) })))
 }
 
 export function summaryOf(): string | undefined {
-  const text = keep
-  keep = undefined
-  return text
+  const job = kept
+  waiting = kept = undefined
+  // The message that came in ahead armed another one.
+  if (job) isArmed = false
+  return job && instructionsOf(job)
 }
 
 const given = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
@@ -273,10 +283,20 @@ export async function request($: EngineInterface, e: Request) {
       said.push(sizeNote(now.tokens, now.window))
     }
   }
-  if (compact && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
+  const next = given(e.next)
+  if (compact && waiting) {
+    waiting.compact = compact
+    if (next) {
+      drop(waiting.next)
+      waiting.next = { text: next, isOvertaken: false }
+      carried.push(waiting.next)
+    }
+    queued = waiting
+    said.push('empstack has a compaction queued already, which now keeps this. End this turn in one line.')
+  } else if (compact && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
   else if (compact) {
     isArmed = false
-    queued = { compact, next: given(e.next) }
+    queued = { compact, next: next === undefined ? undefined : { text: next, isOvertaken: false } }
     said.push('empstack compacts as this turn ends. End it now in one line.')
   }
   // The call ends the turn, which saves the request that only closes it. A Claude Code without isEnd reads the words.
@@ -284,10 +304,15 @@ export async function request($: EngineInterface, e: Request) {
 }
 
 // The request carried on arrives as its own message, so the summary leaves it out.
-const without = (compact: string, next: string | undefined) =>
-  next ? `${compact}
+const instructionsOf = ({ compact, next }: Job) =>
+  next && !next.isOvertaken ? `${compact}
 
-The next request arrives as its own message right after this summary. Leave it out of the summary: ${next}` : compact
+The next request arrives as its own message right after this summary. Leave it out of the summary: ${next.text}` : compact
+
+function drop(entry: Carried | undefined) {
+  const at = entry ? carried.indexOf(entry) : -1
+  if (at >= 0) carried.splice(at, 1)
+}
 
 // An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row sidebar.tsx draws empty.
 // A vetoed compaction drops the request too; one that failed still sends it, so the Lead's turn is not lost, and says it did not compact.
@@ -295,16 +320,17 @@ export async function act($: EngineInterface, isAnswered: boolean) {
   const job = queued
   if (!job) return
   queued = undefined
+  if (job.isSent) return
+  job.isSent = true
   const startedIn = conversation
   try {
     if (!isAnswered) return
     isCheckpointed = false
-    const mine = job.next === undefined ? undefined : { text: job.next, isOvertaken: false }
-    if (mine) carried.push(mine)
+    if (job.next) carried.push(job.next)
     try {
       let isCompacted: boolean
       try {
-        isCompacted = await compactWith($, without(job.compact, job.next))
+        isCompacted = await compactWith($, job)
       } catch (error) {
         if (startedIn !== conversation) return
         report($, 'adaptive compaction', error)
@@ -313,10 +339,9 @@ export async function act($: EngineInterface, isAnswered: boolean) {
       }
       // A request the person already overtook is not sent: Claude Code would show its drop as a hook blocking a prompt.
       // It resolves once the prompt came in or was dropped.
-      if (isCompacted && job.next && !mine?.isOvertaken) await $.prompt.submit({ text: job.next })
+      if (isCompacted && job.next && !job.next.isOvertaken) await $.prompt.submit({ text: job.next.text })
     } finally {
-      const at = mine ? carried.indexOf(mine) : -1
-      if (at >= 0) carried.splice(at, 1)
+      drop(job.next)
     }
   } catch (error) {
     report($, 'adaptive compaction', error)
