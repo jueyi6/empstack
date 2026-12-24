@@ -1,0 +1,221 @@
+// The hooks module as it is, in plain Node, with a small stand-in for the engine: what Claude Code's own test kit cannot raise, an API request
+// (http.fetch) and the person closing the sidebar (ui.close). Everything else about the module is in module.test.tsx, which needs the `claude` program.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TSC } from "../../tools/hooks-typecheck.mjs";
+
+const HOOKS = join(import.meta.dirname, "..", "..", "..", "plugin", "hooks");
+const it = (name, body) => test(name, { skip: !existsSync(TSC) && "tsc is not installed (npm ci --ignore-scripts in plugin/skills/empstack/scripts)" }, body);
+
+let out;
+before(() => {
+  if (!existsSync(TSC)) return;
+  out = mkdtempSync(join(tmpdir(), "empstack-module-"));
+  const slashed = (path) => path.replace(/\\/g, "/");
+  const compilerOptions = {
+    target: "es2023", module: "commonjs", moduleResolution: "bundler", jsx: "react", jsxFactory: "h", jsxFragmentFactory: "Fragment",
+    noCheck: true, types: [], rootDir: slashed(HOOKS), outDir: slashed(join(out, "hooks")),
+  };
+  writeFileSync(join(out, "tsconfig.json"), JSON.stringify({ compilerOptions, include: ["*.ts", "*.tsx"].map((files) => slashed(join(HOOKS, files))) }));
+  const { status, stdout } = spawnSync(process.execPath, [TSC, "-p", out], { encoding: "utf8" });
+  assert.equal(status, 0, stdout);
+  cpSync(join(HOOKS, "lib"), join(out, "hooks", "lib"), { recursive: true });
+});
+after(() => out && rmSync(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+
+const ANTHROPIC = "https://api.anthropic.com/v1/messages?beta=true";
+const SIGN_IN = "Bearer person-sign-in";
+const GUESTS = {
+  gpt: { id: "gpt-one", name: "GPT-One", window: 272_000 },
+  gemini: { id: "gemini-helium", name: "Gemini Helium", window: 1_048_576 },
+};
+
+const TABLE = readFileSync(join(HOOKS, "lib", "prompt-overlay.json"), "utf8");
+
+// The module loaded anew, over files and processes in memory. `answers` gives the status of each request that leaves, 200 by default.
+function engine(world = {}) {
+  const { files, dataRules, unwritable, answers } = { files: {}, dataRules: [], unwritable: () => false, answers: () => 200, ...world };
+  const require = createRequire(join(out, "hooks", "module.js"));
+  for (const file of Object.keys(require.cache)) if (file.endsWith(".js")) delete require.cache[file];
+  const hooks = [];
+  const on = (event, ...rest) => {
+    hooks.push({ event, matcher: rest.length > 1 ? rest[0] : {}, hook: rest.at(-1) });
+    return { catch: () => undefined };
+  };
+  require("./module.js").register(on, {});
+
+  const env = { HOME: "/home/u", CLAUDE_CONFIG_DIR: "/c", EMPSTACK_STATE_DIR: "/state", PATH: "/bin" };
+  const disk = new Map(Object.entries({ "/bin/node": "", "/bin/codex": "", "/state/gemini-key.json": "{}", "/plugin/hooks/lib/prompt-overlay.json": TABLE, ...files }));
+  const store = new Map();
+  const opened = [];
+  const bridges = [];
+  const $ = {
+    plugin: { name: "empstack", root: "/plugin" },
+    env: { get: async (name) => env[name], set: async (name, value) => void (env[name] = value) },
+    session: { id: async () => "S1", info: async () => ({ platform: "linux", transcriptPath: "/p/S1.jsonl", dataRules }), model: async () => "claude-opus-5-5" },
+    clock: { now: async () => Date.now(), sleep: async () => undefined },
+    fs: {
+      exists: async (path) => disk.has(path),
+      stat: async (path) => (disk.has(path) ? { mtimeMs: 0, size: disk.get(path).length, version: 1 } : Promise.reject(new Error(`ENOENT ${path}`))),
+      list: async () => [],
+      read: async (path) => disk.get(path) ?? Promise.reject(new Error(`ENOENT ${path}`)),
+      write: async (path, text) => {
+        if (unwritable(path)) throw new Error("no space left on device");
+        disk.set(path, text);
+        return { isSet: true };
+      },
+      rename: async (from, to) => void (disk.set(to, disk.get(from)), disk.delete(from)),
+      remove: async (path) => void disk.delete(path),
+    },
+    process: {
+      hookEnv: async () => ({}),
+      run: async () => ({ exitCode: 0, stdout: "codex-cli 0.200.0", stderr: "" }),
+      // A bridge says where it listens and then nothing until its process ends.
+      open: async ({ argv }) => {
+        const company = /(gpt|gemini)-bridge\.mjs$/.exec(argv[1])[1];
+        const bridge = { argv, company, port: 7001 + bridges.length, token: `token-${bridges.length}` };
+        const model = GUESTS[company];
+        bridge.pieces = [{ stream: "stdout", text: `${JSON.stringify({ port: bridge.port, token: bridge.token, model, models: [model] })}\n` }];
+        bridge.ended = new Promise((resolve) => (bridge.end = () => resolve({ exit: 1 })));
+        bridges.push(bridge);
+        return { token: bridge };
+      },
+      read: async ({ token }) => token.pieces.shift() ?? token.ended,
+      close: async ({ token }) => token.end(),
+    },
+    store: { get: async (key) => store.get(key), set: async (key, value) => void store.set(key, value), delete: async (key) => store.delete(key), keys: async () => [...store.keys()] },
+    agent: { register: async () => ({ dispose: async () => undefined }) },
+    tool: { list: async () => [], register: async () => ({ dispose: async () => undefined }) },
+    ui: { invalidate: () => undefined, toast: () => undefined, status: () => undefined, open: async ({ id }) => (opened.push(id), { isPlaced: true }) },
+  };
+
+  // Raises an event for the hooks on it, as the engine does; `bottom` is what is beneath them all.
+  const raise = async (event, e, bottom, origin = { plugin: "engine", tier: "core" }) => {
+    const chain = hooks.filter((h) => h.event === event && Object.entries(h.matcher).every(([key, value]) => e[key] === value));
+    assert.ok(chain.length > 0, `no hook on ${event}`);
+    const at = (i) => (i === chain.length ? bottom : (given) => chain[i].hook($, given, Object.assign(at(i + 1), { origin })));
+    return at(0)(e);
+  };
+  const sent = [];
+  const send = async (body, { url = ANTHROPIC, origin } = {}) => {
+    const e = { url, init: { method: "POST", headers: { "content-type": "application/json", authorization: SIGN_IN, "x-api-key": "person-key" }, body: JSON.stringify(body) } };
+    const got = await raise("http.fetch", e, async (out) => {
+      sent.push(out);
+      const status = answers(sent.length);
+      return { value: { status, ok: status === 200, headers: {}, text: "{}" } };
+    }, origin);
+    return { e, got: got.value };
+  };
+  return { $, disk, store, opened, bridges, raise, sent, send, require, errors: () => disk.get("/state/hook-errors.log") ?? "" };
+}
+
+const asks = (model, more) => ({ model, messages: [{ role: "user", content: "Hi" }], ...more });
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+const LONG = Array.from({ length: 120 }, (_, i) => `INFO worker ${i} tick ${i * 7}`).join("\n");
+const ranBash = (id) => [
+  { role: "user", content: "Run it" },
+  { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: "npm test" } }] },
+  { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: LONG }] },
+];
+const copyOf = (id) => `/p/S1/tool-results/empstack-fold-${id}.txt`;
+
+it("a Claude request with nothing to change goes out as it came, sign-in and all", async () => {
+  const { send, sent, bridges, errors } = engine();
+  const { e } = await send(asks("claude-opus-5-5", { system: [{ type: "text", text: "A prompt no rule knows." }] }));
+  assert.deepEqual(sent, [e]);
+  assert.deepEqual([bridges.length, errors()], [0, ""]);
+});
+
+it("one Claude request gets the person's overlay rules and its long output folded, and a 400 sends it as it came", async () => {
+  const files = { "/c/empstack/prompt-overlay.md": "find:\n```\nBe verbose.\n```\nreplace:\n```\nBe brief.\n```\n" };
+  const body = { model: "claude-opus-5-5", system: [{ type: "text", text: "Be verbose." }], messages: ranBash("toolu_1") };
+  const { send, sent, disk } = engine({ files });
+  await send(body);
+  assert.equal(sent.length, 1);
+  const got = JSON.parse(sent[0].init.body);
+  assert.equal(got.system[0].text, "Be brief.");
+  assert.ok(got.messages[2].content[0].content.includes(copyOf("toolu_1")), got.messages[2].content[0].content);
+  assert.equal(disk.get(copyOf("toolu_1")), LONG);
+  assert.match(sent[0].init.headers["anthropic-beta"], /clear-at/);
+  assert.equal(sent[0].init.headers.authorization, SIGN_IN);
+
+  const refusing = engine({ files, answers: (n) => (n < 4 ? 400 : 200) });
+  const { e, got: last } = await refusing.send(body);
+  assert.deepEqual([refusing.sent.at(-1).init.body, last.status], [e.init.body, 200]);
+});
+
+it("an output whose copy cannot be saved goes to the model whole", async () => {
+  const { send, sent } = engine({ unwritable: (path) => path.startsWith("/p/") });
+  const { e } = await send({ model: "claude-opus-5-5", messages: ranBash("toolu_2") });
+  assert.deepEqual(sent, [e]);
+});
+
+it("another plugin's request is left alone, whatever model it names", async () => {
+  const { send, sent, bridges } = engine();
+  const { e } = await send(asks("gpt-one"), { origin: { plugin: "someone-else", tier: "user" } });
+  assert.deepEqual([sent, bridges.length], [[e], 0]);
+});
+
+it("a GPT and a Gemini request each go to their own bridge on this computer, without the person's Claude sign-in", async () => {
+  const { send, sent, bridges, errors } = engine();
+  for (const model of ["gpt-one", "gemini-helium", "gpt-one"]) await send(asks(model));
+  assert.deepEqual(bridges.map(({ argv }) => argv), [
+    ["/bin/node", "/plugin/hooks/gpt-bridge.mjs", "/bin/codex"],
+    ["/bin/node", "/plugin/hooks/gemini-bridge.mjs", "/state"],
+  ]);
+  assert.deepEqual(sent.map(({ url, init }) => [url, init.headers, JSON.parse(init.body).model]), [
+    ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0" }, "gpt-one"],
+    ["http://127.0.0.1:7002/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-1" }, "gemini-helium"],
+    ["http://127.0.0.1:7001/v1/messages", { "content-type": "application/json", "x-empstack-token": "token-0" }, "gpt-one"],
+  ]);
+  assert.equal(errors(), "");
+});
+
+it("after a bridge's process ended, the next request starts another", async () => {
+  const { send, sent, bridges } = engine();
+  await send(asks("gpt-one"));
+  bridges[0].end();
+  await settled();
+  await send(asks("gpt-one"));
+  assert.equal(bridges.length, 2);
+  assert.deepEqual([sent[1].url, sent[1].init.headers["x-empstack-token"]], ["http://127.0.0.1:7002/v1/messages", "token-1"]);
+});
+
+it("a guest request that cannot go to its bridge is refused with the reason and goes nowhere else", async () => {
+  const cases = [
+    [{ dataRules: ["hipaa"] }, "gpt-one", /data rules \(hipaa\) of your organization/],
+    [{ dataRules: undefined }, "gemini-helium", /has not said yet whether data rules/],
+    [{ files: { "/state/gpt-model.json": '{"isOff":true}' } }, "gpt-one", /disconnected/],
+  ];
+  for (const [world, model, reason] of cases) {
+    const { send, sent, bridges } = engine(world);
+    const { got } = await send(asks(model));
+    assert.equal(got.status, 529);
+    assert.match(JSON.parse(got.text).error.message, reason);
+    assert.deepEqual([sent, bridges.length], [[], 0]);
+  }
+});
+
+it("counting a guest conversation's tokens asks no company", async () => {
+  const { send, sent, bridges } = engine();
+  const { got } = await send(asks("gpt-one"), { url: "https://api.anthropic.com/v1/messages/count_tokens?beta=true" });
+  assert.ok(JSON.parse(got.text).input_tokens > 0);
+  assert.deepEqual([sent, bridges.length], [[], 0]);
+});
+
+it("a sidebar the person closes stays closed when the conversation starts again; one closed for another reason opens", async () => {
+  for (const [kind, opens] of [["person", 0], ["engine", 1]]) {
+    const { $, raise, opened, store, require } = engine();
+    let passed = 0;
+    await raise("ui.close", { id: "empstack", origin: { kind } }, async () => void passed++);
+    assert.equal(passed, 1, "Claude Code still closes it");
+    await require("./sidebar.js").openAtStart($);
+    assert.deepEqual([kind, opened.length, [...store.keys()]], [kind, opens, opens ? [] : ["sidebar-closed/S1"]]);
+  }
+});
