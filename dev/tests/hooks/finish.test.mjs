@@ -385,6 +385,14 @@ test("Stop: 20 or more lines of code get one bug review per cycle, naming the fi
   assert.match(stop([write("/home/u/lab/src/a.ts", 20)]), /added 20 lines of code to:/);
 });
 
+test("Stop: code in Python, Rust, Go or a shell script gets the bug review as TypeScript does", () => {
+  for (const name of ["a.py", "a.rs", "a.go", "a.sh"]) {
+    const { prompt, stop } = codeLab();
+    prompt("Build it.", "p1");
+    assert.match(stop([write(`/home/u/lab/src/${name}`, 20)]) ?? "", /added 20 lines of code to:/, name);
+  }
+});
+
 test("Stop: under 20 lines of code, or code only outside the project, gets no bug review", () => {
   const { prompt, stop } = codeLab();
   prompt("Build it.", "p1");

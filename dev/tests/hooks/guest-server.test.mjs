@@ -68,3 +68,20 @@ test("a reason whose cut falls inside an emoji is still a refusal, and the bridg
     await got.text();
   }
 });
+
+// Any program on the computer can reach the port, and an answer is paid for with the person's own account or key.
+test("a caller without the bridge's token, or with another, is refused and nothing is asked of the company", async (t) => {
+  let asked = 0;
+  const { port, token, close } = await serve(async () => void asked++);
+  t.after(close);
+  const send = async (headers, method = "POST") => {
+    const got = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method, headers, ...(method === "POST" && { body: JSON.stringify({ model: "gpt-a", messages: [] }) }) });
+    return [got.status, await got.text()];
+  };
+  for (const headers of [{}, { "x-empstack-token": "" }, { "x-empstack-token": token.slice(1) }, { "x-empstack-token": "undefined" }, { authorization: `Bearer ${token}` }])
+    assert.deepEqual(await send(headers), [403, ""], JSON.stringify(Object.keys(headers)));
+  assert.deepEqual(await send({}, "GET"), [403, ""]);
+  assert.equal(asked, 0);
+  await send({ "x-empstack-token": token });
+  assert.equal(asked, 1);
+});

@@ -21,6 +21,9 @@ test("walks of a filesystem or drive root are refused", async () => {
   for (const command of [
     "find / -name foo",
     "find /proc/registry -name x",
+    "find / -maxdepth 2 -name x",
+    "find / -maxdepth 5 -name x",
+    "tree -L 3 /",
     "find /c -name '*.log'",
     "find C:/ -iname x",
     "find 'C:\\' -name x",
@@ -28,6 +31,7 @@ test("walks of a filesystem or drive root are refused", async () => {
     "timeout 30 find / -name x",
     "grep -rn needle /",
     "grep -R --include='*.ts' needle /c/",
+    "egrep -r needle /",
     "rg needle /",
     "ls -laR /",
     "du -sh /",

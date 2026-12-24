@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { NODE_FLAGS, applyMcpIdle, desktopConfigPaths, isWrapped, parseMcpIdle, syncMcpIdle } from "../../../plugin/mcp-proxy/lib.mjs";
+import { NODE_FLAGS, PROXY_SOURCE, applyMcpIdle, desktopConfigPaths, isWrapped, parseMcpIdle, syncMcpIdle } from "../../../plugin/mcp-proxy/lib.mjs";
 
 const WRAP = fileURLToPath(new URL("../../../plugin/mcp-proxy/wrap.mjs", import.meta.url));
 const dirs = [];
@@ -169,6 +169,11 @@ test("sync wraps, keeps the first backup, follows new servers, and off restores 
   assert.equal(readFileSync(`${config}.empstack-backup`, "utf8"), ORIGINAL);
 
   assert.deepEqual(sync("60m"), { changed: [], failed: [] });
+
+  // The proxy an older empstack installed.
+  writeFileSync(proxy, "// old\n");
+  sync("60m");
+  assert.deepEqual(readFileSync(proxy), readFileSync(PROXY_SOURCE));
 
   // The app or the person adds a server; the next sync wraps it and keeps the first backup.
   const now = JSON.parse(readFileSync(config, "utf8"));

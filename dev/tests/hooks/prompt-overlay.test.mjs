@@ -227,6 +227,7 @@ test("user rules: a find fence and a replace fence each; prose around them is ig
     rules: [{ find: "Use ```bash``` blocks\nand quote paths.", replace: "Quote paths." }, { find: "Never guess.", replace: "" }],
     errors: [],
   });
+  assert.deepEqual(parseRules(text.replaceAll("\n", "\r\n")), parseRules(text), "a file Notepad saved reads the same");
 });
 
 test("user rules: a find with no replace, an empty find, a replace with no find, or an unclosed fence is reported, not applied", () => {

@@ -108,7 +108,7 @@ test("a second read takes only what was added, and no message twice", async (t) 
 test("periods end at their day, and totals outlive the transcripts they came from", async (t) => {
   const w = world(t);
   w.put("-work-app/new.jsonl", call({ input: M }));
-  w.put("-work-app/week.jsonl", call({ input: M, at: NOW - 10 * DAY }));
+  w.put("-work-app/week.jsonl", call({ input: M, at: NOW - 7 * DAY }));
   w.put("-work-app/old.jsonl", call({ input: M, at: NOW - 60 * DAY, id: "msg_old00000000000000" }));
   const calls = ({ periods }) => ["7", "30", "all"].map((key) => periods[key].calls);
   assert.deepEqual(calls(await w.read()), [1, 2, 3]);
@@ -117,6 +117,20 @@ test("periods end at their day, and totals outlive the transcripts they came fro
   // A fork made later copies the old message, whose id the ledger no longer keeps.
   w.put("-work-app/fork.jsonl", call({ input: M, at: NOW - 60 * DAY, id: "msg_old00000000000000" }));
   assert.deepEqual(calls(await w.read()), [1, 2, 3]);
+});
+
+test("a broken line, a transcript rewritten shorter and a line past 4 MB cost no other call its count", async (t) => {
+  const w = world(t);
+  const calls = async () => (await w.read()).periods["30"].calls;
+  w.put("-work-app/s1.jsonl", call({ input: 1 }));
+  w.raw("-work-app/s1.jsonl", '{"usage": cut\n');
+  w.put("-work-app/s1.jsonl", call({ input: 2 }), call({ input: 3 }));
+  assert.equal(await calls(), 3);
+  w.drop("-work-app/s1.jsonl");
+  w.put("-work-app/s1.jsonl", call({ input: 4 }));
+  assert.equal(await calls(), 4);
+  w.put("-work-app/s2.jsonl", call({ input: 5 }), { ...call({ input: 6 }), pad: "x".repeat(5 * 1024 * 1024) }, call({ input: 7 }));
+  assert.equal(await calls(), 7);
 });
 
 test("a ledger that cannot be read is built again", async (t) => {

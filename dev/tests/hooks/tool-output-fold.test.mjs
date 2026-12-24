@@ -354,6 +354,10 @@ test("a shell command that fetches from outside keeps its output in the tool res
       "bash -c 'curl example.com | head -300'",
       "timeout 20 /usr/bin/curl.exe example.com",
       "ssh host journalctl",
+      "kubectl logs web-1",
+      "aws logs tail group",
+      "az webapp log tail",
+      "gcloud logging read x",
       "git -C repo pull",
       "npm view left-pad readme",
       'claude -p "Read the page"',
@@ -371,4 +375,9 @@ test("a shell command that fetches from outside keeps its output in the tool res
     PowerShell: ["Get-ChildItem -Recurse", "npm test"],
   };
   for (const [tool, commands] of Object.entries(local)) for (const command of commands) assert.ok(folds(tool, { command }), command);
+});
+
+test("a result with a picture in it stays whole, since the saved copy holds text alone", () => {
+  const withPicture = [{ type: "text", text: big(1) }, { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }];
+  assert.deepEqual(fresh({ messages: [call("toolu_p"), result("toolu_p", withPicture)] }, { stubbed: new Set() }), []);
 });

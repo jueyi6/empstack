@@ -61,6 +61,13 @@ test("Stop: a Korean setting and a mostly English reply get one rewrite note", (
   );
 });
 
+test("Stop: an English reply with a few Korean words in it still gets the rewrite note", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  prompt("훅을 고쳐 줘", "p1");
+  assert.match(stop(`${ENGLISH} 테스트는 모두 통과했음, 확인 바람.`) ?? "", /^\[empstack language\] Your reply was 1\d% Korean\./);
+});
+
 test("Stop: a Korean reply, or one too short to judge, ends the turn", () => {
   const { set, prompt, stop } = lab();
   set("Korean");

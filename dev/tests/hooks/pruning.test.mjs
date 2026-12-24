@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { broughtBack, leaving } from "../../../plugin/hooks/lib/pruning.mjs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { testIo } from "./run.mjs";
+import { broughtBack, leaving, show } from "../../../plugin/hooks/lib/pruning.mjs";
 
 const back = (listed, search, matches = [], { shown = [], gone = [] } = {}) =>
   broughtBack(
@@ -21,6 +25,7 @@ test("a search by words loads as many as it asked for and names the rest", () =>
     loads: ["mcp__gh__issue_get", "mcp__gh__issue_list"],
     lists: ["mcp__gh__issue_new"],
   });
+  assert.deepEqual(back(listed, { query: "Docs READ" }), { loads: ["mcp__docs__read"], lists: [] }, "letter case does not count");
   assert.deepEqual(back(listed, { query: "", max_results: 3 }), { loads: [], lists: [] });
 });
 
@@ -41,4 +46,12 @@ test("a tool the app loads in full in every request keeps its name in the list, 
   const left = await leaving(listed, { session_id: "s" }, io);
   assert.deepEqual([[...left.hidden], [...left.folded]], [["mcp__terminal__run_in_terminal"], ["mcp__terminal__read_terminal", "mcp__claude-artifacts__watch", "Workflow"]]);
   assert.deepEqual(broughtBack(left, { query: "select:mcp__terminal__run_in_terminal" }, [], new Set(listed)), { loads: ["mcp__terminal__run_in_terminal"], lists: [] });
+});
+
+test("a tool brought back stays back when the session is resumed, in that session alone", async () => {
+  const io = testIo({ EMPSTACK_STATE_DIR: mkdtempSync(join(tmpdir(), "empstack-pruning-")) });
+  const listed = ["mcp__a__x", "mcp__b__y"];
+  const hiddenIn = async (session_id) => [...(await leaving(listed, { session_id }, io)).hidden];
+  await show(await leaving(listed, { session_id: "s1" }, io), ["mcp__a__x"], { session_id: "s1" }, io);
+  assert.deepEqual([await hiddenIn("s1"), await hiddenIn("s2")], [["mcp__b__y"], listed]);
 });

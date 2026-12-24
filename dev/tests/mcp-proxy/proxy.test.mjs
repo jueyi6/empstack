@@ -276,6 +276,65 @@ it("a changed tool list is announced and served after the server runs", async ()
   await later.close();
 });
 
+it("a call the server dies on is answered with an error, and the next call starts it again", async () => {
+  const t = setup();
+  const c = client(t.env, "0");
+  await c.open();
+  const dead = await Promise.race([c.request("tools/call", { name: "crash" }), sleep(8000)]);
+  assert.match(dead?.error?.message ?? "no answer", /real server stopped \(exit code 3\)/);
+  assert.match(text(await c.request("tools/call", { name: "echo" })), /^echo/);
+  assert.equal(t.starts().length, 2);
+  await c.close();
+});
+
+it("the cache holds every page of a long tool list", async () => {
+  const t = setup("a,b,c,d,e");
+  const env = { ...t.env, FAKE_PAGE: "2" };
+  await warmCache(env);
+  const before = t.starts().length;
+  const c = client(env);
+  await c.open();
+  const { tools, nextCursor } = (await c.request("tools/list")).result;
+  assert.deepEqual([tools.map((x) => x.name), nextCursor, t.starts().length], [["a", "b", "c", "d", "e"], undefined, before]);
+  await c.close();
+});
+
+it("tools a running server adds are still listed after its idle stop", async () => {
+  const t = setup("echo");
+  const c = client(t.env);
+  await c.open();
+  await c.request("tools/call", { name: "grow" });
+  await c.next("notifications/tools/list_changed");
+  const [pid] = t.lastTree();
+  assert.ok(await until(() => !alive(pid)), "the server stops after idle");
+  assert.deepEqual((await c.request("tools/list")).result.tools.map((x) => x.name), ["echo", "grown"]);
+  assert.equal(t.starts().length, 1, "served from the cache");
+  await c.close();
+});
+
+it("a client that speaks another protocol version is not answered from the cache of the first", async () => {
+  const t = setup();
+  await warmCache(t.env);
+  const c = client(t.env, "0");
+  const init = await c.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  assert.equal(init.result.protocolVersion, "2025-11-25");
+  await c.close();
+});
+
+it("a server that ignores the polite stop is ended all the same", async () => {
+  const t = setup();
+  const c = client({ ...t.env, FAKE_DEAF: "1" });
+  await c.open();
+  await c.request("tools/call", { name: "echo" });
+  const [pid] = t.lastTree();
+  try {
+    assert.ok(await until(() => !alive(pid), 10_000), "the server is gone");
+  } finally {
+    if (alive(pid)) process.kill(pid, "SIGKILL");
+  }
+  await c.close();
+});
+
 it("a line that is not a message object, such as null, does not take the proxy down", async () => {
   const t = setup();
   const c = client(t.env, "0");

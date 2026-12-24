@@ -90,6 +90,17 @@ test("a subagent that has stopped no longer counts, and one woken again counts a
   assert.match(await edit("a2", file("shared.ts")), TO_SUBAGENT);
 });
 
+test("a subagent that waits on its own work still holds the files it edited", async () => {
+  for (const status of ["pending", "waiting"]) {
+    const { file, start, stop, edit } = lab();
+    start("a1", "Write the parser");
+    start("a2", "Write the lexer");
+    await edit("a1", file("shared.ts"));
+    stop("a1", status);
+    assert.match((await edit("a2", file("shared.ts"))) ?? "", TO_SUBAGENT, status);
+  }
+});
+
 test("edits of different files get no warning", async () => {
   const { file, start, edit } = lab();
   start("a1", "Write the parser");

@@ -58,6 +58,8 @@ test("each comment style fires in its own kind of file, and not in a file of ano
     [write("/repo/a.tsx", "const v = <div>{/* the wrapper keeps focus inside */}</div>\n"), true],
     [write("/repo/a.ts", "/**\n * Returns the user, from the cache when it is warm.\n */\nexport const f = 1\n"), true],
     [write("/repo/notes.txt", "// this is plain text, not a comment\n"), false],
+    [write("/repo/a.ts", "// 캐시가 따뜻하면 디스크를 읽지 않음\nexport const f = 1\n"), true],
+    [write("/repo/a.py", "x = 1  # 첫 칸은 머리글 자리\n"), true],
     [write("/repo/a.ts", "const glob = 'src/**/*.ts'\n"), false],
   ];
   for (const [call, expected] of cases) assert.equal(await lab().fires(...call), expected, JSON.stringify(call));
