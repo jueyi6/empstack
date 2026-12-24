@@ -4,7 +4,7 @@ import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
 // Shell words, quotes removed. An operator (`;`, `&&`, `||`, `|`, `&`, newline, a parenthesis) is its own word.
 // A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
 // A heredoc's body is no command: the newline that ends its line carries it as `bodies`. A here-string's
-// `<<<` is its own word.
+// `<<<` is its own word. Text glued behind a substitution goes on a word that starts with `$()`: `"$(pwd)/.."` ends in `$()/..`.
 export function words(command) {
   const out = [];
   // The quotes, substitutions and `$((` open at this point, innermost last.
@@ -14,14 +14,17 @@ export function words(command) {
   // Heredocs opened on this line, each body read after its newline.
   const heredocs = [];
   let word;
-  const add = (text) => (word = (word ?? "") + text);
+  let isGlued = false;
+  const add = (text) => (word = (word ?? (isGlued ? "$()" : "")) + text);
   const end = () => {
     if (word !== undefined) out.push(word);
     word = undefined;
+    isGlued = false;
   };
   const op = (c) => {
     end();
     out.push({ op: c });
+    isGlued = c === "$)";
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i];

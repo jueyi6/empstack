@@ -197,3 +197,17 @@ test("the PowerShell tool is guarded only for the Git Bash commands it runs", as
   for (const command of ["Get-ChildItem -Recurse /", "ls -R /", "bash -c 'find src -name x'", "Write-Host \"find / -name x\""])
     assert.equal(await powershell(command), undefined, command);
 });
+
+test("a path that begins with a substitution is not the disk's root, whatever follows it", async () => {
+  for (const command of [
+    'F="$TEMP/a.md"; grep -rn "settings.read" "$(dirname $F)/.." --include=*.md -l | head',
+    'find "$(git rev-parse --show-toplevel)/" -name "*.ts"',
+    "ls -R $(npm root -g)/",
+    "du -sh `pwd`/..",
+    'find "$(pwd)"/. -name x',
+    "find $(dirname $(pwd))/* -name x",
+  ])
+    assert.equal(await decision(command), undefined, command);
+  for (const command of ['grep -rn x "$(cat pattern)" /', "ls $(pwd) ; find / -name x"])
+    assert.equal((await decision(command))?.permissionDecision, "deny", command);
+});
