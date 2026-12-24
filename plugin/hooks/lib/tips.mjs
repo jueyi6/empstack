@@ -109,7 +109,7 @@ export const TIPS = {
     'switch/no switch': 'Model for subagents whose work has no row below, such as opus high.',
     'switch/model switch': 'Model for subagents doing this work, such as opus high.',
     'switch/claude calls': 'Refuses claude -p without a model and effort. With a value set, only that value runs.',
-    'switch/mcp idle': 'Stops desktop MCP servers left unused this long.',
+    'switch/mcp idle': 'Stops desktop MCP servers left unused this long. off puts the app back as it was; untouched leaves it as it is now.',
     'switch/mcp idle keep': 'Desktop MCP servers that always stay on.',
     'switch/cli update': 'Updates the terminal claude once a day.',
 
@@ -261,7 +261,7 @@ export const TIPS = {
     'switch/no switch': '아래 줄에 없는 일을 맡은 서브에이전트의 모델. 예: opus high',
     'switch/model switch': '이 일을 맡은 서브에이전트의 모델. 예: opus high',
     'switch/claude calls': '모델·추론 강도를 안 적은 claude -p를 막음. 값을 정하면 그 값만 허용함',
-    'switch/mcp idle': '이 시간 동안 안 쓴 데스크톱 MCP 서버를 끔',
+    'switch/mcp idle': '이 시간 동안 안 쓴 데스크톱 MCP 서버를 끔. off는 원래대로 되돌리고, 손대지 않음은 지금 상태로 둠',
     'switch/mcp idle keep': '항상 켜 둘 데스크톱 MCP 서버',
     'switch/cli update': '터미널용 claude를 하루 한 번 업데이트함',
 
