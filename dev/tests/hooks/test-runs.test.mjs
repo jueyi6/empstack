@@ -266,3 +266,12 @@ test("the functions load and record under a POSIX sh", () => {
   assert.match(r.stdout, /rc=0/, r.stderr);
   assert.equal(list(r.runs).filter((n) => n.endsWith(".rc")).length, 1, r.stderr);
 });
+
+test("a session's own autocompact size stays out of what its shell starts", () => {
+  const print = 'echo "[${CLAUDE_CODE_AUTO_COMPACT_WINDOW-none}|${EMPSTACK_AUTOCOMPACT_START-none}|${EMPSTACK_AUTOCOMPACT_BASE-none}]"';
+  const own = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "150000", EMPSTACK_AUTOCOMPACT_BASE: "150000" };
+  const shown = (extra) => sh(print, "sh", extra).stdout.trim();
+  assert.equal(shown({ ...own, EMPSTACK_AUTOCOMPACT_START: "unset" }), "[none|none|none]");
+  assert.equal(shown({ ...own, EMPSTACK_AUTOCOMPACT_START: "400000" }), "[400000|none|none]");
+  assert.equal(shown({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }), "[300000|none|none]", "the person's own variable stays");
+});

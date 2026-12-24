@@ -87,3 +87,9 @@ timeout() {
   done
   if [ -n "$__es_at" ] && __empstack_from "$__es_at" "$@"; then __empstack_test timeout "$@"; else command timeout "$@"; fi
 }
+
+# The size the session set for itself (compaction.ts) stays its own: what this shell starts, such as `claude -p`, gets the one from before.
+if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
+  if [ "$EMPSTACK_AUTOCOMPACT_START" = unset ]; then unset CLAUDE_CODE_AUTO_COMPACT_WINDOW; else export CLAUDE_CODE_AUTO_COMPACT_WINDOW="$EMPSTACK_AUTOCOMPACT_START"; fi
+  unset EMPSTACK_AUTOCOMPACT_START EMPSTACK_AUTOCOMPACT_BASE
+fi
