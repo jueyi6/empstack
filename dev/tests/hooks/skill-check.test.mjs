@@ -603,6 +603,13 @@ test("a file or a package script of a skill's folder is a run, also copied out, 
   assert.deepEqual(run("cd ~/.claude/skills && python3 build.py", "/repo"), ["/home/me/.claude/skills/build.py"], "a script that lies beside the skills");
 });
 
+test("the file an interpreter is told to run is code whatever its name says", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of [`bash ${X}/a.txt`, `source ${X}/a.txt`, `. ${X}/a.md`, `python3 ${X}/a.log`, `node ${X}/a.json`, `sudo bash ${X}/SKILL.md`]) assert.deepEqual(run(command), [X], command);
+  for (const command of [`start ${X}/SKILL.md`, `node app.js ${X}/a.json`, `python3 -c "print(1)" ${X}/a.txt`]) assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {

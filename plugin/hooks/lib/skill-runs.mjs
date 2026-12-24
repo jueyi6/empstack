@@ -149,7 +149,8 @@ export function skillsRun(whole, cwd, home, isPowerShell = false) {
     const operand = args.findIndex((arg) => arg && !/^-|^\d*</.test(arg));
     const isFed = isInterpreter && !code && (operand < 0 || args.includes("-") || (isShell && args.includes("-s")));
     if (isFed || head.some((word) => programOf(word) === "xargs")) run(fed);
-    if (code || isFed || program === "source" || program === ".") run(inner);
+    const isSourced = program === "source" || program === ".";
+    if (code || isFed || isSourced) run(inner);
     line.push({ to, from, isShell, isFed });
 
     const isScript = code > 0 && (isShell || POWERSHELLS.has(program) || program === "cmd");
@@ -160,7 +161,7 @@ export function skillsRun(whole, cwd, home, isPowerShell = false) {
     for (const [i, word] of args.entries()) {
       if (isScript && (i === code || (i > code && !isShell))) continue;
       if (isShell && args[i - 1] === "<<<") continue;
-      if (i === operand && i !== code) run(skillsIn(word));
+      if (i === operand && (isInterpreter || isSourced) && !code) run(skillsIn(word));
       else for (const piece of piecesOf(word)) if (!TEXT.test(piece)) run(skillsIn(piece));
     }
     return named;
