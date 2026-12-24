@@ -38,7 +38,7 @@ Before you write a TLA+ model, run `mise --version`. [`/empstack:statechart`](..
 
 Write a project-local skill whose frontmatter names the area and says when to use it. From it alone, the next agent must be able to tell whether a change touches the verified code, run the check, tell a real bug from a modeling error, and update the verification when a change is intended. Put the coverage record and the sync commit in it, and tell the next agent to move the sync commit forward only after confirming the verification describes the code at the new commit. Use this repo's real commands, paths and nouns; no placeholders.
 
-If the check is a TLA+ model, tell the next agent to read every result with `/empstack:statechart`, which tells each invariant violation as its shortest path in plain words and charts the model's states. Name it only; copy none of its commands, options or file paths into the generated skill or its scripts.
+If the check is a TLA+ model, tell the next agent to read every result as the `statechart/SKILL.md` file in empstack's installed `skills` folder says, which tells each invariant violation as its shortest path in plain words and charts the model's states. Name it only; copy none of its commands, options or file paths into the generated skill or its scripts.
 
 ## Prove it before you hand off
 

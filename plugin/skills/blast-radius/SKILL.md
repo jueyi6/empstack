@@ -24,12 +24,12 @@ For each fact the change's safety depends on, go as high as is cheap and say whi
 2. Find the one fact it's safe because of, like "this call only drops already-dead cache entries". If it holds, most risky cases clear at once. Spend your time here, not on a list of maybes.
 3. Look where grep stops. Read the source of the library you call at its pinned version, with any local patch. Work out when things run: microtasks, unmount and teardown, the UI framework's render timing. Follow what a symbol search misses: the JSON an API returns, a DB column, a wire format, another language reading the same bytes, a feature flag, code three hops downstream.
 4. Keep the risks with a real chance and a real cost, and list the ones you checked and cleared separately. Cite a real `file:line`; a search that finds nothing is still an answer. Never make up a caller or an API.
-   - A big or wide change → run the **interrogate** fan-out and keep every risk a run proves, not one model's list.
+   - A big or wide change → run the fan-out of `../interrogate/SKILL.md` and keep every risk a run proves, not one model's list.
 5. Prove the one fact: write a script or test that runs the real code, run it, and paste what happened.
 
 ## Reply
 
-Write it through **unslop**, cite real code, and strip anything private before it goes anywhere public.
+Write it through `../unslop/SKILL.md`, cite real code, and strip anything private before it goes anywhere public.
 
 - **What it does.** What changed, including the part that isn't obvious.
 - **The one fact it's safe because of.** The level it reached and the proof, or "unproven".

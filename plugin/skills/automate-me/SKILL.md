@@ -43,7 +43,7 @@ Look for the user's `.claude/skills/**/*-mode/SKILL.md` or `~/.claude/skills/*-m
 
 ## Polish
 
-1. Apply the **unslop** skill and `skill-creator`'s writing guidelines to every line of both files: a mode skill is not a manual, and each line of the rules file costs tokens in every session.
+1. Apply `../unslop/SKILL.md` and `skill-creator`'s writing guidelines to every line of both files: a mode skill is not a manual, and each line of the rules file costs tokens in every session.
 2. Show both drafts, the rules file first, and ask whether they read like the user, what they missed, and whether a line belongs in the other file. Then ship, skipping `skill-creator`'s benchmark loop; run a description-optimization loop only if trigger accuracy proves a problem.
 
 ## Land

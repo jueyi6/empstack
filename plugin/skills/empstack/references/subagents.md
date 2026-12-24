@@ -58,7 +58,7 @@ If the Agent tool rejects a value, use the nearest effort it accepts for the sam
 **A rejected fix.** Send back only findings that hold up: real use reaches the case, or the damage cannot be reversed. Taste and hypothetical cases are not findings.
 
 1. After the first rejection, run a fix round with those findings.
-2. After the second, find out why two rounds missed before a third starts; the **attack-the-premise** principle says how. A worker that skipped work gets what is left in smaller briefs. A hard problem or an unknown cause gets the retry at the highest model and effort the Agent tool accepts, with an agent type whose description covers it, or you do it yourself when none fits.
+2. After the second, find out why two rounds missed before a third starts; `../../principle-attack-the-premise/SKILL.md` says how. A worker that skipped work gets what is left in smaller briefs. A hard problem or an unknown cause gets the retry at the highest model and effort the Agent tool accepts, with an agent type whose description covers it, or you do it yourself when none fits.
 3. After the third, take the work to the user.
 
 `partial` and `blocked` are not rejections. Hand a `partial` report's Open parts to an agent that can finish them. Send `blocked` work out again only once you have what was missing.

@@ -62,4 +62,4 @@ Take the ticket the tracker doc's **Ready query** gives and **Claim** it before 
 
 The map is done when no open ticket is left and Not yet specified is empty. Close it as the tracker doc's **Close the map** says.
 
-**Next:** the **Decomposition** playbook or **figure-it-out**, or none when the map ends in a single decision.
+**Next:** the **Decomposition** playbook or **figure-it-out** (`../../figure-it-out/SKILL.md`), or none when the map ends in a single decision.

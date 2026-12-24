@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- A step that hands Claude to a skill only you can type, such as `why` from `no-comments` or `arena` from `interrogate`, now names the skill's file to read. Claude Code refuses to call such a skill, so the step could be skipped.
+
 ## 0.15.51.28 (2026-12-24)
 
 ### Added

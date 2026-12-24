@@ -14,7 +14,7 @@ The scope is what the user names, else the branch diff from its merge base with 
 
 ## Fan out
 
-Run Seat and Spawn of the **arena** skill, with these changes. Seat n's brief carries `Switch: interrogate reviewers <n>` in place of `arena runners <n>`. Write the scope's uncommitted changes to `.empstack/interrogate/<slug>.patch` and hand them over as the Own checkout rule in `../empstack/references/subagents.md` says. In place of the arena task, deliverable and rationale, give each adversary the scope, the intent, and this brief:
+Run Seat and Spawn of `../arena/SKILL.md`, with these changes. Seat n's brief carries `Switch: interrogate reviewers <n>` in place of `arena runners <n>`. Write the scope's uncommitted changes to `.empstack/interrogate/<slug>.patch` and hand them over as the Own checkout rule in `../empstack/references/subagents.md` says. In place of the arena task, deliverable and rationale, give each adversary the scope, the intent, and this brief:
 
 > Break this change. Prove each finding with a run against the real code, such as a failing test, a repro script, or command output that shows the wrong behavior. For a design or plan, run a prototype or probe the current tree. Keep repros in your own worktree. Report each finding with a title, the exact command, the output it printed, and the output the intent requires. Leave out anything you did not run, including style, naming, structure, and risks that need a future change to matter. No findings is a valid result.
 

@@ -22,8 +22,8 @@ Comment Sicko did not write the code, so its view stands except where this secti
    - A report has something rejected → revert it and rerun Comment Sicko once, naming the failure.
    - The rerun is rejected too → report it open, and the no-comments run fails.
 2. Keep reshape flags on surprises in our own code actionable, and leave their comments deleted. A keep survives only with proof that it is about something we cannot change.
-3. Audit the scoped lint and TypeScript suppressions it missed. One that guards correctness or safety is a `MUST KILL`, unless it carries the reason, unexpired date and human approval that **correct** asks for.
-4. Before accepting a thin `IMPORTANT` or `do not remove` kill or keep, trace its symbol or run `/empstack:why` on it.
+3. Audit the scoped lint and TypeScript suppressions it missed. One that guards correctness or safety is a `MUST KILL`, unless it carries the reason, unexpired date and human approval that `../correct/SKILL.md` asks for.
+4. Before accepting a thin `IMPORTANT` or `do not remove` kill or keep, trace its symbol or follow `../why/SKILL.md` on it.
    - A kill stays ambiguous → leave the comment deleted.
    - A keep is refuted or stays ambiguous → delete it.
 5. Restore a deletion only when it fits an exact exception, with proof inside the scope.
@@ -31,7 +31,7 @@ Comment Sicko did not write the code, so its view stands except where this secti
 ## Fix
 
 1. Fix each trivial accepted flag directly: delete a dead path, drop a parameter, or use the real API.
-   - A fix needs a shape → run `/empstack:architect` once over the whole accepted set and the code around it, and stop at its sketch.
+   - A fix needs a shape → follow `../architect/SKILL.md` once over the whole accepted set and the code around it, and stop at its sketch.
 2. Implement the smallest root-cause fix in scope, following the sketch when there is one. Remove every named workaround and add no symptom guards. Do not widen the scope to instances outside it.
    - The root cause is out of scope → land the smallest in-scope fix and report the rest open.
 

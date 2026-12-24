@@ -4,6 +4,8 @@ In your reply, name each principle that shaped a decision and the choice it chan
 
 ## Defaults
 
+A bold skill name below is the file `../../<name>/SKILL.md`: read it and follow it.
+
 - A design choice you could settle by running something → prototype it per `../playbooks/prototype.md` instead of asking. One with no precedent in the codebase gets competing variants side by side.
 - Code → name the data shape first. Across a function boundary → **architect**. Several designs could work and no single run settles which → **arena**. Contested design → **interrogate**. TypeScript → **typescript-best-practices**.
 - Before you edit, say what the change does differently that a caller or reader could notice (signature, output shape, timing, errors, stored format), and find every such caller and reader, including those no name links: fixtures, config, stored data, another process, docs. Update them all. A small diff that leaves a caller broken is unfinished. A difference that reaches a reader no test covers → **blast-radius**.

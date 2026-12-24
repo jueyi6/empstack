@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Technical writing
 
-Write so a tired engineer understands on the first read. Apply the **unslop** skill to every doc this skill touches. The rules below add to it.
+Write so a tired engineer understands on the first read. Apply `../unslop/SKILL.md` to every doc this skill touches. The rules below add to it.
 
 - When a rule makes a sentence worse, fix the sentence another way or leave it alone.
 - The rules are written for English. In another language, apply the ones that carry over and follow that language's conventions and the user's own style rules.

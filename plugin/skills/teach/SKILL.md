@@ -30,7 +30,7 @@ Open the diff, the code, or the debugger when that lands it fastest. Draw when a
 
 ## Write
 
-Write through **unslop**, in plain spoken words in the user's language. On top of that:
+Write through `../unslop/SKILL.md`, in plain spoken words in the user's language. On top of that:
 
 - Target density: "Virtualization runs in two parts, one for rendering and one for loading from disk. When an item scrolls out past the buffer, both its DOM node and its in-memory data are evicted."
 - Use normal sentence case, not all-lowercase. Prefer periods to commas, with one or two commas per sentence at most.
