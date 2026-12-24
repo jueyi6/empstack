@@ -31,6 +31,7 @@
 - Sidebar: the lists you opened, the tab, its period and `Detail` come back with the conversation when the desktop app restarts it. They went back to their defaults each time.
 - When the work is done and only the plan was not ticked, the reminder about open plan steps has Claude update the plan alone. Claude wrote its whole answer a second time, or a line on housekeeping stood below it.
 - The bug hunt after 20 or more new lines says that Claude does it alone when it may start no subagents. Under instructions that forbid them it spent its last message on why no hunt had run.
+- In a session that compacts many times, the summary no longer has to carry everything the one before it held: finished work whose result is in files or commits, superseded plans and repeated tool details may go. Each summary came out longer than the last, and slower to write.
 
 ### Fixed
 

@@ -61,6 +61,7 @@ test("the summary shape the hooks module hands every compaction has the seven se
     "6. Critical context",
     "7. Relevant files",
     "character for character",
+    "Of what an earlier summary holds, leave out finished work",
   ])
     assert.ok(SUMMARY_SHAPE.includes(section), section);
 });
