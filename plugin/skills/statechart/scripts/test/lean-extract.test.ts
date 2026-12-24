@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { parseFacts } from "../lean/frontends/facts.ts";
 import { extractFactsBatch } from "../lean/run.ts";
 
 // These run Extract.lean, which only a real Lean can do.
@@ -18,4 +19,13 @@ test("a file whose import fails is reported by that import", { skip }, async (t)
     assert.doesNotMatch(error.message, /not found\. Candidates/);
     return true;
   });
+});
+
+test("the recorded facts are what Extract.lean writes for cases/Cases.lean", { skip }, async () => {
+  const dir = path.join(import.meta.dirname, "cases");
+  const theorems = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.basename(f, ".json"));
+  const facts = await extractFactsBatch({ file: path.join(dir, "Cases.lean"), theorems });
+  for (const [i, theorem] of theorems.entries()) {
+    assert.deepEqual(facts[i], parseFacts(fs.readFileSync(path.join(dir, `${theorem}.json`), "utf8")));
+  }
 });

@@ -41,6 +41,7 @@
 - For maintainers: new tests hold what a break would have cost a person without any test failing: the GPT and Gemini bridges refuse a caller without their token, a result with a picture stays whole, output of `kubectl`, `aws`, `az` and `gcloud` counts as text from outside, the root-scan and same-file guards, the bug review after Python and Rust edits, Korean comments, overlay rules saved with Windows line ends, the Totals sums, and the MCP idle proxy when its server crashes, pages its tools or will not stop.
 - For maintainers: the real hooks module now also runs in plain Node, so CI tests, without the `claude` program, that a GPT or Gemini request goes to its own bridge without the person's Claude sign-in, that the overlay and the output fold share one request, that other plugins' requests are left alone, and that a sidebar the person closed stays closed.
 - Repo tooling: the TLA+ half of `statechart` has tests for what its charts say: which states and arrows exist, which way the arrows point, which states break a rule, and TLC's exit codes. Arrows drawn backwards passed every test.
+- Repo tooling: tests now hold the verdict and the proof chart of seven small Lean theorems, with facts recorded from the real Lean: a gap, a `native_decide`, a custom axiom, an open goal and clean proofs. Set `LEAN_SYSROOT` to compare the recorded facts with your own Lean.
 
 ### Fixed
 

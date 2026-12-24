@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { SUPPORTED_LEAN } from "../lean/ir.ts";
-import { resolveToolchain } from "../lean/run.ts";
+import { extractFactsBatch, resolveToolchain } from "../lean/run.ts";
 
 const ok = (stdout: string) => ({ status: 0, stdout, stderr: "", error: undefined });
 const leanSays = (version: string) => ok(`Lean (version ${version.slice(1)}, x86_64-unknown-linux-gnu)\n`);
@@ -50,3 +50,43 @@ for (const [what, byDefault] of [["another version as", "v4.30.0"], ["no", undef
     assert.match((await run({ file: found.lean, env: found.env })).stdout, new RegExp(`version ${SUPPORTED_LEAN.slice(1)}`));
   });
 }
+
+test("a LEAN_SYSROOT that holds another version is refused", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lean-sysroot-"));
+  const before = process.env.LEAN_SYSROOT;
+  t.after(() => {
+    if (before === undefined) delete process.env.LEAN_SYSROOT;
+    else process.env.LEAN_SYSROOT = before;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(root, "bin"));
+  for (const name of ["lean", "lake", "lean.exe", "lake.exe"]) fs.writeFileSync(path.join(root, "bin", name), "");
+  process.env.LEAN_SYSROOT = root;
+  const find = (version: string) => resolveToolchain({ pkgDir: root, pinnedVersion: undefined, run: async () => leanSays(version) });
+  await assert.rejects(find("v4.30.0"), /LEAN_SYSROOT=.* is Lean v4\.30\.0, but statechart requires/);
+  assert.equal(path.dirname((await find(SUPPORTED_LEAN)).lean), path.join(root, "bin"));
+});
+
+// Windows cannot start a script as lean.exe.
+test("facts that a failed Extract.lean left behind are not used", { skip: process.platform === "win32" }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lean-failed-"));
+  const before = process.env.LEAN_SYSROOT;
+  t.after(() => {
+    if (before === undefined) delete process.env.LEAN_SYSROOT;
+    else process.env.LEAN_SYSROOT = before;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(root, "bin"));
+  const facts = path.join(import.meta.dirname, "cases", "Clean.json");
+  const lean = `#!/bin/sh
+if [ "$1" = --version ]; then echo "Lean (version ${SUPPORTED_LEAN.slice(1)}, x)"; exit 0; fi
+cat '${facts}' > "$4"
+echo "the extractor broke" >&2
+exit 1
+`;
+  for (const name of ["lean", "lake"]) fs.writeFileSync(path.join(root, "bin", name), lean, { mode: 0o755 });
+  process.env.LEAN_SYSROOT = root;
+  const file = path.join(root, "Cases.lean");
+  fs.writeFileSync(file, "");
+  await assert.rejects(extractFactsBatch({ file, theorems: ["Clean"] }), /^Error: the extractor broke$/);
+});
