@@ -90,6 +90,7 @@
 - Sidebar: in a narrow terminal the switch names take at most half the width, and a longer name stands above its value. The column was 34 cells wide whatever the width, and Hangul names were counted at half their size.
 - A test run in the background prints as it goes. Its output used to stay empty until the run ended, so a slow suite looked hung and a watch run never printed. `2>file` after a test command now gets the errors too.
 - `command -v python3` in Claude's shell no longer finds a program that is not installed (`pnpm`, `cargo`, `timeout` and the other wrapped runners too), so Claude picks the one that is there. A `node` function of your own profile, such as a lazy nvm's, keeps working.
+- On Windows without Git Bash a session starts with no hook error from empstack. A session resumed, cleared or compacted many times no longer piles up copies of the same two set-up lines before each command, and one resumed after a plugin update prints no "No such file" line.
 
 ## 0.15.51.28 (2026-12-24)
 

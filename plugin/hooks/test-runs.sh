@@ -89,7 +89,7 @@ if [ "$__es_path" != "$PATH" ] || [ -z "$__es_have" ]; then
   for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
     if command -v "$__es_p" >/dev/null 2>&1; then __es_have="$__es_have$__es_p "; fi
   done
-  { printf '%s\n' "$PATH" "$__es_have" >"$__es_file"; } 2>/dev/null
+  { [ -d "$EMPSTACK_TEST_RUNS" ] || mkdir -p "$EMPSTACK_TEST_RUNS"; printf '%s\n' "$PATH" "$__es_have" >"$__es_file"; } 2>/dev/null
 fi
 
 # A name that is not installed gets no function, or `command -v` would find it. One the person's profile made a

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=${EMPSTACK_STATE_DIR:-$CLAUDE_PLUGIN_DATA}; case \"$d$CLAUDE_PLUGIN_ROOT\" in *\\'*) exit 0 ;; esac; [ -n \"$CLAUDE_ENV_FILE\" ] && [ -n \"$d\" ] && mkdir -p \"$d/test-runs\" && rm -f \"$d/test-runs/programs\" && printf \"export EMPSTACK_TEST_RUNS='%s/test-runs'\\\\n. '%s/hooks/test-runs.sh'\\\\n\" \"$d\" \"$CLAUDE_PLUGIN_ROOT\" >> \"$CLAUDE_ENV_FILE\" || true"
+            "command": "echo --% >/dev/null;: ' | out-null\n<#'\nd=${EMPSTACK_STATE_DIR:-$CLAUDE_PLUGIN_DATA} f=$CLAUDE_ENV_FILE\ncase \"$d$CLAUDE_PLUGIN_ROOT\" in *\\'*) f= ;; esac\nif [ -n \"$f\" ] && [ -n \"$d\" ]; then\n  [ ! -f \"$d/test-runs/programs\" ] || : >\"$d/test-runs/programs\"\n  o= n='\n'\n  [ ! -f \"$f\" ] || while IFS= read -r l || [ -n \"$l\" ]; do\n    case $l in \"export EMPSTACK_TEST_RUNS=\"* | *\"/hooks/test-runs.sh'\") ;; *) o=$o$l$n ;; esac\n  done <\"$f\"\n  printf \"%sexport EMPSTACK_TEST_RUNS='%s/test-runs'\\n[ ! -f '%s/hooks/test-runs.sh' ] || . '%s/hooks/test-runs.sh'\\n\" \"$o\" \"$d\" \"$CLAUDE_PLUGIN_ROOT\" \"$CLAUDE_PLUGIN_ROOT\" >\"$f\"\nfi\n:\n#>"
           }
         ]
       }

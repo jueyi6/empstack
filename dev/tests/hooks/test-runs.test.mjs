@@ -304,3 +304,24 @@ test("errors sent to a file of their own stay out of the filtered output", () =>
   const r = sh(`f=$(mktemp); pytest 2>"$f" | cat; echo "file: $(cat "$f")"; pytest 2>&1 | sort`, "bash", env);
   assert.equal(r.stdout, "out\nfile: err\nerr\nout\n", r.stderr);
 });
+
+test("each start of a session leaves one copy of the lines, from the plugin as it is now, beside other lines", () => {
+  const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+  const start = (root) => spawnSync("bash", ["-c", HOOK], { env: { ...process.env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: root, EMPSTACK_STATE_DIR: "" } });
+  writeFileSync(`${data}/env.sh`, `export OTHER=1\nexport EMPSTACK_TEST_RUNS='${data}/test-runs'\n. '/gone/0.1/hooks/test-runs.sh'\n`);
+  for (const root of ["/gone/0.2", PLUGIN, PLUGIN]) start(root);
+  const text = readFileSync(`${data}/env.sh`, "utf8");
+  assert.equal(text.split("\n").length, 4, text);
+  assert.match(text, /^export OTHER=1\n/);
+  start("/gone/0.3");
+  const r = spawnSync("bash", ["-c", `. "${data}/env.sh"; echo "$OTHER"`], { encoding: "utf8" });
+  assert.deepEqual([r.stdout, r.stderr], ["1\n", ""], "a plugin version since deleted");
+});
+
+for (const shell of ["powershell", "pwsh"])
+  test(`the SessionStart command does nothing in ${shell}, which runs it on Windows without Git Bash`, { skip: spawnSync(shell, ["-NoProfile", "-Command", "exit 0"]).status !== 0 && `no ${shell}` }, () => {
+    const data = mkdtempSync(join(tmpdir(), "empstack-data-"));
+    const env = { ...process.env, CLAUDE_ENV_FILE: join(data, "env.sh"), CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, EMPSTACK_STATE_DIR: "" };
+    const r = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", HOOK], { cwd: data, encoding: "utf8", env });
+    assert.deepEqual([r.status, r.stdout, r.stderr, readdirSync(data)], [0, "", "", []]);
+  });
