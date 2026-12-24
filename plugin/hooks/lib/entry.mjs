@@ -1,5 +1,6 @@
 // The note every session starts with, and the daily clean-up of empstack's state.
 import { segment } from "./layout.mjs";
+import { isBoundary, readLines } from "./lines.mjs";
 import { PICK_MODEL } from "./model-calls.mjs";
 import { folded, inside, isAbsolute, parent, under } from "./paths.mjs";
 import { claudeCallValue, parseSwitches, readSwitches } from "./switchboard.mjs";
@@ -55,6 +56,13 @@ function settings({ approval }) {
   return set.length ? ` empstack switches: ${set.join(", ")}.` : "";
 }
 
+// Whether a resumed or forked conversation still holds this very note, given since its last compaction.
+async function holds(note, { source, transcript_path }, io) {
+  if ((source !== "resume" && source !== "fork") || !transcript_path) return false;
+  const lines = await readLines(transcript_path, io, (raw) => raw.includes("compact_boundary") || raw.includes("hook_additional_context"));
+  return lines.slice(lines.findLastIndex(isBoundary) + 1).some(({ attachment }) => attachment?.type === "hook_additional_context" && [attachment.content].flat().some((c) => typeof c === "string" && c.includes(note)));
+}
+
 export async function entry(input, io) {
   // Not through io.later, whose other work would wait for the walk.
   void prune(input.session_id, io).catch((error) => io.report("SessionStart prune", error));
@@ -62,7 +70,8 @@ export async function entry(input, io) {
   const pickModel = claudeCallValue(board.models).model === "auto" ? ` ${PICK_MODEL}` : "";
   const memory = input.transcript_path && (await io.memoryOn?.()) ? memoryNote(await memoryFolder(input.transcript_path, input.cwd, io)) : "";
   const index = note(io.pluginRoot.replace(/\\/g, "/"));
-  return { context: index + pickModel + settings(board) + memory };
+  const context = index + pickModel + settings(board) + memory;
+  return (await holds(context, input, io)) ? undefined : { context };
 }
 
 // Claude Code deletes a transcript after 30 days, or the cleanupPeriodDays the person set, so state no hook wrote to for that long goes: session folders and compaction digests.
