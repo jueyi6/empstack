@@ -650,7 +650,7 @@ test("EMPSTACK_REQUIRE_TE=1 turns the skip of a machine with no Python into a fa
     const env = { ...process.env, [pathKey]: shOnly, ...vars };
     for (const name of ["NODE_TEST_CONTEXT", "TE_PYTHON", "EMPSTACK_REQUIRE_TE"]) delete env[name];
     Object.assign(env, vars);
-    return spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=te doctor|EMPSTACK_REQUIRE_TE=1 asks", fileURLToPath(import.meta.url)], { env, encoding: "utf8" });
+    return spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=^te doctor|EMPSTACK_REQUIRE_TE=1 asks", fileURLToPath(import.meta.url)], { env, encoding: "utf8" });
   };
   const skipped = run({});
   assert.equal(skipped.status, 0, skipped.stdout);
