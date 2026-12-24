@@ -89,9 +89,10 @@ function write($: EngineInterface, path: string, text: string) {
 const claimed = new Set<string>()
 
 // Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second.
-// `check` runs right before each try and stops the replacement by throwing.
+// `check` runs right before each try and stops the replacement by throwing. A file mounted by itself into a container takes no
+// rename at all: with `orInPlace` it is written where it is, which a full disk, having failed at the copy, never reaches.
 let copies = 0
-export async function replace($: EngineInterface, path: string, text: string, check: () => Promise<void> = async () => undefined) {
+export async function replace($: EngineInterface, path: string, text: string, check: () => Promise<void> = async () => undefined, orInPlace = false) {
   const temp = `${path}.${Date.now()}.${copies++}.${Math.random().toString(36).slice(2, 8)}.tmp`
   const end = Date.now() + 1000
   try {
@@ -101,10 +102,13 @@ export async function replace($: EngineInterface, path: string, text: string, ch
       try {
         return await $.fs.rename(temp, path)
       } catch (error) {
-        if (Date.now() > end) throw error
-        await new Promise(done => setTimeout(done, Math.min(tries * 2, 20)))
+        if (Date.now() <= end) await new Promise(done => setTimeout(done, Math.min(tries * 2, 20)))
+        else if (orInPlace) break
+        else throw error
       }
     }
+    await $.fs.write(path, text)
+    await $.fs.remove(temp).catch(() => undefined)
   } catch (error) {
     await $.fs.remove(temp).catch(() => undefined)
     throw error

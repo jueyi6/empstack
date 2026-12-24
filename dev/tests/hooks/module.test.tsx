@@ -111,6 +111,8 @@ type World = {
   writeHeld?: (path: string) => Promise<void> | undefined
   // How many renames are refused before one lands, as on Windows while another process has the file open.
   busy?: number
+  /** Files mounted by themselves, as in a container: each takes a write but no rename over it. */
+  mounted?: RegExp
   // The person's pick in a `$.ui.ask` dialog, given its options; undefined closes it unanswered.
   answer?: (options: string[]) => string | undefined | Promise<string>
   // What Claude Code adds to the environment of a hook's command.
@@ -186,6 +188,7 @@ const engine = (
     torn = () => undefined,
     writeHeld,
     busy = 0,
+    mounted,
     answer = () => undefined,
     hookEnv = {},
     hookEnvDown = () => false,
@@ -422,6 +425,7 @@ const engine = (
   let refusals = busy
   on('fs.rename', (_, e) => {
     if (refusals-- > 0) throw new Error(`EPERM: ${e.to}`)
+    if (mounted?.test(e.to)) throw new Error(`EBUSY: resource busy or locked, rename '${e.from}' -> '${e.to}'`)
     if (unwritable?.test(e.to)) throw new Error(`EACCES: ${e.to}`)
     const [from, to] = [slashed(e.from), slashed(e.to)]
     const text = held(e.from)
@@ -3482,6 +3486,16 @@ test('a linked settings.json keeps its link: the file it leads to is replaced', 
   await ui.unmount()
   expect(world.files['settings.json']).toBe('{}\n')
   expect(JSON.parse(at(world.files, '/dotfiles/settings.json') ?? '')).toEqual({ promptCacheTtl: '5m' })
+})
+
+test('a settings.json mounted by itself into a container takes a change', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', mounted: /settings\.json$/ })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  await ui.unmount()
+  expect(JSON.parse(world.files['settings.json'] ?? '')).toEqual({ theme: 'dark', promptCacheTtl: '5m' })
+  expect(Object.keys(world.files).filter(name => name.endsWith('.tmp'))).toEqual([])
 })
 
 test('a hub.json that cannot be read skips the autocompact sync, so a line edited by hand is not put back', async ($, on) => {

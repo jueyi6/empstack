@@ -61,5 +61,5 @@ export async function put($: EngineInterface, path: string, was: string | undefi
   const real = await $.fs.stat(path, { resolve: true }).then(stat => stat.realPath ?? path, () => path)
   await replace($, real, text, async () => {
     if ((await textOf($, path)) !== was) throw new Changed(`${path} changed while it was being saved`)
-  })
+  }, true)
 }
