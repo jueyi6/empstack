@@ -166,7 +166,7 @@ test("a kept copy counts what its deleted transcript held, its subagents too, an
 test("a transcript line written after its copy was counted does not count again", async (t) => {
   const w = world(t);
   const [main, sub] = [call({ input: 10, read: 1, out: 9 }), call({ input: 10, read: 2 })];
-  w.keep("s1.1", step(main), step(sub, { isSidechain: true }));
+  w.keep("s1.1", step(main), step(sub, { isSidechain: true, agent: "a" }));
   assert.equal((await w.read()).periods.all.calls, 2);
   w.put("-work-app/s1.jsonl", { ...main, message: { ...main.message, usage: { ...line(main), output_tokens: 1 } } });
   w.put("-work-app/s1/subagents/agent-a.jsonl", sub);
@@ -174,6 +174,38 @@ test("a transcript line written after its copy was counted does not count again"
   // The same numbers in another session are another call.
   w.put("-work-app/s2.jsonl", { ...main, message: { ...main.message, id: "msg_other000000000000" } });
   assert.equal((await w.read()).periods.all.calls, 3);
+});
+
+test("subagents sent the same instruction each count, also where one has only its transcript and another only its copy", async (t) => {
+  const w = world(t);
+  const [a, b] = [call({ input: 10, write: 1000, out: 5 }), call({ input: 10, write: 1000, out: 5 })];
+  const calls = async () => (await w.read()).periods.all.calls;
+  w.keep("s1.1", step(a, { isSidechain: true, agent: "a" }));
+  assert.equal(await calls(), 1);
+  w.put("-work-app/s1/subagents/agent-b.jsonl", b);
+  assert.equal(await calls(), 2);
+  w.put("-work-app/s1/subagents/agent-a.jsonl", a);
+  w.keep("s1.1", step(b, { isSidechain: true, agent: "b" }));
+  assert.equal(await calls(), 2);
+  // A compaction's loop, whose transcript goes by another id.
+  const compact = call({ input: 77 });
+  w.put("-work-app/s1/subagents/agent-acompact-1f.jsonl", compact);
+  w.keep("s1.1", step(compact, { isSidechain: true, agent: "c" }));
+  assert.equal(await calls(), 3);
+});
+
+test("a call counted from its transcript while its turn goes on does not count again from the copy the turn's end writes", async (t) => {
+  const w = world(t);
+  const [first, sub] = [call({ input: 10 }), call({ input: 10 })];
+  w.put("-work-app/s1.jsonl", first);
+  w.put("-work-app/s1/subagents/agent-a.jsonl", sub);
+  assert.equal((await w.read()).periods.all.calls, 2);
+  w.keep("s1.1", step(first), step(sub, { isSidechain: true, agent: "a" }));
+  assert.equal((await w.read()).periods.all.calls, 2);
+  // The marks that told so go with the time a copy is kept.
+  await w.read(Date.now() + 3 * DAY);
+  await w.read(Date.now() + 3 * DAY);
+  assert.deepEqual(JSON.parse(readFileSync(w.ledger, "utf8")).kept, {});
 });
 
 test("a copy goes once it is old, and what it held stays counted", async (t) => {

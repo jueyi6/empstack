@@ -18,7 +18,8 @@ const ID_DAYS = 40;
 const BROKEN_WRITE = 50_000;
 const SHOWN_DAYS = 60;
 // Two runs at once: the ledger that lands last stands, so a copy stays until later runs have read it too.
-const KEPT_MS = 2 * 24 * 60 * 60_000;
+const KEPT_DAYS = 2;
+const KEPT_MS = KEPT_DAYS * 24 * 60 * 60_000;
 
 const ledgerOf = (state) => `${slashed(state)}/usage-totals.json`;
 const keptIn = (state) => `${slashed(state)}/usage-kept`;
@@ -127,7 +128,8 @@ function shownOf([, model, , tier], row) {
   return { values: [calls, input, minutes + hour, read, out, ...dollars], isPriced: rates !== undefined };
 }
 
-// `kept` counts, per session with a copy, its calls of each model and prompt size: [transcripts, copies]. A copy has no message id.
+// A copy has no message id, as the engine gives a hook none. So `kept` counts, per session with a copy or a call of the last days (`day`), the calls
+// of each loop (a subagent's id, or main), model and prompt size: [transcripts, copies].
 const fresh = () => ({ version: VERSION, floor: "", files: {}, ids: {}, kept: {}, rows: {} });
 async function ledgerAt(path) {
   try {
@@ -182,13 +184,20 @@ async function readLines(path, from, take) {
 const promptOf = ({ input, minutes, hour, read }) => `${input}.${minutes + hour}.${read}`;
 const [TRANSCRIPT, COPY] = [0, 1];
 // Whether the call `side` holds was counted from the other one.
-function isTaken(kept, side, model, tokens) {
+function isTaken(kept, side, loop, model, tokens) {
   const prompt = promptOf(tokens);
   // Version 2 marked a prompt size, not how often it came.
   if (kept[prompt] === 1) return true;
-  const tally = (kept[`${model}.${prompt}`] ??= [0, 0]);
+  const loops = (kept[` ${model}.${prompt}`] ??= {});
+  const isOpen = (name) => loops[name]?.[1 - side] > loops[name]?.[side];
+  // A copy from before copies named the subagent, and a loop Claude Code labels (`acompact-1f…`), which may run under another id than its transcript's,
+  // go with any loop that lacks this side.
+  const isVague = (name) => !name || name.includes("-");
+  const key = isOpen(loop) ? loop : (Object.keys(loops).find((name) => isOpen(name) && (isVague(loop) || isVague(name))) ?? loop ?? "");
+  const tally = (loops[key] ??= [0, 0]);
   return ++tally[side] <= tally[1 - side];
 }
+const loopOf = (path) => /\/agent-([^/]+)\.jsonl$/.exec(path)?.[1] ?? "main";
 const sessionOf = (path) => (/\/([^/]+)\/subagents\//.exec(path)?.[1] ?? posix.basename(path, ".jsonl"));
 
 function rowOf(ledger, day, ...key) {
@@ -225,7 +234,7 @@ async function readEntries(ledger, path, take) {
   ledger.files[path] = known;
 }
 
-const addTranscript = (ledger, path, projectOf) =>
+const addTranscript = (ledger, path, projectOf, recent) =>
   readEntries(ledger, path, (entry, day, known) => {
     const { id, model, usage } = entry.message ?? {};
     if (entry.type !== "assistant" || !usage || !id || !model || model === "<synthetic>") return;
@@ -245,9 +254,11 @@ const addTranscript = (ledger, path, projectOf) =>
       return;
     }
     const tokens = tokensOf(usage);
-    const kept = ledger.kept[sessionOf(path)];
+    // A call of a turn still going on has its copy only later.
+    const kept = day >= recent ? (ledger.kept[sessionOf(path)] ??= {}) : ledger.kept[sessionOf(path)];
+    if (kept !== undefined && !(kept.day >= day)) kept.day = day;
     // The copy was counted first, with the message's whole output.
-    const isDone = kept !== undefined && isTaken(kept, TRANSCRIPT, model, tokens);
+    const isDone = kept !== undefined && isTaken(kept, TRANSCRIPT, loopOf(path), model, tokens);
     ledger.ids[id] = [isDone ? Number.MAX_SAFE_INTEGER : out, day];
     if (!isDone) countCall(add, tokens, isFirst);
   });
@@ -258,7 +269,7 @@ const addCopy = async (ledger, path, projectOf) => {
   const kept = ledger.kept[sessionOf(path).split(".")[0]];
   await readEntries(ledger, path, ({ cwd, model, usage, ...entry }, day) => {
     const tokens = tokensOf(usage);
-    if (isTaken(kept, COPY, model, tokens)) return;
+    if (isTaken(kept, COPY, entry.agent ?? (entry.isSidechain ? undefined : "main"), model, tokens)) return;
     countCall(rowOf(ledger, day, projectOf(cwd), model, whoOf(entry, ""), tierOf(usage)), tokens, entry.isFirst === true);
   });
 };
@@ -314,13 +325,14 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
   const files = await transcripts(slashed(projects));
   const copies = await transcripts(keptIn(state));
   const projectOf = projectsOf([slashed(temp).toLowerCase(), "/tmp", "/private/tmp"], exists);
+  const recent = daysBefore(now, KEPT_DAYS);
   // A file deleted or locked since the listing waits for the next run.
   const counted = async (ledger) => {
     for (const copy of copies) ledger.kept[sessionOf(copy).split(".")[0]] ??= {};
     const each = async (paths, add) => {
       const queue = [...paths];
       const worker = async () => {
-        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf).catch(() => undefined);
+        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf, recent).catch(() => undefined);
       };
       await Promise.all(Array.from({ length: AT_ONCE }, worker));
     };
@@ -336,7 +348,7 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
   const gone = [];
   for (const copy of copies) if (now - (await stat(copy)).mtimeMs > KEPT_MS) gone.push(copy);
   const copied = new Set(copies.filter((copy) => !gone.includes(copy)).map((copy) => sessionOf(copy).split(".")[0]));
-  for (const session of Object.keys(ledger.kept)) if (!copied.has(session)) delete ledger.kept[session];
+  for (const [session, { day }] of Object.entries(ledger.kept)) if (!copied.has(session) && !(day >= recent)) delete ledger.kept[session];
   await mkdir(slashed(state), { recursive: true });
   const draft = `${path}.${process.pid}`;
   await writeFile(draft, JSON.stringify(ledger));

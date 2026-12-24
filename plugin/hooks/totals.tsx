@@ -58,7 +58,7 @@ export function noteCall(agentId: string | undefined, { usage }: TurnStepResult)
   if (!usage || !isSidebarOn) return
   const { model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, ephemeral_1h_input_tokens } = usage
   const loop = agentId ?? 'main'
-  calls.push({ timestamp: new Date().toISOString(), isSidechain: agentId !== undefined, isFirst: !loops.has(loop), model, usage: { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cache_creation: { ephemeral_1h_input_tokens } } })
+  calls.push({ timestamp: new Date().toISOString(), isSidechain: agentId !== undefined, agent: agentId, isFirst: !loops.has(loop), model, usage: { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cache_creation: { ephemeral_1h_input_tokens } } })
   loops.add(loop)
 }
 

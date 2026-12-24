@@ -6724,6 +6724,7 @@ test("each turn's end writes down what its calls used, a subagent's too, and sta
   const kept = [...disk].filter(([path]) => /\/usage-kept\/S1\.\d+\.jsonl$/.test(path))
   expect(kept.length).toBe(1)
   const rows = kept[0]![1].trim().split('\n').map(line => JSON.parse(line))
+  expect(rows.map(row => row.agent)).toEqual([undefined, 'a1', undefined])
   expect(rows.map(row => [row.isSidechain, row.isFirst, row.model, row.entrypoint, row.usage.cache_read_input_tokens, row.usage.cache_creation.ephemeral_1h_input_tokens])).toEqual([
     [false, true, 'claude-haiku-5-5', 'sdk-cli', 1, 5],
     [true, true, 'claude-haiku-5-5', 'sdk-cli', 2, 5],
