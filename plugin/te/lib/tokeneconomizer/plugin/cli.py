@@ -810,6 +810,7 @@ def cmd_config(args):
             print(f"rejected: {e}")
             return 2
         print(f"{path}: {json.dumps(cur, sort_keys=True)}")
+        cleanup.drop_window(ctx.root)                  # empstack: what the switched-off part keeps
         return 0
     updates = {}
     for kv in args.pairs:
@@ -827,6 +828,7 @@ def cmd_config(args):
         print(f"rejected: {e}")
         return 2
     print(f"{path}: {json.dumps(cur, sort_keys=True)}")
+    cleanup.drop_window(ctx.root)                      # empstack: what the switched-off part keeps
     caps = {canonical(k) for k in updates} & {"microskills_max_facts", "microskills_max_tokens"}
     print("applies from the next hook call" + ("; a new fact-size cap applies once the next "
                                                "session has been folded" if caps else ""))
@@ -871,6 +873,7 @@ def cmd_upkeep(args):
     ctx = _session_ctx(args, args.session)      # building it carries that state over
     try:
         cleanup.mask_values(ctx.root, args.session)     # also when switched off: the values are there
+        cleanup.drop_window(ctx.root)                   # empstack:
     except Exception:
         traceback.print_exc()
     if not ctx.config.enabled:

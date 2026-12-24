@@ -11,6 +11,7 @@ import traceback
 
 from .. import redact
 from ..microskills import distiller, envfacts
+from .config import _is_broken, load_config
 from .store import Store
 
 MARK = "masked.json"
@@ -83,6 +84,24 @@ def mask_values(root, session=None):
                 failed = failed or os.path.exists(path)
     if not failed:
         store.write(MARK, {"version": VERSION, "at": time.time()})
+
+
+def drop_window(root):
+    """Where the settings leave the paid proposer off, empty what it keeps of the last sessions'
+    commands and outputs. What was learned from them stays."""
+    for host in _each(root, "*"):
+        held = [d for d in (host, *glob.glob(os.path.join(glob.escape(host), "premerge-*")))
+                if _files(d, "mechanisms", distiller.STATE_SUBDIR)]
+        repo_dir = os.path.dirname(host)
+        if not held or any(_is_broken(os.path.join(d, "config.json")) for d in (root, repo_dir)):
+            continue
+        config = load_config(root, repo_dir=repo_dir, env={})
+        if config.enabled and "distiller" in config.microskills:
+            continue
+        with Store(host).locked("mechanisms") as got:
+            for path in (p for d in held if got
+                         for p in _files(d, "mechanisms", distiller.STATE_SUBDIR)):
+                _rewrite(path, lambda doc: dict(doc, window=[], raw_cmds=[]))
 
 
 def _files(*parts):

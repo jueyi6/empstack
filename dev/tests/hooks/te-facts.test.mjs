@@ -243,3 +243,32 @@ test("the bytecode of a plugin version that is gone goes, and nothing else", nee
   assert.deepEqual(readdirSync(kept).sort(), ["2", "3"]);
   assert.deepEqual(readdirSync(versions).sort(), ["2", "3"]);
 });
+
+// A stub proposer: the paid layer learns with no model call.
+const PROPOSED = `
+import json, os, sys
+from tokeneconomizer.microskills.distiller import Distiller
+from tokeneconomizer.microskills.observe import GENERIC
+q = json.load(sys.stdin)
+d = Distiller("repo", runner=lambda *a, **k: ("[]", {}), vocab=GENERIC)
+d.update(q["log"], iid="s1", resolved=None)
+d.save(q["dir"])
+`;
+
+test("what microskills=on keeps of a session's commands and outputs is masked, and goes when it is switched off", needsTe, () => {
+  for (const off of ["microskills=envfacts", "enabled=false"]) {
+    const box = lab({ microskills: "on" });
+    box.start("s-new");
+    const repos = join(box.root, "repos");
+    const dir = join(repos, readdirSync(repos)[0], "claude", "mechanisms");
+    const log = shellLog(join(box.dir, "s1.jsonl"), box.repo, [[`PAYMENTS_API_KEY=${SECRET} npm run deploy-blue`, `token: ${SECRET}\nshipped-to-blue`]]);
+    inPython(PROPOSED + "print(1)", { log, dir });
+    const state = join(dir, "manual_state", "repo.json");
+    const kept = readFileSync(state, "utf8");
+    assert.deepEqual([kept.includes("deploy-blue"), kept.includes("shipped-to-blue"), kept.includes(SECRET)], [true, true, false], kept);
+    assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
+    assert.equal(readFileSync(state, "utf8"), kept);
+    assert.equal(box.run("config", "set", "--global", off).status, 0);
+    assert.doesNotMatch(readFileSync(state, "utf8"), /blue/, off);
+  }
+});
