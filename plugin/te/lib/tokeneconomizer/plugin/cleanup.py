@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 import traceback
 
@@ -127,6 +128,15 @@ def prune_sessions(root, now=None):
         for path in glob.glob(os.path.join(glob.escape(host), "judge", "*")):
             if os.path.getmtime(path) <= before:
                 os.remove(path)
+
+
+def drop_fold_copies(now=None):
+    """Delete the working folders of folds that were killed. Where a link to the log cannot be
+    made, as on Windows, they hold a copy of the whole conversation. A fold takes minutes."""
+    before = (time.time() if now is None else now) - 3600
+    for path in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), "te-fold-*")):
+        if os.path.lexists(path) and os.lstat(path).st_mtime < before:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 def prune_bytecode(prefix=None, plugin=None):

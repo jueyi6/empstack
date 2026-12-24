@@ -874,6 +874,7 @@ def cmd_upkeep(args):
     try:
         cleanup.mask_values(ctx.root, args.session)     # also when switched off: the values are there
         cleanup.drop_window(ctx.root)                   # empstack:
+        cleanup.drop_fold_copies()                      # empstack:
     except Exception:
         traceback.print_exc()
     if not ctx.config.enabled:

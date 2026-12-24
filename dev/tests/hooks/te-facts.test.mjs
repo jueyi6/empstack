@@ -272,3 +272,19 @@ test("what microskills=on keeps of a session's commands and outputs is masked, a
     assert.doesNotMatch(readFileSync(state, "utf8"), /blue/, off);
   }
 });
+
+test("a killed fold's copy of the conversation goes at the next session start, a running fold's stays", needsTe, () => {
+  const box = lab();
+  const temp = join(box.dir, "tmp");
+  const [killed, running, other] = ["te-fold-killed", "te-fold-running", "other"].map((name) => {
+    const dir = join(temp, name);
+    mkdirSync(join(dir, "run"), { recursive: true });
+    writeFileSync(join(dir, "run", "transcript.jsonl"), "a whole conversation");
+    return dir;
+  });
+  const old = Date.now() / 1000 - 2 * 3600;
+  for (const dir of [killed, other]) utimesSync(dir, old, old);
+  Object.assign(box.env, { TMPDIR: temp, TEMP: temp, TMP: temp });
+  assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
+  assert.deepEqual([killed, running, other].map((dir) => existsSync(dir)), [false, true, true]);
+});
