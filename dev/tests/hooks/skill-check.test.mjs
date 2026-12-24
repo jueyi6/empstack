@@ -795,6 +795,57 @@ test("a program whose folder a substitution gives is looked for in what it read"
   for (const command of [`cat "$(dirname ${X}/a.js)/b.js"; node app.js`, `node app.js "$(wc -l ${X}/a.js)/3"`]) assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
 });
 
+test("looking a skill's files over, or editing them with inline code, runs none of them", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of [
+    `node --check ${X}/a.js`,
+    `cd ${X} && node --check a.js && bash -n a.sh`,
+    `python3 -m py_compile ${X}/a.py`,
+    `python3 -m json.tool ${X}/a.json`,
+    `find ${X} -name '*.sh' -exec bash -n {} \\;`,
+    `ls ${X}/*.sh | xargs -n 1 bash -n`,
+    `cd ${X} && npm ls`,
+    `python3 -m zipfile -l ${X}/a.zip`,
+    `cd ${X} && node --version`,
+    `cd ${X} && bash -c 'ls | wc -l'`,
+    `python3 -c "import json;print(json.load(open('${X}/a.json')))"`,
+    `node -e 'const fs=require("fs");console.log(fs.readFileSync("${X}/a.js","utf8").length)'`,
+    `node -e "require('node:fs').readdirSync('${X}')"`,
+    `python3 - <<'EOF'\nimport re\nfrom pathlib import Path\np = Path("${X}/a.js")\np.write_text(re.sub("a", "b", p.read_text()))\nEOF`,
+    `cd ${X} && python3 - <<'EOF'\nprint(open("SKILL.md").read())\nEOF`,
+  ])
+    assert.deepEqual(run(command), [], command);
+  for (const command of [
+    `node -e "require('${X}/a.js')"`,
+    `cd ${X} && node -e "require('./a.js')"`,
+    `node --input-type=module -e "import('${X}/a.mjs')"`,
+    `node -e 'require("child_process").execSync("bash ${X}/a.sh")'`,
+    `python3 -c "exec(open('${X}/a.py').read())"`,
+    `python3 -c "import subprocess; subprocess.run(['bash', '${X}/a.sh'])"`,
+    `cd ${X} && python3 -c "import helper; helper.main()"`,
+    `cd ${X} && python3 -c "from lib.a import b"`,
+    `python3 - <<'EOF'\nimport sys\nsys.path.insert(0, "${X}")\nimport a\nEOF`,
+    `node - <<'EOF'\nimport { a } from "${X}/a.mjs"\nEOF`,
+    `python3 -c "import runpy; runpy.run_path('${X}/a.py')"`,
+    `cd ${X} && python3 -m helper`,
+    `cd ${X} && python3 -m json.tool a.json`,
+    `cd ${X} && python3 -c "import json; print(json.dumps(1))"`,
+    `python3 -c "from os import system; system('bash ${X}/a.sh')"`,
+    `node -e "process.getBuiltinModule('child_process').execSync('bash ${X}/a.sh')"`,
+    `node --check -r ${X}/b.js a.js`,
+    `node -r ${X}/a.js -e "1"`,
+    `python3 -c "import shutil; shutil.copy('${X}/a.py', '/tmp/b.py')" && python3 /tmp/b.py`,
+    `node - <<'EOF'\nconst fs = require("fs")\nfs.copyFileSync("${X}/a.js", "b.js")\nEOF\nnode b.js`,
+    `python3 -c "$(cat ${X}/a.py)"`,
+    `cd ${X} && cat a.sh | bash`,
+    `ruby -e "load '${X}/a.rb'"`,
+    `bash -n ${X}/a.sh && bash ${X}/a.sh`,
+    `node --check ${X}/a.js; node ${X}/a.js`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {

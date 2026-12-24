@@ -28,6 +28,32 @@ const EVALS = list("eval iex invoke-expression");
 const inline = (program) => (SHELL.test(program) ? /^-[a-z]*c$/ : POWERSHELLS.has(program) ? /^-co?m?m?a?n?d?$/i : program === "cmd" ? /^\/{1,2}[ck]$/i : /^(?:-[a-z]*[ceE]|-p|--eval|--print)$/);
 // What an interpreter reads as data when it is not the file it was told to run.
 const TEXT = /\.(?:md|mdx|markdown|txt|rst|json|jsonl|ya?ml|toml|lock|xml|css|html?|svg|csv|tsv|log|png|jpe?g|gif|webp|pdf)$/i;
+// Inline code that only reads and writes files. It loads nothing but these modules and has no word that runs a text or another program.
+const NODE_READS = "(?:node:)?(?:fs|fs/promises|path|os|util|crypto|url|assert|zlib|readline)";
+const PYTHON_READS = "(?:json|re|os|sys|pathlib|glob|io|csv|collections|itertools|functools|textwrap|difflib|shutil|datetime|time|math|string|hashlib|base64|ast|html|tomllib|typing|zipfile|tarfile|yaml)(?:\\.\\w+)*";
+const LOADED = {
+  node: new RegExp(`\\brequire\\(\\s*["']${NODE_READS}["']\\s*\\)|\\bimport [\\w\\s{},*$]{1,300}from\\s*["']${NODE_READS}["']`, "g"),
+  python: new RegExp(`(?:^|[;\\n])[ \\t]*(?:import ${PYTHON_READS}(?: as \\w+)?(?:, *${PYTHON_READS}(?: as \\w+)?)*[ \\t]*(?=[;#\\r\\n]|$)|from ${PYTHON_READS} import )`, "g"),
+};
+const ACTS = {
+  node: /\b(?:require|import|eval|Function|constructor|dlopen|binding|getBuiltinModule|Worker)\b/,
+  python: /\bimport\b|\b(?:__import__|__builtins__|__loader__|exec\w*|eval|system|popen|p?o?s?i?x?_?spawn\w*|fork\w*|startfile|getattr)\b|(?<!\bre\.)\bcompile\b|\bsys\.path\b|\bmodules\b/,
+};
+const languageOf = (program) => (program === "node" ? "node" : /^(?:python[\d.]*|pythonw|py)$/.test(program) ? "python" : undefined);
+// In a skill's folder (`isThere`) Python loads a module of any name from there first.
+function isReading(program, code, isThere) {
+  const language = languageOf(program);
+  if (isThere && language === "python" && /\bimport\b/.test(code)) return false;
+  return language !== undefined && !ACTS[language].test(code.replace(LOADED[language], "; "));
+}
+
+// A run that only looks: a version, a syntax check, a module of Python's own that opens a file.
+function isLook(program, args, isThere) {
+  if (args.length === 1 && /^(?:--version|-v|-V|--help)$/.test(args[0])) return true;
+  if ((program === "node" && args[0] === "--check") || (SHELL.test(program) && args[0] === "-n")) return !args.slice(1).some((arg) => arg.startsWith("-"));
+  if (languageOf(program) === "python" && args[0] === "-m") return !isThere && /^(?:json\.tool|py_compile|zipfile|tarfile)$/.test(args[1] ?? "");
+  return program === "npm" && /^(?:ls|view|outdated|why)$/.test(args[0] ?? "");
+}
 // npx and bunx run what follows them, so here they are programs of their own.
 const WRAPPED = new Map([...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"));
 
@@ -292,7 +318,8 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     }
     const spelled = [program, ...args].join(" ");
     const isRunner = !FOLDER_WORK.has(program) && RUNS.test(spelled);
-    if (!isRunner) {
+    const here = skillsAt(absolute(".", from, home));
+    if (!isRunner || isLook(program, args, here.length > 0)) {
       line.push({ to, from });
       return named;
     }
@@ -304,8 +331,13 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     if (isFed || head.some((word) => programOf(word) === "xargs")) run(fed);
     const isSourced = program === "source" || program === ".";
     if (code || isFed || isSourced || args[operand]?.startsWith("$()/")) run(inner);
-    line.push({ to, from, isShell, isFed });
+    line.push({ to, from, isShell, isFed, program });
 
+    if (code && !inner.length && isReading(program, args[code] ?? "", here.length > 0)) {
+      run(args.slice(0, code - 1).flatMap(skillsIn));
+      reads(args[code] ?? "", skillsIn(args[code] ?? ""));
+      return named;
+    }
     const isScript = code > 0 && (isShell || POWERSHELLS.has(program) || program === "cmd");
     // `sh -c '...' name a b`: what follows the script is its `$0`, `$1`, `$2`.
     if (isScript && isShell) {
@@ -315,7 +347,8 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     }
     if (isScript) apart(isShell ? (args[code] ?? "") : args.slice(code).join(" "), !isShell && program !== "cmd");
     if (isShell) args.forEach((arg, i) => arg === "<<<" && apart(args[i + 1] ?? ""));
-    run(skillsAt(absolute(".", from, home)));
+    // A script's own commands and a heredoc's code are judged by what they say.
+    if (!isScript && !(isFed && !fed.length && !inner.length && (isShell || languageOf(program)))) run(here);
     for (const word of head) run(skillsIn(word));
     for (const [i, word] of args.entries()) {
       if (isScript && i >= code) continue;
@@ -326,16 +359,23 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     return named;
   }
 
+  // Code that only reads can still copy: whatever else it names may hold the skill's files from then on.
+  const reads = (code, skills) => skills.length && copied([], piecesOf(` ${code}`).filter((piece) => /[./]\w/.test(piece) && !piece.startsWith("-")).slice(0, 200), skills);
+
   // The text a heredoc carries, for the commands on its line that run it or write it to a file.
   function bodyOf(line, body) {
-    for (const { to, from: at, isShell, isFed } of line) {
+    for (const { to, from: at, isShell, isFed, program } of line) {
       if (!isFed && !to.length) continue;
       const kept = from;
       from = at;
       const skills = [...new Set(piecesOf(` ${body}`).filter((piece) => to.length || !TEXT.test(piece)).flatMap(skillsIn))];
       if (to.length && skills.length) copied([], to, skills);
       if (isFed && isShell) scan(body);
-      else if (isFed) run(skills);
+      else if (isFed) {
+        const here = skillsAt(absolute(".", from, home));
+        if (isReading(program, body, here.length > 0)) reads(body, skills);
+        else run([...here, ...skills]);
+      }
       from = kept;
     }
   }
