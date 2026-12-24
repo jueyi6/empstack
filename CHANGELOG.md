@@ -104,6 +104,7 @@
 - `/empstack:te-microskills forget` takes an id copied from its list: ids that hold spaces are printed in quotes.
 - TokenEconomizer: `SendMessage` and `SendUserFile` stay protected from pruning when you replace the protect list, and its messages name the `/empstack:te-…` commands you can run instead of `te …`.
 - `te feedback` no longer opens the browser at a Google Forms address that already carries the summary. It prints the link and says what opening it sends.
+- TokenEconomizer: session files that are folded, or whose log is gone, are deleted after 30 days, and so is the Python bytecode of plugin versions that are no longer installed. Both stayed forever.
 
 ## 0.15.51.28 (2026-12-24)
 

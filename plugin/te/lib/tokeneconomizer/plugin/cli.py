@@ -879,6 +879,10 @@ def cmd_upkeep(args):
              lambda: repos.note_repo(ctx.root, ctx.repo),
              lambda: repos.prune_pins(ctx.root, ctx.host.name),
              lambda: _drop_old_queues(ctx.root),
+             cleanup.prune_bytecode,
+             # The migration reads old session documents to see whose the state is.
+             lambda: (not repos.needs_migration(ctx.root)
+                      and cleanup.prune_sessions(ctx.root)),
              lambda: (ctx.host.name == "claude"
                       and denylist.lift_rules(ctx.store, ctx.repo.root)),
              lambda: "migration" in args.shown and repos.migration_notice(ctx.root),

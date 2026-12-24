@@ -4,6 +4,8 @@ people typed them, and files nothing reads any more."""
 import glob
 import json
 import os
+import shutil
+import sys
 import time
 import traceback
 
@@ -85,3 +87,38 @@ def mask_values(root, session=None):
 
 def _files(*parts):
     return glob.glob(os.path.join(glob.escape(os.path.join(*parts)), "*.json"))
+
+
+KEEP_DAYS = 30
+
+
+def prune_sessions(root, now=None):
+    """Delete the session documents nothing waits for: folded, or their log is gone, and not
+    written to for KEEP_DAYS. The judge's files go by age alone."""
+    before = (time.time() if now is None else now) - KEEP_DAYS * 86400
+    for host in filter(os.path.isdir, _each(root, "*")):
+        store = Store(host)
+        folded = store.read("folded.json") or {}
+        for path in glob.glob(os.path.join(glob.escape(host), "sessions", "*.json")):
+            if os.path.getmtime(path) > before:
+                continue
+            log = (store.read(path) or {}).get("transcript")
+            if os.path.basename(path)[:-5] in folded or not (log and os.path.exists(log)):
+                os.remove(path)
+        for path in glob.glob(os.path.join(glob.escape(host), "judge", "*")):
+            if os.path.getmtime(path) <= before:
+                os.remove(path)
+
+
+def prune_bytecode(prefix=None, plugin=None):
+    """Delete the bytecode of plugin versions that are gone. Python keeps it under `prefix` by
+    the path of the code, less its drive; each version has a folder of its own beside this one's."""
+    prefix = prefix or sys.pycache_prefix
+    plugin = plugin or os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * 4))
+    if not prefix:
+        return
+    versions = os.path.dirname(plugin)
+    kept = os.path.join(prefix, os.path.splitdrive(versions)[1].lstrip("\\/"))
+    for name in os.listdir(kept) if os.path.isdir(kept) else []:
+        if not os.path.exists(os.path.join(versions, name)):
+            shutil.rmtree(os.path.join(kept, name), ignore_errors=True)

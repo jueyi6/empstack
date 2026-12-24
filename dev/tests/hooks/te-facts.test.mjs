@@ -209,3 +209,37 @@ test("Python takes the envelope's claim that the hooks module takes, waits for o
   utimesSync(claim, past, past);
   assert.deepEqual([take(), existsSync(claim)], [[true, true], false]);
 });
+
+test("a session file folded or without its log goes after 30 days, and one still to fold stays", needsPython, () => {
+  const root = mkdtempSync(join(tmpdir(), "empstack-old-"));
+  const host = join(root, "repos", "r-1", "claude");
+  for (const dir of ["sessions", "judge"]) mkdirSync(join(host, dir), { recursive: true });
+  const log = join(root, "log.jsonl");
+  writeFileSync(log, "");
+  const old = new Date(Date.now() - 31 * 86400e3);
+  const put = (path, value, isOld) => {
+    writeFileSync(join(host, path), JSON.stringify(value));
+    if (isOld) utimesSync(join(host, path), old, old);
+  };
+  put("folded.json", { done: {}, fresh: {} });
+  put("sessions/done.json", { transcript: log }, true);
+  put("sessions/gone.json", { transcript: join(root, "no.jsonl") }, true);
+  put("sessions/waiting.json", { transcript: log }, true);
+  put("sessions/fresh.json", { transcript: log });
+  put("judge/done.request.json", {}, true);
+  put("judge/fresh.request.json", {});
+  inPython("import json, sys\nfrom tokeneconomizer.plugin import cleanup\ncleanup.prune_sessions(json.load(sys.stdin))\nprint(0)", root);
+  assert.deepEqual([readdirSync(join(host, "sessions")).sort(), readdirSync(join(host, "judge"))], [["fresh.json", "waiting.json"], ["fresh.request.json"]]);
+});
+
+test("the bytecode of a plugin version that is gone goes, and nothing else", needsPython, () => {
+  const root = mkdtempSync(join(tmpdir(), "empstack-code-"));
+  const versions = join(root, "cache", "empstack");
+  for (const v of ["2", "3"]) mkdirSync(join(versions, v), { recursive: true });
+  const kept = join(root, "pycache", versions.replace(/^[A-Za-z]:/, ""));
+  for (const v of ["1", "2", "3"]) mkdirSync(join(kept, v, "te"), { recursive: true });
+  const code = "import json, sys\nfrom tokeneconomizer.plugin import cleanup\nq = json.load(sys.stdin)\ncleanup.prune_bytecode(q['prefix'], q['plugin'])\nprint(0)";
+  inPython(code, { prefix: join(root, "pycache"), plugin: join(versions, "3") });
+  assert.deepEqual(readdirSync(kept).sort(), ["2", "3"]);
+  assert.deepEqual(readdirSync(versions).sort(), ["2", "3"]);
+});
