@@ -287,6 +287,23 @@ test("the agents of a Workflow run count: their tools as used, their tokens as t
   assert.deepEqual(readFileSync(stateFile(box, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).requests), [5, 6]);
 });
 
+test("a log that cannot be read is left out, the sessions after it are learned from, and te doctor names it", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__srv__x"];
+  const bad = session(box, "s1", { listed, fold: false });
+  writeFileSync(bad, `${readFileSync(bad, "utf8")}${JSON.stringify({ type: "assistant", message: "cut off" })}\n`);
+  session(box, "s2", { listed, fold: false });
+  session(box, "s3", { listed, fold: false });
+  const run = (...args) => spawnSync("sh", [te, "--cwd", box.repo, ...args], { env: teEnv(box.env), encoding: "utf8" });
+  const fold = () => run("fold", "--session", "s1", "--session", "s2", "--session", "s3");
+  const first = fold();
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(pruned(box), ["mcp__srv__x"]);
+  assert.match(run("doctor").stdout, /^unread log +\S*s1\.jsonl: left out of learning \(AttributeError/m);
+  assert.equal(fold().status, 0);
+  assert.equal(readFileSync(stateFile(box, "ledger.jsonl"), "utf8").trim().split("\n").length, 2);
+});
+
 test("a pruned tool a session used is in the next sessions again, and pruned again once it goes as long unused", needsTe, () => {
   const box = pruneLab();
   const listed = ["mcp__srv__x"];

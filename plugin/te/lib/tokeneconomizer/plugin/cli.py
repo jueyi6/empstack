@@ -1192,6 +1192,10 @@ def cmd_doctor(args):
         print(f"rtk         {rtk or 'not on PATH'}; hook in "
               f"{', '.join(hooks) or 'no settings file'}. Compatible. Note: `rtk pytest` prints "
               f"nothing when pytest is missing, so the plugin cannot learn that fact from it")
+    for sid, entry in (ctx.store.read("folded.json") or {}).items():               # empstack
+        if isinstance(entry, dict) and entry.get("error"):                         # empstack
+            print(f"unread log  {entry.get('transcript') or sid}: left out of learning "   # empstack
+                  f"({entry['error']})")                                           # empstack
     log = os.path.join(root, "errors.log")
     if os.path.exists(log):
         tail = open(log, encoding="utf-8", errors="replace").read().splitlines()[-6:]

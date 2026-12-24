@@ -26,6 +26,7 @@ import re
 import shutil
 import tempfile
 import time
+import traceback                                    # empstack
 from dataclasses import replace
 from datetime import datetime
 
@@ -629,6 +630,22 @@ def fold_session(ctx, session_id, transcript_path=None):
             return fold_locked(ctx, session_id, transcript_path)
         except Busy:
             return None
+        except Exception as e:                      # empstack: the sessions after it go on
+            _leave_out(ctx, session_id, transcript_path, e)    # empstack
+            return None                             # empstack
+
+
+def _leave_out(ctx, session_id, transcript_path, error):       # empstack: this function
+    """Note a session whose fold failed and never try it again: a second try would count what the
+    first one had learned before it failed. `te doctor` names it."""
+    sess = ctx.store.read(os.path.join("sessions", f"{session_id}.json")) or {}
+    log = transcript_path or sess.get("transcript")
+    _note(ctx.root, f"session {session_id} is left out of learning, its log {log} failed:\n"
+                    + "".join(traceback.format_exception(error)))
+    folded = ctx.store.read("folded.json") or {}
+    folded[session_id] = {"at": time.time(), "transcript": log,
+                          "error": f"{type(error).__name__}: {error}"[:200]}
+    ctx.store.write("folded.json", folded)
 
 
 def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None):
