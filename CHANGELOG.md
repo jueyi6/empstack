@@ -6,6 +6,7 @@
 
 ### Changed
 
+- The session-start note now sends splitting work into tickets and removing worktrees to empstack. Before, Claude could delete worktrees without the check for what goes with them.
 - The shipping, babysit and PR steps and the worktree audit use `gh` alone. They no longer look for `origin`, the command line of Cursor's own forge.
 
 - `recall`, `interrogate`, `blast-radius` and the decision log's closing note write their headings in the language of the reply.
