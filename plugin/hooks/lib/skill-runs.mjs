@@ -9,7 +9,7 @@ const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced
 const CHOSEN = /^\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+/i;
 // A program that runs files or package scripts, at the start of a command or, behind a program not known here, anywhere in it.
 const RUNS =
-  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|pytest|jest|vitest|mocha|java|go\s+run|Rscript|cscript|wscript|Import-Module|ipmo|saps|Start-Job)(?=\s|$)/i;
+  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|pytest|jest|vitest|mocha|java|go\s+(?:run|test|build|generate|install)|cargo|dotnet|gradlew?|mvnw?|rake|bundle|just|tox|nox|poetry|pipenv|pip[\d.]*\s+install|docker(?:\s+|-)compose|lua|julia|swift|osascript|expect|ipython|coverage|streamlit|nodemon|Rscript|cscript|wscript|Import-Module|ipmo|saps|Start-Job)(?=\s|$)/i;
 // Programs that read, copy, change or remove what they are given and never run it. `find` does with -exec alone.
 const FOLDER_WORK = list(
   "rm rmdir mv cp mkdir touch ln sed gsed test [ [[ zip unzip tar cat ls dir head tail less more wc file stat rg grep egrep fgrep tree diff cmp git gh echo printf chmod chown du sort uniq cut tr jq tee basename dirname realpath readlink remove-item move-item copy-item rename-item new-item get-content get-childitem get-item select-string set-content add-content out-file test-path write-output write-host del erase rd md copy move ren type",

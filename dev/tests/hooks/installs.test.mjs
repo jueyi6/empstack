@@ -25,6 +25,7 @@ test("the packages each package manager's command installs", () => {
     ["echo $(npm i chalk)", ["npm chalk"]],
     ["bash -c 'npm i chalk'", ["npm chalk"]],
     ["npm.cmd i chalk", ["npm chalk"]],
+    ["setsid npm i chalk; stdbuf -oL npm i debug; caffeinate -i npm i ms", ["npm chalk", "npm debug", "npm ms"]],
     ["pip install requests==2.0.0 'Flask[async]>=2' my_pkg", ["PyPI requests 2.0.0", "PyPI flask", "PyPI my-pkg"]],
     ["python3 -m pip install -U --index-url https://i.example requests", ["PyPI requests"]],
     ["py -3 -m pip install requests", ["PyPI requests"]],

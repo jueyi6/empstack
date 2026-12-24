@@ -846,6 +846,15 @@ test("looking a skill's files over, or editing them with inline code, runs none 
     assert.deepEqual(run(command), [X], command);
 });
 
+test("other languages' runners and other wrappers are known", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const by of ["cargo run", "cargo build", "go test ./...", "go build .", "dotnet run", "gradle build", "mvn test", "rake", "bundle exec rake", "just build", "tox", "nox", "poetry run a", "docker compose up"]) assert.deepEqual(run(`cd ${X} && ${by}`), [X], by);
+  for (const by of ["lua", "julia", "swift", "osascript", "expect", "ipython", "coverage run", "streamlit run", "nodemon", "pip install", "pip3 install -e"]) assert.deepEqual(run(`${by} ${X}/a`), [X], by);
+  for (const by of ["setsid", "stdbuf -oL", "stdbuf -o L", "caffeinate -i", "ionice -c 3", "doas -u me", "unbuffer", "gtimeout 5"]) assert.deepEqual(run(`${by} ${X}/a.sh`), [X], by);
+  for (const command of [`cargo --version; ls ${X}`, `cd ${X} && go version`, `grep -r cargo ${X}`]) assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
