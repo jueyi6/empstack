@@ -21,7 +21,7 @@ export async function limitNote($: EngineInterface): Promise<string | undefined>
     for (const { kind, percentUsed, resetsAt } of rateLimits ?? []) {
       const used = Math.round(percentUsed)
       const at = Date.parse(resetsAt ?? '')
-      if (!Object.hasOwn(NAMES, kind) || used < NEAR_LIMITS[0] || at <= now) continue
+      if (!Object.hasOwn(NAMES, kind) || at <= now) continue
       let isNew = false
       for (const limit of NEAR_LIMITS) if (used >= limit && (await claim({ session_id }, io($), 'plan-limit', `${kind}-${Math.round(at / 60_000)}-${limit}`))) isNew = true
       if (!isNew) continue
