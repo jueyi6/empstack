@@ -3,6 +3,13 @@
 
 // Paths of either kind, whatever machine this runs on.
 export const isAbsolute = (path) => /^([A-Za-z]:)?[\\/]/.test(path);
+// A path as a model writes it, whole: from the home folder, as Git Bash spells a drive (/c/x), or from the working folder.
+export function wholePath(path, { cwd, home, isWindows }) {
+  if (home && /^~(?=[\\/]|$)/.test(path)) return home + path.slice(1);
+  const drive = isWindows && /^\/([a-z])(?=\/|$)/i.exec(path);
+  if (drive) return `${drive[1].toUpperCase()}:${path.slice(2) || "/"}`;
+  return isAbsolute(path) ? path : `${cwd}/${path}`;
+}
 export const folded = (path) => String(path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 // Whether path lies under dir, slashes and case folded.
 export const within = (dir, path) => Boolean(dir) && folded(path).startsWith(`${folded(dir)}/`);

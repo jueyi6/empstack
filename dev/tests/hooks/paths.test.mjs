@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as config from "../../../plugin/hooks/config.ts";
 import { claudeDir } from "../../../plugin/hooks/lib/home.mjs";
+import { wholePath } from "../../../plugin/hooks/lib/paths.mjs";
 import { languageFile } from "../../../plugin/hooks/lib/language-file.mjs";
 import { ENV as TE_ENV } from "../../../plugin/hooks/lib/te/config.mjs";
 import { nodeIo, stateRoot, switchesFile } from "./node-io.mjs";
@@ -74,6 +75,13 @@ const cases = {
   "with TokenEconomizer turned off": { TE_DISABLE: "yes" },
   "with a TokenEconomizer side call": { TE_DISABLE: undefined, TE_SIDECALL: "1" },
 };
+
+test("a path as a model writes it becomes whole: from the home folder, a drive as Git Bash spells it, or the working folder", () => {
+  const windows = { cwd: "C:\\work", home: "C:\\Users\\me", isWindows: true };
+  const paths = (at, ...all) => all.map((path) => wholePath(path, at));
+  assert.deepEqual(paths(windows, "~/Desktop/a.png", "/c/Users/me/a.png", "D:\\a.png", "/tmp/a.png", "~a.png"), ["C:\\Users\\me/Desktop/a.png", "C:/Users/me/a.png", "D:\\a.png", "/tmp/a.png", "C:\\work/~a.png"]);
+  assert.deepEqual(paths({ cwd: "/work", home: "/home/me", isWindows: false }, "~/a.png", "/c/a.png", "a.png"), ["/home/me/a.png", "/c/a.png", "/work/a.png"]);
+});
 
 test("the hooks module names every TokenEconomizer variable its settings read", async () => {
   const asked = new Set();

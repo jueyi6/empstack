@@ -5375,6 +5375,23 @@ test('a picture is drawn by a process that Stop ends', async ($, on) => {
   expect(runs.filter(argv => argv[1]?.endsWith('image.mjs'))).toEqual([])
 })
 
+test('a picture named from the home folder is read and saved there', async ($, on) => {
+  const asked: { file: string; images: string[] }[] = []
+  gptWorld(on, {
+    env: { PATH: '/usr/bin:/opt/bin', HOME: '/home/me' },
+    disk: { '/data/gpt-model.json': JSON.stringify(DRAWS) },
+    run: (argv, _, stdin) => {
+      if (!argv[1]?.endsWith('image.mjs')) return ''
+      asked.push(JSON.parse(stdin ?? ''))
+      return '{"file":"x"}'
+    },
+  })
+  await $.session.start(START)
+  await settled()
+  await $.tool.run({ tool: IMAGE, prompt: 'A cat', file: '~/Desktop/cat.png', images: ['~/old.png'] } as never)
+  expect(asked.map(({ file, images }) => [file, images])).toEqual([['/home/me/Desktop/cat.png', ['/home/me/old.png']]])
+})
+
 test("the person's deny rules hold for the image tool: no denied picture is sent and nothing is written where writing is denied", async ($, on) => {
   const drawn: unknown[] = []
   gptWorld(on, {

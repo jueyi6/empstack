@@ -1,10 +1,11 @@
 // The image tool: any model asks for a picture, and an image model of the person's draws it in a process of its own (image.mjs).
 import type { EngineInterface } from 'claude-code'
 
-import { stateRoot } from './config'
+import { placesOf, stateRoot } from './config'
 import { guests, usable } from './guest-models'
 import { NO_NODE, codexHere, heldBack, messageOf, nodeHere } from './guests'
 import { blocked } from './lib/blocked.mjs'
+import { wholePath } from './lib/paths.mjs'
 import { COMPANIES, type Company } from './lib/switchboard.mjs'
 import { board } from './switches'
 
@@ -75,7 +76,6 @@ async function offer($: EngineInterface) {
 }
 
 const DRAW_MS = 5 * 60_000
-const isAbsolute = (path: string) => /^(?:[a-z]:[\\/]|[\\/])/i.test(path)
 
 // Claude Code ends a spawned process when the person presses Stop; one that `$.process.run` started would draw on.
 async function drawnBy($: EngineInterface, argv: string[], input: string): Promise<{ file?: string; reason?: string }> {
@@ -96,9 +96,9 @@ export async function draw($: EngineInterface, e: { readonly [name: string]: unk
     return { deny: 'image takes prompt and file, and images as a list of paths.' }
   const held = await heldBack($)
   if (held !== undefined) return { deny: `${held.charAt(0).toUpperCase()}${held.slice(1)}. No picture was asked for.` }
-  const [node, cwd, folder] = await Promise.all([nodeHere($), $.session.cwd(), stateRoot($)])
+  const [node, cwd, folder, { home }, { platform }] = await Promise.all([nodeHere($), $.session.cwd(), stateRoot($), placesOf($), $.session.info()])
   if (node === undefined) return { deny: NO_NODE }
-  const whole = (path: string) => (isAbsolute(path) ? path : `${cwd}/${path}`)
+  const whole = (path: string) => wholePath(path, { cwd, home, isWindows: platform === 'windows' })
   const denied = (await Promise.all([deniedBy($, 'Write', whole(e.file)), ...images.map(path => deniedBy($, 'Read', whole(path)))])).find(Boolean)
   if (denied) return { deny: denied }
   const drawing = chosen()
