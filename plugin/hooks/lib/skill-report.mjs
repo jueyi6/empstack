@@ -21,6 +21,7 @@ const WORDS = {
       suspect: (reader, { canLeak }) => `highly suspicious. ${canLeak ? "It could send your secrets out. " : ""}${reader}'s safeguards took it for dangerous and refused to read it`,
       outside: () => "VirusTotal calls it dangerous",
       gray: () => "no harm found, but some parts need a look",
+      unseen: () => "SKILL.md, the skill's instructions, could not be read, so harm cannot be ruled out",
       unchecked: (reader, { isRetry }) => `${isRetry ? "tried again, and still " : ""}no answer from Claude ${reader}`,
       failed: () => "the check itself failed",
     },
@@ -73,6 +74,7 @@ const WORDS = {
     why: {
       link: "links to something outside the skill's folder",
       large: "the folder is larger than the check reads",
+      tooLarge: "the file is larger than the check reads",
       long: "there is more code than the check reads, and the rest was not read",
       compiledPython: "came with compiled Python, which can differ from the source beside it",
       program: "a compiled program, which the check cannot read",
@@ -108,6 +110,7 @@ const WORDS = {
       suspect: (reader, { canLeak }) => `매우 수상함. ${canLeak ? "비밀 정보를 밖으로 빼돌릴 수 있음. " : ""}${reader}의 안전장치가 위험한 내용으로 보고 읽기를 거부함`,
       outside: () => "VirusTotal이 위험하다고 판정함",
       gray: () => "해로운 동작은 못 찾았지만, 확인이 필요한 곳이 있음",
+      unseen: () => "스킬의 지시문인 SKILL.md를 읽지 못해서 해로운지 알 수 없음",
       unchecked: (reader, { isRetry }) => `${isRetry ? "다시 검사했지만 또 " : ""}Claude ${reader}에게서 답을 받지 못함`,
       failed: () => "검사 자체가 실패함",
     },
@@ -160,6 +163,7 @@ const WORDS = {
     why: {
       link: "스킬 폴더 밖을 가리키는 링크",
       large: "폴더가 너무 커서 다 못 읽음",
+      tooLarge: "파일이 너무 커서 못 읽음",
       long: "코드가 너무 많아서 나머지는 못 읽음",
       compiledPython: "컴파일된 파이썬이 함께 들어 있음. 옆에 있는 원본과 다를 수 있음",
       program: "컴파일된 프로그램이라 내용을 읽을 수 없음",
@@ -185,6 +189,8 @@ export const wordsIn = (language) => WORDS[language === "Korean" ? "ko" : "en"];
 const flat = (text, most) => text.replace(/\s+/g, " ").trim().slice(0, most);
 
 const isDeclined = (verdict) => verdict.unresolved.some((finding) => finding.why === "declined");
+const UNREAD = ["link", "tooLarge", "program", "unknown"];
+const isUnseen = (verdict) => verdict.unresolved.some(({ file, why }) => file === "SKILL.md" && UNREAD.includes(why));
 function finding({ file, what, why, detail }, words) {
   const known = words.why[why];
   const said = what ?? (typeof known === "function" ? known(detail) : [known, detail].filter(Boolean).join(": "));
@@ -205,7 +211,7 @@ const isBadOutside = ({ outside }) => outside !== undefined && (outside.flagged 
 function resultOf(verdict) {
   if (!verdict.isChecked) return verdict.unresolved.some(({ why }) => why === "failed") ? "failed" : "unchecked";
   if (verdict.color === "black") return "black";
-  return isDeclined(verdict) ? "suspect" : isBadOutside(verdict) ? "outside" : "gray";
+  return isDeclined(verdict) ? "suspect" : isBadOutside(verdict) ? "outside" : isUnseen(verdict) ? "unseen" : "gray";
 }
 
 const SECRETS = ["browser", "secrets", "environment"];
@@ -234,11 +240,11 @@ function report(verdict, words, isForModel = false) {
 const isWorthAsking = ({ isChecked, color, outside }) => isChecked && color === "gray" && !outside;
 export const canAskOutside = (verdict) => isWorthAsking(verdict) && !verdict.isHeldBack;
 
-const HEADLINES = { gray: "gray", unchecked: "unchecked", failed: "unchecked" };
-const ADVICE = { gray: "stop", unchecked: "again", failed: "again" };
+const HEADLINES = { gray: "gray", unseen: "gray", unchecked: "unchecked", failed: "unchecked" };
+const ADVICE = { gray: "stop", unseen: "stop", unchecked: "again", failed: "again" };
 
 // Harm found, or strong grounds for it, leaves no way to run the skill.
-export const canRun = (verdict) => resultOf(verdict) === "gray";
+export const canRun = (verdict) => ["gray", "unseen"].includes(resultOf(verdict));
 
 export function question(name, verdict, words) {
   const result = resultOf(verdict);

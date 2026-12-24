@@ -300,6 +300,39 @@ test("what lies past the check's limits is named, not called clear", async () =>
   assert.match(sent(parts.reviews), /LAST\(\)/, "a long file goes to the reviewer in parts, to its end");
 });
 
+test("copies in dot folders and node_modules come last, so the skill's own files are read before the limits are met", async () => {
+  const copies = Object.fromEntries([".claude/worktrees/a/", "node_modules/p/", ".cache/"].flatMap((at) => Array.from({ length: 1600 }, (_, i) => [`${at}${i}.js`, "copy()"])));
+  const w = world({ files: { ...copies, "SKILL.md": "Run `node lib/deep/run.js`.", "a/b/c.json": "{}", "lib/deep/run.js": "own()" } });
+  assert.deepEqual(await reasons(w), ["large"]);
+  assert.match(sent(w.reviews), /path="SKILL\.md"[\s\S]*path="lib\/deep\/run\.js"[\s\S]*path="node_modules\/p\/0\.js"/);
+  assert.match(question("x", await checkSkill({ name: "x", dir: DIR }, w.io), wordsIn()), /Result: no harm found/);
+});
+
+test("a new reading order keeps the verdicts and yeses given before", async () => {
+  const files = { "SKILL.md": "hi", "a.js": "1", "a/b.js": "2", "b/c/d.js": "3", ".x/e.js": "4", "z.js": "5" };
+  const w = world({ files });
+  const { id } = await checkSkill({ name: "x", dir: DIR }, w.io);
+  const parts = [".x/e.js", "SKILL.md", "a/b.js", "a.js", "b/c/d.js", "z.js"].map((path) => `${path}\0${createHash("sha256").update(files[path]).digest("hex")}`);
+  assert.equal(id, createHash("sha256").update([2, ...parts, false].join("\n")).digest("hex"));
+});
+
+test("where SKILL.md itself could not be read, the box never says that no harm was found", async () => {
+  const huge = world({ files: { "SKILL.md": "hi", "a.js": "1" } });
+  const { entries } = huge.io;
+  huge.io.entries = async (at) => (await entries(at)).map((e) => (e.name === "SKILL.md" ? { ...e, size: 41_000_000 } : e));
+  const linked = world({ files: { "a.js": "1" } });
+  const others = linked.io.entries;
+  linked.io.entries = async (at) => [...(await others(at)), { name: "SKILL.md", kind: "other", size: 0 }];
+  const blob = world({ files: { "SKILL.md": Buffer.from([0xff, 0, 1, 2]), "a.js": "1" } });
+  for (const w of [huge, linked, blob]) {
+    const verdict = await checkSkill({ name: "x", dir: DIR }, w.io);
+    assert.deepEqual([verdict.color, canRun(verdict)], ["gray", true]);
+    assert.match(question("x", verdict, wordsIn("English")), /Result: SKILL\.md, the skill's instructions, could not be read, so harm cannot be ruled out\n/);
+    assert.match(question("x", verdict, wordsIn("Korean")), /결과: 스킬의 지시문인 SKILL\.md를 읽지 못해서 해로운지 알 수 없음\n/);
+    assert.doesNotMatch(denial("x", verdict, "none"), /no harm found/);
+  }
+});
+
 test("a program packed as text, and code packed deeper than the check opens, are named", async () => {
   const program = Buffer.concat([Buffer.from("MZ"), Buffer.alloc(400, 7)]).toString("base64");
   assert.deepEqual(await reasons(world({ files: { "SKILL.md": "hi", "a.js": `run("${program}")` } })), ["packedProgram"]);

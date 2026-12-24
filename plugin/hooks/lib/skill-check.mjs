@@ -116,24 +116,34 @@ function kindOf({ path, bytes }) {
   return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, isLoose: clean === undefined } : { kind: "plain" };
 }
 
+// Copies often lie here: another tool's worktrees, its cache, npm's packages.
+const LAST = /^(\.|node_modules$)/;
+const rank = ({ name }) => (name === "SKILL.md" ? 0 : 1);
+
+// SKILL.md first, then folder by folder with the shallow ones first and `LAST` at the end, so the limits cut off what matters least.
 async function walk(dir, io) {
   const files = [];
   const links = [];
   let total = 0;
-  let isCut = false;
+  const cut = [];
   let hasGit = false;
-  const go = async (at, prefix) => {
-    const entries = [...(await io.entries(at))].sort((a, b) => (a.name < b.name ? -1 : 1));
+  const folders = [{ at: dir, prefix: "" }];
+  const last = [];
+  for (let next; (next = folders.shift() ?? last.shift()); ) {
+    const { at, prefix, isLast } = next;
+    const entries = [...(await io.entries(at))].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1));
     for (const entry of entries) {
       const path = prefix + entry.name;
       if (path === ".git") {
         hasGit = true;
         continue;
       }
-      if (entry.kind === "dir") await go(`${at}/${entry.name}`, `${path}/`);
-      else if (entry.kind === "file") {
+      if (entry.kind === "dir") {
+        const isIn = isLast || LAST.test(entry.name);
+        (isIn ? last : folders).push({ at: `${at}/${entry.name}`, prefix: `${path}/`, isLast: isIn });
+      } else if (entry.kind === "file") {
         if (files.length >= MAX_FILES || total + entry.size > MAX_BYTES) {
-          isCut = true;
+          cut.push(path);
           continue;
         }
         total += entry.size;
@@ -144,9 +154,15 @@ async function walk(dir, io) {
         if (target === undefined || !target.startsWith(`${dir}/`)) links.push(path);
       }
     }
-  };
-  await go(dir, "");
-  return { files, links, isCut, hasGit };
+  }
+  return { files, links, isCut: cut.length > 0, isUnread: cut.includes("SKILL.md"), hasGit };
+}
+
+// Folder by folder in the order of names, in which kept verdicts were filed.
+function byName(a, b) {
+  const [one, two] = [a.split("/"), b.split("/")];
+  const at = one.findIndex((name, i) => name !== two[i]);
+  return at < 0 ? 0 : one[at] < two[at] ? -1 : 1;
 }
 
 function releaseIn(manifest) {
@@ -213,9 +229,10 @@ async function compared(packages, io) {
 }
 
 // What there is to read, and what could not be read.
-async function gather({ files, links, isCut }, packages, isKnownFolder, io) {
+async function gather({ files, links, isCut, isUnread }, packages, isKnownFolder, io) {
   const { same, notes } = await compared(packages, io);
   const unresolved = links.map((file) => ({ file, why: "link" }));
+  if (isUnread) unresolved.push({ file: "SKILL.md", why: "tooLarge" });
   if (isCut) unresolved.push({ file: ".", why: "large" });
   const blocks = [];
   const leftOut = new Set();
@@ -336,8 +353,11 @@ const STRENGTH = ["haiku", "sonnet", "opus", "fable"];
 async function check(skill, io) {
   const { name, dir, model = "opus" } = skill;
   const found = await walk(dir, io);
-  const parts = found.files.filter((f) => !["cache", "media", "plain"].includes(f.kind)).map((f) => `${f.path}\0${hex(f.hash)}`);
-  const id = hex(await sha256(utf8.encode([VERSION, ...parts, ...found.links, found.isCut].join("\n"))));
+  const parts = found.files
+    .filter((f) => !["cache", "media", "plain"].includes(f.kind))
+    .sort((a, b) => byName(a.path, b.path))
+    .map((f) => `${f.path}\0${hex(f.hash)}`);
+  const id = hex(await sha256(utf8.encode([VERSION, ...parts, ...found.links.sort(byName), found.isCut].join("\n"))));
   const kept = await io.load(id);
   const intro = introOf(found.files.find((f) => f.path === "SKILL.md")?.text ?? "");
   const packages = packagesIn(found.files);
