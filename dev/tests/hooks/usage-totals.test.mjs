@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { costOf, refresh } from "../../../plugin/hooks/lib/usage-totals.mjs";
+import { PRICES, costOf, refresh } from "../../../plugin/hooks/lib/usage-totals.mjs";
 
 const NOW = new Date(2026, 11, 21, 12).getTime();
 const DAY = 864e5;
@@ -54,6 +54,12 @@ test("a call is priced by its model's list price, each cache kind at its own", (
   assert.equal(costOf("claude-haiku-5-5", { input_tokens: 100_000 }), 0.01);
   assert.equal(costOf("claude-haiku-5-5", { input_tokens: 200_000 }).toFixed(4), "0.1000");
   assert.equal(costOf("gemini-helium", usage), undefined);
+});
+
+test("a Claude version the price list does not name has no price, and another spelling of one it names has that price", () => {
+  const usage = { input_tokens: M };
+  for (const model of ["claude-opus-5-7", "claude-sonnet-5-7", "claude-sonnet-4-9", "claude-opus-4-9", "claude-fable-5-3", "claude-haiku-5-6", "claude-opus-6"]) assert.equal(costOf(model, usage), undefined, model);
+  assert.deepEqual(["claude-opus-5-6-20261101", "claude-opus-5-6[1m]", "claude-opus-5", "claude-opus-4-20250514", "claude-sonnet-4-6"].map((model) => costOf(model, usage).toFixed(2)), ["4.00", "4.00", "5.00", "15.00", "3.00"]);
 });
 
 test("totals split by who ran, model and project, with the share of the prompt read from the cache", async (t) => {
@@ -119,7 +125,7 @@ test("a ledger that cannot be read is built again", async (t) => {
   await w.read();
   writeFileSync(w.ledger, "{ cut");
   assert.equal((await w.read()).periods["30"].calls, 1);
-  assert.equal(JSON.parse(readFileSync(w.ledger, "utf8")).version, 2);
+  assert.equal(JSON.parse(readFileSync(w.ledger, "utf8")).version, 3);
 });
 
 test("no projects folder reads as no usage", async (t) => {
@@ -185,4 +191,68 @@ test("the program prints the totals of the folders it is given, as JSON", (t) =>
   const { stdout, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/usage-totals.mjs", import.meta.url)), state, projects], { encoding: "utf8" });
   assert.equal(stderr, "");
   assert.deepEqual([JSON.parse(stdout).periods.all.calls, JSON.parse(stdout).periods.all.cost], [1, 20]);
+});
+
+test("a price that changes reaches the days already counted, their transcripts gone too", async (t) => {
+  const w = world(t);
+  const haiku = "claude-haiku-5-5";
+  w.put("-work-app/s1.jsonl", call({ input: M, at: NOW - 5 * DAY }), call({ hour: 200_000, read: 10_000, at: NOW - 5 * DAY }), call({ model: haiku, input: 200_000 }), call({ model: haiku, input: 50_000 }));
+  const fast = call({ input: M });
+  fast.message.usage.speed = "fast";
+  w.put("-work-app/s2.jsonl", fast);
+  const month = async () => (await w.read()).periods["30"];
+  assert.equal((await month()).cost.toFixed(4), (4 + 1.6 + 0.002 + 0.1 + 0.005 + 8).toFixed(4));
+  w.drop("-work-app/s1.jsonl");
+  const was = ["claude-opus-5-5", haiku].map((model) => [model, PRICES.get(model)]);
+  t.after(() => was.forEach(([model, price]) => PRICES.set(model, price)));
+  PRICES.set("claude-opus-5-5", [8, 40, 0.05]);
+  const { cost, broken } = await month();
+  assert.equal(cost.toFixed(4), (8 + 3.2 + 0.004 + 0.1 + 0.005 + 16).toFixed(4));
+  assert.deepEqual([broken.count, broken.cost.toFixed(2)], [1, "3.20"]);
+  PRICES.delete(haiku);
+  assert.deepEqual((await month()).unpriced, [{ key: haiku, calls: 2, tokens: 250_000 }]);
+});
+
+// What version 2 kept: per day and `project, model, who`, the calls, input, write, read, out, dollars, saved, broken and broken dollars.
+test("a version 2 ledger is counted again from the transcripts still here, and keeps what it held of those gone", async (t) => {
+  const w = world(t);
+  const [here, gone] = ["2026-12-20", "2026-11-01"];
+  const at = (day) => new Date(`${day}T12:00:00`).getTime();
+  const first = call({ model: "claude-opus-5-6", input: M, at: at(here) });
+  const left = call({ model: "claude-opus-5-6", input: M, at: at(gone), cwd: "/work/moved" });
+  w.put("-work-app/s1.jsonl", first);
+  w.put("-work-app/s2.jsonl", left);
+  const end = (path) => readFileSync(join(dirname(dirname(w.ledger)), "projects", path)).length;
+  const files = Object.fromEntries(["-work-app/s1.jsonl", "-work-app/s2.jsonl"].map((path) => [`${dirname(dirname(w.ledger)).replaceAll("\\", "/").replace(/^[a-z]:/, (drive) => drive.toUpperCase())}/projects/${path}`, { end: end(path), isStarted: true, project: "/work/app" }]));
+  mkdirSync(dirname(w.ledger), { recursive: true });
+  const old = {
+    version: 2, floor: "2026-10-01", files, kept: { s1: { [`${M}.0.0`]: 1 } }, ids: { [first.message.id]: [0, here], [left.message.id]: [0, gone] },
+    rows: {
+      [here]: { "/work/app\nclaude-opus-5-6\nsessions": [1, M, 0, 0, 0, 5, 0, 0, 0] },
+      [gone]: { "/work/app\nclaude-opus-5-6\nsessions": [3, 3 * M, 0, 0, 0, 15, 0, 0, 0], "/work/app\ngemini-helium\nsessions": [1, 7, 0, 0, 0, 0, 0, 0, 0] },
+    },
+  };
+  writeFileSync(w.ledger, JSON.stringify(old));
+  // The copy of a call the old count took from its transcript.
+  w.keep("s1.1", step(first));
+  // Written since the old count, on the day that lost transcripts.
+  w.put("-work-app/s2.jsonl", call({ model: "claude-opus-5-6", input: M, at: at(gone), cwd: "/work/moved" }));
+  for (const _ of ["the change", "a run after it"]) {
+    const { days, periods } = await w.read();
+    assert.deepEqual(days, [[gone, 15 + 4], [here, 4]]);
+    assert.deepEqual([periods.all.calls, periods.all.unpriced], [6, [{ key: "gemini-helium", calls: 1, tokens: 7 }]]);
+  }
+});
+
+test("calls of one session with the same token counts all count, once each from its transcripts and its copy", async (t) => {
+  const w = world(t);
+  const agents = ["a", "b", "c"].map((name) => [name, call({ input: 10, write: 1000, model: name === "c" ? "claude-sonnet-5-6" : "claude-opus-5-6" })]);
+  for (const [name, sub] of agents) w.put(`-work-app/s1/subagents/agent-${name}.jsonl`, sub);
+  w.keep("s1.1", ...agents.map(([, sub]) => step(sub, { isSidechain: true })));
+  const models = async () => (await w.read()).periods.all.models.map(({ key, calls }) => [key, calls]).sort();
+  assert.deepEqual(await models(), [["claude-opus-5-6", 2], ["claude-sonnet-5-6", 1]]);
+  // Another one whose transcript is gone before a count, beside the ones counted.
+  w.keep("s1.1", step(agents[0][1], { isSidechain: true }));
+  assert.deepEqual(await models(), [["claude-opus-5-6", 3], ["claude-sonnet-5-6", 1]]);
+  assert.deepEqual(await models(), [["claude-opus-5-6", 3], ["claude-sonnet-5-6", 1]]);
 });

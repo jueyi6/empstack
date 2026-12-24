@@ -2,12 +2,14 @@
 // The ledger keeps how far each transcript was read and the daily sums, so a later run reads only what was added, and the sums
 // outlive transcripts Claude Code deletes. A session can be deleted before a run reads it, so totals.tsx keeps a copy of each
 // call's usage (`usage-kept/<session>.<n>.jsonl`), read after the transcripts for the calls they no longer hold.
+// The sums are tokens, priced when shown, so a corrected price reaches the days already counted.
 import { existsSync } from "node:fs";
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { posix } from "node:path";
+import { modelKey } from "./model-key.mjs";
 
-const VERSION = 2;
+const VERSION = 3;
 const CHUNK = 4 * 1024 * 1024;
 const AT_ONCE = 8;
 // Message ids are kept this many days; an older message in a file not read before is a copy (a fork, a resume) and is skipped.
@@ -22,21 +24,25 @@ const ledgerOf = (state) => `${slashed(state)}/usage-totals.json`;
 const keptIn = (state) => `${slashed(state)}/usage-kept`;
 
 // USD per million tokens, from platform.claude.com/docs/en/about-claude/pricing on 2026-12-22: input, output, and a cache read as a
-// share of input. A cache write is 1.25 times input for five minutes and 2 times for an hour. The first match wins.
-const PRICES = [
-  [/^claude-(fable|mythos)-5-2/, 8, 40, 0.025],
-  [/^claude-(fable|mythos)-5-1/, 10, 50, 0.025],
-  [/^claude-(fable|mythos)-5/, 10, 50, 0.1],
-  [/^claude-opus-5-[56]/, 4, 20, 0.05],
-  [/^claude-opus-(5|4-[5-8])(?!\d)/, 5, 25, 0.1],
-  [/^claude-opus-4/, 15, 75, 0.1],
-  [/^claude-sonnet-5-[56]/, 2, 10, 0.05],
-  [/^claude-sonnet-5/, 2, 10, 0.1],
-  [/^claude-sonnet-4/, 3, 15, 0.1],
-  [/^claude-haiku-5-5/, 0.1, 0.5, 0.1],
-  [/^claude-haiku-4-5/, 1, 5, 0.1],
-];
-const HAIKU_LONG = { model: /^claude-haiku-5-5/, over: 100_000, times: 5 };
+// share of input. A cache write is 1.25 times input for five minutes and 2 times for an hour. Each version is named: one that is
+// not here shows as unpriced, since a new version's price is not its predecessor's.
+export const PRICES = new Map(
+  [
+    ["fable-5-2 mythos-5-2", 8, 40, 0.025],
+    ["fable-5-1 mythos-5-1", 10, 50, 0.025],
+    ["fable-5 mythos-5", 10, 50, 0.1],
+    ["opus-5-6 opus-5-5", 4, 20, 0.05],
+    ["opus-5 opus-4-8 opus-4-7 opus-4-6 opus-4-5", 5, 25, 0.1],
+    ["opus-4-1 opus-4-0 opus-4", 15, 75, 0.1],
+    ["sonnet-5-6 sonnet-5-5", 2, 10, 0.05],
+    ["sonnet-5", 2, 10, 0.1],
+    ["sonnet-4-6 sonnet-4-5 sonnet-4-0 sonnet-4", 3, 15, 0.1],
+    ["haiku-5-5", 0.1, 0.5, 0.1],
+    ["haiku-4-5", 1, 5, 0.1],
+  ].flatMap(([names, ...price]) => names.split(" ").map((name) => [`claude-${name}`, price])),
+);
+const LONG = 100_000;
+const LONG_TIMES = new Map([["claude-haiku-5-5", 5]]);
 const FAST_TIMES = 2;
 
 const tokensOf = (usage) => {
@@ -45,20 +51,27 @@ const tokensOf = (usage) => {
   return { input: usage.input_tokens ?? 0, minutes: write - hour, hour, read: usage.cache_read_input_tokens ?? 0, out: usage.output_tokens ?? 0 };
 };
 
-// USD per token of each kind for this call, undefined for a model with no price here.
-function ratesOf(model, usage) {
-  const price = PRICES.find(([pattern]) => pattern.test(model));
-  if (!price) return undefined;
+// What sets a call's price beside its model.
+const tierOf = (usage) => {
   const { input, minutes, hour, read } = tokensOf(usage);
-  const isLong = HAIKU_LONG.model.test(model) && input + minutes + hour + read > HAIKU_LONG.over;
-  const times = ((isLong ? HAIKU_LONG.times : 1) * (usage.speed === "fast" ? FAST_TIMES : 1)) / 1e6;
-  const [, base, out, readShare] = price;
+  return [input + minutes + hour + read > LONG && "long", usage.speed === "fast" && "fast"].filter(Boolean).join(" ");
+};
+
+// USD per token of each kind, undefined for a model with no price here.
+function ratesOf(model, tier) {
+  const id = modelKey(model);
+  const price = model.startsWith("claude-") ? PRICES.get(id) : undefined;
+  if (!price) return undefined;
+  const times = ((tier.includes("long") ? (LONG_TIMES.get(id) ?? 1) : 1) * (tier.includes("fast") ? FAST_TIMES : 1)) / 1e6;
+  const [base, out, readShare] = price;
   return { input: base * times, minutes: base * times * 1.25, hour: base * times * 2, read: base * times * readShare, out: out * times };
 }
 
+const priceOf = (tokens, rates) => Object.entries(rates).reduce((sum, [kind, rate]) => sum + tokens[kind] * rate, 0);
+
 export function costOf(model, usage) {
-  const rates = ratesOf(model, usage);
-  return rates && Object.entries(tokensOf(usage)).reduce((sum, [kind, count]) => sum + count * rates[kind], 0);
+  const rates = ratesOf(model, tierOf(usage));
+  return rates && priceOf(tokensOf(usage), rates);
 }
 
 const two = (n) => String(n).padStart(2, "0");
@@ -98,15 +111,28 @@ function mergedInto(paths, home, exists) {
 
 const whoOf = (entry, path) => (entry.isSidechain || path.includes("/subagents/") ? "subagents" : /^sdk/.test(entry.entrypoint ?? "") ? "runs" : "sessions");
 
-const FIELDS = ["calls", "input", "write", "read", "out", "cost", "saved", "broken", "brokenCost"];
+// A row of the ledger, per day and `project, model, who, tier`.
+const FIELDS = ["calls", "input", "minutes", "hour", "read", "out", "broken", "brokenMinutes", "brokenHour"];
 const zero = () => FIELDS.map(() => 0);
+// A row as it shows. Version 2 kept its rows this way, in dollars: those whose transcripts are gone stay so, under this tier.
+const SHOWN = ["calls", "input", "write", "read", "out", "cost", "saved", "broken", "brokenCost"];
+const IN_DOLLARS = "in dollars";
 
-// `kept` holds, per session with a copy, the calls counted from either side: a copy has no message id.
+function shownOf([, model, , tier], row) {
+  if (tier === IN_DOLLARS) return { values: row, isPriced: row[SHOWN.indexOf("cost")] > 0 };
+  const tokens = Object.fromEntries(FIELDS.map((field, i) => [field, row[i]]));
+  const rates = ratesOf(model, tier);
+  const { calls, input, minutes, hour, read, out, broken, brokenMinutes, brokenHour } = tokens;
+  const dollars = rates ? [priceOf(tokens, rates), read * (rates.input - rates.read), broken, brokenMinutes * rates.minutes + brokenHour * rates.hour] : [0, 0, broken, 0];
+  return { values: [calls, input, minutes + hour, read, out, ...dollars], isPriced: rates !== undefined };
+}
+
+// `kept` counts, per session with a copy, its calls of each model and prompt size: [transcripts, copies]. A copy has no message id.
 const fresh = () => ({ version: VERSION, floor: "", files: {}, ids: {}, kept: {}, rows: {} });
 async function ledgerAt(path) {
   try {
     const ledger = JSON.parse(await readFile(path, "utf8"));
-    return ledger.version === VERSION ? ledger : fresh();
+    return ledger.version === VERSION || ledger.version === 2 ? ledger : fresh();
   } catch {
     return fresh();
   }
@@ -154,6 +180,15 @@ async function readLines(path, from, take) {
 }
 
 const promptOf = ({ input, minutes, hour, read }) => `${input}.${minutes + hour}.${read}`;
+const [TRANSCRIPT, COPY] = [0, 1];
+// Whether the call `side` holds was counted from the other one.
+function isTaken(kept, side, model, tokens) {
+  const prompt = promptOf(tokens);
+  // Version 2 marked a prompt size, not how often it came.
+  if (kept[prompt] === 1) return true;
+  const tally = (kept[`${model}.${prompt}`] ??= [0, 0]);
+  return ++tally[side] <= tally[1 - side];
+}
 const sessionOf = (path) => (/\/([^/]+)\/subagents\//.exec(path)?.[1] ?? posix.basename(path, ".jsonl"));
 
 function rowOf(ledger, day, ...key) {
@@ -163,22 +198,14 @@ function rowOf(ledger, day, ...key) {
   };
 }
 
-function countCall(add, model, usage, isFirst) {
-  const tokens = tokensOf(usage);
-  const rates = ratesOf(model, usage);
+function countCall(add, tokens, isFirst) {
   const write = tokens.minutes + tokens.hour;
   add("calls", 1);
-  add("input", tokens.input);
-  add("write", write);
-  add("read", tokens.read);
-  add("out", tokens.out);
-  if (rates) {
-    add("cost", costOf(model, usage));
-    add("saved", tokens.read * (rates.input - rates.read));
-  }
+  for (const [kind, count] of Object.entries(tokens)) add(kind, count);
   if (!isFirst && write > BROKEN_WRITE && write > tokens.read) {
     add("broken", 1);
-    add("brokenCost", rates ? tokens.minutes * rates.minutes + tokens.hour * rates.hour : 0);
+    add("brokenMinutes", tokens.minutes);
+    add("brokenHour", tokens.hour);
   }
 }
 
@@ -206,7 +233,7 @@ const addTranscript = (ledger, path, projectOf) =>
     const isFirst = !known.isStarted;
     known.isStarted = true;
     if (day < ledger.floor) return;
-    const add = rowOf(ledger, day, known.project, model, whoOf(entry, path));
+    const add = rowOf(ledger, day, known.project, model, whoOf(entry, path), tierOf(usage));
     const out = usage.output_tokens ?? 0;
     const counted = ledger.ids[id];
     if (counted) {
@@ -215,50 +242,59 @@ const addTranscript = (ledger, path, projectOf) =>
       if (more <= 0) return;
       counted[0] = out;
       add("out", more);
-      add("cost", more * (ratesOf(model, usage)?.out ?? 0));
       return;
     }
-    const taken = ledger.kept[sessionOf(path)];
-    const prompt = promptOf(tokensOf(usage));
+    const tokens = tokensOf(usage);
+    const kept = ledger.kept[sessionOf(path)];
     // The copy was counted first, with the message's whole output.
-    const isTaken = taken?.[prompt] === 1;
-    ledger.ids[id] = [isTaken ? Number.MAX_SAFE_INTEGER : out, day];
-    if (taken) taken[prompt] = 1;
-    if (!isTaken) countCall(add, model, usage, isFirst);
+    const isDone = kept !== undefined && isTaken(kept, TRANSCRIPT, model, tokens);
+    ledger.ids[id] = [isDone ? Number.MAX_SAFE_INTEGER : out, day];
+    if (!isDone) countCall(add, tokens, isFirst);
   });
 
-const addCopy = (ledger, path, projectOf) => {
-  const taken = ledger.kept[sessionOf(path).split(".")[0]];
-  return readEntries(ledger, path, (entry, day) => {
-    const prompt = promptOf(tokensOf(entry.usage));
-    if (taken[prompt] === 1) return;
-    taken[prompt] = 1;
-    countCall(rowOf(ledger, day, projectOf(entry.cwd), entry.model, whoOf(entry, "")), entry.model, entry.usage, entry.isFirst === true);
+const addCopy = async (ledger, path, projectOf) => {
+  // A copy only grows: a shorter one is being written, and waits for the next run.
+  if ((await stat(path)).size < (ledger.files[path]?.end ?? 0)) return;
+  const kept = ledger.kept[sessionOf(path).split(".")[0]];
+  await readEntries(ledger, path, ({ cwd, model, usage, ...entry }, day) => {
+    const tokens = tokensOf(usage);
+    if (isTaken(kept, COPY, model, tokens)) return;
+    countCall(rowOf(ledger, day, projectOf(cwd), model, whoOf(entry, ""), tierOf(usage)), tokens, entry.isFirst === true);
   });
 };
 
-const sum = (rows) => {
-  const total = zero();
-  for (const row of rows) row.forEach((value, i) => (total[i] += value));
-  return Object.fromEntries(FIELDS.map((field, i) => [field, total[i]]));
-};
+// A version 2 ledger, whose dollars came from the prices of their day: `added` holds the calls since, `again` all that the transcripts still here hold.
+// Each day's model and who takes `again` where nothing is missing from it, else what the ledger held and the calls since. The project is
+// left out of that, as a folder deleted meanwhile counts under another name.
+function converted(old, added, again) {
+  const groupOf = (key) => key.split("\n").slice(1, 3).join("\n");
+  const rows = {};
+  for (const day of new Set([old, added, again].flatMap((ledger) => Object.keys(ledger.rows)))) {
+    const [before, since, now] = [old, added, again].map((ledger) => Object.entries(ledger.rows[day] ?? {}));
+    const callsIn = (group, entries) => entries.reduce((sum, [key, [calls]]) => sum + (groupOf(key) === group ? calls : 0), 0);
+    const isWhole = ([key]) => callsIn(groupOf(key), now) >= callsIn(groupOf(key), before) + callsIn(groupOf(key), since);
+    const held = [...before.map(([key, row]) => [`${key}\n${IN_DOLLARS}`, row]), ...since];
+    rows[day] = Object.fromEntries([...now.filter(isWhole), ...held.filter((entry) => !isWhole(entry))]);
+  }
+  return { ...again, files: { ...added.files, ...again.files }, ids: { ...added.ids, ...again.ids }, rows };
+}
+
+const sum = (rows) => Object.fromEntries(SHOWN.map((field, i) => [field, rows.reduce((total, row) => total + row[i], 0)]));
 const hitOf = ({ input, write, read }) => (input + write + read === 0 ? 0 : read / (input + write + read));
 
 function periodOf(rows, since, projects) {
   const inside = Object.entries(rows).flatMap(([day, byKey]) => (day >= since ? Object.entries(byKey).map(([key, row]) => {
-    const [project, model, who] = key.split("\n");
-    return { key: [projects.get(project), model, who], row };
+    const parts = key.split("\n");
+    return { key: [projects.get(parts[0]), ...parts.slice(1)], ...shownOf(parts, row) };
   }) : []));
-  const by = (part) => {
+  const by = (part, members = inside) => {
     const groups = new Map();
-    for (const { key, row } of inside) groups.set(key[part], [...(groups.get(key[part]) ?? []), row]);
-    return [...groups].map(([key, members]) => ({ key, ...sum(members) }));
+    for (const { key, values } of members) groups.set(key[part], [...(groups.get(key[part]) ?? []), values]);
+    return [...groups].map(([key, rows]) => ({ key, ...sum(rows) }));
   };
   const shown = ({ key, calls, cost, ...rest }) => ({ key, calls, cost, hit: hitOf(rest) });
   const ranked = (groups) => groups.sort((a, b) => b.cost - a.cost || b.calls - a.calls).map(shown);
-  const isPriced = ({ key }) => PRICES.some(([pattern]) => pattern.test(key));
-  const models = by(1);
-  const total = sum(inside.map(({ row }) => row));
+  const total = sum(inside.map(({ values }) => values));
   return {
     calls: total.calls,
     cost: total.cost,
@@ -266,37 +302,41 @@ function periodOf(rows, since, projects) {
     saved: total.saved,
     broken: { count: total.broken, cost: total.brokenCost },
     who: ranked(by(2)),
-    models: ranked(models.filter(isPriced)),
+    models: ranked(by(1, inside.filter(({ isPriced }) => isPriced))),
     projects: ranked(by(0)),
-    unpriced: models.filter((model) => !isPriced(model)).sort((a, b) => b.calls - a.calls).map(({ key, calls, input, write, read, out }) => ({ key, calls, tokens: input + write + read + out })),
+    unpriced: by(1, inside.filter(({ isPriced }) => !isPriced)).sort((a, b) => b.calls - a.calls).map(({ key, calls, input, write, read, out }) => ({ key, calls, tokens: input + write + read + out })),
   };
 }
 
 export async function refresh({ projects, state, temp = tmpdir(), home = homedir(), now = Date.now(), exists = existsSync }) {
   const path = ledgerOf(state);
-  const ledger = await ledgerAt(path);
+  const held = await ledgerAt(path);
   const files = await transcripts(slashed(projects));
   const copies = await transcripts(keptIn(state));
-  for (const copy of copies) ledger.kept[sessionOf(copy).split(".")[0]] ??= {};
   const projectOf = projectsOf([slashed(temp).toLowerCase(), "/tmp", "/private/tmp"], exists);
   // A file deleted or locked since the listing waits for the next run.
-  const each = async (paths, add) => {
-    const queue = [...paths];
-    const worker = async () => {
-      for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf).catch(() => undefined);
+  const counted = async (ledger) => {
+    for (const copy of copies) ledger.kept[sessionOf(copy).split(".")[0]] ??= {};
+    const each = async (paths, add) => {
+      const queue = [...paths];
+      const worker = async () => {
+        for (let file = queue.shift(); file !== undefined; file = queue.shift()) await add(ledger, file, projectOf).catch(() => undefined);
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, worker));
     };
-    await Promise.all(Array.from({ length: AT_ONCE }, worker));
+    await each(files, addTranscript);
+    await each(copies, addCopy);
+    return ledger;
   };
-  await each(files, addTranscript);
-  await each(copies, addCopy);
+  const ledger = held.version === VERSION ? await counted(held) : converted(held, await counted({ ...held, version: VERSION, rows: {} }), await counted(fresh()));
   const here = new Set([...files, ...copies]);
   for (const file of Object.keys(ledger.files)) if (!here.has(file)) delete ledger.files[file];
   ledger.floor = daysBefore(now, ID_DAYS);
   for (const [id, [, day]] of Object.entries(ledger.ids)) if (day < ledger.floor) delete ledger.ids[id];
   const gone = [];
   for (const copy of copies) if (now - (await stat(copy)).mtimeMs > KEPT_MS) gone.push(copy);
-  const held = new Set(copies.filter((copy) => !gone.includes(copy)).map((copy) => sessionOf(copy).split(".")[0]));
-  for (const session of Object.keys(ledger.kept)) if (!held.has(session)) delete ledger.kept[session];
+  const copied = new Set(copies.filter((copy) => !gone.includes(copy)).map((copy) => sessionOf(copy).split(".")[0]));
+  for (const session of Object.keys(ledger.kept)) if (!copied.has(session)) delete ledger.kept[session];
   await mkdir(slashed(state), { recursive: true });
   const draft = `${path}.${process.pid}`;
   await writeFile(draft, JSON.stringify(ledger));
@@ -311,6 +351,6 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
   return {
     at: now,
     periods: { 7: period(daysBefore(now, 6)), 30: period(daysBefore(now, 29)), all: period("") },
-    days: Object.entries(ledger.rows).filter(([day]) => day >= daysBefore(now, SHOWN_DAYS - 1)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, rows]) => [day, sum(Object.values(rows)).cost]),
+    days: Object.entries(ledger.rows).filter(([day]) => day >= daysBefore(now, SHOWN_DAYS - 1)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, rows]) => [day, sum(Object.entries(rows).map(([key, row]) => shownOf(key.split("\n"), row).values)).cost]),
   };
 }

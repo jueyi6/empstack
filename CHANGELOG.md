@@ -44,6 +44,9 @@
 - `/model GPT-6-Luna`, typed with capitals as empstack itself writes the name, reaches GPT. The request went to Anthropic, which does not know the model. The same holds for Gemini.
 - Gemini: a connection that drops in the middle of an answer no longer hands the rest of the turn, or a subagent's whole job, to Claude. The answer is asked for once more, and Claude takes over only when that fails too. The reason then says that the connection to Google dropped, where it said "aborted".
 - Sidebar: a plan limit that starts over within a day shows the hour, also when that is after midnight. At 22:30 the 5-hour limit said only `resets Dec 25`; it now says `resets 02:00`. A limit for one model or budget, such as a 7-day Opus limit or a gateway's spend limit, says which it is.
+- Sidebar totals: a corrected price now reaches the days already counted. Costs of Opus and Sonnet 5.6 counted before 0.15.51.26 stayed at the older, higher prices for good. The next time you open Totals it counts the transcripts still on this computer again, once, which can take a few minutes; days whose transcripts are partly gone keep the amounts they had.
+- Sidebar totals: a Claude version empstack has no price for yet shows under `no price known`, not at the price of the version before it.
+- Sidebar totals: requests of one session with the same token counts, such as the first ones of subagents started side by side on one brief, count each, not once.
 
 ## 0.15.51.28 (2026-12-24)
 
