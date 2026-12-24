@@ -3,3 +3,4 @@ node_modules/
 .request-captures/
 # Claude Code writes it, and .claude-plugin/types/, into a plugin it hot-reloads.
 plugin/tsconfig.json
+__pycache__/

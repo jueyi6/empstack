@@ -22,7 +22,7 @@ const fakeMise = () => {
 test("a java the person names is used, and mise installs no JDK for it", async () => {
   const { calls, run } = fakeMise();
   const found = await findTlc("/tmp", run, { JAVA: "/opt/jdk/bin/java" });
-  assert.equal(found.java, "/opt/jdk/bin/java");
+  assert.equal(found.java, path.resolve("/opt/jdk/bin/java"));
   assert.ok(calls.length > 0);
   assert.deepEqual(calls.filter((args) => args.some((a) => a.startsWith("java"))), []);
 });
