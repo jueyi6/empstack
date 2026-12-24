@@ -84,7 +84,7 @@ function* writes(lines, cwd) {
     const result = results.get(id);
     if (!result || result.failed) continue;
     if (name === "Bash") yield* heredocWrites(String(input?.command ?? ""), cwds.get(id) ?? cwd);
-    else yield { file: String(input?.file_path ?? ""), added: addedText(name, input, result.original), removed: removedText(name, input, result.original) };
+    else yield { file: String(input?.file_path ?? ""), added: addedText(name, input, result.original), removed: removedText(name, input, result.original), isWhole: name === "Write" && typeof result.original !== "string" };
   }
 }
 

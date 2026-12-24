@@ -681,6 +681,14 @@ test("Stop: code a shell heredoc wrote counts, whichever way its path is given",
   assert.equal(stop([bash(`cat > src/a.ts <<'EOF'\n${code(15)}\nEOF`, "/home/u/lab"), bash(`cat > src/a.ts <<'EOF'\n${code(15)}\nEOF`, "/home/u/lab")]), undefined);
 });
 
+test("Stop: a file written, deleted and written again counts once", () => {
+  const { prompt, stop } = codeLab();
+  prompt("Build it.", "p1");
+  const file = "/home/u/lab/src/a.ts";
+  assert.equal(stop([write(file, 15), bash(`rm ${file}`, "/home/u/lab"), write(file, 15)]), undefined);
+  assert.match(stop([write(file, 15), write(file, 30, { original: code(15) })]) ?? "", /added 30 lines of code/);
+});
+
 test("Stop: edits elsewhere in the checkout count when the shell moved into a subfolder", () => {
   const { prompt, stop } = codeLab({ TEST_EXISTS: "^/home/u/lab(/src/.*|/.git)$" });
   prompt("Build it.", "p1");
