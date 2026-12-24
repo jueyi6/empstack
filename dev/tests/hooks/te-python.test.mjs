@@ -257,7 +257,7 @@ test("with no claude on PATH or in ~/.local/bin, a side call runs the one Claude
   const [own, node] = ["claude.exe", "node.exe"].map((name) => join(dir, name));
   for (const file of [own, node]) writeFileSync(file, "");
   const cli = (path) => {
-    const r = spawnSync(python, ["-c", "from tokeneconomizer.plugin.sidecall import claude_cli\nprint(claude_cli())"], { encoding: "utf8", env: { ...process.env, PATH: dir + "x", Path: dir + "x", HOME: dir, USERPROFILE: dir, CLAUDE_CODE_EXECPATH: path, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONPATH: fileURLToPath(new URL("../../../plugin/te/lib", import.meta.url)) } });
+    const r = spawnSync(python, ["-c", "from tokeneconomizer.plugin.sidecall import claude_cli\nprint(claude_cli())"], { encoding: "utf8", env: { ...pyEnv, PATH: dir + "x", Path: dir + "x", HOME: dir, USERPROFILE: dir, CLAUDE_CODE_EXECPATH: path, PYTHONUTF8: "1", PYTHONPATH: fileURLToPath(new URL("../../../plugin/te/lib", import.meta.url)) } });
     return r.stdout.trim() || r.stderr;
   };
   assert.deepEqual([own, node, ""].map(cli), [own, "claude", "claude"]);
