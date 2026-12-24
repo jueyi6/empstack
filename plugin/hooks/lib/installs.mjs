@@ -17,7 +17,7 @@ const READING = { wrappers: KEPT, hasSubshells: true };
 const NPM_VALUES = list("--prefix -C --dir --cwd --registry --tag -w --workspace -F --filter --omit --include --only --loglevel --cache --userconfig --globalconfig --install-strategy --location --depth --before --min-release-age --otp --script-shell --node-options -c --call --backend --linker --reporter --cpu --os --libc --store-dir --virtual-store-dir --network-concurrency --modules-folder --cache-folder --mutex");
 // In pnpm `-w` is a flag, the workspace root.
 const PNPM_VALUES = new Set([...NPM_VALUES].filter((option) => option !== "-w"));
-const PIP_VALUES = list("-r --requirement -c --constraint -e --editable -t --target -i --index-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
+const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
 const NPM_ADD = list("install i in ins inst insta add install-test it");
 const NPM_CLEAN = list("ci clean-install ic install-clean install-ci-test cit");
 const UPDATES = { npm: list("update up upgrade udpate"), pnpm: list("update up upgrade"), yarn: list("upgrade up"), bun: list("update") };
@@ -96,8 +96,8 @@ function npmPackages(program, words, rest, extra, isRunner) {
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list("--from --with --spec --directory --project -i --index-url --default-index --index --source"), isDone);
-  const at = values.find(({ option }) => /^--(directory|project)$/.test(option))?.value;
+  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --default-index --index --source`), isDone);
+  const at = values.find(({ option }) => /^(-C|--(directory|project))$/.test(option))?.value;
   const index = values.find(({ option }) => /^(-i|--source|--.*index.*)$/.test(option))?.value;
   // uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
   const registries = index === undefined || /^pypi$/i.test(index) ? {} : { "": index.replace(/^[\w-]+=/, "") };
@@ -129,8 +129,11 @@ function installOf(argv) {
   const program = programOf(argv[0]).replace(/\.(cmd|ps1)$/, "");
   if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1));
   if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program, argv.slice(1));
-  const module = /^(python[\d.]*|py)$/.test(program) ? argv.indexOf("-m") + 1 : 0;
-  return module && /^(pip|pipx|uv|poetry)$/.test(argv[module]) ? pipInstall(argv[module], argv.slice(module + 1)) : undefined;
+  if (!/^(python[\d.]*|py)$/.test(program)) return undefined;
+  // `-m pip`, and `-mpip` as one word.
+  const words = argv.flatMap((word) => (/^-m./.test(word) ? ["-m", word.slice(2)] : [word]));
+  const module = words.indexOf("-m") + 1;
+  return module && /^(pip|pipx|uv|poetry)$/.test(words[module]) ? pipInstall(words[module], words.slice(module + 1)) : undefined;
 }
 
 export const mayInstall = (command) => MANAGERS.test(command);
@@ -200,6 +203,21 @@ function asksFor(manifest) {
   }
 }
 
+// Whether a lock that pins `versions` cannot serve `spec`, so that the install takes another release. Only the plain forms are told:
+// an exact version, `^1.2.3` and `~1.2.3`. Any other range counts as served.
+function isOutrun(spec, versions) {
+  const [, sign, ...wanted] = /^([\^~]|=?v?)(\d+)\.(\d+)\.(\d+)$/.exec(spec) ?? [];
+  if (sign === undefined) return EXACT.test(spec) && !versions.includes(spec.replace(/^v/, ""));
+  const [major, minor, patch] = wanted.map(Number);
+  // The parts that may not change: with `^` those up to the first that is not 0.
+  const fixed = sign === "~" ? 2 : sign !== "^" ? 3 : major ? 1 : minor ? 2 : 3;
+  return !versions.some((version) => {
+    const own = version.split(/[-+]/)[0].split(".").map(Number);
+    const at = [major, minor, patch].findIndex((part, i) => part !== own[i]);
+    return at < 0 || (at >= fixed && own[at] > wanted[at]);
+  });
+}
+
 // What a bare install or an update brings: the releases the lock file pins and what package.json asks for beyond them, or, as an update passes the
 // lock over, the newest that package.json allows. `unread` names what left the versions unknown: the newest release in a range may not be the one
 // a lock pins, so only exact versions are then left to look up.
@@ -215,10 +233,11 @@ async function projectPackages({ dir, program, isUpdate, isNewest, packages: nam
   if (isUpdate) return { packages: named.length ? named.map((one) => (one.spec ? one : newest(asked.find(({ name }) => name === one.name) ?? one))) : asked.map(newest) };
   if (!lock) return { packages: asked };
   if (!releases) return { packages: asked.filter(({ spec }) => EXACT.test(spec)), unread: lock };
-  const names = new Set(releases.map(({ name }) => name));
+  const pinned = new Map();
+  for (const { name, version } of releases) pinned.set(name, [...(pinned.get(name) ?? []), String(version)]);
   const locked = releases.map(({ name, version, url }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version, url, isLocked: true }));
   // In a workspace a name the lock does not have can be a neighbour's, on no registry.
-  return { packages: [...locked, ...asked.filter(({ name }) => !isWorkspace && !names.has(name))] };
+  return { packages: [...locked, ...asked.filter(({ name, spec }) => (pinned.has(name) ? isOutrun(spec, pinned.get(name)) : !isWorkspace))] };
 }
 
 async function isInProject(name, dir, io) {

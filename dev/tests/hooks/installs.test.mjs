@@ -61,6 +61,8 @@ test("the packages each package manager's command installs", () => {
     ...["in", "ins", "inst", "insta", "it", "install-test"].map((verb) => [`npm ${verb} chalk`, ["npm chalk"]]),
     ["pnpx cowsay hi", ["npm cowsay"]],
     ["uvx --with rich ruff check", ["PyPI rich", "PyPI ruff"]],
+    ["uvx --prerelease allow ruff; uvx --index-strategy first-index --link-mode copy ruff", ["PyPI ruff", "PyPI ruff"]],
+    ["poetry -C api add requests; python -mpip install rich; py -m pip install black", ["PyPI requests", "PyPI rich", "PyPI black"]],
     ["uv add requests black", ["PyPI requests", "PyPI black"]],
     ["cmd /c npm i chalk", ["npm chalk"]],
     ['cmd.exe //c "cd web && npm i chalk"', ["npm chalk"]],
@@ -384,4 +386,15 @@ test("a lock of more than 1,000 packages is looked up whole, and one part's sile
   assert.deepEqual([malware.map(({ name }) => name), unasked.length], [["many-1400"], 500]);
   w.io.fetchJson = ask;
   assert.deepEqual((await found("npm ci", w)).sort(), ["many-1400@1.0.0 MAL-2", "many-3@1.0.0 MAL-1"]);
+});
+
+test("a version changed in package.json is looked up, not the one the lock still holds", async () => {
+  const asked = async (spec, version = "5.6.0") => {
+    const files = { "/repo/package.json": JSON.stringify({ dependencies: { outrun: spec } }), "/repo/package-lock.json": JSON.stringify({ packages: { "node_modules/outrun": { version } } }) };
+    const w = world({ files, latest: { outrun: "5.6.1" }, ranges: { [`outrun@${spec}`]: "5.6.1" }, malware: { "outrun@5.6.1": "MAL-1" } });
+    return (await found("npm install", w)).length;
+  };
+  for (const spec of ["5.6.1", "=5.6.1", "v5.6.1", "^5.6.1", "~5.6.1"]) assert.equal(await asked(spec), 1, spec);
+  for (const spec of ["5.6.0", "^5.0.0", "~5.6.0", "^5", ">=5", "*", "latest", "5.x || 6.x"]) assert.equal(await asked(spec), 0, spec);
+  assert.equal(await asked("^0.2.4", "0.3.0"), 1);
 });
