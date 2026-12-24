@@ -1409,6 +1409,12 @@ private unsafe def runExtract (setupPath outPath filePath : String) (targetQueri
     (package? := setup.package?)
     (arts := setup.importArts)
     (headerStx? := some header)
+  -- After a failed import Lean goes on with an empty environment and drops these messages.
+  if messages.hasErrors then
+    IO.eprintln s!"statechart: Lean stopped at the imports of {filePath}:"
+    for msg in messages.toList do
+      if msg.severity == .error then IO.eprint (← msg.toString)
+    return 2
   let cmdState := { Command.mkState env messages opts with infoState.enabled := true }
   let finalState ← Elab.IO.processCommands inputCtx parserState cmdState
   let env := finalState.commandState.env
