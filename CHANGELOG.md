@@ -167,6 +167,7 @@
 - Repo tooling: `cue-report.mjs --entry cli` shows terminal sessions alone; it took every `claude -p` run too. `--days` and `--transcripts` leave out what an old session showed before the window, a text looks unused only after 5 sessions, and the first line names the filters and the kinds of session.
 - Repo tooling: a `check.mjs` stopped with Ctrl+C ends the tests it started and deletes its temporary folders, and the next one deletes those of a check that was killed. Until now both stayed behind.
 - Repo tooling: tests run from a git hook, or from `git rebase -x` in a linked worktree, no longer commit into the repository they run in, change its user name or add a remote to it. `check.mjs` also keeps your commit signing, proxy and `TE_*` settings from the tests, which failed with any of them set.
+- Repo tooling: a test no longer writes Python bytecode into `plugin/te`, which made two others fail now and then in a fresh checkout.
 
 ## 0.15.51.28 (2026-12-24)
 
