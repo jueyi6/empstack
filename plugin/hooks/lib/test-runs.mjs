@@ -92,7 +92,34 @@ async function records(root, session, io) {
   return out.sort((a, b) => a.mtime - b.mtime);
 }
 
-// A record belongs to this call when it started while the call ran and names a program the command runs.
+const MARKERS = [".cmd", ".rc", ".call"];
+const spend = async (path, io) => {
+  for (const end of MARKERS) await io.remove(path + end);
+};
+
+// Claude Code quotes the command into a longer one, with a file name of the call's own, and may give it no input.
+const bare = (text) => text.replace(/['"\\\s]/g, "").replaceAll("</dev/null", "").replace(/claude-\w+-cwd/g, "");
+
+// Of the runs `found`, those this call made: agents that work at once share the folder. Another call's command can hold this one, as
+// `cd web && npm test` does, so the shortest that holds it is this call's. Where agents ran the same command, this call's output tells.
+async function ownOf(found, command, shown, io) {
+  const calls = new Map();
+  for (const run of found) {
+    const call = await io.read(`${run.path}.call`);
+    if (call !== undefined) calls.set(call, [...(calls.get(call) ?? []), run]);
+  }
+  if (!calls.size) return found;
+  const holding = [...calls.keys()].filter((call) => bare(call).includes(bare(command)));
+  const least = Math.min(...holding.map((call) => bare(call).length));
+  const same = holding.filter((call) => bare(call).length === least).map((call) => calls.get(call));
+  if (same.length < 2) return same[0] ?? [];
+  const lines = shown.split("\n").map((line) => line.trim()).filter(Boolean);
+  const shares = same.map((runs) => lines.filter((line) => runs.some(({ out }) => out.includes(line))).length);
+  const most = Math.max(...shares);
+  return shares.filter((share) => share === most).length === 1 ? same[shares.indexOf(most)] : [];
+}
+
+// A record can belong to this call when it started while the call ran and names a program the command runs.
 // One still running belongs to another call unless this call was stopped; one finished before the call
 // is spent (a background run, or a call no record matched), so its markers go and its output stays.
 export async function testRuns(input, io) {
@@ -103,18 +130,21 @@ export async function testRuns(input, io) {
   const began = Date.now() - (Number.isFinite(input.duration_ms) ? input.duration_ms : NO_DURATION_MS) - SLACK_MS;
   const root = `${await io.stateRoot()}/test-runs`.replace(/\\/g, "/");
   const shown = shownOf(input, failed);
-  const notes = [];
+  const found = [];
   for (const { path, mtime } of await records(root, input.session_id, io)) {
     const rcText = await io.read(`${path}.rc`);
     if (mtime < began) {
-      if (rcText !== undefined) for (const end of [".cmd", ".rc"]) await io.remove(path + end);
+      if (rcText !== undefined) await spend(path, io);
       continue;
     }
     const cmd = (await io.read(`${path}.cmd`))?.trim() ?? "";
     if (!ranIn(cmd, `${command} `) || (rcText === undefined && !stopped)) continue;
-    const out = flat((await io.tail(path, 512 * 1024)) ?? "");
-    for (const end of [".cmd", ".rc"]) await io.remove(path + end);
-    const text = note({ cmd, rc: rcText === undefined ? null : Number(rcText.trim()), out, shown, path, failed });
+    found.push({ path, cmd, rc: rcText === undefined ? null : Number(rcText.trim()), out: flat((await io.tail(path, 512 * 1024)) ?? "") });
+  }
+  const notes = [];
+  for (const run of await ownOf(found, command, shown, io)) {
+    await spend(run.path, io);
+    const text = note({ ...run, shown, failed });
     if (text) notes.push(text);
   }
   if (!notes.length) return;

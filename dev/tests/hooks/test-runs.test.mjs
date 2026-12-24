@@ -25,7 +25,10 @@ function age(dir, name, ago) {
   for (const f of [name, `${name}.cmd`, `${name}.rc`]) if (existsSync(join(dir, f))) utimesSync(join(dir, f), t, t);
 }
 
-function record(dir, name, cmd, out, rc) {
+// `call`: the command of the Bash call that ran it, which Claude Code hands its shell wrapped like this.
+const wrapped = (command, id) => `source ~/snap.sh && { eval '${command.replaceAll("'", `'"'"'`)}' < /dev/null; } && pwd -P >| /tmp/claude-${id}-cwd`;
+function record(dir, name, cmd, out, rc, call) {
+  if (call) writeFileSync(join(dir, `${name}.call`), wrapped(call, name));
   writeFileSync(join(dir, name), out);
   writeFileSync(join(dir, `${name}.cmd`), `${cmd}\n`);
   if (rc !== undefined) writeFileSync(join(dir, `${name}.rc`), `${rc}\n`);
@@ -135,14 +138,34 @@ test("another call's record stays for that call", async () => {
   assert.ok(readdirSync(dir).includes("run-f.cmd"));
 });
 
+test("runs of two agents at once each go to the call that made them", async () => {
+  const { io, dir } = lab();
+  const [a, b] = ["npm test | grep -E 'fail|pass'", "cd ../wt && npm test | grep -E 'fail|pass' && npm run slow"];
+  record(dir, "run-b", "npm test", "✖ b broke\nℹ pass 1\nℹ fail 2", 1, b);
+  record(dir, "run-a", "npm test", "all of a\nℹ pass 3\nℹ fail 0", 0, a);
+  assert.equal((await testRuns(bash(a, "ℹ pass 3"), io)).context, "[empstack] `npm test` exit 0: 3 pass, 0 fail.");
+  assert.match((await testRuns(bash(b, "ℹ pass 1"), io)).context, /exit 1: 1 pass, 2 fail/);
+  assert.ok(!readdirSync(dir).some((name) => /\.(cmd|rc|call)$/.test(name)));
+});
+
+test("one command run by two agents at once is told apart by the output shown, and else left untold", async () => {
+  const { io, dir } = lab();
+  const command = "npm test | tail -1";
+  record(dir, "run-b", "npm test", "b broke\nℹ pass 1\nℹ fail 2", 1, command);
+  record(dir, "run-a", "npm test", "all of a\nℹ pass 3\nℹ fail 0", 0, command);
+  assert.equal(await testRuns(bash(command, ""), io), undefined);
+  assert.equal((await testRuns(bash(command, "ℹ fail 0"), io)).context, "[empstack] `npm test` exit 0: 3 pass, 0 fail.");
+  assert.match((await testRuns(bash(command, "ℹ fail 2"), io)).context, /exit 1: 1 pass, 2 fail/);
+});
+
 const HOOK = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8")).hooks.SessionStart[0].hooks[0].command;
 
 // The SessionStart command writes the environment script, which runs ahead of `cmd` as Claude Code runs it.
 // Without NODE_TEST_CONTEXT, which turns a nested `node --test` into a child that exits 0.
-function sh(cmd, shell = "bash") {
+function sh(cmd, shell = "bash", extra = {}) {
   const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
   const { NODE_TEST_CONTEXT, ...base } = process.env;
-  const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+  const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
   const r = spawnSync(shell, ["-c", `. "${data}/env.sh"; ${cmd}`], { encoding: "utf8", env });
   return { ...r, runs: `${data}/test-runs/${SESSION}` };
@@ -163,6 +186,7 @@ test("the shell functions let a test run finish under head and keep its output a
   assert.match(text, /ℹ fail 1/);
   assert.equal(readFileSync(join(r.runs, `${out}.rc`), "utf8").trim(), "1");
   assert.match(readFileSync(join(r.runs, `${out}.cmd`), "utf8"), /^node --test/);
+  assert.match(readFileSync(join(r.runs, `${out}.call`), "utf8"), /env\.sh.*node --test --test-reporter=spec .*head -1/s);
 });
 
 test("the shell functions leave other commands alone", () => {

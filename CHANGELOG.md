@@ -8,6 +8,7 @@
 - Worktree cleanup: on Windows, a worktree with paths over 260 characters, such as a deep `node_modules`, is now removed whole. Git stopped at `Filename too long`, leaving the folder behind but no longer listed as a worktree. A worktree a program still runs in, such as a dev server, is now left whole; its files were deleted in part.
 - After a compaction, Claude is no longer told to read again a skill whose text it still has. Claude Code puts back the skills loaded with the Skill tool, and empstack's note listed them as gone. Skills and playbooks opened as files are still listed.
 - `mcp idle`: a setting the Claude desktop app saves to its config file while empstack is changing it is no longer lost.
+- Agents that run tests at the same time each hear of their own run. When a filter such as `| tail` cut a test's output, the note with the real result could go to another agent, which was then told of failures that were not its own.
 
 ## 0.15.51.28 (2026-12-24)
 

@@ -7,6 +7,8 @@
 __empstack_test() {
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   { [ -n "$EMPSTACK_TEST_RUNS" ] && mkdir -p "$__es_d" && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
+  # The whole command of the Bash call, which tells its runs from those of an agent working at the same time. A plain sh has none.
+  [ -n "${BASH_EXECUTION_STRING-}${ZSH_EXECUTION_STRING-}" ] && printf '%s' "${BASH_EXECUTION_STRING-}${ZSH_EXECUTION_STRING-}" >"$__es_f.call"
   printf '%s\n' "$*" >"$__es_f.cmd"
   command "$@" >"$__es_f" 2>&1
   __es_rc=$?
