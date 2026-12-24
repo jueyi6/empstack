@@ -1,4 +1,4 @@
-// The sidebar's context card, ported from the traffic-light plugin: lights loaded (a whole definition in
+// The sidebar's context card, ported from the same author's traffic-light plugin (github.com/jueyi6/traffic-light): lights loaded (a whole definition in
 // the context), listed (a name and a description) and waiting (outside the context until fetched), each
 // split into groups and items. Categories no light covers are listed above them.
 import { HALF, NEAR } from "./compaction.mjs";

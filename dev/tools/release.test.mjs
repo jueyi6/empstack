@@ -167,7 +167,7 @@ test("the ship workflow runs only after this repository's own release PR passed 
 test("a check run that failed or was cancelled runs again by itself while it is its branch's last commit", () => {
   const yml = readFileSync(new URL("../../.github/workflows/rerun.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.ok(yml.includes("    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5\n"));
-  const script = yml.split("      - run: |\n")[1].replace(/^ {10}/gm, "");
+  const script = yml.split("      - run: |\n")[1].split("\n  flaky:")[0].replace(/^ {10}/gm, "");
   // One job failed and another found no runner; `gh` stands in for GitHub.
   const gh = `gh() {
     case "$*" in
@@ -277,4 +277,45 @@ test("a tag GitHub refuses keeps main where it was, so running land again releas
     const landed = release(["land", sha, "release/0.1.0.1"], view);
     assert.deepEqual([landed.status, landed.stderr, remote()], [0, "", [sha, sha]]);
   });
+});
+
+test("a check that passed only when run again leaves the failed jobs and tests on its PR", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/rerun.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const job = yml.split("\n  flaky:\n")[1];
+  // Another repository's PR gets no comment from this token.
+  assert.match(job, /conclusion == 'success' &&[^]*run_attempt > 1 &&[^]*head_repository\.full_name == github\.repository/);
+  const script = job.split("      - run: |\n")[1].replace(/^ {10}/gm, "");
+  const stubs = `gh() {
+    case "$*" in
+      *attempts/1/jobs*) [ -n "$ONLY_CANCELLED" ] || printf '10\\tcheck (ubuntu-latest, 24)\\n' ;;
+      *attempts/2/jobs*) [ -n "$ONLY_CANCELLED" ] || printf '20\\tshellcheck\\n' ;;
+      *commits/aaa/pulls*) echo 7 ;;
+      "pr comment"*) echo "COMMENT $*"; cat ;;
+    esac
+    return 0
+  }
+  curl() {
+    case "$*" in */jobs/10/logs) printf '2026-12-21T14:44:43.8Z \\342\\234\\227 node --test: 9 pass, 1 fail\\n2026-12-21T14:44:43.8Z failed: a slow test | another\\n' ;; esac
+  }
+  `;
+  const dir = mkdtempSync(join(tmpdir(), "empstack-flaky-"));
+  try {
+    writeFileSync(join(dir, "run.sh"), stubs + script);
+    const said = (env) => spawnSync("sh", ["run.sh"], { cwd: dir, encoding: "utf8", env: { ...process.env, SHA: "aaa", RUN: "5", ATTEMPT: "3", GH_REPO: "o/r", GH_TOKEN: "t", GITHUB_API_URL: "https://api", ONLY_CANCELLED: "", ...env } });
+    const r = said({});
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^COMMENT pr comment 7 /m);
+    assert.match(r.stdout, /attempt 1: check \(ubuntu-latest, 24\)\n {2}a slow test \| another\nattempt 2: shellcheck\n/);
+    // Runs that only waited for a runner in vain say nothing about a test.
+    rmSync(join(dir, "failed"));
+    assert.equal(said({ ONLY_CANCELLED: "1" }).stdout, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("the workflow that may push main takes its actions by commit", () => {
+  const yml = readFileSync(new URL("../../.github/workflows/ship.yml", import.meta.url), "utf8");
+  const uses = [...yml.matchAll(/- uses: (.+)/g)].map((m) => m[1].trim());
+  assert.ok(uses.length && uses.every((u) => /@[0-9a-f]{40} # v\d/.test(u)), uses.join(", "));
 });

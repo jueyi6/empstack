@@ -5,6 +5,7 @@
 ### Added
 
 - Repo tooling: every day the newest Claude Code is checked for changes that break empstack: a call it no longer has, a tool or parameter that is gone, or a system prompt overlay that lost over 30% of its saving. Such breaks were found only after users had them.
+- Repo tooling: when a pull request's checks pass only on a rerun, a comment on it names the jobs and tests that had failed. A test that fails by chance left no trace.
 
 ### Changed
 
@@ -16,6 +17,7 @@
 - Wayfinder shows you the map and ticket titles and waits for your yes before it files them on a tracker others can see.
 - Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave or its playbook names.
 - Repo tooling: CI fails when empstack calls something the released Claude Code no longer has. `claude plugin validate` printed it as a warning that nothing read, so a misspelled or removed call would have reached users.
+- Repo tooling: the workflows take GitHub's actions by commit instead of by a tag that can move, and a check run that ships nothing can no longer push a waiting release out of the queue.
 
 ### Fixed
 

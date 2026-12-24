@@ -2,7 +2,8 @@ name: rerun
 # A check run that failed or was cancelled runs its unfinished jobs again by itself, four times at
 # most: a macOS job often ends cancelled because no hosted runner picked it up, and a test can fail
 # by chance. A run whose branch has moved on or is gone is left alone. A rerun that passes
-# completes the run again, so ship.yml lands it as before.
+# completes the run again, so ship.yml lands it as before; the PR then gets a comment naming the
+# jobs and tests that had failed.
 on:
   workflow_run:
     workflows: [check]
@@ -30,3 +31,36 @@ jobs:
             exit 0
           fi
           gh run rerun "$RUN" --failed || gh run rerun "$RUN"
+  flaky:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.run_attempt > 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - run: |
+          set -eu
+          a=1
+          while [ "$a" -lt "$ATTEMPT" ]; do
+            gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/attempts/$a/jobs" --jq '.jobs[] | select(.conclusion == "failure") | [.id, .name] | @tsv' > jobs
+            while IFS="$(printf '\t')" read -r id name; do
+              echo "attempt $a: $name"
+              # dev/tools/quiet-run.mjs prints the failed tests' names on one line; another step has none.
+              curl -sSfL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GH_REPO/actions/jobs/$id/logs" | sed -n 's/^[^ ]* failed: /  /p' | head -n 3
+            done < jobs >> failed
+            a=$((a + 1))
+          done
+          [ -s failed ] || exit 0
+          pr=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')
+          [ -n "$pr" ] || { cat failed; exit 0; }
+          { echo "The checks passed on attempt $ATTEMPT. Failed before:"; echo '```'; cat failed; echo '```'; } | gh pr comment "$pr" --repo "$GH_REPO" --body-file -
