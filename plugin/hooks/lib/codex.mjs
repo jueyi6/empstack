@@ -50,16 +50,17 @@ const IN_MAC_APP = ["codex-cli/CodexCLI.app/Contents/MacOS/codex", "codex-cli/bi
 
 // The Codex inside OpenAI's desktop app or the Codex extension of an editor, for a person who uses only those. It moves with their updates, so it is looked for each time.
 // They alone can update it, so one that is too old, or does not run, is passed over.
-async function bundled({ windows, home, localAppData, exists, list, version }) {
+async function bundled({ windows, home, localAppData, exists, list, mtime, version }) {
   const isFit = async (program) => {
     const now = (await exists(program)) && (await version(program));
     return Boolean(now) && !isOld(now);
   };
-  const newest = async (folder) => (await list(folder)).sort((a, b) => b.mtimeMs - a.mtimeMs);
+  // Claude Code's listing gives a folder the time 0, so each is asked for its own.
+  const newest = async (folders) => (await Promise.all(folders.map(async (folder) => ({ folder, at: await mtime(folder) })))).sort((a, b) => b.at - a.at).map(({ folder }) => folder);
   if (windows) {
     const bin = `${localAppData}\\OpenAI\\Codex\\bin`;
     // An update can leave an old folder behind with only codex.exe in it.
-    for (const { name } of await newest(bin)) if ((await exists(`${bin}\\${name}\\codex-code-mode-host.exe`)) && (await isFit(`${bin}\\${name}\\codex.exe`))) return `${bin}\\${name}\\codex.exe`;
+    for (const folder of await newest((await list(bin)).map(({ name }) => `${bin}\\${name}`))) if ((await exists(`${folder}\\codex-code-mode-host.exe`)) && (await isFit(`${folder}\\codex.exe`))) return `${folder}\\codex.exe`;
   } else
     for (const apps of ["/Applications", `${home}/Applications`])
       for (const app of ["ChatGPT", "Codex"])
@@ -71,12 +72,12 @@ async function bundled({ windows, home, localAppData, exists, list, version }) {
   const extensions = await Promise.all(
     EDITORS.map(async (editor) => {
       const folder = [home, editor, "extensions"].join(sep);
-      return (await list(folder)).filter(({ name }) => name.startsWith("openai.chatgpt-")).map(({ name, mtimeMs }) => ({ bin: [folder, name, "bin"].join(sep), mtimeMs }));
+      return (await list(folder)).filter(({ name }) => name.startsWith("openai.chatgpt-")).map(({ name }) => [folder, name].join(sep));
     }),
   );
-  for (const { bin } of extensions.flat().sort((a, b) => b.mtimeMs - a.mtimeMs))
-    for (const { name } of await list(bin)) {
-      const program = [bin, name, windows ? "codex.exe" : "codex"].join(sep);
+  for (const extension of await newest(extensions.flat()))
+    for (const { name } of await list([extension, "bin"].join(sep))) {
+      const program = [extension, "bin", name, windows ? "codex.exe" : "codex"].join(sep);
       if (await isFit(program)) return program;
     }
   return undefined;

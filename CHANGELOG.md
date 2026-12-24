@@ -126,6 +126,8 @@
 - A playbook or skill that Claude reads through the shell (`cat`, `sed -n`, `Get-Content`) now counts as opened, as one read with the Read tool does: the sidebar shows its stage and steps, and after a compaction Claude is told to read it again. A search over the file or a look at its first lines does not count.
 - Sidebar: a follow-up message to a finished subagent keeps its row. The name, the tool count and the tokens went back to the start, and the count began again. The message itself now reaches a worker as Claude wrote it; empstack tried to put the worker rules before it, which Claude Code refuses.
 - Sidebar: "This turn" keeps the playbooks and skills it lists until your next request. It emptied in the middle of a turn when a background command or subagent finished, or when you typed something while Claude was working.
+- Sidebar: a `claude -p` run whose command changed to another folder first shows its tokens when it ends. It showed none, as Claude Code gives no time for the folder its transcript is in.
+- ChatGPT: where the only Codex is the one in an editor's extension or OpenAI's desktop app, the newest copy is used. An older one could be, when an update had left it behind.
 
 ## 0.15.51.28 (2026-12-24)
 

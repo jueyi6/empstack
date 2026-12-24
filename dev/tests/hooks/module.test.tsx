@@ -364,6 +364,7 @@ const engine = (
   on('fs.stat', (_, e) => {
     touched.push(slashed(e.path))
     const stored = held(e.path)
+    if (stored === undefined && inside(e.path).length > 0) return { value: { kind: 'dir' as const, size: 0, mtimeMs: clock.now(), isLink: false, version: '' } }
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
   })
@@ -455,7 +456,8 @@ const engine = (
     touched.push(slashed(e.path))
     if (inside(e.path).length > 0) {
       const names = new Set(inside(e.path).map(path => path.slice(slashed(e.path).length + 1).split('/')[0] ?? ''))
-      return { value: [...names].map(name => ({ name, kind: held(`${slashed(e.path)}/${name}`) === undefined ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: clock.now(), isLink: false })) }
+      const isFolder = (name: string) => held(`${slashed(e.path)}/${name}`) === undefined
+      return { value: [...names].map(name => ({ name, kind: isFolder(name) ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: isFolder(name) ? 0 : clock.now(), isLink: false })) }
     }
     const isPlaybooks = /[\\/]skills[\\/]empstack[\\/]playbooks$/.test(e.path)
     if (!isPlaybooks && !/[\\/]skills$/.test(e.path)) throw new Error(`ENOENT: ${e.path}`)

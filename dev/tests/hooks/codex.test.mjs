@@ -2,15 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findCodex, findNode } from "../../../plugin/hooks/lib/codex.mjs";
 
-// Newer files come later in the list.
+// Newer files come later in the list. A folder is listed with time 0, as Claude Code does it.
 const versions = {};
 const on = (...files) => ({
   exists: async (path) => files.includes(path),
   version: async (program) => versions[program] ?? "0.179.0",
   list: async (folder) => {
     const inside = files.map((file, at) => [file, at]).filter(([file]) => file.startsWith(`${folder}\\`) || file.startsWith(`${folder}/`));
-    return [...new Map(inside.map(([file, at]) => [file.slice(folder.length + 1).split(/[\\/]/)[0], at]))].map(([name, mtimeMs]) => ({ name, mtimeMs }));
+    return [...new Set(inside.map(([file]) => file.slice(folder.length + 1).split(/[\\/]/)[0]))].map((name) => ({ name, mtimeMs: 0 }));
   },
+  mtime: async (folder) => files.findLastIndex((file) => file.startsWith(folder)) + 1,
 });
 const OWN = "C:/Users/kim/.claude/data/codex";
 const NPM = "C:\\Users\\kim\\AppData\\Roaming\\npm";
@@ -57,6 +58,8 @@ test("a Codex the person has only inside OpenAI's desktop app is used, unless an
   const whole = [`${bin}\\aaa\\codex.exe`, `${bin}\\aaa\\codex-code-mode-host.exe`];
   assert.deepEqual(await findCodex({ ...KIM, ...on(...whole, `${bin}\\bbb\\codex.exe`) }), { program: whole[0] });
   assert.equal((await findCodex({ ...KIM, ...on(`${bin}\\bbb\\codex.exe`) })).isMissing, true);
+  const newer = [`${bin}\\ccc\\codex.exe`, `${bin}\\ccc\\codex-code-mode-host.exe`];
+  assert.deepEqual(await findCodex({ ...KIM, ...on(...whole, ...newer) }), { program: newer[0] });
   for (const app of ["/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex", "/Users/kim/Applications/Codex.app/Contents/Resources/codex"])
     assert.deepEqual(await findCodex({ ...MAC, ...on(app) }), { program: app });
 });

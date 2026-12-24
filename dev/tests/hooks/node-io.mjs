@@ -93,7 +93,9 @@ function create(path) {
 export const nodeIo = (env = process.env) => ({
   read: async (path) => attempt(() => readFileSync(path, "utf8")),
   exists: async (path) => existsSync(path) || Boolean(env.TEST_EXISTS && new RegExp(env.TEST_EXISTS, "i").test(path)),
-  list: async (path) => (attempt(() => readdirSync(path)) ?? []).map((name) => ({ name, mtime: attempt(() => statSync(join(path, name)).mtimeMs) ?? 0 })),
+  // A folder's time is 0, as Claude Code lists it.
+  list: async (path) =>
+    (attempt(() => readdirSync(path, { withFileTypes: true })) ?? []).map((entry) => ({ name: entry.name, mtime: (entry.isFile() && attempt(() => statSync(join(path, entry.name)).mtimeMs)) || 0 })),
   head: async (path, bytes) => attempt(() => bytesFrom(path, 0, bytes).toString("utf8")),
   tail: (path, bytes) => tail(path, bytes).catch(() => undefined),
   readFrom: (path, from, maxBytes) => readFrom(path, from, maxBytes).catch(() => undefined),

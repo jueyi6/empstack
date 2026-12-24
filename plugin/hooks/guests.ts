@@ -94,6 +94,7 @@ export async function codexHere($: EngineInterface) {
     home: (await placesOf($)).home,
     localAppData: await $.env.get('LOCALAPPDATA'),
     list: folder => $.fs.list(folder).catch(() => []),
+    mtime: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => 0),
     version: program => versionOf($, program),
   })
   isCodexMissing = codex.program === undefined

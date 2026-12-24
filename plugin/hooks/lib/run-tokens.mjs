@@ -21,16 +21,20 @@ export function lastRequestTokens(text) {
 // Claude Code names a projects folder after the folder a session runs in, every character but a letter or digit made a dash.
 export const projectFolder = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
+// Those of `paths` that are there and changed since `since`. Claude Code's listing gives a folder the time 0, so each is asked for its own.
+async function changedSince(io, paths, since) {
+  const all = await Promise.all(paths.map(async (path) => ({ path, at: await io.mtime(path) })));
+  return all.filter(({ at }) => at !== undefined && at >= since);
+}
+
 // The transcript of session `id`: in the folder of `cwd`, the session's own, else, with `scan`, in any projects folder, newest first, for a run that
 // changed folder first.
 export async function runTranscript(io, projects, cwd, id, scan) {
   const own = `${projects}/${projectFolder(cwd)}/${id}.jsonl`;
   if (await io.exists(own)) return own;
   if (!scan) return;
-  for (const { name } of (await io.list(projects)).sort((a, b) => b.mtime - a.mtime)) {
-    const path = `${projects}/${name}/${id}.jsonl`;
-    if (await io.exists(path)) return path;
-  }
+  const paths = (await io.list(projects)).map(({ name }) => `${projects}/${name}/${id}.jsonl`);
+  return (await changedSince(io, paths, 0)).sort((a, b) => b.at - a.at)[0]?.path;
 }
 
 export async function transcriptTokens(io, path) {
@@ -64,14 +68,17 @@ function firstPrompt(text) {
 // user line starts with the run's prompt and that no other run holds. `heads` keeps what each file's first lines said; `scan` looks in every projects folder, for a run that changed folder.
 export async function findRunTranscript(io, projects, cwd, run, { taken, heads, scan }) {
   if (!run.prompt) return;
-  const folders = [projectFolder(cwd)];
-  if (scan) for (const { name, mtime } of await io.list(projects)) if (mtime >= run.start - SLACK && !folders.includes(name)) folders.push(name);
+  const folders = [`${projects}/${projectFolder(cwd)}`];
+  if (scan) {
+    const others = (await io.list(projects)).map(({ name }) => `${projects}/${name}`).filter((folder) => folder !== folders[0]);
+    folders.push(...(await changedSince(io, others, run.start - SLACK)).map(({ path }) => path));
+  }
   let best;
   for (const folder of folders) {
-    for (const { name, mtime } of await io.list(`${projects}/${folder}`)) {
+    for (const { name, mtime } of await io.list(folder)) {
       const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : undefined;
       if (id === undefined || mtime < run.start - SLACK || taken.has(id)) continue;
-      const path = `${projects}/${folder}/${name}`;
+      const path = `${folder}/${name}`;
       let head = heads.get(path);
       if (head === undefined) {
         const text = await io.head(path, HEAD);
