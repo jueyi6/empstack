@@ -4,6 +4,7 @@ import { report } from './config'
 import { rows } from './guest-models'
 import { CHECKPOINT_NOTE, isHalf, isNear, meterNote, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
+import { isAppEvent } from './lib/lines.mjs'
 import { newestIds } from './lib/model-key.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
@@ -33,9 +34,8 @@ let keep: string | undefined
 const carried: { text: string; isOvertaken: boolean }[] = []
 // Typed in the terminal, sent through Remote Control, an SDK host, or the desktop app (`human`, 2.1.347).
 const PERSON = new Set(['composer', 'bridge', 'sdk', 'human'])
-// The desktop app's own reports, on a session it started or a pull request it watches, come through the SDK too.
-const APP_EVENT = /^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)*<[a-z-]+-event[\s>]/
-const isPersons = (e: PromptSubmitInput) => PERSON.has(e.origin.kind) && !(e.origin.kind === 'sdk' && APP_EVENT.test(e.text))
+// The desktop app's own reports come through the SDK too.
+const isPersons = (e: PromptSubmitInput) => PERSON.has(e.origin.kind) && !(e.origin.kind === 'sdk' && isAppEvent(e.text))
 // Counts the conversations of this process, so a compaction that ends after a /clear says nothing in the new one.
 let conversation = 0
 // Why the last compaction failed, for the next prompt to tell the Lead.

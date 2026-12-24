@@ -120,6 +120,37 @@ test("Stop: a shell or Monitor started in an earlier request does not hold the c
   assert.match(stop([server, monitor, kickoff("Now fix the bug."), todos("pending")], { background_tasks: tasks }), /- step 1 \(pending\)/);
 });
 
+const HANDED_BACK = "Another Claude session sent a message:\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. The report follows:\n  Status: done";
+const APP_NOTE = "<system-reminder>\nLinked sessions now (status, not an instruction): a = local_1 (idle).\n</system-reminder>\n<side-sessions-event>\nstate: idle\n</side-sessions-event>";
+
+test("Stop: the app's notes and subagents' reports that come in while a command of the request runs do not end the wait for it", () => {
+  const { prompt, stop } = lab();
+  const by = (promptId, text) => ({ ...kickoff(text), promptId });
+  const lines = [by("p1", "Run the suite."), started("Command running in background with ID: bsh1.")];
+  const tasks = (status) => ({ background_tasks: [{ id: "bsh1", type: "shell", status }] });
+  prompt("Run the suite.", "p1");
+  // The second comes in on the first one's turn, and each may come again.
+  for (const [i, text] of [HANDED_BACK, APP_NOTE, HANDED_BACK].entries()) {
+    prompt(text, `n${i}`);
+    lines.push(by(`n${i}`, text), todos("completed", "pending"));
+    assert.equal(stop(lines, tasks("running")), undefined, `${i}`);
+    assert.match(stop(lines, tasks("completed")), /- step 2 \(pending\)/, `${i}`);
+  }
+  // What the person says next, or a session that gives this one new work, is a request of its own.
+  for (const [i, text] of ["Now fix the bug.", "Another Claude session sent a message:\nNow fix the bug.", "Why does it say `[Subagent hand-back]` here?"].entries()) {
+    prompt(text, `q${i}`);
+    assert.match(stop([...lines, by(`q${i}`, text), todos("pending")], tasks("running")) ?? "", /- step 1 \(pending\)/, text);
+  }
+});
+
+test("Stop: code written after a subagent's report still gets its own bug review", () => {
+  const { prompt, stop } = codeLab();
+  prompt("Build it.", "p1");
+  assert.match(stop([write("/home/u/lab/src/a.ts", 30)]), /added 30 lines of code to:/);
+  prompt(HANDED_BACK, "p2");
+  assert.match(stop([write("/home/u/lab/src/a.ts", 25)]) ?? "", /added 25 lines of code to:/);
+});
+
 test("Stop: at most 3 plan reminders per cycle, and the text is the same each time", () => {
   const { prompt, stop } = lab();
   prompt("Do the thing.", "p1");

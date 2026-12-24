@@ -2,7 +2,7 @@
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
 import { agentKey } from "./identity.mjs";
 import { okDoc } from "./layout.mjs";
-import { readLines } from "./lines.mjs";
+import { isAppEvent, readLines } from "./lines.mjs";
 import { under } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { hasFacts, readDoc, saveDoc } from "./session.mjs";
@@ -10,6 +10,8 @@ import { settingLines } from "./switchboard.mjs";
 import { replies } from "./transcript.mjs";
 
 const isNotification = (prompt) => prompt.trimStart().startsWith("<task-notification>");
+// Claude Code opens a subagent's report with this mark, at the start of a line or after its own words, and indents the report.
+const HAND_BACK = /^(?:Another Claude session sent a message[^\n]*:\s*)?(?:<[^<>\n]*>\s*)*\[Subagent hand-back\]/m;
 
 async function entry(input, io) {
   const skill = /^\s*\/empstack:([\w-]+)/.exec(input.prompt ?? "")?.[1];
@@ -19,8 +21,11 @@ async function entry(input, io) {
 }
 
 async function finish(input, io) {
-  if (input.agent_id || isNotification(String(input.prompt ?? ""))) return;
-  await saveDoc(input, io, "cycle", { id: input.prompt_id || "none" });
+  const prompt = String(input.prompt ?? "");
+  if (input.agent_id || isNotification(prompt)) return;
+  // `request`: the one whose running work the turn still waits for.
+  const before = isAppEvent(prompt) || HAND_BACK.test(prompt) ? await readDoc(input, io, "cycle") : undefined;
+  await saveDoc(input, io, "cycle", { id: input.prompt_id || "none", ...(before && { request: before.request ?? before.id }) });
 }
 
 // The person's word may follow a fix the session cannot see, such as Docker started, so it lifts the repeat-failure guard as a success does (posttool.mjs).

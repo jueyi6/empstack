@@ -186,11 +186,16 @@ function cycleStart(lines, cycle) {
   return at >= 0 ? at : Math.max(0, lines.findLastIndex(isPrompt));
 }
 
+async function readCycle(input, io) {
+  const { id: cycle = "none", request = cycle } = (await readDoc(input, io, "cycle")) ?? {};
+  return { cycle, request };
+}
+
 // The checks that already sent this prompt's work back, undefined once it was sent back often enough.
 async function budget(input, io) {
-  const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
+  const { cycle, request } = await readCycle(input, io);
   const done = await facts(input, io, "continue", cycle);
-  return done.length < CYCLE_CAP ? { cycle, done } : undefined;
+  return done.length < CYCLE_CAP ? { cycle, request, done } : undefined;
 }
 
 const runningTasks = (input) => (Array.isArray(input.background_tasks) ? input.background_tasks : []).filter((t) => t?.status === "running");
@@ -306,9 +311,8 @@ export async function stop(input, io) {
   const bugReviewLeft = !printed && !reasons.includes("bugReview");
   if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
   const lines = await recentLines(input, io);
-  const start = cycleStart(lines, b.cycle);
-  if (leadWaits(input, lines, start)) return;
-  const cycleLines = lines.slice(start);
+  if (leadWaits(input, lines, cycleStart(lines, b.request))) return;
+  const cycleLines = lines.slice(cycleStart(lines, b.cycle));
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
   if (planLeft && input.permission_mode !== "plan" && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
@@ -345,14 +349,13 @@ function currentReply(input, lines) {
 export async function replyLanguage(input, io) {
   const language = await readLanguage(io);
   if (!language) return;
-  const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
+  const { cycle, request } = await readCycle(input, io);
   if ((await facts(input, io, "language", cycle)).length) return;
   const lines = await recentLines(input, io);
-  const start = cycleStart(lines, cycle);
-  if (leadWaits(input, lines, start)) return;
+  if (leadWaits(input, lines, cycleStart(lines, request))) return;
   const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
-  if (lines.slice(start).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content)))) return;
+  if (lines.slice(cycleStart(lines, cycle)).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content)))) return;
   if (await isPrinted(io)) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
   return {

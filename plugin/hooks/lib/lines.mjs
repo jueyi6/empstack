@@ -46,9 +46,15 @@ export const opensTurn = (line) => {
 
 export const isPrompt = (line) => opensTurn(line) && !line.isMeta && (!line.origin || line.origin.kind === "human");
 
-// The app opens a session another one started with one of these headers, after any reminders it puts first.
-// Each reminder ends at its first closing tag; a lazy body could stretch over the next ones, and n reminders took 2^n tries.
-const STARTED_BY_SESSION = /^(?:\s*<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*<\/system-reminder>)*\s*(?:Background|Task) \(from the session that started this one\):/;
+// The reminders the app may put before a message.
+// Each ends at its first closing tag; a lazy body could stretch over the next ones, and n reminders took 2^n tries.
+const REMINDERS = String.raw`^(?:\s*<system-reminder>(?:(?!</system-reminder>)[\s\S])*</system-reminder>)*\s*`;
+// The app's own note, on a session it started or a pull request it watches.
+const APP_EVENT = new RegExp(`${REMINDERS}<[a-z-]+-event[\\s>]`);
+export const isAppEvent = (text) => APP_EVENT.test(text);
+
+// The app opens a session another one started with one of these headers.
+const STARTED_BY_SESSION = new RegExp(`${REMINDERS}(?:Background|Task) \\(from the session that started this one\\):`);
 export async function startedBySession(io, transcriptPath) {
   const head = (await io.head(transcriptPath, 256 * 1024)) ?? "";
   const first = parseJsonl(head, (raw) => raw.includes('"type":"user"')).find(isPrompt);
