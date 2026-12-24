@@ -1,5 +1,5 @@
 export type Package = { ecosystem: 'npm' | 'PyPI'; name: string; spec: string }
-export type Install = { dir: string; isProject: boolean; isRun: boolean; packages: Package[] }
+export type Install = { dir: string; isProject: boolean; isRun: boolean; program?: string; packages: Package[] }
 export type Malware = { ecosystem: 'npm' | 'PyPI'; name: string; version: string; id: string }
 export type InstallIo = {
   bytes: (path: string) => Promise<Uint8Array | undefined>
@@ -8,4 +8,4 @@ export type InstallIo = {
 }
 export function mayInstall(command: string): boolean
 export function installsIn(command: string, cwd: string, home: string, isPowerShell?: boolean): Install[]
-export function malwareInstalled(installs: Install[], io: InstallIo): Promise<Malware[]>
+export function malwareInstalled(installs: Install[], io: InstallIo): Promise<{ malware: Malware[]; unread: string[] }>

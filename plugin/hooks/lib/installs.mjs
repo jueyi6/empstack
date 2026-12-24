@@ -1,4 +1,5 @@
 // The registry packages a shell command would install, read without running it, and which of them are reported as malware.
+import { projectAt, upward } from "./locks.mjs";
 import { eachOf, reported } from "./osv.mjs";
 import { fromPowerShell, programOf, shellCommands, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
@@ -6,6 +7,8 @@ import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
 const MANAGERS = /\b(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
+// Yarn's registry is npm's own under another name.
+const PUBLIC = /^https?:\/\/registry\.(npmjs\.org|yarnpkg\.com)\//;
 // npx and bunx install what follows them, so here they are commands of their own.
 const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
@@ -74,7 +77,7 @@ function npmInstall(program, words) {
     return { packages: extra.length ? extra : first ? npmPackage(first) : [], isRun: true };
   }
   if (CREATES.has(verb)) return { packages: args[0] ? npmPackage(creator(args[0])) : [] };
-  if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true, at };
+  if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true, program, at };
   return { packages: NPM_ADD.has(verb) ? args.flatMap(npmPackage) : [] };
 }
 
@@ -125,38 +128,34 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
       if (to) dir = absolute(to, dir, home);
       continue;
     }
-    const { packages, isProject = false, isRun = false, at } = installOf(argv) ?? { packages: [] };
-    if (isProject || packages.length) installs.push({ dir: at ? absolute(at, dir, home) : dir, isProject, isRun, packages });
+    const { packages, isProject = false, isRun = false, program, at } = installOf(argv) ?? { packages: [] };
+    if (isProject || packages.length) installs.push({ dir: at ? absolute(at, dir, home) : dir, isProject, isRun, program, packages });
   }
   return installs;
 }
 
-function* upward(dir) {
-  for (let at = dir; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) yield at;
+const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
+
+function asksFor(manifest) {
+  try {
+    const { dependencies, devDependencies, optionalDependencies } = JSON.parse(manifest);
+    return Object.entries({ ...dependencies, ...devDependencies, ...optionalDependencies }).flatMap(([name, spec]) => npmPackage(`${name}@${spec}`));
+  } catch {
+    return [];
+  }
 }
 
-const parsed = (bytes) => {
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    return undefined;
-  }
-};
-
-// What a bare install in `dir` brings: every release its lock file pins, or else what package.json asks for.
-async function projectPackages(dir, io) {
-  for (const at of upward(dir)) {
-    const manifest = await io.bytes(`${at}/package.json`);
-    if (manifest === undefined) continue;
-    const lock = parsed((await io.bytes(`${at}/package-lock.json`)) ?? (await io.bytes(`${at}/npm-shrinkwrap.json`)));
-    if (lock?.packages)
-      return Object.entries(lock.packages)
-        .filter(([path, p]) => path.includes("node_modules/") && p.version && !p.link && (!p.resolved || p.resolved.startsWith("https://registry.npmjs.org/")))
-        .map(([path, p]) => ({ ecosystem: "npm", name: p.name ?? path.split("node_modules/").at(-1), spec: p.version }));
-    const { dependencies, devDependencies, optionalDependencies } = parsed(manifest) ?? {};
-    return Object.entries({ ...dependencies, ...devDependencies, ...optionalDependencies }).flatMap(([name, spec]) => npmPackage(`${name}@${spec}`));
-  }
-  return [];
+// What a bare install brings: the releases its lock file pins and what package.json asks for beyond them. A lock that cannot be read comes back as
+// `unread`: the newest release in a range may not be the one it pins, so only exact versions are left to look up.
+async function projectPackages({ dir, program }, io) {
+  const { manifest, lock, releases, isWorkspace } = (await projectAt(dir, program, io)) ?? {};
+  const asked = manifest === undefined ? [] : asksFor(manifest);
+  if (!lock) return { packages: asked };
+  if (!releases) return { packages: asked.filter(({ spec }) => EXACT.test(spec)), unread: lock };
+  const names = new Set(releases.map(({ name }) => name));
+  const locked = releases.filter(({ url }) => !url || PUBLIC.test(url)).map(({ name, version }) => ({ ecosystem: "npm", name, spec: version }));
+  // In a workspace a name the lock does not have can be a neighbour's, on no registry.
+  return { packages: [...locked, ...asked.filter(({ name }) => !isWorkspace && !names.has(name))] };
 }
 
 async function isInProject(name, dir, io) {
@@ -166,7 +165,7 @@ async function isInProject(name, dir, io) {
 
 // The version the registry would hand out, or undefined for a name it does not have.
 async function versionOf({ ecosystem, name, spec }, io) {
-  if (ecosystem === "PyPI" ? spec : /^v?\d+\.\d+\.\d+[\w.+-]*$/.test(spec)) return spec.replace(/^v/, "");
+  if (ecosystem === "PyPI" ? spec : EXACT.test(spec)) return spec.replace(/^v/, "");
   const url =
     ecosystem === "PyPI"
       ? `https://pypi.org/pypi/${name}/json`
@@ -181,11 +180,16 @@ async function versionOf({ ecosystem, name, spec }, io) {
 
 const cleared = new Map();
 
-// The releases among these installs that OSV calls malware. Throws where a list gives no answer.
+// The releases among these installs that OSV calls malware, and the lock files that could not be read. Throws where a list gives no answer.
 export async function malwareInstalled(installs, io) {
   const packages = new Map();
-  for (const { dir, isProject, isRun, packages: own } of installs)
-    for (const one of isProject ? await projectPackages(dir, io) : own) if (!(isRun && !one.spec && (await isInProject(one.name, dir, io)))) packages.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
+  const unread = new Set();
+  for (const install of installs) {
+    const { dir, isProject, isRun } = install;
+    const found = isProject ? await projectPackages(install, io) : install;
+    if (found.unread) unread.add(found.unread);
+    for (const one of found.packages) if (!(isRun && !one.spec && (await isInProject(one.name, dir, io)))) packages.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
+  }
   const releases = new Map();
   await eachOf(packages.values(), async (one) => {
     const version = await versionOf(one, io);
@@ -194,5 +198,5 @@ export async function malwareInstalled(installs, io) {
   });
   const malware = (await reported([...releases.values()], io)).filter(({ id }) => id);
   for (const key of releases.keys()) if (!malware.some((m) => key === `${m.ecosystem} ${m.name}@${m.version}`)) cleared.set(key, Date.now());
-  return malware;
+  return { malware, unread: [...unread] };
 }

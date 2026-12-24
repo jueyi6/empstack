@@ -1,7 +1,7 @@
 import type { Malware } from './installs.mjs'
 import type { Verdict } from './skill-check.mjs'
 
-export type Words = { header: string; stop: string; off: string; run: string; again: string; outside: string; checking: (name: string) => string; sent: (name: string) => string; kept: (name: string) => string; unsent: (name: string, why: string) => string; allowed: (name: string) => string; unfinished: (name: string) => string; installStopped: (names: string) => string; installUnasked: string }
+export type Words = { header: string; stop: string; off: string; run: string; again: string; outside: string; checking: (name: string) => string; sent: (name: string) => string; kept: (name: string) => string; unsent: (name: string, why: string) => string; allowed: (name: string) => string; unfinished: (name: string) => string; installStopped: (names: string) => string; installUnasked: string; installUnread: (files: string) => string }
 export function wordsIn(language: string | undefined): Words
 export function canAskOutside(verdict: Verdict): boolean
 export function canRun(verdict: Verdict): boolean

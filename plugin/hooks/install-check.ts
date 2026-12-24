@@ -30,8 +30,8 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   }
   const late = $.clock.sleep(LONGEST_MS).then(() => { throw new Error('no answer in time') })
   try {
-    const malware = await Promise.race([malwareInstalled(installs, lists), late])
-    if (!malware.length) return
+    const { malware, unread } = await Promise.race([malwareInstalled(installs, lists), late])
+    if (!malware.length) return void (unread.length && $.ui.toast(words.installUnread(unread.join(', '))))
     $.ui.toast(words.installStopped(malware.map(({ name, version }) => `${name}@${version}`).join(', ')))
     return installDenial(malware)
   } catch (error) {

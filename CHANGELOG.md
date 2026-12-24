@@ -70,6 +70,7 @@
 - Code that is gone again when the turn ends, such as a deleted probe script or debug lines taken back out, no longer starts a bug hunt or a `simplify` run.
 - `claude -p` no longer gets a bug hunt, a `simplify` run or a rewrite in your reply language after its answer. Each cost a scripted call extra, and the call printed what Claude said last in place of the answer. A reminder about open plan steps still comes, and now asks for the whole answer again.
 - A subagent that answers through a structured result is no longer told that its final message is empty.
+- Skill security check: a bare `pnpm install`, `yarn`, `bun install` or an `npm ci` inside a workspace is now looked up at the versions its lock file pins. Before, only a `package-lock.json` beside the project was read, and any other project was judged by the newest releases: a pinned bad release went through once a clean one was out, and a clean one was stopped while a bad one was newest. It reads `pnpm-lock.yaml` (6 and 9), `yarn.lock` (classic and Berry), `bun.lock` and every `package-lock.json`. For a lock it cannot read, such as `bun.lockb`, a note says that its versions were not looked up.
 
 ## 0.15.51.28 (2026-12-24)
 
