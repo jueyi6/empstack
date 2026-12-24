@@ -1,7 +1,7 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { configDir, placesOf, report, stateRoot } from './config'
-import { askJson, bytesFrom, io, shellWait } from './io'
+import { asker, bytesFrom, io, shellWait } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed, skillsRun } from './lib/skill-check.mjs'
@@ -14,6 +14,10 @@ import { board } from './switches'
 
 const REVIEW = { thinking: true, maxTokens: 16_000, timeoutMs: 180_000 } as const
 
+// Comparing a skill's npm packages with npm's copies takes a request for each.
+const ANSWER_MS = 8_000
+const LISTS_MS = 90_000
+
 const slashes = (path: string) => path.replace(/\\/g, '/')
 async function realPath($: EngineInterface, path: string) {
   const real = await $.fs.stat(path, { resolve: true }).then(stat => stat.realPath, () => undefined)
@@ -22,14 +26,24 @@ async function realPath($: EngineInterface, path: string) {
 
 function disk($: EngineInterface, onReview: () => void): SkillIo {
   const file = async (key: string) => under(await stateRoot($), 'skill-checks', `${key}.json`)
+  const lists = asker($, ANSWER_MS, LISTS_MS)
+  let isNoted = false
+  const note = () => {
+    if (!isNoted) onReview()
+    isNoted = true
+  }
   return {
     entries: async dir => (await $.fs.list(dir)).map(({ name, kind, size, isLink }) => ({ name, size, kind: isLink ? 'other' : kind })),
     bytes: async path => bytesFrom($, path, 0, (await $.fs.stat(path)).size),
     remove: path => $.fs.remove(path),
     linkTarget: path => realPath($, path),
-    fetchJson: (url, body) => askJson($, url, body),
+    fetchJson: (url, body) => {
+      // The comparison comes before a first reading alone; OSV is asked again every day.
+      if (body === undefined) note()
+      return lists.json(url, body)
+    },
     review: async request => {
-      onReview()
+      note()
       const reply = await $.model.complete({ ...REVIEW, ...request })
       // Where the provider takes no schema, the answer can stand among words.
       if (reply.isAnswered) return JSON.parse(/\{[\s\S]*\}/.exec(reply.text)?.[0] ?? reply.text)

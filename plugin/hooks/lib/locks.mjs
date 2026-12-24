@@ -42,7 +42,7 @@ function yarnLock(text) {
     return [...text.matchAll(/^ {2}resolution: "((?:@[^/"]+\/)?[^@"]+)@npm:([^":]+)(?:::([^"]*))?"/gm)].map(([, name, version, bound = ""]) => ({
       name,
       version,
-      url: new URLSearchParams(bound).get("__archiveUrl") ?? undefined,
+      url: decodeURIComponent(/__archiveUrl=([^&]+)/.exec(bound)?.[1] ?? "") || undefined,
     }));
   if (!text.includes("# yarn lockfile v1")) return undefined;
   return text.split(/\r?\n(?=\S)/).flatMap((block) => {

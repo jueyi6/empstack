@@ -72,6 +72,8 @@
 - `claude -p` no longer gets a bug hunt, a `simplify` run or a rewrite in your reply language after its answer. Each cost a scripted call extra, and the call printed what Claude said last in place of the answer. A reminder about open plan steps still comes, and now asks for the whole answer again.
 - A subagent that answers through a structured result is no longer told that its final message is empty.
 - Skill security check: a bare `pnpm install`, `yarn`, `bun install` or an `npm ci` inside a workspace is now looked up at the versions its lock file pins. Before, only a `package-lock.json` beside the project was read, and any other project was judged by the newest releases: a pinned bad release went through once a clean one was out, and a clean one was stopped while a bad one was newest. It reads `pnpm-lock.yaml` (6 and 9), `yarn.lock` (classic and Berry), `bun.lock` and every `package-lock.json`. For a lock it cannot read, such as `bun.lockb`, a note says that its versions were not looked up.
+- Skill security check: one package that could not be looked up no longer lets every install through unchecked for 10 minutes. The others in the command and the commands after it are looked up as usual, and the note names what had no answer. `pip install aiohttp`, `uv` or `grpcio` set it off, since PyPI's page on them is 5 to 13 MB; the check now reads a list of about 10 KB.
+- Skill security check: a skill with many npm packages no longer waits minutes on a network that swallows requests. A list that gives no answer within 8 seconds is not asked for the rest, and the note that the skill is being read shows before npm is asked.
 
 ## 0.15.51.28 (2026-12-24)
 

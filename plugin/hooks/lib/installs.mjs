@@ -1,6 +1,6 @@
 // The registry packages a shell command would install, read without running it, and which of them are reported as malware.
 import { projectAt, upward } from "./locks.mjs";
-import { eachOf, reported } from "./osv.mjs";
+import { eachOf, inBatches, reported } from "./osv.mjs";
 import { fromPowerShell, programOf, shellCommands, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { list } from "./te/shell-edits.mjs";
@@ -206,24 +206,50 @@ async function isInProject(name, dir, io) {
   return false;
 }
 
-// The version the registry would hand out, or undefined for a name it does not have.
-async function versionOf({ ecosystem, name, spec }, io) {
-  if (ecosystem === "PyPI" ? spec : EXACT.test(spec)) return spec.replace(/^v/, "");
-  const url =
-    ecosystem === "PyPI"
-      ? `https://pypi.org/pypi/${name}/json`
-      : /^$|^[a-z][\w.-]*$/i.test(spec)
-        ? `https://registry.npmjs.org/${name.replace("/", "%2f")}/${spec || "latest"}`
-        : `https://data.jsdelivr.com/v1/packages/npm/${name}/resolved?specifier=${encodeURIComponent(spec)}`;
-  const { status, body } = await io.fetchJson(url);
-  if (status === 200) return (ecosystem === "PyPI" ? body.info?.version : body.version) ?? undefined;
+// What a registry says of a name, or undefined where it does not have it.
+async function answer(ask, url) {
+  const { status, body } = await ask(url);
+  if (status === 200) return body;
   if (status === 404) return undefined;
   throw new Error(`${new URL(url).host} answered ${status}`);
 }
 
-const cleared = new Map();
+// PyPI's list of a project's last 40 releases. The page that names the newest one weighs 5 to 13 MB for aiohttp, uv or grpcio, this one 10 KB.
+const pypiFeed = (name, io) => answer(io.fetchText, `https://pypi.org/rss/project/${name}/releases.xml`);
 
-// The releases among these installs that OSV calls malware, and the files whose versions could not be told. Throws where a list gives no answer.
+// pip takes the highest version, and one still in the making only where there is no other. A `1!` in front outranks any version without it.
+function newestIn(feed) {
+  const versions = [...feed.matchAll(/<title>(\d[\w.+!-]*)<\/title>/g)].map(([, version]) => version);
+  if (!versions.length) throw new Error("PyPI's list of releases could not be read");
+  const finished = versions.filter((version) => /^(\d+!)?[\d.]+(\.post\d+)?$/.test(version));
+  const parts = (version) => (version.includes("!") ? version : `0!${version}`).split(/\D+/).map(Number);
+  const isHigher = (a, b) => {
+    const [x, y] = [parts(a), parts(b)];
+    const at = x.findIndex((part, i) => part !== (y[i] ?? 0));
+    return at >= 0 && x[at] > (y[at] ?? 0);
+  };
+  return finished.reduce((best, version) => (isHigher(version, best) ? version : best), finished[0] ?? versions[0]);
+}
+
+// The version the registry would hand out, or undefined for a name it does not have.
+async function versionOf({ ecosystem, name, spec }, io) {
+  if (ecosystem === "PyPI") {
+    if (spec) return spec;
+    const feed = await pypiFeed(name, io);
+    return feed && newestIn(feed);
+  }
+  if (EXACT.test(spec)) return spec.replace(/^v/, "");
+  const url = /^$|^[a-z][\w.-]*$/i.test(spec)
+    ? `https://registry.npmjs.org/${name.replace("/", "%2f")}/${spec || "latest"}`
+    : `https://data.jsdelivr.com/v1/packages/npm/${name}/resolved?specifier=${encodeURIComponent(spec)}`;
+  return (await answer(io.fetchJson, url))?.version ?? undefined;
+}
+
+const cleared = new Map();
+const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}`;
+
+// The releases among these installs that OSV calls malware, the files whose versions could not be told, and the packages a list gave no answer on,
+// with the first error.
 export async function malwareInstalled(installs, io) {
   const packages = new Map();
   const unread = new Set();
@@ -233,13 +259,29 @@ export async function malwareInstalled(installs, io) {
     if (found.unread) unread.add(found.unread);
     for (const one of found.packages) if (!(isRun && !one.spec && (await isInProject(one.name, dir, io)))) packages.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
   }
+  const unasked = [];
+  let error;
+  const noAnswer = (names) => (reason) => {
+    unasked.push(...names);
+    error ??= reason;
+  };
   const releases = new Map();
-  await eachOf(packages.values(), async (one) => {
-    const version = await versionOf(one, io);
-    const key = `${one.ecosystem} ${one.name}@${version}`;
-    if (version && !(Date.now() - cleared.get(key) < DAY)) releases.set(key, { ecosystem: one.ecosystem, name: one.name, version });
-  });
-  const malware = (await reported([...releases.values()], io)).filter(({ id }) => id);
-  for (const key of releases.keys()) if (!malware.some((m) => key === `${m.ecosystem} ${m.name}@${m.version}`)) cleared.set(key, Date.now());
-  return { malware, unread: [...unread] };
+  await eachOf(packages.values(), (one) =>
+    versionOf(one, io).then((version) => {
+      const release = { ecosystem: one.ecosystem, name: one.name, version };
+      if (version && !(Date.now() - cleared.get(keyOf(release)) < DAY)) releases.set(keyOf(release), release);
+    }, noAnswer([one.spec ? `${one.name}@${one.spec}` : one.name])),
+  );
+  const malware = [];
+  await Promise.all(
+    inBatches([...releases.values()]).map((part) =>
+      reported(part, io).then((reports) => {
+        const found = reports.filter(({ id }) => id);
+        malware.push(...found);
+        const bad = new Set(found.map(keyOf));
+        for (const release of part) if (!bad.has(keyOf(release))) cleared.set(keyOf(release), Date.now());
+      }, noAnswer(part.map(({ name, version }) => `${name}@${version}`))),
+    ),
+  );
+  return { malware, unread: [...unread], unasked, error };
 }

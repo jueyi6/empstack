@@ -10,6 +10,8 @@ export async function eachOf(list, run) {
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
 }
 
+export const inBatches = (list) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
+
 const query = ({ ecosystem = "npm", name, version }) => ({ package: { name, ecosystem }, version });
 
 async function ask(path, body, io) {
@@ -20,7 +22,7 @@ async function ask(path, body, io) {
 
 // The releases with a report, each with its ids and the one that calls it malware. Throws where OSV gives no full answer.
 export async function reported(releases, io) {
-  const parts = Array.from({ length: Math.ceil(releases.length / BATCH) }, (_, i) => releases.slice(i * BATCH, (i + 1) * BATCH));
+  const parts = inBatches(releases);
   const answers = await Promise.all(parts.map((part) => ask("querybatch", { queries: part.map(query) }, io)));
   return parts.flatMap((part, i) =>
     part.flatMap((release, j) => {

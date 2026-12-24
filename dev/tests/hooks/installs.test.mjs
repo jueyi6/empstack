@@ -106,9 +106,16 @@ function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {}
       asked.push(body ? body.queries.map((q) => `${q.package.ecosystem} ${q.package.name}@${q.version}`) : url);
       if (Object.keys(isDown).some((host) => url.includes(host))) throw new Error("offline");
       if (body) return { status: 200, body: { results: body.queries.map((q) => { const id = malware[`${q.package.name}@${q.version}`]; return id ? { vulns: [{ id: "GHSA-1" }, { id }] } : {}; }) } };
-      const [, name] = /registry\.npmjs\.org\/(.+)\/latest$/.exec(url) ?? /pypi\.org\/pypi\/(.+)\/json$/.exec(url) ?? [];
+      const [, name] = /registry\.npmjs\.org\/(.+)\/latest$/.exec(url) ?? [];
       const version = url.includes("jsdelivr") ? ranges[decodeURIComponent(url.split("/npm/")[1]).replace("/resolved?specifier=", "@")] : latest[decodeURIComponent(name)];
-      return version ? { status: 200, body: { version, info: { version } } } : { status: 404 };
+      return version ? { status: 200, body: { version } } : { status: 404 };
+    },
+    fetchText: async (url) => {
+      asked.push(url);
+      if (Object.keys(isDown).some((host) => url.includes(host))) throw new Error("offline");
+      const [, name] = /pypi\.org\/rss\/project\/(.+)\/releases\.xml$/.exec(url);
+      const versions = [latest[name] ?? []].flat();
+      return versions.length ? { status: 200, body: `<rss><channel><title>PyPI recent updates for ${name}</title>${versions.map((v) => `<item><title>${v}</title></item>`).join("")}</channel></rss>` } : { status: 404 };
     },
   };
   return { io, asked };
@@ -230,7 +237,7 @@ test("uv and poetry projects are looked up at the versions of their own lock", a
 
 test("a bare install in a folder only the shell knows is said to be unread, not judged by the session's project", async () => {
   const w = world({ files: { "/repo/package.json": '{"dependencies":{"chalk":"^5"}}' } });
-  assert.deepEqual(await looked("cd $APP && npm i", w), { malware: [], unread: ["/repo/$APP"] });
+  assert.deepEqual((await looked("cd $APP && npm i", w)).unread, ["/repo/$APP"]);
   assert.deepEqual(w.asked, []);
 });
 
@@ -249,5 +256,41 @@ test("a cleared release is not asked about again that day, and no answer is an e
   t.mock.timers.tick(25 * 3_600_000);
   await found("npm i clean-one@1.0.0", w);
   assert.equal(w.asked.length, 2);
-  await assert.rejects(found("npm i other@1.0.0", world({ isDown: { "osv.dev": true } })), /offline/);
+  const down = await looked("npm i other@1.0.0", world({ isDown: { "osv.dev": true } }));
+  assert.deepEqual([down.malware, down.unasked, String(down.error)], [[], ["other@1.0.0"], "Error: offline"]);
+  assert.deepEqual(await found("npm i other@1.0.0", world({ malware: { "other@1.0.0": "MAL-1" } })), ["other@1.0.0 MAL-1"], "what had no answer is not cleared");
+});
+
+test("a package whose lookup fails is named, and the others are still looked up", async () => {
+  const w = world({ isDown: { "npmjs.org/odd": true }, malware: { "evil-two@1.0.0": "MAL-1" }, latest: { odd: "1.0.0" } });
+  const { malware, unasked } = await looked("npm i odd evil-two@1.0.0", w);
+  assert.deepEqual([malware.map(({ name }) => name), unasked], [["evil-two"], ["odd"]]);
+});
+
+test("a list that answers with an error has not answered", async () => {
+  for (const [host, command] of [["osv.dev", "npm i busy@1.0.0"], ["npmjs.org", "npm i busy"], ["pypi.org", "pip install busy"]]) {
+    const w = world({ latest: { busy: "1.0.0" } });
+    const busy = (ask) => async (url, body) => (url.includes(host) ? { status: 503 } : ask(url, body));
+    const { unasked, error } = await looked(command, { io: { ...w.io, fetchJson: busy(w.io.fetchJson), fetchText: busy(w.io.fetchText) } });
+    assert.deepEqual([unasked.length, /answered 503/.test(error)], [1, true], host);
+  }
+});
+
+test("the newest PyPI release is the highest finished one, whichever came out last", async () => {
+  const cases = [[["5.2.20", "6.1.4", "6.1.10", "7.0rc1", "7.0.dev2"], "6.1.10"], [["1.0", "1.0.post1"], "1.0.post1"], [["2.0b2", "2.0b1"], "2.0b2"], [["2019.4", "1!1.0"], "1!1.0"]];
+  for (const [i, [versions, want]] of cases.entries()) {
+    const w = world({ latest: { [`py${i}`]: versions }, malware: { [`py${i}@${want}`]: "MAL-1" } });
+    assert.deepEqual(await found(`pip install py${i}`, w), [`py${i}@${want} MAL-1`]);
+  }
+});
+
+test("a lock of more than 1,000 packages is looked up whole, and one part's silence does not hide another's malware", async () => {
+  const packages = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`node_modules/many-${i}`, { version: "1.0.0" }]));
+  const w = world({ files: { "/repo/package.json": "{}", "/repo/package-lock.json": JSON.stringify({ packages }) }, malware: { "many-3@1.0.0": "MAL-1", "many-1400@1.0.0": "MAL-2" } });
+  const ask = w.io.fetchJson;
+  w.io.fetchJson = async (url, body) => (body.queries.some((q) => q.package.name === "many-3") ? { status: 503 } : ask(url, body));
+  const { malware, unasked } = await looked("npm ci", w);
+  assert.deepEqual([malware.map(({ name }) => name), unasked.length], [["many-1400"], 500]);
+  w.io.fetchJson = ask;
+  assert.deepEqual((await found("npm ci", w)).sort(), ["many-1400@1.0.0 MAL-2", "many-3@1.0.0 MAL-1"]);
 });

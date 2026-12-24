@@ -1,4 +1,6 @@
 // What the person and the model read about a skill the check stopped.
+const some = (names, rest) => [...names.slice(0, 3), ...(names.length > 3 ? [rest(names.length - 3)] : [])].join(", ");
+
 const WORDS = {
   en: {
     header: "Skill check",
@@ -46,7 +48,7 @@ const WORDS = {
     sent: (name) => `VirusTotal is checking the skill "${name}". You will be asked again when it is done.`,
     unsent: (name, why) => `VirusTotal could not check the skill "${name}": ${why === "tooLarge" ? "it is larger than 4 MB" : why}`,
     installStopped: (names) => `empstack stopped an install of a package reported as malware: ${names}`,
-    installUnasked: "empstack could not look the packages of this install up in the list of malware, so installs go unchecked for 10 minutes.",
+    installUnasked: (names) => `empstack got no answer on ${some(names, (n) => `${n} more`)}, so the install went on without looking ${names.length > 1 ? "them" : "it"} up in the list of malware.`,
     installUnread: (files) => `empstack could not tell from ${files} which versions this install brings, so they were not looked up in the list of malware. The install went on.`,
     allowed: (name) => `The skill "${name}" can run now. Call it again.`,
     unfinished: (name) => `The check of the skill "${name}" did not finish, so it did not run, and your message was not sent. Send it again.`,
@@ -129,7 +131,7 @@ const WORDS = {
     sent: (name) => `VirusTotal이 "${name}" 스킬을 검사하는 중. 끝나면 다시 물어봄.`,
     unsent: (name, why) => `VirusTotal로 "${name}" 스킬을 검사하지 못함: ${why === "tooLarge" ? "4MB보다 큼" : why}`,
     installStopped: (names) => `악성코드로 신고된 패키지라 empstack이 설치를 막음: ${names}`,
-    installUnasked: "설치하는 패키지를 악성코드 목록에서 조회하지 못함. 10분 동안은 확인 없이 설치함.",
+    installUnasked: (names) => `답이 없어서 악성코드 목록에서 조회하지 못한 채 설치함: ${some(names, (n) => `그 밖에 ${n}개`)}`,
     installUnread: (files) => `${files}에서 설치할 버전을 알아내지 못해, 악성코드 목록에서 조회하지 못한 채 설치함.`,
     allowed: (name) => `이제 "${name}" 스킬을 쓸 수 있음. 다시 부르면 됨.`,
     unfinished: (name) => `"${name}" 스킬 검사가 끝나지 않아서 실행하지 않았고, 메시지도 보내지 않음. 다시 보내면 됨.`,

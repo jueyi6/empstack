@@ -22,10 +22,42 @@ export async function bytesFrom($: EngineInterface, path: string, start: number,
   return all
 }
 
-// Asks a web service for JSON, by POST where there is a body.
-export async function askJson($: EngineInterface, url: string, body?: unknown, timeoutMs?: number) {
-  const { status, ok, text } = await $.http.fetch(url, { ...(timeoutMs && { timeoutMs }), ...(body !== undefined && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })
-  return { status, body: ok ? JSON.parse(text) : undefined }
+// Hosts that last gave no answer. Some networks swallow a request without refusing it, so such a host gets less time until it answers again.
+const silent = new Set<string>()
+const SILENT_MS = 2_000
+
+// Asks web services for JSON or text, by POST where there is a body, until `longestMs` from now. A host that has given no answer is not asked for the rest.
+export function asker($: EngineInterface, timeoutMs: number, longestMs: number) {
+  const until = Date.now() + longestMs
+  const answered = new Set<string>()
+  const lost = new Set<string>()
+  const ask = async (url: string, body?: unknown) => {
+    const host = url.split('/')[2]!
+    const left = Math.min(silent.has(host) ? SILENT_MS : timeoutMs, until - Date.now())
+    if (left <= 0 || lost.has(host)) throw new Error(`${host} gave no answer in time`)
+    const init = { timeoutMs: left, ...(body !== undefined && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }
+    const reply = await $.http.fetch(url, init).catch(error => {
+      if (!answered.has(host)) {
+        lost.add(host)
+        silent.add(host)
+      }
+      throw error
+    })
+    answered.add(host)
+    lost.delete(host)
+    silent.delete(host)
+    return reply
+  }
+  return {
+    json: async (url: string, body?: unknown) => {
+      const { status, ok, text } = await ask(url, body)
+      return { status, body: ok ? JSON.parse(text) : undefined }
+    },
+    text: async (url: string) => {
+      const { status, ok, text } = await ask(url)
+      return { status, body: ok ? text : undefined }
+    },
+  }
 }
 
 async function tail($: EngineInterface, path: string, max: number) {

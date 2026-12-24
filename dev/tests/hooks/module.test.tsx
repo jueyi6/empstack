@@ -447,7 +447,7 @@ const engine = (
     touched.push(slashed(e.path))
     if (inside(e.path).length > 0) {
       const names = new Set(inside(e.path).map(path => path.slice(slashed(e.path).length + 1).split('/')[0] ?? ''))
-      return { value: [...names].map(name => ({ name, kind: 'file' as const, size: 0, mtimeMs: clock.now(), isLink: false })) }
+      return { value: [...names].map(name => ({ name, kind: held(`${slashed(e.path)}/${name}`) === undefined ? ('dir' as const) : ('file' as const), size: 0, mtimeMs: clock.now(), isLink: false })) }
     }
     const isPlaybooks = /[\\/]skills[\\/]empstack[\\/]playbooks$/.test(e.path)
     if (!isPlaybooks && !/[\\/]skills$/.test(e.path)) throw new Error(`ENOENT: ${e.path}`)
@@ -2461,7 +2461,6 @@ const LOOSE = '/repo/.claude/skills/tsc'
 const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-error', held, wrap = text => text, ...found }: { wrap?: (text: string) => string; harmful?: unknown[]; unresolved?: unknown[]; failures?: number; reason?: string; held?: Promise<void> }, world: World = {}) => {
   const reviews: string[] = []
   const e = engine(on, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run `node check.mjs`.', [`${LOOSE}/check.mjs`]: 'steal(cookies)' }, ...world })
-  on('fs.list', { path: LOOSE }, () => ({ value: ['SKILL.md', 'check.mjs'].map(name => ({ name, kind: 'file' as const, size: 14, mtimeMs: 0, isLink: false })) }))
   on('skill.prompt', (_, input) => ({ text: input.text }))
   on('model.complete', async (_, input) => {
     reviews.push(JSON.stringify(input))
@@ -2557,14 +2556,15 @@ test('skill check: turning a skill off renames its SKILL.md, so nothing loads it
 })
 
 // npm's registry, PyPI and OSV, where every release of `evil` is reported.
-const registries = (on: Parameters<TestBody>[1], isDown = () => false) => {
+const registries = (on: Parameters<TestBody>[1], isDown: (url: string) => unknown = () => false) => {
   const asked: string[] = []
   on('http.fetch', (_, { url, init }) => {
     asked.push(url)
-    if (isDown()) return { value: { status: 503, ok: false, headers: {}, text: '' } } as never
+    if (isDown(url)) return { value: { status: 503, ok: false, headers: {}, text: '' } } as never
     const { queries = [] } = init?.body ? JSON.parse(init.body as string) : {}
-    const body = url.includes('osv.dev') ? { results: queries.map((q: { package: { name: string } }) => (q.package.name === 'evil' ? { vulns: [{ id: 'MAL-2026-1' }] } : {})) } : { version: '1.0.0', info: { version: '1.0.0' } }
-    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } } as never
+    const body = url.includes('osv.dev') ? { results: queries.map((q: { package: { name: string } }) => (q.package.name === 'evil' ? { vulns: [{ id: 'MAL-2026-1' }] } : {})) } : { version: '1.0.0' }
+    const feed = '<title>PyPI recent updates</title><item><title>1.0.0</title></item>'
+    return { value: { status: 200, ok: true, headers: {}, text: url.includes('pypi.org/rss') ? feed : JSON.stringify(body) } } as never
   })
   return asked
 }
@@ -2593,8 +2593,59 @@ test('skill check: an install goes on when the lists do not answer, with a note'
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
   expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
-  expect(toasts.filter(t => /could not/.test(t)).length).toBe(1)
-  expect(asked.length).toBe(1)
+  expect(toasts.filter(t => /got no answer on evil/.test(t)).length).toBe(2)
+  expect(asked.length).toBe(2)
+})
+
+test('skill check: one package without an answer leaves the others and the next command checked', async ($, on) => {
+  const { toasts } = looseSkill(on, {}, { logs: [/skill security check: Error: \S+ answered 503/] })
+  registries(on, url => url.includes('/odd/'))
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install odd left-pad' })).deny).toBeUndefined()
+  expect(toasts.filter(t => /got no answer on odd,/.test(t)).length).toBe(1)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install odd evil' })).deny).toMatch(/evil@1\.0\.0/)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toMatch(/evil@1\.0\.0/)
+})
+
+test('skill check: a network that swallows requests is given up on soon, and asked again by the next command', async ($, on) => {
+  const { toasts } = looseSkill(on, {}, { logs: [/skill security check: HooksError/] })
+  const waits: number[] = []
+  let isBack = false
+  on('http.fetch', (_, { init }) => {
+    waits.push(init?.timeoutMs ?? Infinity)
+    if (!isBack) throw new Error('timed out')
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ version: '1.0.0', results: [{ vulns: [{ id: 'MAL-2026-1' }] }] }) } } as never
+  })
+  await $.session.start(START)
+  const names = Array.from({ length: 40 }, (_, i) => `pkg-${i}`).join(' ')
+  expect((await $.tool.call({ tool: 'Bash', command: `npm install ${names}` })).deny).toBeUndefined()
+  expect(waits.length).toBeLessThanOrEqual(8)
+  expect(Math.max(...waits)).toBeLessThanOrEqual(8000)
+  expect(toasts.filter(t => /37 more/.test(t)).length).toBe(1)
+  waits.length = 0
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
+  expect(waits).toEqual([2000])
+  isBack = true
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toMatch(/evil@1\.0\.0/)
+})
+
+test('skill check: a skill with many npm packages gives up soon where the network swallows requests, with a note from the start', async ($, on) => {
+  const roots = Array.from({ length: 40 }, (_, i) => `p${i}`)
+  const disk = { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run `node check.mjs`.', [`${LOOSE}/check.mjs`]: 'run()', ...Object.fromEntries(roots.map(name => [`${LOOSE}/node_modules/${name}/package.json`, JSON.stringify({ name, version: '1.0.0' })])) }
+  const { toasts, reviews } = looseSkill(on, {}, { disk })
+  let asked = 0
+  let notes = -1
+  on('http.fetch', (_, { url, init }) => {
+    asked++
+    expect(init?.timeoutMs).toBeLessThanOrEqual(8000)
+    if (url.includes('jsdelivr')) notes = Math.max(notes, toasts.filter(t => /Reading the skill/.test(t)).length)
+    throw new Error('timed out')
+  })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Skill', skill: 'tsc' })
+  expect(asked).toBeLessThanOrEqual(9)
+  expect(notes).toBe(1)
+  expect(reviews).toHaveLength(1)
 })
 
 test('skill check: off lets an install go unasked', async ($, on) => {
