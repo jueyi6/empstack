@@ -20,6 +20,7 @@ re-folded, because counting the same trajectory twice would hand the fact lifecy
 it did not earn. What a resumed session does after its fold reaches tool pruning only through
 `calls_in_use`, when a deny list is written.
 """
+import itertools                                    # empstack
 import json
 import os
 import re
@@ -648,6 +649,55 @@ def _leave_out(ctx, session_id, transcript_path, error):       # empstack: this 
     ctx.store.write("folded.json", folded)
 
 
+def _messages(path):                                            # empstack: this function
+    """(line, its message's id or None, its time or None) for each line of a Claude Code log."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                ev = None
+            is_message = isinstance(ev, dict) and ev.get("type") in ("user", "assistant")
+            uid = ev.get("uuid") if is_message else None
+            yield (line, uid if isinstance(uid, str) and uid else None,
+                   trace.claude._epoch(ev.get("timestamp")) if is_message else None)
+
+
+def uncounted(ctx, transcript, workdir):                        # empstack: this function
+    """`transcript`, or for a fork, whose log starts with a copy of another session's messages
+    under their own ids, a copy in `workdir` without those a folded log already counted."""
+    if ctx.host.name != "claude" or not transcript or not os.path.exists(transcript):
+        return transcript
+    head = list(itertools.islice(((uid, at) for _, uid, at in _messages(transcript) if uid), 20))
+    if not head:
+        return transcript
+    began = min((at for _, at in head if at), default=0)
+    counted = set()
+    for entry in (ctx.store.read("folded.json") or {}).values():
+        log = entry.get("transcript") if isinstance(entry, dict) else None
+        if not log or entry.get("error") or os.path.realpath(log) == os.path.realpath(transcript):
+            continue
+        try:
+            # A log last written before the oldest of these messages cannot hold them.
+            if os.path.getmtime(log) < began:
+                continue
+            seen = {uid for _, uid, at in _messages(log)
+                    if uid and (at or 0) <= float(entry.get("at") or 0)}
+        except OSError:
+            continue
+        if any(uid in seen for uid, _ in head):
+            counted |= seen
+    if not counted:
+        return transcript
+    out = os.path.join(workdir, os.path.basename(transcript))
+    with open(out, "w", encoding="utf-8", newline="") as fh:
+        fh.writelines(line for line, uid, _ in _messages(transcript) if uid not in counted)
+    agents = os.path.join(os.path.splitext(transcript)[0], "subagents")
+    if os.path.isdir(agents):
+        shutil.copytree(agents, os.path.join(os.path.splitext(out)[0], "subagents"))
+    return out
+
+
 def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None):
     """`fold_session` for a caller that holds the "fold" lock (the history import holds it for
     its whole run). With `imported`, the session is one from the agent's history, read once
@@ -676,9 +726,10 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
         record["imported"] = True
     workdir = tempfile.mkdtemp(prefix="te-fold-")
     try:
-        trace_path = ctx.host.mechanism_trace(transcript, workdir) if transcript else None
+        log = uncounted(ctx, transcript, workdir)              # empstack: `log` from here on
+        trace_path = ctx.host.mechanism_trace(log, workdir) if log else None     # empstack
         try:
-            prompts = ctx.host.prompt_count(transcript) if transcript else None
+            prompts = ctx.host.prompt_count(log) if log else None                # empstack
         except (OSError, ValueError):
             prompts = None
         record["prompts"] = prompts
@@ -706,7 +757,7 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                        if facts_run else None)
                 # A session that ran no prompt is no evidence about the tools.
                 unt = None if prompts == 0 else _fold_toolprune(
-                    ctx, adapter, run_dir, session_id, transcript=transcript,
+                    ctx, adapter, run_dir, session_id, transcript=log,           # empstack
                     workdir=workdir, prompts=prompts, imported=imported)
             record["injection"] = inj
             record["untool"] = unt
@@ -714,7 +765,7 @@ def fold_locked(ctx, session_id, transcript_path=None, imported=False, span=None
                 schedule_pending(ctx)
             if not imported:
                 ctx.host.settle(transcript)
-            usage = ctx.host.session_usage(transcript)
+            usage = ctx.host.session_usage(log)                # empstack
             eff, priced_by = accounting.effective(usage)
             record.update({k: usage.get(k) for k in (
                 "model", "requests", "input_tokens", "cache_read_input_tokens",

@@ -178,6 +178,7 @@
 - TokenEconomizer: with `microskills=on`, the masked commands and outputs it keeps of your last sessions are deleted when you switch paid learning, or TokenEconomizer, off. They stayed on the disk for good.
 - TokenEconomizer: agents that a `Workflow` run starts are read too. A tool only they used was pruned as unused, and their tokens were missing from `te-status`.
 - TokenEconomizer: a session log it cannot read is left out, and `te doctor` names it. One such log ended all later learning in the repository, with nothing said.
+- TokenEconomizer: a forked session counts only what was said after the fork. Its copied history counted again as unused tools, tokens and failures, so one failure could become a fact.
 
 ## 0.15.51.28 (2026-12-24)
 

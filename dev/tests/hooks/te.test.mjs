@@ -202,8 +202,8 @@ function foldSession({ dir, env, repo }, id, listed) {
   const at = new Date().toISOString(); // after the deny rule prune() just wrote
   const transcript = writeTranscript(join(dir, `${id}.jsonl`), [
     { type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, timestamp: at },
-    { type: "user", promptId: "p1", uuid: "u1", timestamp: at, message: { role: "user", content: "what plugins do I have?" } },
-    { type: "assistant", uuid: "a1", timestamp: at, message: { id: "m1", role: "assistant", model: "claude-test", content: [{ type: "text", text: "Checking." }], usage: { input_tokens: 10, output_tokens: 2 } } },
+    { type: "user", promptId: "p1", uuid: `${id}-u1`, timestamp: at, message: { role: "user", content: "what plugins do I have?" } },
+    { type: "assistant", uuid: `${id}-a1`, timestamp: at, message: { id: `${id}-m1`, role: "assistant", model: "claude-test", content: [{ type: "text", text: "Checking." }], usage: { input_tokens: 10, output_tokens: 2 } } },
   ]);
   // TE_FOLD_SYNC: a detached history import would make the fold below wait.
   runGuard({ ...events.SessionStart, session_id: id, cwd: repo, transcript_path: transcript }, teEnv({ ...env, TE_FOLD_SYNC: "1" }));
@@ -221,18 +221,19 @@ function pruneLab(settings = {}) {
 }
 
 const hourAgo = () => new Date(Date.now() - 3600e3).toISOString();
-const useLines = (names, at) => [
-  { type: "assistant", uuid: `a-${names[0]}`, timestamp: at, message: { id: `m-${names[0]}`, role: "assistant", model: "claude-test", content: names.map((name, i) => ({ type: "tool_use", id: `t-${name}-${i}`, name, input: {} })), usage: { input_tokens: 10, output_tokens: 2 } } },
-  { type: "user", uuid: `r-${names[0]}`, timestamp: at, message: { role: "user", content: names.map((name, i) => ({ type: "tool_result", tool_use_id: `t-${name}-${i}`, content: "ok" })) } },
+let uses = 0;
+const useLines = (names, at, id = `use-${uses++}`) => [
+  { type: "assistant", uuid: `${id}-a`, timestamp: at, message: { id: `${id}-m`, role: "assistant", model: "claude-test", content: names.map((name, i) => ({ type: "tool_use", id: `t-${name}-${i}`, name, input: {} })), usage: { input_tokens: 10, output_tokens: 2 } } },
+  { type: "user", uuid: `${id}-r`, timestamp: at, message: { role: "user", content: names.map((name, i) => ({ type: "tool_result", tool_use_id: `t-${name}-${i}`, content: "ok" })) } },
 ];
 
 // A recorded session of `prompts` prompts that lists `listed` and calls `used`; folded unless `fold` is false.
-function session(box, id, { listed = [], used = [], prompts = 5, fold = true } = {}) {
+function session(box, id, { listed = [], used = [], prompts = 5, fold = true, before = [] } = {}) {
   const at = hourAgo();
-  const lines = [{ type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, timestamp: at }];
+  const lines = [...before, { type: "attachment", attachment: { type: "deferred_tools_delta", addedNames: listed, removedNames: [] }, timestamp: at }];
   for (let i = 0; i < prompts; i++) {
-    lines.push({ type: "user", promptId: `p${i}`, uuid: `u${i}`, timestamp: at, message: { role: "user", content: `task ${i}` } });
-    lines.push({ type: "assistant", uuid: `a${i}`, timestamp: at, message: { id: `m${i}`, role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }], usage: { input_tokens: 10, output_tokens: 2 } } });
+    lines.push({ type: "user", promptId: `p${i}`, uuid: `${id}-u${i}`, timestamp: at, message: { role: "user", content: `task ${i}` } });
+    lines.push({ type: "assistant", uuid: `${id}-a${i}`, timestamp: at, message: { id: `${id}-m${i}`, role: "assistant", model: "claude-test", content: [{ type: "text", text: "Done." }], usage: { input_tokens: 10, output_tokens: 2 } } });
     if (i === 0 && used.length) lines.push(...useLines(used, at));
   }
   const transcript = writeTranscript(join(box.dir, `${id}.jsonl`), lines);
@@ -285,6 +286,18 @@ test("the agents of a Workflow run count: their tools as used, their tokens as t
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(pruned(box), []);
   assert.deepEqual(readFileSync(stateFile(box, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).requests), [5, 6]);
+});
+
+test("a forked session counts only what was said after the fork", needsTe, () => {
+  const box = pruneLab({ toolprune: "propose" });
+  const listed = ["mcp__srv__x"];
+  const log = session(box, "s1", { listed, prompts: 6 });
+  const copied = readFileSync(log, "utf8").trim().split("\n").map((line) => ({ ...JSON.parse(line), sessionId: "s2" }));
+  session(box, "s2", { listed, prompts: 1, before: copied });
+  const rows = readFileSync(stateFile(box, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(rows.map((row) => [row.prompts, row.requests]), [[6, 6], [1, 1]]);
+  const { sessions, prompt_streaks } = JSON.parse(readFileSync(stateFile(box, "untool.json"), "utf8"));
+  assert.deepEqual([sessions, prompt_streaks], [2, { mcp__srv__x: 7 }]);
 });
 
 test("a log that cannot be read is left out, the sessions after it are learned from, and te doctor names it", needsTe, () => {

@@ -54,6 +54,7 @@ the turns that ended green seed the repository's envelope (`replay_envelope`).
      "over_limit", "attempt": {"id", "n"}, "started", "heartbeat", "finished", "noticed"}
 """
 import os
+import tempfile                                     # empstack
 import time
 import traceback
 
@@ -259,7 +260,8 @@ def replay_envelope(ctx, transcript_path):
     level, overrides = cfg.loopguard_aggr, cfg.loopguard_thresholds
     thr = loopguard.base_thresholds(level, overrides)
     recorded = 0
-    turns = ctx.host.prompt_turns(transcript_path)
+    with tempfile.TemporaryDirectory(prefix="te-fold-") as d:   # empstack: a fork's own turns
+        turns = iter(list(ctx.host.prompt_turns(fold.uncounted(ctx, transcript_path, d))))  # empstack
     turn = next(turns, None)
     while turn is not None:
         following = next(turns, None)
