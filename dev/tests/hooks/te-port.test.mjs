@@ -136,3 +136,12 @@ print(json.dumps([[observe.error_class(t), observe._not_found_name(observe._erro
   );
   assert.deepEqual(found, [["command_missing", "nosuchprog"], ["command_missing", "nosuchprog"], ["command_missing", "Python"], [null, ""]]);
 });
+
+test("rspec's summary says that a run failed where its exit status is unknown", () => {
+  const errors = (text) => {
+    const g = openTurn("k");
+    fold(g, { tool: "bash", args: {}, command: "make test", text, code: undefined }, { limits: USUAL, judge: { poll: () => undefined, start: () => undefined } });
+    return g.whole.error_outputs;
+  };
+  assert.deepEqual([errors("5 examples, 2 failures"), errors("1 example, 1 failure"), errors("5 examples, 0 failures")], [1, 1, 0]);
+});

@@ -36,7 +36,7 @@ ERR_RE = re.compile(
 _FAILED_SHAPE_RE = re.compile(  # empstack
     r"^\s*(?:Traceback \(most recent call last\)|(?:E\s+|Uncaught |Caused by: )?[\w.$]*(?:Error|Exception)"  # empstack
     r"(?: \[\w+\])?(?::|$)|FAILED\b|FAIL(?:\t|$)|--- FAIL: |not ok \d|[#\u2139] fail [1-9]|"  # empstack
-    r"[1-9]\d* (?:failing|failures?)\b)|"  # empstack
+    r"(?:\d+ examples?, )?[1-9]\d* (?:failing|failures?)\b)|"  # empstack: rspec's `5 examples, 2 failures`
     r"^(?:\S+ )?(?:fatal )?(?:error|\uc624\ub958)(?:\[\w+\]| \w+)?:|Failures: [1-9]|"  # empstack
     r"\ucc3e\uc744 \uc218 \uc5c6|\uc778\uc2dd\ub418\uc9c0 \uc54a|\ubc30\uce58 \ud30c\uc77c\uc774 \uc544\ub2d9|"  # empstack
     r"was not found; run without arguments", re.MULTILINE)  # empstack
