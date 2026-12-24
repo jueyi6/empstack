@@ -175,7 +175,7 @@ upstream port: auto           # carries an upstream change into empstack's own f
    - Each `<model> autocompact` line (`<model> window` in an older switchboard), and the `gpt model`, `gemini model` and `image model` lines.
    - Each `<agent type> autocompact` line, such as `worker autocompact: 150k`, after the model autocompact lines. `adaptive autocompact` is a setting, not an agent type.
    - `mcp idle` and `mcp idle keep`. If the user asks about them, [`mcp-proxy/README.md`](../../mcp-proxy/README.md) explains them.
-3. Drop any other switch the shape lacks, and tell the user it is retired.
+3. Drop only a switch empstack retired, and tell the user: `adaptive prune`, `arena cross-judge pool`, `archive fork`, `auto prune`, `bulk reads`, `gpt fallback`, `grandchildren`, `judgment and prose`, `skill security model`, `transcript reader` and `workflow`. Keep every other line, such as the switch of an agent type the user made.
 4. If an old models file exists, ask whether to delete it, and delete it only on yes. While it stays, every session still loads its lines.
 
 ## Offer the autocompact tour
