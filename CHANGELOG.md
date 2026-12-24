@@ -63,6 +63,7 @@
 - Tasks left from a request you stopped with Esc no longer come back as open work after a later, unrelated request. With the terminal's TaskCreate list, Claude was told to continue them. They count again once a request takes one of them up.
 - A turn that ends by asking you is no longer sent back to go on with its plan when the question is followed by its options or another sentence, or is a request such as "…알려 주세요" or "let me know". Only a reply whose very last character was `?` counted.
 - With a reply language set, an English mail, pull request text or translation you asked for is no longer sent back to be written again in your language.
+- Code that is gone again when the turn ends, such as a deleted probe script or debug lines taken back out, no longer starts a bug hunt or a `simplify` run.
 
 ## 0.15.51.28 (2026-12-24)
 

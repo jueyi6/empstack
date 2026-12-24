@@ -21,6 +21,8 @@ const isolated = (env) => ({
   ...(!env.TOKENECONOMIZER_HOME && { TE_DISABLE: "1" }),
   EMPSTACK_SWITCHES_FILE: join(tmpdir(), "empstack-test-no-switches-file.md"),
   EMPSTACK_LANGUAGE_FILE: join(tmpdir(), "empstack-test-no-language.json"),
+  // Whatever runs the tests, a person is at the session unless the test says not.
+  CLAUDE_CODE_SESSION_ATTENDED: "1",
   ...env,
 });
 

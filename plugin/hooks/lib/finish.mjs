@@ -44,19 +44,53 @@ async function reach(lines, io) {
   ].join("\n");
 }
 
-const lineCount = (text) => (text ? text.replace(/\n$/, "").split("\n").length : 0);
+const linesOf = (text) => (text ? text.replace(/\n$/, "").split("\n").map((l) => l.trim()) : []);
 
-// Lines of code that successful edits added inside the project, by file as first spelled; scratch files outside it or under .empstack/ do not count.
+// The lines an edit took out.
+function removedText(name, input, original) {
+  const edits = name === "Write" ? [{ old_string: original, new_string: input?.content }] : name === "MultiEdit" && Array.isArray(input?.edits) ? input.edits : [input];
+  return edits.map((e) => addedText("Edit", { old_string: e?.new_string, new_string: e?.old_string })).join("\n");
+}
+
+// Lines of code that successful edits added inside the project and no later edit took out, by file as first spelled; scratch files outside it or under .empstack/ do not count.
 function addCode(byFile, lines, cwd) {
   const { results } = scan(lines);
   for (const { id, name, input } of toolUses(lines)) {
     const file = String(input?.file_path ?? "");
     const result = results.get(id);
     if (!result || result.failed || !CODE.test(file) || !within(cwd, file) || THROWAWAY.test(file)) continue;
-    const n = lineCount(addedText(name, input, result.original));
-    const seen = byFile.get(folded(file));
-    if (n) byFile.set(folded(file), { file: seen?.file ?? file, n: (seen?.n ?? 0) + n });
+    const at = byFile.get(folded(file)) ?? { file, n: 0, added: new Map() };
+    for (const line of linesOf(removedText(name, input, result.original))) {
+      const n = at.added.get(line);
+      if (!n) continue;
+      at.added.set(line, n - 1);
+      at.n--;
+    }
+    for (const line of linesOf(addedText(name, input, result.original))) {
+      at.added.set(line, (at.added.get(line) ?? 0) + 1);
+      at.n++;
+    }
+    byFile.set(folded(file), at);
   }
+}
+
+const total = (byFile) => [...byFile.values()].reduce((sum, f) => sum + f.n, 0);
+const IN_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?=[\\/])/;
+
+// The code this request leaves behind, by file. A file that is gone does not count; one from a worktree merged and removed counts as the project's.
+async function codeLeft(transcripts, input, io) {
+  const byFile = new Map();
+  for (const t of transcripts) addCode(byFile, t, input.cwd);
+  if (total(byFile) < BUG_REVIEW_LINES) return byFile;
+  const left = new Map();
+  for (const { file, n } of byFile.values()) {
+    let at = file;
+    if (n && !(await io.exists(at))) at = file.replace(IN_WORKTREE, "");
+    if (!n || !(await io.exists(at))) continue;
+    const seen = left.get(folded(at));
+    left.set(folded(at), { file: seen?.file ?? at, n: (seen?.n ?? 0) + n });
+  }
+  return left;
 }
 
 // The lead's lines of this request, then each of its subagents'.
@@ -244,9 +278,8 @@ export async function stop(input, io) {
   }
   if (simplifyLeft || bugReviewLeft) {
     const transcripts = await withAgents(input, cycleLines, io);
-    const byFile = new Map();
-    for (const t of transcripts) addCode(byFile, t, input.cwd);
-    const n = [...byFile.values()].reduce((sum, f) => sum + f.n, 0);
+    const byFile = await codeLeft(transcripts, input, io);
+    const n = total(byFile);
     if (bugReviewLeft && n >= BUG_REVIEW_LINES && !startedReview(cycleLines) && (await reviewsBugs(io))) checks.bugReview = bugReview(input.cwd, byFile, n);
     if (simplifyLeft) {
       const note = simplify(input, transcripts, n);
