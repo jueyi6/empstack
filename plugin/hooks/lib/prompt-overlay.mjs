@@ -139,7 +139,8 @@ const hashOf = async (line) => {
 
 // A copy of a parsed /v1/messages body with the table's patches applied; `applied` counts the runs rewritten. Messages
 // are shared with the input, not copied. A patch whose `move.tool` is in the request leaves the system prompt and adds
-// `move.text` to that tool's description; otherwise its `to` stands in place (null deletes the lines).
+// `move.text`, or the lines as they are when it has none, to that tool's description; otherwise its `to` stands in place
+// (null deletes the lines).
 export async function overlay(body, table) {
   const patches = Array.isArray(table?.patches) ? table.patches : [];
   const out = { ...body, system: structuredClone(body.system), tools: structuredClone(body.tools) };
@@ -168,7 +169,7 @@ export async function overlay(body, table) {
     for (const { start, end, patch } of found) {
       kept.push(...lines.slice(i, start));
       const into = patch.move && tools.get(patch.move.tool);
-      if (into) added.set(into, [...(added.get(into) ?? []), patch.move.text]);
+      if (into) added.set(into, [...(added.get(into) ?? []), patch.move.text ?? lines.slice(start, end).join("\n")]);
       else if (typeof patch.to === "string") kept.push(patch.to);
       i = end;
     }

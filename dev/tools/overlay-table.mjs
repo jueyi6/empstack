@@ -102,7 +102,7 @@ export function linesTable(units, tags, owned = new Set()) {
     const covers = [...new Set(t.sentences.filter((s) => s.tag === "dup" && s.covers !== undefined && !(t.proposed ?? "").includes(s.text.trim())).map((s) => hash(units[s.covers].text)))];
     if (owned.has(u.text) && !covers.length) refuse("is empstack's own text in plugin/agents; change it there");
     if (t.moveTo && (u.at !== "system" || typeof t.proposed !== "string")) refuse("moves a line that is not a kept system line");
-    patches.push({ at: u.at, lines: [hash(u.text)], to: t.moveTo ? null : t.proposed, ...(covers.length ? { if: covers } : {}), ...(t.moveTo ? { move: { tool: t.moveTo, text: t.proposed } } : {}) });
+    patches.push({ at: u.at, lines: [hash(u.text)], to: t.moveTo ? null : t.proposed, ...(covers.length ? { if: covers } : {}), ...(t.moveTo ? { move: { tool: t.moveTo, ...(t.proposed !== u.text && { text: t.proposed }) } } : {}) });
   }
   return { patches };
 }

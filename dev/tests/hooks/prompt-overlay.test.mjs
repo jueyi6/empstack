@@ -56,6 +56,21 @@ const body = () => ({
 const patch = (at, text, to, more = {}) => ({ at, lines: text.split("\n").map(hash), to, ...more });
 const table = (...patches) => ({ patches });
 
+test("the shipped table holds no line of the text it replaces, moved ones included", () => {
+  const { patches } = JSON.parse(readFileSync(new URL("../../../plugin/hooks/lib/prompt-overlay.json", import.meta.url), "utf8"));
+  const original = new Set(patches.flatMap((p) => p.lines));
+  const texts = (p) => [p.to, p.move?.text].filter((t) => typeof t === "string").flatMap((t) => t.split("\n"));
+  const copied = patches.flatMap((p, n) => texts(p).filter((line) => line && original.has(hash(line))).map((line) => `${n}: ${line.slice(0, 40)}`));
+  assert.deepEqual(copied, []);
+});
+
+test("a move with no text of its own takes the lines along as they are", async () => {
+  const from = { system: "Base.\nHow to start one.\nWait for it.\nEnd.", tools: [{ name: "Start", description: "Starts." }] };
+  const got = await overlay(from, table(patch("system", "How to start one.\nWait for it.", null, { move: { tool: "Start" } })));
+  assert.equal(got.body.system, "Base.\nEnd.");
+  assert.equal(got.body.tools[0].description, "Starts.\n\nHow to start one.\nWait for it.");
+});
+
 test("overlay rewrites the runs of lines the table knows in system blocks, tool descriptions and param descriptions", async () => {
   const input = body();
   const got = await overlay(
