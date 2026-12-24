@@ -47,6 +47,7 @@
 - docs: the pages describe what changed since the last release in the finish checks, the skill and install checks, autocompact, GPT and Gemini models, sessions and the sidebar.
 - docs: the features page says what a skill check costs, by the size of the skill.
 - docs: the features page names the ways of giving Claude instructions that the skill check does not see, or sees late.
+- docs: README's way to get a fix before the next release updates the marketplace first; without that the old version was installed again.
 
 ### Fixed
 

@@ -193,9 +193,10 @@ claude plugin update empstack@empstack
 
 새 버전은 `plugin/.claude-plugin/plugin.json`의 `version`이 바뀔 때 나오고, Claude Code는 이 버전이 바뀌어야 업데이트를 받습니다. 버전은 empstack이 옮겨 온 pstack 버전(예: `0.15.49`)을 따르고, 같은 pstack 버전에서 empstack만 바뀐 릴리스는 끝에 숫자를 하나 더 붙입니다(`0.15.49.1`, `0.15.49.2`).
 
-릴리스 사이에 들어간 수정은 새로 설치하면 바로 받습니다. 이미 설치했다면 다음 릴리스 때 받고, 더 일찍 받으려면 다시 설치합니다. `--keep-data`는 empstack의 세션 기록을 남깁니다.
+릴리스 사이에 들어간 수정은 새로 설치하면 바로 받습니다. 이미 설치했다면 다음 릴리스 때 받고, 더 일찍 받으려면 마켓을 업데이트한 뒤 다시 설치합니다. 첫 줄을 빼면 예전 버전이 다시 설치됩니다. `--keep-data`는 플러그인 데이터 폴더를 남깁니다. 보관한 Gemini 키, empstack이 설치한 Codex, 사용량 통계, 스킬 검사 결과가 여기 있습니다.
 
 ```sh
+claude plugin marketplace update empstack
 claude plugin uninstall empstack@empstack --keep-data
 claude plugin install empstack@empstack
 ```

@@ -193,9 +193,10 @@ An update applies to new sessions.
 
 A release is a new `version` in `plugin/.claude-plugin/plugin.json`, and Claude Code updates the plugin only when it changes. The version is the pstack version empstack is ported from, such as `0.15.49`; a release of empstack's own changes on the same pstack version adds a number, `0.15.49.1`, `0.15.49.2`.
 
-A fix that lands between releases goes to new installs at once. An existing install gets it with the next release, or sooner if you reinstall. `--keep-data` keeps empstack's session state.
+A fix that lands between releases goes to new installs at once. An existing install gets it with the next release, or sooner if you update the marketplace and reinstall. Without the first line, the old copy is installed again. `--keep-data` keeps the plugin's data folder: a kept Gemini key, the Codex empstack installed, usage totals and skill check results.
 
 ```sh
+claude plugin marketplace update empstack
 claude plugin uninstall empstack@empstack --keep-data
 claude plugin install empstack@empstack
 ```
