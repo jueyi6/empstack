@@ -226,6 +226,10 @@ def claude_cli():
         return found
     exe = os.path.expanduser(os.path.join("~", ".local", "bin",
                                           "claude.exe" if os.name == "nt" else "claude"))
+    # empstack: the desktop app alone puts no `claude` anywhere, and names the one it runs in this variable
+    own = os.environ.get("CLAUDE_CODE_EXECPATH", "")  # empstack
+    if not os.path.isfile(exe) and os.path.basename(own.replace("\\", "/")).startswith("claude") and os.path.isfile(own):  # empstack
+        return own  # empstack
     return exe if os.path.isfile(exe) else "claude"
 
 

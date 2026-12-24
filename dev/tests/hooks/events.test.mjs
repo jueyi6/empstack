@@ -111,7 +111,7 @@ async function play(steps, config, vars) {
     prune: ({ tools }) => assert.equal(spawnSync("sh", [te, "--cwd", at.repo, "toolprune", "apply", ...tools], { env: at.env }).status, 0),
     switches: ({ text }) => writeFileSync(at.env.EMPSTACK_SWITCHES_FILE, text),
     transcript: ({ lines }) => writeTranscript(base.transcript_path, lines),
-    // Turns the repository ended well before, and Claude Code's side calls paused, so that no judge is asked.
+    // Turns the repository ended well before.
     usual: ({ turns }) => {
       const repos = join(at.dir, "te", "repos");
       const snap = { edit_churn: 0, distinct_edit_files: 0, error_outputs: 0, stagnation: 0 };
@@ -149,7 +149,7 @@ const SCENARIOS = {
   "tools pruned between sessions": { steps: [["prune", { tools: TOOLS }], ["start"], again("clear"), again("resume"), again("compact")], check: ({ seen }) => assert.deepEqual([/left out tools [^:]*: the tools of these MCP servers: srv \(3\)\./.test(said(seen)), seen.some(({ notice }) => notice)], [true, false]) },
   "a list of tools to prune that waits for a yes": { steps: [["start"], ["files", { "repos/<key>/claude/untool.json": { proposal: TOOLS } }], again("clear"), again("clear")], config: { toolprune: "propose" }, check: ({ seen }) => assert.equal(said(seen).match(/5 tool\(s\) went unused [^]*nothing changes until/g).length, 1) },
   "a list of tools to prune that could not be written": { steps: [["start"], ["files", { "repos/<key>/claude/untool.json": { proposal: TOOLS, auto_apply_refused: "the file is a link" } }], again("clear"), again("resume")], check: ({ seen }) => assert.match(said(seen), /could not be applied \(the file is a link\)/) },
-  "side calls paused": { steps: [SIGNED_OUT, ["start"], again("clear")], check: ({ seen }) => assert.equal(said(seen).match(/so they are paused/g).length, 1) },
+  "side calls paused": { steps: [SIGNED_OUT, ["start"], again("clear")], config: { microskills: "distiller" }, check: ({ seen }) => assert.equal(said(seen).match(/so they are paused/g).length, 1) },
   "earlier state moved and earlier sessions read": {
     steps: [["files", { "index.json": { migration: { sessions: 2, merged: 1 } } }], ["start"], ["files", { "repos/<key>/claude/history.json": { state: "done", imported: 3 } }], again("clear"), again("clear")],
     vars: inline,
@@ -236,8 +236,8 @@ test("a checkout under one Python calls no other is started for upkeep, after wh
 });
 
 // A lab whose session is pinned by hand, so no Python runs.
-function pinned(usual) {
-  const at = lab({}, {});
+function pinned(usual, config = {}) {
+  const at = lab(config, {});
   const store = join(at.dir, "te", "repos", "repo-1", "claude");
   mkdirSync(join(at.dir, "te", "sessions", "claude"), { recursive: true });
   mkdirSync(store, { recursive: true });
@@ -259,8 +259,24 @@ function pinned(usual) {
 let session = 0;
 const newId = () => `s-pinned-${process.pid}-${session++}`;
 
-test("a turn that looks stuck asks the judge in the background, and a later call finds the redirect it wrote", async () => {
-  const { store, repo, env, started, sender, read } = pinned([40, 40, 40, 40, 40]);
+test("a judge that got no reply leaves an empty verdict, so the turn can ask again", async () => {
+  const { store, io, reports, started, sender, read } = pinned([40, 40, 40, 40, 40]);
+  io.complete = () => Promise.reject(new Error("api-error 529"));
+  const id = newId();
+  const send = sender(id);
+  for (let n = 0; n < 30 && !reports.length; n++) assert.deepEqual(await send("PostToolUse", failing(n)), []);
+  assert.match(reports.join(), /TokenEconomizer's judge: Error: api-error 529/);
+  const { turn } = read("sessions", `${id}.json`);
+  assert.deepEqual([read("judge", `${id}.result.json`).id, read("judge", `${id}.result.json`).verdict, started], [turn.judge_pending.id, null, []]);
+  assert.deepEqual(await send("PostToolUse", failing(50)), []);
+  await release({ session_id: id }, io);
+  assert.notEqual(read("sessions", `${id}.json`).turn.judge_pending?.id, turn.judge_pending.id);
+  assert.equal(existsSync(join(store, "judge", `${id}.request.json`)), false);
+});
+
+test("with an on-device model a turn that looks stuck starts `te judge` in the background, and a later call finds the redirect it wrote", async () => {
+  const { store, repo, env, io, started, sender, read } = pinned([40, 40, 40, 40, 40], { local_model: "fm" });
+  io.isMac = async () => true;
   const id = newId();
   const send = sender(id);
   for (let n = 0; n < 30 && !started.length; n++) assert.deepEqual(await send("PostToolUse", failing(n)), []);

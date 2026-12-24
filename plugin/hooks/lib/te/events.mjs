@@ -7,6 +7,7 @@ import { toolCall } from "./call.mjs";
 import { config, isHeadless } from "./config.mjs";
 import { writeDefaults } from "./defaults.mjs";
 import { limits, withTurn } from "./envelope.mjs";
+import { judged } from "./judge.mjs";
 import { isObject } from "./py.mjs";
 import { identity, isElsewhere, pin, pinned, safe } from "./repo.mjs";
 import * as start from "./start.mjs";
@@ -34,9 +35,10 @@ async function look(input, io, found) {
   const [repoFile, envelope] = repo ? await Promise.all([`${dir}/config.json`, `${store}/envelope.json`].map((path) => io.read(path))) : [];
   const cfg = config(json(globalFile), json(repoFile), env);
   if (!cfg.enabled) return;
-  const hasLocalJudge = cfg.local_model === "fm" && cfg.local_roles.includes("judge") && (await io.isMac());
+  // The on-device model answers the Python alone, so there `te judge` runs the job, with Claude Code's own CLI for a call left to it.
+  const isLocal = cfg.local_model === "fm" && cfg.local_roles.some((role) => role === "judge" || role === "nudge") && (await io.isMac());
   const pausedAt = json(pause)?.at;
-  return { home, sid, repo, dir, store, cfg, env, limits: limits(json(envelope), cfg.loopguard_aggr, cfg.loopguard_thresholds), pausedAt, hasJudge: !pausedAt || hasLocalJudge };
+  return { home, sid, repo, dir, store, cfg, env, limits: limits(json(envelope), cfg.loopguard_aggr, cfg.loopguard_thresholds), pausedAt, isLocal, hasJudge: !isLocal || !pausedAt || cfg.local_roles.includes("judge") };
 }
 
 // The tool call waits for its hooks, so `look` is for the prompt: a call goes by what it found, and past this age has it look again for the calls after it.
@@ -202,7 +204,7 @@ export async function sessionStart(input, io) {
   if (isFresh) answers.push(start.prunedAtStart([...left.hidden]));
   const shown = [];
   if (!cfg.shadow) {
-    if (pausedAt && (cfg.microskills.includes("distiller") || cfg.loopguard !== "off")) answers.push(start.paused(pausedAt, seen));
+    if (pausedAt && (cfg.microskills.includes("distiller") || (at.isLocal && cfg.loopguard !== "off"))) answers.push(start.paused(pausedAt, seen));
     // Python marks these two as shown, as it alone writes their files.
     if (index?.migration && !index.migration.noticed) {
       shown.push("migration");
@@ -273,8 +275,8 @@ export async function userPrompt(input, io) {
   return merge([map]);
 }
 
-// A judge's answer is a paid call of some seconds, so `te judge` runs in the background and a later call finds its verdict. While Claude Code's
-// side calls are paused it gives none, which spares the turn. A repository with no envelope yet asks no judge.
+// A judge's answer is a paid call of some seconds, so it runs in the background and a later call finds its verdict. While the side calls
+// of `te judge` are paused it gives none, which spares the turn. A repository with no envelope yet asks no judge.
 function judgeOf({ limits: { envelope, thr }, hasJudge }, answer, input) {
   if (envelope === undefined) return {};
   if (!hasJudge) return { judge: { poll: () => {}, start: () => {} } };
@@ -289,6 +291,23 @@ function judgeOf({ limits: { envelope, thr }, hasJudge }, answer, input) {
     },
   };
   return asked;
+}
+
+// One request for the judge, and one more for the redirect of a stuck turn. A failed one leaves an empty verdict, so the next is not held up.
+async function runJudge(request, input, io, { sid, store, cfg }) {
+  const model = cfg.claude_paid_model || cfg.paid_model || "haiku";
+  const ask = (prompt) => io.complete({ prompt, model, effort: cfg.claude_paid_effort || undefined });
+  const { verdict = null, judge = 0, writer = 0 } = await judged(request, ask, cfg.loopguard_single_pass).catch((error) => {
+    io.report("TokenEconomizer's judge", error);
+    return {};
+  });
+  await io.replace(`${store}/judge/${sid}.result.json`, dump({ id: request.id, verdict, at: seconds() }));
+  const entry = held.get(sid);
+  if (!entry || !judge) return;
+  const session = await entry.session;
+  session.judge_tokens = (Number(session.judge_tokens) || 0) + judge;
+  session.writer_tokens = (Number(session.writer_tokens) || 0) + writer;
+  await save(input, io, entry);
 }
 
 // A plain `claude -p` prints the model's words alone, so there the model passes the notice on.
@@ -325,7 +344,8 @@ export async function postTool(input, io) {
   const answer = decision && act(decision, session, g, at);
   entry.unsaved++;
   if (decision || asked.request || entry.unsaved >= CALLS_UNSAVED) await save(input, io, entry);
-  if (asked.request)
+  if (asked.request && !at.isLocal) await io.apart(() => runJudge(asked.request, input, io, at));
+  else if (asked.request)
     await io.later(async () => {
       await io.replace(`${store}/judge/${sid}.request.json`, dump(asked.request));
       await io.te.start(["judge", "--session", input.session_id, "--job", asked.request.id], repo.root, `${store}/judge.log`);

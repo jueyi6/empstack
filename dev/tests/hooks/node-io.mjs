@@ -99,6 +99,10 @@ export const nodeIo = (env = process.env) => ({
   readFrom: (path, from, maxBytes) => readFrom(path, from, maxBytes).catch(() => undefined),
   write: async (path, text) => writeText(path, text),
   later: async (work) => void (await work()),
+  apart: async (work) => void (await work()),
+  complete: async () => {
+    throw new Error("no model in the tests");
+  },
   remove: async (path) => void (attempt(() => (unlinkSync(path), true)) ?? attempt(() => rmdirSync(path))),
   replace: async (path, text) => writeText(path, text),
   realPath: async (path) => attempt(() => realpathSync.native(path)),

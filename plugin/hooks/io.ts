@@ -225,6 +225,15 @@ export function io($: EngineInterface): Io {
     later: async work => {
       saving = saving.then(work).catch(error => report($, 'after the answer', error))
     },
+    // On its own timer: a hook's time is short, and `later` holds up the next save until its work ends.
+    apart: async work => {
+      $.clock.after(0, () => work().then(() => undefined, error => report($, 'beside the answer', error)))
+    },
+    complete: async ({ prompt, model, effort }) => {
+      const reply = await $.model.complete({ prompt, model, maxTokens: 4000, timeoutMs: 180_000, ...(effort && { effort }) })
+      if (!reply.isAnswered) throw new Error([reply.reason, 'error' in reply && reply.error, 'status' in reply && reply.status].filter(Boolean).join(' '))
+      return { text: reply.text, usage: { ...reply.usage } }
+    },
     remove: path => $.fs.remove(path).catch(() => undefined),
     replace: (path, text) => replace($, path, text),
     realPath: path => $.fs.stat(path, { resolve: true }).then(stat => stat.realPath, () => undefined),

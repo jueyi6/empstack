@@ -50,7 +50,7 @@ export function paused(pausedAt, seen) {
   seen.sidecall_paused = pausedAt;
   return {
     notice: say(
-      "the plugin's own model calls go through `claude -p`, which answered that it is not signed in, so they are paused; facts that need no model call are still learned, and the loop guard redirects only at its backstop. `/empstack:te-config set microskills=on` (or `loopguard=on`) tries again.",
+      "the plugin's own model calls go through `claude -p`, which answered that it is not signed in, so they are paused; facts that need no model call are still learned. `/empstack:te-config set microskills=on` (or `loopguard=on`) tries again.",
     ),
   };
 }

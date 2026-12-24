@@ -94,6 +94,7 @@
 - A command refused after failing three times runs again once you send a message. After you started Docker or signed in, "try again" used to be refused until some other call had succeeded.
 - The loop guard and the learned facts know Korean error messages of Windows, PowerShell and compilers, and the `python3` that only points to the Microsoft Store.
 - The loop guard no longer calls a turn stuck when it fixes one bug after another with a failing test first. It took different failures for the same one, kept counting after the test passed, and read printed code with the word "error" in it as a failure.
+- The loop guard's judge now runs in the session itself, so it also works where `claude` is not on PATH or not signed in in the shell, such as with the desktop app alone. Before, it stayed silent there without a word.
 
 ## 0.15.51.28 (2026-12-24)
 

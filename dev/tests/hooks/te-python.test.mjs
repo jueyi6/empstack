@@ -252,6 +252,17 @@ print(doc["state"], bool(doc.get("reason")), fold.import_blocks(ctx))
 
 // An npm install leaves claude as a `.cmd` shim on Windows. Started by its path it runs through cmd.exe, and a timeout kills
 // cmd.exe while the node it started goes on holding the pipes, so the call waits for node as long as node runs.
+test("with no claude on PATH or in ~/.local/bin, a side call runs the one Claude Code names as its own", needsPython, () => {
+  const { dir } = lab();
+  const [own, node] = ["claude.exe", "node.exe"].map((name) => join(dir, name));
+  for (const file of [own, node]) writeFileSync(file, "");
+  const cli = (path) => {
+    const r = spawnSync(python, ["-c", "from tokeneconomizer.plugin.sidecall import claude_cli\nprint(claude_cli())"], { encoding: "utf8", env: { ...process.env, PATH: dir + "x", Path: dir + "x", HOME: dir, USERPROFILE: dir, CLAUDE_CODE_EXECPATH: path, PYTHONUTF8: "1", PYTHONPATH: fileURLToPath(new URL("../../../plugin/te/lib", import.meta.url)) } });
+    return r.stdout.trim() || r.stderr;
+  };
+  assert.deepEqual([own, node, ""].map(cli), [own, "claude", "claude"]);
+});
+
 test("claude -p through an npm .cmd shim is stopped by its timeout", { ...needsPython, ...(process.platform !== "win32" && { skip: "the .cmd shim is Windows's" }) }, () => {
   const { dir } = lab();
   const pkg = join(dir, "bin", "node_modules", "fake");

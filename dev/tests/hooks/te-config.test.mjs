@@ -5,14 +5,14 @@ import { isSet } from "../../../plugin/hooks/lib/paths.mjs";
 import { config } from "../../../plugin/hooks/lib/te/config.mjs";
 import { inPython, needsPython } from "./python.mjs";
 
-const KEYS = ["enabled", "shadow", "mode", "microskills", "inject", "toolprune", "untool", "loopguard", "spiral", "loopguard_aggr", "spiral_aggr", "loopguard_nudges", "spiral_nudges", "repomap", "local_model", "local_roles", "tool_roles", "loopguard.min_turns", "spiral.min_turns", "spiral.stagnation", "loopguard.nonsense", "loopguard_thresholds", "spiral_thresholds", "paid", "unknown"];
+const KEYS = ["loopguard_single_pass", "claude_paid_effort", "enabled", "shadow", "mode", "microskills", "inject", "toolprune", "untool", "loopguard", "spiral", "loopguard_aggr", "spiral_aggr", "loopguard_nudges", "spiral_nudges", "repomap", "local_model", "local_roles", "tool_roles", "loopguard.min_turns", "spiral.min_turns", "spiral.stagnation", "loopguard.nonsense", "loopguard_thresholds", "spiral_thresholds", "paid", "unknown"];
 const VALUES = [
-  true, false, 0, 1, 2, 2.5, -1, "on", "OFF", " yes ", "1", "3", "", "x", null, [], "nudge", "stop", "Guard", "propose", "auto", "start", "envfacts", "envfacts+distiller", "aggressive", "conservative", "headless", "fm", "judge, nudge", ["proposer"], ["judge", "x"],
+  true, false, 0, 1, 2, 2.5, -1, "on", "OFF", " yes ", "1", "3", "", "x", null, [], "nudge", "stop", "Guard", "propose", "auto", "start", "envfacts", "envfacts+distiller", "aggressive", "conservative", "headless", "fm", "high", "judge, nudge", ["proposer"], ["judge", "x"],
   "mcp__a__*=edit, Run=SHELL", ["b=read"], "c=write", "=edit", { min_turns: 7, stagnation: "0.4", envelope_pct: 120, judge_confidence: true }, { backstop_mult: "1e1", edit_churn: 3.5, bad: 1 }, "0.5",
 ];
-const SHOWN = ["enabled", "shadow", "mode", "microskills", "toolprune", "loopguard", "loopguard_aggr", "loopguard_nudges", "repomap", "local_model", "local_roles", "loopguard_thresholds"];
+const SHOWN = ["loopguard_single_pass", "paid_model", "claude_paid_model", "claude_paid_effort", "enabled", "shadow", "mode", "microskills", "toolprune", "loopguard", "loopguard_aggr", "loopguard_nudges", "repomap", "local_model", "local_roles", "loopguard_thresholds"];
 
-const cases = [];
+const cases = [[{ paid_model: " sonnet ", claude_paid_effort: "low" }, { claude_paid_model: "opus", claude_paid_effort: "" }, {}], [{ paid_model: "sonnet" }, {}, { TE_PAID_MODEL: "opus", TE_CLAUDE_PAID_MODEL: "fable", TE_CLAUDE_PAID_EFFORT: "max", TE_LOOPGUARD_SINGLE_PASS: "1" }]];
 for (const key of KEYS) for (const value of VALUES) cases.push([{ [key]: value }, {}, {}]);
 for (let i = 0; i < 400; i++) {
   const source = (n) => Object.fromEntries(Array.from({ length: n }, (_, k) => [KEYS[(i * 7 + k * 11 + n) % KEYS.length], VALUES[(i * 13 + k * 5 + n) % VALUES.length]]));

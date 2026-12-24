@@ -4097,14 +4097,36 @@ test("a turn that keeps failing is redirected: the model gets the text and the p
   expect(toasts).toEqual(['TokenEconomizer nudged this turn (cum-backstop): the same failure kept recurring.'])
 })
 
+// With no `claude` on PATH, as where the desktop app is the only Claude Code, `claude -p` could not judge.
+test("the loop guard asks its judge through the session's own model client, and a later call brings the redirect", async ($, on) => {
+  const { disk, runs, clock } = engine(on, { disk: { ...tePin(), ...usual(40), [`${TE}/hosts/claude/sidecall.json`]: '{"at":1}', [`${TE}/config.json`]: '{"paid_model":"sonnet"}' } })
+  const asked: { model: string; prompt: string }[] = []
+  on('model.complete', (_, input) => {
+    asked.push(input as never)
+    const text = asked.length === 1 ? '{"stuck":true,"confidence":0.9,"reason":"same failure"}' : '<redirect>Read test_a.py first.</redirect>'
+    return { value: { isAnswered: true, text, usage: { input_tokens: 100, output_tokens: 10 } } } as never
+  })
+  await $.session.start(START)
+  const answers = []
+  for (let n = 1; n <= 20; n++) answers.push(await $.classic.PostToolUseFailure(failingEdit(n)))
+  expect(answers).toEqual(Array(20).fill({}))
+  await clock.advance(1)
+  await clock.settle()
+  expect(asked.map(({ model }) => model)).toEqual(['sonnet', 'sonnet'])
+  expect(asked[0]?.prompt).toContain('repeated_identical_failures=19')
+  expect((await $.classic.PostToolUseFailure(failingEdit(21)))?.additionalContext).toEqual(['Read test_a.py first.'])
+  await $.classic.SessionEnd(END)
+  expect(runs.map(argv => argv[7])).toEqual(['fold'])
+  expect([teDoc(disk).judge_tokens, teDoc(disk).writer_tokens]).toEqual([150, 150])
+})
+
 // The engine starts a command on Windows only by its absolute path, and sh is
 // none of Windows' own: the module runs the sh of the Git on PATH.
-test("on Windows TokenEconomizer's command line runs under the sh of the Git on PATH, by its absolute path, the judge in the background", async ($, on) => {
+test("on Windows TokenEconomizer's command line runs under the sh of the Git on PATH, by its absolute path, in the background", async ($, on) => {
   const home = '/Users/me/.tokeneconomizer'
-  const { disk, runs } = engine(on, {
+  const { runs } = engine(on, {
     disk: {
       ...tePin(home),
-      [`${home}/repos/repo-1/claude/envelope.json`]: usual(40)[`${TE}/repos/repo-1/claude/envelope.json`],
       '/Program Files/Git/cmd/git.exe': '',
       '/Program Files/Git/bin/sh.exe': '',
     },
@@ -4113,15 +4135,13 @@ test("on Windows TokenEconomizer's command line runs under the sh of the Git on 
   })
   const sh = 'C:\\Program Files\\Git\\bin\\sh.exe'
   await $.session.start(START)
-  for (let n = 1; n <= 20; n++) await $.classic.PostToolUseFailure(failingEdit(n))
+  await $.classic.PostToolUseFailure(failingEdit(1))
   await $.classic.SessionEnd(END)
-  const { id } = JSON.parse(disk.get(`${home}/repos/repo-1/claude/judge/S1.request.json`) ?? '{}')
-  expect(id).toMatch(/^p1:0:1:\d+\.\d{3}$/)
-  expect(runs.map(argv => argv[0])).toEqual([sh, sh])
+  expect(runs.map(argv => argv[0])).toEqual([sh])
   expect(runs[0]?.[2]).toMatch(/&$/)
   expect(runs[0]?.slice(5, 6)).toEqual([sh])
   expect(runs[0]?.[6]?.replace(/\\/g, '/')).toMatch(/\/te\/scripts\/te$/)
-  expect(runs[0]?.slice(7)).toEqual(['judge', '--session', 'S1', '--job', id, '--host', 'claude', '--cwd', '/repo'])
+  expect(runs[0]?.slice(7)).toEqual(['fold', '--session', 'S1', '--host', 'claude', '--cwd', '/repo'])
 })
 
 for (const env of [{ TE_DISABLE: '1' }, { TE_SIDECALL: 'yes' }])

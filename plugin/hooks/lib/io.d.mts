@@ -17,6 +17,10 @@ export type Io = {
   replace(path: string, text: string): Promise<void>
   /** Runs work that the answer does not wait for, each after the one before. */
   later(save: () => Promise<unknown>): Promise<void>
+  /** Starts work of any length that neither the answer nor `later` waits for. */
+  apart(work: () => Promise<unknown>): Promise<void>
+  /** One completion through the session's own client and sign-in; rejects without a reply. */
+  complete(request: { prompt: string; model: string; effort?: "low" | "medium" | "high" | "xhigh" | "max" }): Promise<{ text: string; usage: Record<string, number> }>
   /** A file or an empty folder; anything else stays. */
   remove(path: string): Promise<void>
   realPath(path: string): Promise<string | undefined>

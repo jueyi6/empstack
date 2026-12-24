@@ -10,6 +10,7 @@ const OFF = new Set(["off", "false", "no", "0", "disable", "disabled"]);
 const flag = (v) => (typeof v === "boolean" ? v : ["1", "true", "yes", "on"].includes(word(v)));
 const oneOf = (...values) => (v) => values.find((value) => value === strip(String(v)));
 const mechanism = (on, ...values) => (v) => oneOf("off", ...values)(ON.has(word(v)) ? on : OFF.has(word(v)) ? "off" : v);
+const name = (v) => (typeof v === "string" ? strip(v) : undefined);
 const items = (v) => (Array.isArray(v) ? v : String(v).split(",")).map((item) => strip(String(item))).filter(Boolean);
 // A number as config.py takes it: a number as it is, a string as float() (a threshold) or int() (a count) reads it.
 const number = (v, read) => (typeof v === "number" ? v : typeof v === "string" ? read(v) : NaN);
@@ -39,6 +40,10 @@ const SETTINGS = {
   loopguard_aggr: ["default", oneOf("conservative", "default", "aggressive")],
   loopguard_nudges: [1, count],
   repomap: ["off", mechanism("on", "on", "start")],
+  loopguard_single_pass: [false, flag],
+  paid_model: ["", name],
+  claude_paid_model: ["", name],
+  claude_paid_effort: ["", oneOf("", "low", "medium", "high", "xhigh", "max")],
   local_model: ["off", oneOf("off", "fm")],
   local_roles: [["judge"], (v) => allOf(items(v), (name) => ["judge", "nudge", "proposer"].includes(name))],
   tool_roles: [[], (v) => allOf(items(v).map(role), ([tool, builtIn]) => tool && builtIn)],
@@ -55,6 +60,7 @@ const isOld = (key) => Object.hasOwn(OLD, key) || key.startsWith("spiral.");
 const SETTING_ENV = [
   "TE_MODE", "TE_SHADOW", "TE_LOCAL_MODEL", "TE_LOCAL_ROLES", "TE_INJECT", "TE_UNTOOL", "TE_SPIRAL", "TE_SPIRAL_AGGR", "TE_SPIRAL_NUDGES", "TE_MICROSKILLS", "TE_TOOLPRUNE", "TE_TOOL_ROLES",
   "TE_LOOPGUARD", "TE_LOOPGUARD_AGGR", "TE_LOOPGUARD_NUDGES", "TE_REPOMAP", "TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS",
+  "TE_LOOPGUARD_SINGLE_PASS", "TE_PAID_MODEL", "TE_CLAUDE_PAID_MODEL", "TE_CLAUDE_PAID_EFFORT",
 ];
 const REPO_ENV = ["TOKENECONOMIZER_REPO", "GIT_CEILING_DIRECTORIES", "HOME", "USERPROFILE"];
 export const ENV = [...SETTING_ENV, ...REPO_ENV, "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT"];

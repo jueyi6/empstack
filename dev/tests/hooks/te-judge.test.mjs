@@ -1,4 +1,4 @@
-// `te judge`, the loop guard's background job, against a fake claude first on PATH.
+// The loop guard's judge: the hooks module's (lib/te/judge.mjs), and `te judge`, which macOS runs with an on-device model, against a fake claude first on PATH.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -6,6 +6,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { JUDGE, JUDGE_WITH_REDIRECT, WRITER, judged } from "../../../plugin/hooks/lib/te/judge.mjs";
+import { inPython, needsPython } from "./python.mjs";
 
 const te = fileURLToPath(new URL("../../../plugin/te/scripts/te", import.meta.url));
 const hasTe = spawnSync("sh", [te, "--help"]).status === 0;
@@ -76,4 +78,42 @@ for (const [name, reply] of Object.entries(REFUSALS))
 test("the writer's redirect reaches the result file word for word", needsTe, () => {
   const redirect = "You've run `npm test` nine times to the same \"expected 3 < 4\" failure.\n\nRe-read what the test expects — 기대값 — before you edit a.ts again.";
   assert.equal(judge({ FAKE_REDIRECT: redirect }).verdict._nudge, redirect);
+});
+
+test("the module's judge asks what TokenEconomizer's Python asks", needsPython, () => {
+  const found = inPython("import json\nfrom tokeneconomizer.loopguard import judge as j\nprint(json.dumps([j.STUCK_JUDGE_SYSTEM, j.STUCK_JUDGE_WITH_NUDGE_SYSTEM, j.NUDGE_WRITER_SYSTEM]))");
+  assert.deepEqual([JUDGE, JUDGE_WITH_REDIRECT, WRITER], found);
+});
+
+const REQUEST = { digest: "turns=20 edit_churn=9", threshold: 0.7 };
+const usage = { input_tokens: 100, output_tokens: 10 };
+const STUCK = JSON.stringify({ stuck: true, confidence: 0.9, reason: "same failure", nudge: "Look at b.ts." });
+// The model answers with `replies` in turn; an Error is a request that got no reply.
+function model(...replies) {
+  const asked = [];
+  return { asked, ask: async (prompt) => { asked.push(prompt); const text = replies.shift(); if (text instanceof Error) throw text; return { text, usage }; } };
+}
+
+test("a stuck verdict comes with the writer's redirect, word for word, and both calls' cost", async () => {
+  const redirect = "You've run `npm test` nine times.\n\nRe-read what the test expects — 기대값 — first.";
+  const { asked, ask } = model(`Here it is: ${STUCK}`, `<redirect>${redirect}</redirect>`);
+  assert.deepEqual(await judged(REQUEST, ask), { verdict: { stuck: true, confidence: 0.9, reason: "same failure", _nudge: redirect }, judge: 150, writer: 150 });
+  assert.ok(asked.every((prompt) => prompt.includes(`Recent process digest:\n${REQUEST.digest}\n`)));
+});
+
+test("a refusal, or no reply, from the writer leaves the verdict with no redirect", async () => {
+  for (const [reply, writer] of [...Object.values(REFUSALS).map((text) => [text, 150]), [new Error("api-error 529"), 0]])
+    assert.deepEqual(await judged(REQUEST, model(STUCK, reply).ask), { verdict: { stuck: true, confidence: 0.9, reason: "same failure" }, judge: 150, writer }, String(reply));
+});
+
+test("a turn not found stuck, or a reply with no verdict, costs one call; a single pass takes the judge's own redirect", async () => {
+  for (const [text, stuck] of [['{"stuck": false, "confidence": 0.8}', false], ['{"stuck": true, "confidence": 0.5}', true], ["I can't tell.", null], ['{"stuck": tru', null]]) {
+    const { asked, ask } = model(text);
+    assert.equal((await judged(REQUEST, ask)).verdict.stuck, stuck, text);
+    assert.equal(asked.length, 1, text);
+  }
+  const { asked, ask } = model(STUCK);
+  assert.equal((await judged(REQUEST, ask, true)).verdict._nudge, "Look at b.ts.");
+  assert.equal(asked.length, 1);
+  await assert.rejects(judged(REQUEST, model(new Error("api-error 401")).ask), /401/);
 });
