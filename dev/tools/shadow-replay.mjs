@@ -7,19 +7,18 @@
 //   node dev/tools/shadow-replay.mjs points --out points.json [--count 50] [--max-tokens 25000] [--per-session 2] [--seed 7]
 //        [--next <regex>]   only points after which the session made a tool call ("name input") the regex matches
 //   node dev/tools/shadow-replay.mjs run --points points.json --out runs.jsonl [--capture <capture.json>] [--table <table.json>]
-//        [--arms A,A2,B,B2] [--parallel 8] [--model haiku] [--effort low] [--work <dir>]
+//        [--arms A,A2,B,B2] [--parallel 8] [--model haiku] [--effort low]
 //   node dev/tools/shadow-replay.mjs compare runs.jsonl
 //
 // A point is the conversation up to a human message (thinking dropped, same-role turns merged, no image or
-// tool_reference blocks) under the size cap. `run` is resumable: done point/arm pairs in --out are skipped, and each
-// pair is one `claude -p` call (one turn, no tools), so the model calls are points x arms.
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+// tool_reference blocks) under the size cap. `run` is resumable: point/arm pairs --out has an answer for are skipped, and
+// each pair is one `claude -p` call (one turn, no tools), so the model calls are points x arms.
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { claude } from "./routing/lib.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -129,9 +128,14 @@ const letter = (label) => label[0];
 const pairs = (labels, same) => labels.flatMap((x, i) => labels.slice(i + 1).filter((y) => (letter(x) === letter(y)) === same).map((y) => [x, y]));
 const mean = (xs) => { const v = xs.filter((x) => !Number.isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
 
-// Per feature, mean agreement within an arm (repeats, the noise floor) and between arms.
-export function compareRows(rows) {
-  const by = new Map(rows.map((r) => [`${r.id}:${r.arm}`, features(r)]));
+// A run without an answer; one that stopped because it wanted a second turn gave its first response.
+const hasFailed = (row) => Boolean(row.error) && row.error !== "error_max_turns";
+
+// Per feature, mean agreement within an arm (repeats, the noise floor) and between arms. A failed run is in no pair,
+// and `points` counts the points that had one.
+export function compareRows(all) {
+  const rows = [...new Map(all.map((r) => [`${r.id}:${r.arm}`, r])).values()];
+  const by = new Map(rows.filter((r) => !hasFailed(r)).map((r) => [`${r.id}:${r.arm}`, features(r)]));
   const ids = [...new Set(rows.map((r) => r.id))];
   const labels = [...new Set(rows.map((r) => r.arm))].sort();
   const within = pairs(labels, true), between = pairs(labels, false);
@@ -152,14 +156,14 @@ export function compareRows(rows) {
     const settled = [...vals].filter(([, v]) => v.length > 1 && v.every((x) => x === v[0])).map(([a, v]) => [a, v[0]]);
     if (settled.length > 1 && new Set(settled.map(([, v]) => v)).size > 1) stable.push({ id, feature: k, values: Object.fromEntries(settled) });
   }
-  const errors = rows.filter((r) => r.error && r.error !== "error_max_turns");
-  return { runs: rows.length, errors, table, stable };
+  const compared = (arms) => ids.filter((id) => arms.some(([x, y]) => by.has(`${id}:${x}`) && by.has(`${id}:${y}`))).length;
+  return { runs: rows.length, points: { within: compared(within), between: compared(between) }, errors: rows.filter(hasFailed), table, stable };
 }
 
 // The assistant blocks of a stream-json run (thinking dropped) and its error, if the run ended in one.
 export function parseRun(stdout) {
   const blocks = [];
-  let error = null;
+  let error = "no result";
   for (const line of stdout.split("\n")) {
     let j;
     try { j = JSON.parse(line); } catch { continue; }
@@ -167,7 +171,7 @@ export function parseRun(stdout) {
       if (c.type === "thinking") continue;
       blocks.push(c.type === "text" ? { type: "text", text: c.text } : { type: c.type, name: c.name, input: c.input });
     }
-    if (j.type === "result" && j.is_error) error = j.result ?? j.subtype;
+    if (j.type === "result") error = j.is_error ? (j.result ?? j.subtype) : null;
   }
   return { blocks, error };
 }
@@ -179,18 +183,14 @@ export async function buildArms(capture, table) {
   return { A: { system: capture.system, tools: capture.tools }, B: { system: got.body.system, tools: got.body.tools }, applied: got.applied };
 }
 
-function runOne(dir, model, effort) {
+async function runOne(request, model, effort) {
   const args = [
-    "-p", "(replayed)", "--model", model, "--effort", effort, "--setting-sources", "project", "--strict-mcp-config", "--tools", "",
+    "--model", model, "--effort", effort, "--setting-sources", "project", "--strict-mcp-config", "--tools", "",
     "--max-turns", "1", "--plugin-dir", join(root, "dev", "probes", "request-replay"), "--output-format", "stream-json", "--verbose",
   ];
-  return new Promise((done) => {
-    let out = "";
-    const child = spawn("claude", args, { cwd: dir, stdio: ["ignore", "pipe", "ignore"] });
-    child.stdout.on("data", (d) => (out += d));
-    child.on("error", (e) => done({ blocks: [], error: String(e.message) }));
-    child.on("close", () => done(parseRun(out)));
-  });
+  const { code, out, err } = await claude(args, "(replayed)", { prepare: (cwd) => writeFileSync(join(cwd, ".request-replay.json"), JSON.stringify(request)) });
+  const run = parseRun(out);
+  return run.error === "no result" ? { ...run, error: `no result (exit ${code}) ${err.trim().slice(-300)}` } : run;
 }
 
 async function cmdPoints(v) {
@@ -217,19 +217,14 @@ async function cmdRun(v) {
   const table = JSON.parse(readFileSync(v.table, "utf8"));
   const arms = await buildArms(capture, table);
   console.log({ patches: table.patches?.length ?? 0, applied: arms.applied });
-  const done = new Set(existsSync(v.out) ? readFileSync(v.out, "utf8").split("\n").filter(Boolean).map((l) => { const j = JSON.parse(l); return `${j.id}:${j.arm}`; }) : []);
+  const done = new Set(existsSync(v.out) ? readFileSync(v.out, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((r) => !hasFailed(r)).map((r) => `${r.id}:${r.arm}`) : []);
   const jobs = [];
   for (const p of points) for (const arm of v.arms.split(",")) if (!done.has(`${p.id}:${arm}`)) jobs.push({ p, arm });
-  const work = v.work ?? join(tmpdir(), "shadow-replay");
   let next = 0;
   const worker = async () => {
     while (next < jobs.length) {
       const { p, arm } = jobs[next++];
-      const dir = join(work, `${p.id}-${arm}`);
-      mkdirSync(dir, { recursive: true });
-      const a = arms[letter(arm)];
-      writeFileSync(join(dir, ".request-replay.json"), JSON.stringify({ system: a.system, tools: a.tools, messages: p.messages }));
-      const res = await runOne(dir, v.model, v.effort);
+      const res = await runOne({ ...arms[letter(arm)], messages: p.messages }, v.model, v.effort);
       appendFileSync(v.out, JSON.stringify({ id: p.id, arm, ...res }) + "\n");
     }
   };
@@ -239,9 +234,10 @@ async function cmdRun(v) {
 
 function cmdCompare(file) {
   const rows = readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  const { runs, errors, table, stable } = compareRows(rows);
+  const { runs, points, errors, table, stable } = compareRows(rows);
   const f = (x) => (Number.isNaN(x) ? "-" : x.toFixed(2));
-  console.log("runs", runs, "real errors", errors.length);
+  console.log("runs", runs, "real errors", errors.length, errors.length ? "(in no share below; `run` tries them again)" : "");
+  console.log("points compared: within", points.within, "between", points.between);
   for (const t of table) console.log(t.feature.padEnd(6), "within", f(t.within), "between", f(t.between));
   for (const s of stable) console.log("STABLE DIFF", s.id, s.feature, JSON.stringify(s.values));
   for (const r of errors.slice(0, 5)) console.log("ERR", r.id, r.arm, String(r.error).slice(0, 200));
@@ -258,7 +254,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       capture: { type: "string", default: join(root, ".request-captures", "review", "1-main.json") },
       table: { type: "string", default: join(root, "plugin", "hooks", "lib", "prompt-overlay.json") },
       arms: { type: "string", default: "A,A2,B,B2" }, parallel: { type: "string", default: "8" },
-      model: { type: "string", default: "haiku" }, effort: { type: "string", default: "low" }, work: { type: "string" },
+      model: { type: "string", default: "haiku" }, effort: { type: "string", default: "low" },
     },
   });
   if (cmd === "points" && v.out) await cmdPoints(v);

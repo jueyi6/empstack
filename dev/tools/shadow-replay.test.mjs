@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { fakeClaude } from "../tests/fake-claude.mjs";
 import { agreement, buildArms, compareRows, features, isHuman, parseRun, pickPoints, pointsFromLines, shuffle } from "./shadow-replay.mjs";
 
 const line = (type, role, content, extra = {}) => JSON.stringify({ type, entrypoint: "claude-desktop", message: { role, content }, ...extra });
@@ -72,7 +78,8 @@ test("compareRows: within and between arms, and stable diffs", () => {
   const r = compareRows(rows);
   const first = r.table.find((x) => x.feature === "first");
   assert.equal(first.within, 1);
-  assert.equal(first.between, 0.5);
+  assert.equal(first.between, 0.25, "the failed run is in no pair");
+  assert.deepEqual(r.points, { within: 2, between: 2 });
   assert.deepEqual(r.stable.filter((s) => s.feature === "first"), [{ id: 0, feature: "first", values: { A: "text", B: "tool:Read" } }]);
   assert.equal(r.errors.length, 1);
 });
@@ -107,4 +114,44 @@ test("points: each keeps the tool calls that came after it, up to the next human
     human("second question here"),
   ]);
   assert.deepEqual(ps.map((p) => p.next), [['ToolSearch {"query":"select:mcp__ccd_session__start_session"}', 'Read {"file_path":"x"}'], []]);
+});
+
+test("a failed run agrees with nothing, and the good one after it takes its place", () => {
+  const failed = (id, arm) => ({ id, arm, blocks: [], error: "usage limit reached" });
+  const good = (id, arm) => ({ id, arm, blocks: [{ type: "text", text: "hi" }], error: null });
+  const none = compareRows([failed(0, "A"), failed(0, "A2"), failed(0, "B"), failed(0, "B2")]);
+  assert.ok(none.table.every((t) => Number.isNaN(t.within) && Number.isNaN(t.between)));
+  assert.deepEqual([none.points, none.errors.length], [{ within: 0, between: 0 }, 4]);
+  const again = compareRows([failed(0, "A"), good(0, "B"), good(0, "A")]);
+  assert.deepEqual([again.table[0].between, again.points.between, again.errors], [1, 1, []]);
+  const cut = { id: 0, arm: "B", blocks: [{ type: "tool_use", name: "Read", input: {} }], error: "error_max_turns" };
+  assert.equal(compareRows([good(0, "A"), cut]).points.between, 1, "a run that stopped at its one turn answered");
+});
+
+test("a run that failed is run again by the next `run`, a good one is not", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-shadow-"));
+  try {
+    const file = (name, value) => (writeFileSync(join(dir, name), JSON.stringify(value)), join(dir, name));
+    const points = file("points.json", [{ id: 0, messages: [{ role: "user", content: [{ type: "text", text: "Hello" }] }] }]);
+    const capture = file("capture.json", { system: [{ type: "text", text: "S" }], tools: [] });
+    const table = file("table.json", { patches: [] });
+    const out = join(dir, "runs.jsonl");
+    const signedIn = join(dir, "signed-in");
+    const env = fakeClaude(`import { existsSync, readFileSync } from "node:fs";
+const { messages } = JSON.parse(readFileSync(".request-replay.json", "utf8"));
+const line = (e) => console.log(JSON.stringify(e));
+if (!existsSync(${JSON.stringify(signedIn)})) process.exit(console.error("no credentials") ?? 1);
+line({ type: "assistant", message: { content: [{ type: "text", text: "to " + messages[0].content[0].text }] } });
+line({ type: "result", is_error: false, result: "x" });`);
+    const run = () => spawnSync(process.execPath, [fileURLToPath(new URL("shadow-replay.mjs", import.meta.url)), "run", "--points", points, "--out", out, "--capture", capture, "--table", table, "--arms", "A,B"], { env, encoding: "utf8" });
+    const rows = () => (existsSync(out) ? readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+    run();
+    assert.deepEqual(rows().map((r) => /no credentials/.test(r.error)), [true, true]);
+    writeFileSync(signedIn, "");
+    run();
+    assert.deepEqual(rows().slice(2).map((r) => [r.blocks[0].text, r.error]), [["to Hello", null], ["to Hello", null]]);
+    assert.match(run().stdout, /ran 0/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
