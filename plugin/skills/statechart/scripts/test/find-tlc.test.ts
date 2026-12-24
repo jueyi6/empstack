@@ -48,3 +48,15 @@ test("a relative TLA2TOOLS or JAVA counts from the folder the command runs in, a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("TLA2TOOLS may name several jars, as java's -cp does", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-jars-"));
+  try {
+    const jars = ["tla2tools.jar", "CommunityModules.jar"].map((name) => path.join(dir, name));
+    for (const jar of jars) fs.writeFileSync(jar, "");
+    const TLA2TOOLS = jars.join(path.delimiter);
+    assert.equal((await findTlc(dir, undefined, { TLA2TOOLS })).jar, TLA2TOOLS);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

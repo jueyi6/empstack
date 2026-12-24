@@ -202,9 +202,10 @@ export async function findTlc(cwd: string, run = runChild, env: NodeJS.ProcessEn
   // TLC runs in a folder of its own, so a relative path is made absolute here. A bare name is looked up on PATH.
   const JAVA = env.JAVA && path.basename(env.JAVA) !== env.JAVA ? path.resolve(env.JAVA) : env.JAVA;
   if (TLA2TOOLS) {
-    const jar = path.resolve(TLA2TOOLS);
-    if (!fs.existsSync(jar)) throw new Error(`TLA2TOOLS names no file: ${jar}`);
-    return { jar, java: JAVA || "java" };
+    // It goes to java's -cp, so it may name more jars than one, such as the CommunityModules.
+    const jars = TLA2TOOLS.split(path.delimiter).filter(Boolean).map((jar) => path.resolve(jar));
+    for (const jar of jars) if (!fs.existsSync(jar)) throw new Error(`TLA2TOOLS names no file: ${jar}`);
+    return { jar: jars.join(path.delimiter), java: JAVA || "java" };
   }
   const mise = (...args: string[]) => run("mise", args, { cwd, env: { ...env, MISE_CEILING_PATHS: cwd } });
   const wanted = JAVA ? [TLC_TOOL] : [TLC_TOOL, JAVA_TOOL];
