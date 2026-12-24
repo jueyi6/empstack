@@ -173,6 +173,14 @@ test("every model a company offers goes into the /model list, after the person's
   assert.equal(pickerAfter({ options: ROWS }), undefined, "in step, nothing is written");
 });
 
+test("of a company's versions the /model list takes the newest, the company's default, and those the person uses or gave a size", () => {
+  const all = ["gpt-8", "gpt-9", "gpt-7", "gpt-6", "gpt-5", "gpt-4", "gpt-3"].map((id) => rowOf(id));
+  const listed = (board, settings) => JSON.parse(syncHub({ board, settings: JSON.stringify(settings), hub: hubOf({}), rows: all }).settings).modelPicker.options.map(({ model }) => model);
+  assert.deepEqual(listed(BOARD, {}), ["gpt-8", "gpt-9"]);
+  assert.deepEqual(listed(undefined, { model: "gpt-3" }), ["gpt-8", "gpt-9", "gpt-3"]);
+  assert.deepEqual(listed(`${BOARD}gpt model: gpt-7\ngpt-6 autocompact: 150k\n`, { modelSettings: { "gpt-5": { autoCompactWindow: 200_000 } } }), ["gpt-8", "gpt-9", "gpt-7", "gpt-6", "gpt-5"]);
+});
+
 test("a model a company no longer offers leaves the list, and one whose company is not known now stays", () => {
   assert.deepEqual(pickerAfter({ options: [rowOf("gpt-old"), ...ROWS] }, ROWS.slice(0, 2)), { options: [ROWS[2], ROWS[0], ROWS[1]] });
   assert.equal(pickerAfter({ options: ROWS }, []), undefined);

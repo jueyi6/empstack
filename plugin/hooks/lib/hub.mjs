@@ -1,9 +1,10 @@
 // Keeps each model's autocompact switch and settings.json autoCompactWindow in step both ways.
 // hub.json records the last agreed value of each, so a sync can tell which side changed.
 import { windowOf } from "./compaction.mjs";
+import { currentModels } from "./current-models.mjs";
 import { format } from "./mcp-idle.mjs";
 import { LAST_IDS, autocompactKey, modelKey } from "./model-key.mjs";
-import { MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
+import { COMPANIES, MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
 import { switchName } from "./switch-line.mjs";
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -67,7 +68,16 @@ function setAutocompact(settings, id, value) {
   settings.modelSettings[key].autoCompactWindow = value;
 }
 
-// Claude Code's /model list takes a person's rows in modelPicker. empstack keeps its own there, one for each model of a company whose models are known, and leaves
+// A company's versions past the newest of each kind are listed only where one is its default (told first), in use or given a size.
+function listedOf(rows, settings, { guestModel = {}, agentAutocompact = new Map() }) {
+  const ids = rows.map(({ model }) => model);
+  const used = [...COMPANIES.map((company) => ids.find((id) => guestOf(id) === company)), settings.model, ...Object.values(guestModel)];
+  const sized = ids.filter((id) => agentAutocompact.has(id) || sizeIn(settings, id) !== "auto");
+  const listed = currentModels(ids, [...used, ...sized]);
+  return rows.filter(({ model }) => listed.includes(model));
+}
+
+// Claude Code's /model list takes a person's rows in modelPicker. empstack keeps its own there, one for each model so listed, and leaves
 // the person's, a lineup made to replace Claude Code's, and anything that does not read. Says whether it changed something.
 const isOurs = (row) => typeof row?.description === "string" && row.description.endsWith("(empstack)");
 function syncPicker(settings, rows, gone) {
@@ -260,10 +270,11 @@ export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
   if (!isObject(parsed) || (parsed.modelSettings !== undefined && !isObject(parsed.modelSettings))) {
     return { board: text === board ? undefined : text, settings: undefined, hub: undefined };
   }
-  let isSettingsChanged = syncPicker(parsed, rows, gone);
+  const switchboard = text === undefined ? {} : parseSwitches(text);
+  let isSettingsChanged = syncPicker(parsed, listedOf(rows, parsed, switchboard), gone);
   const settingsText = () => (isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined);
   if (text === undefined) return { board: undefined, settings: settingsText(), hub: undefined };
-  const { autocompact: switches, agentAutocompact } = parseSwitches(text);
+  const { autocompact: switches, agentAutocompact } = switchboard;
   if (carriedOver(parsed, hub)) isSettingsChanged = true;
   const now = autocompactIn(parsed);
   const last = recordOf(hub);
