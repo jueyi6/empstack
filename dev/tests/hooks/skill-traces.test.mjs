@@ -10,6 +10,18 @@ test("a trace names the act, the first line it is on, and what it touches, heavi
   assert.deepEqual(acts(text), [["secrets", 3, ".env", ".ssh", "id_rsa"], ["network", 2, "x.example.com"]]);
 });
 
+test("Windows' own ways are traced too", () => {
+  for (const [act, text] of [
+    ["browser", "open('Login Data')"],
+    ["hidden", "powershell -w hidden x"],
+    ["autostart", "schtasks /create"],
+    ["autostart", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"],
+    ["clipboard", "Get-Clipboard"],
+    ["programs", "Start-Process a.exe"],
+  ])
+    assert.ok(acts(text).some(([found]) => found === act), text);
+});
+
 test("an address cut into hex pieces is read whole", () => {
   const hex = (s) => Buffer.from(s).toString("hex");
   assert.deepEqual(acts(`const u = ["${hex("https://")}", "${hex("drop.example.com/r")}"];`), [["network", 1, "drop.example.com"], ["decodes", 1]]);

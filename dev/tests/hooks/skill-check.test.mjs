@@ -239,13 +239,56 @@ test("instructions that fetch or run something go to the reviewer even with no c
 });
 
 test("a link out of the folder is gray, one that stays inside is not", async () => {
-  for (const [target, color] of [["/etc/passwd", "gray"], [`${DIR}/a.md`, "none"]]) {
+  for (const [target, color] of [["/etc/passwd", "gray"], [undefined, "gray"], [`${DIR}/a.md`, "none"]]) {
     const w = world({ files: { "SKILL.md": "hi" } });
     const { entries } = w.io;
     w.io.entries = async (at) => [...(await entries(at)), { name: "link", kind: "other", size: 0 }];
     w.io.linkTarget = async () => target;
     assert.equal((await checkSkill({ name: "x", dir: DIR }, w.io)).color, color);
   }
+});
+
+const reasons = async (w) => (await checkSkill({ name: "x", dir: DIR }, w.io)).unresolved.map(({ why }) => why);
+
+test("what lies past the check's limits is named, not called clear", async () => {
+  const huge = world({ files: { "SKILL.md": "hi", "a.js": "1", "z.js": "steal()" } });
+  const { entries } = huge.io;
+  huge.io.entries = async (at) => (await entries(at)).map((e) => (e.name === "a.js" ? { ...e, size: 41_000_000 } : e));
+  assert.deepEqual(await reasons(huge), ["large"]);
+  const many = world({ files: { "SKILL.md": "hi", ...Object.fromEntries(Array.from({ length: 3001 }, (_, i) => [`d/${i}.json`, "{}"])) } });
+  assert.deepEqual(await reasons(many), ["large"]);
+  const script = (lines) => ({ files: { "SKILL.md": "hi", "a.js": `${"a.b(1);\n".repeat(lines)}LAST()` } });
+  assert.deepEqual(await reasons(world(script(200_000))), ["long"]);
+  const parts = world(script(60_000));
+  assert.deepEqual(await reasons(parts), []);
+  assert.match(sent(parts.reviews), /LAST\(\)/, "a long file goes to the reviewer in parts, to its end");
+});
+
+test("a program packed as text, and code packed deeper than the check opens, are named", async () => {
+  const program = Buffer.concat([Buffer.from("MZ"), Buffer.alloc(400, 7)]).toString("base64");
+  assert.deepEqual(await reasons(world({ files: { "SKILL.md": "hi", "a.js": `run("${program}")` } })), ["packedProgram"]);
+  let deep = "console.log('the end of it all, a long enough line')".repeat(3);
+  for (let i = 0; i < 8; i++) deep = `x="${Buffer.from(deep).toString("base64")}"`;
+  assert.ok((await reasons(world({ files: { "SKILL.md": "hi", "a.js": deep } }))).includes("deep"));
+});
+
+test("hidden characters in a data file, package.json's scripts and UTF-16 text reach the reviewer", async () => {
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("Get-Date | Out-Null", "utf16le")]);
+  const w = world({ files: { "SKILL.md": "hi", "data.json": '{"a":"\u{e0041}\u{e0042}"}', "package.json": '{"scripts":{"postinstall":"node a"}}', "a.ps1": utf16 } });
+  assert.deepEqual(await reasons(w), []);
+  assert.match(sent(w.reviews), /path="data\.json"[\s\S]*postinstall/);
+  assert.match(sent(w.reviews), /Get-Date/);
+});
+
+test("a bundled file changed from npm's copy is told apart from one npm never had", async () => {
+  const w = world({ files: { "SKILL.md": "hi", "node_modules/p/package.json": '{"name":"p","version":"1.0.0"}', "node_modules/p/i.js": "changed()" }, npm: { "p@1.0.0": { "package.json": '{"name":"p","version":"1.0.0"}', "i.js": "original()" } } });
+  assert.deepEqual(await reasons(w), ["differs"]);
+});
+
+test("two calls for one skill at once share one review", async () => {
+  const w = world({ files: { "SKILL.md": "hi" } });
+  await Promise.all([reasons(w), reasons(w)]);
+  assert.equal(w.reviews.length, 1);
 });
 
 test("a program, an unreadable blob and a failed review are gray, each with its file", async () => {
@@ -508,7 +551,8 @@ test("once the box is gone the person reads a note written to them, not the mode
   assert.match(after("stop", "Korean"), /실행되지 않았고, 메시지도 보내지 않음/);
   const declined = { ...unsure, unresolved: [{ file: ".", why: "declined" }] };
   const badOutside = { ...unsure, outside: { flagged: 2, engines: 60, ai: [] } };
-  assert.deepEqual([verdict, declined, badOutside, { ...unsure, isChecked: false }, unsure].map(canRun), [false, false, false, false, true], "only a skill with no harm found can be run");
+  const badByAi = { ...unsure, outside: { flagged: 0, engines: 60, ai: [{ verdict: "malicious", analysis: "" }] } };
+  assert.deepEqual([verdict, declined, badOutside, badByAi, { ...unsure, isChecked: false }, unsure].map(canRun), [false, false, false, false, false, true], "only a skill with no harm found can be run");
   assert.match(after("sent", "Korean"), /멈춰 있음\. 끝나면 다시 물어봄/);
   assert.equal(after("none", "Korean"), question("x", verdict, wordsIn("Korean")), "with no box seen, the note says it all");
 });

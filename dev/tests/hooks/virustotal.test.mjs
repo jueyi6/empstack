@@ -81,6 +81,29 @@ test("no AI verdict in time gives the engines' count alone; a refusal and too la
   assert.equal(large.calls.length, 0);
 });
 
+test("engines that call it suspicious count too, and only VirusTotal's own page is linked", async () => {
+  const { body } = report(AI);
+  const data = { ...body.data, last_analysis_stats: { suspicious: 2, undetected: 8 }, report_url: "https://evil.example/x" };
+  const s = service({ "POST /submissions/": [{ status: 200, body: { status: "exists" } }], "GET /files/": [{ status: 200, body: { data } }] }, "vtai_abc");
+  const { flagged, engines, url } = await scan(FILES, s.io);
+  assert.deepEqual([flagged, engines, url], [2, 10, undefined]);
+});
+
+test("a service that never finishes is given up, and a refused registration is not kept", async () => {
+  const busy = { status: 503, body: { detail: { retryable: true } } };
+  const pending = service({ "POST /submissions/": [{ status: 202, body: { status: "submitted", analysis_id: "1" } }], "GET /analyses/": [busy], "GET /files/": [report(AI)] }, "vtai_abc");
+  assert.equal((await scan(FILES, pending.io)).flagged, 1, "an answer it asks to retry is no failure");
+  const waited = pending.slept.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(waited >= 300_000 && waited < 400_000, `${waited} ms`);
+  const unknown = { status: 404, body: { detail: { submission: { status: "submission_unknown" } } } };
+  const lost = service({ "POST /submissions/": [unknown], "GET /submissions/": [unknown] }, "vtai_abc");
+  await assert.rejects(scan(FILES, lost.io), /no receipt/);
+  assert.equal(lost.slept.length, 6);
+  const refused = service({ "POST /agents/register": [{ status: 429, body: {} }] });
+  await assert.rejects(scan(FILES, refused.io), /HTTP 429/);
+  assert.equal(refused.token(), undefined);
+});
+
 test("a file that may hold the person's keys is not shared", () => {
   for (const path of [".env", "a/.env.local", "deploy.pem", "client_secret.json", ".npmrc"]) assert.equal(isShareable({ path }), false, path);
   for (const path of [".env.example", "SKILL.md", "scripts/token.js"]) assert.equal(isShareable({ path }), true, path);
