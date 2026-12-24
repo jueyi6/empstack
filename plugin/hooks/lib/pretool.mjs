@@ -251,7 +251,7 @@ async function route(input, io, picked = false) {
     // Measured on 2.1.346: with no `effort` the spawn takes the caller's on the caller's model and the model's own default on another.
     if (toolInput.model && !toolInput.effort && !picked && toolInput.subagent_type !== "fork")
       return { deny: `[empstack] This Agent call names \`model\` but no \`effort\`, so the subagent runs at your effort if \`model\` is yours and at that model's default if not. Name \`effort\` too.` };
-    const weak = weakReviewer(input.model, toolInput);
+    const weak = !picked && weakReviewer(input.model, toolInput);
     if (weak) return { deny: weak };
     if (toolInput.model || !(await inheritsModel(toolInput.subagent_type, input.cwd, io))) return;
     return {
@@ -302,7 +302,7 @@ async function sameFile(input, io) {
   return { context: collisionNote(input, others) };
 }
 
-// A spawn is routed as the dialog left it: a model the person picked there is not one `route` finds missing, nor short of an effort.
+// A spawn is routed as the dialog left it: a model the person picked there is not one `route` finds missing, short of an effort or too weak for a reviewer.
 async function delegateAndRoute(input, io) {
   const run = (name, check, call) => check(call, io).catch((error) => void io.report(`PreToolUse ${name}`, error, true));
   const delegated = await run("delegate", delegate, input);

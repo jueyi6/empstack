@@ -329,6 +329,16 @@ test("approval on with a dialog: a model picked in the dialog is not refused as 
   assert.equal(out.updatedInput.model, "haiku");
 });
 
+test("approval on with a dialog: a model picked in the dialog runs a reviewer too, though it is weaker than the lead's", async () => {
+  for (const [at, model] of [[1, "sonnet"], [2, "haiku"]]) {
+    const { opts } = dialog((options) => options[at]);
+    const tool_input = { prompt: "Goal: check it.\nSwitch: bug reviewer\n", model: "opus", effort: "high" };
+    const out = await spawn(p1, opts({ extra: { model: "claude-opus-5-5", tool_input } }));
+    assert.equal(out.permissionDecision, undefined, out.permissionDecisionReason);
+    assert.equal(out.updatedInput.model, model);
+  }
+});
+
 test("approval on with a dialog that answers nothing: the spawn waits for a typed yes, and keeps its model", async () => {
   for (const nothing of [undefined, null, ""]) {
     const { opts } = dialog(() => nothing);
