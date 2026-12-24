@@ -5,7 +5,7 @@
 ### Fixed
 
 - Switchboard and `settings.json`: a change made in one session no longer undoes one another session saves at the same moment, and a switchboard read while another session is writing it is no longer replaced with defaults. The sidebar and the autocompact sync now save only if the file is still as they read it, and otherwise read it again.
-- Worktree cleanup: on Windows, a worktree with paths over 260 characters, such as a deep `node_modules`, is now removed whole. Git stopped at `Filename too long`, leaving the folder behind but no longer listed as a worktree.
+- Worktree cleanup: on Windows, a worktree with paths over 260 characters, such as a deep `node_modules`, is now removed whole. Git stopped at `Filename too long`, leaving the folder behind but no longer listed as a worktree. A worktree a program still runs in, such as a dev server, is now left whole; its files were deleted in part.
 - After a compaction, Claude is no longer told to read again a skill whose text it still has. Claude Code puts back the skills loaded with the Skill tool, and empstack's note listed them as gone. Skills and playbooks opened as files are still listed.
 - `mcp idle`: a setting the Claude desktop app saves to its config file while empstack is changing it is no longer lost.
 
