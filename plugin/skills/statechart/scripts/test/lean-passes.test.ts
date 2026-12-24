@@ -100,3 +100,11 @@ test("a proof just over the cap loses just enough blocks to fit it", () => {
   assert.equal(blocksDrawn(proofOf(splits(20))), "Proof blocks: 39 drawn of 41");
   assert.equal(blocksDrawn(proofOf(splits(30))), "Proof blocks: 39 drawn of 61");
 });
+
+test("letters of any script stay readable in the chart's text", () => {
+  const { files } = compileLean(proofOf({ goal: "∀ 수 : ℕ, 수 ≤ 수 + 1 ∧ 0 < ℝ", tactic: "exact 증명" }), {
+    tactics: true,
+  });
+  const chart = files.get("proof.mmd") ?? "";
+  assert.ok(chart.includes('"⊢ ∀ 수 : ℕ, 수 ≤ 수 + 1 ∧ 0 #60; ℝ<br/>────────<br/>exact 증명"'), chart);
+});

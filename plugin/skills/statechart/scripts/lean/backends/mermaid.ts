@@ -2,7 +2,7 @@ import type { Flow, FlowEdge, FlowNode, FlowShape } from "../ir.ts";
 
 const SAFE_ASCII = /^[A-Za-z0-9 !'()+,\-./=?[\]{}:;_]$/;
 const LEAN_MATH = /^[⊢∀∃∈∉∧∨¬→↔←≤≥≠⟨⟩·▸×…′─]$/;
-const GREEK = /^[\u0391-\u03A9\u03B1-\u03C9]$/;
+const LETTER = /^[\p{L}\p{N}]$/u;
 const SUB_SUPER =
   /^[\u2080-\u208E\u2090-\u209C\u1D62-\u1D6A\u2070\u00B9\u00B2\u00B3\u2074-\u2079]$/;
 const WHITE = /\p{White_Space}/u;
@@ -15,7 +15,7 @@ const C4 = /C4(?=Container|Component|Dynamic|Deployment)/g;
 
 function isSafeChar(ch: string): boolean {
   if (PLACEHOLDER.test(ch)) return false;
-  return SAFE_ASCII.test(ch) || LEAN_MATH.test(ch) || GREEK.test(ch) || SUB_SUPER.test(ch);
+  return SAFE_ASCII.test(ch) || LEAN_MATH.test(ch) || LETTER.test(ch) || SUB_SUPER.test(ch);
 }
 
 export function encodeText(text: string): string {
