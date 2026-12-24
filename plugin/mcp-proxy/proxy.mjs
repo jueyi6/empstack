@@ -60,10 +60,15 @@ const cacheFile = (() => {
   return join(dir, `${label.replace(/[^\w.-]/g, "_")}-${key}.json`);
 })();
 
+// A list the server could not give, which says nothing of the tools it has. "Method not found" is an answer.
+const isFailed = (list) => list.error !== undefined && list.error.code !== -32601;
+
 function readCache() {
   try {
     const c = JSON.parse(readFileSync(cacheFile, "utf8"));
-    return c?.v === 1 && c.initialize && c.lists ? c : null;
+    if (c?.v !== 1 || !c.initialize || !c.lists) return null;
+    for (const [method, list] of Object.entries(c.lists)) if (isFailed(list)) delete c.lists[method];
+    return c;
   } catch {
     return null;
   }
@@ -294,7 +299,7 @@ async function listAll(s, method) {
   const result = { ...first.result };
   for (let page = 0; result.nextCursor && page < 100; page++) {
     const next = await request(s, method, { cursor: result.nextCursor }, LIST_MS);
-    if (next.error) break;
+    if (next.error) return { error: next.error };
     result[key] = [...(result[key] ?? []), ...(next.result[key] ?? [])];
     result.nextCursor = next.result.nextCursor;
   }
@@ -303,10 +308,14 @@ async function listAll(s, method) {
 }
 
 async function refreshCache(s, announce) {
-  const lists = {};
-  for (const method of Object.keys(LISTS)) lists[method] = await listAll(s, method);
-  if (s.state === "gone") return;
   const old = cache;
+  const lists = {};
+  for (const method of Object.keys(LISTS)) {
+    const list = await listAll(s, method);
+    // Kept, a failure would hide the tools from every later session, since only a tool call starts the server. Without a list the next one asks.
+    lists[method] = isFailed(list) ? old?.lists[method] : list;
+  }
+  if (s.state === "gone") return;
   cache = {
     v: 1,
     protocolVersion: (clientInit ?? defaultInit()).protocolVersion,

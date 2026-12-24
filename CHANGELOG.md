@@ -115,6 +115,7 @@
 - Sidebar: "This turn" keeps the playbooks and skills it lists until your next request. It emptied in the middle of a turn when a background command or subagent finished, or when you typed something while Claude was working.
 - Sidebar: a `claude -p` run whose command changed to another folder first shows its tokens when it ends. It showed none, as Claude Code gives no time for the folder its transcript is in.
 - Sidebar: a background `claude -p` run stays "running" while its command waits for input or a monitor reports something, and one Claude Code stopped reads "stopped". Any notice about it turned the row to "completed".
+- `mcp idle`: a server that once failed to list its tools, for instance for want of a key, no longer stays without tools in every later session. The failure was kept as its list, and only a tool call would have started it again.
 - `mcp idle` no longer loses a server the Claude desktop app, or another session, added to its config while empstack was rewriting it, and a full disk no longer leaves the config half written: it is replaced whole.
 - `mcp idle`: a `claude -p` run no longer edits the desktop app's MCP configs, nor puts the line asking for a desktop app restart in its answer.
 - The system prompt overlay no longer carries seven passages of the desktop app's own prompt. It now moves the lines it finds in the live prompt, as its other entries always did.

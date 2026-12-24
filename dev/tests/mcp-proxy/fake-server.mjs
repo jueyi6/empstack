@@ -3,12 +3,13 @@
 // FAKE_TOOLS: file holding comma-separated tool names, read at start.
 // FAKE_CALLS (optional): file that gets the name of each tool called.
 // FAKE_PLAIN_TOOLS (optional): declare `tools: {}`, as a server does that never sets listChanged.
+// FAKE_LIST_ERROR (optional): a file; while it is there, tools/list fails from the second page on, or at once without pages.
 // FAKE_PAGE (optional): how many tools each page of tools/list holds.
 // FAKE_DEAF (optional): keep running at the end of stdin and at SIGTERM.
 // FAKE_ARGV (optional): file that gets this server's arguments as JSON.
 // It spawns one long-lived child, as launchers do, so the tests can see the tree die.
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 // Detached on Windows, where a node parent would otherwise take it down through its
 // job object. A launcher's python child outlives its parent the same way.
@@ -33,6 +34,7 @@ const handlers = {
   "tools/list": (p) => {
     const size = Number(process.env.FAKE_PAGE) || tools.length;
     const end = Number(p.cursor ?? 0) + size;
+    if ((p.cursor || size >= tools.length) && process.env.FAKE_LIST_ERROR && existsSync(process.env.FAKE_LIST_ERROR)) throw new Error("no key");
     return { tools: tools.slice(end - size, end), ...(end < tools.length && { nextCursor: String(end) }) };
   },
   "tools/call": async (p) => {
@@ -70,7 +72,7 @@ process.stdin.on("data", (chunk) => {
     if (msg.id === undefined) continue;
     const handler = handlers[msg.method];
     if (!handler) send({ id: msg.id, error: { code: -32601, message: "Method not found" } });
-    else Promise.resolve(handler(msg.params ?? {})).then((result) => send({ id: msg.id, result }));
+    else Promise.resolve(msg.params ?? {}).then(handler).then((result) => send({ id: msg.id, result }), (e) => send({ id: msg.id, error: { code: -32603, message: e.message } }));
   }
 });
 if (process.env.FAKE_DEAF) {

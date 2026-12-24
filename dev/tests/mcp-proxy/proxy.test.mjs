@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -297,6 +297,35 @@ it("the cache holds every page of a long tool list", async () => {
   const { tools, nextCursor } = (await c.request("tools/list")).result;
   assert.deepEqual([tools.map((x) => x.name), nextCursor, t.starts().length], [["a", "b", "c", "d", "e"], undefined, before]);
   await c.close();
+});
+
+it("a tool list that failed once is asked for again by the next session, and a good one stays", async () => {
+  for (const page of ["", "2"]) {
+    const t = setup("a,b,c");
+    const broken = join(t.dir, "broken");
+    const env = { ...t.env, FAKE_PAGE: page, FAKE_LIST_ERROR: broken };
+    const names = async () => {
+      const c = client(env);
+      await c.open();
+      const found = [];
+      for (let cursor, more = true; more; more = cursor !== undefined) {
+        const { result } = await c.request("tools/list", cursor && { cursor });
+        found.push(...(result?.tools ?? []).map((x) => x.name));
+        cursor = result?.nextCursor;
+      }
+      await c.request("tools/call", { name: "a" });
+      await c.close();
+      return found;
+    };
+    writeFileSync(broken, "");
+    await names();
+    rmSync(broken);
+    assert.deepEqual(await names(), ["a", "b", "c"], `pages of ${page || "all"}`);
+    writeFileSync(broken, "");
+    await names();
+    rmSync(broken);
+    assert.deepEqual(await names(), ["a", "b", "c"], "a later failure leaves the list alone");
+  }
 });
 
 it("tools a running server adds are still listed after its idle stop", async () => {
