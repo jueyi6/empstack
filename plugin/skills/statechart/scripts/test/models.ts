@@ -11,6 +11,18 @@ export type Model = {
 };
 
 export const MODELS: { [name: string]: Model } = {
+  // Its first value reads like a view's mistake.
+  Unset: {
+    tla: `---- MODULE Unset ----
+VARIABLE phase
+Init == phase = "undefined"
+Set == phase = "undefined" /\\ phase' = "ready"
+Next == Set
+====
+`,
+    init: [{ phase: "undefined" }],
+    next: { Set: (s) => s.phase === "undefined" && { phase: "ready" } },
+  },
   // Playing needs a loaded file and a network.
   Player: {
     tla: `---- MODULE Player ----

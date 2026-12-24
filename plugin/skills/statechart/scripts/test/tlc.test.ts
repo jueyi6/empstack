@@ -107,6 +107,18 @@ test("a view that fails on a state costs the chart, not the finished check", { s
   });
 });
 
+test("a model value spelled undefined is drawn without a view, and named when the view fails", { skip }, () => {
+  checkModel("Unset", { config: "CHECK_DEADLOCK FALSE\n" }, ({ status, stderr, file }) => {
+    assert.equal(status, 0, stderr);
+    assert.match(file("chart.mmd") ?? "", /^  s0: "undefined"$/m);
+  });
+  checkModel("Unset", { config: "", view: "export const state = () => null;\n" }, ({ status, stderr, file }) => {
+    assert.equal(status, 2);
+    assert.match(stderr, /^The view's state\(\) returned null/);
+    assert.match(file("report.md") ?? "", /## NoDeadlock breaks\nThe shortest path has 1 step:\n0\. "undefined"\n1\. Set: "ready"$/m);
+  });
+});
+
 test("a long check says each minute how far it is", { skip: skip || !!process.env.TLA2TOOLS }, () => {
   // Makes a minute last 200 ms.
   const quick = "data:text/javascript,const every = setInterval; globalThis.setInterval = (f, ms) => every(f, ms / 300);";
