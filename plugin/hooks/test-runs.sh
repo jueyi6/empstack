@@ -94,7 +94,8 @@ __es_cwd=$PWD
 __es_file=$EMPSTACK_TEST_RUNS/programs
 __es_path=
 __es_have=
-{ IFS= read -r __es_path && IFS= read -r __es_have; } 2>/dev/null <"$__es_file"
+# zsh reports a missing file past a 2>/dev/null of the same command, so that one stands outside.
+{ { IFS= read -r __es_path && IFS= read -r __es_have; } <"$__es_file"; } 2>/dev/null
 if [ "$__es_path" != "$PATH" ] || [ -z "$__es_have" ]; then
   __es_have=' '
   for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
