@@ -58,6 +58,10 @@ process.stdin.on("end", () => {
     ];
     return process.stdout.write(events.map((e) => JSON.stringify(e)).join("\\n") + "\\n");
   }
+  if (mode === "help") {
+    const answers = Object.fromEntries([...stdin.split("Requests:")[1].matchAll(/^(\\S+): /gm)].map((m) => [m[1], "skill:help"]));
+    return process.stdout.write(JSON.stringify({ result: JSON.stringify(answers), total_cost_usd: 0.01 }));
+  }
   if (mode === "judge") {
     const file = argv.indexOf("--system-prompt-file");
     const system = file >= 0 ? readFileSync(argv[file + 1], "utf8") : argv[argv.indexOf("--system-prompt") + 1];
@@ -197,4 +201,14 @@ test("invoke.mjs appends the --app-prompt file to each session, and warns when t
   assert.doesNotMatch(withFile, /no --app-prompt/);
   assert.match(without, /^MISS control-en: expected none, got no-append$/m);
   assert.match(without, /^no --app-prompt: /m);
+});
+
+test("descriptions.mjs shows the score of the skills the model sees apart from the whole", () => {
+  const r = spawnSync(process.execPath, [join(here, "descriptions.mjs"), "--named", "--runs", "2"], { env: { ...process.env, FAKE_CLAUDE: "help" }, encoding: "utf8" });
+  const requests = readFileSync(join(here, "requests.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).expected);
+  const seen = requests.filter((id) => ["empstack", "help", "diagram", "adaptive-autocompact", "prompt-overlay"].includes(id.replace("skill:", "")));
+  const right = seen.filter((id) => id === "skill:help").length;
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(`working tree: ${((100 * right) / requests.length).toFixed(1)}% `));
+  assert.ok(r.stdout.includes(`the 5 skills the model sees: ${((100 * right) / seen.length).toFixed(1)}% (`) && r.stdout.includes(`), ${seen.length} requests`), r.stdout);
 });

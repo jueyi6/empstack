@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { added, caseList, eventTotals, fixture, percentile, regressed, session, stats } from "./hook-bench.mjs";
 
 test("median and p90 are nearest-rank", () => {
@@ -57,4 +59,10 @@ test("a turn end is timed over a transcript as long as a real session's", () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("bench-reach prints the spread beside each median", () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("bench-reach.mjs", import.meta.url)), "--base", "HEAD", "--files", "10", "--mb", "1", "--runs", "2"], { encoding: "utf8" });
+  assert.match(r.stdout, /^unvisitedUses +HEAD: median \d+ ms, p90 \d+ ms +this tree: median \d+ ms, p90 \d+ ms$/m, r.stderr);
+  assert.match(r.stdout, /^Stop hook +HEAD: median \d+ ms, p90 \d+ ms +this tree: median \d+ ms, p90 \d+ ms$/m);
 });

@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import { stats } from "./hook-bench.mjs";
 import { buildRepo, buildTranscript } from "./long-session.mjs";
 import { count } from "./measure.mjs";
 
@@ -32,7 +33,7 @@ const root = join(work, "repo");
 
 function hooksAt(rev) {
   const dir = join(work, `hooks-${rev.replace(/[^\w.-]/g, "_")}`);
-  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks", "dev/tests/hooks/node-io.mjs"], { encoding: "utf8" });
+  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks", "dev/tests/hooks/node-io.mjs", "dev/tests/no-git-env.mjs"], { encoding: "utf8" });
   for (const path of list.split("\n").filter((p) => p)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), execFileSync("git", ["-C", here, "show", `${rev}:${path}`]));
@@ -41,28 +42,23 @@ function hooksAt(rev) {
 }
 
 const ms = (start) => Number(process.hrtime.bigint() - start) / 1e6;
-const median = (list) => {
-  const s = [...list].sort((a, b) => a - b);
-  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-};
+const shown = (list) => (({ median, p90 }) => `median ${median.toFixed(0)} ms, p90 ${p90.toFixed(0)} ms`)(stats(list));
 
-async function time(hooks, lines, transcript) {
+// The hooks of one tree: `uses` and `stop` each time one run.
+async function side(hooks, lines, transcript) {
   const load = (name) => import(pathToFileURL(join(hooks, "lib", name)).href);
   const { unvisitedUses } = await load("reach.mjs");
   const nodeIo = (await load("../../../dev/tests/hooks/node-io.mjs").catch(() => undefined))?.nodeIo;
   const io = nodeIo?.();
   const handle = (await load("events.mjs").catch(() => undefined))?.handle;
   const inModule = !JSON.parse(readFileSync(join(hooks, "hooks.json"), "utf8")).hooks?.Stop;
-  const inProcess = [];
-  let found;
-  for (let i = 0; i < RUNS; i++) {
+  const got = { inProcess: [], hook: [] };
+  const uses = async () => {
     const start = process.hrtime.bigint();
-    found = await unvisitedUses(lines, io);
-    inProcess.push(ms(start));
-  }
-  const hook = [];
-  let context;
-  for (let i = 0; i < RUNS; i++) {
+    got.found = await unvisitedUses(lines, io);
+    got.inProcess.push(ms(start));
+  };
+  const stop = async () => {
     const env = {
       ...process.env,
       EMPSTACK_STATE_DIR: mkdtempSync(join(work, "state-")),
@@ -72,11 +68,11 @@ async function time(hooks, lines, transcript) {
     const input = { session_id: "bench", transcript_path: transcript, cwd: root, hook_event_name: "Stop", stop_hook_active: false };
     const moduleIo = inModule && nodeIo(env);
     const start = process.hrtime.bigint();
-    if (inModule) context = (await handle(input, moduleIo)).map((answer) => answer.context).join("\n\n");
-    else context = JSON.parse(spawnSync(process.execPath, [join(hooks, "guard.mjs")], { input: JSON.stringify(input), env, encoding: "utf8" }).stdout).hookSpecificOutput?.additionalContext;
-    hook.push(ms(start));
-  }
-  return { inProcess, hook, found, context };
+    if (inModule) got.context = (await handle(input, moduleIo)).map((answer) => answer.context).join("\n\n");
+    else got.context = JSON.parse(spawnSync(process.execPath, [join(hooks, "guard.mjs")], { input: JSON.stringify(input), env, encoding: "utf8" }).stdout).hookSpecificOutput?.additionalContext;
+    got.hook.push(ms(start));
+  };
+  return { got, uses, stop };
 }
 
 try {
@@ -92,13 +88,15 @@ try {
     grepMs.push(ms(start));
   }
 
-  const base = await time(hooksAt(opt.base), lines, transcript);
-  const head = await time(join(here, "plugin", "hooks"), lines, transcript);
+  const sides = [await side(hooksAt(opt.base), lines, transcript), await side(join(here, "plugin", "hooks"), lines, transcript)];
+  // The trees take turns, and each starts every other round, so a machine that slows down or warms up slows both.
+  for (const step of ["uses", "stop"]) for (let i = 0; i < RUNS; i++) for (const one of i % 2 ? [...sides].reverse() : sides) await one[step]();
+  const [base, head] = sides.map(({ got }) => got);
   const mb = (Buffer.byteLength(lines.map((l) => JSON.stringify(l)).join("\n")) / 1024 / 1024).toFixed(1);
   console.log(`Input: ${mb} MB transcript, ${FILES} files that use the renamed name, ${RUNS} runs each.`);
-  console.log(`git grep alone: median ${median(grepMs).toFixed(0)} ms.`);
-  console.log(`unvisitedUses   ${opt.base}: median ${median(base.inProcess).toFixed(0)} ms   this tree: median ${median(head.inProcess).toFixed(0)} ms`);
-  console.log(`Stop hook       ${opt.base}: median ${median(base.hook).toFixed(0)} ms   this tree: median ${median(head.hook).toFixed(0)} ms`);
+  console.log(`git grep alone: ${shown(grepMs)}.`);
+  console.log(`unvisitedUses   ${opt.base}: ${shown(base.inProcess)}   this tree: ${shown(head.inProcess)}`);
+  console.log(`Stop hook       ${opt.base}: ${shown(base.hook)}   this tree: ${shown(head.hook)}`);
   console.log(`Unopened callers: ${head.found?.files.length ?? "none"} listed, ${head.found?.wide.map((w) => `${w.name} in ${w.count}`).join(", ") || "no wide name"}.`);
   const same = isDeepStrictEqual(base.found, head.found) && base.context === head.context;
   console.log(same ? "Same answer from both." : "The answers differ.");

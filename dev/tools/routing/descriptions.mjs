@@ -7,6 +7,8 @@
 //   node dev/tools/routing/descriptions.mjs --base HEAD    and the descriptions at HEAD
 //   --named   show the real names, as the model's skill listing does
 //   --runs N  judge calls per set, 3 by default. The median is reported.
+// The second line is the score that counts in a session: of the skills in the model's listing. empstack starts the
+// others by path, so the model never picks one by its description.
 // Needs a signed-in claude CLI. A call costs about $0.08 with sonnet.
 // JUDGE_MODEL picks another model.
 import { parseArgs } from "node:util";
@@ -50,24 +52,27 @@ async function bench(label, set) {
   for (const r of results) if (!r.ok) console.error(`${label}: ${r.error}`);
   let unknown = 0;
   const misses = new Map();
-  const accuracies = done.map((r) => {
-    let correct = 0;
+  const seen = set.filter((item) => item.isSeen && item.id.startsWith("skill:"));
+  const seenIds = new Set(seen.map((item) => item.id));
+  const seenAsked = asked.filter((q) => seenIds.has(q.expected));
+  const share = (some, r) => (100 * some.filter((q) => r.got.get(q.id) === q.expected).length) / some.length;
+  const score = (some) => {
+    const each = done.map((r) => share(some, r));
+    return `${done.length ? median(each).toFixed(1) + "%" : "no result"} (${each.map((a) => a.toFixed(1)).join(" ")}), ${some.length} requests`;
+  };
+  for (const r of done)
     for (const q of asked) {
       const got = r.got.get(q.id);
       if (!got) unknown++;
-      if (got === q.expected) correct++;
       const miss = `${q.id} ${q.expected} -> ${got ?? "?"}`;
       if (got !== q.expected) misses.set(miss, (misses.get(miss) ?? 0) + 1);
     }
-    return (100 * correct) / asked.length;
-  });
   const chars = set.reduce((n, item) => n + item.description.length, 0);
-  const each = accuracies.map((a) => a.toFixed(1)).join(" ");
   const head =
-    `${label}: ${done.length ? median(accuracies).toFixed(1) + "%" : "no result"} (${each}), ${asked.length} requests, ` +
+    `${label}: ${score(asked)}, ` +
     `${set.length} items, ${chars} chars, ${results.length - done.length} failed runs, ${unknown} unknown answers, ${dollars(results)}`;
   const lines = [...misses].sort((a, b) => b[1] - a[1]).map(([miss, n]) => `  ${miss} (${n}/${done.length})`);
-  return { ok: done.length > 0, text: [head, ...lines].join("\n") };
+  return { ok: done.length > 0, text: [head, `  the ${seen.length} skills the model sees: ${score(seenAsked)}`, ...lines].join("\n") };
 }
 
 console.log(`judge ${MODEL}, ${opts.named ? "names shown" : "names hidden"}, ${runs} runs per set`);

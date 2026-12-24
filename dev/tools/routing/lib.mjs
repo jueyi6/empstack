@@ -102,7 +102,10 @@ export function items(ref) {
     ...paths.filter(agent).map((path) => ({ id: `agent:${agent(path)}`, name: agent(path), path })),
   ];
   const texts = ref ? show(ref, found.map((f) => f.path)) : found.map((f) => readFileSync(join(root, f.path), "utf8"));
-  return found.map(({ id, name }, i) => ({ id, name, description: frontmatter(texts[i])?.description ?? "" }));
+  return found.map(({ id, name }, i) => {
+    const fields = frontmatter(texts[i]);
+    return { id, name, description: fields?.description ?? "", isSeen: fields?.["disable-model-invocation"] !== "true" };
+  });
 }
 
 function show(ref, paths) {

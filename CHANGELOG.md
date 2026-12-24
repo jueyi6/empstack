@@ -42,6 +42,7 @@
 - For maintainers: the real hooks module now also runs in plain Node, so CI tests, without the `claude` program, that a GPT or Gemini request goes to its own bridge without the person's Claude sign-in, that the overlay and the output fold share one request, that other plugins' requests are left alone, and that a sidebar the person closed stays closed.
 - Repo tooling: the TLA+ half of `statechart` has tests for what its charts say: which states and arrows exist, which way the arrows point, which states break a rule, and TLC's exit codes. Arrows drawn backwards passed every test.
 - Repo tooling: tests now hold the verdict and the proof chart of seven small Lean theorems, with facts recorded from the real Lean: a gap, a `native_decide`, a custom axiom, an open goal and clean proofs. Set `LEAN_SYSROOT` to compare the recorded facts with your own Lean.
+- Repo tooling: `routing/descriptions.mjs` shows the score of the skills in the model's listing on a line of its own, as empstack starts every other skill by path. `bench-reach.mjs` prints the 90th percentile beside each median, and the two trees take turns instead of one running after the other.
 
 ### Fixed
 
