@@ -3,7 +3,6 @@ import { agentFile as readAgentFile } from "./agent-file.mjs";
 import { agentKey, failKey } from "./identity.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { markStart } from "./pending-start.mjs";
-import { sha256 } from "./prompt-overlay.mjs";
 import { okDoc } from "./layout.mjs";
 import { TAIL_BYTES, agentFile, isBoundary, isPrompt, json, parseJsonl, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { PICK_MODEL, isAboveHaiku, modelCalls } from "./model-calls.mjs";
@@ -327,7 +326,7 @@ async function delegateAndRoute(input, io) {
 
 // A check that fails is skipped; the first deny wins, in this order.
 // A session started with no `model` runs on the starting session's model, however small its job. There is no value that
-// says "inherit", so the first such call is refused and the same call sent again goes through.
+// says "inherit", so the first such call of a request is refused and the next goes through, as a brief written again is seldom word for word the same.
 const START_SESSION = "mcp__ccd_session__start_session";
 // The call is refused, never rewritten: a rewrite gets no verdict from auto mode.
 async function nestedStart(input, io) {
@@ -340,8 +339,8 @@ async function nestedStart(input, io) {
 }
 async function sessionModel(input, io) {
   const i = input.tool_input ?? {};
-  if (input.tool_name !== START_SESSION || i.model !== undefined || i.proposal_id !== undefined || i.initiation === "offer" || i.context === "fork") return;
-  if (!(await claim(input, io, "start-session-model", (await sha256(JSON.stringify(i))).slice(0, 16)))) return;
+  if (input.tool_name !== START_SESSION || i.model !== undefined || i.proposal_id !== undefined || i.initiation === "offer" || i.context === "fork" || i.target === "cloud") return;
+  if (!(await claim(input, io, "start-session-model", (await readDoc(input, io, "cycle"))?.id ?? "none"))) return;
   return {
     deny: "[empstack] This session names no `model`, so it would run on yours, however small its job. Pass a cheaper `model` (and `effort`) for mechanical, read-only or capture work; to keep yours, send the same call again.",
   };

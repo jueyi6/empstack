@@ -109,6 +109,7 @@
 - An agent file whose tools stand on one line with a rule in parentheses, such as `tools: Read, Bash(git log:*)`, now takes the auto-compact size you set for it. The sidebar said that `tools` does not read.
 - With `subagent approval: on`, a reviewer subagent starts on the model you pick in the dialog. After `All on Haiku` or `All on Sonnet` every reviewer was refused as weaker than the main model, whatever model Claude named.
 - The `subagent approval` dialog names the model and effort the first subagent will run on. Where a switch pins one, such as `default: sonnet low`, it named the model Claude had asked for.
+- A desktop-app session started without a `model` is held back at most once per request. The same start in slightly other words was refused again, brief and all. A cloud session is not held back, since the app ignores the model there.
 
 ## 0.15.51.28 (2026-12-24)
 
