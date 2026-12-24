@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testRuns } from "../../../plugin/hooks/lib/test-runs.mjs";
 import { prune } from "../../../plugin/hooks/lib/entry.mjs";
@@ -139,10 +139,10 @@ const HOOK = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json",
 
 // The SessionStart command writes the environment script, which runs ahead of `cmd` as Claude Code runs it.
 // Without NODE_TEST_CONTEXT, which turns a nested `node --test` into a child that exits 0.
-function sh(cmd, shell = "bash") {
+function sh(cmd, shell = "bash", extra = {}) {
   const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
   const { NODE_TEST_CONTEXT, ...base } = process.env;
-  const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+  const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
   const r = spawnSync(shell, ["-c", `. "${data}/env.sh"; ${cmd}`], { encoding: "utf8", env });
   return { ...r, runs: `${data}/test-runs/${SESSION}` };
@@ -238,7 +238,38 @@ test("the functions load and record under a POSIX sh", () => {
   const work = mkdtempSync(join(tmpdir(), "empstack-work-"));
   const file = join(work, "z.test.mjs").replaceAll("\\", "/");
   writeFileSync(file, 'import { test } from "node:test";\ntest("ok", () => {});\n');
-  const r = sh(`node --test '${file}' > /dev/null; echo "rc=$?"`, "sh");
+  const r = sh(`{ node --test '${file}'; echo "rc=$?"; } | tail -1`, "sh");
   assert.match(r.stdout, /rc=0/, r.stderr);
   assert.equal(list(r.runs).filter((n) => n.endsWith(".rc")).length, 1, r.stderr);
+});
+
+// A folder of stand-in programs, first on PATH.
+function programs(files) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-bin-"));
+  for (const [name, script] of Object.entries(files)) {
+    writeFileSync(join(dir, name), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, name), 0o755);
+  }
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  return { dir: dir.replaceAll("\\", "/"), env: { [key]: [dir, process.env[key]].join(delimiter) } };
+}
+
+test("a test run that no filter reads prints as it goes", () => {
+  const { env } = programs({ pytest: "echo first; sleep 3; echo last" });
+  const r = sh(`f=$(mktemp); pytest >"$f" & n=0; while [ ! -s "$f" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done; cat "$f"; wait`, "bash", env);
+  assert.equal(r.stdout, "first\n", r.stderr);
+  assert.deepEqual(list(r.runs), []);
+});
+
+test("a watch run under a filter is not held back for its end", () => {
+  const { env } = programs({ npm: "echo ran", npx: "echo ran" });
+  const r = sh("npm run test:watch | cat; npm test -- --watch | cat; npx jest --watchAll | cat; npx jest --watchAll=false | cat", "bash", env);
+  assert.equal(r.stdout, "ran\n".repeat(4), r.stderr);
+  assert.equal(list(r.runs).filter((n) => n.endsWith(".rc")).length, 1, "only the run told not to watch is kept");
+});
+
+test("errors sent to a file of their own stay out of the filtered output", () => {
+  const { env } = programs({ pytest: "echo out; echo err >&2" });
+  const r = sh(`f=$(mktemp); pytest 2>"$f" | cat; echo "file: $(cat "$f")"; pytest 2>&1 | sort`, "bash", env);
+  assert.equal(r.stdout, "out\nfile: err\nerr\nout\n", r.stderr);
 });

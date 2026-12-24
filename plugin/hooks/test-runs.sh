@@ -1,14 +1,16 @@
 # Sourced before each Bash command: the SessionStart command in hooks.json adds it to CLAUDE_ENV_FILE.
-# A test run writes its whole output to a file and then prints it, so a
-# `| head`, `| tail` or `| grep` after it cuts only what is shown: the run is
+# A test run into a pipe writes its whole output to a file and then prints it, so
+# a `| head`, `| tail` or `| grep` after it cuts only what is shown: the run is
 # not killed by the closed pipe, the file keeps everything, and the real exit
 # code is saved for the PostToolUse check (lib/test-runs.mjs) to report.
+# With no pipe nothing is cut, and the run prints as it goes.
 
 __empstack_test() {
+  [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   { [ -n "$EMPSTACK_TEST_RUNS" ] && mkdir -p "$__es_d" && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
   printf '%s\n' "$*" >"$__es_f.cmd"
-  command "$@" >"$__es_f" 2>&1
+  if [ /dev/stdout -ef /dev/stderr ]; then command "$@" >"$__es_f" 2>&1; else command "$@" >"$__es_f"; fi
   __es_rc=$?
   printf '%s\n' "$__es_rc" >"$__es_f.rc"
   cat "$__es_f" 2>/dev/null
@@ -18,6 +20,10 @@ __empstack_test() {
 __empstack_is_test() {
   __es_p=$1
   shift
+  # A watch run never ends, so its output would never be printed.
+  for __es_a in "$@"; do
+    case $__es_a in --watch | --watch=true | --watchAll | --watchAll=true | test:watch | test:watch:* | test:*:watch) return 1 ;; esac
+  done
   case $__es_p in
     pytest) return 0 ;;
     node)
