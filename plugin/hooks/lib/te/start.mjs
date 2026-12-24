@@ -45,12 +45,16 @@ export function proposed({ removed, kept }, { proposal = [], auto_apply_refused 
   return { notice: say(`${waiting.length} tool(s) went unused in this repository's recent sessions (${few(waiting)}). Review with \`${PRUNE}\`; ${next}`) };
 }
 
-export function paused(pausedAt, seen) {
+export const broken = (file) => ({ notice: say(`\`${file}\` is not valid JSON (a stray comma, for example), so TokenEconomizer is off until it is. As no settings at all, it would turn on what you switched off.`) });
+
+export function paused(pausedAt, seen, cfg) {
   if (seen.sidecall_paused === pausedAt) return;
   seen.sidecall_paused = pausedAt;
+  // Setting anything here lifts the pause, so this names one that is on, as it is.
+  const again = cfg.loopguard !== "off" ? `loopguard=${cfg.loopguard}` : `microskills=${cfg.microskills}`;
   return {
     notice: say(
-      "the plugin's own model calls go through `claude -p`, which answered that it is not signed in, so they are paused; facts that need no model call are still learned. `/empstack:te-config set microskills=on` (or `loopguard=on`) tries again.",
+      "the plugin's own model calls go through `claude -p`, which answered that it is not signed in, so they are paused; facts that need no model call are still learned. Run `claude` in a terminal and `/login` there, then `/empstack:te-config set " + again + "` here to try again.",
     ),
   };
 }

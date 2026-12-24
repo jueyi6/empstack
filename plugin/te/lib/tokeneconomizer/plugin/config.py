@@ -412,9 +412,22 @@ _ENV = {"TE_MODE": "mode", "TE_SHADOW": "shadow",
 _ENV_THRESHOLDS = ("TE_SPIRAL_THRESHOLDS", "TE_LOOPGUARD_THRESHOLDS")
 
 
+def _is_broken(path):
+    """empstack: there are settings here that cannot be read, so what they switch off is unknown."""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as fh:
+            text = fh.read()
+        return bool(text.strip()) and not isinstance(json.loads(text), dict)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+
+
 def _read(path):
     try:
-        with open(path, encoding="utf-8-sig") as fh:   # empstack: a BOM (PowerShell 5) is not content
+        # empstack: a BOM (PowerShell 5) is not content, and a cp949 value costs no other setting
+        with open(path, encoding="utf-8-sig", errors="replace") as fh:
             obj = json.load(fh)
         return obj if isinstance(obj, dict) else {}
     except (OSError, ValueError):
@@ -452,9 +465,15 @@ def load_config(root, repo_dir=None, env=None):
     """Merge defaults, the global file, the repository file and the environment."""
     env = os.environ if env is None else env
     cfg = LiveConfig()
+    broken = []
     for label, path in (("global", os.path.join(root, "config.json")),
                         ("repo", os.path.join(repo_dir, "config.json") if repo_dir else None)):
         if path:
+            if _is_broken(path):        # empstack: `{}` would turn on what the file turns off
+                broken.append(path)
+                cfg.warnings.append(f"{label} {path}: cannot be read as JSON, so TokenEconomizer is off "
+                                    "until it is")
+                continue
             for k, v in _old_names_first(_read(path).items()):
                 cfg.set(k, v, source=f"{label} {path}")
     for var, key in _ENV.items():
@@ -466,7 +485,7 @@ def load_config(root, repo_dir=None, env=None):
                 cfg.set("loopguard_thresholds", json.loads(env[var]), source=var)
             except ValueError:
                 cfg.warnings.append(f"{var}: not valid JSON")
-    if str(env.get("TE_DISABLE", "")).strip().lower() in ("1", "true", "yes", "on"):
+    if str(env.get("TE_DISABLE", "")).strip().lower() in ("1", "true", "yes", "on") or broken:
         cfg.enabled = False
     if cfg.loopguard == "stop":
         cfg.warnings.append("loopguard=stop acts as nudge: the plugin no longer stops a turn; a "

@@ -1,5 +1,5 @@
 // What TokenEconomizer does at each hook event, from upstream's plugin/controller.py, on the state files its Python (te/lib) reads and writes.
-import { canonical } from "../identity.mjs";
+import { canonical, sha1 } from "../identity.mjs";
 import { json } from "../lines.mjs";
 import { NONE, leaving } from "../pruning.mjs";
 import { merge } from "../result.mjs";
@@ -25,6 +25,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // json.dumps(indent=2, sort_keys=True), as the Python writes a state file.
 const dump = (v) => JSON.stringify(canonical(v), null, 2);
 
+// A settings file someone broke, by a stray comma say. Read as no settings, it would turn on what it turns off.
+const isBroken = (text) => typeof text === "string" && /[^\s\uFEFF]/.test(text) && !isObject(json(text));
+
 // The session's repository (`found`, else the one it is pinned to, if any), its settings, and what its turns are measured against. Undefined when TokenEconomizer is off.
 async function look(input, io, found) {
   const home = await io.te.home();
@@ -35,7 +38,8 @@ async function look(input, io, found) {
   const store = `${dir}/claude`;
   const [repoFile, envelope] = repo ? await Promise.all([`${dir}/config.json`, `${store}/envelope.json`].map((path) => io.read(path))) : [];
   const cfg = config(json(globalFile), json(repoFile), env);
-  if (!cfg.enabled) return;
+  if (!cfg.enabled || isBroken(globalFile) || isBroken(repoFile)) return;
+  if (globalFile === undefined && (await io.exists(`${home}/config.json`))) return;
   // The on-device model answers the Python alone, so there `te judge` runs the job, with Claude Code's own CLI for a call left to it.
   const isLocal = cfg.local_model === "fm" && cfg.local_roles.some((role) => role === "judge" || role === "nudge") && (await io.isMac());
   const pausedAt = json(pause)?.at;
@@ -83,6 +87,20 @@ const upkeep = (input, shown = []) => ["upkeep", "--session", input.session_id, 
 async function cleanWhileOff(input, io, home) {
   if (home === undefined || (await io.exists(`${home}/masked.json`)) || !(await io.exists(`${home}/repos`))) return;
   await io.later(() => io.te.start(upkeep(input), input.cwd, `${home}/upkeep.log`));
+}
+// Says that a settings file is broken, once per content of it.
+async function brokenConfig(input, io, home) {
+  if (home === undefined) return;
+  const { key } = await identity(input.cwd, await io.te.env(), io);
+  const marker = `${home}/config-told.json`;
+  for (const file of [`${home}/config.json`, `${home}/repos/${key}/config.json`]) {
+    const text = await io.read(file);
+    if (!isBroken(text)) continue;
+    const digest = await sha1(file + text);
+    if (json(await io.read(marker))?.told === digest) return;
+    await io.later(() => io.replace(marker, dump({ told: digest })));
+    return start.broken(file);
+  }
 }
 const keptUp = new Set();
 function keepUp(input, io, { home, repo, store }, shown) {
@@ -191,7 +209,10 @@ export async function sessionStart(input, io) {
   const teHome = await io.te.home();
   if (teHome !== undefined) await writeDefaults(teHome, io).catch((error) => io.report("TokenEconomizer's defaults", error));
   const at = await arrive(input, io);
-  if (!at) return cleanWhileOff(input, io, teHome);
+  if (!at) {
+    await cleanWhileOff(input, io, teHome);
+    return brokenConfig(input, io, teHome);
+  }
   const { home, repo, dir, store, cfg, pausedAt } = at;
   const files = [`${store}/notices.json`, `${store}/injection.json`, `${store}/untool_applied.json`, `${store}/untool.json`, `${store}/history.json`, `${home}/index.json`, `${dir}/repomap.json`];
   const [told, injection, applied, untool, history, index, map] = (await Promise.all(files.map((path) => io.read(path)))).map(json);
@@ -216,7 +237,7 @@ export async function sessionStart(input, io) {
   if (isFresh) answers.push(start.prunedAtStart([...left.hidden]));
   const shown = [];
   if (!cfg.shadow) {
-    if (pausedAt && (cfg.microskills.includes("distiller") || (at.isLocal && cfg.loopguard !== "off"))) answers.push(start.paused(pausedAt, seen));
+    if (pausedAt && (cfg.microskills.includes("distiller") || (at.isLocal && cfg.loopguard !== "off"))) answers.push(start.paused(pausedAt, seen, cfg));
     // Python marks these two as shown, as it alone writes their files.
     if (index?.migration && !index.migration.noticed) {
       shown.push("migration");

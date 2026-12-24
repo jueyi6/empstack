@@ -1042,6 +1042,16 @@ def cmd_probe(args):
     return probe.run(sessions=args.sessions, model=args.model, keep=args.keep)
 
 
+def _try_again(host, cfg):
+    """empstack: how to lift the pause: sign in, then set a setting that is on to what it is."""
+    again = (f"loopguard={cfg.loopguard}" if cfg.loopguard != "off" else
+             f"microskills={cfg.microskills}")
+    if host == "claude":
+        return ("run `claude` in a terminal and `/login` there, then "
+                f"`/empstack:te-config set {again}` to try again")
+    return f"`config set {again}` tries again"
+
+
 def cmd_doctor(args):
     ok = sys.version_info >= (3, 10)
     print(f"python      {sys.version.split()[0]} {'ok' if ok else '(needs >= 3.10)'}")
@@ -1073,7 +1083,7 @@ def cmd_doctor(args):
                   f"`{sidecall.call_name(h)}` said it is not signed in"
                   + (" (or its model's provider comes from an extension the calls do not load: "
                      "`pi_extensions`, `pi_cli`)" if h == "pi" else "") + "; "
-                  f"`config set microskills=on` (or `loopguard=on`) tries again")
+                  + _try_again(h, ctx.config))      # empstack
     if "claude" in agents:
         cat = os.path.join(root, "hosts", "claude", "catalog.json")
         print(f"claude      catalog {'present' if os.path.exists(cat) else 'not probed'}")

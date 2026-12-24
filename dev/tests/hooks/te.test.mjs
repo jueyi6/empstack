@@ -10,6 +10,7 @@ import { needsTe, pythonAt, te, teFailure } from "./python.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { findGit, findShell } from "../../../plugin/hooks/lib/programs.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
+import { sessionStart } from "../../../plugin/hooks/lib/te/events.mjs";
 import { writeDefaults } from "../../../plugin/hooks/lib/te/defaults.mjs";
 
 const teDir = fileURLToPath(new URL("../../../plugin/te", import.meta.url));
@@ -101,6 +102,52 @@ test("a config.json that does not parse stays as it is, and gets the defaults on
   await defaults(env);
   const c = config(env);
   assert.deepEqual([c.toolprune, c.my_setting, c.microskills], ["on", 42, "envfacts"]);
+});
+
+// What the person is told at a session start.
+const told = async (env, repo, id = "s-told") => (await sessionStart({ ...events.SessionStart, source: "startup", session_id: id, cwd: repo, transcript_path: "" }, testIo(teEnv(env))))?.notice ?? "";
+
+test("a config.json that cannot be read as JSON turns TokenEconomizer off and says so once, in the hooks and in Python", needsTe, async () => {
+  const { env, repo } = lab();
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  const file = join(env.TOKENECONOMIZER_HOME, "config.json");
+  const show = () => spawnSync("sh", [te, "--cwd", repo, "config", "show"], { env: teEnv(env), encoding: "utf8" }).stdout;
+  writeFileSync(file, '{"toolprune": "off", "loopguard": "off",}');
+  assert.match(await told(env, repo), /config\.json.*not valid JSON.*off until/);
+  assert.equal(await told(env, repo, "s-2"), "");
+  assert.deepEqual([JSON.parse(show()).enabled, JSON.parse(show()).warnings.length], [false, 1]);
+  writeFileSync(file, '{"toolprune": "off", "loopguard": "off",,}');
+  assert.match(await told(env, repo, "s-3"), /not valid JSON/);
+  // Korean text as Notepad saved it in cp949: the keys still read.
+  writeFileSync(file, Buffer.concat([Buffer.from('{"toolprune": "off", "history_import": false, "paid_model": "'), Buffer.from([0xb0, 0xa1]), Buffer.from('"}')]));
+  assert.doesNotMatch(await told(env, repo, "s-4"), /not valid JSON/);
+  assert.deepEqual([JSON.parse(show()).enabled, JSON.parse(show()).toolprune.toolprune], [true, "off"]);
+  writeFileSync(file, "");
+  assert.equal(JSON.parse(show()).enabled, true);
+});
+
+test("a repository's config.json that is not valid JSON turns TokenEconomizer off there", needsTe, async () => {
+  const { env, repo } = lab();
+  start(env);
+  await told(env, repo, "s-1");
+  const repos = join(env.TOKENECONOMIZER_HOME, "repos");
+  for (const key of readdirSync(repos)) writeFileSync(join(repos, key, "config.json"), "[]");
+  assert.match(await told(env, repo, "s-2"), /repos.*config\.json.*not valid JSON/);
+});
+
+test("the way out of paused model calls names a setting that is on, at the value it has", needsTe, async () => {
+  for (const [settings, says] of [[{ microskills: "envfacts", loopguard: "nudge" }, "loopguard=nudge"], [{ microskills: "envfacts+distiller", loopguard: "off" }, "microskills=envfacts+distiller"]]) {
+    const { env, repo } = lab();
+    const home = env.TOKENECONOMIZER_HOME;
+    mkdirSync(join(home, "hosts", "claude"), { recursive: true });
+    writeFileSync(join(home, "config.json"), JSON.stringify(settings));
+    writeFileSync(join(home, "hosts", "claude", "sidecall.json"), JSON.stringify({ at: 1, reason: "signed out" }));
+    const doctor = spawnSync("sh", [te, "--cwd", repo, "doctor"], { env: teEnv(env), encoding: "utf8" }).stdout;
+    for (const text of [await told(env, repo), ...(doctor.includes("paused since") ? [doctor] : [])]) {
+      assert.ok(text.includes(`te-config set ${says}\``) && text.includes("/login"), text);
+      assert.ok(!text.includes("=on"), text);
+    }
+  }
 });
 
 test("a repository's protect list adds to the global one instead of replacing it", needsTe, () => {
