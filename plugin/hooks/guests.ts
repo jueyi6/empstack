@@ -10,6 +10,7 @@ import { firstRequestSent, offerImages, promptSent } from './images'
 import { startDetached, takes } from './io'
 import { findCodex, findNode, isOurs } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
+import { pickedSpawns } from './lib/pretool.mjs'
 import { COMPANIES as NAMES, type Company, guestOf, valueFor } from './lib/switchboard.mjs'
 import type { GptLimit } from './panel'
 import { board, labels, syncBoard } from './switches'
@@ -377,9 +378,11 @@ export async function offered($: EngineInterface) {
 const turns = guestTurns()
 
 // The Agent tool takes no guest model's name, so such a seat's model is set here, beneath every other change to the spawn.
+// A workflow's agents stay on their own model, as skills/setup says, except one of a guest's own type.
 export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>) {
-  const seat = valueFor(board.models, e.prompt).model
-  const wanted = e.fork ? undefined : guestOf(seat) ? seat : seat === 'auto' || seat === 'inherit' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
+  if (e.fork || pickedSpawns.delete(e.tool_use_id)) return next(e)
+  const seat = e.workflow === undefined ? valueFor(board.models, e.prompt).model : 'auto'
+  const wanted = guestOf(seat) ? seat : seat === 'auto' || seat === 'inherit' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
   const found = await bridgeToSend($, company)

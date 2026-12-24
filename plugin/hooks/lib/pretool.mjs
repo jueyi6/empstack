@@ -246,7 +246,7 @@ function weakReviewer(lead, toolInput) {
 
 // `inherit` drops model and effort, except that empstack's GPT and Gemini types stay on their company, which the person asked for; `auto` leaves the call as written, except that a switchboard's
 // `auto` refuses a spawn that names no model and would run on the caller's. A seat's autocompact size is the hooks module's.
-async function route(input, io, picked = false) {
+async function route(input, io) {
   if (input.tool_name !== "Agent") return;
   const toolInput = input.tool_input ?? {};
   const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
@@ -258,9 +258,9 @@ async function route(input, io, picked = false) {
     };
   if (value.model === "auto") {
     // Measured on 2.1.346: with no `effort` the spawn takes the caller's on the caller's model and the model's own default on another.
-    if (toolInput.model && !toolInput.effort && !picked && toolInput.subagent_type !== "fork")
+    if (toolInput.model && !toolInput.effort && toolInput.subagent_type !== "fork")
       return { deny: `[empstack] This Agent call names \`model\` but no \`effort\`, so the subagent runs at your effort if \`model\` is yours and at that model's default if not. Name \`effort\` too.` };
-    const weak = !picked && weakReviewer(input.model, toolInput);
+    const weak = weakReviewer(input.model, toolInput);
     if (weak) return { deny: weak };
     if (toolInput.model || !(await inheritsModel(toolInput.subagent_type, input.cwd, io))) return;
     return {
@@ -311,12 +311,16 @@ async function sameFile(input, io) {
   return { context: collisionNote(input, others) };
 }
 
-// A spawn is routed as the dialog left it: a model the person picked there is not one `route` finds missing, short of an effort or too weak for a reviewer.
+// The spawns whose model the person picked in the dialog, by tool call, for hooks/guests.ts.
+export const pickedSpawns = new Set();
+
+// The model the person picked in the dialog just now holds over the switchboard, so `route` does not see that spawn.
 async function delegateAndRoute(input, io) {
   const run = (name, check, call) => check(call, io).catch((error) => void io.report(`PreToolUse ${name}`, error, true));
   const delegated = await run("delegate", delegate, input);
   const picked = delegated?.updatedInput;
-  const routed = await run("route", (call) => route(call, io, Boolean(picked)), picked ? { ...input, tool_input: picked } : input);
+  if (picked) pickedSpawns.add(input.tool_use_id);
+  const routed = picked ? undefined : await run("route", route, input);
   // Both reasons at once, so one retry fixes the call. A refused call shows only its reason, so a note riding on it goes there.
   const { context, ...merged } = merge([delegated, routed]);
   const deny = [delegated?.deny, routed?.deny].filter(Boolean);

@@ -339,6 +339,14 @@ test("approval on with a dialog: a model picked in the dialog runs a reviewer to
   }
 });
 
+test("approval on with a dialog: a model picked in the dialog holds over the one a switch pins", async () => {
+  for (const pin of ["sonnet low", "inherit", "gpt"]) {
+    const { opts } = dialog((options) => options[2]);
+    const out = await spawn(p1, opts({ board: `${ON.board}default: ${pin}\n`, extra: { tool_input: { prompt: "x", model: "opus", effort: "high" } } }));
+    assert.deepEqual([out.updatedInput, out.additionalContext], [{ prompt: "x", model: "haiku", effort: "high" }, undefined], pin);
+  }
+});
+
 test("approval on with a dialog: it names the model and effort the switchboard gives the spawn", async () => {
   const first = async (pin, tool_input = {}) => {
     const { asked, opts } = dialog((options) => options[0]);

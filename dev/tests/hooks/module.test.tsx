@@ -5848,6 +5848,27 @@ test('with the Codex CLI here, a subagent type runs on GPT and a fork stays on i
   expect(models).toEqual(['gpt-one', 'opus'])
 })
 
+test('a model picked in the subagent dialog holds over a switch pinned to GPT', async ($, on) => {
+  const { models, calls } = gptWorld(on, { switches: 'subagent approval: on\ndefault: gpt\n', answer: options => options[2], disk: { '/t.jsonl': jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }), used('Read', { file_path: 'C:\\plugins\\empstack\\skills\\empstack\\references\\subagents.md' })) } })
+  await $.session.start(START)
+  const out = await $.tool.call({ tool: 'Agent', tool_use_id: 't1', prompt: 'Goal: x.', description: 'x', model: 'opus', effort: 'high' } as never)
+  expect(out.context ?? []).toEqual([])
+  const [{ model }] = calls.filter(c => c.tool === 'Agent')
+  expect(model).toBe('haiku')
+  await $.agent.spawn({ ...SPAWN, prompt: 'Goal: x.', model } as never)
+  await $.agent.spawn({ ...SPAWN, tool_use_id: 't2', prompt: 'Goal: x.', model } as never)
+  expect(models).toEqual(['haiku', 'gpt-one'])
+})
+
+test("a switch pinned to GPT leaves a workflow's agents on their own model, but not one of the GPT type", async ($, on) => {
+  const { models } = gptWorld(on, { switches: 'default: gpt\n' })
+  await $.session.start(START)
+  const workflow = { runId: 'wf_1', agentIndex: 1 }
+  await $.agent.spawn({ ...SPAWN, subagentType: 'workflow-subagent', workflow, prompt: 'Find it.', model: 'haiku' })
+  await $.agent.spawn({ ...SPAWN, subagentType: 'empstack:gpt', workflow, prompt: 'Find it.', model: 'haiku' })
+  expect(models).toEqual(['haiku', 'gpt-one'])
+})
+
 test('with the switch at inherit, the GPT subagent type still runs on GPT and any other on the main model', async ($, on) => {
   const { models } = gptWorld(on, { switches: 'default: inherit\n' })
   await $.session.start(START)
