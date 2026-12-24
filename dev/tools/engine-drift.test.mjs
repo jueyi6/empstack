@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compare, findings, itemsOf, normalize, parseValidate, partsOf, touches, validateErrors } from "./engine-drift.mjs";
+import { breaks, compare, findings, itemsOf, normalize, paramsOf, parseValidate, partsOf, touches, validateErrors } from "./engine-drift.mjs";
 
 const run = "C:\\Users\\me\\AppData\\Local\\Temp\\drift-1\\cli\\work";
 
@@ -126,4 +126,25 @@ test("findings: a new version, each changed item with empstack's marked, and typ
   ]);
   assert.deepEqual(findings(pin, { ...pin }, [], []), []);
   assert.deepEqual(findings(undefined, now, [], []), ["no record: run with --write once to start one"]);
+});
+
+test("a tool's parameters are kept by name, need and type", () => {
+  const schema = { properties: { path: { type: "string" }, edits: { type: "array" }, value: { anyOf: [{ type: "string" }, { type: "null" }] }, mode: { enum: ["a"] } }, required: ["path"] };
+  assert.equal(paramsOf(schema), "edits:array mode:any path*:string value:string|null");
+  assert.equal(paramsOf({ type: "object" }), "");
+});
+
+test("without a sign-in, a break is a tool or parameter that is gone, retyped or newly required, not a new one", () => {
+  const record = { version: "2.1.353", overlay: 1000, tools: { Bash: "command*:string timeout:number", Read: "file_path*:string", Glob: "pattern*:string" } };
+  const now = { version: "2.1.358", overlay: 990, tools: { Bash: "command*:string timeout:number shell:string", Read: "file_path*:string", Glob: "pattern*:string", New: "x*:string" } };
+  assert.deepEqual(breaks(record, now), []);
+  assert.deepEqual(breaks(record, { ...now, tools: { Bash: "cmd*:string timeout*:number", Read: "file_path*:array" } }), [
+    "tool gone: Glob",
+    "tool Bash: command*:string is gone",
+    "tool Bash: timeout:number is now timeout*:number",
+    "tool Bash: cmd*:string is new and required",
+    "tool Read: file_path*:string is now file_path*:array",
+  ]);
+  assert.match(breaks(record, { ...now, overlay: 600 })[0], /^system prompt overlay: 600 tokens off, under 700/);
+  assert.deepEqual(breaks(undefined, now), ["no record: run with --offline --write once to start one"]);
 });

@@ -4,6 +4,8 @@
 // break a call. This lists what changed since dev/ENGINE.json recorded the engine; port only that.
 //   node dev/tools/engine-drift.mjs                 compare this engine with the record; exit 1 on any finding
 //   node dev/tools/engine-drift.mjs --write         print the findings, then record this engine
+//   node dev/tools/engine-drift.mjs --offline [--write]   only what needs no sign-in and costs nothing, and only what
+//                                                   breaks empstack; .github/workflows/engine.yml runs it every day
 //   node dev/tools/engine-drift.mjs --show <entrypoint> <key>   print one item's text from the last run
 // Readings:
 // - the request, per entrypoint (cli, and claude-desktop as the app's CLAUDE_CODE_ENTRYPOINT):
@@ -15,9 +17,11 @@
 //   hash or deferral. `← empstack` marks what empstack's hooks touch.
 // - types: `claude plugin validate plugin` checks plugin/hooks against the engine's own
 //   declarations; dev/types/engine-known-errors.txt lists the errors that do not matter.
+// - offline, from an empty config folder: those types; the parameters of each tool `claude mcp serve` lists; and the
+//   tokens the system prompt overlay takes off a `claude -p` request that goes to a server on 127.0.0.1.
 // Not covered: MCP servers' text, and the desktop app's own tools and appended prompt.
 // The record is one machine's: another machine's platform, shell or account shows as changes.
-// Needs a signed-in claude CLI; each run costs about $0.02. A failed run exits 2 and keeps its scratch folder.
+// All but --offline needs a signed-in claude CLI and costs about $0.02 a run. A failed run exits 2 and keeps its scratch folder.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -29,6 +33,7 @@ import { defers } from "../../plugin/hooks/tools.ts";
 import { knownErrors, unexcused } from "./hooks-typecheck.mjs";
 import { baseEnv, forget, hostPath, session, transcriptOf, which } from "./live-check.mjs";
 import { isMain, root } from "./measure.mjs";
+import { captureCli, savedBy, shippedTable, weakened } from "./overlay-drift.mjs";
 
 export const RECORD = join(root, "dev", "ENGINE.json");
 export const KNOWN = join(root, "dev", "types", "engine-known-errors.txt");
@@ -132,6 +137,29 @@ export function validateErrors(r) {
   return errors;
 }
 
+// `name*:type` for each parameter of a tool's schema, * marking a required one.
+export function paramsOf(schema) {
+  const type = (p) => [p.type ?? p.anyOf?.map(type) ?? "any"].flat().join("|");
+  return Object.entries(schema?.properties ?? {}).map(([name, p]) => `${name}${schema.required?.includes(name) ? "*" : ""}:${type(p)}`).sort().join(" ");
+}
+
+// What in `now` breaks a caller written for `record`: a new tool or optional parameter does not.
+export function breaks(record, now) {
+  if (!record) return ["no record: run with --offline --write once to start one"];
+  const byName = (params) => new Map(params.split(" ").filter(Boolean).map((p) => [/^[^*:]+/.exec(p)[0], p]));
+  const lines = Object.keys(record.tools).filter((name) => !(name in now.tools)).map((name) => `tool gone: ${name}`);
+  for (const [name, params] of Object.entries(record.tools)) {
+    if (!(name in now.tools)) continue;
+    const [was, is] = [byName(params), byName(now.tools[name])];
+    for (const [key, p] of was) if (is.get(key) !== p) lines.push(`tool ${name}: ${p} is ${is.has(key) ? `now ${is.get(key)}` : "gone"}`);
+    for (const [key, p] of is) if (!was.has(key) && p.includes("*:")) lines.push(`tool ${name}: ${p} is new and required`);
+  }
+  const weak = weakened(now.overlay, record.overlay);
+  return weak ? [...lines, `system prompt overlay: ${weak}`] : lines;
+}
+
+const typeFindings = (errors, known) => unexcused(errors, known).map((e) => `types: ${e.file}:${e.line} ${e.code} ${e.message}`);
+
 export function findings(record, now, errors, known) {
   if (!record) return ["no record: run with --write once to start one"];
   const lines = [];
@@ -144,8 +172,7 @@ export function findings(record, now, errors, known) {
     for (const k of removed) lines.push(`${name} removed: ${k}${mark(k)}`);
     for (const k of changed) lines.push(`${name} changed: ${k} ${pinned[k].chars} → ${items[k].chars} chars${mark(k)}`);
   }
-  for (const e of unexcused(errors, known)) lines.push(`types: ${e.file}:${e.line} ${e.code} ${e.message}`);
-  return lines;
+  return [...lines, ...typeFindings(errors, known)];
 }
 
 const PROBE = (out) => `const OUT = ${JSON.stringify(out.replace(/\\/g, "/"))}
@@ -171,8 +198,8 @@ function probePlugin(dir, out) {
 const jsonLines = (text) => text.split("\n").flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 
 // A claude.cmd runs only through cmd.exe, which takes one command line: each argument quoted, as live-check's session() does.
-function runClaude(ctx, args) {
-  const options = { env: ctx.env, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 26 };
+function runClaude(ctx, args, extra) {
+  const options = { env: ctx.env, timeout: 180_000, ...extra, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 26 };
   return /\.(cmd|bat)$/i.test(ctx.claude)
     ? spawnSync([`"${ctx.claude}"`, ...args.map((a) => `"${a}"`)].join(" "), [], { ...options, shell: true })
     : spawnSync(ctx.claude, args, options);
@@ -193,10 +220,55 @@ async function readEngine(ctx, name, env) {
   return { tokens, items: itemsOf(parts, places), texts: textsOf(parts) };
 }
 
-async function check(ctx, write) {
+function versionOf(ctx) {
   const version = /\d+\.\d+\.\d+/.exec(runClaude(ctx, ["--version"]).stdout ?? "")?.[0];
   if (!version) throw new Error("claude --version printed no version");
-  const now = { version, recorded: new Date().toISOString().slice(0, 10), entrypoints: {} };
+  return version;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const readRecord = () => (existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, "utf8")) : undefined);
+const validated = (ctx) => validateErrors(runClaude(ctx, ["plugin", "validate", join(root, "plugin")]));
+function save(record) {
+  writeFileSync(RECORD, `${JSON.stringify(record, null, 1)}\n`);
+  console.log(`wrote ${RECORD}`);
+}
+
+function servedTools(ctx) {
+  const config = join(ctx.scratch, "config");
+  mkdirSync(config, { recursive: true });
+  const calls = [
+    { id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "engine-drift", version: "1" } } },
+    { method: "notifications/initialized" },
+    { id: 2, method: "tools/list" },
+  ];
+  const input = calls.map((c) => `${JSON.stringify({ jsonrpc: "2.0", ...c })}\n`).join("");
+  const r = runClaude(ctx, ["mcp", "serve"], { input, cwd: ctx.scratch, env: { ...ctx.env, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" } });
+  const tools = jsonLines(r.stdout ?? "").find((m) => m.id === 2)?.result?.tools;
+  if (!tools?.length) throw new Error(`claude mcp serve listed no tools (exit ${r.status}): ${(r.stderr || r.error?.message || "").trim().slice(0, 300)}`);
+  return Object.fromEntries(tools.map((t) => [t.name, paramsOf(t.inputSchema)]).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+async function checkOffline(ctx, write) {
+  const request = await captureCli();
+  if (!request) throw new Error("claude -p sent no request to capture");
+  const now = { version: versionOf(ctx), recorded: today(), overlay: await savedBy(shippedTable(), request), tools: servedTools(ctx) };
+  const record = readRecord();
+  console.log(`Claude Code ${now.version}, without a sign-in; recorded ${record?.offline ? `${record.offline.version} on ${record.offline.recorded}` : "none"}`);
+  console.log(`  ${Object.keys(now.tools).length} tools; the system prompt overlay takes ${now.overlay} tokens off${record?.offline ? ` (recorded ${record.offline.overlay})` : ""}`);
+  const found = [...breaks(record?.offline, now), ...typeFindings(validated(ctx), knownErrors(KNOWN))];
+  for (const line of found) console.log(line);
+  if (write) {
+    save({ ...record, offline: now });
+    return 0;
+  }
+  console.log(found.length ? `\n${found.length} finding(s)` : "nothing empstack relies on broke");
+  return found.length ? 1 : 0;
+}
+
+async function check(ctx, write) {
+  const version = versionOf(ctx);
+  const now = { version, recorded: today(), entrypoints: {} };
   const texts = {};
   for (const [name, env] of Object.entries(ENTRYPOINTS)) {
     const read = await readEngine(ctx, name, env);
@@ -205,16 +277,15 @@ async function check(ctx, write) {
   }
   mkdirSync(CACHE, { recursive: true });
   writeFileSync(join(CACHE, "last.json"), JSON.stringify(texts));
-  const errors = validateErrors(runClaude(ctx, ["plugin", "validate", join(root, "plugin")]));
-  const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, "utf8")) : undefined;
+  const errors = validated(ctx);
+  const record = readRecord();
   console.log(`Claude Code ${version}; recorded ${record ? `${record.version} on ${record.recorded}` : "none"}`);
   for (const [name, { tokens }] of Object.entries(now.entrypoints))
     console.log(`  ${name} first request: ${tokens} tokens${record?.entrypoints?.[name] ? ` (recorded ${record.entrypoints[name].tokens})` : ""}`);
   const found = findings(record, now, errors, knownErrors(KNOWN));
   for (const line of found) console.log(line);
   if (write) {
-    writeFileSync(RECORD, `${JSON.stringify(now, null, 1)}\n`);
-    console.log(`wrote ${RECORD}`);
+    save({ ...now, offline: record?.offline });
     return 0;
   }
   console.log(found.length ? `\n${found.length} finding(s); --show <entrypoint> <key> prints an item` : "no change");
@@ -222,7 +293,7 @@ async function check(ctx, write) {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ options: { write: { type: "boolean" }, show: { type: "boolean" } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ options: { write: { type: "boolean" }, offline: { type: "boolean" }, show: { type: "boolean" } }, allowPositionals: true });
   if (values.show) {
     const [entrypoint, key] = positionals;
     const file = join(CACHE, "last.json");
@@ -231,12 +302,13 @@ async function main() {
     console.log(texts[key]);
     return 0;
   }
-  const path = hostPath();
+  // A CI runner puts claude on this process's PATH only.
+  const path = values.offline ? (process.env.PATH ?? "") : hostPath();
   const claude = which("claude", path);
   if (!claude) { console.error("claude is not on PATH"); return 2; }
   const ctx = { claude, scratch: mkdtempSync(join(tmpdir(), "empstack-engine-drift-")), env: baseEnv(path) };
   try {
-    const code = await check(ctx, values.write);
+    const code = await (values.offline ? checkOffline : check)(ctx, values.write);
     forget(ctx.scratch);
     return code;
   } catch (e) {

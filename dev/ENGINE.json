@@ -499,5 +499,36 @@
     }
    }
   }
+ },
+ "offline": {
+  "version": "2.1.358",
+  "recorded": "2026-12-24",
+  "overlay": 1358,
+  "tools": {
+   "Agent": "description*:string effort:string isolation:string mode:string model:string name:string prompt*:string subagent_type:string team_name:string",
+   "Bash": "command*:string description:string run_in_background:boolean timeout:number",
+   "CronCreate": "cron*:string durable:boolean prompt*:string recurring:boolean",
+   "CronDelete": "id*:string",
+   "CronList": "",
+   "Edit": "file_path*:string new_string*:string old_string*:string replace_all:boolean",
+   "EnterWorktree": "name:string path:string",
+   "ExitWorktree": "action*:string discard_changes:boolean",
+   "Glob": "path:string pattern*:string",
+   "Grep": "-A:number -B:number -C:number -i:boolean -n:boolean -o:boolean context:number glob:string head_limit:number multiline:boolean offset:number output_mode:string path:string pattern*:string type:string",
+   "ListAgents": "channel:string cursor:string q:string",
+   "Monitor": "command:string description*:string timeout_ms*:number ws:object",
+   "NotebookEdit": "cell_id:string cell_type:string edit_mode:string new_source*:string notebook_path*:string",
+   "Read": "allow_large:boolean file_path*:string limit:integer offset:integer pages:string",
+   "ReportFindings": "findings*:array level:string",
+   "ScheduleWakeup": "delaySeconds:number noop:boolean prompt:string reason:string stop:boolean",
+   "SendMessage": "message*:string notify_when_idle:boolean summary:string to*:string",
+   "Skill": "args:string skill*:string",
+   "TaskStop": "shell_id:string task_id:string",
+   "ToolSearch": "max_results:number query*:string",
+   "WebFetch": "offset:integer prompt*:string url*:string",
+   "WebSearch": "allowed_domains:array blocked_domains:array query*:string",
+   "Workflow": "args:any description:string name:string resumeFromRunId:string script:string scriptPath:string title:string",
+   "Write": "content*:string file_path*:string"
+  }
  }
 }

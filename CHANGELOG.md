@@ -4,6 +4,8 @@
 
 ### Added
 
+- Repo tooling: every day the newest Claude Code is checked for changes that break empstack: a call it no longer has, a tool or parameter that is gone, or a system prompt overlay that lost over 30% of its saving. Such breaks were found only after users had them.
+
 ### Changed
 
 - The session-start note now sends splitting work into tickets and removing worktrees to empstack. Before, Claude could delete worktrees without the check for what goes with them.
