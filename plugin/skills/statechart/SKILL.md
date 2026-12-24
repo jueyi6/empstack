@@ -62,7 +62,7 @@ TLC runs with one worker on the config as written. When a rule breaks, the comma
 
 - A state gets `breaks` when every model state behind it breaks a rule, `mayBreak` when only some do. The Legend can merge several rules onto one mark.
 - In a regions chart, a state gets a mark when every combination of region states that includes it can break a rule. When a breaking combination has no marked state, all its states get a mark.
-- TLC explores past broken states, so the chart shows post-bug states, and an unbounded model runs forever. Keep constants small or add a `CONSTRAINT`.
+- TLC explores past broken states, so the chart shows post-bug states, and an unbounded model runs forever. Keep constants small or add a `CONSTRAINT`. Each minute of a run prints TLC's state count to stderr: states left on queue that keep growing mean it will not end soon.
 - With `VIEW` or `SYMMETRY`, an arrow can point to the representative of the state the step reached. `report.md` notes when it does.
 - TLC checks rules on states and steps past a `CONSTRAINT` or `ACTION_CONSTRAINT`, but does not explore them or check them for deadlock. The chart draws one only when a shortest bug path ends there, and `report.md` gives that path.
 - `tlc.out` holds TLC's output on the config as written. When the chart omits a broken rule's bug path, `tlc-RULE.out` holds the run that found it.

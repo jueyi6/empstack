@@ -106,3 +106,15 @@ test("a view that fails on a state costs the chart, not the finished check", { s
     assert.match(file("tlc.out") ?? "", /Invariant Quiet is violated/);
   });
 });
+
+test("a long check says each minute how far it is", { skip: skip || !!process.env.TLA2TOOLS }, () => {
+  // Makes a minute last 200 ms.
+  const quick = "data:text/javascript,const every = setInterval; globalThis.setInterval = (f, ms) => every(f, ms / 300);";
+  const config = "CHECK_DEADLOCK FALSE\n";
+  checkModel("Order", { config, node: ["--import", quick], env: { FAKE_TLC_PAUSE: "1000" } }, ({ status, stdout, stderr }) => {
+    assert.equal(status, 0, stderr);
+    assert.match(stderr, /^TLC has run for \d+ min: 1,234 states generated \(1,234 s\/min\), 567 distinct states found \(567 ds\/min\), 89 states left on queue\.$/m);
+    assert.doesNotMatch(stdout, /TLC has run/);
+  });
+  checkModel("Order", { config }, ({ stderr }) => assert.equal(stderr, ""));
+});

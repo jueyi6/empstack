@@ -183,6 +183,19 @@ const runToFiles = (
     });
   });
 
+// The newest progress line TLC wrote, which it does about once a minute.
+const progressIn = (file: string) => {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(1 << 16);
+    const from = Math.max(0, fs.fstatSync(fd).size - buf.length);
+    const text = buf.toString("utf8", 0, fs.readSync(fd, buf, 0, buf.length, from));
+    return [...text.matchAll(/^Progress\(\d+\) at [-\d]+ [:\d]+: (.+)$/gm)].at(-1)?.[1];
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+
 // TLA2TOOLS and JAVA name what the person has; mise supplies only what they leave out.
 export async function findTlc(cwd: string, run = runChild, env: NodeJS.ProcessEnv = process.env) {
   const { TLA2TOOLS } = env;
@@ -295,6 +308,11 @@ export async function check(specFile: string, configFile: string): Promise<Check
     const runJava = (name: string, main: string, args: string[], jvm: string[] = []) => {
       const tmp = path.join(dir, `tmp-${name}`);
       fs.mkdirSync(tmp);
+      let minutes = 0;
+      const progress = setInterval(() => {
+        const line = progressIn(path.join(dir, `${name}.stdout`));
+        console.error(`TLC has run for ${++minutes} min${line ? `: ${line}` : "."}`);
+      }, 60_000);
       return runToFiles(
         tlc.java,
         [
@@ -315,7 +333,7 @@ export async function check(specFile: string, configFile: string): Promise<Check
           out: path.join(dir, name),
           env: process.platform === "darwin" ? process.env : { ...process.env, LC_ALL: "C.UTF-8" },
         },
-      );
+      ).finally(() => clearInterval(progress));
     };
     const xml = await runJava(
       "sany",

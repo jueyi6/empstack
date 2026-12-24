@@ -53,6 +53,11 @@ if (invariants.includes("ChartMark")) {
   fs.writeFileSync(`${after("dot,actionlabels")}.dot`, bytes(`${dot.join("\n")}\n}\n`));
 }
 
+if (process.env.FAKE_TLC_PAUSE) {
+  say(2200, 0, "Progress(4) at 2026-01-01 00:00:03: 1,234 states generated (1,234 s/min), 567 distinct states found (567 ds/min), 89 states left on queue.");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_TLC_PAUSE));
+}
+
 let status = 0;
 for (const node of nodes) {
   const broken = invariants.find((n) => n !== "ChartMark" && !model.rules?.[n](node.vars));
