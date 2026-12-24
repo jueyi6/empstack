@@ -6078,7 +6078,11 @@ test("Claude hears once per limit window that the plan's 5-hour or week use pass
   expect(await said({ command: 'clear' })).toBeUndefined()
   expect(await said({ agentId: 'a1' })).toBeUndefined()
   expect(await said()).toEqual([`Plan use: 83% of the 5-hour limit, resets ${time(soon)}.`])
+  uses(94, 79)
+  expect(await said()).toBeUndefined()
   uses(95, 79)
+  expect(await said()).toEqual([`Plan use: 95% of the 5-hour limit, resets ${time(soon)}.`])
+  uses(99, 79)
   expect(await said()).toBeUndefined()
   // A run nobody types into hears it as a step of its plan is done.
   uses(95, 81)
@@ -6088,6 +6092,11 @@ test("Claude hears once per limit window that the plan's 5-hour or week use pass
   expect((await step('completed')).context).toEqual([`Plan use: 81% of the week limit, resets ${day} ${time(week)}.`])
   uses(85, 90, later)
   expect(await said()).toEqual([`Plan use: 85% of the 5-hour limit, resets ${time(later)}.`])
+  // First seen past 95%, it is told once, not once for each point.
+  const last = at(13 * 3_600_000)
+  uses(97, 90, last)
+  expect(await said()).toEqual([`Plan use: 97% of the 5-hour limit, resets ${time(last)}.`])
+  expect(await said()).toBeUndefined()
   // The use is told only with an answer of the model, so a window that ended since is not at that use.
   uses(85, 90, at(-1_000))
   expect(await said()).toBeUndefined()
