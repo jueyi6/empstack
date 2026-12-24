@@ -6,7 +6,7 @@ export function wordsIn(language: string | undefined): Words
 export function canAskOutside(verdict: Verdict): boolean
 export function canRun(verdict: Verdict): boolean
 export function question(name: string, verdict: Verdict & { isRetry?: boolean }, words: Words): string
-export type Choice = 'none' | 'stop' | 'off' | 'sent'
+export type Choice = 'open' | 'none' | 'stop' | 'off' | 'sent'
 export function told(name: string, verdict: Verdict, choice: Choice, words: Words, file: string): string
 export function installDenial(malware: Malware[]): string
 export function unfinishedDenial(what: string, error: { kind: 'throw' | 'timeout'; message?: string }): string

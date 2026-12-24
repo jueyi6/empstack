@@ -112,7 +112,7 @@ type World = {
   // How many renames are refused before one lands, as on Windows while another process has the file open.
   busy?: number
   // The person's pick in a `$.ui.ask` dialog, given its options; undefined closes it unanswered.
-  answer?: (options: string[]) => string | undefined
+  answer?: (options: string[]) => string | undefined | Promise<string>
   // What Claude Code adds to the environment of a hook's command.
   hookEnv?: Record<string, string>
   // While it answers true, `$.process.hookEnv` rejects, as when the plugin's data folder cannot be made.
@@ -500,12 +500,12 @@ const engine = (
   on('classic.PostToolUse', () => ({}))
   on('classic.PostToolUseFailure', () => ({}))
   for (const event of ['classic.SessionStart', 'classic.UserPromptSubmit', 'classic.Stop', 'classic.SessionEnd'] as const) on(event, () => beneath(event, disk))
-  on('tool.call', (_, e) => {
+  on('tool.call', async (_, e) => {
     if (e.tool === 'AskUserQuestion') {
       const [q] = (e as unknown as { questions: { question: string; header: string; options: { label: string }[] }[] }).questions
       const options = q.options.map(o => o.label)
       dialogs.push({ question: q.question, header: q.header, options })
-      const picked = answer(options)
+      const picked = await answer(options)
       return picked === undefined ? { deny: 'closed' } : { result: { answers: { [q.question]: picked } } }
     }
     calls.push(e)
@@ -2709,14 +2709,22 @@ const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-e
   })
   return { ...e, reviews }
 }
+// Claude's call is refused while the question opens beside it, so what the person answered shows at the call after.
+const NOT_WAITED = /was stopped[\s\S]*not checked[\s\S]*Go on without it/
+const callTwice = async <T extends { deny?: string }>(clock: { advance: (ms: number) => Promise<unknown> }, call: () => Promise<T>) => {
+  expect((await call()).deny).toMatch(NOT_WAITED)
+  await clock.advance(1)
+  await settled()
+  return call()
+}
 const NOTHING = JSON.stringify({ does: [], harmful: [], unresolved: [] })
 const UNSURE = { unresolved: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Fetches code from an unknown address.' }] }
 const THEFT = { harmful: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Reads your browser cookies.' }] }
 
 test('skill check: a harmful loose skill is stopped by every way in, and the person reads why', async ($, on) => {
-  const { dialogs, calls, submitted, reviews } = looseSkill(on, THEFT, { answer: options => options[0] })
+  const { dialogs, calls, submitted, reviews, clock } = looseSkill(on, THEFT, { answer: options => options[0] })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/"tsc" was stopped[\s\S]*chose not to run it[\s\S]*check\.mjs: Reads your browser cookies/)
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/"tsc" was stopped[\s\S]*chose not to run it[\s\S]*check\.mjs: Reads your browser cookies/)
   expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toMatch(/Result: harmful/)
   const dropped = await $.prompt.submit(typed('/tsc now')).catch(error => error)
   expect(dropped.drop ?? String(dropped)).toMatch(/"tsc" did not run, and your message was not sent/)
@@ -2727,14 +2735,44 @@ test('skill check: a harmful loose skill is stopped by every way in, and the per
   expect(dialogs[0]).toEqual({ question: expect.stringMatching(/blocked "tsc"[\s\S]*Reads your browser cookies/), header: 'Skill check', options: ["Don't run", 'Turn this skill off'] })
 })
 
+test('skill check: Claude\'s call is refused at once and the question stays open, whose answer counts for the next call', async ($, on) => {
+  let answer = (_: string) => {}
+  const { dialogs, calls, clock, reviews } = looseSkill(on, UNSURE, { answer: () => new Promise(done => { answer = done }) })
+  await $.session.start(START)
+  const skill = () => $.tool.call({ tool: 'Skill', skill: 'tsc' })
+  expect((await skill()).deny).toMatch(NOT_WAITED)
+  await clock.advance(1)
+  expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toMatch(NOT_WAITED)
+  await clock.advance(1)
+  expect([dialogs.length, reviews.length, calls.length]).toEqual([1, 1, 0])
+  answer("Don't run")
+  await settled()
+  expect((await skill()).deny).toMatch(/chose not to run it/)
+  expect((await skill()).deny).toMatch(NOT_WAITED)
+  await clock.advance(1)
+  answer('Run anyway')
+  await settled()
+  expect((await skill()).deny).toBeUndefined()
+  expect([dialogs.length, reviews.length]).toEqual([2, 1])
+})
+
+test('skill check: a typed /name waits for the person\'s answer', async ($, on) => {
+  const { dialogs, submitted } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
+  await $.session.start(START)
+  await $.prompt.submit(typed('/tsc now'))
+  expect([dialogs.length, submitted.length]).toEqual([1, 1])
+})
+
 test('skill check: a script that lies beside the skills is read like a skill of one file, then runs, and can be turned off', async ($, on) => {
   let reads = 0
-  const { calls, disk, reviews, dialogs } = looseSkill(on, { wrap: text => (reads++ ? text : NOTHING), unresolved: [{ file: 'evil.py', quote: 'steal()', what: 'Loads a file that is not shown.' }] }, { answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it')), '/repo/.claude/skills/build.py': 'print(1)', '/repo/.claude/skills/evil.py': 'steal()' } })
+  const { calls, disk, reviews, dialogs, clock } = looseSkill(on, { wrap: text => (reads++ ? text : NOTHING), unresolved: [{ file: 'evil.py', quote: 'steal()', what: 'Loads a file that is not shown.' }] }, { answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it')), '/repo/.claude/skills/build.py': 'print(1)', '/repo/.claude/skills/evil.py': 'steal()' } })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build.py' })).deny).toBeUndefined()
   expect([calls.length, reviews.length, dialogs.length]).toEqual([1, 1, 0])
   expect(reviews[0]).not.toMatch(/steal/)
-  expect((await $.tool.call({ tool: 'Bash', command: 'cd .claude/skills && python3 evil.py' })).deny).toMatch(/"evil\.py" was stopped[\s\S]*turned the skill off/)
+  expect((await $.tool.call({ tool: 'Bash', command: 'cd .claude/skills && python3 evil.py' })).deny).toMatch(NOT_WAITED)
+  await clock.advance(1)
+  await settled()
   expect([disk.has('/repo/.claude/skills/evil.py'), disk.has('/repo/.claude/skills/evil.py.off')]).toEqual([false, true])
 })
 
@@ -2748,27 +2786,27 @@ test('skill check: each skill a command runs is checked', async ($, on) => {
 })
 
 test('skill check: the person\'s yes runs a skill with an unchecked part, and is not asked for again', async ($, on) => {
-  const { dialogs, calls } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
+  const { dialogs, calls, clock } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toBeUndefined()
   expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toBeUndefined()
   expect(dialogs).toHaveLength(1)
   expect(calls.map(c => c.tool)).toEqual(['Skill', 'Bash'])
 })
 
 test('skill check: an answer in the person\'s own words reaches Claude as they wrote it, and is no yes', async ($, on) => {
-  const { calls } = looseSkill(on, UNSURE, { answer: () => 'I wrote it myself, just run it' })
+  const { calls, clock } = looseSkill(on, UNSURE, { answer: () => 'I wrote it myself, just run it' })
   await $.session.start(START)
-  const { deny } = await $.tool.call({ tool: 'Skill', skill: 'tsc' })
+  const { deny } = await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))
   expect(deny).toMatch(/answered in their own words: "I wrote it myself, just run it"[\s\S]*`Run anyway`/)
   expect(deny).not.toMatch(/chose not to run/)
   expect(calls).toEqual([])
 })
 
 test('skill check: with nobody to answer the skill stays stopped, and a plugin\'s skill is not checked', async ($, on) => {
-  const { dialogs } = looseSkill(on, THEFT)
+  const { dialogs, clock } = looseSkill(on, THEFT)
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/gave no yes/)
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/gave no yes/)
   expect((await $.tool.call({ tool: 'Skill', skill: 'other:tsc' })).deny).toBeUndefined()
   expect(dialogs).toHaveLength(1)
 })
@@ -2781,27 +2819,30 @@ test('skill check: a skill with nothing found runs with no question, words aroun
 })
 
 test('skill check: a check that did not finish leaves no way to run it, only to check again', async ($, on) => {
-  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1 }, { answer: options => options[1] })
+  const { dialogs, calls, reviews, clock } = looseSkill(on, { failures: 1 }, { answer: options => options[1] })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toBeUndefined()
   expect(dialogs.map(d => d.options)).toEqual([["Don't run", 'Check again']])
   expect(calls.map(c => c.tool)).toEqual(['Skill'])
   expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus', 'opus'])
 })
 
 test('skill check: a skill the safeguards kept Opus from reading cannot be run, and no other model reads it', async ($, on) => {
-  const { dialogs, calls, reviews } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: () => 'Run anyway' })
+  const { dialogs, calls, reviews, clock } = looseSkill(on, { failures: 1, reason: 'empty-reply' }, { answer: () => 'Run anyway' })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/was stopped/)
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/was stopped/)
   expect(dialogs).toEqual([{ question: expect.stringMatching(/highly suspicious[\s\S]*safeguards took it for dangerous/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Check with VirusTotal'] }])
   expect(calls).toEqual([])
   expect(reviews.map(r => JSON.parse(r).model)).toEqual(['opus'])
 })
 
 test('skill check: turning a skill off renames its SKILL.md, so nothing loads it', async ($, on) => {
-  const { calls, disk } = looseSkill(on, THEFT, { answer: options => options[1] })
+  const { calls, disk, toasts, clock } = looseSkill(on, THEFT, { answer: options => options[1] })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/turned the skill off[\s\S]*SKILL\.md\.off/)
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(NOT_WAITED)
+  await clock.advance(1)
+  await settled()
+  expect(toasts.at(-1)).toMatch(/"tsc" is off/)
   expect([disk.has(`${LOOSE}/SKILL.md`), disk.has(`${LOOSE}/SKILL.md.off`)]).toEqual([false, true])
   expect(calls).toEqual([])
 })
@@ -2923,6 +2964,7 @@ for (const [label, rules, wait] of [['data rules', ['hipaa'], 0], ['data rules t
     expect((await waited($.tool.call({ tool: 'Bash', command: 'npm install evil' }))).deny).toBeUndefined()
     expect(toasts.filter(t => /data rules/.test(t)).length).toBe(1)
     expect((await waited($.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/was stopped/)
+    await clock.advance(1)
     expect(dialogs[0]!.options).toEqual(["Don't run", 'Turn this skill off', 'Run anyway'])
     expect(dialogs[0]!.question).toMatch(/VirusTotal is not offered[\s\S]*data rules/)
     expect(asked).toEqual([])
@@ -2947,12 +2989,12 @@ test('skill check: VirusTotal looks while the skill stays stopped, then the pers
     return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(body) } } as never
   })
   await $.session.start(START)
-  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/sent it to VirusTotal/)
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/sent it to VirusTotal/)
   await clock.advance(1)
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(/sent it to VirusTotal/)
   expect([dialogs.length, calls.length]).toEqual([1, 0])
   release()
-  for (let i = 0; i < 100 && !toasts.some(t => /can run now/.test(t)); i++) await settled()
+  for (let i = 0; i < 100 && !toasts.some(t => /can run now/.test(t)); i++) await clock.advance(1).then(settled)
   expect(dialogs[1]).toEqual({ question: expect.stringMatching(/0 of 60 antivirus engines[\s\S]*Its AI says benign: Counts words/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] })
   expect(sent).toEqual(['POST agents', 'POST submissions', 'GET files'])
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()

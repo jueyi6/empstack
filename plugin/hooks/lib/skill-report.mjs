@@ -258,6 +258,7 @@ export function question(name, verdict, words) {
 export const told = (name, verdict, choice, words, file) => words.told[choice === "off" && !canRun(verdict) ? "offForGood" : choice]?.(name, file) ?? question(name, verdict, words);
 
 const CHOICES = {
+  open: "The skill counts as not checked until the person answers, and nobody has yet. Go on without it now, and do not wait: the question stays open for them, and their answer counts for your next call.",
   none: "The person gave no yes, so it was not run.",
   stop: "The person chose not to run it.",
   sent: "The person sent it to VirusTotal. That takes a few minutes, and the person is asked again when it is done. Do not wait for it.",
