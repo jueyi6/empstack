@@ -79,10 +79,12 @@ export function fresh(body, { stubbed, seen = new Set(), isExempt = () => false 
 export const PREFIX = "empstack-fold-";
 export const savedPath = (dir, id) => `${dir}/${PREFIX}${id}.txt`;
 
+// Says that the model read the text and why it is gone. With only "shown to you in full for one step", Haiku 5.5 said in 8 of
+// 15 long sessions that it had answered unseen what it had read; with this, in 4 of 24. A few kept lines made it worse (8 of 8: "I saw only a part").
 function stubOf(text, path) {
   const lines = text.replace(/\n+$/, "").split("\n").length;
   const first = (text.split("\n").find((l) => l.trim()) ?? "").trim().slice(0, 120);
-  return `[${lines} lines, ${text.length} chars, first line: ${JSON.stringify(first)}. Shown to you in full for one step, in a system message after this result: if it is not there now, you saw it and only what you wrote down stays. For an exact value you did not write down, grep or sed -n the saved copy at ${path} rather than recall it.]`;
+  return `[You read this output in full: ${lines} lines, ${text.length} chars, first line ${JSON.stringify(first)}. Its text came in a system message right after this result, for your next step. Once you had read it, empstack, a plugin the person installed, took it out of the conversation to save tokens: every later step would have sent it again. So what you wrote in that step rests on the real text and needs no second look. For an exact value you did not write down, grep or sed -n the saved copy at ${path} rather than recall it.]`;
 }
 
 // Stubs every result in `stubbed` and puts their full text in one system message right after their user message, past

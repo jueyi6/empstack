@@ -165,7 +165,7 @@ The rule for splitting an accepted plan's steps into sessions moves the same way
 
 On by default; `tool output fold: off` turns it off. The output of a shell command or a search (Bash, PowerShell, Grep, Glob) of 2,000 characters or more, other than an error or a command line any part of which prints a file (such as `cat` or `sed -n`, unless its output reads as a log), reaches the model as a short note from its first send: its line and character counts, its first line, and the path of a copy saved in the session's folder beside Claude Code's own saved outputs.
 
-Its full text goes along once, in a system message the API clears at the next user message, tool results included. So the model reads it whole for one step, and later requests carry only the note, which says that the text was shown and is gone.
+Its full text goes along once, in a system message the API clears at the next user message, tool results included. So the model reads it whole for one step, and later requests carry only the note, which says that the model read the text and that empstack took it out to save tokens.
 
 The model trusts a system message more than a tool result, so what others wrote stays whole in its tool result: web pages, MCP and subagent results, and commands that fetch from the network (`curl`, `gh`, `ssh`, or any command with a web address in it). Others' text in a local file, such as a cloned repository searched with `rg`, still folds, inside a tag it cannot close. The note tells the model to grep the saved copy for an exact value it did not write down.
 
