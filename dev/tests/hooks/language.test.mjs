@@ -305,3 +305,11 @@ test("Stop: a reply the person asked for in another language is not sent back", 
   prompt("고쳐 줘", "q1");
   assert.ok(stop(ENGLISH, {}, [typed("영어로 써 줘"), said(ENGLISH), typed("고쳐 줘")]));
 });
+
+test("Stop: `claude -p` prints only the last message, so its reply is not sent back for its language", () => {
+  const { set, env, prompt, stop } = lab();
+  set("Korean");
+  prompt("훅을 고쳐 줘", "p1");
+  env.CLAUDE_CODE_SESSION_ATTENDED = "0";
+  assert.equal(stop(ENGLISH), undefined);
+});

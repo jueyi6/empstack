@@ -64,6 +64,7 @@
 - A turn that ends by asking you is no longer sent back to go on with its plan when the question is followed by its options or another sentence, or is a request such as "…알려 주세요" or "let me know". Only a reply whose very last character was `?` counted.
 - With a reply language set, an English mail, pull request text or translation you asked for is no longer sent back to be written again in your language.
 - Code that is gone again when the turn ends, such as a deleted probe script or debug lines taken back out, no longer starts a bug hunt or a `simplify` run.
+- `claude -p` no longer gets a bug hunt, a `simplify` run or a rewrite in your reply language after its answer. Each cost a scripted call extra, and the call printed what Claude said last in place of the answer. A reminder about open plan steps still comes, and now asks for the whole answer again.
 
 ## 0.15.51.28 (2026-12-24)
 

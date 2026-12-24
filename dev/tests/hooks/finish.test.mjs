@@ -585,3 +585,16 @@ test("Stop: code a subagent wrote in a worktree that was merged and removed coun
   prompt("Build it.", "p1");
   assert.match(stop([write("/home/u/lab/.claude/worktrees/w1/src/a.ts", 25)]), /added 25 lines of code to:\n- src\/a\.ts\n/);
 });
+
+// `claude -p` prints only the last message.
+const HEADLESS = { CLAUDE_CODE_SESSION_ATTENDED: "0", CLAUDE_CODE_ENTRYPOINT: "sdk-cli" };
+
+test("Stop: `claude -p` gets no bug review or simplify, and its plan reminder asks for the whole answer again", () => {
+  const { prompt, stop } = codeLab(HEADLESS);
+  prompt("Write it and print only JSON.", "p1");
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 150)]), undefined);
+  const note = stop([write("/home/u/lab/src/a.ts", 150), todos("completed", "pending")]);
+  assert.match(note, /- step 2 \(pending\)/);
+  assert.doesNotMatch(note, /lines of code/);
+  assert.match(note, /Only your last message is printed\. End with your whole answer in it again, in the form that was asked for\.$/);
+});

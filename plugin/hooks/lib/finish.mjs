@@ -10,6 +10,7 @@ import { PLAN_TOOLS } from "./plan.mjs";
 import { addedText } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
 import { readSwitches } from "./switchboard.mjs";
+import { isHeadless } from "./te/config.mjs";
 import { boundaryIndexes, planState, recentLines, replies, skillsUsed } from "./transcript.mjs";
 
 const MAIN_PLAN_CAP = 3;
@@ -27,6 +28,7 @@ export const hasStatus = (text) => text.split("\n").filter((l) => l.trim()).slic
 const EMPTY = "Your final message is empty. Write your report now as your final message.";
 const NO_STATUS = "Your report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.";
 const TO_STARTER = "Only your last message reaches the session that started you. End with your whole report in it again; an earlier message it points to never arrives.";
+const PRINTED = "Only your last message is printed. End with your whole answer in it again, in the form that was asked for.";
 const openItems = (items) =>
   ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open."].join("\n");
 
@@ -121,6 +123,9 @@ const BUG_BRIEF = `The tests in a change usually cover the inputs its author tho
 - state: fresh vs resumed or old, first run vs later run.
 Check also that each behaviour the change promises has a test that would fail without it.
 Report each bug on one line: file:line, the input or condition that triggers it, and what goes wrong. Report only bugs you believe are real; no style notes. Do not edit any file.`;
+
+// `claude -p` prints only the last message, so what a check has Claude say after its answer would take the answer's place.
+const isPrinted = async (io) => isHeadless({ mode: "auto" }, await io.te.env());
 
 const reviewsBugs = async (io) => {
   const { bugReview, mode } = await readSwitches(io);
@@ -256,11 +261,12 @@ export async function stop(input, io) {
   if (input.stop_hook_active) return;
   const b = await budget(input, io);
   if (!b) return;
+  const printed = await isPrinted(io);
   const reasons = b.done.filter((c) => c.agent === "main").flatMap((c) => c.reasons);
   const planLeft = reasons.filter((r) => r === "plan").length < MAIN_PLAN_CAP;
   const reachLeft = !reasons.includes("reach");
-  const simplifyLeft = !reasons.includes("simplify");
-  const bugReviewLeft = !reasons.includes("bugReview");
+  const simplifyLeft = !printed && !reasons.includes("simplify");
+  const bugReviewLeft = !printed && !reasons.includes("bugReview");
   if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
   const lines = await recentLines(input, io);
   const start = cycleStart(lines, b.cycle);
@@ -288,7 +294,8 @@ export async function stop(input, io) {
   }
   if (!Object.keys(checks).length) return;
   const sent = await sendBack(input, io, b, "main", checks);
-  return (await startedBySession(io, input.transcript_path)) ? { context: `${sent.context}\n\n${TO_STARTER}` } : sent;
+  const last = printed ? PRINTED : (await startedBySession(io, input.transcript_path)) && TO_STARTER;
+  return last ? { context: `${sent.context}\n\n${last}` } : sent;
 }
 
 // The transcript can lag behind the message that ended the turn.
@@ -309,6 +316,7 @@ export async function replyLanguage(input, io) {
   const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
   if (lines.slice(start).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content)))) return;
+  if (await isPrinted(io)) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
   return {
     context: `${LANGUAGE_HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are. If the user asked for this text in another language, end the turn instead.`,
