@@ -269,7 +269,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     if ((program === "mklink" || (program === "new-item" && args.some((arg) => /^-(?:target|value)$/i.test(arg)))) && named.length) copied([], plain, named);
     if (OVER_EACH.has(program) && fed.length) names.set("_", inside(fed));
 
-    if (/\//.test(first)) run(skillsIn(first));
+    if (/\//.test(first)) run([...skillsIn(first), ...(first.startsWith("$()/") ? inner : [])]);
     // Windows runs a program of the folder it stands in by its name alone.
     else if (/\.(?:bat|cmd|com|exe)$/i.test(first) && !FOLDER_WORK.has(program)) run(skillsAt(absolute(".", from, home)));
     if (EVALS.has(program)) {
@@ -303,7 +303,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     const isFed = isInterpreter && !code && (operand < 0 || args.includes("-") || (isShell && args.includes("-s")));
     if (isFed || head.some((word) => programOf(word) === "xargs")) run(fed);
     const isSourced = program === "source" || program === ".";
-    if (code || isFed || isSourced) run(inner);
+    if (code || isFed || isSourced || args[operand]?.startsWith("$()/")) run(inner);
     line.push({ to, from, isShell, isFed });
 
     const isScript = code > 0 && (isShell || POWERSHELLS.has(program) || program === "cmd");

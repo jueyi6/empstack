@@ -789,6 +789,12 @@ test("PowerShell's own ways to join, copy, link and loop over a skill's files ar
     assert.deepEqual(run(command), [], command);
 });
 
+test("a program whose folder a substitution gives is looked for in what it read", () => {
+  const X = "/home/me/.claude/skills/x";
+  for (const command of [`node "$(dirname ${X}/a.js)/b.js"`, `"$(dirname ${X}/a.js)/b.sh" --all`, `cd /tmp && bash "$(realpath ${X})/a.sh"`]) assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
+  for (const command of [`cat "$(dirname ${X}/a.js)/b.js"; node app.js`, `node app.js "$(wc -l ${X}/a.js)/3"`]) assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
