@@ -224,7 +224,7 @@ export async function stop(input, io) {
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
   if (planLeft && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
-    const open = planState(sinceAdaptive(lines));
+    const open = planState(sinceAdaptive(lines), cycleLines);
     if (open.length) checks.plan = openItems(open);
   }
   if (reachLeft) {

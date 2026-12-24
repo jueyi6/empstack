@@ -509,3 +509,22 @@ test("SubagentStop: a suite the time limit moved to the background holds a backg
   const lines = [kickoff(WORKER_KICKOFF), started("Command did not complete within its 120s timeout and was moved to the background (ID: bsh9).")];
   assert.equal(subStop(lines, { last_assistant_message: "Waiting.", background_tasks: [self, { id: "bsh9", type: "shell", status: "running" }] }), undefined);
 });
+
+// TaskCreate and TaskUpdate name one task each, so an earlier request's tasks stay in the list.
+const task = (id, subject) => {
+  const use = call("TaskCreate", { subject });
+  return [use, { type: "user", toolUseResult: { task: { id, subject } }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: use.message.content[0].id, content: `Task #${id} created` }] } }];
+};
+const moved = (taskId, status) => call("TaskUpdate", { taskId, status });
+
+test("Stop: tasks an interrupted request left are not sent back, unless this request took one up", () => {
+  const { prompt, stop } = lab();
+  prompt("Fix the typo.", "p2");
+  const before = [kickoff("Migrate the users table."), task("1", "Write migration"), task("2", "Run it"), moved("1", "in_progress"), kickoff("[Request interrupted by user]"), kickoff("Fix the typo.")];
+  assert.equal(stop([...before, task("3", "Fix typo"), moved("3", "completed"), said("Fixed.")]), undefined);
+  assert.equal(stop([...before, moved("1", "deleted"), said("Dropped the migration.")]), undefined);
+  const own = stop([...before, task("3", "Fix typo"), said("Started.")]);
+  assert.match(own, /- Fix typo \(pending\)/);
+  assert.doesNotMatch(own, /migration/);
+  assert.match(stop([...before, moved("1", "completed"), said("Wrote it.")]), /open items:\n- Run it \(pending\)\n/);
+});

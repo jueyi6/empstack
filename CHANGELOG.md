@@ -59,6 +59,7 @@
 - Skill security check: a script saved in an older encoding, such as a `.bat` in Windows' Korean code page, or holding one stray control character was called "not text" and never read. The reviewer now reads it.
 - Skill security check: a script that lies in the skills folder itself, such as `~/.claude/skills/build.py`, could never run: the check took the file for a skill's folder and failed each time. It belongs to no skill, so it now runs like any other script.
 - A turn that waits for a command Claude Code moved to the background by itself is no longer sent back. The finish check knew only commands started in the background on purpose, so a build past the time limit, one moved with Ctrl+B or a workflow got "Your plan still has open items" while it still ran.
+- Tasks left from a request you stopped with Esc no longer come back as open work after a later, unrelated request. With the terminal's TaskCreate list, Claude was told to continue them. They count again once a request takes one of them up.
 
 ## 0.15.51.28 (2026-12-24)
 

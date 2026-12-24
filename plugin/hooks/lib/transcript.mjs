@@ -50,9 +50,13 @@ export function skillsUsed(lines, sinceBoundary = -1) {
 
 const CLOSED = new Set(["completed", "deleted"]);
 
-export function planState(lines) {
+// Tasks pile up by id, so those from before `request`, this request's lines, count only once it took one of them up.
+export function planState(lines, request = lines) {
   const created = createdTaskIds(lines);
   const plan = emptyPlan();
   for (const { id, name, input } of toolUses(lines)) planStep(plan, name, input, created.get(id));
+  const own = new Set(createdTaskIds(request).values());
+  const tookUp = [...toolUses(request)].some(({ name, input }) => name === "TaskUpdate" && !own.has(String(input?.taskId)) && input?.status !== "deleted");
+  if (request !== lines && !tookUp) for (const id of plan.tasks.keys()) if (!own.has(id)) plan.tasks.delete(id);
   return planItems(endTurn(plan)).filter((t) => !CLOSED.has(t.status));
 }
