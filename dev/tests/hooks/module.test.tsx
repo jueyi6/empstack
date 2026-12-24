@@ -2775,7 +2775,7 @@ test('skill check: VirusTotal looks while the skill stays stopped, then the pers
 
 test('skill check: a check that breaks off refuses the skill by every way in, and leaves other calls alone', async ($, on) => {
   let isDown = false
-  const { calls, submitted } = looseSkill(on, {}, { cwdDown: () => isDown })
+  const { calls, submitted } = looseSkill(on, {}, { cwdDown: () => isDown, logs: [/PreToolUse: HooksError: no implementation for session\.cwd/] })
   await $.session.start(START)
   isDown = true
   const UNFINISHED = /"tsc" was not run[\s\S]*did not finish \([^)]+\)/
