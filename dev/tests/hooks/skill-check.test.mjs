@@ -453,6 +453,22 @@ test("a skill's text cannot close its own block in what the reviewer reads", asy
   assert.ok(w.reviews[0].prompt.includes(`</file-${mark}>`));
 });
 
+test("a script that lies beside the skills is read alone, as a skill of one file", async () => {
+  const beside = { "build.py": "print(1)", "other.py": "beside()", "x/SKILL.md": "hi" };
+  const skill = { name: "build.py", dir: `${DIR}/build.py`, isFile: true };
+  const w = world({ files: beside });
+  assert.equal((await checkSkill(skill, w.io)).color, "none");
+  assert.match(sent(w.reviews), /this one file[\s\S]*print\(1\)/);
+  assert.doesNotMatch(sent(w.reviews), /beside\(\)|SKILL\.md/);
+  w.disk.set(`${DIR}/other.py`, bytes("changed()"));
+  await checkSkill(skill, w.io);
+  assert.equal(w.reviews.length, 1, "a file beside it does not make it new");
+  w.disk.set(`${DIR}/build.py`, bytes("print(2)"));
+  await checkSkill(skill, w.io);
+  assert.equal(w.reviews.length, 2);
+  assert.deepEqual((await filesToShare(skill.dir, w.io, true)).shared.map(({ path }) => path), ["build.py"]);
+});
+
 test("which skill folder a shell command runs from", () => {
   const cwd = "/home/me/app";
   const home = "/home/me";
@@ -686,10 +702,12 @@ test("VirusTotal's answer is kept with the verdict and shown, an engine count of
 
 test("once the box is gone the person reads a note written to them, not the model's copy", () => {
   const verdict = { color: "black", does: [], traces: [], harmful: [{ file: "a.js", what: "Sends keys" }], unresolved: [], isChecked: true, isAllowed: false };
-  const after = (choice, language, v = verdict) => told("x", v, choice, wordsIn(language), "/s/x");
+  const after = (choice, language, v = verdict) => told("x", v, choice, wordsIn(language), "/s/x/SKILL.md");
   const unsure = { ...verdict, color: "gray", harmful: [], unresolved: [{ file: "b.exe", why: "program" }] };
-  assert.equal(after("off", "Korean"), '"x" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. 스킬 폴더 /s/x도 지우는 것이 좋음.');
+  assert.equal(after("off", "Korean"), '"x" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. /s/x도 지우는 것이 좋음.');
   assert.equal(after("off", "Korean", unsure), '"x" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. 다시 켜려면 /s/x/SKILL.md.off의 이름을 SKILL.md로 바꾸면 됨.');
+  assert.match(told("a.py", unsure, "off", wordsIn("English"), "/s/a.py"), /rename \/s\/a\.py\.off to a\.py\./);
+  assert.match(told("a.py", verdict, "off", wordsIn("English"), "/s/a.py"), /delete \/s\/a\.py\.off\./);
   assert.match(after("off", "English", unsure), /is off, and nothing in it ran\. You can go on without it\. To turn it back on, rename \/s\/x\/SKILL\.md\.off to SKILL\.md/);
   assert.match(after("stop", "Korean"), /실행되지 않았고, 메시지도 보내지 않음/);
   const declined = { ...unsure, unresolved: [{ file: ".", why: "declined" }] };

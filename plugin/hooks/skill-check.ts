@@ -84,7 +84,7 @@ function outsideIo($: EngineInterface): OutsideIo {
 const outside = new Set<string>()
 
 function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
-  const { name, dir } = skill
+  const { name, dir, isFile } = skill
   const words = wordsIn(skill.language)
   const files = disk($, () => undefined)
   outside.add(dir)
@@ -94,7 +94,7 @@ function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
     const send = async () => {
       const reason = await heldBack($)
       if (reason !== undefined) throw new Error(reason)
-      const share = await filesToShare(dir, files)
+      const share = await filesToShare(dir, files, isFile)
       return { ...(await scan(share.shared, outsideIo($))), heldBack: share.heldBack }
     }
     const found = await send().catch(error => {
@@ -109,8 +109,9 @@ function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
 }
 
 // No agent loads a folder without a SKILL.md, and the files stay where they are.
-async function turnedOff($: EngineInterface, dir: string) {
-  return $.fs.rename(`${dir}/SKILL.md`, `${dir}/SKILL.md.off`).then(() => 'off' as const, (error): 'stop' => {
+const mainFile = ({ dir, isFile }: Skill) => (isFile ? dir : `${dir}/SKILL.md`)
+async function turnedOff($: EngineInterface, skill: Skill) {
+  return $.fs.rename(mainFile(skill), `${mainFile(skill)}.off`).then(() => 'off' as const, (error): 'stop' => {
     report($, 'skill security check', error)
     return 'stop'
   })
@@ -119,7 +120,10 @@ async function turnedOff($: EngineInterface, dir: string) {
 // What stops the skill, in the model's words and the person's, or undefined to let it run. The person's yes gets it past a part that could not be checked, never past harm or a check that did not finish.
 async function gate($: EngineInterface, name: string, at: string, isRetry = false): Promise<{ denial: string; told: string } | undefined> {
   const [real, language] = await Promise.all([realPath($, at), readLanguage(io($))])
-  const skill: Skill = { name, dir: real ?? at, language: language?.name, model: board.skillCheckModel, effort: board.skillCheckEffort }
+  const dir = real ?? at
+  // A script can lie in the skills folder itself, with no folder of its own.
+  const isFile = await $.fs.stat(dir).then(({ kind }) => kind === 'file', () => false)
+  const skill: Skill = { name, dir, isFile, language: language?.name, model: board.skillCheckModel, effort: board.skillCheckEffort }
   const words = wordsIn(skill.language)
   const files = disk($, () => $.ui.toast(words.checking(name)))
   const verdict = await checkSkill(skill, files).catch((error): Verdict => {
@@ -128,7 +132,7 @@ async function gate($: EngineInterface, name: string, at: string, isRetry = fals
   })
   if (verdict.color === 'none' || verdict.isAllowed) return
   const shown = { ...verdict, isHeldBack: canAskOutside(verdict) && (await heldBack($)) !== undefined }
-  const stopped = (choice: Choice, said?: string) => ({ denial: denial(name, shown, choice, said), told: told(name, shown, choice, words, skill.dir) })
+  const stopped = (choice: Choice, said?: string) => ({ denial: denial(name, shown, choice, said), told: told(name, shown, choice, words, mainFile(skill)) })
   if (outside.has(skill.dir)) return stopped('sent')
   const goOn = !verdict.isChecked ? words.again : canRun(verdict) ? words.run : undefined
   const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(shown) ? [words.outside] : []), ...(goOn ? [goOn] : [])] : [words.stop, words.again]
@@ -137,7 +141,7 @@ async function gate($: EngineInterface, name: string, at: string, isRetry = fals
     lookedAtOutside($, skill, verdict)
     return stopped('sent')
   }
-  if (answer === words.off) return stopped(await turnedOff($, skill.dir))
+  if (answer === words.off) return stopped(await turnedOff($, skill))
   if (!goOn || answer !== goOn) return stopped(answer === undefined ? 'none' : 'stop', answer !== undefined && !options.includes(answer) ? answer : undefined)
   if (!verdict.isChecked) return gate($, name, at, true)
   $.ui.toast(words.kept(name))
@@ -178,8 +182,6 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   for (const dir of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell')) {
     // A path that cannot be looked at goes to the check, which stops it with the reason.
     if (!(await $.fs.exists(dir).catch(() => true))) continue
-    // A script that lies in the skills folder itself is no skill's.
-    if (await $.fs.stat(dir).then(({ kind }) => kind === 'file', () => false)) continue
     const stop = await gate($, dir.slice(dir.lastIndexOf('/') + 1), dir)
     if (stop) return stop.denial
   }

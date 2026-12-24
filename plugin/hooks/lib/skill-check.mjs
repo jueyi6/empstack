@@ -120,7 +120,10 @@ const LAST = /^(\.|node_modules$)/;
 const rank = ({ name }) => (name === "SKILL.md" ? 0 : 1);
 
 // SKILL.md first, then folder by folder with the shallow ones first and `LAST` at the end, so the limits cut off what matters least.
-async function walk(dir, io) {
+// A skill of one file is that file alone, read from the folder it lies in.
+async function walk(path, io, isFile = false) {
+  const dir = isFile ? path.slice(0, path.lastIndexOf("/")) : path;
+  const only = isFile ? path.slice(dir.length + 1) : undefined;
   const files = [];
   const links = [];
   let total = 0;
@@ -130,7 +133,7 @@ async function walk(dir, io) {
   const last = [];
   for (let next; (next = folders.shift() ?? last.shift()); ) {
     const { at, prefix, isLast } = next;
-    const entries = [...(await io.entries(at))].sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1));
+    const entries = (await io.entries(at)).filter(({ name }) => !isFile || name === only).sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1));
     for (const entry of entries) {
       const path = prefix + entry.name;
       if (path === ".git") {
@@ -302,7 +305,9 @@ const isText = (value) => typeof value === "string";
 // A provider that takes no schema can leave a part of a finding out. What it found still counts.
 const whole = (f) => ({ file: isText(f?.file) ? f.file : ".", quote: isText(f?.quote) ? f.quote : "", what: isText(f?.what) ? f.what : isText(f) ? f : JSON.stringify(f).slice(0, 200) });
 
-async function reviewed({ name, language = "English", model = "opus", effort = "medium" }, { files, hasGit }, { blocks, leftOut }, io) {
+const ALONE = `The skill is this one file, which lies in the folder of all skills and not in one of its own. A file beside it that it runs or loads is not shown to you: that is unresolved.\n`;
+
+async function reviewed({ name, isFile, language = "English", model = "opus", effort = "medium" }, { files, hasGit }, { blocks, leftOut }, io) {
   const all = batches(blocks);
   const result = { does: [], harmful: [], unresolved: [], isChecked: true };
   if (all.length > MAX_BATCHES) result.unresolved.push({ file: all[MAX_BATCHES][0].file, why: "long" });
@@ -314,7 +319,7 @@ async function reviewed({ name, language = "English", model = "opus", effort = "
   const ask = async (batch, i) => {
     const shown = batch.map((b) => `<file-${mark} path=${JSON.stringify(b.file)}${b.note ? ` note=${JSON.stringify(b.note)}` : ""}>\n${b.text}\n</file-${mark}>`).join("\n\n");
     const part = all.length > 1 ? `\nPart ${i + 1} of ${all.length} of its text.` : "";
-    return io.review({ model, effort, system: REVIEW_RULES, schema: REVIEW_SCHEMA, prompt: `Write each "does" and "what" in ${language}${language === "Korean" ? ", as a short note that ends like 읽음 or 보냄" : ""}.\nSkill folder: ${JSON.stringify(name)}${part}\nIts files:\n${list}\n\n${shown}` });
+    return io.review({ model, effort, system: REVIEW_RULES, schema: REVIEW_SCHEMA, prompt: `Write each "does" and "what" in ${language}${language === "Korean" ? ", as a short note that ends like 읽음 or 보냄" : ""}.\nSkill ${isFile ? "file" : "folder"}: ${JSON.stringify(name)}${part}\n${isFile ? ALONE : ""}Its files:\n${list}\n\n${shown}` });
   };
   const answers = await Promise.all(all.slice(0, MAX_BATCHES).map((batch, i) => ask(batch, i).catch((error) => ({ error }))));
   const seen = squashed(blocks.map((b) => b.text).join("\n"));
@@ -350,13 +355,13 @@ const folderKey = async (dir) => `folder-${hex(await sha256(utf8.encode(dir)))}`
 const STRENGTH = ["haiku", "sonnet", "opus", "fable"];
 
 async function check(skill, io) {
-  const { name, dir, model = "opus" } = skill;
-  const found = await walk(dir, io);
+  const { name, dir, isFile, model = "opus" } = skill;
+  const found = await walk(dir, io, isFile);
   const parts = found.files
     .filter((f) => !["cache", "media", "plain"].includes(f.kind))
     .sort((a, b) => byName(a.path, b.path))
     .map((f) => `${f.path}\0${hex(f.hash)}`);
-  const id = hex(await sha256(utf8.encode([VERSION, ...parts, ...found.links.sort(byName), found.isCut].join("\n"))));
+  const id = hex(await sha256(utf8.encode([VERSION, ...(isFile ? ["file"] : []), ...parts, ...found.links.sort(byName), found.isCut].join("\n"))));
   const kept = await io.load(id);
   const intro = introOf(found.files.find((f) => f.path === "SKILL.md")?.text ?? "");
   const packages = packagesIn(found.files);
@@ -416,8 +421,8 @@ export async function noteOutside({ name, dir }, { id, isChecked, isAllowed, ...
 }
 
 // What to send to VirusTotal: the code, the instructions and whatever could not be read, without npm's own files, plain data, pictures, documents or the person's keys. `heldBack` names the files left out for the keys, since VirusTotal's answer does not speak for them.
-export async function filesToShare(dir, io) {
-  const { files } = await walk(dir, io);
+export async function filesToShare(dir, io, isFile) {
+  const { files } = await walk(dir, io, isFile);
   const { same } = await compared(packagesIn(files), io);
   const own = files.filter((f) => ["read", "program", "unknown"].includes(f.kind) && !same.has(f.path));
   return { shared: own.filter(isShareable).map(({ path, bytes }) => ({ path, bytes })), heldBack: own.filter((f) => !isShareable(f)).map((f) => f.path) };

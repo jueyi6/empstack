@@ -1,5 +1,7 @@
 // What the person and the model read about a skill the check stopped.
 const some = (names, rest) => [...names.slice(0, 3), ...(names.length > 3 ? [rest(names.length - 3)] : [])].join(", ");
+// What of a skill is there to delete once its main file ends in .off.
+const leftOf = (file) => (file.endsWith("/SKILL.md") ? file.slice(0, -"/SKILL.md".length) : `${file}.off`);
 
 const WORDS = {
   en: {
@@ -43,8 +45,8 @@ const WORDS = {
     kept: (name) => `"${name}" runs without asking again until its files change.`,
     told: {
       stop: (name) => `The skill "${name}" did not run, and your message was not sent. To go on without the skill, send it again without /${name}.`,
-      off: (name, dir) => `The skill "${name}" is off, and nothing in it ran. You can go on without it. To turn it back on, rename ${dir}/SKILL.md.off to SKILL.md.`,
-      offForGood: (name, dir) => `The skill "${name}" is off, and nothing in it ran. You can go on without it. It is best to delete its folder, ${dir}.`,
+      off: (name, file) => `The skill "${name}" is off, and nothing in it ran. You can go on without it. To turn it back on, rename ${file}.off to ${file.split("/").at(-1)}.`,
+      offForGood: (name, file) => `The skill "${name}" is off, and nothing in it ran. You can go on without it. It is best to delete ${leftOf(file)}.`,
       sent: (name) => `The skill "${name}" stays stopped while VirusTotal checks it, 1 to 5 minutes. You will be asked again when it is done.`,
     },
     sent: (name) => `VirusTotal is checking the skill "${name}". You will be asked again when it is done.`,
@@ -132,8 +134,8 @@ const WORDS = {
     kept: (name) => `"${name}" 스킬은 파일이 바뀔 때까지 다시 묻지 않고 실행함.`,
     told: {
       stop: (name) => `"${name}" 스킬은 실행되지 않았고, 메시지도 보내지 않음. 스킬 없이 하려면 /${name} 없이 다시 보내면 됨.`,
-      off: (name, dir) => `"${name}" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. 다시 켜려면 ${dir}/SKILL.md.off의 이름을 SKILL.md로 바꾸면 됨.`,
-      offForGood: (name, dir) => `"${name}" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. 스킬 폴더 ${dir}도 지우는 것이 좋음.`,
+      off: (name, file) => `"${name}" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. 다시 켜려면 ${file}.off의 이름을 ${file.split("/").at(-1)}로 바꾸면 됨.`,
+      offForGood: (name, file) => `"${name}" 스킬을 껐음. 아무것도 실행되지 않음. 하려던 일은 스킬 없이 다시 부탁하면 됨. ${leftOf(file)}도 지우는 것이 좋음.`,
       sent: (name) => `VirusTotal이 검사하는 1~5분 동안 "${name}" 스킬은 멈춰 있음. 끝나면 다시 물어봄.`,
     },
     sent: (name) => `VirusTotal이 "${name}" 스킬을 검사하는 중. 끝나면 다시 물어봄.`,
@@ -253,13 +255,13 @@ export function question(name, verdict, words) {
 }
 
 // What the person reads once the box is gone. Nobody saw a box where nobody could answer, so that copy says it all.
-export const told = (name, verdict, choice, words, dir) => words.told[choice === "off" && !canRun(verdict) ? "offForGood" : choice]?.(name, dir) ?? question(name, verdict, words);
+export const told = (name, verdict, choice, words, file) => words.told[choice === "off" && !canRun(verdict) ? "offForGood" : choice]?.(name, file) ?? question(name, verdict, words);
 
 const CHOICES = {
   none: "The person gave no yes, so it was not run.",
   stop: "The person chose not to run it.",
   sent: "The person sent it to VirusTotal. That takes a few minutes, and the person is asked again when it is done. Do not wait for it.",
-  off: "The person turned the skill off: its SKILL.md is now SKILL.md.off, and naming it SKILL.md again turns it back on.",
+  off: "The person turned the skill off: its SKILL.md is now SKILL.md.off, or the file itself ends in .off where the skill is one file. The old name turns it back on.",
 };
 
 // Words typed in place of a choice are no yes to a box they did not press, but they may ask for one.

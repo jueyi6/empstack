@@ -2,7 +2,7 @@ import type { Trace } from './skill-traces.mjs'
 import type { Outside } from './virustotal.mjs'
 
 export type Reader = 'opus' | 'sonnet' | 'haiku' | 'fable'
-export type Skill = { name: string; dir: string; language?: string; model?: Reader; effort?: 'low' | 'medium' | 'high' }
+export type Skill = { name: string; dir: string; isFile?: boolean; language?: string; model?: Reader; effort?: 'low' | 'medium' | 'high' }
 export type Finding = { file: string; quote?: string; what?: string; why?: string; detail?: string }
 export type Verdict = { color: 'black' | 'gray' | 'none'; intro?: string; does: string[]; traces: Trace[]; harmful: Finding[]; unresolved: Finding[]; outside?: Outside; by?: Reader | 'osv'; id?: string; isChecked: boolean; isAllowed: boolean; isHeldBack?: boolean }
 export type SkillIo = {
@@ -20,6 +20,6 @@ export type SkillIo = {
 export function checkSkill(skill: Skill, io: SkillIo): Promise<Verdict>
 export function allowSkill(skill: Skill, verdict: Verdict, io: SkillIo): Promise<void>
 export function noteOutside(skill: Skill, verdict: Verdict, outside: Outside, io: SkillIo): Promise<void>
-export function filesToShare(dir: string, io: SkillIo): Promise<{ shared: { path: string; bytes: Uint8Array }[]; heldBack: string[] }>
+export function filesToShare(dir: string, io: SkillIo, isFile?: boolean): Promise<{ shared: { path: string; bytes: Uint8Array }[]; heldBack: string[] }>
 export function findSkill(name: string, roots: string[], io: Pick<SkillIo, 'entries' | 'bytes'>): Promise<string | undefined>
 export function skillsNamed(cwd: string, claudeDir: string): string[]

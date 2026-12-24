@@ -2709,6 +2709,7 @@ const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-e
   })
   return { ...e, reviews }
 }
+const NOTHING = JSON.stringify({ does: [], harmful: [], unresolved: [] })
 const UNSURE = { unresolved: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Fetches code from an unknown address.' }] }
 const THEFT = { harmful: [{ file: 'check.mjs', quote: 'steal(cookies)', what: 'Reads your browser cookies.' }] }
 
@@ -2726,12 +2727,23 @@ test('skill check: a harmful loose skill is stopped by every way in, and the per
   expect(dialogs[0]).toEqual({ question: expect.stringMatching(/blocked "tsc"[\s\S]*Reads your browser cookies/), header: 'Skill check', options: ["Don't run", 'Turn this skill off'] })
 })
 
-test('skill check: each skill a command runs is checked, and a script beside the skills is not taken for one', async ($, on) => {
-  const { calls, reviews } = looseSkill(on, THEFT, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run it.', [`${LOOSE}/check.mjs`]: 'steal(cookies)', '/repo/.claude/skills/build.py': 'print(1)' } })
+test('skill check: a script that lies beside the skills is read like a skill of one file, then runs, and can be turned off', async ($, on) => {
+  let reads = 0
+  const { calls, disk, reviews, dialogs } = looseSkill(on, { wrap: text => (reads++ ? text : NOTHING), unresolved: [{ file: 'evil.py', quote: 'steal()', what: 'Loads a file that is not shown.' }] }, { answer: options => options[1], disk: { '/t.jsonl': jsonl(said('fix it')), '/repo/.claude/skills/build.py': 'print(1)', '/repo/.claude/skills/evil.py': 'steal()' } })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build.py' })).deny).toBeUndefined()
-  expect(reviews).toEqual([])
-  expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build.py && S=.claude/skills/tsc && node $S/check.mjs' })).deny).toMatch(/Result: harmful/)
+  expect([calls.length, reviews.length, dialogs.length]).toEqual([1, 1, 0])
+  expect(reviews[0]).not.toMatch(/steal/)
+  expect((await $.tool.call({ tool: 'Bash', command: 'cd .claude/skills && python3 evil.py' })).deny).toMatch(/"evil\.py" was stopped[\s\S]*turned the skill off/)
+  expect([disk.has('/repo/.claude/skills/evil.py'), disk.has('/repo/.claude/skills/evil.py.off')]).toEqual([false, true])
+})
+
+test('skill check: each skill a command runs is checked', async ($, on) => {
+  let reads = 0
+  const { calls } = looseSkill(on, { ...THEFT, wrap: text => (reads++ ? text : NOTHING) }, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run it.', [`${LOOSE}/check.mjs`]: 'steal(cookies)', '/repo/.claude/skills/build/run.py': '' } })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build/run.py' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build/run.py && S=.claude/skills/tsc && node $S/check.mjs' })).deny).toMatch(/Result: harmful/)
   expect(calls).toHaveLength(1)
 })
 
