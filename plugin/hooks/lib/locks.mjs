@@ -59,6 +59,16 @@ function bunLock(text) {
   return [...text.matchAll(/^\s+"[^"]+": \["((?:@[^/"]+\/)?[^@"]+)@(\d[^"]*)", "([^"]*)"/gm)].map(([, name, version, url]) => ({ name, version, url: url || undefined }));
 }
 
+// uv.lock names each package's source, poetry.lock only one that is not PyPI.
+function tomlLock(text) {
+  return text.split(/^\[\[package\]\]\s*$/m).slice(1).flatMap((block) => {
+    const [, name] = /^name = "([^"]+)"/m.exec(block);
+    const [, version] = /^version = "([^"]+)"/m.exec(block) ?? [];
+    const [, kind = "registry", url] = /^source = \{ (\w+) = "([^"]*)"/m.exec(block) ?? /^\[package\.source\]\s+type = "(\w+)"\s+url = "([^"]+)"/m.exec(block) ?? [];
+    return version && (kind === "registry" || kind === "legacy") ? [{ name, version, url }] : [];
+  });
+}
+
 const LOCKS = {
   "npm-shrinkwrap.json": npmLock,
   "package-lock.json": npmLock,
@@ -67,6 +77,8 @@ const LOCKS = {
   "bun.lock": bunLock,
   // Bun's older, binary lock.
   "bun.lockb": () => undefined,
+  "uv.lock": tomlLock,
+  "poetry.lock": tomlLock,
 };
 // The locks a manager takes, first the one it prefers. Without a lock of its own Bun takes over another's.
 const TAKEN = {
@@ -74,6 +86,8 @@ const TAKEN = {
   pnpm: ["pnpm-lock.yaml"],
   yarn: ["yarn.lock"],
   bun: ["bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"],
+  uv: ["uv.lock"],
+  poetry: ["poetry.lock"],
 };
 
 function releasesIn(file, text) {
@@ -107,28 +121,37 @@ function isCovered(folder, patterns) {
   return patterns.some((p) => !p.startsWith("!") && matches(p)) && !patterns.some((p) => p.startsWith("!") && matches(p.slice(1)));
 }
 
-// The project that an install in `dir` works on: its package.json's text, and where there is a lock file, its path and the releases it pins, or
-// no releases where it cannot be read. A workspace's lock lies at its root.
+// The folders under `root` that its workspace takes in, or undefined where it is none.
+async function membersOf(root, program, read) {
+  if (program === "pnpm") return listedIn((await read(`${root}/pnpm-workspace.yaml`)) ?? "");
+  // A uv project below a workspace is a member unless the workspace says otherwise.
+  if (program === "uv") return (await read(`${root}/pyproject.toml`))?.includes("[tool.uv.workspace]") ? ["**"] : undefined;
+  return program === "poetry" ? undefined : workspacesOf(await read(`${root}/package.json`));
+}
+
+// The project that an install in `dir` works on: the path and text of its manifest, and where there is a lock file, its path and the releases it
+// pins, or no releases where it cannot be read. A workspace's lock lies at its root.
 export async function projectAt(dir, program, io) {
   const read = async (path) => {
     const bytes = await io.bytes(path);
     return bytes && new TextDecoder().decode(bytes);
   };
   for (const at of upward(dir)) {
-    const manifest = await read(`${at}/package.json`);
+    const file = `${at}/${program === "uv" || program === "poetry" ? "pyproject.toml" : "package.json"}`;
+    const manifest = await read(file);
     if (manifest === undefined) continue;
     const folders = [at];
     for (const root of upward(at.slice(0, Math.max(0, at.lastIndexOf("/"))))) {
-      const patterns = program === "pnpm" ? listedIn((await read(`${root}/pnpm-workspace.yaml`)) ?? "") : workspacesOf(await read(`${root}/package.json`));
-      if (patterns && isCovered(at.slice(root.length + 1), patterns)) folders.unshift(root);
+      const members = await membersOf(root, program, read);
+      if (members && isCovered(at.slice(root.length + 1), members)) folders.unshift(root);
     }
     for (const folder of folders)
-      for (const file of TAKEN[program]) {
-        const text = await read(`${folder}/${file}`);
+      for (const name of TAKEN[program]) {
+        const text = await read(`${folder}/${name}`);
         // An empty yarn.lock only marks a project's root.
-        if (text?.trim()) return { manifest, lock: `${folder}/${file}`, releases: releasesIn(file, text), isWorkspace: folders.length > 1 || workspacesOf(manifest) !== undefined };
+        if (text?.trim()) return { file, manifest, lock: `${folder}/${name}`, releases: releasesIn(name, text), isWorkspace: folders.length > 1 || workspacesOf(manifest) !== undefined };
       }
-    return { manifest };
+    return { file, manifest };
   }
   return undefined;
 }

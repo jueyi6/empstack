@@ -8,7 +8,7 @@ import { list } from "./te/shell-edits.mjs";
 const DAY = 86_400_000;
 const MANAGERS = /\b(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
 // Yarn's registry is npm's own under another name.
-const PUBLIC = /^https?:\/\/registry\.(npmjs\.org|yarnpkg\.com)\//;
+const PUBLIC = /^https?:\/\/(registry\.(npmjs\.org|yarnpkg\.com)|pypi\.org)\//;
 // npx and bunx install what follows them, so here they are commands of their own.
 const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
@@ -20,6 +20,7 @@ const PNPM_VALUES = new Set([...NPM_VALUES].filter((option) => option !== "-w"))
 const PIP_VALUES = list("-r --requirement -c --constraint -e --editable -t --target -i --index-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
 const NPM_ADD = list("install i in ins inst insta add install-test it");
 const NPM_CLEAN = list("ci clean-install ic install-clean install-ci-test cit");
+const UPDATES = { npm: list("update up upgrade udpate"), pnpm: list("update up upgrade"), yarn: list("upgrade up"), bun: list("update") };
 const RUNS = list("exec x dlx");
 const CREATES = list("create init innit");
 
@@ -78,24 +79,36 @@ function npmInstall(program, words) {
   }
   if (CREATES.has(verb)) return { packages: args[0] ? npmPackage(creator(args[0])) : [] };
   if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true, program, at };
+  if (UPDATES[program]?.has(verb) || (program === "npm" && verb === "audit" && args[0] === "fix")) {
+    const packages = verb === "audit" ? [] : args.flatMap(npmPackage);
+    if (words.some((word) => word === "-g" || word === "--global")) return { packages };
+    // Berry's `yarn up` does not keep to the ranges.
+    return { packages, isProject: true, isUpdate: true, isNewest: (program === "yarn" && verb === "up") || words.some((word) => word === "--latest" || word === "-L"), program, at };
+  }
   return { packages: NPM_ADD.has(verb) ? args.flatMap(npmPackage) : [] };
 }
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list("--from --with --spec"), isDone);
-  const asked = values.flatMap(({ value }) => value.split(",").flatMap(pipPackage));
-  const isFrom = values.some(({ option }) => option !== "--with");
+  const { rest, values } = split(words, PIP_VALUES, list("--from --with --spec --directory --project"), isDone);
+  const named = values.filter(({ option }) => /^--(from|with|spec)$/.test(option));
+  const at = values.find((value) => !named.includes(value))?.value;
+  const asked = named.flatMap(({ value }) => value.split(",").flatMap(pipPackage));
+  const isFrom = named.some(({ option }) => option !== "--with");
   const [verb, next, ...others] = rest;
   const run = (word) => [...asked, ...(isFrom || !word ? [] : pipPackage(word))];
+  if (program === "uv" ? verb === "sync" : program === "poetry" && /^(install|sync|update)$/.test(verb))
+    return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")), program, at };
   if (program === "uvx") return { packages: run(verb) };
   if (program === "uv") {
     if (verb === "tool" && next === "run") return { packages: run(others[0]) };
     if (verb === "run") return { packages: asked };
     if (verb === "add" && next) return { packages: [next, ...others].flatMap(pipPackage) };
-    return { packages: (verb === "pip" || verb === "tool") && next === "install" ? [...asked, ...others.flatMap(pipPackage)] : [] };
+    return { packages: ((verb === "pip" || verb === "tool") && next === "install") || (verb === "tool" && next === "upgrade") ? [...asked, ...others.flatMap(pipPackage)] : [] };
   }
   if (program === "pipx" && verb === "run") return { packages: run(next) };
+  if (program === "pipx" && verb === "inject") return { packages: others.flatMap(pipPackage) };
+  if (program === "pipx" && verb === "upgrade" && next) return { packages: pipPackage(next) };
   return { packages: verb === (program === "poetry" ? "add" : "install") && next ? [next, ...others].flatMap(pipPackage) : [] };
 }
 
@@ -103,8 +116,8 @@ function installOf(argv) {
   const program = programOf(argv[0]).replace(/\.(cmd|ps1)$/, "");
   if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, argv.slice(1));
   if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program, argv.slice(1));
-  if (/^(python[\d.]*|py)$/.test(program) && argv.some((word, i) => word === "pip" && argv[i - 1] === "-m")) return pipInstall("pip", argv.slice(argv.indexOf("pip") + 1));
-  return undefined;
+  const module = /^(python[\d.]*|py)$/.test(program) ? argv.indexOf("-m") + 1 : 0;
+  return module && /^(pip|pipx|uv|poetry)$/.test(argv[module]) ? pipInstall(argv[module], argv.slice(module + 1)) : undefined;
 }
 
 export const mayInstall = (command) => MANAGERS.test(command);
@@ -112,24 +125,46 @@ export const mayInstall = (command) => MANAGERS.test(command);
 // `2>&1` leaves its `2>` behind, and a `>` that stands alone takes the next word.
 const withoutRedirections = (argv) => argv.filter((word, i) => !/^(\d*|\*)(>>?|<)/.test(word) && !/^(\d*|\*)(>>?|<)$/.test(argv[i - 1] ?? ""));
 
+// The command text that another shell is given here, and whether it is PowerShell's. shellCommands itself opens what sh, bash and zsh get.
+function handedOn(argv) {
+  const program = programOf(argv[0]);
+  const isPowerShell = program !== "cmd";
+  // Git Bash turns `/c` into a path, so it is written `//c` there.
+  const flag = { cmd: /^\/{1,2}[ck]$/i, powershell: /^-co?m?m?a?n?d?$/i, pwsh: /^-co?m?m?a?n?d?$/i }[program];
+  const at = /^(iex|invoke-expression)$/.test(program) ? 0 : flag ? argv.findIndex((word) => flag.test(word)) : -1;
+  if (at < 0) return undefined;
+  const text = argv.slice(at + 1).join(" ");
+  return { text: isPowerShell ? text : text.replace(/\\/g, "/"), isPowerShell };
+}
+
 // Each install in the command: the packages it names, or the project whose own list it takes, and the folder it runs in.
 export function installsIn(command, cwd, home, isPowerShell = false) {
   if (!mayInstall(command)) return [];
   const installs = [];
   let dir = absolute(cwd, cwd, home);
   const outer = [];
+  const pushed = [];
   for (const words of shellCommands(isPowerShell ? fromPowerShell(command) : command, READING)) {
     if (words[0] === "(") outer.push(dir);
     if (words[0] === ")") dir = outer.pop() ?? dir;
     const argv = withoutRedirections(words);
     if (!argv.length) continue;
-    if (/^(cd|pushd|sl|set-location)$/.test(programOf(argv[0]))) {
-      const to = argv.slice(1).find((word) => !word.startsWith("-"));
+    const moves = programOf(argv[0]);
+    if (/^(cd|pushd|sl|(set|push)-location)$/.test(moves)) {
+      if (moves.startsWith("push")) pushed.push(dir);
+      // cmd's `cd /d` changes the drive too.
+      const to = argv.slice(1).find((word, i, all) => !word.startsWith("-") && !(all.length > 1 && /^\/d$/i.test(word)));
       if (to) dir = absolute(to, dir, home);
       continue;
     }
-    const { packages, isProject = false, isRun = false, program, at } = installOf(argv) ?? { packages: [] };
-    if (isProject || packages.length) installs.push({ dir: at ? absolute(at, dir, home) : dir, isProject, isRun, program, packages });
+    if (/^pop(d|-location)$/.test(moves)) {
+      dir = pushed.pop() ?? dir;
+      continue;
+    }
+    const inner = handedOn(argv);
+    if (inner) installs.push(...installsIn(inner.text, dir, home, inner.isPowerShell));
+    const { packages, isProject = false, isRun = false, at, ...how } = installOf(argv) ?? { packages: [] };
+    if (isProject || packages.length) installs.push({ ...how, dir: at ? absolute(at, dir, home) : dir, isProject, isRun, packages });
   }
   return installs;
 }
@@ -145,15 +180,23 @@ function asksFor(manifest) {
   }
 }
 
-// What a bare install brings: the releases its lock file pins and what package.json asks for beyond them. A lock that cannot be read comes back as
-// `unread`: the newest release in a range may not be the one it pins, so only exact versions are left to look up.
-async function projectPackages({ dir, program }, io) {
-  const { manifest, lock, releases, isWorkspace } = (await projectAt(dir, program, io)) ?? {};
-  const asked = manifest === undefined ? [] : asksFor(manifest);
+// What a bare install or an update brings: the releases the lock file pins and what package.json asks for beyond them, or, as an update passes the
+// lock over, the newest that package.json allows. `unread` names what left the versions unknown: the newest release in a range may not be the one
+// a lock pins, so only exact versions are then left to look up.
+async function projectPackages({ dir, program, isUpdate, isNewest, packages: named }, io) {
+  // A folder in a variable is known to the shell alone.
+  if (dir.includes("$")) return { packages: named, unread: dir };
+  const { file, manifest, lock, releases, isWorkspace } = (await projectAt(dir, program, io)) ?? {};
+  if (!file) return { packages: named };
+  const isPython = file.endsWith(".toml");
+  if (isPython && (isUpdate || !releases)) return { packages: [], unread: lock ?? file };
+  const asked = isPython ? [] : asksFor(manifest);
+  const newest = (one) => (isNewest ? { ...one, spec: "" } : one);
+  if (isUpdate) return { packages: named.length ? named.map((one) => (one.spec ? one : newest(asked.find(({ name }) => name === one.name) ?? one))) : asked.map(newest) };
   if (!lock) return { packages: asked };
   if (!releases) return { packages: asked.filter(({ spec }) => EXACT.test(spec)), unread: lock };
   const names = new Set(releases.map(({ name }) => name));
-  const locked = releases.filter(({ url }) => !url || PUBLIC.test(url)).map(({ name, version }) => ({ ecosystem: "npm", name, spec: version }));
+  const locked = releases.filter(({ url }) => !url || PUBLIC.test(url)).map(({ name, version }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version }));
   // In a workspace a name the lock does not have can be a neighbour's, on no registry.
   return { packages: [...locked, ...asked.filter(({ name }) => !isWorkspace && !names.has(name))] };
 }
@@ -180,7 +223,7 @@ async function versionOf({ ecosystem, name, spec }, io) {
 
 const cleared = new Map();
 
-// The releases among these installs that OSV calls malware, and the lock files that could not be read. Throws where a list gives no answer.
+// The releases among these installs that OSV calls malware, and the files whose versions could not be told. Throws where a list gives no answer.
 export async function malwareInstalled(installs, io) {
   const packages = new Map();
   const unread = new Set();
