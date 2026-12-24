@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inPython, needsPython, needsTe, te } from "./python.mjs";
@@ -196,4 +196,16 @@ test("a git command that names no URL counts for the host of its remote, and gh 
 test("this machine and its own network are no host a fact tells of", needsPython, () => {
   const local = ["localhost:3000", "app.localhost", "127.0.0.1:8080", "0.0.0.0:80", "[::1]:5173", "10.1.2.3", "192.168.0.4", "172.20.0.2", "nas.local", "host.docker.internal", "db"];
   assert.deepEqual(learn(times(5, local.map(refused))).last.facts, []);
+});
+
+test("Python takes the envelope's claim that the hooks module takes, waits for one it holds and takes over one left behind", needsPython, () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-claim-"));
+  const claim = join(dir, "envelope.json.claim");
+  const take = () => inPython("import json, os, sys\nfrom tokeneconomizer.plugin.store import Store\nd = json.load(sys.stdin)\nwith Store(d).locked('envelope', timeout=0.3) as got:\n    held = os.path.exists(os.path.join(d, 'envelope.json.claim'))\nprint(json.dumps([got, held]))", dir);
+  assert.deepEqual([take(), existsSync(claim)], [[true, true], false]);
+  writeFileSync(claim, "");
+  assert.deepEqual([take(), existsSync(claim)], [[false, true], true]);
+  const past = new Date(Date.now() - 20_000);
+  utimesSync(claim, past, past);
+  assert.deepEqual([take(), existsSync(claim)], [[true, true], false]);
 });

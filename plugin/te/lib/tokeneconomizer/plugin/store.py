@@ -64,6 +64,37 @@ def _replace(src, dst):
     return _retrying(lambda: os.replace(src, dst))
 
 
+# empstack: the documents the hooks module writes too, by the claim file it takes for each
+# (`learn` in plugin/hooks/lib/te/events.mjs): a process of JavaScript cannot see an flock.
+_CLAIMS = {"envelope": "envelope.json.claim"}
+_CLAIM_STALE_S = 10.0       # a claim this old was left by a process that went away
+
+
+def _take_claim(path, deadline):
+    while True:
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return True
+        except (FileExistsError, PermissionError):      # Windows: one being deleted is denied
+            pass
+        try:
+            if time.time() - os.path.getmtime(path) > _CLAIM_STALE_S:
+                os.remove(path)
+                continue
+        except OSError:
+            pass
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.02)
+
+
+def _drop_claim(path):
+    try:
+        _retrying(lambda: os.remove(path))
+    except OSError:
+        pass
+
+
 class Store:
     """One directory of JSON documents and append-only JSONL logs."""
 
@@ -140,6 +171,8 @@ class Store:
             return
         fh = open(self.path(f".{name}.lock"), "a+", encoding="utf-8")
         got = False
+        claim = self.path(_CLAIMS[name]) if name in _CLAIMS else None   # empstack
+        claimed = False
         deadline = time.time() + timeout
         try:
             while True:
@@ -151,8 +184,11 @@ class Store:
                     if time.time() >= deadline:
                         break
                     time.sleep(0.05)
-            yield got
+            claimed = bool(got and claim and _take_claim(claim, deadline))      # empstack
+            yield got and (claimed or not claim)
         finally:
+            if claimed:
+                _drop_claim(claim)
             if got:
                 _unlock(fh)
             fh.close()

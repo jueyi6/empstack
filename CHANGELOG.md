@@ -98,6 +98,7 @@
 - TokenEconomizer: learned facts about the outside world no longer outlive it. "No git remote, no branches or tags" is not learned any more, and a stored one goes. A host whose connections were refused leaves its fact as soon as a fetch, `git push` or `gh` command reaches it, or after five sessions with no new refusal, and the fact now says that one try can tell. `localhost` and private addresses are never in it.
 - TokenEconomizer: a `config.json` that is not valid JSON, such as one with a stray comma, no longer brings back what it had switched off. TokenEconomizer is off until the file reads again, and says so once. One non-UTF-8 character, as in a file saved in cp949, no longer costs the file's other settings.
 - TokenEconomizer: the notice about paused model calls, and `te doctor`, no longer suggest `microskills=on`, which turns on paid learning. They say how to sign in, and name a setting that is already on.
+- TokenEconomizer: the hooks and the Python part now hold off each other while they write what the loop guard learned about a repository's turns. Each used a lock the other did not see, so one write could undo the other.
 
 ## 0.15.51.28 (2026-12-24)
 
