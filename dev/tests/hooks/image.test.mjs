@@ -45,6 +45,7 @@ test("the process draws with Google's image model, sends the pictures to change,
 const codex = (events, calls = []) => (heard) => ({
   initialize: async () => undefined,
   call: async (method, params) => {
+    if (method === "config/read") return { config: { mcp_servers: { files: { command: "files" }, "my.site": { url: "https://site" } } } };
     calls.push([method, params]);
     if (method === "turn/start") for (const [name, value] of events) if (!(calls[0][1].isolatedDynamicTools && value.item?.type === "imageGeneration")) heard({ method: name, params: value });
     return { thread: { id: "t" } };
@@ -59,6 +60,7 @@ test("Codex's picture is taken from its answer or the file it saved, and its pro
   const request = { prompt: "A cat", images: ["/old.png"], cwd: "/empty", read: async (path) => `file ${path}` };
   assert.deepEqual(await byCodex(codex([item({ type: "imageGeneration", failure: null, result: PICTURE }), done], calls), request), { mime: "image/png", data: PICTURE });
   assert.deepEqual(calls[1][1].input.slice(1), [{ type: "localImage", path: "/old.png" }]);
+  assert.deepEqual(calls[0][1].config, { mcp_servers: { files: { enabled: false }, "my.site": { enabled: false } } }, "the person's own MCP servers stay out of the drawing");
   assert.deepEqual([calls[0][1].sandbox, calls[0][1].cwd, calls.at(-1)], ["read-only", "/empty", ["kill"]]);
   assert.equal((await byCodex(codex([item({ type: "imageGeneration", failure: null, savedPath: "/s.png" }), done]), request)).data, "file /s.png");
   await assert.rejects(byCodex(codex([item({ type: "agentMessage", text: "No image tool here." }), done]), request), /No image tool here/);

@@ -43,8 +43,11 @@ export async function byCodex(codex, { prompt, images, cwd, read }) {
   );
   try {
     await rpc.initialize();
+    // The person's own MCP servers would start with the thread and run outside Claude Code's permissions. Codex has no switch for all of them.
+    const { config } = await rpc.call("config/read", { cwd });
+    const off = Object.fromEntries(Object.keys(config?.mcp_servers ?? {}).map((name) => [name, { enabled: false }]));
     // Not `isolatedDynamicTools`: Codex takes its image tool away with it.
-    const { thread } = await rpc.call("thread/start", { ephemeral: true, environments: [], approvalPolicy: "never", sandbox: "read-only", cwd, dynamicTools: [], baseInstructions: ORDER, developerInstructions: ORDER });
+    const { thread } = await rpc.call("thread/start", { ephemeral: true, environments: [], approvalPolicy: "never", sandbox: "read-only", config: { mcp_servers: off }, cwd, dynamicTools: [], baseInstructions: ORDER, developerInstructions: ORDER });
     const input = [{ type: "text", text: prompt, text_elements: [] }, ...images.map((path) => ({ type: "localImage", path }))];
     await rpc.call("turn/start", { threadId: thread.id, input });
     const turn = await ended;
