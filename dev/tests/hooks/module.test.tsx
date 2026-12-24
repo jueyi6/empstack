@@ -316,6 +316,9 @@ const engine = (
   ]
   // What a path holds; undefined where nothing is, as on a disk.
   const held = (path: string): string | undefined => {
+    const link = links[slashed(path)]
+    const landed = link === undefined ? undefined : held(link)
+    if (landed !== undefined) return landed
     const stored = disk.get(slashed(path))
     if (stored !== undefined) return stored
     if (ERRORS_LOG.test(path)) return log || undefined
@@ -356,7 +359,7 @@ const engine = (
     touched.push(slashed(e.path))
     const stored = held(e.path)
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
+    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: slashed(e.path) in links, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
   })
   on('session.id', () => ({ value: sessionId() }))
   on('session.cwd', () => ({ value: cwd }))
@@ -387,6 +390,7 @@ const engine = (
       if (!logs.some(pattern => pattern.test(entry))) expect(`hook-errors.log: ${entry}`).toBe('no hook-errors.log entry')
       return { value: undefined }
     }
+    if (e.ifVersion !== undefined && slashed(e.path) in links) throw new Error(`ELOOP: ${e.path}`)
     if (e.ifVersion !== undefined && e.ifVersion !== versionOf(e.path)) return { value: { isSet: false, version: versionOf(e.path) } }
     changed.set(slashed(e.path), Date.now())
     versions.set(slashed(e.path), versionOf(e.path) + 1)
@@ -397,6 +401,12 @@ const engine = (
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: versionOf(e.path) } }
+  }
+  // Another session's save, which this module sees only by reading again.
+  const elsewhere = (path: string, text: string) => {
+    versions.set(slashed(path), versionOf(path) + 1)
+    if (inConfig(path) === 'empstack/switches.md') board = text
+    else files[inConfig(path)] = text
   }
   on('fs.write', (_, e) => writeHeld?.(e.path)?.then(() => save(e)) ?? save(e))
   let refusals = busy
@@ -522,6 +532,7 @@ const engine = (
     tools,
     edit: (text: string) => (board = text),
     board: () => board ?? '',
+    elsewhere,
     files,
     writes,
     settingsReads: () => settingsReads,
@@ -2865,6 +2876,60 @@ test('two presses at once both land, in the switchboard and in settings.json', a
   expect(world.board().split('\n').filter(line => /^(mode|nested subagents):/.test(line)).map(line => line.split(' #')[0]?.trim())).toEqual(['mode: swarm', 'nested subagents: on'])
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ promptCacheTtl: '5m', autoCompactEnabled: false })
   await ui.unmount()
+})
+
+test('a press keeps what another session saves between its read and its write, in the switchboard and in settings.json', async ($, on) => {
+  const others: Record<string, () => string> = {}
+  const writeHeld = (path: string) => {
+    const name = path.replace(/^.*[\\/]/, '')
+    const text = others[name]
+    delete others[name]
+    return text && Promise.resolve().then(() => world.elsewhere(path, text()))
+  }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n', writeHeld })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  others['switches.md'] = () => `${world.board()}nested subagents: on\n`
+  await ui.press({ key: 'set:mode:swarm' })
+  others['settings.json'] = () => '{ "theme": "dark" }\n'
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  await settled()
+  expect(world.board().split('\n').filter(line => /^(mode|nested subagents):/.test(line)).map(line => line.split(' #')[0]?.trim())).toEqual(['mode: swarm', 'nested subagents: on'])
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '5m' })
+  await ui.unmount()
+})
+
+test('a press on a settings.json that is a link writes the file it leads to', async ($, on) => {
+  const { files } = engine(on, {
+    language: '{"language":"English"}',
+    links: { '/home/me/.claude/settings.json': '/home/me/.claude/dotfiles/settings.json' },
+  })
+  files['dotfiles/settings.json'] = '{\n  "theme": "dark"\n}\n'
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:autoCompactEnabled:off' })
+  await ui.unmount()
+  expect(JSON.parse(files['dotfiles/settings.json'] ?? '')).toEqual({ theme: 'dark', autoCompactEnabled: false })
+  expect(files['settings.json']).toBe(undefined)
+})
+
+test('a switchboard read empty while another session is writing it is not written back', async ($, on) => {
+  const path = '/home/me/.claude/empstack/switches.md'
+  const whole = EDIT_BOARD.replace('mode: balanced', 'mode: swarm   ')
+  let isHalfWritten = false
+  const writeHeld = (at: string) => {
+    if (!isHalfWritten || !at.endsWith('switches.md')) return undefined
+    isHalfWritten = false
+    return Promise.resolve().then(() => world.elsewhere(path, whole))
+  }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, writeHeld })
+  await $.session.start(START)
+  world.elsewhere(path, '')
+  isHalfWritten = true
+  await $.prompt.submit(typed('hi'))
+  await settled()
+  expect(isHalfWritten).toBe(false)
+  expect(world.board()).toBe(whole)
 })
 
 test('a switchboard that cannot be read is not written: a press says so, and the sidebar keeps what it read last', async ($, on) => {

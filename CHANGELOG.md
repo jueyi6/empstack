@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Switchboard and `settings.json`: a change made in one session no longer undoes one another session saves at the same moment, and a switchboard read while another session is writing it is no longer replaced with defaults. The sidebar and the autocompact sync now save only if the file is still as they read it, and otherwise read it again.
+
 ## 0.15.51.28 (2026-12-24)
 
 ### Added

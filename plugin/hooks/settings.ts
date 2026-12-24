@@ -1,7 +1,7 @@
 // The Claude Code settings the sidebar shows and sets: what they hold now, and a change to settings.json.
 import type { EngineInterface } from 'claude-code'
 
-import { textOf } from './config'
+import { heldAt, save, untilSaved } from './config'
 import { format } from './lib/mcp-idle.mjs'
 import { failed, textOf as answerOf } from './raise'
 import { IDLE_MIN_TOKENS, compactionOf } from './panel'
@@ -113,14 +113,19 @@ async function editSettings($: EngineInterface, paths: string[], change: (settin
 async function edit($: EngineInterface, paths: string[], change: (settings: Record<string, unknown>) => void): Promise<string | undefined> {
   if (settingsPath === undefined) await configs($)
   if (settingsPath === undefined) throw new Error('no config folder')
-  const [text, above] = await Promise.all([textOf($, settingsPath), Promise.all(ABOVE.map(([source]) => $.settings.read({ source }).catch(() => ({}))))])
-  if (text === null) throw new Error('settings.json cannot be read')
-  const settings = text === undefined ? {} : (JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
-  change(settings)
-  const held = above.findIndex(source => paths.some(path => at(source, path) !== undefined && JSON.stringify(at(source, path)) !== JSON.stringify(at(settings, path))))
-  if (held >= 0) return `${ABOVE[held]?.[1]} sets it, and outranks settings.json`
-  await $.fs.write(settingsPath, format(settings, text ?? '{}\n'))
-  return undefined
+  const file = settingsPath
+  const above = await Promise.all(ABOVE.map(([source]) => $.settings.read({ source }).catch(() => ({}))))
+  let refusal: string | undefined
+  await untilSaved('settings.json', async () => {
+    const read = await heldAt($, file)
+    if (read.text === null) throw new Error('settings.json cannot be read')
+    const settings = read.text === undefined ? {} : (JSON.parse(read.text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
+    change(settings)
+    const held = above.findIndex(source => paths.some(path => at(source, path) !== undefined && JSON.stringify(at(source, path)) !== JSON.stringify(at(settings, path))))
+    if (held >= 0) refusal = `${ABOVE[held]?.[1]} sets it, and outranks settings.json`
+    return held >= 0 || (await save($, read, format(settings, read.text ?? '{}\n'))) !== undefined
+  })
+  return refusal
 }
 
 export async function setCacheTtl($: EngineInterface, key: 'promptCacheTtl' | 'subagentPromptCacheTtl', value: string) {

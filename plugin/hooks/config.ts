@@ -140,3 +140,36 @@ export async function textOf($: EngineInterface, path: string): Promise<string |
 export async function readOr($: EngineInterface, path: string | undefined) {
   return path === undefined ? undefined : ((await textOf($, path)) ?? undefined)
 }
+
+// A file as read, and the version it stood at just before: 0 where there was none, undefined where the engine gives none.
+export type Held = { path: string; version: number | undefined; text: string | undefined | null }
+
+// `ifVersion` follows no link, so a linked file is written where it lands.
+async function standing($: EngineInterface, path: string): Promise<Omit<Held, 'text'>> {
+  const stat = await $.fs.stat(path, { resolve: true }).catch(() => undefined)
+  if (!stat) return { path, version: 0 }
+  if (!stat.isLink) return { path, version: stat.version }
+  const real = stat.realPath === undefined ? undefined : await $.fs.stat(stat.realPath).catch(() => undefined)
+  return { path: stat.realPath ?? path, version: real?.version }
+}
+
+export async function heldAt($: EngineInterface, path: string): Promise<Held> {
+  const at = await standing($, path)
+  return { ...at, text: await textOf($, path) }
+}
+
+// The file as saved, or undefined where another session changed it since `file` was read, and nothing is written.
+export async function save($: EngineInterface, file: Held, text: string): Promise<Held | undefined> {
+  if (file.version === undefined) {
+    await $.fs.write(file.path, text)
+    return { ...file, text }
+  }
+  const { isSet, version } = await $.fs.write(file.path, text, { ifVersion: file.version })
+  return isSet ? { ...file, version, text } : undefined
+}
+
+// Reads, changes and saves anew each time another session got in between; `attempt` says whether its saves landed.
+export async function untilSaved(path: string, attempt: () => Promise<boolean>) {
+  for (let tries = 0; tries < 5; tries++) if (await attempt()) return
+  throw new Error(`${path} keeps changing`)
+}
