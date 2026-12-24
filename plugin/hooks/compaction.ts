@@ -36,6 +36,8 @@ const PERSON = new Set(['composer', 'bridge', 'sdk', 'human'])
 // The desktop app's own reports, on a session it started or a pull request it watches, come through the SDK too.
 const APP_EVENT = /^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)*<[a-z-]+-event[\s>]/
 const isPersons = (e: PromptSubmitInput) => PERSON.has(e.origin.kind) && !(e.origin.kind === 'sdk' && APP_EVENT.test(e.text))
+// Counts the conversations of this process, so a compaction that ends after a /clear says nothing in the new one.
+let conversation = 0
 // Why the last compaction failed, for the next prompt to tell the Lead.
 let failure: string | undefined
 // The checkpoint note comes once per compaction cycle.
@@ -181,6 +183,10 @@ export async function compacted($: EngineInterface) {
 // A /clear or a resume starts another conversation.
 export async function restarted($: EngineInterface) {
   failure = undefined
+  conversation++
+  queued = undefined
+  keep = undefined
+  for (const entry of carried) entry.isOvertaken = true
   await compacted($)
 }
 
@@ -289,6 +295,7 @@ export async function act($: EngineInterface, isAnswered: boolean) {
   const job = queued
   if (!job) return
   queued = undefined
+  const startedIn = conversation
   try {
     if (!isAnswered) return
     isCheckpointed = false
@@ -299,6 +306,7 @@ export async function act($: EngineInterface, isAnswered: boolean) {
       try {
         isCompacted = await compactWith($, without(job.compact, job.next))
       } catch (error) {
+        if (startedIn !== conversation) return
         report($, 'adaptive compaction', error)
         failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
         isCompacted = true

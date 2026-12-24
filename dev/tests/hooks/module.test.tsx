@@ -2088,6 +2088,22 @@ test('adaptive: a request the person overtook stays unsent when, in their turn, 
   expect(sent.prompts()).toEqual([['fix the sidebar']])
 })
 
+test('adaptive: a /clear while empstack compacts ends the old request, whether that compaction finishes or fails', async ($, on) => {
+  const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
+  for (const isFailing of [false, true]) {
+    sent.meanwhile = async () => {
+      await ended($, 'clear')
+      if (isFailing) throw new Error('the conversation is gone')
+    }
+    await ask($, KEEP)
+    await $.turn.complete(answered('Done.'))
+    await $.prompt.submit(typed('something new'))
+  }
+  expect(sent.prompts()).toEqual([])
+  expect(sent.contexts().flat().filter(note => String(note).startsWith('empstack did not'))).toEqual([])
+})
+
 test('adaptive: in the terminal the compaction goes through $.session.compact and runs no /compact', async ($, on) => {
   const sent = adaptive(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
