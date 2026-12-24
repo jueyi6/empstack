@@ -206,14 +206,26 @@ export function unwrapped(argv, wrappers = WRAPPERS) {
   return argv.slice(i);
 }
 
+const STDIN = /^(-|\/dev\/(stdin|fd\/0)|\/proc\/self\/fd\/0)$/;
+// Whether a shell's argv names a script file. -s reads stdin whatever follows.
+function runsFile(argv) {
+  const words = withoutRedirections(argv);
+  for (let i = 1; i < words.length; i++) {
+    if (/^(--rcfile|--init-file|[-+]\w*[oO])$/.test(words[i])) i++;
+    else if (/^-\w*s/.test(words[i]) || STDIN.test(words[i])) return false;
+    else if (!/^[-+]/.test(words[i])) return true;
+  }
+  return false;
+}
+
 // What one simple command runs: the commands of the script a shell is given, and the command itself without its wrappers.
 export function* commandsOf(words, bodies = [], options = {}) {
   const argv = unwrapped(words, options.wrappers ?? WRAPPERS);
   if (!argv.length) return;
   if (SHELLS.has(programOf(argv[0]))) {
-    // A shell runs the script after -c, or else its here-strings and the heredocs it reads.
+    // A shell runs the script after -c, or else its here-strings and the heredocs it reads, unless a file is its script: then they are that script's input.
     const script = argv.findIndex((a) => /^-[a-z]*c$/.test(a));
-    const scripts = script > 0 ? argv.slice(script + 1, script + 2) : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
+    const scripts = script > 0 ? argv.slice(script + 1, script + 2) : runsFile(argv) ? [] : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
     for (const text of scripts) yield* shellCommands(text, options);
   }
   yield argv;
