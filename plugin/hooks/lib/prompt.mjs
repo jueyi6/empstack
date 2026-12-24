@@ -1,9 +1,11 @@
 // The UserPromptSubmit checks.
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
+import { agentKey } from "./identity.mjs";
+import { okDoc } from "./layout.mjs";
 import { readLines } from "./lines.mjs";
 import { under } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
-import { readDoc, saveDoc } from "./session.mjs";
+import { hasFacts, readDoc, saveDoc } from "./session.mjs";
 import { settingLines } from "./switchboard.mjs";
 import { replies } from "./transcript.mjs";
 
@@ -19,6 +21,13 @@ async function entry(input, io) {
 async function finish(input, io) {
   if (input.agent_id || isNotification(String(input.prompt ?? ""))) return;
   await saveDoc(input, io, "cycle", { id: input.prompt_id || "none" });
+}
+
+// The person's word may follow a fix the session cannot see, such as Docker started, so it lifts the repeat-failure guard as a success does (posttool.mjs).
+async function repeat(input, io) {
+  if (input.agent_id || isNotification(String(input.prompt ?? "")) || !(await hasFacts(input, io, "fail"))) return;
+  const doc = okDoc(agentKey(input));
+  await saveDoc(input, io, doc, { at: Date.now(), n: ((await readDoc(input, io, doc))?.n ?? 0) + 1 });
 }
 
 async function route(input, io) {
@@ -69,6 +78,6 @@ async function language(input, io) {
   };
 }
 
-const CHECKS = { entry, finish, route, language };
+const CHECKS = { entry, finish, repeat, route, language };
 
 export const userPromptSubmit = async (input, io) => merge(await runChecks(CHECKS, "UserPromptSubmit", input, io));

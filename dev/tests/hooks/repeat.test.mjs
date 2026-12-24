@@ -55,6 +55,18 @@ test("a success by the same agent resets the count", async () => {
   assert.equal(await attempt(env, 7), DENY);
 });
 
+test("the person's next message lets a refused call run again, a task notification does not", async () => {
+  const env = freshEnv();
+  for (let n = 1; n <= 3; n++) fail(env, n);
+  assert.equal(await attempt(env, 4), DENY);
+  runGuard(call("UserPromptSubmit", { prompt: "<task-notification>\n<status>completed</status>" }), env);
+  assert.equal(await attempt(env, 4), DENY);
+  runGuard(call("UserPromptSubmit", { prompt: "Docker is up now, try again" }), env);
+  assert.equal(await attempt(env, 4), "");
+  for (let n = 4; n <= 6; n++) fail(env, n);
+  assert.equal(await attempt(env, 7), DENY);
+});
+
 test("subagents count apart from the main thread and from each other", async () => {
   const env = freshEnv();
   const sub = { agent_id: "a0000000000000001", agent_type: "general-purpose" };
