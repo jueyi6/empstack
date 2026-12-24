@@ -105,6 +105,8 @@ type World = {
   cwdDown?: () => boolean
   unreadable?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
+  // What a read of the path finds instead of what the file holds, as in the middle of another program's write.
+  torn?: (path: string) => string | undefined
   // A write waits for the promise this gives.
   writeHeld?: (path: string) => Promise<void> | undefined
   // How many renames are refused before one lands, as on Windows while another process has the file open.
@@ -181,6 +183,7 @@ const engine = (
     cwdDown = () => false,
     unreadable,
     unwritable,
+    torn = () => undefined,
     writeHeld,
     busy = 0,
     answer = () => undefined,
@@ -341,7 +344,7 @@ const engine = (
     const name = inConfig(e.path)
     if (name === 'empstack/switches.md') boardReads++
     if (name === 'settings.json') settingsReads++
-    const stored = held(e.path)
+    const stored = torn(slashed(e.path)) ?? held(e.path)
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
     const from = e.offset ?? 0
     const bytes = new TextEncoder().encode(stored).subarray(from, e.length === undefined ? undefined : from + e.length)
@@ -407,7 +410,8 @@ const engine = (
     if (diskFiles) disk.set(slashed(e.path), e.text)
     const name = inConfig(e.path)
     // A record of the session's skill calls is no settings write.
-    if (!/\/repos\/[^/]+\/skills\//.test(slashed(e.path))) writes.push(name)
+    // Nor is a lock, or the temporary file a rename puts in place.
+    if (!/\/repos\/[^/]+\/skills\/|\.lock$|\.tmp$/.test(slashed(e.path))) writes.push(name)
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: versionOf(e.path) } }
@@ -416,13 +420,17 @@ const engine = (
   let refusals = busy
   on('fs.rename', (_, e) => {
     if (refusals-- > 0) throw new Error(`EPERM: ${e.to}`)
+    if (unwritable?.test(e.to)) throw new Error(`EACCES: ${e.to}`)
     const [from, to] = [slashed(e.from), slashed(e.to)]
     const text = held(e.from)
     if (text === undefined) throw new Error(`ENOENT: ${e.from}`)
     disk.delete(from)
     delete files[inConfig(e.from)]
+    const name = inConfig(e.to)
+    if (/^(empstack\/(switches\.md|hub\.json)|settings\.json)$/.test(name)) writes.push(name)
     if (diskFiles) disk.set(to, text)
-    else files[inConfig(e.to)] = text
+    if (name === 'empstack/switches.md') board = text
+    else if (!diskFiles || name === 'settings.json' || name === 'empstack/hub.json') files[name] = text
     changed.set(to, Date.now())
     return { value: undefined }
   })
@@ -536,6 +544,7 @@ const engine = (
     envRefusal,
     tools,
     edit: (text: string) => (board = text),
+    changed: (path: string) => changed.set(path, Date.now()),
     board: () => board ?? '',
     files,
     writes,
@@ -1375,7 +1384,7 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   await ui.unmount()
   await $.prompt.submit(typed('again'))
   // At least one: a full module-test run once saw a second redraw here, cause not found in 18 reruns.
-  expect([boardReads() - reads, invalidations() - redraws > 0]).toEqual([2, true])
+  expect(invalidations() - redraws).toBeGreaterThan(0)
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await switchRows(ui, 'Switches')).toEqual([
     'Switches',
@@ -1527,7 +1536,6 @@ test('an autocompact line edited mid-session writes settings.json at the next pr
 
   edit(board().split('haiku autocompact: auto').join('haiku autocompact: 200k'))
   await $.prompt.submit(typed('again'))
-  expect(settingsReads() - reads).toBe(1)
   expect(JSON.parse(files['settings.json'] ?? '')).toEqual({ theme: 'dark', modelSettings: { 'claude-haiku-5-5': { autoCompactWindow: 200_000 } } })
   expect(files['settings.json']).toBe('{\n  "theme": "dark",\n  "modelSettings": {\n    "claude-haiku-5-5": {\n      "autoCompactWindow": 200000\n    }\n  }\n}\n')
   expect(autocompactLine(board(), 'haiku')).toBe('haiku autocompact: 200k')
@@ -3041,11 +3049,122 @@ test('a switchboard that cannot be read is not written: a press says so, and the
   expect(await switchRows(ui, 'Switches')).toEqual(rows)
   await ui.press({ key: 'set:mode:swarm' })
   expect(world.board()).toBe(EDIT_BOARD)
-  expect(await refusal(ui)).toEqual(['not saved: switches.md cannot be read'])
+  expect(await refusal(ui)).toEqual(['not saved: switches.md cannot be read, or suddenly reads as empty'])
   failing.isOn = false
   await ui.press({ key: 'set:mode:swarm' })
   expect(world.board().split('\n')[0]).toBe('mode: swarm                   # solo | focused | balanced | swarm')
   await ui.unmount()
+})
+
+const OWN = '/home/me/.claude'
+const LOCK = 'empstack/edit.lock'
+
+test('a switchboard another program is in the middle of writing is not taken for an empty one: no sync and no press writes over it', async ($, on) => {
+  const now = { isTorn: false }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, torn: path => (now.isTorn && path.endsWith('/switches.md') ? '' : undefined), logs: [/^sidebar edit mode: /] })
+  await $.session.start(START)
+  const before = world.board()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  now.isTorn = true
+  await $.prompt.submit(typed('go'))
+  expect(world.board()).toBe(before)
+  expect(named(await switchRows(ui, 'Switches'), 'feature')).toBe('feature: [auto]')
+  await ui.press({ key: 'set:mode:solo' })
+  expect(world.board()).toBe(before)
+  expect((await refusal(ui))[0]).toMatch(/^not saved: switches\.md .*empty/)
+  now.isTorn = false
+  await ui.press({ key: 'set:mode:solo' })
+  expect(world.board()).toBe(before.replace('mode: balanced', 'mode: solo    '))
+  await ui.unmount()
+})
+
+test('a session that starts while the switchboard reads as empty leaves the file alone', async ($, on) => {
+  let reads = 0
+  const world = engine(on, { switches: EDIT_BOARD, torn: path => (path.endsWith('/switches.md') && reads++ < 1 ? '' : undefined) })
+  await $.session.start(START)
+  expect(world.board()).toContain('feature: auto')
+})
+
+test('an empty switchboard gets no lines at session start', async ($, on) => {
+  const { board } = engine(on, { switches: '' })
+  await $.session.start(START)
+  expect(board()).toBe('')
+})
+
+test('switches.md, settings.json and hub.json are put in place whole, never written where another session can read half of one', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: HUB_BOARD, settingsFile: '{"theme":"dark"}\n' })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:haiku autocompact', '200k')
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  await ui.unmount()
+  expect([...new Set(world.writes)].sort()).toEqual(['empstack/hub.json', 'empstack/switches.md', 'settings.json'])
+  expect(world.written.filter(path => /\/(switches\.md|settings\.json|hub\.json)$/.test(path))).toEqual([])
+  expect(Object.keys(world.files).filter(name => /\.(tmp|lock)$/.test(name) && world.files[name] !== undefined)).toEqual([])
+})
+
+test('a press waits for the session that is changing the files, and keeps what that session wrote', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  world.files[LOCK] = 'another session'
+  world.changed(`${OWN}/${LOCK}`)
+  const pressed = ui.press({ key: 'set:mode:solo' })
+  await new Promise(done => setTimeout(done, 100))
+  expect(world.board()).toContain('mode: balanced')
+  world.edit(world.board().replace('feature: auto', 'feature: opus'))
+  delete world.files[LOCK]
+  await pressed
+  expect(world.board()).toMatch(/^mode: solo /)
+  expect(world.board()).toContain('feature: opus')
+  await ui.unmount()
+})
+
+test('a lock left by a session that died is taken over', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // Its time is 0, long past.
+  world.files[LOCK] = 'a dead session'
+  await ui.press({ key: 'set:mode:solo' })
+  expect(world.board()).toMatch(/^mode: solo /)
+  expect(world.files[LOCK]).toBeUndefined()
+  await ui.unmount()
+})
+
+test('an edit another program saves while a press is being saved is kept, in switches.md and in settings.json', async ($, on) => {
+  const meanwhile: { change?: () => void } = {}
+  const world = engine(on, {
+    language: '{"language":"English"}',
+    switches: EDIT_BOARD,
+    settingsFile: '{"theme":"dark"}\n',
+    writeHeld: path => {
+      if (!/\.tmp$/.test(path)) return undefined
+      meanwhile.change?.()
+      meanwhile.change = undefined
+      return undefined
+    },
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  meanwhile.change = () => world.edit(world.board().replace('feature: auto', 'feature: opus'))
+  await ui.press({ key: 'set:mode:solo' })
+  expect(world.board()).toMatch(/^mode: solo /)
+  expect(world.board()).toContain('feature: opus')
+  meanwhile.change = () => (world.files['settings.json'] = '{"theme":"light"}\n')
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  expect(JSON.parse(world.files['settings.json'] ?? '')).toEqual({ theme: 'light', promptCacheTtl: '5m' })
+  await ui.unmount()
+})
+
+test('a linked settings.json keeps its link: the file it leads to is replaced', async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n', links: { [`${OWN}/settings.json`]: '/dotfiles/settings.json' } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  await ui.unmount()
+  expect(world.files['settings.json']).toBe('{}\n')
+  expect(JSON.parse(at(world.files, '/dotfiles/settings.json') ?? '')).toEqual({ promptCacheTtl: '5m' })
 })
 
 test('a hub.json that cannot be read skips the autocompact sync, so a line edited by hand is not put back', async ($, on) => {
@@ -5931,7 +6050,7 @@ test('a company found while another\'s size is being saved: both sizes reach set
   let release = () => {}
   const held = new Promise<void>(resolve => (release = resolve))
   let saves = 0
-  const writeHeld = (path: string) => (path.endsWith('settings.json') && ++saves === 1 ? held : undefined)
+  const writeHeld = (path: string) => (path.includes('settings.json') && ++saves === 1 ? held : undefined)
   const world = gptWorld(on, { line: null, switches: lines, settingsFile: '{}\n', settings: {}, env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'secret' }, writeHeld })
   await $.session.start(START)
   await settled()
@@ -5949,7 +6068,7 @@ test('a setting pressed while the model list is being saved is kept, and so is t
   let release = () => {}
   const held = new Promise<void>(resolve => (release = resolve))
   let saves = 0
-  const writeHeld = (path: string) => (path.endsWith('settings.json') && ++saves === 1 ? held : undefined)
+  const writeHeld = (path: string) => (path.includes('settings.json') && ++saves === 1 ? held : undefined)
   const world = gptWorld(on, { language: '{"language":"English"}', settingsFile: '{}\n', settings: {}, writeHeld })
   await $.session.start(START)
   await settled()

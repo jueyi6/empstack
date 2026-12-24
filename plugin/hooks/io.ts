@@ -89,21 +89,26 @@ function write($: EngineInterface, path: string, text: string) {
 const claimed = new Set<string>()
 
 // Another process reads the file whole or the one before. Windows refuses the rename while one has it open, so it is tried for up to a second.
+// `check` runs right before each try and stops the replacement by throwing.
 let copies = 0
-async function replace($: EngineInterface, path: string, text: string) {
+export async function replace($: EngineInterface, path: string, text: string, check: () => Promise<void> = async () => undefined) {
   const temp = `${path}.${Date.now()}.${copies++}.${Math.random().toString(36).slice(2, 8)}.tmp`
-  await $.fs.write(temp, text)
   const end = Date.now() + 1000
-  for (let tries = 1; ; tries++)
-    try {
-      return await $.fs.rename(temp, path)
-    } catch (error) {
-      if (Date.now() > end) {
-        await $.fs.remove(temp).catch(() => undefined)
-        throw error
+  try {
+    await $.fs.write(temp, text)
+    for (let tries = 1; ; tries++) {
+      await check()
+      try {
+        return await $.fs.rename(temp, path)
+      } catch (error) {
+        if (Date.now() > end) throw error
+        await new Promise(done => setTimeout(done, Math.min(tries * 2, 20)))
       }
-      await new Promise(done => setTimeout(done, Math.min(tries * 2, 20)))
     }
+  } catch (error) {
+    await $.fs.remove(temp).catch(() => undefined)
+    throw error
+  }
 }
 
 async function placesOfPrograms($: EngineInterface) {

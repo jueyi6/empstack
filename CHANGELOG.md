@@ -76,6 +76,7 @@
 - Skill security check: a skill with many npm packages no longer waits minutes on a network that swallows requests. A list that gives no answer within 8 seconds is not asked for the rest, and the note that the skill is being read shows before npm is asked.
 - Skill security check: the names of private packages stay private. An `@company/package` at an exact version went to OSV; now npm, which the install asks anyway, is asked first, and a name it does not have goes no further. An install from another registry, by `--registry`, `--index-url`, `.npmrc`, `.yarnrc.yml` or pip's settings, is not looked up at all, and a note says so. A package from a company's registry inside a skill is read as the skill's own code instead.
 - Skill security check: under data rules of your organization, such as HIPAA or zero data retention, no package name goes to the lists and `Check with VirusTotal` is not offered. The same rule already kept a session from GPT and Gemini. The question, or a note at an install, says why.
+- Switches are no longer lost when two sessions run at once. A session that read `switches.md` while another was writing it took it for empty and wrote it back with the size lines alone. `switches.md`, `settings.json` and `hub.json` are now replaced whole, one session at a time, an edit saved in between is kept, and a switchboard that suddenly reads as empty is left alone.
 
 ## 0.15.51.28 (2026-12-24)
 
