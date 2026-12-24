@@ -5,7 +5,7 @@ import { replyLanguage, stop, subagentStop } from "./finish.mjs";
 import { ledger } from "./ledger.mjs";
 import { heldInstructions } from "./mcp-instructions.mjs";
 import { postToolUse } from "./posttool.mjs";
-import { userPromptSubmit } from "./prompt.mjs";
+import { turnStart, userPromptSubmit } from "./prompt.mjs";
 import { runChecks } from "./result.mjs";
 import * as te from "./te/events.mjs";
 
@@ -16,6 +16,8 @@ const CHECKS = {
   SessionEnd: { te: te.sessionEnd, ledger },
   SessionStart: { entry, compact: afterCompaction, te: te.sessionStart },
   UserPromptSubmit: { guard: userPromptSubmit, te: te.userPrompt, instructions: heldInstructions },
+  // Not a hook of settings.json: module.tsx sends it at turn.start.
+  TurnStart: { finish: turnStart },
   PostToolUse: { guard: postToolUse, te: te.postTool, instructions: heldInstructions },
   PostToolUseFailure: { guard: postToolUse, te: te.postTool, instructions: heldInstructions },
   Stop: { finish: unlessCompacting(stop), language: unlessCompacting(replyLanguage), te: te.stop, ledger },

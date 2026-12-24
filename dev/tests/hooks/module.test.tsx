@@ -139,6 +139,7 @@ type World = {
   // The window it says there that Claude Code compacts at, in a session whose settings hold no size; the model's own by default.
   compactsAt?: () => number
   sessionId?: () => string
+  promptId?: () => string | undefined
   // What `$.session.model()` answers.
   sessionModel?: () => string
   // US dollars Claude Code says the session cost so far.
@@ -208,6 +209,7 @@ const engine = (
     kept = [],
     links = {},
     sessionId = () => 'S1',
+    promptId = () => undefined,
   }: World = {},
 ) => {
   const disk = new Map(Object.entries(diskFiles ?? {}))
@@ -472,7 +474,7 @@ const engine = (
     return { value: names.map(name => ({ name, kind: isPlaybooks ? ('file' as const) : ('dir' as const), size: 0, mtimeMs: 0, isLink: false })) }
   })
   // As Claude Code answers it: only session.start's input says whether a person is at the prompt.
-  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, dataRules: dataRules() } }))
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform, promptId: promptId(), dataRules: dataRules() } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.list', () => ({ value: listed }))
   on('tool.register', async (_, e) => {
@@ -2381,6 +2383,21 @@ test('adaptive: a call in the turn that came first changes the compaction that w
   await compacted(own.$)
   await act(own.$, true)
   expect(own.sent.order).toEqual([['build the importer', LATE]])
+})
+
+test("a prompt typed over a turn takes its own id as the session's request once its turn starts, and a subagent's start does not", async ($, on) => {
+  let promptId = 'p1'
+  const { disk } = engine(on, { disk: {}, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' }, promptId: () => promptId })
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.session.start(START)
+  const cycle = () => JSON.parse(disk.get('/data/sessions/S1/cycle.json') ?? '{}').id
+  await $.turn.start({ text: 'Build it.', turnId: 't1' })
+  expect(cycle()).toBe('p1')
+  promptId = 'p2'
+  await $.turn.start({ text: 'Look.', turnId: 't2', agentId: 'a1' })
+  expect(cycle()).toBe('p1')
+  await $.turn.start({ text: 'Now the other one.', turnId: 't3' })
+  expect(cycle()).toBe('p2')
 })
 
 const NOT_COMPACTED = expect.stringMatching(/^empstack did not compact last turn: .+\. The conversation is as it was\.$/)

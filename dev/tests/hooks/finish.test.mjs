@@ -689,6 +689,24 @@ test("Stop: a file written, deleted and written again counts once", () => {
   assert.match(stop([write(file, 15), write(file, 30, { original: code(15) })]) ?? "", /added 30 lines of code/);
 });
 
+test("Stop: a prompt typed over the end of a turn is a request of its own, with checks of its own", () => {
+  const { prompt, stop, context } = codeLab();
+  const starts = (text, prompt_id) => context({ ...events.UserPromptSubmit, hook_event_name: "TurnStart", prompt: text, prompt_id });
+  const wrote = (id) => [{ ...kickoff("Build it."), promptId: id }, write("/home/u/lab/src/a.ts", 30)];
+  prompt("Build it.", "p1");
+  starts("Build it.", "p1");
+  assert.match(stop(wrote("p1")) ?? "", /added 30 lines of code/);
+  // Claude Code gives the prompt the running turn's id as it is typed, and an id of its own as its turn starts.
+  prompt("Now the other one.", "p1");
+  assert.equal(stop(wrote("p1")), undefined);
+  starts("Now the other one.", "p2");
+  assert.match(stop([...wrote("p1"), ...wrote("p2")]) ?? "", /added 30 lines of code/);
+  // A task's notice goes on with the request that started the task, and so does a turn with no prompt.
+  starts("<task-notification>done</task-notification>", "p3");
+  starts("", "p4");
+  assert.equal(stop([...wrote("p1"), ...wrote("p2")]), undefined);
+});
+
 test("Stop: edits elsewhere in the checkout count when the shell moved into a subfolder", () => {
   const { prompt, stop } = codeLab({ TEST_EXISTS: "^/home/u/lab(/src/.*|/.git)$" });
   prompt("Build it.", "p1");

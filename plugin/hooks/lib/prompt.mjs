@@ -28,6 +28,11 @@ async function finish(input, io) {
   await saveDoc(input, io, "cycle", { id: input.prompt_id || "none", ...(before && { request: before.request ?? before.id }) });
 }
 
+// A prompt typed over a turn has that turn's id as it comes in. One the turn ends without starts a turn of its own later, with a new id.
+export async function turnStart(input, io) {
+  if (input.prompt && input.prompt_id && (await readDoc(input, io, "cycle"))?.id !== input.prompt_id) await finish(input, io);
+}
+
 // The person's word may follow a fix the session cannot see, such as Docker started, so it lifts the repeat-failure guard as a success does (posttool.mjs).
 async function repeat(input, io) {
   if (input.agent_id || isNotification(String(input.prompt ?? "")) || !(await hasFacts(input, io, "fail"))) return;
