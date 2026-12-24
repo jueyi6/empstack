@@ -22,13 +22,16 @@ async function check($: EngineInterface, e: ToolCallInput) {
   return preToolUse(input, io($))
 }
 
+// Claude Code keeps a call that a hook may see from moving to the background, and no check here reads a web call.
+const NOT_WEB = /^(?!Web(?:Fetch|Search)$)/
+
 // The engine takes one hook of a module for every tool, so `passed` sees each call this one lets through.
 export const register = (
   on: Parameters<Register>[0],
   passed: (e: ToolCallInput) => void = () => undefined,
   answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
 ) => {
-  on('tool.call', async ($, e, next) => {
+  on('tool.call', { tool: NOT_WEB }, async ($, e, next) => {
     const result = await check($, e).catch(error => {
       report($, 'PreToolUse', error, true)
       return {} as Awaited<ReturnType<typeof preToolUse>>

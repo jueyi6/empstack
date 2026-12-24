@@ -25,6 +25,7 @@
 - The bug hunt and the `simplify` reminder now count code that Claude wrote with a shell heredoc (`cat > file <<EOF`), and edits anywhere in the checkout when the shell stands in a subfolder. A large change made that way ended with no review. Files changed by `sed` or a script still do not count.
 - A resumed or forked session no longer gets the session-start note a second time while the conversation still holds it. That saves about 300 tokens at each resume.
 - When one of empstack's checks fails, it is still skipped so your work goes on, but a short notice now says so once a session and names the file with the reason, `hook-errors.log`. Before, a failure was logged only with `EMPSTACK_DEBUG=1`, so checks could be off with everything looking well.
+- A slow web fetch or web search can move to the background again while Claude goes on. Claude Code holds back a call that a plugin's hook may see, and empstack listened to every tool. Web calls are no longer in a subagent's tool count in the sidebar, nor in the guard against a call that failed three times.
 
 ### Fixed
 
