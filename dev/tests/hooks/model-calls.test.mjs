@@ -123,7 +123,7 @@ test("a PowerShell call is read by PowerShell's own quoting", async () => {
 
 test("a pinned `claude -p` switch decides the model and effort", async () => {
   const board = lab("claude -p: haiku low   # checks\n");
-  for (const command of ["claude -p x", "claude -p x --model sonnet --effort low", "claude -p x --model haiku --effort high", "claude -p x --model $m --effort low"]) {
+  for (const command of ["claude -p x", "claude -p x --model sonnet --effort low", "claude -p x --model haiku --effort high", "claude -p x --model $m --effort low", "claude -p $F x"]) {
     const reason = await denial(command, board);
     assert.match(reason ?? "", /`--model haiku --effort low`/, command);
     assert.ok(reason.includes(board.file), "names the file the person set it in");
@@ -194,4 +194,33 @@ test("a PowerShell block comment holds no call, and quotes around its marks keep
   assert.equal(await powershell("<# run claude -p x later #>\nGet-Date"), undefined);
   assert.equal(await powershell("Get-Date <#\n claude -p x\n#> ; Get-Item a"), undefined);
   assert.ok(await powershell("Write-Host '<#'; claude -p x; Write-Host '#>'"));
+});
+
+test("a call that prints help or the version starts no model", async () => {
+  for (const command of ["claude -p --help >/dev/null", "claude -p --version", "claude -p x -h", 'claude "Say hi" -v']) assert.equal(await denial(command), undefined, command);
+  assert.ok(await denial("claude -p x --append-system-prompt --help"), "the text of another option");
+});
+
+test("a call whose options stand in a variable goes through, and a variable that is the prompt hides none", async () => {
+  for (const command of [
+    'F="--model haiku --effort low"; claude -p $F "hi"',
+    'F="--model opus --effort high"; echo hi | claude -p $F',
+    "F='--model haiku'; claude -p ${F} < prompt.txt",
+    'args=(--model haiku --effort low); claude -p "${args[@]}" "hi"',
+    'ask() { claude -p "$@"; }; ask hi --model haiku --effort low',
+    'for f in "--model haiku --effort low" "--model sonnet --effort low"; do echo hi | claude -p $f; done',
+    'claude $FLAGS -p "$PROMPT"',
+  ])
+    assert.deepEqual(await answer(command), { deny: undefined, context: undefined }, command);
+  for (const command of ["$f = @('--model', 'haiku', '--effort', 'low'); claude -p @f 'hi'", "$f = '--model','haiku'; 'hi' | claude -p $f"])
+    assert.equal(await denial(command, lab(), "PowerShell"), undefined, command);
+  for (const command of [
+    'claude -p "$PROMPT" > out.txt 2>&1',
+    'claude -p "$PROMPT" <<< "$TEXT"',
+    'P="- fix it"; claude -p "$P"',
+    'claude -p "$PROMPT" --resume "$ID"',
+    'claude -p "hi" --json-schema "$SCHEMA"',
+    'F="--model haiku --effort low"; claude -p $F "hi"; claude -p "hi"',
+  ])
+    assert.match((await denial(command)) ?? "", /names no `--model` and no `--effort`/, command);
 });

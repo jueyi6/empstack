@@ -197,6 +197,9 @@ export function* commandsOf(words, bodies = [], options = {}) {
   yield argv;
 }
 
+// `2>&1` leaves its `2>` behind, and a `>` or `<<<` that stands alone takes the next word.
+export const withoutRedirections = (argv) => argv.filter((word, i) => !/^(\d*|\*)(>>?|<)/.test(word) && !/^(\d*|\*)(>>?|<|<<<)$/.test(argv[i - 1] ?? ""));
+
 // A shell's -c script, if argv is a shell given one.
 export function scriptOf(argv) {
   if (!SHELLS.has(programOf(argv[0]))) return;

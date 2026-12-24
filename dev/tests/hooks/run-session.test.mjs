@@ -12,6 +12,7 @@ test("runPrompt reads the prompt the one model call is given as an argument", ()
   assert.equal(runPrompt("Bash", "cd sub && claude -p hi 2>&1 | tail -1"), "hi");
   assert.equal(runPrompt("PowerShell", "$out = claude -p 'hi there' --model haiku"), "hi there");
   assert.equal(runPrompt("Bash", 'bash -c "claude -p hi"'), "hi");
+  assert.equal(runPrompt("Bash", `claude -r ${ID} -p hi`), "hi");
 });
 
 test("runPrompt is undefined where the prompt is not an argument or the call is not one", () => {

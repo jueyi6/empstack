@@ -282,9 +282,9 @@ async function claudeCall(input, io) {
   const pin = claudeCallValue((await readSwitches(io)).models);
   if (pin.model === "inherit") return;
   if (pin.model === "auto") {
-    const missing = ["model", "effort"].filter((flag) => calls.some((call) => call[flag] === undefined));
+    const missing = ["model", "effort"].filter((flag) => calls.some((call) => call[flag] === undefined && !call.hidesOptions));
     if (!missing.length) {
-      if (!calls.some((call) => isAboveHaiku(call.model)) || !(await claim(input, io, "pick-model-note", "session"))) return;
+      if (!calls.some((call) => isAboveHaiku(call.model ?? "")) || !(await claim(input, io, "pick-model-note", "session"))) return;
       return { context: `[empstack] This \`claude\` command ran as written, on a bigger model than Haiku. ${PICK_MODEL}` };
     }
     return {

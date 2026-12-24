@@ -1,20 +1,26 @@
-import { commandsOf, fromPowerShell, programOf, shellCommands, splitFindExpression } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, programOf, shellCommands, splitFindExpression, withoutRedirections } from "./shell-commands.mjs";
 
 const CLAUDE = /^(claude(-code(@.+)?)?(\.cmd|\.ps1)?|\$\{?(env:)?claude_code_execpath\}?)$/;
 const STARTS = /^(-[a-z]*p[a-z]*|--print|--bg|--background)$/;
+const PRINTS_ONLY = /^(-h|--help|-v|--version)$/;
 // A first word that is a prompt and no subcommand: a sentence, a variable or a substitution, but not a wrapper's `"$@"`. With no terminal it runs as `-p`.
 const PROMPT = /^$|\s|^\$(?![@*])/;
 
 // Options that take the next word, so the word after one is not the prompt.
 const TAKES_VALUE = new Set(
-  "--model --effort --fallback-model --permission-mode --add-dir --allowedTools --allowed-tools --disallowedTools --disallowed-tools --tools --mcp-config --settings --system-prompt --append-system-prompt --max-turns --max-budget-usd --output-format --input-format --session-id --agent --agents --plugin-dir --name -n".split(" "),
+  "--model --effort --fallback-model --permission-mode --add-dir --allowedTools --allowed-tools --disallowedTools --disallowed-tools --tools --mcp-config --settings --system-prompt --append-system-prompt --max-turns --max-budget-usd --output-format --input-format --session-id --agent --agents --plugin-dir --name -n --resume -r --json-schema --setting-sources --system-prompt-file --append-system-prompt-file --autocompact --betas --debug-file --file --from-pr --permission-prompts --plugin-url --worktree -w".split(" "),
 );
-const promptAfterFlags = (args) => {
+// The options of a call without their values, and its free words, of which the first is the prompt.
+function split(args) {
+  const options = [];
+  const free = [];
   for (let i = 0; i < args.length; i++) {
-    if (!args[i].startsWith("-")) return args[i];
-    if (TAKES_VALUE.has(args[i])) i++;
+    const isOption = args[i].startsWith("-");
+    (isOption ? options : free).push(args[i]);
+    if (isOption && TAKES_VALUE.has(args[i])) i++;
   }
-};
+  return { options, free };
+}
 const POWERSHELL = /^(powershell|pwsh)$/;
 const FLAG_COMMAND = /^-(c|com(m(a(nd?)?)?)?)$/i;
 
@@ -37,6 +43,18 @@ const valueOf = (args, flag) => {
 export const PICK_MODEL =
   "Start `claude -p` at `--model haiku --effort low`. Go up only when the answer takes judgment, such as code review, design or writing. A call that tests a certain model names that model.";
 
+// Whether options of a call stand in a variable, whose text only the shell knows: an array, a variable set to a text that starts
+// as an option does, or one that is not alone and so not the prompt.
+function hidesOptions(args, command, powershell) {
+  const { free } = split(withoutRedirections(args));
+  return free.some((word) => {
+    if (/^\$\{?(\w+\[)?[@*]/.test(word) || (powershell && /^@\w+$/.test(word))) return true;
+    const [, plain, braced] = /^\$(?:(\w+)|\{(\w+)[^}]*\})$/.exec(word) ?? [];
+    const name = plain ?? braced;
+    return name !== undefined && (free.length > 1 || new RegExp(`(?<!\\w)${name}(\\s*\\+?=|\\s+in\\s)[@(\\s]*["']?--?[a-z]`, "i").test(command));
+  });
+}
+
 // True for a model named outright that is not a Haiku. In place of a variable or substitution the parser gives `$name`, nothing or the next flag.
 export const isAboveHaiku = (model) => !/^$|^-|\$|haiku/i.test(model);
 
@@ -49,15 +67,21 @@ function claudeCalls(tool, command) {
     const end = words.indexOf("--");
     const args = end < 0 ? words : words.slice(0, end);
     const flagged = words[0].startsWith("-");
-    if (PROMPT.test(words[0]) || (flagged && (args.some((a) => STARTS.test(a)) || PROMPT.test(promptAfterFlags(args) ?? "x"))))
+    const { options, free } = split(args);
+    if (options.some((option) => PRINTS_ONLY.test(option))) continue;
+    if (PROMPT.test(words[0]) || (flagged && (args.some((a) => STARTS.test(a)) || PROMPT.test(free[0] ?? "x"))))
       calls.push({ args, words });
   }
   return calls;
 }
 
-// The model calls a Bash or PowerShell call starts with the `claude` CLI, each with the model and effort it names.
+// The model calls a Bash or PowerShell call starts with the `claude` CLI, each with the model and effort it names, and `hidesOptions` where a variable may name them.
 export const modelCalls = (tool, command) =>
-  claudeCalls(tool, command).map(({ args }) => ({ model: valueOf(args, "--model"), effort: valueOf(args, "--effort") }));
+  claudeCalls(tool, command).map(({ args }) => ({
+    model: valueOf(args, "--model"),
+    effort: valueOf(args, "--effort"),
+    ...(hidesOptions(args, command, tool === "PowerShell") && { hidesOptions: true }),
+  }));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,6 +99,6 @@ export function runPrompt(tool, command) {
   const calls = claudeCalls(tool, command);
   if (calls.length !== 1) return;
   const [{ args, words }] = calls;
-  const prompt = words[0].startsWith("-") ? promptAfterFlags(args) : words[0];
+  const prompt = words[0].startsWith("-") ? split(args).free[0] : words[0];
   return prompt === undefined || /^\$|^$/.test(prompt.trim()) ? undefined : prompt.trim();
 }

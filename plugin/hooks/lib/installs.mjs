@@ -2,7 +2,7 @@
 import { projectAt, upward } from "./locks.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
 import { isOwn, isPublic, registriesFor } from "./registries.mjs";
-import { fromPowerShell, programOf, shellCommands, WRAPPERS } from "./shell-commands.mjs";
+import { fromPowerShell, programOf, shellCommands, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { list } from "./te/shell-edits.mjs";
 
@@ -133,9 +133,6 @@ function installOf(argv) {
 }
 
 export const mayInstall = (command) => MANAGERS.test(command);
-
-// `2>&1` leaves its `2>` behind, and a `>` that stands alone takes the next word.
-const withoutRedirections = (argv) => argv.filter((word, i) => !/^(\d*|\*)(>>?|<)/.test(word) && !/^(\d*|\*)(>>?|<)$/.test(argv[i - 1] ?? ""));
 
 // The command text that another shell is given here, and whether it is PowerShell's. shellCommands itself opens what sh, bash and zsh get.
 function handedOn(argv) {
