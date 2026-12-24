@@ -263,6 +263,16 @@ test("a tool used once is pruned again after the same idle window as a never-use
   assert.deepEqual(pruned(box), ["mcp__srv__never", "mcp__srv__once"]);
 });
 
+test("an MCP tool is pruned for the sessions that listed it and left it unused, not for those that never had it", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__srv__x"];
+  session(box, "s1", { listed });
+  for (const id of ["w1", "w2", "w3", "w4"]) session(box, id, { listed: ["mcp__other__y"], used: ["mcp__other__y"] });
+  assert.deepEqual(pruned(box), []);
+  session(box, "s2", { listed });
+  assert.deepEqual(pruned(box), ["mcp__srv__x"]);
+});
+
 test("a pruned tool a session used is in the next sessions again, and pruned again once it goes as long unused", needsTe, () => {
   const box = pruneLab();
   const listed = ["mcp__srv__x"];

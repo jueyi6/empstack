@@ -271,6 +271,14 @@ def _fold_toolprune(ctx, adapter, run_dir, session_id, transcript=None, workdir=
     before = dict(stage.tool_unused_streaks)
     stage.after_task({"instance_id": session_id},
                      {"untooled_excluded": stage._exclude_tools}, run_dir, srow)
+    if host == "claude":                                   # empstack: a server is not on in
+        listed = trace.claude_deferred_tools(transcript)   # empstack: every session, and one
+        for t in [t for t, n in stage.tool_unused_streaks.items()  # empstack: without it says
+                  if n and t.startswith("mcp__") and t not in listed]:  # empstack: nothing of
+            if t in before:                                # empstack: its tools
+                stage.tool_unused_streaks[t] = before[t]   # empstack:
+            else:                                          # empstack:
+                del stage.tool_unused_streaks[t]           # empstack:
     for t, n in stage.tool_unused_streaks.items():
         if n == 0:
             prompt_streaks[t] = 0                          # used

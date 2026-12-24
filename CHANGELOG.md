@@ -174,6 +174,7 @@
 - `setup`, `sharpen`, `adaptive-autocompact` and `prompt-overlay` load in tools that read a skill's header as strict YAML: their descriptions held an unquoted colon, which such a reader refuses. `check.mjs` now reports such a line.
 - Repo tooling: `port-review.mjs` adds a file's tokens once, however many ledger blocks name it, and leaves code out of the sum. "Copy choices" of `request-report.mjs` keeps the choices of every capture, by its name, where a row two captures share kept the last one's. `live-check.mjs` fails when a file of the plugin folder is gone. `fold-recovery`, `engine-bench`, `shadow-replay` and `task-bench` refuse a number option written in letters, which ran nothing and exited 0.
 - The 0.15.51.17 entry said the prompt overlay rewrites the `model` and `effort` texts of `start_session`; it takes both out. The plan for a public bench that never ran left the repository.
+- Tool pruning: an MCP tool now counts as unused only in sessions that had it. A server you turn on for some sessions lost its tools after a few sessions without it.
 
 ## 0.15.51.28 (2026-12-24)
 
