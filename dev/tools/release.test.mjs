@@ -279,18 +279,15 @@ test("a tag GitHub refuses keeps main where it was, so running land again releas
   });
 });
 
-test("a check that passed only when run again leaves the failed jobs and tests on its PR", () => {
+test("a check that passed only when run again names the failed jobs and tests in its summary", () => {
   const yml = readFileSync(new URL("../../.github/workflows/rerun.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const job = yml.split("\n  flaky:\n")[1];
-  // Another repository's PR gets no comment from this token.
-  assert.match(job, /conclusion == 'success' &&[^]*run_attempt > 1 &&[^]*head_repository\.full_name == github\.repository/);
+  assert.match(job, /conclusion == 'success' &&[^]*run_attempt > 1/);
   const script = job.split("      - run: |\n")[1].replace(/^ {10}/gm, "");
   const stubs = `gh() {
     case "$*" in
       *attempts/1/jobs*) [ -n "$ONLY_CANCELLED" ] || printf '10\\tcheck (ubuntu-latest, 24)\\n' ;;
       *attempts/2/jobs*) [ -n "$ONLY_CANCELLED" ] || printf '20\\tshellcheck\\n' ;;
-      *commits/aaa/pulls*) echo 7 ;;
-      "pr comment"*) echo "COMMENT $*"; cat ;;
     esac
     return 0
   }
@@ -301,11 +298,10 @@ test("a check that passed only when run again leaves the failed jobs and tests o
   const dir = mkdtempSync(join(tmpdir(), "empstack-flaky-"));
   try {
     writeFileSync(join(dir, "run.sh"), stubs + script);
-    const said = (env) => spawnSync("sh", ["run.sh"], { cwd: dir, encoding: "utf8", env: { ...process.env, SHA: "aaa", RUN: "5", ATTEMPT: "3", GH_REPO: "o/r", GH_TOKEN: "t", GITHUB_API_URL: "https://api", ONLY_CANCELLED: "", ...env } });
+    const said = (env) => spawnSync("sh", ["run.sh"], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, "summary"), RUN: "5", ATTEMPT: "3", GH_REPO: "o/r", GH_TOKEN: "t", GITHUB_API_URL: "https://api", ONLY_CANCELLED: "", ...env } });
     const r = said({});
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^COMMENT pr comment 7 /m);
-    assert.match(r.stdout, /attempt 1: check \(ubuntu-latest, 24\)\n {2}a slow test \| another\nattempt 2: shellcheck\n/);
+    assert.match(readFileSync(join(dir, "summary"), "utf8"), /passed on attempt 3[^]*attempt 1: check \(ubuntu-latest, 24\)\n {2}a slow test \| another\nattempt 2: shellcheck\n/);
     // Runs that only waited for a runner in vain say nothing about a test.
     rmSync(join(dir, "failed"));
     assert.equal(said({ ONLY_CANCELLED: "1" }).stdout, "");

@@ -5,7 +5,7 @@
 ### Added
 
 - Repo tooling: every day the newest Claude Code is checked for changes that break empstack: a call it no longer has, a tool or parameter that is gone, or a system prompt overlay that lost over 30% of its saving. Such breaks were found only after users had them.
-- Repo tooling: when a pull request's checks pass only on a rerun, a comment on it names the jobs and tests that had failed. A test that fails by chance left no trace.
+- Repo tooling: when a pull request's checks pass only on a rerun, the rerun workflow's summary names the jobs and tests that had failed. A test that fails by chance left no trace.
 - Forms for reporting a bug or an idea on GitHub, and `SECURITY.md`, which says how to report a security problem privately.
 
 ### Changed
