@@ -47,7 +47,7 @@ _PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$", re.
 
 
 def _not_scratch(path):
-    return (bool(path) and not path.startswith(("/dev/", "/proc/", "/tmp/"))
+    return (bool(path) and not path.startswith(("/dev/", "/proc/", "/tmp/"))  # empstack
             and not _SCRATCH.search(path))  # empstack
 
 
