@@ -2,15 +2,16 @@
 // How subagent work is split and routed today, from the local Claude Code
 // transcripts, so a routing policy can rest on data. Read-only.
 //   node dev/tools/subagent-routing.mjs [--days 30] [--project <substring>] [--exclude <substring>] [--top 40] [--json]
-// Reads <claude dir>/projects/*/<session>.jsonl and each <session>/subagents/agent-<id>.jsonl
-// with its .meta.json. --days keeps sessions written in that many days, --project
+// Reads <claude dir>/projects/*/<session>.jsonl and each agent-<id>.jsonl under <session>/subagents/,
+// a workflow's included, with its .meta.json. A forked session copies its parent's messages: each counts once. --days keeps sessions written in that many days, --project
 // and --exclude match the project folder's name or its label. --json prints one
 // row per subagent, without brief or report text.
 // From the call that spawned a subagent: the switch the switchboard hook reads, subagent_type,
 // the model and effort it asked for, and the spawner's own model. From its own
 // transcript: the model and effort it ran on, its first request's input, token
 // totals, API calls, tool calls, wall time and end status. Cost is estimated
-// from list prices (PRICES), cache writes at 1.25x input (5 min) or 2x (1 h).
+// as in the sidebar's Totals tab (plugin/hooks/lib/usage-totals.mjs); an agent on
+// a model with no price there is left out of the medians.
 // Redone signals, each counted apart:
 // - lead edit: the spawner edits a file this agent edited, after it ended and
 //   before the person's next prompt. Misses Bash edits; counts a planned
@@ -23,27 +24,14 @@
 //   bug brief) spawned after this agent ended, before the next prompt or naming
 //   one of its files, reports a file:line and does not open with a clean verdict.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { basename as nameOf, join } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
 import { switchLine } from "../../plugin/hooks/lib/switch-line.mjs";
+import { costOf } from "../../plugin/hooks/lib/usage-totals.mjs";
+import { filesOf } from "./fold-recovery.mjs";
 import { count as countOption, isMain } from "./measure.mjs";
 
-// $ per million tokens: input, output, cache read, and for Haiku 5.5 the rates
-// above a 100K-token prompt. Anthropic list prices as of 2026-11; the first match wins.
-export const PRICES = [
-  [/^claude-(fable|mythos)-5-2/, 8, 40, 0.2],
-  [/^claude-(fable|mythos)-5-1/, 10, 50, 0.25],
-  [/^claude-(fable|mythos)-5/, 10, 50, 1],
-  [/^claude-opus-5-5/, 4, 20, 0.2],
-  [/^claude-opus-(5|4-[5-9])/, 5, 25, 0.5],
-  [/^claude-opus-4/, 15, 75, 1.5],
-  [/^claude-sonnet-5-5/, 2, 10, 0.1],
-  [/^claude-sonnet-5/, 2, 10, 0.2],
-  [/^claude-sonnet-4/, 3, 15, 0.3],
-  [/^claude-haiku-5-5/, 0.1, 0.5, 0.01, { over: 100_000, rates: [0.5, 2.5, 0.05] }],
-  [/^claude-haiku-4/, 1, 5, 0.1],
-];
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const SPAWN_TOOLS = new Set(["Agent", "Task"]);
 // The first line of BUG_BRIEF in plugin/hooks/lib/finish.mjs.
@@ -52,17 +40,6 @@ const NOTICE = /<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]+)<\/status>/g;
 const CLEAN = [/\b(PASS|LGTM)\b/, /\bno (real |new )?(bugs?|issues|findings|problems)\b|\bfound no (real )?(bugs?|issues)\b/i];
 const INTERNAL = Symbol("internal");
 const FILE_LINE = /[\w./\\-]+\.[a-z0-9]{1,6}:\d+/i;
-
-export function costOf(model, u) {
-  const p = PRICES.find(([re]) => re.test(model ?? ""));
-  if (!p || !u) return null;
-  const input = u.input_tokens ?? 0;
-  const write = u.cache_creation_input_tokens ?? 0;
-  const read = u.cache_read_input_tokens ?? 0;
-  const [inP, outP, readP] = p[4] && input + write + read > p[4].over ? p[4].rates : p.slice(1, 4);
-  const hour = Math.min(write, u.cache_creation?.ephemeral_1h_input_tokens ?? 0);
-  return (input * inP + (write - hour) * inP * 1.25 + hour * inP * 2 + read * readP + (u.output_tokens ?? 0) * outP) / 1e6;
-}
 
 export const shortModel = (m) => (m ? m.replace(/^claude-/, "").replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1") : "(none)");
 export const tier = (m) => (/fable|mythos/.test(m ?? "") ? 4 : /opus/.test(m ?? "") ? 3 : /sonnet/.test(m ?? "") ? 2 : /haiku/.test(m ?? "") ? 1 : 0);
@@ -175,7 +152,7 @@ function totals(t) {
   const calls = [...t.calls.values()];
   const byModel = {};
   for (const c of calls) byModel[c.model] = (byModel[c.model] ?? 0) + 1;
-  const costs = calls.map((c) => costOf(c.model, c.usage));
+  const costs = calls.map((c) => costOf(c.model, c.usage) ?? null);
   const u0 = calls[0]?.usage;
   return {
     model: Object.entries(byModel).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
@@ -210,14 +187,28 @@ export function findings(report) {
 }
 const basename = (f) => f.split("/").pop();
 
-// Every subagent of one session, with its spawn, totals and redone signals.
-export function readSession(projectDir, session, folder = "") {
-  const dir = join(projectDir, session, "subagents");
+// Takes the model calls counted before off a scan; true when that leaves none of them.
+function dropCopies(t, counted) {
+  const had = t.calls.size;
+  for (const id of [...t.calls.keys()]) counted.has(id) ? t.calls.delete(id) : counted.add(id);
+  return had > 0 && t.calls.size === 0;
+}
+
+// Every subagent of one session, with its spawn, totals and redone signals. Nothing for a session whose
+// project `keep` refuses. `counted` holds the message ids of the sessions read before, whose copies here are left out.
+export function readSession(projectDir, session, folder = "", { keep = () => true, counted = new Set() } = {}) {
   const leadFile = join(projectDir, `${session}.jsonl`);
   const lead = existsSync(leadFile) ? scan(records(leadFile)) : null;
   const project = projectLabel(lead?.cwd, folder);
-  const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^agent-.+\.jsonl$/.test(f)) : [];
-  const scans = new Map(files.map((f) => [f.slice(6, -6), scan(records(join(dir, f)))]));
+  if (!keep(project)) return null;
+  const files = new Map(filesOf(join(projectDir, session)).filter((f) => /^agent-.+\.jsonl$/.test(nameOf(f))).map((f) => [nameOf(f).slice(6, -6), f]));
+  const scans = new Map();
+  if (lead) dropCopies(lead, counted);
+  for (const [id, file] of files) {
+    const t = scan(records(file));
+    const isCopy = dropCopies(t, counted);
+    if (!isCopy) scans.set(id, t);
+  }
   const spawners = [...(lead ? [lead] : []), ...scans.values()];
   const spawnOf = (id) => {
     for (const s of spawners) if (s.spawns.has(id)) return { spawn: s.spawns.get(id), by: s };
@@ -227,7 +218,7 @@ export function readSession(projectDir, session, folder = "") {
   for (const [agentId, t] of scans) {
     let meta = {};
     try {
-      const parsed = JSON.parse(readFileSync(join(dir, `agent-${agentId}.meta.json`), "utf8").replace(/^\uFEFF/, ""));
+      const parsed = JSON.parse(readFileSync(files.get(agentId).replace(/\.jsonl$/, ".meta.json"), "utf8").replace(/^\uFEFF/, ""));
       if (parsed && typeof parsed === "object") meta = parsed;
     } catch {}
     const result = spawners.map((s) => s.results.get(agentId)).find(Boolean);
@@ -309,10 +300,13 @@ export function findSessions(projectsDir, { days } = {}) {
 }
 
 export function collect(projectsDir, opt = {}) {
-  const has = (s, sub) => [s.folder, s.project].some((name) => name.toLowerCase().includes(sub.toLowerCase()));
-  return findSessions(projectsDir, opt)
-    .map((s) => ({ folder: s.folder, ...readSession(s.dir, s.session, s.folder) }))
-    .filter((s) => (!opt.project || has(s, opt.project)) && (!opt.exclude || !has(s, opt.exclude)));
+  const counted = new Set();
+  return findSessions(projectsDir, opt).flatMap(({ dir, folder, session }) => {
+    const has = (project, sub) => [folder, project].some((name) => name.toLowerCase().includes(sub.toLowerCase()));
+    const keep = (project) => (!opt.project || has(project, opt.project)) && (!opt.exclude || !has(project, opt.exclude));
+    const read = readSession(dir, session, folder, { keep, counted });
+    return read ? [{ folder, ...read }] : [];
+  });
 }
 
 const quantile = (sorted, q) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)] : null);
@@ -340,10 +334,10 @@ export function aggregate(agents, keyOf = (a) => [a.switch ?? "(none)", shortMod
   }
   return [...groups.values()]
     .map(({ key, agents: xs }) => {
-      const costs = xs.map((a) => a.cost ?? 0).sort((x, y) => x - y);
-      const cost = sum(costs);
+      const costs = xs.filter((a) => a.cost != null && a.pricedAll).map((a) => a.cost).sort((x, y) => x - y);
+      const cost = xs.every((a) => a.cost == null) ? null : sum(xs.map((a) => a.cost));
       return {
-        key, n: xs.length, cost, share: total ? cost / total : 0, median: quantile(costs, 0.5), p90: quantile(costs, 0.9),
+        key, n: xs.length, cost, share: cost == null ? null : total ? cost / total : 0, median: quantile(costs, 0.5), p90: quantile(costs, 0.9),
         firstInput: quantile(xs.map((a) => a.firstInput).sort((x, y) => x - y), 0.5),
         apiCalls: quantile(xs.map((a) => a.apiCalls).sort((x, y) => x - y), 0.5),
         leadModels: count(xs, (a) => (a.leadModel ? shortModel(a.leadModel) : null)),
@@ -356,11 +350,11 @@ export function aggregate(agents, keyOf = (a) => [a.switch ?? "(none)", shortMod
         anyRedone: rate(xs, (a) => Boolean(a.redone.leadEdit || a.redone.respawn || a.redone.verifier)),
       };
     })
-    .sort((x, y) => y.cost - x.cost);
+    .sort((x, y) => (y.cost ?? 0) - (x.cost ?? 0));
 }
 
-export const usd = (n) => (n == null ? "-" : n < 0.1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
-const pct = (x) => `${Math.round(x * 100)}%`;
+export const usd = (n) => (n == null ? "no price" : n < 0.1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
+const pct = (x) => (x == null ? "no price" : `${Math.round(x * 100)}%`);
 const ratio = ({ hits, of }) => (of ? `${hits}/${of}` : "-");
 const k = (n) => (n == null ? "-" : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const counts = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(", ");
@@ -377,7 +371,7 @@ export function render(sessions, { top = 40 } = {}) {
     `# Subagent routing, measured from local transcripts`,
     "",
     `${sessions.length} sessions, ${agents.length} subagents, ${day(times[0])} to ${day(times.at(-1))}. ${agents.filter((a) => !a.linked).length} could not be tied to the call that spawned them.`,
-    `Cost is estimated from list prices${unpriced ? `; ${unpriced} subagents ran on a model with no price and count partly` : ""}. Subagents ${usd(subCost)}, the leads of these sessions ${usd(leadCost)}: subagents are ${subCost + leadCost ? pct(subCost / (subCost + leadCost)) : "-"} of their spend.`,
+    `Cost is estimated from list prices${unpriced ? `; ${unpriced} subagents ran on a model with no price, which the medians leave out and the sums count partly` : ""}. Subagents ${usd(subCost)}, the leads of these sessions ${usd(leadCost)}: subagents are ${subCost + leadCost ? pct(subCost / (subCost + leadCost)) : "-"} of their spend.`,
     "",
     "## By switch, model and effort",
     "",

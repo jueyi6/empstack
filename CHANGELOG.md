@@ -162,6 +162,7 @@
 - `statechart`: the `.mmd` files of a Lean proof write Korean labels, ℕ, ℤ and ℝ as they are, not as number codes such as `#8469;`. The drawn chart looks the same.
 - Repo tooling: `tool-cost.mjs` measures `plugin/hooks/tools.ts` again. It said 0 tokens saved, because it copied the file without what it imports and Claude Code left it out in silence. It now stops when the copy cannot load.
 - Repo tooling: `hook-bench.mjs` times the end of a turn over a 3 MB transcript. It named a transcript that exists nowhere, so a change that made every turn end six times slower passed as "no median regressed".
+- Repo tooling: `subagent-routing.mjs` takes its prices from the Totals tab instead of its own older table, which priced Opus 5.6 a third too high. It now counts the agents of a workflow, counts what a forked session copied once, and prints `no price` for a model without one, where a GPT or Gemini subagent stood as $0.000 and pulled the medians down.
 
 ## 0.15.51.28 (2026-12-24)
 

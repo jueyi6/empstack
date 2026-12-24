@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { aggregate, collect, costOf, findings, normPath, render, shortModel, switchOf } from "./subagent-routing.mjs";
+import { aggregate, collect, findings, normPath, render, shortModel, switchOf } from "./subagent-routing.mjs";
 
 const at = (s) => `2026-12-01T10:00:${String(s).padStart(2, "0")}.000Z`;
 const lines = (...rows) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
@@ -152,13 +152,73 @@ test("malformed lines and files are skipped, not fatal", () => {
   }
 });
 
+// Writes <project>/<session>.jsonl and its subagents' transcripts, by their path under subagents/.
+function write(home, session, lead, agents = {}) {
+  const project = join(home, "projects", "C--work-app");
+  mkdirSync(join(project, session, "subagents"), { recursive: true });
+  writeFileSync(join(project, `${session}.jsonl`), lines(human(0, "go"), ...lead));
+  for (const [path, rows] of Object.entries(agents)) {
+    const file = join(project, session, "subagents", path);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, lines(brief(1), ...rows));
+  }
+}
+const M = 1_000_000;
+
+test("costs are those of the Totals tab, and an agent with no price is no cheap agent", () => {
+  const home = mkdtempSync(join(tmpdir(), "empstack-routing-"));
+  try {
+    write(home, "S1", [], {
+      "agent-opus.jsonl": [said(2, "claude-opus-5-6", "a1", usage(0, 0, M, 0))],
+      "agent-gpt1.jsonl": [said(2, "gpt-test", "a2", usage(M, 0, 0, 0))],
+      "agent-gpt2.jsonl": [said(2, "gpt-test", "a3", usage(M, 0, 0, 0))],
+    });
+    const sessions = collect(join(home, "projects"));
+    const cost = Object.fromEntries(sessions[0].agents.map((a) => [a.agentId, a.cost && a.cost.toFixed(4)]));
+    assert.deepEqual(cost, { opus: "0.2000", gpt1: null, gpt2: null });
+    const [all] = aggregate(sessions[0].agents, () => ["all"]);
+    assert.deepEqual([all.n, all.median.toFixed(4), all.p90.toFixed(4)], [3, "0.2000", "0.2000"]);
+    assert.match(render(sessions), /\| \(none\) \| gpt-test \| - \| 2 \| no price \| no price \| no price \|/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a workflow's agents count as subagents", () => {
+  const home = mkdtempSync(join(tmpdir(), "empstack-routing-"));
+  try {
+    const opus = "claude-opus-5-5";
+    write(home, "S1", [said(1, opus, "l1", usage(M, 0, 0, 0))], {
+      "agent-a.jsonl": [said(2, opus, "a1", usage(M, 0, 0, 0))],
+      "workflows/run1/agent-w.jsonl": [said(3, opus, "w1", usage(2 * M, 0, 0, 0))],
+    });
+    assert.match(render(collect(join(home, "projects"))), /1 sessions, 2 subagents[^]*Subagents \$12\.00, the leads of these sessions \$4\.00: subagents are 75%/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("what a forked session copied counts once", () => {
+  const home = mkdtempSync(join(tmpdir(), "empstack-routing-"));
+  try {
+    const opus = "claude-opus-5-5";
+    const lead = said(1, opus, "l1", usage(M, 0, 0, 0));
+    const agents = { "agent-a.jsonl": [said(2, opus, "a1", usage(M, 0, 0, 0))] };
+    write(home, "S1", [lead], agents);
+    write(home, "S2", [lead, said(5, opus, "l2", usage(M, 0, 0, 0))], agents);
+    assert.match(render(collect(join(home, "projects"))), /2 sessions, 1 subagents[^]*Subagents \$4\.00, the leads of these sessions \$8\.00/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("count options take whole numbers of 1 or more", () => {
   const tool = fileURLToPath(new URL("./subagent-routing.mjs", import.meta.url));
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(tmpdir(), "empstack-routing-none") };
   for (const args of [["--days", "abc"], ["--top=-5"]]) assert.equal(spawnSync(process.execPath, [tool, ...args], { encoding: "utf8", env }).status, 2, args.join(" "));
 });
 
-test("paths, switch lines, findings, model names and prices", () => {
+test("paths, switch lines, findings and model names", () => {
   for (const p of ["C:\\Work\\A.js", "/c/Work/A.js", "/mnt/c/Work/A.js", "\\\\?\\C:\\Work\\A.js", "c:/work/a.js"]) assert.equal(normPath(p), "c:/work/a.js", p);
   // What the switchboard hook reads: a line that starts with Switch:, nothing mid-sentence.
   assert.equal(switchOf("Do it.\nSwitch: arena runners 2\nmore"), "arena runners 2");
@@ -172,10 +232,5 @@ test("paths, switch lines, findings, model names and prices", () => {
   assert.equal(findings("Status: done\nResult: the password check\n- src/login.js:12 skips it"), 1);
   assert.equal(shortModel("claude-haiku-4-5-20251001"), "haiku 4.5");
   assert.equal(shortModel("claude-sonnet-5-5[1m]"), "sonnet 5.5");
-  assert.equal(costOf("claude-opus-4-1", { input_tokens: 1_000_000 }), 15);
-  assert.equal(costOf("claude-opus-4-5-20251101", { input_tokens: 1_000_000 }), 5);
-  assert.equal(costOf("claude-haiku-5-5", { input_tokens: 200_000, output_tokens: 1000 }), (200_000 * 0.5 + 1000 * 2.5) / 1e6);
-  assert.equal(costOf("claude-opus-5-5", { input_tokens: 0, cache_creation_input_tokens: 1000, output_tokens: 0 }), (1000 * 4 * 1.25) / 1e6);
-  assert.equal(costOf("some-other-model", { input_tokens: 1 }), null);
   assert.equal(shortModel("claude-opus-4-8"), "opus 4.8");
 });
