@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
+import { count } from "./measure.mjs";
 import { claude } from "./routing/lib.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -202,11 +203,11 @@ async function cmdPoints(v) {
       if (!f.endsWith(".jsonl")) continue;
       let text;
       try { text = readFileSync(join(base, d, f), "utf8"); } catch { continue; }
-      const ps = pointsFromLines(text.split("\n"), { maxTokens: Number(v["max-tokens"]) }).filter((p) => !v.next || p.next.some((c) => new RegExp(v.next).test(c)));
+      const ps = pointsFromLines(text.split("\n"), { maxTokens: v["max-tokens"] }).filter((p) => !v.next || p.next.some((c) => new RegExp(v.next).test(c)));
       if (ps.length) bySession.push([f, ps]);
     }
   }
-  const picked = pickPoints(bySession, { count: Number(v.count), perSession: Number(v["per-session"]), seed: Number(v.seed) });
+  const picked = pickPoints(bySession, { count: v.count, perSession: v["per-session"], seed: v.seed });
   writeFileSync(v.out, JSON.stringify(picked));
   console.log({ sessions: bySession.length, picked: picked.length });
 }
@@ -228,7 +229,7 @@ async function cmdRun(v) {
       appendFileSync(v.out, JSON.stringify({ id: p.id, arm, ...res }) + "\n");
     }
   };
-  await Promise.all(Array.from({ length: Math.min(Number(v.parallel), jobs.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(v.parallel, jobs.length) }, worker));
   console.log("ran", jobs.length);
 }
 
@@ -257,6 +258,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       model: { type: "string", default: "haiku" }, effort: { type: "string", default: "low" },
     },
   });
+  for (const name of ["count", "max-tokens", "per-session", "seed", "parallel"]) v[name] = count(name, v[name], name === "seed" ? 0 : 1);
   if (cmd === "points" && v.out) await cmdPoints(v);
   else if (cmd === "run" && v.points && v.out) await cmdRun(v);
   else if (cmd === "compare" && positionals[0]) cmdCompare(positionals[0]);

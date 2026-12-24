@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  added, baseEnv, expandEnv, followFile, joinPath, loadedBy, mainAgent, NOTE_BUDGET, noteVerdict, parseRegPath, parseStream, pickFollow, sessionNote, trace,
+  added, baseEnv, checkFolder, expandEnv, followFile, joinPath, loadedBy, mainAgent, NOTE_BUDGET, noteVerdict, parseRegPath, parseStream, pickFollow, sessionNote, trace,
 } from "./live-check.mjs";
 
 test("the main session's agent is the last agent setting its transcript records, none when it records none", () => {
@@ -99,4 +99,10 @@ test("a live session does not inherit the cloud session's id", () => {
 
 test("a session of these tools starts no import of earlier sessions, which would hold its scratch folder open after it", () => {
   assert.equal(baseEnv("bin").TE_HISTORY_IMPORT, "0");
+});
+
+test("the plugin folder check fails on a file that is gone, as on one that is new", () => {
+  const before = ["a/", "a/x 1 2"];
+  assert.deepEqual([before, ["a/"], [...before, "a/y 1 2"]].map((after) => checkFolder(before, after)[0]), [true, false, false]);
+  assert.match(checkFolder(before, ["a/"])[1], /gone: a\/x 1 2/);
 });

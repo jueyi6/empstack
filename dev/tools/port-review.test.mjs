@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clip, entryPoint, findEntry, latestLedger, readLedger, vendorHits } from "./port-review.mjs";
+import { clip, entryPoint, findEntry, latestLedger, promptTokens, readLedger, vendorHits } from "./port-review.mjs";
 
 const KEYS = ["pstack", "matt", "tokeneconomizer"];
 const LEDGER = `# Update 2026-12-06
@@ -104,4 +104,9 @@ test("entryPoint says how the model reaches a file", () => {
   assert.equal(entryPoint("plugin/skills/lost/SKILL.md", reach), "NONE: nothing starts it");
   assert.equal(entryPoint("plugin/skills/empstack/playbooks/eval.md", reach), "playbook (entry skill routes)");
   assert.equal(entryPoint("plugin/te/lib/x.py", reach), "hook (te)");
+});
+
+test("the token sum counts a file once, however many blocks name it, and no code", () => {
+  const entry = "plugin/skills/empstack/SKILL.md";
+  assert.equal(promptTokens([[entry, 120], ["plugin/hooks/guard.mjs", 900], [entry, 120], ["plugin/agents/slim.md", -20]]), 100);
 });

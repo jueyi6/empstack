@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { estimate, hookCommands, hookContext, modelReads, parseSet, root, signed, table } from "./measure.mjs";
+import { fakeClaude } from "../tests/fake-claude.mjs";
+import { count, estimate, hookCommands, hookContext, modelReads, parseSet, root, signed, table } from "./measure.mjs";
 
 test("parseSet reads the names of a Set literal, comments dropped and identifiers looked up", () => {
   const src = 'const LISTED = new Set([ENTRY, "help", \'recall\']);\nconst MANUAL = new Set([\n  // why\n  "setup", "te-config",\n]);';
@@ -64,6 +65,10 @@ test("a tool refuses a count option that is not a whole number of 1 or more, bef
     ["hook-bench.mjs", ["--runs", "abc"], "runs"],
     ["engine-bench.mjs", ["--sessions", "abc"], "sessions"],
     ["hook-bench.mjs", ["--runs", "0"], "runs"],
+    ["fold-recovery.mjs", ["--days", "abc"], "days"],
+    ["shadow-replay.mjs", ["points", "--out", "none.json", "--count", "abc"], "count"],
+    ["shadow-replay.mjs", ["run", "--points", "none.json", "--out", "none.jsonl", "--parallel", "abc"], "parallel"],
+    ["task-bench.mjs", ["run", "--conc", "abc"], "conc"],
     ["bench-reach.mjs", ["--runs", "abc"], "runs"],
     ["bench-reach.mjs", ["--files", "1.5"], "files"],
     ["token-report.mjs", ["--top", "many"], "top"],
@@ -73,9 +78,18 @@ test("a tool refuses a count option that is not a whole number of 1 or more, bef
     ["routing/descriptions.mjs", ["--runs", "abc"], "runs"],
     ["routing/entry.mjs", ["--runs", "abc"], "runs"],
   ];
+  // A tool that took the option would start sessions with whatever claude it finds.
+  const env = fakeClaude("process.exit(1);");
   for (const [script, args, name] of cases) {
-    const run = spawnSync(process.execPath, [join(root, "dev", "tools", script), ...args], { encoding: "utf8", timeout: 30_000 });
+    const run = spawnSync(process.execPath, [join(root, "dev", "tools", script), ...args], { env, encoding: "utf8", timeout: 30_000 });
     assert.equal(run.status, 2, `${script} ${args.join(" ")}: ${run.stdout}${run.stderr}`);
-    assert.match(run.stderr, new RegExp(`^--${name} takes a whole number of 1 or more, got "${args[1]}"$`, "m"), `${script} ${args.join(" ")}`);
+    assert.match(run.stderr, new RegExp(`^--${name} takes a whole number of 1 or more, got "${args.at(-1)}"$`, "m"), `${script} ${args.join(" ")}`);
   }
+});
+
+test("engine-bench takes no warm-up session, and refuses a --warmup in letters", () => {
+  const run = spawnSync(process.execPath, [join(root, "dev", "tools", "engine-bench.mjs"), "--warmup", "abc"], { env: fakeClaude("process.exit(1);"), encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 2, run.stdout + run.stderr);
+  assert.match(run.stderr, /^--warmup takes a whole number of 0 or more, got "abc"$/m);
+  assert.equal(count("warmup", "0", 0), 0);
 });

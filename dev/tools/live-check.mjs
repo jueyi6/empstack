@@ -392,10 +392,10 @@ function checkHooks(runs) {
   return [ok, lines.join("\n     ")];
 }
 
-function checkFolder(before, after) {
+export function checkFolder(before, after) {
   const gained = added(before, after);
   const lost = added(after, before);
-  const ok = gained.length === 0;
+  const ok = !gained.length && !lost.length;
   const lines = [`${before.length} entries before, ${after.length} after`, ...gained.map((l) => `new: ${l}`), ...lost.map((l) => `gone: ${l}`)];
   return [ok, lines.join("\n     ")];
 }

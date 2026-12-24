@@ -4,7 +4,7 @@
 //   node dev/tools/request-report.mjs <captures folder> [--out report.html]
 //
 // The system prompt is split at markdown headings and top-level <tags>; each tool is one row. Rows
-// sort by size, open to their full text, and carry a choice; "Copy choices" copies them as JSON.
+// sort by size, open to their full text, and carry a choice; "Copy choices" copies them as JSON, by capture.
 // Drafts in <captures>/drafts/*.json ({id, tokensAfter, ko, draft, draftKo, dropped}) show beside their row.
 // Tokens are estimated at 4 characters each for ASCII and 1 per other character.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -65,11 +65,11 @@ export function html(captures, drafts = new Map()) {
     const sum = (kind) => rows.filter((r) => r.kind === kind).reduce((n, r) => n + r.tokens, 0);
     const total = rows.reduce((n, r) => n + r.tokens, 0);
     const items = rows.map((r) => rowHtml(r, draftFor(drafts, capture, r.id))).join("\n");
-    return `<h2>${esc(name)} — ${esc(capture.model ?? "")}</h2><p>≈${total.toLocaleString()} tokens: system ${sum("system").toLocaleString()}, tools ${sum("tool").toLocaleString()}, MCP tools ${sum("mcp tool").toLocaleString()} (${(capture.tools ?? []).length} tools)</p>${items}`;
+    return `<section data-capture="${esc(name)}"><h2>${esc(name)} — ${esc(capture.model ?? "")}</h2><p>≈${total.toLocaleString()} tokens: system ${sum("system").toLocaleString()}, tools ${sum("tool").toLocaleString()}, MCP tools ${sum("mcp tool").toLocaleString()} (${(capture.tools ?? []).length} tools)</p>${items}</section>`;
   });
   return `<!doctype html><meta charset="utf-8"><title>Request report</title>
 <style>body{font:14px system-ui;margin:2em;max-width:1100px}h4{margin:8px 0 2px}details{border-bottom:1px solid #ddd;padding:4px 0}summary{cursor:pointer}pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;font-size:12px}i{color:#888;margin:0 6px}#bar{position:sticky;top:0;background:#fff;padding:6px 0}</style>
-<div id="bar"><button onclick="navigator.clipboard.writeText(JSON.stringify(Object.fromEntries([...document.querySelectorAll('select')].map(s=>[s.dataset.id,s.value])),null,1)).then(()=>this.textContent='Copied')">Copy choices</button></div>
+<div id="bar"><button onclick="navigator.clipboard.writeText(JSON.stringify(Object.fromEntries([...document.querySelectorAll('section')].map(c=>[c.dataset.capture,Object.fromEntries([...c.querySelectorAll('select')].map(s=>[s.dataset.id,s.value]))])),null,1)).then(()=>this.textContent='Copied')">Copy choices</button></div>
 ${parts.join("\n")}`;
 }
 

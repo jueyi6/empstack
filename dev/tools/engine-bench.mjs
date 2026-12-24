@@ -215,7 +215,7 @@ const compareTable = (rows, [a, b] = ["w/o", "with"]) =>
 async function main() {
   const { values: opt } = parseArgs({ options: { sessions: { type: "string", default: "5" }, warmup: { type: "string", default: "1" }, base: { type: "string" }, language: { type: "string" }, keep: { type: "boolean" } } });
   const count = countOf("sessions", opt.sessions);
-  const warmup = Number(opt.warmup);
+  const warmup = countOf("warmup", opt.warmup, 0);
   const path = hostPath();
   const claude = which("claude", path);
   if (!claude) throw new Error("claude is not on the host PATH");

@@ -106,6 +106,9 @@ export function readLedger(text, keys = Object.keys(pins)) {
 // The ledger block that covers an upstream file, matched as dev/tools/upstream.mjs --diff matches.
 export const findEntry = (entries, key, filename) => entries.find((e) => e.key === key && e.upstream.some((p) => filename === p || filename.endsWith("/" + p)));
 
+// What [file, tokens] changes add to the text the model reads: several blocks can name one file.
+export const promptTokens = (changes) => [...new Map(changes.filter(([file]) => modelReads(file))).values()].reduce((n, tokens) => n + tokens, 0);
+
 // The newest ledger: the last .md by name in `dir`, names being dates.
 export function latestLedger(dir = join(root, ".empstack", "update")) {
   if (!existsSync(dir)) return null;
@@ -161,7 +164,9 @@ async function main() {
   const check = readOr(join(root, "dev", "tools", "check.mjs"), "");
   const reach = { listed: parseSet(check, "LISTED", { ENTRY: "empstack" }), manual: parseSet(check, "MANUAL"), namedBy: namer() };
   const basePins = JSON.parse(showAt(opt.base, "dev/UPSTREAM.json") ?? "{}");
-  const sums = { blocks: 0, destinations: 0, unapplied: 0, skipped: 0, problems: 0, uncovered: 0, tokens: 0 };
+  const sums = { blocks: 0, unapplied: 0, skipped: 0, problems: 0, uncovered: 0 };
+  const destinations = new Set();
+  const changes = [];
   const wanted = (paths) => !opt.file || paths.some((p) => p.endsWith(opt.file));
 
   const ranges = {};
@@ -196,20 +201,21 @@ async function main() {
     console.log(`-- note\n${e.note || "(none)"}`);
     if (e.reason) console.log(`-- reason\n${e.reason}`);
     for (const dest of e.destinations) {
-      sums.destinations++;
+      const isFirst = !destinations.has(dest);
+      destinations.add(dest);
       const ours = git(["diff", "--no-color", opt.base, "--", dest]);
       const folder = isFolder(dest);
       const before = folder ? null : showAt(opt.base, dest);
       const after = folder ? null : readOr(join(root, dest));
       const untrackedNew = !ours && after != null && before == null;
-      if (!ours && !untrackedNew) sums.unapplied++;
+      if (isFirst && !ours && !untrackedNew) sums.unapplied++;
       const oursText = ours ? clip(ours, max) : untrackedNew ? `(untracked new file)\n${clip(after.replace(/^/gm, "+"), max)}` : "(no change since base: not applied yet?)";
       console.log(`-- empstack ${dest} (git diff ${opt.base})\n${oursText}`);
       const hits = vendorHits(ours || (untrackedNew ? after.replace(/^/gm, "+") : ups.join("\n")));
       let tokens = "(folder: dev/tools/token-report.mjs counts its files)";
       if (!folder) {
         const [tb, ta] = await Promise.all([counter.count(before ?? ""), counter.count(after ?? "")]);
-        sums.tokens += ta - tb;
+        changes.push([dest, ta - tb]);
         tokens = signed(ta - tb);
         console.log(`tokens ${fmt(before == null ? null : tb)} -> ${fmt(after == null ? null : ta)} (${tokens})${counter.exact ? "" : " est"}`);
       }
@@ -225,7 +231,7 @@ async function main() {
   sums.uncovered = uncovered.length;
   if (uncovered.length) console.log(`\n== changed upstream files with no ledger block\n${uncovered.join("\n")}`);
   console.log(
-    `\n${sums.blocks} block(s): ${sums.destinations} destination(s), ${sums.unapplied} with no empstack change, ${sums.skipped} not taken, ${sums.problems} ledger problem(s), ${sums.uncovered} file(s) with no block. Tokens ${signed(sums.tokens)}${counter.exact ? "" : " est"}.`,
+    `\n${sums.blocks} block(s): ${destinations.size} destination(s), ${sums.unapplied} with no empstack change, ${sums.skipped} not taken, ${sums.problems} ledger problem(s), ${sums.uncovered} file(s) with no block. Tokens the model reads ${signed(promptTokens(changes))}${counter.exact ? "" : " est"}.`,
   );
 }
 

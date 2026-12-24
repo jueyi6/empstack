@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeDir } from "../../plugin/hooks/lib/home.mjs";
 import { PREFIX } from "../../plugin/hooks/lib/tool-output-fold.mjs";
-import { fmt, isMain, table } from "./measure.mjs";
+import { count, fmt, isMain, table } from "./measure.mjs";
 import { findTranscripts } from "./session-overhead.mjs";
 
 const COPY = new RegExp(`${PREFIX}([\\w-]+)\\.txt`, "g");
@@ -110,7 +110,7 @@ async function main() {
   const { values } = parseArgs({
     options: { days: { type: "string", default: "14" }, project: { type: "string", default: "" }, exclude: { type: "string", default: "" }, json: { type: "boolean", default: false } },
   });
-  const found = findTranscripts(join(claudeDir(), "projects"), { days: Number(values.days), project: values.project, exclude: values.exclude });
+  const found = findTranscripts(join(claudeDir(), "projects"), { days: count("days", values.days), project: values.project, exclude: values.exclude });
   const folds = [];
   let sessions = 0;
   for (const s of sessionsOf(found)) {

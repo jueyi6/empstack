@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseEnv, copyCheckout, hostPath, parseStream, which } from "./live-check.mjs";
-import { git as gitHere, isMain } from "./measure.mjs";
+import { count as wholeNumber, git as gitHere, isMain } from "./measure.mjs";
 
 const WIN = process.platform === "win32";
 const SESSION_TIMEOUT_MS = 45 * 60_000;
@@ -356,7 +356,7 @@ async function runAll(spec, opts) {
     appendFileSync(results, `${JSON.stringify({ task: task.id, arm, sha: task.sha, ...meta, result: false, pass: false, err: e.message.slice(0, 600), at: new Date().toISOString() })}\n`);
     console.log(`${task.id} ${arm}: NO RESULT, ${e.message.split("\n")[0]}`);
   };
-  await pool(jobs, Number(opts.conc), async ({ task, arm }) => {
+  await pool(jobs, opts.conc, async ({ task, arm }) => {
     const dir = join(root, `${task.id}-${arm}`);
     const cwd = join(dir, "work");
     rmSync(dir, { recursive: true, force: true });
@@ -443,12 +443,13 @@ async function main() {
     },
   });
   const [command] = positionals;
+  for (const name of ["count", "conc"]) values[name] = wholeNumber(name, values[name]);
   if (command === "judge") return report(values.results ?? join(values.out, "results.jsonl"));
   if (!values.spec || !existsSync(values.spec)) throw new Error("--spec <file> is required");
   if (!values.repo) throw new Error("--repo <clone of the spec's source> is required");
   const written = JSON.parse(readFileSync(values.spec, "utf8"));
   const spec = { ...written, repo: resolve(values.repo) };
-  if (command === "pick") return pick(spec, values.spec, Number(values.count), join(resolve(values.out), "pick"), written);
+  if (command === "pick") return pick(spec, values.spec, values.count, join(resolve(values.out), "pick"), written);
   if (command !== "probe" && command !== "run") throw new Error("usage: task-bench.mjs pick|probe|run|judge (see the head of this file)");
   if (!values.model || !values.effort) throw new Error("--model and --effort are required");
   exactModel(values.model);

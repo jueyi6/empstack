@@ -38,3 +38,19 @@ test("a subagent capture takes a draft named for the subagent first", () => {
   assert.match(sub, /서브/);
   assert.doesNotMatch(sub, /메인/);
 });
+
+test("Copy choices keeps each capture's own choices for a row they share", async () => {
+  const page = html(["1-main.json", "2-sub.json"].map((name) => ({ name, capture: { system: "Hello", tools: [] } })));
+  // The page as the button sees it: each select with its capture and row, the first set to delete.
+  const selects = [...page.matchAll(/<section data-capture="([^"]*)">|<select data-id="([^"]*)"/g)].reduce((all, [, capture, id]) => {
+    if (capture) all.push({ dataset: { capture }, picks: [] });
+    else all.at(-1).picks.push({ dataset: { id }, value: all.length === 1 ? "delete" : "original" });
+    return all;
+  }, []);
+  for (const one of selects) one.querySelectorAll = () => one.picks;
+  let copied;
+  const document = { querySelectorAll: () => selects };
+  const navigator = { clipboard: { writeText: async (text) => (copied = text) } };
+  await new Function("document", "navigator", /<button onclick="([^"]+)"/.exec(page)[1]).call({}, document, navigator);
+  assert.deepEqual(JSON.parse(copied), { "1-main.json": { "system 1.1 (start)": "delete" }, "2-sub.json": { "system 1.1 (start)": "original" } });
+});

@@ -151,10 +151,10 @@ export const modelReads = (path) => /^plugin\/(skills|agents)\//.test(path) && /
 // The value of a count option such as --runs: a whole number of 1 or more. Anything else ends the
 // tool with exit 2 before it works, where Number("abc") would carry NaN into a loop that ran no
 // time and reported no regression.
-export function count(name, text) {
+export function count(name, text, least = 1) {
   const n = Number(text);
-  if (String(text).trim() === "" || !Number.isInteger(n) || n < 1) {
-    console.error(`--${name} takes a whole number of 1 or more, got "${text}"`);
+  if (String(text).trim() === "" || !Number.isInteger(n) || n < least) {
+    console.error(`--${name} takes a whole number of ${least} or more, got "${text}"`);
     process.exit(2);
   }
   return n;
