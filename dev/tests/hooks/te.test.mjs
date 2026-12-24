@@ -138,7 +138,7 @@ test("a repository's config.json that is not valid JSON turns TokenEconomizer of
 });
 
 test("the way out of paused model calls names a setting that is on, at the value it has", needsTe, async () => {
-  for (const [settings, says] of [[{ microskills: "envfacts", loopguard: "nudge" }, "loopguard=nudge"], [{ microskills: "envfacts+distiller", loopguard: "off" }, "microskills=envfacts+distiller"]]) {
+  for (const [settings, says] of [[{ microskills: "envfacts+distiller", loopguard: "nudge" }, "loopguard=nudge"], [{ microskills: "envfacts+distiller", loopguard: "off" }, "microskills=envfacts+distiller"]]) {
     const { env, repo } = lab();
     const home = env.TOKENECONOMIZER_HOME;
     mkdirSync(join(home, "hosts", "claude"), { recursive: true });
