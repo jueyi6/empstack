@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "../tests/no-git-env.mjs";
-import { eligible, fixLines, grade, judge, pick, pluginHash, pool, probeAll, probeScore, rowOf, runnable, snapshot, warmedUp } from "./task-bench.mjs";
+import { eligible, exactModel, fixLines, grade, judge, pick, pluginHash, pool, probeAll, probeScore, ranAs, rowOf, runnable, snapshot, warmedUp } from "./task-bench.mjs";
 import { parseStream } from "./live-check.mjs";
 
 const row = (task, arm, pass, cost, more = {}) => ({ task, arm, result: true, pass, cost, turns: 10, tokens: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1 }, ...more });
@@ -41,7 +41,16 @@ test("a run with no result is named for a rerun, and a rerun replaces it", () =>
 
 test("fewer than ten tasks never reach the README", () => {
   const rows = tasks(9, (t) => [row(t, "on", true, 1), row(t, "off", true, 2)]).flat();
-  assert.deepEqual([judge(rows).cost.call, judge(rows).readme], ["on lower", false]);
+  assert.deepEqual([judge(rows).cost.call, judge(rows).readme], ["not yet", false]);
+});
+
+test("no side is called before ten complete pairs of one setup, though the counts show", () => {
+  const cheap = (n) => tasks(n, (t) => [row(t, "on", true, 1), row(t, "off", false, 2)]).flat();
+  const one = judge(cheap(1));
+  assert.deepEqual([one.cost, one.pass.onOnly, one.pass.call], [{ onLower: 1, onHigher: 0, call: "not yet" }, 1, "not yet"]);
+  assert.deepEqual([judge(cheap(7)).pass.call, judge([...cheap(10), row("t11", "on", true, 1)]).cost.call], ["not yet", "not yet"]);
+  assert.equal(judge(cheap(10).map((r) => ({ ...r, model: r.task === "t01" ? "claude-opus-5-5" : "claude-opus-5-6" }))).cost.call, "not yet", "two models");
+  assert.deepEqual([judge(cheap(10)).cost.call, judge(cheap(10)).pass.call], ["on lower", "on"]);
 });
 
 test("a task is a fix commit that edits one to three source files and changes a test", () => {
@@ -206,14 +215,25 @@ test("the probe scores a no-tools answer by the fix's added source lines it hold
 });
 
 test("a run takes only tasks probed on its model, and leaves out the recalled ones", () => {
-  const tasks = [
-    { id: "t01", probe: { opus: { recalled: false } } },
-    { id: "t02", probe: { opus: { recalled: true }, sonnet: { recalled: false } } },
-    { id: "t03", probe: { sonnet: { recalled: false } } },
-  ];
-  assert.throws(() => runnable(tasks, "opus"), /probe --model opus first: t03/);
-  assert.deepEqual(runnable(tasks, "opus", ["t01", "t02"]), { run: [tasks[0]], skipped: ["t02"] });
-  assert.deepEqual(runnable(tasks, "sonnet", ["t02", "t03"]).skipped, []);
+  const probed = (id, recalled) => ({ id, probe: { "claude-opus-5-5": { recalled } } });
+  const tasks = Array.from({ length: 11 }, (_, i) => probed(`t${i}`, i === 1));
+  assert.deepEqual(runnable(tasks, "claude-opus-5-5", ["t0", "t1"]), { run: [tasks[0]], skipped: ["t1"] });
+  assert.throws(() => runnable(tasks, "claude-opus-5-6", ["t0"]), /probe --model claude-opus-5-6 first: t0/, "a probe of another version says nothing");
+});
+
+test("a run that cannot reach ten pairs is refused, with the count that would", () => {
+  const spec = JSON.parse(readFileSync(new URL("task-bench.node-semver.json", import.meta.url), "utf8"));
+  assert.throws(() => runnable(spec.tasks, "claude-opus-5-5", ["t02", "t04"]), /5 of the 10 tasks are left.*--count 15/s);
+});
+
+test("a model is named by its exact id, and a row names the one that ran", () => {
+  assert.throws(() => exactModel("opus"), /exact id/);
+  assert.equal(exactModel("claude-opus-5-5"), "claude-opus-5-5");
+  assert.deepEqual(["claude-haiku-5-5", "claude-haiku-5-5-20261001", "claude-haiku-5"].map((ran) => ranAs("claude-haiku-5-5", [ran])), [true, true, false]);
+  assert.deepEqual([ranAs("claude-opus-5-5[1m]", ["claude-opus-5-5"]), ranAs("claude-opus-5-5", ["claude-opus-5-5", "claude-opus-5-6"])], [true, false]);
+  const says = (id, model, parent = null) => JSON.stringify({ type: "assistant", parent_tool_use_id: parent, message: { id, model, content: [] } });
+  const s = { ...parseStream([says("m1", "claude-opus-5-6"), says("m2", "claude-haiku-5-5", "u1"), says("m3", "<synthetic>")].join("\n")), code: 0, seconds: 1, err: "" };
+  assert.equal(rowOf({ id: "t01", sha: "abc" }, "on", s, { pass: true }, { model: "claude-opus-5-5" }).model, "claude-opus-5-6");
 });
 
 // A repo whose one fix commit turns `before` into `after` in one file, its path long

@@ -13,7 +13,7 @@ With empstack installed, does a frontier model finish real bug fixes as often as
 
 Both sides run `claude -p --setting-sources project,local --strict-mcp-config --permission-mode bypassPermissions`. That means no user settings and no MCP servers. Each session gets its own empstack state folder, and empstack's language and switchboard files are absent, as on a fresh install. Before any task, each side runs one uncounted warm-up session, so neither side pays for writing its prompt into the cache on a counted task.
 
-Model: Opus 5.5 at `--effort medium`. Each task runs once per side.
+Model: `claude-opus-5-5` at `--effort medium`. `--model` takes an exact id only, since `opus` names the next version once it is out, and each run records the id that answered. Each task runs once per side.
 
 ## Tasks
 
@@ -25,7 +25,7 @@ The tasks come from [`npm/node-semver`](https://github.com/npm/node-semver). It 
 2. The commit changes at least one test file and edits one to three existing source files, adding none. Dependency, documentation and CI files are not source files.
 3. The fix commit's tests fail on its parent and pass on the fix.
 
-**Memory probe** (added 2026-12-17, after the pilot ran, so this starts a new bench and the pilot's results are dropped). node-semver is famous, and a model that already knows a fix passes on both sides, which hides any difference. Once the prompts are written, `probe` sends each prompt to the run's model with no tools, no code and one turn, and asks for the fix as a diff. Its score is the share of the fix's added source lines, whitespace aside and 10 characters or longer, that the answer holds. At half or more the task is recalled: from memory, or from the report alone, and either way it measures no work on the code. `run` leaves recalled tasks out and refuses a task with no probe on its model. If fewer than 10 tasks are kept, `pick` runs again with a higher `--count`, which keeps the written prompts and probes, and the new tasks get prompts and a probe.
+**Memory probe** (added 2026-12-17, after the pilot ran, so this starts a new bench and the pilot's results are dropped). node-semver is famous, and a model that already knows a fix passes on both sides, which hides any difference. Once the prompts are written, `probe` sends each prompt to the run's model with no tools, no code and one turn, and asks for the fix as a diff. Its score is the share of the fix's added source lines, whitespace aside and 10 characters or longer, that the answer holds. At half or more the task is recalled: from memory, or from the report alone, and either way it measures no work on the code. `run` leaves recalled tasks out and refuses a task with no probe on its model. If fewer than 10 tasks are kept, `run` refuses to start: `pick` runs again with the higher `--count` it names, which keeps the written prompts and probes, and the new tasks get prompts and a probe. The committed spec is at this point: 5 of its 10 tasks were recalled.
 
 ## Prompts
 
@@ -43,7 +43,7 @@ After the session ends, every test file is set as the fix commit has it. A test 
 
 - **Passes.** Count the tasks that only one side passed. A side counts as better only when that split is 6:0 or more.
 - **Cost, turns, tokens and context.** A side counts as lower only when it is lower in at least 8 of the 10 paired tasks.
-- **Failed runs.** A run with no result, or one that ended on an error (a crash, a timeout, a usage limit, a sign-in failure), is run again, and the rerun replaces it. Nothing is judged until every pair is complete.
+- **Failed runs.** A run with no result, or one that ended on an error (a crash, a timeout, a usage limit, a sign-in failure), is run again, and the rerun replaces it. Nothing is judged until every pair is complete and there are 10 of them; until then `judge` prints the counts and `not yet` for each call.
 - **One setup.** Runs from different plugin files, models or efforts are never judged together. The plugin is identified by a hash of its files, so a commit that leaves `plugin/` unchanged keeps earlier runs.
 - **Anything less.** If a measure misses its rule, it is reported as no difference.
 
@@ -66,13 +66,13 @@ For each run, the bench records:
 
 ```
 git clone https://github.com/npm/node-semver <clone>
-node dev/tools/task-bench.mjs pick --spec dev/tools/task-bench.node-semver.json --repo <clone>
-node dev/tools/task-bench.mjs probe --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium
-node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --only t01,t02 --out <run>
-node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model opus --effort medium --only t03,t04,t05,t06,t07,t08,t09,t10 --out <run>
+node dev/tools/task-bench.mjs pick --spec dev/tools/task-bench.node-semver.json --repo <clone> --count 15
+node dev/tools/task-bench.mjs probe --spec dev/tools/task-bench.node-semver.json --repo <clone> --model claude-opus-5-5 --effort medium
+node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model claude-opus-5-5 --effort medium --only t02,t04 --out <run>
+node dev/tools/task-bench.mjs run --spec dev/tools/task-bench.node-semver.json --repo <clone> --model claude-opus-5-5 --effort medium --only <the other ids> --out <run>
 node dev/tools/task-bench.mjs judge --results <run>/results.jsonl
 ```
 
 Write the prompts, run `probe`, and commit the spec before the first run.
 
-The pilot runs t01 and t02 on both sides into the same `--out` folder as the full run, which then adds the other tasks with `--only t03,...,t10`. The pilot's results count only if nothing in the tool, the spec or the command changes after it. If anything changes, the pilot's results are dropped and all ten tasks run.
+The pilot runs two tasks the probe kept, t02 and t04, on both sides into the same `--out` folder as the full run, which then adds the other tasks with `--only`. The pilot's results count only if nothing in the tool, the spec or the command changes after it. If anything changes, the pilot's results are dropped and every task runs.

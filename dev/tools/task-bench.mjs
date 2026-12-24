@@ -9,13 +9,14 @@
 // fills the prompt cache first, so neither side pays the other's first cache write.
 // The rules for picking tasks and for reading the result: dev/tools/task-bench.md.
 //   node dev/tools/task-bench.mjs pick --spec <file> --repo <clone> [--count 10]
-//   node dev/tools/task-bench.mjs probe --spec <file> --repo <clone> --model opus --effort medium [--out <dir>]
-//   node dev/tools/task-bench.mjs run --spec <file> --repo <clone> --model opus --effort medium [--conc 2] [--only t01,t02] [--arms on,off] [--out <dir>]
+//   node dev/tools/task-bench.mjs probe --spec <file> --repo <clone> --model claude-opus-5-5 --effort medium [--out <dir>]
+//   node dev/tools/task-bench.mjs run --spec <file> --repo <clone> --model claude-opus-5-5 --effort medium [--conc 2] [--only t01,t02] [--arms on,off] [--out <dir>]
 //   node dev/tools/task-bench.mjs judge --results <dir>/results.jsonl
 // The spec is JSON: { source: <url>, branch, head, setup: [argv], test: [argv], tasks: [{ id, sha, subject, prompt }] }.
 // pick records head and fills tasks with empty prompts; write each prompt by the rules before any run.
 // probe asks the run's model for each fix with no tools and no code, and records in the spec how much
-// of the fix it wrote; run takes only tasks whose probe for its model found the fix not recalled.
+// of the fix it wrote; run takes only tasks whose probe for its model found the fix not recalled, and starts only when
+// those can give ten pairs. --model is an exact id: a name such as opus moves on to the next version.
 // Needs a signed-in claude CLI.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -82,25 +83,26 @@ export function judge(rows) {
   const pairs = ids.map((t) => ({ on: last.get(`${t} on`), off: last.get(`${t} off`) })).filter((p) => p.on?.result && p.off?.result);
   const n = pairs.length;
   const count = (f) => pairs.filter(f).length;
+  const setups = [...new Set(pairs.flatMap((p) => [p.on, p.off]).map((r) => `plugin ${r.plugin}, ${r.model} ${r.effort}`))];
+  const mixed = setups.length > 1 ? setups : [];
+  const isComplete = n >= MIN_TASKS && !missing.length && !mixed.length;
   const onOnly = count((p) => p.on.pass && !p.off.pass);
   const offOnly = count((p) => p.off.pass && !p.on.pass);
-  const call = onOnly >= ONE_SIDED && !offOnly ? "on" : offOnly >= ONE_SIDED && !onOnly ? "off" : "none";
+  const call = !isComplete ? "not yet" : onOnly >= ONE_SIDED && !offOnly ? "on" : offOnly >= ONE_SIDED && !onOnly ? "off" : "none";
   const direction = (value) => {
     const lower = count((p) => value(p.on) < value(p.off));
     const higher = count((p) => value(p.on) > value(p.off));
     const need = Math.ceil(SAME_WAY * n);
-    return { onLower: lower, onHigher: higher, call: n && lower >= need ? "on lower" : n && higher >= need ? "on higher" : "none" };
+    return { onLower: lower, onHigher: higher, call: !isComplete ? "not yet" : lower >= need ? "on lower" : higher >= need ? "on higher" : "none" };
   };
   const pass = { on: count((p) => p.on.pass), off: count((p) => p.off.pass), onOnly, offOnly, call };
   const cost = direction((r) => r.cost);
-  const setups = [...new Set(pairs.flatMap((p) => [p.on, p.off]).map((r) => `plugin ${r.plugin}, ${r.model} ${r.effort}`))];
-  const mixed = setups.length > 1 ? setups : [];
   return {
     n, missing, mixed, pass, cost,
     turns: direction((r) => r.turns),
     tokens: direction((r) => total(r.tokens)),
     context: direction((r) => r.context?.last),
-    readme: !missing.length && !mixed.length && n >= MIN_TASKS && cost.call === "on lower" && call !== "off",
+    readme: cost.call === "on lower" && call !== "off",
   };
 }
 
@@ -270,6 +272,16 @@ function ctxOf(opts) {
   return { claude: which("claude", path), env: baseEnv(path), model: opts.model, effort: opts.effort };
 }
 
+export function exactModel(name) {
+  if (!/^claude-[a-z]+-\d/.test(name)) throw new Error(`--model takes an exact id such as claude-opus-5-5, not ${name}, which names another version later`);
+  return name;
+}
+// The API adds a release date to some ids, and Claude Code takes a [1m] after one.
+export const ranAs = (asked, ran) => ran.every((id) => id.replace(/-\d{8}$/, "") === asked.replace(/\[.*$/, "").replace(/-\d{8}$/, ""));
+function mustBe(ctx, s, what) {
+  if (!ranAs(ctx.model, s.models)) throw new Error(`${what} ran on ${s.models.join(", ")}, not on ${ctx.model}`);
+}
+
 // One turn with no tools, in an empty folder: the answer can come only from the report and the model.
 const askClaude = (ctx) => async (task, prompt, dir) => {
   const cwd = join(dir, "empty");
@@ -277,6 +289,7 @@ const askClaude = (ctx) => async (task, prompt, dir) => {
   const s = await session(ctx, { cwd, dir, prompt, extra: ["--tools", "", "--max-turns", "1"] });
   const answer = s.result?.result;
   if (!answer || s.result.is_error) throw new Error(`${task.id}: the probe got no answer (exit ${s.code}) ${String(answer ?? s.err.trim()).slice(-300)}`);
+  mustBe(ctx, s, `the probe of ${task.id}`);
   return answer;
 };
 
@@ -304,6 +317,9 @@ export function runnable(tasks, model, only) {
   const asked = tasks.filter((t) => !only || only.includes(t.id));
   const unprobed = asked.filter((t) => !t.probe?.[model]);
   if (unprobed.length) throw new Error(`run probe --model ${model} first: ${unprobed.map((t) => t.id).join(", ")}`);
+  const left = tasks.filter((t) => !t.probe?.[model]?.recalled).length;
+  if (left < MIN_TASKS)
+    throw new Error(`${left} of the ${tasks.length} tasks are left, as ${model} knows the other fixes, and nothing is judged before ${MIN_TASKS} pairs; run pick --count ${tasks.length + MIN_TASKS - left}, write the new prompts, then probe`);
   return { run: asked.filter((t) => !t.probe[model].recalled), skipped: asked.filter((t) => t.probe[model].recalled).map((t) => t.id) };
 }
 
@@ -331,6 +347,7 @@ async function runAll(spec, opts) {
     const ok = warmedUp(w);
     console.log(`warm-up ${arm}: ${ok ? "ok" : `no result (exit ${w.code}) ${w.result?.result ?? w.err.trim().slice(-300)}`}`);
     if (!ok) throw new Error(`the ${arm} warm-up session failed; fix that before spending on tasks`);
+    mustBe(ctx, w, `the ${arm} warm-up`);
   }
 
   // Each task alternates which side starts, so neither side always runs into the other's load.
@@ -358,7 +375,7 @@ async function runAll(spec, opts) {
 export function rowOf(task, arm, s, g, meta) {
   const done = Boolean(s.result) && !s.result.is_error;
   return {
-    task: task.id, arm, sha: task.sha, ...meta, session: s.sessionId,
+    task: task.id, arm, sha: task.sha, ...meta, model: s.models?.join(" + ") || meta.model, session: s.sessionId,
     exit: s.code, result: done, pass: g.pass, cost: s.result?.total_cost_usd ?? s.cost, turns: s.apiCalls,
     seconds: s.seconds, tokens: tokensOf(s.result), context: s.context,
     err: done ? undefined : String(s.result?.result ?? s.err.trim()).slice(-300), at: new Date().toISOString(),
@@ -434,6 +451,7 @@ async function main() {
   if (command === "pick") return pick(spec, values.spec, Number(values.count), join(resolve(values.out), "pick"), written);
   if (command !== "probe" && command !== "run") throw new Error("usage: task-bench.mjs pick|probe|run|judge (see the head of this file)");
   if (!values.model || !values.effort) throw new Error("--model and --effort are required");
+  exactModel(values.model);
   return command === "probe" ? probeAll(spec, values.spec, written, values) : runAll(spec, values);
 }
 

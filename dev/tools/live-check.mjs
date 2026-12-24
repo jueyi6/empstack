@@ -94,7 +94,7 @@ export const joinPath = (machine, user, env) =>
 const jsonLines = (text) => String(text).split("\n").flatMap((line) => json(line) ?? []);
 
 export function parseStream(text) {
-  const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined, apiCalls: 0, context: { last: 0, peak: 0 } };
+  const run = { hooks: [], calls: [], results: [], text: "", cost: 0, sessionId: undefined, slashCommands: [], mcpServers: [], result: undefined, apiCalls: 0, models: [], context: { last: 0, peak: 0 } };
   // Prompt tokens of each main-session API call, by response id, in call order.
   const messages = new Map();
   for (const e of jsonLines(text)) {
@@ -110,6 +110,9 @@ export function parseStream(text) {
       const u = e.message?.usage;
       if (!e.parent_tool_use_id && e.message?.id)
         messages.set(e.message.id, (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0));
+      const model = e.message?.model;
+      // The main session's; Claude Code writes an error of its own as a "<synthetic>" message.
+      if (!e.parent_tool_use_id && model && model !== "<synthetic>" && !run.models.includes(model)) run.models.push(model);
       for (const b of e.message?.content ?? []) if (b.type === "tool_use") run.calls.push({ id: b.id, name: b.name, input: b.input ?? {} });
     }
     if (e.type === "user" && Array.isArray(e.message?.content))
