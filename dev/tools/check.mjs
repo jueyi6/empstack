@@ -450,7 +450,6 @@ const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : awa
 if (testRun.verdict && !stopped) console.log(testRun.verdict);
 box.remove();
 if (stopped) process.exit(stopped);
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(signal);
 if (testRun.status !== 0) problems.push("node --test failed");
 
 // A check that could not run is named on the last line, and fails where the environment says it must run.
@@ -464,7 +463,8 @@ const scriptTypes = scriptsTypecheck();
 if (scriptTypes.skipped) mustRun("scripts typecheck", scriptTypes.skipped, process.env.CI && "CI");
 else if (scriptTypes.failed) problems.push(scriptTypes.failed);
 
-const moduleResult = moduleTest();
+const moduleResult = await moduleTest({ signal: stop.signal });
+if (stopped) process.exit(stopped);
 if (moduleResult.verdict) console.log(moduleResult.verdict);
 if (moduleResult.skipped) {
   console.log(`skipped dev/tests/hooks/module.test.tsx: ${moduleResult.skipped}`);

@@ -13,12 +13,12 @@ function hungClaude(dir) {
   return dir;
 }
 
-test("a claude plugin test that never finishes fails the module test at its timeout", () => {
+test("a claude plugin test that never finishes fails the module test at its timeout", async () => {
   const dir = mkdtempSync(join(tmpdir(), "empstack-hung-"));
   try {
     const env = { ...process.env, PATH: `${hungClaude(dir)}${delimiter}${process.env.PATH}` };
     const started = Date.now();
-    const result = moduleTest({ env, timeout: 3000, log: join(dir, "module-test.log") });
+    const result = await moduleTest({ env, timeout: 3000, logDir: dir });
     assert.match(result.failed ?? "", /^claude plugin test did not finish in 3 s$/);
     assert.ok(Date.now() - started < 30_000, `returned after ${Date.now() - started} ms`);
   } finally {
@@ -39,4 +39,22 @@ test("the module test's parts register every test once between them", () => {
   assert.ok(ran.length > 1 && ran.every((seen) => seen.length));
   assert.deepEqual(ran.flat().sort(), names);
   assert.throws(() => parts("no such line"), /PART/);
+});
+
+test("a stopped module test ends the claude it started, and each run has a log of its own", { skip: process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-stopped-"));
+  try {
+    const pids = join(dir, "pids");
+    writeFileSync(join(hungClaude(dir), "claude"), `#!/bin/sh\n[ "$1" = --version ] && exit 0\necho $$ >> "${pids}"\nexec sleep 20\n`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` };
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 1500);
+    const started = Date.now();
+    const runs = await Promise.all([1, 2].map(() => moduleTest({ env, signal: stop.signal })));
+    assert.ok(Date.now() - started < 15_000, `the stopped runs went on for ${Math.round((Date.now() - started) / 1000)} s`);
+    for (const pid of readFileSync(pids, "utf8").trim().split("\n")) assert.throws(() => process.kill(Number(pid), 0), { code: "ESRCH" });
+    assert.notEqual(...runs.map((run) => /whole log: (.*)$/.exec(run.verdict)[1]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });

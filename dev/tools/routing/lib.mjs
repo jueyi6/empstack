@@ -19,7 +19,7 @@ export const jsonl = (name) => readFileSync(join(here, name), "utf8").trim().spl
 // runs. So on Windows claude goes through cmd, which finds claude.exe as well,
 // with each argument quoted. cmd cannot pass a quote, a % or a line break
 // inside an argument.
-function command(args) {
+export function command(args) {
   if (process.platform !== "win32") return ["claude", args, {}];
   const quoted = args.map((a) => {
     if (/["%\r\n]/.test(a)) throw new Error(`cmd.exe cannot pass this argument to claude: ${JSON.stringify(a.slice(0, 60))}`);

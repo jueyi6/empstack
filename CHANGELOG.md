@@ -64,6 +64,7 @@
 
 - `mcp idle` no longer loses a server the Claude desktop app, or another session, added to its config while empstack was rewriting it, and a full disk no longer leaves the config half written: it is replaced whole.
 - `statechart`: a model with a value spelled `undefined` or `NaN` gets its chart and report. The command refused it and blamed a view the person never wrote.
+- Repo tooling: a `check.mjs` that is stopped during the module test ends `claude plugin test` with it and leaves no folder, and checks in two checkouts no longer write the same log.
 - Repo tooling: Ctrl+C while `release.mjs prepare` runs its check puts the version and the changelog back. They stayed changed, and the next `prepare` refused the working tree.
 - Totals failed with `ENOENT` when another session's count deleted an old file at the same moment. It now shows the totals.
 - The Agent tool's own text now asks Claude to name a subagent's model and effort. It used to tell Claude never to pick an effort, so empstack refused about one start in seven and Claude wrote the whole brief again.
