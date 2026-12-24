@@ -7,7 +7,7 @@
 
 import { fenced } from "./fence.mjs";
 import { fetches } from "./outside.mjs";
-import { fromPowerShell, programOf, shellCommands } from "./shell-commands.mjs";
+import { WRAPPERS, fromPowerShell, programOf, shellCommands, splitFindExpression, unwrapped } from "./shell-commands.mjs";
 
 export const MIN = 2000;
 export const BETA = "mid-conversation-system-clear-at-2026-08-21";
@@ -133,18 +133,34 @@ export function withBeta(headers, beta) {
 // A call that reads a saved copy back, by any path spelling.
 export const readsSaved = (input) => JSON.stringify(input ?? {}).includes(PREFIX);
 
-// A shell read of a file stays whole, as a Read does: a stub shows it for one request, and a model that reads several
-// files before answering has lost the first ones by then. A log read this way still folds.
-const READERS = new Set(["cat", "head", "tail", "nl", "less", "more", "bat", "type", "get-content", "gc"]);
-const MOVES = new Set(["cd", "pushd", "set-location", "sl"]);
+// A shell read of a file stays whole, as a Read does, also after other commands (`date; cat a.md`): a stub shows it for one
+// request, and a model that reads several files before answering has lost the first ones by then. A log read this way still
+// folds, and so does a program's output that a reader only filters (`npm test | tail -50`).
+const READERS = new Set(["cat", "head", "tail", "nl", "less", "more", "bat", "type", "get-content", "gc", "sed"]);
+const COUNT = /^-\w*[cn]$|^--(lines|bytes)$/;
+const TAKE_VALUE = new Map([["head", COUNT], ["tail", COUNT], ["sed", /^-\w*[ef]$|^--(expression|file)$/]]);
+const isReader = (argv) => READERS.has(programOf(argv[0] ?? ""));
+
+function printsFile(argv) {
+  const program = programOf(argv[0] ?? "");
+  if (program === "xargs") return isReader(unwrapped(argv));
+  if (program === "find") return splitFindExpression(argv).execs.some(isReader);
+  if (!isReader(argv) || (program === "sed" && argv.some((a) => /^(-i|--in-place)/.test(a)))) return false;
+  const value = TAKE_VALUE.get(program);
+  // The first word of sed is its script, unless an option gave it.
+  let files = program === "sed" && !argv.some((a) => value.test(a)) ? -1 : 0;
+  for (let i = 1; i < argv.length; i++) {
+    if (/^1?>/.test(argv[i])) return false;
+    if (value?.test(argv[i]) || /^(\d>>?|<<<)$/.test(argv[i])) i++;
+    else if (!/^-|^<$|^\d>/.test(argv[i])) files++;
+  }
+  return files > 0;
+}
+
+const KEEP_XARGS = { wrappers: new Map([...WRAPPERS].filter(([name]) => name !== "xargs")) };
 export function readsFile(input) {
   const command = typeof input?.command === "string" ? input.command : "";
-  for (const argv of shellCommands(input?.tool === "PowerShell" ? fromPowerShell(command) : command)) {
-    const program = programOf(argv[0] ?? "");
-    if (MOVES.has(program)) continue;
-    return READERS.has(program) || (program === "sed" && !argv.some((a) => /^(-i|--in-place)/.test(a)));
-  }
-  return false;
+  return [...shellCommands(input?.tool === "PowerShell" ? fromPowerShell(command) : command, KEEP_XARGS)].some(printsFile);
 }
 
 // The save-then-view note: once per session, on the lead's first log-shaped Bash output of NOTE_MIN+ characters.

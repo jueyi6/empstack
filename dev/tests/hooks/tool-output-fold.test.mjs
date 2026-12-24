@@ -277,6 +277,36 @@ test("a shell read of a file stays whole, as a Read does, unless its output is l
   assert.equal(toSave("Bash", "tail -200 build.log", big(1)), 1);
   assert.equal(toSave("Bash", "npm test", prose), 1);
   assert.equal(toSave("Bash", "sed -i 's/a/b/' x.md; git diff", prose), 1);
+
+  const reads = [
+    "date -u; cat notes.md",
+    "ls knowledge; echo ---; cat notes.md",
+    "wc -c *.md && cat a.md",
+    "diff a b; sed -n 1,200p c.md",
+    "git status --short | head -20; head -n 300 src/app.ts",
+    'for f in *.md; do echo "== $f"; cat "$f"; done',
+    "find docs -name '*.md' | xargs cat",
+    "find docs -name '*.md' -exec cat {} +",
+    "npm run build >/dev/null; cat < dist/index.js",
+    "bash -c 'pwd; cat notes.md'",
+    "pwd; sed -e 5d -ne 1,200p c.md 2> /dev/null",
+    "pwd; tail -n +20 README.md",
+  ];
+  for (const command of reads) assert.equal(toSave("Bash", command, prose), 0, command);
+  assert.equal(toSave("PowerShell", "Get-Date; Get-Content docs\\notes.md", prose), 0);
+  assert.equal(toSave("Bash", "date; cat build.log", big(1)), 1);
+  const outputs = [
+    "npm test 2>&1 | tail -200",
+    "npm test | tail -n 200",
+    "git log -p | head -c 9000 2>/dev/null",
+    "git diff | cat",
+    "npm test | sed -n '1,200p'",
+    "npm test | sed -e 's/a/b/' -e 5d | nl",
+    "cat > run.mjs <<'EOF'\nconsole.log(1)\nEOF\nnode run.mjs",
+    "cat a.txt b.txt > all.txt; node check.mjs all.txt",
+  ];
+  for (const command of outputs) assert.equal(toSave("Bash", command, prose), 1, command);
+  assert.equal(toSave("PowerShell", "npm test | more", prose), 1);
 });
 
 // The copy sits in a system message, so text that closes the tag would read as the system's own words.
