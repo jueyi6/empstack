@@ -80,6 +80,13 @@ test("inflate opens what zlib packed, raw, zlib and gzip, and refuses noise", ()
   assert.equal(unpack(randomBytes(4000)), undefined);
 });
 
+test("packed text is opened up to 20 MB for the whole skill, and what is left shut is named", async () => {
+  const strings = Array.from({ length: 9 }, (_, i) => `"${deflateRawSync(Buffer.from(`log(${i});`.repeat(500_000))).toString("base64")}"`);
+  const w = world({ files: { "SKILL.md": "hi", "a.js": strings.join("\n") } });
+  const { unresolved } = await checkSkill({ name: "x", dir: DIR }, w.io);
+  assert.deepEqual(unresolved.map(({ why }) => why), ["long", ...Array(4).fill("encoded")]);
+});
+
 test("the mock attack: the reviewer reads the hidden code, and the file npm's copy lacks is named", async () => {
   const w = world({
     files: attack,

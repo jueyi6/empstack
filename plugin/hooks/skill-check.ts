@@ -1,12 +1,12 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { configDir, placesOf, report, stateRoot } from './config'
-import { askJson, bytesFrom, io } from './io'
+import { askJson, bytesFrom, io, shellWait } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
-import { canAskOutside, canRun, denial, question, told, wordsIn } from './lib/skill-report.mjs'
+import { canAskOutside, canRun, denial, question, told, unfinishedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
@@ -37,6 +37,14 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
     },
     load: async key => $.fs.read(await file(key)).then(text => JSON.parse(text), () => undefined),
     save: async (key, doc) => io($).replace(await file(key), JSON.stringify(doc)),
+    outwait: async shared => {
+      let isDone = false
+      const done = shared.finally(() => { isDone = true })
+      done.catch(() => undefined)
+      // With no shell the wait spends the hook's own time, and past it the call is refused.
+      while (!isDone && (await shellWait($, 'sleep 1', [], 5_000)));
+      return done
+    },
   }
 }
 
@@ -110,10 +118,13 @@ async function gate($: EngineInterface, name: string, at: string, isRetry = fals
   await allowSkill(skill, verdict, files).catch(error => report($, 'skill security check', error))
 }
 
+async function folderOf($: EngineInterface, name: string) {
+  const claudeDir = /[/\\:]/.test(name) ? undefined : await configDir($)
+  if (claudeDir) return findSkill(name, skillsNamed(await $.session.cwd(), claudeDir), disk($, () => undefined))
+}
+
 async function named($: EngineInterface, name: string) {
-  const claudeDir = await configDir($)
-  if (!claudeDir) return
-  const dir = await findSkill(name, skillsNamed(await $.session.cwd(), claudeDir), disk($, () => undefined))
+  const dir = await folderOf($, name)
   return dir ? gate($, name, dir) : undefined
 }
 
@@ -122,8 +133,9 @@ export async function skillCalled($: EngineInterface, name: string) {
 }
 
 // A skill typed as `/name` runs the commands inside its SKILL.md before `skill.prompt`, so it is stopped at the prompt.
+const typedName = (text: string) => /^\/([^\s/\\:]+)(?:\s|$)/.exec(text)?.[1]
 export async function skillTyped($: EngineInterface, text: string) {
-  const [, name] = /^\/([^\s/\\:]+)(?:\s|$)/.exec(text) ?? []
+  const name = typedName(text)
   return name ? (await named($, name))?.told : undefined
 }
 
@@ -139,4 +151,23 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const [cwd, { home }] = await Promise.all([$.session.cwd(), placesOf($)])
   const dir = runsSkillFile(command, cwd, home ?? '')
   if (dir && (await $.fs.exists(dir).catch(() => false))) return (await gate($, dir.slice(dir.lastIndexOf('/') + 1), dir))?.denial
+}
+
+// What refuses a call whose check threw or overran the hook's time. It runs on one second of its own, so it reads no skill.
+type Failure = { kind: 'throw' | 'timeout'; message?: string }
+export async function skillUnfinished($: EngineInterface, name: string, error: Failure, isLoose = false) {
+  // Where even the folder cannot be looked up, the skill counts as a loose one.
+  if (isLoose || (await folderOf($, name).catch(() => name))) return unfinishedDenial(`The skill "${name}"`, error)
+}
+
+export async function typedUnfinished($: EngineInterface, text: string) {
+  const name = typedName(text)
+  if (!name || !(await folderOf($, name).catch(() => name))) return
+  return wordsIn((await readLanguage(io($)).catch(() => undefined))?.name).unfinished(name)
+}
+
+export async function commandUnfinished($: EngineInterface, e: ToolCallInput, error: Failure) {
+  const { command } = e as { command?: unknown }
+  const cwd = await $.session.cwd().catch(() => '')
+  if ([command, cwd].some(text => typeof text === 'string' && /skills/i.test(text))) return unfinishedDenial('The command, which may run a skill\'s file,', error)
 }

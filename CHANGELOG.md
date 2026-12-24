@@ -49,6 +49,7 @@
 - Sidebar totals: requests of one session with the same token counts, such as the first ones of subagents started side by side on one brief, count each, not once.
 - Your auto-compact size carries over to a new minor version of a model from the first session that runs it, before an empstack update names it: with `opus autocompact: 350k`, Opus 5.7 would have gone back to 400k. It holds from the session after that one, since Claude Code reads sizes as a session starts.
 - The context meter and the sidebar's Context card show where a session with no auto-compact size really compacts. They said 967k on every 1M model, while Claude Code compacts most at 367k, so the half-full note and the hint to raise the size came after the compaction, or never. The size now comes from Claude Code itself once the model has answered, and also follows `/autocompact` used mid-session.
+- Skill security check: a check that broke off or ran out of its time let the skill run unread, with nothing on screen. It now refuses the skill and says the check did not finish. A second call for a skill still being read waits for the same review, and packed text in a skill is opened up to 20 MB in all.
 
 ## 0.15.51.28 (2026-12-24)
 

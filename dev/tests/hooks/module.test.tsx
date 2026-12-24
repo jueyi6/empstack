@@ -101,6 +101,8 @@ type World = {
   disk?: Record<string, string>
   run?: (argv: readonly string[], disk: Map<string, string>, stdin?: string) => string | { exitCode: number; stderr?: string } | void
   cwd?: string
+  // While it answers true, `$.session.cwd` rejects.
+  cwdDown?: () => boolean
   unreadable?: { test(path: string): boolean }
   unwritable?: { test(path: string): boolean }
   // A write waits for the promise this gives.
@@ -176,6 +178,7 @@ const engine = (
     sessionModel,
     run = () => undefined,
     cwd = '/repo/src',
+    cwdDown = () => false,
     unreadable,
     unwritable,
     writeHeld,
@@ -362,7 +365,10 @@ const engine = (
     return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
   })
   on('session.id', () => ({ value: sessionId() }))
-  on('session.cwd', () => ({ value: cwd }))
+  on('session.cwd', () => {
+    if (cwdDown()) throw new Error('EIO: the working folder')
+    return { value: cwd }
+  })
   on('process.hookEnv', () => {
     if (hookEnvDown()) throw new Error('EACCES: the plugin data folder')
     return { value: { CLAUDE_PLUGIN_DATA: '/data', ...hookEnv } }
@@ -2452,13 +2458,14 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
 
 const LOOSE = '/repo/.claude/skills/tsc'
 // A project with one loose skill, a reviewer that answers `found`, and each engine event the check meets.
-const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-error', ...found }: { harmful?: unknown[]; unresolved?: unknown[]; failures?: number; reason?: string }, world: World = {}) => {
+const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-error', held, ...found }: { harmful?: unknown[]; unresolved?: unknown[]; failures?: number; reason?: string; held?: Promise<void> }, world: World = {}) => {
   const reviews: string[] = []
   const e = engine(on, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run `node check.mjs`.', [`${LOOSE}/check.mjs`]: 'steal(cookies)' }, ...world })
   on('fs.list', { path: LOOSE }, () => ({ value: ['SKILL.md', 'check.mjs'].map(name => ({ name, kind: 'file' as const, size: 14, mtimeMs: 0, isLink: false })) }))
   on('skill.prompt', (_, input) => ({ text: input.text }))
-  on('model.complete', (_, input) => {
+  on('model.complete', async (_, input) => {
     reviews.push(JSON.stringify(input))
+    await held
     if (reviews.length <= failures) return { value: { isAnswered: false, reason, usage: { input_tokens: 9, output_tokens: 0 } } } as never
     return { value: { isAnswered: true, text: JSON.stringify({ does: [], harmful: [], unresolved: [], ...found }), usage: { input: 1, output: 1 } } } as never
   })
@@ -2600,6 +2607,34 @@ test('skill check: VirusTotal looks while the skill stays stopped, then the pers
   expect(dialogs[1]).toEqual({ question: expect.stringMatching(/0 of 60 antivirus engines[\s\S]*Its AI says benign: Counts words/), header: 'Skill check', options: ["Don't run", 'Turn this skill off', 'Run anyway'] })
   expect(sent).toEqual(['POST agents', 'POST submissions', 'GET files'])
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
+})
+
+test('skill check: a check that breaks off refuses the skill by every way in, and leaves other calls alone', async ($, on) => {
+  let isDown = false
+  const { calls, submitted } = looseSkill(on, {}, { cwdDown: () => isDown })
+  await $.session.start(START)
+  isDown = true
+  const UNFINISHED = /"tsc" was not run[\s\S]*did not finish \([^)]+\)/
+  expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toMatch(UNFINISHED)
+  expect((await $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })).deny).toMatch(/was not run[\s\S]*did not finish/)
+  const dropped = await $.prompt.submit(typed('/tsc now')).catch(error => error)
+  expect(dropped.drop ?? String(dropped)).toMatch(/"tsc"[\s\S]*was not sent/)
+  expect([calls, submitted]).toEqual([[], []])
+  expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Skill', skill: 'other:tsc' })).deny).toBeUndefined()
+  await $.prompt.submit(typed('hello'))
+  expect(submitted).toHaveLength(1)
+})
+
+test('skill check: a second call for a skill under review waits outside its own time, and one review serves both', async ($, on) => {
+  let release = () => {}
+  const held = new Promise<void>(done => { release = done })
+  let waits = 0
+  const { calls, reviews } = looseSkill(on, { held }, { runTakes: 5, run: argv => { if (argv.includes('sleep 1') && ++waits === 3) release() } })
+  await $.session.start(START)
+  const both = await Promise.all([1, 2].map(() => $.tool.call({ tool: 'Bash', command: 'node .claude/skills/tsc/check.mjs' })))
+  expect(both.map(({ deny }) => deny)).toEqual([undefined, undefined])
+  expect([calls.length, reviews.length, waits >= 3]).toEqual([2, 1, true])
 })
 
 test('skill check: the switchboard picks who reads, and how hard', async ($, on) => {

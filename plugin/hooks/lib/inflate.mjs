@@ -1,5 +1,5 @@
 // DEFLATE (RFC 1951) with its zlib and gzip wrappers. The engine gives a hooks module no DecompressionStream and no node:zlib.
-const MAX_OUT = 20_000_000;
+export const MAX_OUT = 20_000_000;
 
 const LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LENGTH_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
@@ -25,8 +25,10 @@ const FIXED = {
   distances: table(Array(30).fill(5)),
 };
 
-// Throws on input that is not a whole DEFLATE stream. `end` is where the stream stopped.
-function run(input, from) {
+class TooLarge extends Error {}
+
+// Throws on input that is not a whole DEFLATE stream. `end` is where the stream stopped. What it writes comes off `budget.left`, also where it fails.
+function run(input, from, budget) {
   let at = from;
   let hold = 0;
   let held = 0;
@@ -57,7 +59,11 @@ function run(input, from) {
     throw new Error("deflate: bad code");
   };
   const room = (n) => {
-    if (size + n > MAX_OUT) throw new Error("deflate: output too large");
+    if (n > budget.left) {
+      budget.left = 0;
+      throw new TooLarge("deflate: output too large");
+    }
+    budget.left -= n;
     if (size + n <= out.length) return;
     const grown = new Uint8Array(Math.min(MAX_OUT, Math.max(out.length * 2, size + n)));
     grown.set(out);
@@ -120,7 +126,7 @@ function run(input, from) {
   return { bytes: out.slice(0, size), end: at };
 }
 
-export const inflate = (input) => run(input, 0).bytes;
+export const inflate = (input) => run(input, 0, { left: MAX_OUT }).bytes;
 
 function gzipStart(input) {
   const flags = input[3];
@@ -135,20 +141,19 @@ function gzipStart(input) {
 }
 
 // The bytes a gzip, zlib or raw DEFLATE stream holds, or undefined. Random bytes can start a raw stream, so one counts only when it uses up its input.
-export function unpack(input) {
-  try {
-    if (input[0] === 0x1f && input[1] === 0x8b && input[2] === 8) return run(input, gzipStart(input)).bytes;
-  } catch {
-    return undefined;
-  }
-  if ((input[0] & 15) === 8 && ((input[0] << 8) | input[1]) % 31 === 0 && !(input[1] & 32))
+// Throws where the output is larger than `budget.left`, and leaves nothing of the budget then.
+export function unpack(input, budget = { left: MAX_OUT }) {
+  const tried = (from) => {
     try {
-      return run(input, 2).bytes;
-    } catch {}
-  try {
-    const { bytes, end } = run(input, 0);
-    return end === input.length ? bytes : undefined;
-  } catch {
-    return undefined;
-  }
+      return run(input, from, budget);
+    } catch (error) {
+      if (error instanceof TooLarge) throw error;
+      return undefined;
+    }
+  };
+  if (input[0] === 0x1f && input[1] === 0x8b && input[2] === 8) return tried(gzipStart(input))?.bytes;
+  const zlib = (input[0] & 15) === 8 && ((input[0] << 8) | input[1]) % 31 === 0 && !(input[1] & 32) ? tried(2) : undefined;
+  if (zlib) return zlib.bytes;
+  const raw = tried(0);
+  return raw?.end === input.length ? raw.bytes : undefined;
 }

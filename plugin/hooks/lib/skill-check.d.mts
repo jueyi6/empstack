@@ -13,6 +13,7 @@ export type SkillIo = {
   review: (request: { model: Reader; effort: 'low' | 'medium' | 'high'; system: string; prompt: string; schema: Record<string, unknown> }) => Promise<unknown>
   load: (key: string) => Promise<any>
   save: (key: string, doc: unknown) => Promise<unknown>
+  outwait?: <T>(shared: Promise<T>) => Promise<T>
 }
 export function checkSkill(skill: Skill, io: SkillIo): Promise<Verdict>
 export function allowSkill(skill: Skill, verdict: Verdict, io: SkillIo): Promise<void>

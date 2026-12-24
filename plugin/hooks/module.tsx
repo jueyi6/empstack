@@ -29,7 +29,7 @@ import { children, endRecord, forgetRunning, heard, link, readAgents, recordChil
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
-import { commandRun, skillCalled, skillRead, skillTyped } from './skill-check'
+import { commandRun, commandUnfinished, skillCalled, skillRead, skillTyped, skillUnfinished, typedUnfinished } from './skill-check'
 import { pruneSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
@@ -214,6 +214,11 @@ export const register: Register = (on, options) => {
       return redrawn($, { text: `${await autocompact($, asked)}\nTell the person in one line what is set now.` })
     }
     return next(e)
+  }).catch(async ($, e, next) => {
+    // The engine lets a call go on past a hook that threw or overran its time, so each hook that checks a skill refuses here.
+    const isLoose = e.path && (e.source === 'userSettings' || e.source === 'projectSettings')
+    const text = isLoose && !next.called && board.skillCheck !== 'off' && (await skillUnfinished($, e.skill, next.error, true))
+    return text ? { text } : next(e)
   })
 
   // skill.prompt does not say whose call it serves, so a subagent's is stopped here.
@@ -224,10 +229,16 @@ export const register: Register = (on, options) => {
     if (deny) return { deny }
     await recordSkill($, e.skill).catch(error => report($, 'skill records', error))
     return next(e)
+  }).catch(async ($, e, next) => {
+    const deny = !next.called && board.skillCheck !== 'off' && (await skillUnfinished($, e.skill, next.error))
+    return deny ? { deny } : next(e)
   })
 
   on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
-    const deny = board.skillCheck !== 'off' && ((await commandRun($, e)) ?? (await installRun($, e)))
+    const deny = board.skillCheck !== 'off' && ((await installRun($, e)) ?? (await commandRun($, e)))
+    return deny ? { deny } : next(e)
+  }).catch(async ($, e, next) => {
+    const deny = !next.called && board.skillCheck !== 'off' && (await commandUnfinished($, e, next.error))
     return deny ? { deny } : next(e)
   })
 
@@ -296,9 +307,13 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The prompt whose skill passed, so a failure in the rest of the hook does not hold it back.
+  let passed: string | undefined
   on('prompt.submit', async ($, submitted, next) => {
+    passed = undefined
     const drop = board.skillCheck !== 'off' && (await skillTyped($, submitted.text))
     if (drop) return { drop }
+    passed = submitted.text
     if (isMain(submitted))
       await link($)
         .then(() => recordChild($, submitted.text))
@@ -327,6 +342,9 @@ export const register: Register = (on, options) => {
     // comes back, so the size is read first.
     const notes = [desktop, ...carried, ...(isMain(e) ? lateNotes() : []), ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
+  }).catch(async ($, e, next) => {
+    const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))
+    return drop ? { drop } : next(e)
   })
 
   on('turn.complete', async ($, e, next) => {

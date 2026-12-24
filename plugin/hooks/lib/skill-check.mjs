@@ -2,7 +2,7 @@
 // A finding of the check's own names its reason in `why`; the reviewer's is a sentence in `what`.
 // A verdict is `black` (harm shown by a quote from the files), `gray` (something could not be followed; it says what and where) or `none`.
 // `none` means nothing was found, not that the skill is safe. `isChecked` is false where the review did not finish.
-import { unpack } from "./inflate.mjs";
+import { MAX_OUT, unpack } from "./inflate.mjs";
 import { eachOf, oldHijack, reported } from "./osv.mjs";
 import { introOf, tracesOf } from "./skill-traces.mjs";
 import { isShareable } from "./virustotal.mjs";
@@ -59,16 +59,23 @@ function decoded(run) {
   }
 }
 
-// Text hidden in long base64 or hex runs, opened layer by layer, and the runs that would not open.
-export function layersOf(text) {
+// Text hidden in long base64 or hex runs, opened layer by layer, and the runs that would not open. One `budget` serves the
+// whole skill: opening is the hook's own time, of which the engine gives 10 seconds.
+export function layersOf(text, budget = { left: MAX_OUT }) {
   const layers = [];
   const shut = [];
   const open = (from, depth) => {
     for (const [run] of from.matchAll(/[A-Za-z0-9+/_-]{80,}={0,2}/g)) {
       const bytes = decoded(run);
       if (!bytes || isMedia(bytes)) continue;
-      const inside = isProgram(bytes) ? bytes : (unpack(bytes) ?? bytes);
       const quote = run.slice(0, 60);
+      let inside = bytes;
+      try {
+        if (!isProgram(bytes)) inside = unpack(bytes, budget) ?? bytes;
+      } catch {
+        shut.push({ quote, why: "encoded" });
+        continue;
+      }
       if (isProgram(inside)) {
         shut.push({ quote, why: "packedProgram" });
         continue;
@@ -181,6 +188,7 @@ async function gather({ files, links, isCut }, packages, isKnownFolder, io) {
   if (isCut) unresolved.push({ file: ".", why: "large" });
   const blocks = [];
   const leftOut = new Set();
+  const budget = { left: MAX_OUT };
   for (const { path, kind, text, acts } of files) {
     if (same.has(path) || kind === "plain") {
       leftOut.add(path);
@@ -193,7 +201,7 @@ async function gather({ files, links, isCut }, packages, isKnownFolder, io) {
     blocks.push({ file: path, note, text });
     if (!isCode(path)) continue;
     if (note !== undefined && note !== UNCOMPARED) unresolved.push({ file: path, why: note.startsWith("not in") ? "notInNpm" : "differs", detail: note.split(" of ").at(-1) });
-    const { layers, shut } = layersOf(text);
+    const { layers, shut } = layersOf(text, budget);
     for (const layer of layers) blocks.push({ file: path, note: "text that was packed inside this file, opened", text: layer });
     unresolved.push(...shut.map((s) => ({ file: path, ...s })));
   }
@@ -317,9 +325,11 @@ async function check(skill, io) {
 
 const running = new Map();
 
-// Two calls for one folder at once share one check.
+// Two calls for one folder at once share one check. The second has no engine call of its own under way, so it waits through `outwait`.
 export function checkSkill(skill, io) {
-  const now = running.get(skill.dir) ?? check(skill, io).finally(() => running.delete(skill.dir));
+  const shared = running.get(skill.dir);
+  if (shared) return io.outwait ? io.outwait(shared) : shared;
+  const now = check(skill, io).finally(() => running.delete(skill.dir));
   running.set(skill.dir, now);
   return now;
 }
