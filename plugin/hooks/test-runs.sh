@@ -54,27 +54,13 @@ __empstack_wrap() {
   if __empstack_is_test "$@"; then __empstack_test "$@"; else command "$@"; fi
 }
 
-node() { __empstack_wrap node "$@"; }
-pytest() { __empstack_wrap pytest "$@"; }
-python() { __empstack_wrap python "$@"; }
-python3() { __empstack_wrap python3 "$@"; }
-py() { __empstack_wrap py "$@"; }
-npm() { __empstack_wrap npm "$@"; }
-pnpm() { __empstack_wrap pnpm "$@"; }
-yarn() { __empstack_wrap yarn "$@"; }
-npx() { __empstack_wrap npx "$@"; }
-bunx() { __empstack_wrap bunx "$@"; }
-bun() { __empstack_wrap bun "$@"; }
-go() { __empstack_wrap go "$@"; }
-cargo() { __empstack_wrap cargo "$@"; }
-
 __empstack_from() {
   shift "$1"
   __empstack_is_test "$@"
 }
 
 # `timeout [-s SIG] [-k T] 120 <runner> ...`: the program is the first word after the options, their values and the duration.
-timeout() {
+__empstack_timeout() {
   __es_n=0
   __es_dur=
   __es_skip=
@@ -91,3 +77,29 @@ timeout() {
   done
   if [ -n "$__es_at" ] && __empstack_from "$__es_at" "$@"; then __empstack_test timeout "$@"; else command timeout "$@"; fi
 }
+
+# Which of the names are installed, kept for this PATH: looking for one that is not took 90 ms of each command
+# on Windows. The SessionStart command drops the list, so a session sees what was installed before it.
+__es_file=$EMPSTACK_TEST_RUNS/programs
+__es_path=
+__es_have=
+{ IFS= read -r __es_path && IFS= read -r __es_have; } 2>/dev/null <"$__es_file"
+if [ "$__es_path" != "$PATH" ] || [ -z "$__es_have" ]; then
+  __es_have=' '
+  for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
+    if command -v "$__es_p" >/dev/null 2>&1; then __es_have="$__es_have$__es_p "; fi
+  done
+  { printf '%s\n' "$PATH" "$__es_have" >"$__es_file"; } 2>/dev/null
+fi
+
+# A name that is not installed gets no function, or `command -v` would find it. One the person's profile made a
+# function or an alias stays theirs.
+for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
+  case $__es_have in *" $__es_p "*) ;; *) continue ;; esac
+  if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
+  case $__es_p in
+    timeout) eval 'timeout() { __empstack_timeout "$@"; }' ;;
+    *) eval "$__es_p() { __empstack_wrap $__es_p \"\$@\"; }" ;;
+  esac
+done
+:

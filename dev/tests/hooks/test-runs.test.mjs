@@ -254,6 +254,37 @@ function programs(files) {
   return { dir: dir.replaceAll("\\", "/"), env: { [key]: [dir, process.env[key]].join(delimiter) } };
 }
 
+// The line sets PATH before the environment script is sourced, as a login shell's profile does.
+function withPath(path, cmd) {
+  const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+  const { NODE_TEST_CONTEXT, ...base } = process.env;
+  const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+  const start = () => spawnSync("bash", ["-c", HOOK], { env });
+  start();
+  const once = () => spawnSync("bash", ["-c", `${path}\n. "${data}/env.sh"\n${cmd}`], { encoding: "utf8", env });
+  return { once, start };
+}
+
+test("command -v finds only the runners that are installed, and one installed later in the next session", () => {
+  const { dir } = programs({ pnpm: "echo real pnpm" });
+  const { once, start } = withPath(`PATH=$(cd '${dir}' && pwd)`, "for p in python3 pnpm cargo timeout; do command -v $p >/dev/null 2>&1 && echo $p; done; cargo; echo rc=$?");
+  for (const run of ["looked up", "remembered"]) {
+    const r = once();
+    assert.equal(r.stdout, "pnpm\nrc=127\n", run);
+    assert.doesNotMatch(r.stderr, /test-runs\.sh/, run);
+  }
+  writeFileSync(join(dir, "cargo"), "#!/bin/sh\necho real cargo\n");
+  chmodSync(join(dir, "cargo"), 0o755);
+  start();
+  assert.equal(once().stdout, "pnpm\ncargo\nreal cargo\nrc=0\n");
+});
+
+test("a function or an alias of the person's own profile keeps its name", () => {
+  const { dir } = programs({ node: "echo real node", npm: "echo real npm" });
+  const { once } = withPath(`shopt -s expand_aliases\nPATH=$(cd '${dir}' && pwd):$PATH\nnode() { echo lazy node; }\nalias npm='echo aliased'`, "node\nnpm");
+  assert.equal(once().stdout, "lazy node\naliased\n");
+});
+
 test("a test run that no filter reads prints as it goes", () => {
   const { env } = programs({ pytest: "echo first; sleep 3; echo last" });
   const r = sh(`f=$(mktemp); pytest >"$f" & n=0; while [ ! -s "$f" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done; cat "$f"; wait`, "bash", env);
