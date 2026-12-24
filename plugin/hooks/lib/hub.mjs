@@ -3,7 +3,7 @@
 import { windowOf } from "./compaction.mjs";
 import { currentModels } from "./current-models.mjs";
 import { format } from "./mcp-idle.mjs";
-import { LAST_IDS, autocompactKey, modelKey } from "./model-key.mjs";
+import { LAST_IDS, autocompactKey, modelKey, newestIds } from "./model-key.mjs";
 import { COMPANIES, MODELS, MODEL_IDS, SETTING_NAMES, autocompactValue, currentName, currentValue, guestOf, isAgentAutocompactLine, isAutocompactLine, isGuestModelLine, parseSwitches, sizeName } from "./switchboard.mjs";
 import { switchName } from "./switch-line.mjs";
 
@@ -16,23 +16,35 @@ function sizeIn(settings, id) {
   return typeof w === "number" ? w : "auto";
 }
 
-// `guests`: the ids of other companies' models.
-export const autocompactIn = (settings, guests = []) =>
-  Object.fromEntries([...Object.entries(MODEL_IDS), ...guests.map((id) => [id, id])].map(([name, id]) => [name, sizeIn(settings, id)]));
+// `guests`: the ids of other companies' models. `ids`: the version each family runs.
+export const autocompactIn = (settings, guests = [], ids = MODEL_IDS) =>
+  Object.fromEntries([...Object.entries(ids), ...guests.map((id) => [id, id])].map(([name, id]) => [name, sizeIn(settings, id)]));
 
-// Gives a model named since `hub` was written the size its predecessor has, unless it has its own. Says whether it did.
-function carriedOver(settings, hub) {
-  let named = [];
+// The models `hub` named when it was written.
+function namedIn(hub) {
   try {
-    named = JSON.parse(hub).models ?? [];
-  } catch {}
+    const { models } = JSON.parse(hub);
+    return Array.isArray(models) ? models : [];
+  } catch {
+    return [];
+  }
+}
+
+// A family's versions that take its size, oldest first.
+const versionsOf = (model, ids) => [...new Set([LAST_IDS[model], MODEL_IDS[model], ids[model]])].filter(Boolean);
+
+// Gives a model not `named` yet the size its predecessor has, unless it has its own. Says whether it did.
+function carriedOver(settings, named, ids) {
   let isChanged = false;
-  for (const [model, last] of Object.entries(LAST_IDS)) {
-    const id = MODEL_IDS[model];
-    const size = sizeIn(settings, last);
-    if (named.includes(id) || size === "auto" || autocompactKey(settings.modelSettings, id) !== undefined) continue;
-    setAutocompact(settings, id, size);
-    isChanged = true;
+  for (const model of MODELS) {
+    const versions = versionsOf(model, ids);
+    for (const [i, id] of versions.entries()) {
+      if (i === 0) continue;
+      const size = sizeIn(settings, versions[i - 1]);
+      if (named.includes(id) || size === "auto" || autocompactKey(settings.modelSettings, id) !== undefined) continue;
+      setAutocompact(settings, id, size);
+      isChanged = true;
+    }
   }
   return isChanged;
 }
@@ -257,9 +269,9 @@ export function withoutLine(text, name) {
 // One sync. `board` is switches.md, `settings` settings.json, `hub` hub.json. Old-name lines are renamed first. Per model, s = switch, t = settings, last = record:
 // no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
 // `rows` are the other companies' models for the /model list, and `gone` the companies whose rows leave it. For such a model no line and no record both mean auto.
-// Without a switchboard only the rows are kept, and none is made.
+// `running` is the session's model. Without a switchboard only the rows are kept, and none is made.
 // Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
-export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
+export function syncHub({ board, settings, hub, rows = [], gone = [], running }) {
   let text = board === undefined ? undefined : withLegacyLinesRenamed(board);
   let parsed;
   try {
@@ -275,15 +287,17 @@ export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
   const settingsText = () => (isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined);
   if (text === undefined) return { board: undefined, settings: settingsText(), hub: undefined };
   const { autocompact: switches, agentAutocompact } = switchboard;
-  if (carriedOver(parsed, hub)) isSettingsChanged = true;
-  const now = autocompactIn(parsed);
+  const named = namedIn(hub);
+  const ids = newestIds([...named, running]);
+  if (carriedOver(parsed, named, ids)) isSettingsChanged = true;
+  const now = autocompactIn(parsed, [], ids);
   const last = recordOf(hub);
   const record = {};
   for (const model of MODELS) {
     const [s, t, l] = [switches[model], now[model], last[model]];
     const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
     if (isSwitchKept) {
-      for (const id of [LAST_IDS[model], MODEL_IDS[model]]) if (id) setAutocompact(parsed, id, s);
+      for (const id of versionsOf(model, ids)) setAutocompact(parsed, id, s);
       isSettingsChanged = true;
     } else if (s !== t) text = withAutocompactLine(text, model, t);
     record[model] = isSwitchKept ? s : t;
@@ -298,7 +312,7 @@ export function syncHub({ board, settings, hub, rows = [], gone = [] }) {
     const size = isSwitchKept ? s : t;
     if (size !== "auto") record[id] = size;
   }
-  const recorded = `${JSON.stringify({ autocompact: record, models: Object.values(MODEL_IDS) }, null, 2)}\n`;
+  const recorded = `${JSON.stringify({ autocompact: record, models: Object.values(ids) }, null, 2)}\n`;
   return {
     board: text === board ? undefined : text,
     settings: settingsText(),

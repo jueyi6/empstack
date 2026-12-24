@@ -47,6 +47,7 @@
 - Sidebar totals: a corrected price now reaches the days already counted. Costs of Opus and Sonnet 5.6 counted before 0.15.51.26 stayed at the older, higher prices for good. The next time you open Totals it counts the transcripts still on this computer again, once, which can take a few minutes; days whose transcripts are partly gone keep the amounts they had.
 - Sidebar totals: a Claude version empstack has no price for yet shows under `no price known`, not at the price of the version before it.
 - Sidebar totals: requests of one session with the same token counts, such as the first ones of subagents started side by side on one brief, count each, not once.
+- Your auto-compact size carries over to a new minor version of a model from the first session that runs it, before an empstack update names it: with `opus autocompact: 350k`, Opus 5.7 would have gone back to 400k. It holds from the session after that one, since Claude Code reads sizes as a session starts.
 
 ## 0.15.51.28 (2026-12-24)
 

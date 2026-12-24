@@ -15,6 +15,24 @@ export function modelTier(name) {
   return at < 0 ? undefined : at;
 }
 
+const versionOf = (id) => {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id) ?? [];
+  return family === undefined ? undefined : { family, major, minor: Number(minor) };
+};
+
+// MODEL_IDS with a newer minor version among `names` in its family's place: Claude Code can run one before empstack knows it. Another
+// major version is another model, whose window may differ.
+export function newestIds(names) {
+  const ids = { ...MODEL_IDS };
+  for (const name of names) {
+    const id = modelKey(String(name ?? ""));
+    const version = versionOf(id);
+    const known = version && Object.hasOwn(ids, version.family) ? versionOf(ids[version.family]) : undefined;
+    if (known && version.major === known.major && version.minor > known.minor) ids[version.family] = id;
+  }
+  return ids;
+}
+
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // The canonical model a modelSettings key or model name stands for: case, [1m] and an alias aside, a dated, Bedrock or Vertex spelling is the model itself.

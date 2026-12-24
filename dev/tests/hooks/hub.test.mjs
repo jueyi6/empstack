@@ -437,3 +437,20 @@ test("a rewritten settings.json keeps its byte order mark, line endings, indent 
   const bare = syncHub({ board: boardWith("haiku", 200_000), settings: '{\n    "theme": "dark"\n}', hub: hubOf({}) });
   assert.equal(bare.settings, '{\n    "theme": "dark",\n    "modelSettings": {\n        "claude-haiku-5-5": {\n            "autoCompactWindow": 200000\n        }\n    }\n}');
 });
+
+test("a new minor version this empstack does not name takes the size of the one before it, and later sessions keep both in step", () => {
+  const settings = settingsOf({ "claude-opus-5-6": 350_000 });
+  const board = boardWith("opus", 350_000);
+  const before = hubOf({ opus: 350_000 });
+  const first = syncHub({ board, settings, hub: before, running: "claude-opus-5-7" });
+  const sizes = (out) => Object.fromEntries(Object.entries(JSON.parse(out.settings).modelSettings).map(([id, { autoCompactWindow }]) => [id, autoCompactWindow]));
+  assert.deepEqual(sizes(first), { "claude-opus-5-6": 350_000, "claude-opus-5-7": 350_000 });
+  assert.ok(JSON.parse(first.hub).models.includes("claude-opus-5-7"));
+  // The next session runs on another model, and the switch moves there.
+  const moved = syncHub({ board: boardWith("opus", 300_000), settings: first.settings, hub: first.hub, running: "claude-haiku-5-5" });
+  assert.deepEqual(sizes(moved), { "claude-opus-5-5": 300_000, "claude-opus-5-6": 300_000, "claude-opus-5-7": 300_000 });
+  // Auto chosen for the new version stays.
+  const auto = syncHub({ board, settings, hub: first.hub, running: "claude-opus-5-7" });
+  assert.equal(auto.settings, undefined);
+  for (const running of ["claude-opus-5-5", "claude-opus-6", "claude-opus-6-1", "gpt-one", undefined]) assert.deepEqual(syncHub({ board, settings, hub: before, running }), { board: undefined, settings: undefined, hub: undefined }, String(running));
+});

@@ -38,8 +38,8 @@ export function inTurn<T>(work: () => Promise<T>): Promise<T> {
 // record behind and the next sync tries again. One that cannot be read skips the sync.
 async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
   if (boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
-  const [settings, hub] = await Promise.all([textOf($, settingsPath), textOf($, hubPath), readGuests($)])
-  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub, rows: rows(), gone: [...off] })
+  const [settings, hub, running] = await Promise.all([textOf($, settingsPath), textOf($, hubPath), $.session.model().catch(() => undefined), readGuests($)])
+  const out = settings === null || hub === null ? undefined : syncHub({ board: text, settings, hub, rows: rows(), gone: [...off], running })
   if (!out) return text
   if (out.settings !== undefined) await $.fs.write(settingsPath, out.settings)
   if (out.board !== undefined) await $.fs.write(boardPath, out.board)
