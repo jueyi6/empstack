@@ -119,6 +119,7 @@
 - Claude is no longer sent back to "open plan steps" while a command it started still runs, when a subagent's report or a note of the desktop app comes in meanwhile. Such a message was taken for a new request of yours, which forgot what the work was waiting for.
 - Sidebar: the tips on autocompact sizes say that Claude Code compacts about 33k before the size. They called the size the place where it compacts, so a size of 133k beside a meter at 100k looked wrong.
 - Desktop app: a message that comes in while Claude's own `/compact` still waits no longer leads to two compactions in a row, the second with nothing told to keep. A second call changes the waiting one, and a request your message overtook stays in the summary.
+- A request that Claude carries over a compaction says that it may be done already when a subagent's report or another session's message took a turn before it. Claude did the job in that turn and then got the same request as if it were new.
 
 ## 0.15.51.28 (2026-12-24)
 

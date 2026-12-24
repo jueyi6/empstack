@@ -25,7 +25,7 @@ let general: unknown
 // One adaptive compaction per request, so a Lead that asks again in the turn its
 // own compaction started cannot loop. A task notification is no request.
 let isArmed = true
-type Carried = { text: string; isOvertaken: boolean }
+type Carried = { text: string; isOvertaken: boolean; isLate?: boolean }
 type Job = { compact: string; next?: Carried; isSent?: boolean }
 let queued: Job | undefined
 export const isCompacting = () => queued !== undefined
@@ -78,16 +78,23 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
   }
 }
 
+// The summary says what comes next, so the turn of a report that came first may have done it.
+const LATE = 'Another message took a turn before this request, so it may be done already. Do only what is left.'
+
 // The person's prompt that comes first takes the turn: the request goes with it as a note, and its own prompt is dropped.
 export function carry($: EngineInterface, e: PromptSubmitInput): { drop: string } | string[] {
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) {
     const at = carried.findIndex(entry => entry.text === e.text)
     if (at < 0) return []
     const [entry] = carried.splice(at, 1)
-    return entry?.isOvertaken ? { drop: 'empstack did not send the request it carried: your message came first.' } : []
+    return entry?.isOvertaken ? { drop: 'empstack did not send the request it carried: your message came first.' } : entry?.isLate ? [LATE] : []
   }
   // A slash command may never reach the model, and the request would go with it unseen.
-  if (e.command || !isPersons(e)) return []
+  if (e.command) return []
+  if (!isPersons(e)) {
+    for (const entry of carried) entry.isLate = true
+    return []
+  }
   const open = carried.filter(entry => !entry.isOvertaken)
   for (const entry of open) entry.isOvertaken = true
   const still = waiting ? '; the compaction itself still runs after this turn' : ''

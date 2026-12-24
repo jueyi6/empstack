@@ -2100,6 +2100,8 @@ test('adaptive: a prompt of the person\'s that comes in while empstack compacts 
   expect(sent.contexts()[1]).toEqual(['Context: 120k tokens in use, auto-compacts at 967k.'])
 })
 
+const LATE = 'Another message took a turn before this request, so it may be done already. Do only what is left.'
+
 test('adaptive: what comes in while empstack compacts from no person, or a slash command that may never reach the model, leaves the carried request to be sent', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: on\n', {}, true)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: false })
@@ -2112,8 +2114,14 @@ test('adaptive: what comes in while empstack compacts from no person, or a slash
   }
   await ask($, KEEP)
   await $.turn.complete(answered('Done.'))
-  expect(sent.prompts()).toEqual([['build the importer']])
+  expect(sent.prompts()).toEqual([['build the importer', LATE]])
   expect(sent.contexts().flat().filter(note => String(note).startsWith('empstack did not send'))).toEqual([])
+  // Only a message that had a turn may have done the request.
+  sent.meanwhile = () => $.prompt.submit({ text: '/cost', wait: false, command: { name: 'cost', args: '' }, origin: { kind: 'composer' } } as never)
+  await $.prompt.submit(typed('next task'))
+  await ask($, KEEP)
+  await $.turn.complete(answered('Done.'))
+  expect(sent.prompts().at(-1)).toEqual(['build the importer'])
 })
 
 test('adaptive: a request the person overtook stays unsent when, in their turn, the Lead compacts again before it comes in', async ($, on) => {
