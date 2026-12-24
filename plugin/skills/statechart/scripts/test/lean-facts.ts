@@ -109,7 +109,7 @@ export const chain = (n: number, every = 50): Facts => {
 };
 
 // A seeded pseudo-random number generator, so a failing seed reruns the same graph.
-const random = (seed: number) => () => {
+export const random = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;

@@ -40,6 +40,7 @@
 - For maintainers: the test-run recorder is now tested with every runner it names (pytest, npm, pnpm, yarn, jest, vitest, bun, go, cargo, `timeout`), by stand-in programs, not with `node --test` alone.
 - For maintainers: new tests hold what a break would have cost a person without any test failing: the GPT and Gemini bridges refuse a caller without their token, a result with a picture stays whole, output of `kubectl`, `aws`, `az` and `gcloud` counts as text from outside, the root-scan and same-file guards, the bug review after Python and Rust edits, Korean comments, overlay rules saved with Windows line ends, the Totals sums, and the MCP idle proxy when its server crashes, pages its tools or will not stop.
 - For maintainers: the real hooks module now also runs in plain Node, so CI tests, without the `claude` program, that a GPT or Gemini request goes to its own bridge without the person's Claude sign-in, that the overlay and the output fold share one request, that other plugins' requests are left alone, and that a sidebar the person closed stays closed.
+- Repo tooling: the TLA+ half of `statechart` has tests for what its charts say: which states and arrows exist, which way the arrows point, which states break a rule, and TLC's exit codes. Arrows drawn backwards passed every test.
 
 ### Fixed
 

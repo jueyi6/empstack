@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { MODELS } from "./models.ts";
+
+const statechart = path.join(import.meta.dirname, "..", "statechart.ts");
+// Windows starts no script as a program, so nothing there can stand in for java.
+const skip = process.platform === "win32" && !process.env.TLA2TOOLS;
+
+type Run = { status: number | null; stdout: string; stderr: string; file: (name: string) => string | undefined; dir: string };
+
+const checkModel = (
+  name: string,
+  { config, view, env = {}, node = [] }: { config: string; view?: string; env?: NodeJS.ProcessEnv; node?: string[] },
+  look: (run: Run) => void,
+) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tlc-"));
+  try {
+    fs.writeFileSync(path.join(dir, `${name}.tla`), MODELS[name].tla ?? "");
+    fs.writeFileSync(path.join(dir, `${name}.cfg`), `INIT Init\nNEXT Next\n${config}`);
+    if (view) fs.writeFileSync(path.join(dir, "view.mjs"), view);
+    const java = path.join(dir, "java");
+    const fake = path.join(import.meta.dirname, "fake-tlc.ts");
+    fs.writeFileSync(java, `#!/bin/sh\nexec "${process.execPath}" --disable-warning=ExperimentalWarning "${fake}" "$@"\n`, { mode: 0o755 });
+    const jar = path.join(dir, "tla2tools.jar");
+    fs.writeFileSync(jar, "");
+    const tools = process.env.TLA2TOOLS ? {} : { TLA2TOOLS: jar, JAVA: java, FAKE_TLC_MODEL: name };
+    const run = spawnSync(
+      process.execPath,
+      [...process.execArgv, ...node, statechart, `${name}.tla`, "--out", "out", ...(view ? ["--view", "view.mjs"] : [])],
+      { cwd: dir, encoding: "utf8", env: { ...process.env, ...tools, ...env } },
+    );
+    const file = (f: string) => {
+      const at = path.join(dir, "out", f);
+      return fs.existsSync(at) ? fs.readFileSync(at, "utf8") : undefined;
+    };
+    look({ status: run.status, stdout: run.stdout, stderr: run.stderr, file, dir });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("a rule named in a second INVARIANT line is checked, and its bug shows in the report, the chart and the exit code", { skip }, () => {
+  const view = `export const state = (v) => v.phase + " " + v.net;\n`;
+  checkModel("Player", { config: "INVARIANT KnownPhase\nINVARIANT Quiet\n", view }, ({ status, stderr, file }) => {
+    assert.equal(status, 1, stderr);
+    const report = file("report.md") ?? "";
+    assert.match(report, /^TLC reached 6 states and 11 steps\. The chart draws 6 states and 11 arrows\.$/m);
+    assert.match(report, /## Quiet breaks\nThe shortest path has 3 steps:\n0\. idle off\n(1\. Load: loaded off\n2\. Connect: loaded on|1\. Connect: idle on\n2\. Load: loaded on)\n3\. Play: playing on\n/);
+    assert.match(report, /## Rules that hold\nKnownPhase, NoDeadlock/);
+    const chart = file("chart.mmd") ?? "";
+    const id = (name: string) => new RegExp(`^  (s\\d+): ${name}$`, "m").exec(chart)?.[1];
+    assert.match(chart, new RegExp(`^  ${id("loaded on")} --> ${id("playing on")}: Play$`, "m"));
+    // TLC names one state that breaks the rule. The chart marks each.
+    const marked = [...chart.matchAll(/^  class (s\d+) breaks$/gm)].map((m) => m[1]);
+    assert.deepEqual(marked.sort(), [id("playing off"), id("playing on")].sort());
+  });
+});
+
+test("a state nothing leads out of is a deadlock, unless the config turns that off", { skip }, () => {
+  checkModel("Order", { config: "" }, ({ status, stderr, file }) => {
+    assert.equal(status, 1, stderr);
+    assert.match(file("report.md") ?? "", /## NoDeadlock breaks\nThe shortest path has 2 steps:\n0\. "cart"\n1\. Pay: "paid"\n2\. Refund: "refunded"$/m);
+    assert.match(file("chart.mmd") ?? "", /^  class s2 breaks$/m);
+  });
+  checkModel("Order", { config: "CHECK_DEADLOCK FALSE\n" }, ({ status, stderr, file }) => {
+    assert.equal(status, 0, stderr);
+    assert.doesNotMatch(file("chart.mmd") ?? "", /breaks/);
+  });
+});
