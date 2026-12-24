@@ -8,11 +8,15 @@
 __empstack_test() {
   [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
-  { [ -n "$EMPSTACK_TEST_RUNS" ] && mkdir -p -m 700 "$__es_d" && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
+  { [ -n "$EMPSTACK_TEST_RUNS" ] && (umask 077 && mkdir -p "$__es_d") && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
   # The call this shell runs, which Claude Code gives it as `... && eval '<command>' ...`, for the check to tell parallel agents apart by.
   __es_s=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
   __es_q="&& eval '"
-  case $__es_s in *"$__es_q"*) printf '%s\n' "$$ $__es_cwd" "${__es_s#*"$__es_q"}" >"$__es_f.call" ;; esac
+  case $__es_s in *"$__es_q"*)
+    # Git Bash's own name for the folder (`/tmp/x`) is not the one the hook is given, which `pwd -W` prints.
+    __es_w=$(cd "$__es_cwd" && pwd -W) 2>/dev/null || __es_w=$__es_cwd
+    printf '%s\n' "$$ $__es_w" "${__es_s#*"$__es_q"}" >"$__es_f.call" ;;
+  esac
   printf '%s\n' "$*" >"$__es_f.cmd"
   # Under `set -e` a bare failing line would end the shell before the output is printed; `>|` writes under noclobber too.
   __es_rc=0
