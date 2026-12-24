@@ -128,6 +128,7 @@
 - Sidebar: "This turn" keeps the playbooks and skills it lists until your next request. It emptied in the middle of a turn when a background command or subagent finished, or when you typed something while Claude was working.
 - Sidebar: a `claude -p` run whose command changed to another folder first shows its tokens when it ends. It showed none, as Claude Code gives no time for the folder its transcript is in.
 - ChatGPT: where the only Codex is the one in an editor's extension or OpenAI's desktop app, the newest copy is used. An older one could be, when an update had left it behind.
+- Sidebar: a background `claude -p` run stays "running" while its command waits for input or a monitor reports something, and one Claude Code stopped reads "stopped". Any notice about it turned the row to "completed".
 
 ## 0.15.51.28 (2026-12-24)
 

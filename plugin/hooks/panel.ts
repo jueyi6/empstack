@@ -371,17 +371,23 @@ export function answered(seen: Seen, id: string, out: { deny?: unknown; isError?
   else Object.assign(run, { status, end: at })
 }
 
-const NOTIFIED: Record<string, AgentStatus> = { failed: 'failed', killed: 'stopped' }
+const NOTIFIED: Record<string, AgentStatus> = { completed: 'completed', failed: 'failed', killed: 'stopped', stopped: 'stopped' }
 const tagOf = (block: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(block)?.[1]?.trim()
 
-// A background task's notification, as a prompt carries it, ends the run that started the task.
+// The tasks that the notifications a prompt carries say have ended. One with no status tells of a task that goes on: it waits for input, or a monitor saw something.
+export const endedTasks = (text: string) =>
+  [...text.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)].flatMap(([, block = '']) => {
+    const status = NOTIFIED[tagOf(block, 'status') ?? '']
+    return status ? [{ status, task: tagOf(block, 'task-id'), toolUse: tagOf(block, 'tool-use-id') }] : []
+  })
+
+// Such an end ends the run that started the task.
 export function notified(seen: Seen, text: string, at: number): boolean {
   let isChanged = false
-  for (const [, block = ''] of text.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
-    const [toolUse, task] = [tagOf(block, 'tool-use-id'), tagOf(block, 'task-id')]
+  for (const { status, task, toolUse } of endedTasks(text)) {
     const run = [...seen.runs.values()].find(run => run.status === 'running' && (run.id === toolUse || (run.task !== undefined && run.task === task)))
     if (!run) continue
-    Object.assign(run, { status: NOTIFIED[tagOf(block, 'status') ?? ''] ?? 'completed', end: at })
+    Object.assign(run, { status, end: at })
     isChanged = true
   }
   return isChanged

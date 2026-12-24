@@ -989,6 +989,10 @@ test('a background command TaskStop ends, which sends no notification, stops its
   disk.set('/data/children/S1/C1.json', JSON.stringify({ session: 'C1', transcript: '/C1.jsonl', cwd: '/repo/src', model: 'claude-haiku-4-5', prompt: 'Fork it', start: clock.now() }))
   await clock.advance(2_000)
   expect(await header()).toBe('∨ claude -p 2 · running 2')
+  // A notice with no status, as for a command that waits for input, ends neither.
+  const waits = (task: string) => `<task-notification>\n<task-id>${task}</task-id>\n<summary>appears to be waiting for interactive input</summary>\n</task-notification>`
+  await $.prompt.submit({ text: `${waits('bg1')}\n${waits('bg2')}`, wait: false, origin: { kind: 'task-notification' } } as never)
+  expect(await header()).toBe('∨ claude -p 2 · running 2')
   await $.tool.run({ tool: 'TaskStop', tool_use_id: 's0', task_id: 'bg9' } as never)
   await $.tool.run({ tool: 'TaskStop', tool_use_id: 's1', task_id: 'bg2' } as never)
   expect(await header()).toBe('∨ claude -p 2 · running 1')

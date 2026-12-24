@@ -617,17 +617,22 @@ test("a started run's record joins the run whose command named its session, then
 
 test("a run sent to the background runs until its task's notification ends it as completed, failed or stopped", () => {
   const seen = unseen();
-  for (const id of ["b1", "b2", "b3"]) {
+  for (const id of ["b1", "b2", "b3", "b4"]) {
     ranClaude(seen, { id, calls: [{ model: "haiku", effort: "low" }], description: "", start: at(10, 0) });
     answered(seen, id, { result: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: `task-${id}` } }, at(10, 0, 1));
   }
   const states = () => Object.fromEntries(viewOf(catalog, seen).runs.map((run) => [run.id, run.status]));
-  assert.deepEqual(states(), { b1: "running", b2: "running", b3: "running" });
+  const running = { b1: "running", b2: "running", b3: "running", b4: "running" };
+  assert.deepEqual(states(), running);
+  const waits = "<task-notification>\n<task-id>task-b1</task-id>\n<summary>Background command \"probe\" appears to be waiting for interactive input</summary>\n</task-notification>";
+  assert.equal(notified(seen, waits, at(10, 1)), false, "a notice with no status ends nothing");
+  assert.deepEqual(states(), running);
   assert.equal(notified(seen, "a person's prompt", at(10, 1)), false);
   assert.equal(notified(seen, NOTICE("toolu_other", "completed"), at(10, 1)), false);
   assert.equal(notified(seen, `${NOTICE("b1", "completed")}\n${NOTICE("b2", "failed")}`, at(10, 2, 30)), true);
   assert.equal(notified(seen, "<task-notification>\n<task-id>task-b3</task-id>\n<status>killed</status>\n</task-notification>", at(10, 3)), true);
-  assert.deepEqual(states(), { b1: "completed", b2: "failed", b3: "stopped" });
+  assert.equal(notified(seen, NOTICE("b4", "stopped"), at(10, 3)), true);
+  assert.deepEqual(states(), { b1: "completed", b2: "failed", b3: "stopped", b4: "stopped" });
   assert.equal(runLine(viewOf(catalog, seen).runs.find((run) => run.id === "b1"), at(12, 0)), "haiku low · 10:00 · 2m 30s");
   assert.equal(notified(seen, NOTICE("b1", "failed"), at(11, 0)), false, "a run that ended stays as it ended");
 });

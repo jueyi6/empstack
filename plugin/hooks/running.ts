@@ -8,7 +8,7 @@ import type { ChildRecord } from './lib/child-runs.mjs'
 import { modelCalls, runPrompt, runSession } from './lib/model-calls.mjs'
 import { under } from './lib/paths.mjs'
 import { findRunTranscript, runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
-import { answered, childRan, childrenStopped, listedEffort, listedUsage, measuredStart, notified, ranClaude, replay, reported, unseen } from './panel'
+import { answered, childRan, childrenStopped, endedTasks, listedEffort, listedUsage, measuredStart, notified, ranClaude, replay, reported, unseen } from './panel'
 import type { AgentStatus, Listed } from './panel'
 import { catalog, seen } from './seen'
 
@@ -199,7 +199,7 @@ function watching($: EngineInterface) {
 // A background task's notification ends the run that started it.
 export async function heard($: EngineInterface, text: string) {
   if (!text.includes('<task-notification>')) return
-  for (const [, task] of text.matchAll(/<task-id>([^<]*)<\/task-id>/g)) shellTasks.delete(task.trim())
+  for (const { task } of endedTasks(text)) if (task !== undefined) shellTasks.delete(task)
   await children($)
   if (!notified(seen, text, await $.clock.now().catch(() => Date.now()))) return
   await readRuns($).catch(() => undefined)
