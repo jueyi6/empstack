@@ -2,6 +2,7 @@ import { expect, mock, test as kitTest } from 'claude-code/testing'
 import type { FoundElement, Mounted, TestBody } from 'claude-code/testing'
 import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 
+import { act, begin, carry, compacted, request, sizeOf } from '../../../plugin/hooks/compaction'
 import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
@@ -2331,6 +2332,55 @@ test('adaptive: in the terminal the compaction goes through $.session.compact an
   await ask($, KEEP)
   await $.turn.complete(answered('Done.'))
   expect([sent.compactions, sent.commands, sent.prompts()]).toEqual([[KEPT], [], [['build the importer']]])
+})
+
+// The kit words every refusal of $.session.compact alike, so these run compaction.ts on a `$` that answers as Claude Code 2.1.358 does.
+const TURN_RUNS = '$.session.compact: a turn is running (95d85a8f); the conversation compacts between turns, so call it from turn.complete or later'
+async function betweenTurns() {
+  const sent = { isTurnRunning: false, order: [] as unknown[] }
+  const $ = {
+    plugin: { name: 'empstack' },
+    env: { get: async () => undefined, set: async () => ({}) },
+    settings: { read: async () => undefined },
+    session: {
+      model: async () => 'claude-opus-5-5',
+      usage: async () => ({ context: { tokens: 120_000, window: 1_000_000 } }),
+      compact: async ({ instructions }: { instructions: string }) => {
+        if (sent.isTurnRunning) throw new Error(TURN_RUNS)
+        sent.order.push(['compact', instructions.split(SUMMARY_SHAPE)[0]?.trimEnd()])
+        return {}
+      },
+    },
+    prompt: { submit: async ({ text }: { text: string }) => void sent.order.push([text, ...(carry($, { text, origin: { kind: 'plugin', name: 'empstack' } } as never) as string[])]) },
+  } as never
+  await begin($, true)
+  // A new request may compact, whatever the test before did.
+  await sizeOf($, { ...typed('/go'), command: { name: 'go', args: '' } } as never)
+  // The message was typed while the Lead wrote the call.
+  await request($, KEEP)
+  sent.isTurnRunning = true
+  await act($, true)
+  sent.isTurnRunning = false
+  return { $, sent }
+}
+
+test('adaptive: a message typed while the Lead calls the compaction starts the next turn first, and the compaction and its request follow that turn', async () => {
+  const { $, sent } = await betweenTurns()
+  expect(sent.order).toEqual([])
+  await act($, true)
+  await act($, true)
+  expect(sent.order).toEqual([['compact', KEPT], ['build the importer', LATE]])
+})
+
+test('adaptive: a call in the turn that came first changes the compaction that waits for its end, and one of Claude Code\'s own there takes its place', async () => {
+  const again = await betweenTurns()
+  expect(await request(again.$, { compact: 'keep the sidebar' })).toEqual({ result: ALREADY, isEnd: true })
+  await act(again.$, true)
+  expect(again.sent.order).toEqual([['compact', KEPT.replace('keep the API design', 'keep the sidebar')], ['build the importer', LATE]])
+  const own = await betweenTurns()
+  await compacted(own.$)
+  await act(own.$, true)
+  expect(own.sent.order).toEqual([['build the importer', LATE]])
 })
 
 const NOT_COMPACTED = expect.stringMatching(/^empstack did not compact last turn: .+\. The conversation is as it was\.$/)

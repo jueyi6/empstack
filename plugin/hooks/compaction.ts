@@ -32,12 +32,14 @@ const REGROWN = 100_000
 // What the first request since the last compaction, or since the tool last took one, was sent.
 let sentSince: number | undefined
 type Carried = { text: string; isOvertaken: boolean; isLate?: boolean }
-type Job = { compact: string; next?: Carried; isSent?: boolean }
+type Job = { compact: string; next?: Carried; isSent?: boolean; isCompacted?: boolean }
 let queued: Job | undefined
 export const isCompacting = () => queued !== undefined
 // The job whose /compact is in a headless session's queue and has not begun. A message that came in before it takes its turn first,
 // and a call in that turn changes this job, so one compaction runs.
 let waiting: Job | undefined
+// The job Claude Code could not compact for, since a message typed over the turn that asked had started the next turn. It runs as that one ends.
+let postponed: Job | undefined
 // The job whose text the next /compact takes.
 let kept: Job | undefined
 // The requests act() carries on, each from its compaction's start until its own prompt comes in. A prompt the person
@@ -205,6 +207,8 @@ export async function compacted($: EngineInterface) {
   isCheckpointed = false
   sentSince = undefined
   told = undefined
+  // Another compaction came in its place, so only its request is left.
+  if (postponed) postponed.isCompacted = true
   if (!isRecorded || current === base) return
   await setWindow($, base).catch(() => undefined)
 }
@@ -214,7 +218,7 @@ export async function restarted($: EngineInterface) {
   failure = undefined
   conversation++
   queued = undefined
-  waiting = kept = undefined
+  waiting = kept = postponed = undefined
   for (const entry of carried) entry.isOvertaken = true
   await compacted($)
 }
@@ -307,14 +311,16 @@ export async function request($: EngineInterface, e: Request) {
     }
   }
   const next = given(e.next)
-  if (compact && waiting) {
-    waiting.compact = compact
+  const held = waiting ?? postponed
+  if (compact && held) {
+    held.compact = compact
     if (next) {
-      drop(waiting.next)
-      waiting.next = { text: next, isOvertaken: false }
-      carried.push(waiting.next)
+      drop(held.next)
+      held.next = { text: next, isOvertaken: false }
+      // act() lists a postponed job's request itself.
+      if (held === waiting) carried.push(held.next)
     }
-    queued = waiting
+    queued = held
     said.push('empstack has a compaction queued already, which now keeps this. End this turn in one line.')
   } else if (compact && !isArmed && !(await isRegrown($))) said.push('Not compacting: this request compacted already and has not grown by 100k tokens since. Go on with it.')
   else if (compact) {
@@ -338,12 +344,15 @@ function drop(entry: Carried | undefined) {
   if (at >= 0) carried.splice(at, 1)
 }
 
+// $.session.compact's refusal when a turn has begun already (2.1.358).
+const TURN_RUNS = /a turn is running/
+
 // An interrupted turn drops the queued compaction. The carried request is the prompt itself, whose row sidebar.tsx draws empty.
 // A vetoed compaction drops the request too; one that failed still sends it, so the Lead's turn is not lost, and says it did not compact.
 export async function act($: EngineInterface, isAnswered: boolean) {
-  const job = queued
+  const job = queued ?? postponed
   if (!job) return
-  queued = undefined
+  queued = postponed = undefined
   if (job.isSent) return
   job.isSent = true
   const startedIn = conversation
@@ -354,9 +363,15 @@ export async function act($: EngineInterface, isAnswered: boolean) {
     try {
       let isCompacted: boolean
       try {
-        isCompacted = await compactWith($, job)
+        isCompacted = job.isCompacted || (await compactWith($, job))
       } catch (error) {
         if (startedIn !== conversation) return
+        if (TURN_RUNS.test(String(error))) {
+          job.isSent = false
+          if (job.next) job.next.isLate = true
+          postponed = job
+          return
+        }
         report($, 'adaptive compaction', error)
         failure = `empstack did not compact last turn: ${error instanceof Error ? error.message : String(error)}. The conversation is as it was.`
         isCompacted = true
