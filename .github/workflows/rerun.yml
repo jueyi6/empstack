@@ -13,7 +13,8 @@ permissions:
   contents: read
 jobs:
   rerun:
-    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5
+    # Not `action_required`: a fork's run that waits for approval stays waiting.
+    if: contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 5
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

@@ -167,7 +167,7 @@ test("the ship workflow runs only after this repository's own release PR passed 
 
 test("a check run that failed or was cancelled runs again by itself while it is its branch's last commit", () => {
   const yml = readFileSync(new URL("../../.github/workflows/rerun.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  assert.ok(yml.includes("    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5\n"));
+  assert.ok(yml.includes("    if: contains(fromJSON('[\"failure\", \"cancelled\", \"timed_out\"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 5\n"));
   const script = yml.split("      - run: |\n")[1].split("\n  flaky:")[0].replace(/^ {10}/gm, "");
   // One job failed and another found no runner; `gh` stands in for GitHub.
   const gh = `gh() {
