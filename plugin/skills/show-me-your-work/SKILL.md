@@ -60,4 +60,4 @@ Before handing back, check that the log told the truth.
    - verification skipped, or claimed without proof in the transcript
    - choices that look risky in hindsight (premature, scope-creeping, papering over a symptom)
    - gaps a casual skim would miss
-2. End every reply for a run that produced a trail with an "Attention" section. Its first line is always the reviewer's model on its own (`reviewed by <model>`), then each flag, pointing to specific rows or moments. "No flags" is a valid list.
+2. End every reply for a run that produced a trail with an "Attention" section, its heading in the reply's language. Its first line is always the reviewer's model on its own (`reviewed by <model>`), then each flag, pointing to specific rows or moments. "No flags" is a valid list.

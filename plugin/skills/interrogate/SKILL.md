@@ -26,6 +26,8 @@ Skip arena's Judge and Synthesize: the verdict keeps every verified finding, not
 
 ## Output
 
+Write these headings in the reply's language.
+
 - **Intent**: the restatement.
 - **Findings**: for each verified finding, the command, its output, how it breaks the intent, and the adversaries that found it. Say "no verified findings" when none survive.
 - **Dropped**: for each adversary, the count of dropped findings and why.

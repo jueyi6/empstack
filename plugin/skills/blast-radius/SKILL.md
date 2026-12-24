@@ -29,7 +29,7 @@ For each fact the change's safety depends on, go as high as is cheap and say whi
 
 ## Reply
 
-Write it through `../unslop/SKILL.md`, cite real code, and strip anything private before it goes anywhere public.
+Write it through `../unslop/SKILL.md`, cite real code, and strip anything private before it goes anywhere public. Write these headings in the reply's language.
 
 - **What it does.** What changed, including the part that isn't obvious.
 - **The one fact it's safe because of.** The level it reached and the proof, or "unproven".

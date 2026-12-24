@@ -41,7 +41,7 @@ Check the PRs, branches and tickets the search found against live state with `gi
 
 ## Brief
 
-Reply with the brief, grouped by thread and on the named topic: capsule, threads, problems, next move.
+Reply with the brief, grouped by thread and on the named topic: capsule, threads, problems, next move. Write these headings in the reply's language.
 
 - **Capsule.** At most 5 bullets. What this work is and where it stands overall.
 - **Threads.** One line each, prefixed with exactly one status tag: `[merged #N]`, `[open PR #N]`, `[in flight <branch>]`, `[verified, uncommitted]`, `[reverted #N]`, or `[planned, not started]`.

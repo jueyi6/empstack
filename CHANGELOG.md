@@ -6,6 +6,7 @@
 
 ### Changed
 
+- `recall`, `interrogate`, `blast-radius` and the decision log's closing note write their headings in the language of the reply.
 - Asking how a PR stands now gets one status check. Claude pushes fixes and answers reviewers only when you ask it to get the PR green.
 - Wayfinder shows you the map and ticket titles and waits for your yes before it files them on a tracker others can see.
 - Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave or its playbook names.
