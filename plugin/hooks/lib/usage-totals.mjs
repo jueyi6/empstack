@@ -346,7 +346,8 @@ export async function refresh({ projects, state, temp = tmpdir(), home = homedir
   ledger.floor = daysBefore(now, ID_DAYS);
   for (const [id, [, day]] of Object.entries(ledger.ids)) if (day < ledger.floor) delete ledger.ids[id];
   const gone = [];
-  for (const copy of copies) if (now - (await stat(copy)).mtimeMs > KEPT_MS) gone.push(copy);
+  // Another session's count may have deleted one since the listing.
+  for (const copy of copies) if (now - (await stat(copy).catch(() => ({ mtimeMs: 0 }))).mtimeMs > KEPT_MS) gone.push(copy);
   const copied = new Set(copies.filter((copy) => !gone.includes(copy)).map((copy) => sessionOf(copy).split(".")[0]));
   for (const [session, { day }] of Object.entries(ledger.kept)) if (!copied.has(session) && !(day >= recent)) delete ledger.kept[session];
   await mkdir(slashed(state), { recursive: true });

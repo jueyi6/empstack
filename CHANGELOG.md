@@ -62,6 +62,7 @@
 
 ### Fixed
 
+- Totals failed with `ENOENT` when another session's count deleted an old file at the same moment. It now shows the totals.
 - The Agent tool's own text now asks Claude to name a subagent's model and effort. It used to tell Claude never to pick an effort, so empstack refused about one start in seven and Claude wrote the whole brief again.
 - The system prompt overlay no longer carries seven passages of the desktop app's own prompt. It now moves the lines it finds in the live prompt, as its other entries always did.
 - Skill security check: in the Korean box, VirusTotal's English explanation stood in the middle of a Korean sentence. It is now quoted as VirusTotal's own English text, and left out when the verdict already says all is well.

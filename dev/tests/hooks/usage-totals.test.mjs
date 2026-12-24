@@ -230,6 +230,19 @@ test("a copy goes once it is old, and what it held stays counted", async (t) => 
   assert.deepEqual([(await w.read(Date.now() + 3 * DAY)).periods.all.calls, readdirSync(w.kept).length], [1, 0]);
 });
 
+test("an old copy another session's count deleted meanwhile leaves this one its totals", async (t) => {
+  const w = world(t);
+  w.keep("s1.1", step(call({ input: 10 })));
+  await w.read();
+  w.put("-work-app/s2.jsonl", call({ input: 20, cwd: "/work/other" }));
+  // Asked in the middle of the count, after the copies were listed.
+  const deletes = (path) => {
+    rmSync(join(w.kept, "s1.1.jsonl"), { force: true });
+    return path === "/work/app/.git";
+  };
+  assert.equal((await w.read(Date.now() + 3 * DAY, deletes)).periods.all.calls, 2);
+});
+
 test("the program prints the totals of the folders it is given, as JSON", (t) => {
   const { put, ledger } = world(t);
   put("a/s.jsonl", call({ at: Date.now(), out: M }));
