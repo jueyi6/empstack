@@ -49,6 +49,7 @@
 - docs: the features page names the ways of giving Claude instructions that the skill check does not see, or sees late.
 - docs: README's way to get a fix before the next release updates the marketplace first; without that the old version was installed again.
 - docs: README says how to remove empstack: what stays behind, what to undo while it is still installed, and what may be deleted then.
+- docs: README says what Node.js, Git and Python are each needed for.
 
 ### Fixed
 

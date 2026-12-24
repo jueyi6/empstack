@@ -59,7 +59,11 @@
 
 ## 설치
 
-Claude Code 2.1.334 이상과 Node.js 22.18 이상이 필요합니다. Windows에서는 Git for Windows도 필요합니다. 셸 훅이 거기 든 Git Bash로 돕니다. Python 3.10 이상은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다.
+Claude Code 2.1.334 이상과 다음 프로그램이 필요합니다.
+
+- **Node.js 22.18 이상**: GPT와 Gemini, 그림, `전체 통계` 탭, `mcp idle`, `/empstack:language`, 다이어그램, PR 감시에 씁니다.
+- **Git**: 요청이 무엇을 바꿨는지 보는 점검에 씁니다. Windows에서는 Git for Windows를 설치하세요. 거기 든 Git Bash로 TokenEconomizer, 테스트 실행 기록, 하루 한 번의 `claude update`도 돌립니다.
+- **Python 3.10 이상**: 저장소에서 쓰지 않는 도구와 되풀이되는 실패를 배우는 TokenEconomizer에 씁니다. 없어도 나머지는 모두 동작합니다.
 
 1. `mpstack`, `pstack`, Matt Pocock의 skills, TokenEconomizer 플러그인이 이미 설치되어 있다면 먼저 지우세요. empstack에 각각의 복사본이 들어 있어서, 두 벌이 있으면 충돌합니다.
 2. Claude Code에서 실행합니다.
