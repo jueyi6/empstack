@@ -156,8 +156,10 @@ export function budgetBlocks(input: { roots: RootDrawn[]; limit?: number }): Bud
     for (const r of roots) collectCandidates(r.block, 0, candidates);
     if (candidates.length === 0) break;
 
-    candidates.sort((a, b) => b.size - a.size || b.depth - a.depth || b.index - a.index);
-    const pick = candidates[0];
+    // The smallest subtree that brings the chart under the limit, or the largest when none does.
+    const over = shownBlocks - limit;
+    candidates.sort((a, b) => a.size - b.size || b.depth - a.depth || b.index - a.index);
+    const pick = candidates.find((c) => c.size > over) ?? candidates[candidates.length - 1];
     const target = pick.parent.into[pick.index];
     const summary = summarizeSubtree(target);
     pick.parent.into[pick.index] = {

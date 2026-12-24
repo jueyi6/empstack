@@ -155,7 +155,8 @@
 - `statechart`: on Windows with a Korean code page and Java 11 to 17, Korean values of a TLA+ model no longer turn into `�`, which merged different states into one. The TLC that empstack installs reads no Korean in a spec at all; the skill now tells Claude to keep the spec in ASCII and write Korean in the view.
 - `statechart`: a mistake in the view file no longer throws away a finished TLA+ check. The command still exits 2 and draws no chart, but writes `report.md` and `tlc.out`, which say which rules broke and how. Before, minutes of checking ended in one line about the view.
 - `statechart`: a long TLA+ check prints TLC's state count once a minute, so slow and never-ending look different, and the last count stays on screen when you stop it. It showed nothing until it ended.
-- statechart: when a Lean file's `import` fails, for example because Mathlib is not built, the command now prints that import error. It used to say the theorem was not found, with no candidates.
+- `statechart`: when a Lean file's `import` fails, for example because Mathlib is not built, the command now prints that import error. It used to say the theorem was not found, with no candidates.
+- `statechart`: a Lean proof a little over the 40-box limit now folds just enough of its steps to fit. It folded its largest part whole, so a 41-box proof came out as 3 boxes.
 
 ## 0.15.51.28 (2026-12-24)
 

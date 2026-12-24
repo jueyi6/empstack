@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import type { Trust } from "../lean/ir.ts";
+import type { Facts, Trust } from "../lean/ir.ts";
 import { contract } from "../lean/passes/contract.ts";
 import { analyzeTrust } from "../lean/passes/trust.ts";
 import { compileLean } from "../lean/pipeline.ts";
-import { chain, decl, factsOf, randomFacts } from "./lean-facts.ts";
+import { type Branch, chain, decl, factsOf, proofOf, randomFacts } from "./lean-facts.ts";
 
 const outputOf = (seed: number) => {
   try {
@@ -84,4 +84,19 @@ test("a file error counts against a target that has no source range of its own",
   assert.equal(exit, 1);
   assert.match(report, /^Audit findings: failing steps\.$/m);
   assert.match(report, /^- error at 40:0: boom$/m);
+});
+
+// n nested case splits, each with one branch that is done at once: 2n + 1 blocks.
+const splits = (n: number, end: Branch = { goal: "last", tactic: "exact last" }): Branch =>
+  n === 0
+    ? end
+    : { goal: `g${n}`, tactic: `cases h${n}`, into: [splits(n - 1, end), { goal: `side ${n}`, tactic: `exact s${n}` }] };
+
+const blocksDrawn = (facts: Facts): string =>
+  compileLean(facts).report.match(/Proof blocks: \d+ drawn of \d+/)?.[0] ?? "";
+
+test("a proof just over the cap loses just enough blocks to fit it", () => {
+  assert.equal(blocksDrawn(proofOf(splits(19))), "Proof blocks: 39 drawn of 39");
+  assert.equal(blocksDrawn(proofOf(splits(20))), "Proof blocks: 39 drawn of 41");
+  assert.equal(blocksDrawn(proofOf(splits(30))), "Proof blocks: 39 drawn of 61");
 });

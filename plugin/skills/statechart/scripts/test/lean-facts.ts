@@ -1,5 +1,15 @@
 // Lean facts built in code, so the Lean passes run without Lean.
-import type { Decl, Facts, LemmaGraph, Message, Outside, SorryUse, Step } from "../lean/ir.ts";
+import type {
+  Decl,
+  Event,
+  Facts,
+  Goal,
+  LemmaGraph,
+  Message,
+  Outside,
+  SorryUse,
+  Step,
+} from "../lean/ir.ts";
 import { contract } from "../lean/passes/contract.ts";
 
 const OUTSIDE: Outside[] = [
@@ -146,4 +156,45 @@ export const randomFacts = (seed: number): Facts => {
   const messages: Message[] =
     r() < 0.2 ? [{ severity: "error", at: { line: 10, column: 5 }, text: "type mismatch" }] : [];
   return factsOf(decls, steps, messages);
+};
+
+// A branch of a proof: its one tactic, then the branches that tactic splits into. An open
+// branch has no tactic: its goal stays open.
+export type Branch = { goal: string; tactic?: string; into?: Branch[] };
+
+export const proofOf = (root: Branch): Facts => {
+  const goals: Goal[] = [];
+  const steps: Step[] = [];
+  const events: Event[] = [];
+  const add = (branch: Branch): number => {
+    const open = branch.tactic === undefined;
+    const id =
+      goals.push({
+        id: goals.length,
+        tag: undefined,
+        hyps: [],
+        target: branch.goal,
+        final: open ? "open" : "assigned",
+        closedBy: open ? undefined : "proof",
+      }) - 1;
+    if (branch.tactic === undefined) return id;
+    const line = 10 + steps.length;
+    const step =
+      steps.push({
+        id: steps.length,
+        kind: "tactic",
+        text: branch.tactic,
+        span: { line, column: 2, endLine: line, endColumn: 20 },
+        names: [],
+      }) - 1;
+    const event: Event = { step, before: [id], after: [], assigned: [id], declared: [], reach: [], children: [] };
+    events.push(event);
+    event.after = event.declared = (branch.into ?? []).map(add);
+    return id;
+  };
+  const goal = add(root);
+  return {
+    ...factsOf([decl("T", [])]),
+    script: { bodyText: "by", roots: [{ goal, where: "body" }], goals, hyps: [], steps, events },
+  };
 };
