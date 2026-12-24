@@ -419,6 +419,96 @@ test("another project whose folder name Claude Code writes the same way is not i
   assert.match(r.stdout, /^1 earlier session\(s\)/, r.stdout + r.stderr);
 });
 
+test("a pruned tool is given back by its server's name or a pattern, and a name that matches nothing is said", needsTe, () => {
+  const box = pruneLab();
+  const all = ["mcp__github__a", "mcp__github__b", "mcp__gitlab__a", "Workflow"];
+  const left = (...items) => {
+    prune(box.repo, box.env, ...all);
+    return [teRun(box, "toolprune", "restore", ...items), pruned(box)];
+  };
+  assert.deepEqual(left("github")[1], ["Workflow", "mcp__gitlab__a"]);
+  assert.deepEqual(left("mcp__github")[1], ["Workflow", "mcp__gitlab__a"]);
+  assert.deepEqual(left("mcp__git*__a")[1], ["Workflow", "mcp__github__b"]);
+  assert.deepEqual(left("Workflow")[1], ["mcp__github__a", "mcp__github__b", "mcp__gitlab__a"]);
+  const [none, kept] = left("gitbub");
+  assert.deepEqual([none.status, kept], [1, [...all].sort()]);
+  assert.match(none.stdout, /nothing left out here matches gitbub/);
+});
+
+test("toolprune apply refuses a protected tool and takes the others", needsTe, () => {
+  const box = pruneLab();
+  const r = teRun(box, "toolprune", "apply", "Bash", "SendMessage", "mcp__srv__x");
+  assert.deepEqual(pruned(box), ["mcp__srv__x"]);
+  assert.match(r.stdout, /protected.*Bash, SendMessage/);
+  assert.equal(teRun(box, "toolprune", "apply", "Bash").status, 2);
+});
+
+test("the tools empstack protects stay protected when the person's list replaces the seeded one", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["SendMessage", "SendUserFile", "mcp__mine__x", "mcp__srv__y"];
+  session(box, "s1", { listed });
+  assert.equal(teRun(box, "config", "set", "--global", "toolprune_protect=mcp__mine__*").status, 0);
+  session(box, "s2", { listed });
+  assert.deepEqual(pruned(box), ["mcp__srv__y"]);
+});
+
+test("what the slash commands print names commands a person can run", needsTe, () => {
+  const box = pruneLab();
+  session(box, "s1", { listed: ["mcp__srv__y"] });
+  const said = [["toolprune"], ["config", "set"], ["repomap"], ["repos"], ["repos", "merge"], ["repos", "merge", "nowhere"], ["status"]].map((args) => teRun(box, ...args).stdout).join("\n");
+  assert.match(said, /\/empstack:te-/);
+  assert.doesNotMatch(said, /`te |usage: te |\/tokeneconomizer:/);
+});
+
+test("te feedback opens nothing, and says what its link sends", needsTe, () => {
+  const box = pruneLab();
+  const { stdout } = teRun(box, "feedback");
+  assert.match(stdout, /Opening .*sends the summary.*Google/s);
+  assert.doesNotMatch(stdout, /opened in your browser/);
+});
+
+function findDir(dir, name) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const path = join(dir, entry.name);
+    if (entry.name === name) return path;
+    const found = findDir(path, name);
+    if (found) return found;
+  }
+}
+
+// A git repository whose paid manual holds `facts` ([id, injection]), each ACTIVE and past its
+// firing gate, folded once more; returns what `te microskills` then shows.
+function foldManual(facts, history = () => {}) {
+  const box = lab();
+  const { env, repo } = box;
+  rmSync(join(repo, ".git"), { recursive: true });
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  git("init", "-q");
+  history(git, repo);
+  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
+  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ microskills: "envfacts+distiller", microskills_propose_every: 1000 }));
+  foldSession(box, "s-first", []);
+  const dir = findDir(env.TOKENECONOMIZER_HOME, "manual_state");
+  const file = join(dir, readdirSync(dir)[0]);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  state.last_propose = state.now;
+  state.facts = Object.fromEntries(facts.map(([id, injection]) => [id, {
+    spec: { id, claim: injection, injection, high_stakes: false, detector: { scope: "never-run", confirm: "never-run" }, cite: [], rev: 1 },
+    life: { key: id, high: false, drift: true, state: "ACTIVE", confirms: [[0, []]], contradicts: [], fire_num: 4, fire_den: 4, promoted_at: 0, retired_at: null },
+  }]));
+  writeFileSync(file, JSON.stringify(state));
+  foldSession(box, "s-second", []);
+  const r = spawnSync("sh", [te, "--cwd", repo, "microskills"], { env: teEnv(env), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const [block, tracked = ""] = r.stdout.replace(/\r\n/g, "\n").split("\nfacts tracked:\n");
+  const rows = Object.fromEntries(tracked.trim().split("\n").map((row) => row.trim().split(/\s+/)).map((w) => [w.at(-1), { state: w[0], injected: w.includes("INJECTED") }]));
+  return { block, lines: block.split("\n").filter((l) => l.startsWith("- ")), rows };
+}
+
 test("the model-proposed facts share the injected block's cap of 4 facts and 150 tokens", needsTe, () => {
   const short = [1, 2, 3, 4].map((n) => [`short-${n}`, `Short fact number ${n} holds in this repository, said in a line.`]);
   const long = [1, 2].map((n) => [`long-${n}`, `Long fact ${n} ${"runs on and on about this repository ".repeat(8)}`]);
@@ -426,6 +516,25 @@ test("the model-proposed facts share the injected block's cap of 4 facts and 150
   assert.ok(lines.length >= 1 && lines.length <= 4, block);
   assert.ok(block.trimEnd().length + 1 <= 150 * 4, `${block.length} characters:\n${block}`);
   assert.equal(Object.values(rows).filter((r) => r.injected).length, lines.length);
+});
+
+test("a fact is forgotten and brought back by its id as the list prints it, spaces and all", needsTe, () => {
+  const box = pruneLab({ microskills: "envfacts" });
+  session(box, "s1", {});
+  const id = "form_repair:run_tests:python -m pytest";
+  const dir = join(dirname(stateFile(box, "x")), "mechanisms", "envfacts_state");
+  const life = { key: id, high: false, drift: true, state: "ACTIVE", confirms: [[0, []]], contradicts: [], fire_num: 4, fire_den: 4, promoted_at: 0, retired_at: null };
+  mkdirSync(dir, { recursive: true });
+  const file = readdirSync(dir)[0] ?? "repo.json";
+  writeFileSync(join(dir, file), JSON.stringify({ repo: "repo", now: 4, vocab: "generic", forgotten: {}, facts: { [id]: { id, family: "form_repair", params: { intent: "run_tests", a: "python -m pytest", b_counts: { "uv run pytest": 3 }, error_counts: { module_missing: 3 } }, life } } }));
+  session(box, "s2", {});
+  // As Claude Code's `/empstack:te-microskills` splits what is typed after it.
+  const words = (text) => [...text.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(([, double, single, bare]) => double ?? single ?? bare);
+  const printed = () => /(["']?)form_repair:run_tests:python -m pytest\1/.exec(teRun(box, "microskills").stdout)?.[0];
+  for (const action of ["forget", "unforget"]) {
+    const r = teRun(box, "microskills", ...words(`${action} ${printed()}`));
+    assert.equal(r.status, 0, r.stdout);
+  }
 });
 
 test("a fact naming a path the repository moved away from is retired at the next fold", needsTe, () => {

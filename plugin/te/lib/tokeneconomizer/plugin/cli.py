@@ -56,6 +56,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -342,6 +343,7 @@ def cmd_microskills(args):
     if rows:
         print("\nfacts tracked:")
         for k, v in sorted(rows):
+            k = _quoted(k)      # empstack
             print(f"  {v.get('state', '?'):9s} fire={v.get('fire', '?'):>5s} "
                   f"{'INJECTED' if v.get('inject') else '        '} {k}")
     from tokeneconomizer.microskills import forgotten_facts
@@ -349,8 +351,15 @@ def cmd_microskills(args):
     if gone:
         print("\nforgotten (`microskills unforget ID` brings one back):")
         for k, claim in sorted(gone.items()):
-            print(f"  {k}" + (f"  ({_short(claim)})" if claim else ""))
+            print(f"  {_quoted(k)}" + (f"  ({_short(claim)})" if claim else ""))
     return 0
+
+
+def _quoted(fid):
+    """empstack: an id as `forget` takes it when copied, one word however many it holds."""
+    if not re.search(r"\s", fid):
+        return fid
+    return f"'{fid}'" if '"' in fid else f'"{fid}"'
 
 
 def _short(text, n=80):
@@ -460,7 +469,9 @@ def _toolprune_show(ctx, unt):
             print("note: the catalog `toolprune refresh-catalog` recorded joins this repository's "
                   "evidence from its next session.")
         else:
-            print(f"note: without `te --host {host} toolprune refresh-catalog` only "
+            refresh = ("/empstack:te-toolprune" if host == "claude"     # empstack
+                       else f"te --host {host} toolprune")
+            print(f"note: without `{refresh} refresh-catalog` only "
                   + ("deferred and observed" if host == "claude" else "observed")
                   + " tools are known, which leaves the always-loaded tools out of the evidence.")
     return 0
@@ -524,6 +535,13 @@ def cmd_toolprune(args):
         return 1
     if action == "apply":
         tools = args.tools or _proposal(ctx, unt)
+        if args.tools:                          # empstack: `_proposal` holds no protected tool
+            tools = fold.unprotected(ctx, args.tools)
+            refused = [t for t in args.tools if t not in tools]
+            if refused:
+                print(f"protected, so not left out: {', '.join(refused)}")
+                if not tools:
+                    return 2
         if not tools:
             print("nothing to apply")
             return 0
@@ -570,6 +588,13 @@ def cmd_toolprune(args):
         except RuntimeError as e:
             print(f"not restored: {e}")
             return 1
+        missed = denylist.unmatched(removed, args.tools) if host == "claude" else []
+        if missed:                              # empstack
+            left = denylist.applied_for(ctx.store, ctx.repo.root, host)
+            print(f"nothing left out here matches {', '.join(missed)}; left out: "
+                  f"{', '.join(left) or '-'}")
+            if not removed:
+                return 1
         # Given back by the person: `toolprune: auto` must not take them away again at the next
         # fold, and a proposal does not ask for them again.
         denylist.set_kept(ctx.store, ctx.repo.root, host, add=removed)
@@ -619,7 +644,7 @@ def cmd_repomap(args):
         print(f"no map cached for {ctx.repo.label}" + (f": {st['error']}" if st.get("error")
                                                       else ""))
         if ctx.config.repomap == "off":
-            print("the map is off; turn it on with `te config set repomap=on`")
+            print("the map is off; turn it on with `/empstack:te-config set repomap=on`")   # empstack
         return 1 if args.action == "refresh" else 0
     current = st.get("commit") == repomap.head_commit(ctx.repo.root)
     print(f"{ctx.repo.label}: ~{st['chars'] // 4} tokens (budget {st.get('tokens_budget')}), "
@@ -702,11 +727,10 @@ def cmd_feedback(args):
     sent, why = feedback.send(line, useful, comment) if send and useful else (False, "")
     if send and not useful:
         why = "--send needs --useful"
-    opened = False if sent or args.json or args.no_open else feedback.open_in_browser(url)
-    # Given, so the plugin stops asking: once sent, or once a person has the form open to
-    # submit (asked for, or opened after a failed send). Reading the summary as JSON, or a send
-    # that failed with only a link printed, gives nothing: the answers never arrived.
-    if sent or (not args.json and (opened or not send)):
+    # empstack: the link carries the summary, so it is the person who opens it, or no one.
+    # Given, so the plugin stops asking: once sent, or once a person has the link to the form.
+    # Reading the summary as JSON, or a send that failed, gives nothing: the answers never arrived.
+    if sent or (not args.json and not send):
         try:
             feedback.record_given(ctx.root)
         except OSError:
@@ -723,11 +747,10 @@ def cmd_feedback(args):
     if send:
         print(f"Not sent ({why}). The form, with your answers filled in, to submit yourself:")
     elif useful:
-        print(f"Your answer, filled in too: {feedback.USEFUL[useful]}. Nothing is sent unless "
-              f"you submit the form:")
-    else:
-        print("Nothing is sent unless you submit the form. Edit or delete anything there:")
-    print(("(opened in your browser)\n" if opened else "") + url)
+        print(f"Your answer, filled in too: {feedback.USEFUL[useful]}.")
+    # empstack
+    print("Opening this link sends the summary above to Google, which hosts the form. The authors "
+          "get it only once you submit the form:\n" + url)
     return 1 if send else 0
 
 
@@ -796,7 +819,7 @@ def cmd_config(args):
         k, v = kv.split("=", 1)
         updates[k.strip()] = v.strip()
     if not updates:
-        print("nothing to set: give KEY=VALUE (see `te config show` for the keys)")
+        print("nothing to set: give KEY=VALUE (see `/empstack:te-config show` for the keys)")   # empstack
         return 2
     try:
         cur = write_config(path, updates)
@@ -967,14 +990,16 @@ def cmd_repos(args):
         return 0
     if args.action == "merge":
         if not args.keys or len(args.keys) > 2:
-            print("usage: te repos merge KEY [INTO] (keys as `te repos` lists them)")
+            # empstack
+            print("usage: /empstack:te-repos merge KEY [INTO] (keys as `/empstack:te-repos` lists them)")
             return 2
         # A key names one directory in `repos/`: `.`, `""` or a path would name `repos/`
         # itself, or somewhere else, and the merge would set all of it aside.
         bad = [k for k in args.keys if k in ("", ".", "..") or os.path.basename(k) != k
                or "/" in k or "\\" in k]
         if bad:
-            print(f"not a state directory key: {bad[0]!r} (keys as `te repos` lists them)")
+            print(f"not a state directory key: {bad[0]!r} (keys as `/empstack:te-repos` lists "
+                  "them)")        # empstack
             return 2
         src = args.keys[0]
         if not os.path.isdir(os.path.join(repos.repos_dir(root), src)):
@@ -1026,8 +1051,9 @@ def cmd_repos(args):
         for n in row["notes"]:
             print(f"  note         {n}")
     if any(row["pruned"] for row in rows):
-        print("\n`te toolprune show` in a checkout lists what was left out there, and "
-              "`te toolprune restore` gives it back")
+        # empstack
+        print("\n`/empstack:te-toolprune show` in a checkout lists what was left out there, and "
+              "`/empstack:te-toolprune restore` gives it back")
     if merged:
         print(f"\n{merged} earlier state director{'y' if merged == 1 else 'ies'} merged into "
               f"the above, kept under {os.path.join(root, 'merged')}")
@@ -1149,8 +1175,8 @@ def cmd_doctor(args):
     if note:
         print(f"home        {note}")
     if repos.needs_migration(root):
-        print("state       recorded by an earlier version and not yet migrated: `te repos "
-              "migrate` (runs by itself at the next session start)")
+        print("state       recorded by an earlier version and not yet migrated: "
+              "`/empstack:te-repos migrate` (runs by itself at the next session start)")
     py = repomap.find_python(ctx)
     print(f"repomap     {ctx.config.repomap}; " + (f"aider found ({py})" if py else
           "no Python with aider found (pip install aider-chat, or set repomap_python)"))

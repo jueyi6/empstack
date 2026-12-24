@@ -855,7 +855,7 @@ def listing(root, env=None, current=None):
                     cwds.add(rec["cwd"])
         notes = []
         if key not in (idx.get("checked") or {}) and idx.get("layout", 0) < LAYOUT:
-            notes.append("recorded by an earlier version; `te repos migrate` sorts it out "
+            notes.append("recorded by an earlier version; `/empstack:te-repos migrate` sorts it out "
                          "(it runs by itself at the next session start)")
         if home and any(os.path.realpath(p) == home for p in checkouts.get(key, [])):
             notes.append("your home directory: holds only sessions started in ~ itself")

@@ -100,6 +100,10 @@
 - TokenEconomizer: the notice about paused model calls, and `te doctor`, no longer suggest `microskills=on`, which turns on paid learning. They say how to sign in, and name a setting that is already on.
 - TokenEconomizer: the hooks and the Python part now hold off each other while they write what the loop guard learned about a repository's turns. Each used a lock the other did not see, so one write could undo the other.
 - TokenEconomizer: the import of earlier sessions no longer takes a deleted project's sessions for this one's when Claude Code files both under one folder name, as it does for two Korean names of the same length.
+- `/empstack:te-toolprune restore` takes a server's name (`restore github`) or a pattern, which the session's note names, and says so when nothing matches. `apply` refuses a protected tool such as `Bash`.
+- `/empstack:te-microskills forget` takes an id copied from its list: ids that hold spaces are printed in quotes.
+- TokenEconomizer: `SendMessage` and `SendUserFile` stay protected from pruning when you replace the protect list, and its messages name the `/empstack:te-…` commands you can run instead of `te …`.
+- `te feedback` no longer opens the browser at a Google Forms address that already carries the summary. It prints the link and says what opening it sends.
 
 ## 0.15.51.28 (2026-12-24)
 

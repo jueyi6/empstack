@@ -29,8 +29,6 @@ import glob
 import json
 import os
 import shlex
-import shutil
-import subprocess
 import sys
 import textwrap
 import time
@@ -218,33 +216,6 @@ def send(line, useful, comment=None, env=None, timeout=15):
     if status != 200 or refused:
         return False, f"the form answered {status}"
     return True, ""
-
-
-def open_in_browser(url, env=None):
-    """Open `url` in the person's browser where one is at hand; False where it is not (over
-    SSH, or on Linux with no display), so the caller prints the link instead. Never a
-    terminal browser: under an agent's shell tool, one would wait for input that never comes."""
-    env = os.environ if env is None else env
-    if env.get("SSH_CONNECTION") or env.get("SSH_TTY"):
-        return False
-    try:
-        if os.name == "nt":
-            os.startfile(url)          # the default browser
-            return True
-        if sys.platform == "darwin":
-            cmd = ["open", url]
-        else:
-            if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
-                return False
-            exe = shutil.which("xdg-open")
-            if not exe:
-                return False
-            cmd = [exe, url]
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-        return True
-    except OSError:
-        return False
 
 
 # ---- the ask at session start ------------------------------------------------------------

@@ -1674,7 +1674,9 @@ HOSTS = {"claude": ClaudeCode, "codex": Codex, "copilot": Copilot, "droid": Droi
 
 def command_name(host, name):
     """How a person runs the plugin's command `name` on `host`."""
-    if host in ("claude", "copilot"):    # Copilot's TUI runs plugin commands too
+    if host == "claude" and name in ("config", "microskills", "repos", "status", "toolprune"):
+        return f"/empstack:te-{name}"           # empstack: the skills it ships
+    if host == "copilot":                       # Copilot's TUI runs plugin commands too
         return f"/tokeneconomizer:{name}"
     if host == "pi":
         return f"/te {name}"             # registered by the Pi extension

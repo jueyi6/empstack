@@ -41,6 +41,7 @@ Rules common to all three:
 Checking what an applied list did, and measuring a request with and without it, is
 `toolcheck`'s job.
 """
+import fnmatch
 import json
 import os
 import re
@@ -377,11 +378,24 @@ def _apply_record(repo_root, items, store):
     return added
 
 
+def _names(item, tool):
+    """Whether `item`, a tool, a pattern or an MCP server (`github`, `mcp__github`), names `tool`:
+    a session is told which servers were left out, not which tools."""
+    server = item[5:] if item.startswith("mcp__") else item
+    return tool == item or fnmatch.fnmatchcase(tool, item) or (
+        "*" not in item and tool.lower().startswith(f"mcp__{server.rstrip('_')}__".lower()))
+
+
+def unmatched(removed, items):
+    """Those of `items` that named none of the tools `removed`."""
+    return [i for i in items or () if not any(_names(i, t) for t in removed)]
+
+
 def _restore_record(repo_root, store, items):
     _lift_rules(store, repo_root)
     path = settings_path(repo_root)
     mine = set(applied(store, path))
-    target = mine if not items else mine & set(items)
+    target = {t for t in mine if not items or any(_names(i, t) for i in items)}
     if target:
         _record(store, mine - target, path)
     return sorted(target)

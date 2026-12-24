@@ -58,10 +58,12 @@ COPILOT_PROTECTED = frozenset({
 })
 # empstack: tools a session is told to call whether or not it ever has: empstack's own (its hook
 # notes name them), the desktop app's turn tools (its system prompt requires them) and the ones
-# empstack's start raise (start_session's text promises that raise) and its sidebar call.
+# empstack's start raise (start_session's text promises that raise) and its sidebar call. The two
+# Send tools are its workflow's: here, not only in the list it seeds, which a person can replace.
 EMPSTACK_PROTECTED = ("mcp__empstack__*", "mcp__ccd_turn__*", "mcp__ccd_session_mgmt__get_session",
                       "mcp__ccd_session_mgmt__set_session_model", "mcp__ccd_session_mgmt__set_session_effort",
-                      "mcp__ccd_settings__get_settings", "mcp__ccd_settings__set_setting")
+                      "mcp__ccd_settings__get_settings", "mcp__ccd_settings__set_setting",
+                      "SendMessage", "SendUserFile")
 # Rarely used, but expensive to lose when a task needs them: proposed only after
 # HIGH_RISK_FACTOR times the usual evidence.
 HIGH_RISK = frozenset({"NotebookEdit"})
