@@ -31,6 +31,7 @@
 - When one of empstack's checks fails, it is still skipped so your work goes on, but a short notice now says so once a session and names the file with the reason, `hook-errors.log`. Before, a failure was logged only with `EMPSTACK_DEBUG=1`, so checks could be off with everything looking well.
 - A slow web fetch or web search can move to the background again while Claude goes on. Claude Code holds back a call that a plugin's hook may see, and empstack listened to every tool. Web calls are no longer in a subagent's tool count in the sidebar, nor in the guard against a call that failed three times.
 - Sidebar: the `mcp idle` tip says that `off` puts the desktop app's MCP servers back, while `untouched` leaves them as they are now.
+- Sidebar: the lists you opened, the tab, its period and `Detail` come back with the conversation when the desktop app restarts it. They went back to their defaults each time.
 
 ### Fixed
 

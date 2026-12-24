@@ -37,6 +37,12 @@ let totals: Totals | undefined
 let failure: string | undefined
 let isCounting = false
 
+export const tabView = () => ({ tab, period })
+export function showTab(view: Partial<ReturnType<typeof tabView>>) {
+  tab = view.tab === 'totals' ? 'totals' : 'now'
+  period = PERIODS.find(name => name === view.period) ?? '30'
+}
+
 export function openTab($: EngineInterface, name: typeof tab) {
   tab = name
   if (name === 'totals') void count($)
@@ -125,6 +131,8 @@ export function totalsPane($: EngineInterface, { Box, Text, Button }: { Box: any
       <Text bold={isHead}>{right}</Text>
     </Box>
   )
+  // A tab a conversation came back with was not pressed.
+  if (!totals && failure === undefined) void count($)
   const shown = totals?.periods[period]
   const status = isCounting ? (totals ? labels.counting : labels.countingFirst) : totals ? labels.asOf.replace('{at}', new Date(totals.at).toLocaleTimeString(labels.locale, { hour: '2-digit', minute: '2-digit', hour12: false })) : ''
   const names = { 7: labels.last7, 30: labels.last30, all: labels.allTime }

@@ -6316,6 +6316,52 @@ test('the Totals tab adds up usage only when it is pressed, and shows cost and c
   await ui.unmount()
 })
 
+test('what a conversation has open in the sidebar, its tab and period come back with it, and another conversation starts from what is on screen', async ($, on) => {
+  let sid = 'S1'
+  const old = Array.from({ length: 100 }, (_, i) => [`sidebar-view/old${i}`, {}] as [string, unknown])
+  const { store, runs } = engine(on, { language: '{"language":"English"}', sessionId: () => sid, kept: old, env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' }, run: argv => (isUsage(argv) ? usageOf(1000) : undefined) })
+  await $.session.start(START)
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const isAllOpen = async () => ((await ui.find({ type: 'Button', key: 'all' }))?.text ?? '').startsWith('∨')
+  const go = async (to: string) => {
+    sid = to
+    await ui.unmount()
+    ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  }
+  await ui.press({ key: 'all' })
+  expect(await isAllOpen()).toBe(true)
+  await ui.press({ key: 'tab:totals' })
+  await ui.press({ key: 'totals:7' })
+  expect(await comes(async () => (await ui.find({ type: 'Text', text: /^\$500$/ }))?.text)).toBe('$500')
+  await settled()
+  await go('S2')
+  expect(store.has('sidebar-view/S2')).toBe(false)
+  await ui.press({ key: 'totals:30' })
+  await ui.press({ key: 'tab:now' })
+  await ui.press({ key: 'all' })
+  expect(await isAllOpen()).toBe(false)
+  await settled()
+  await go('S1')
+  expect(await comes(async () => (await ui.find({ type: 'Text', text: /^\$500$/ }))?.text)).toBe('$500')
+  await ui.press({ key: 'tab:now' })
+  expect(await isAllOpen()).toBe(true)
+  await settled()
+  const views = [...store.keys()].filter(key => key.startsWith('sidebar-view/'))
+  expect([views.length, views.includes('sidebar-view/S1'), views.includes('sidebar-view/S2')]).toEqual([100, true, true])
+  expect(runs.filter(isUsage).length).toBeGreaterThan(0)
+  await ui.unmount()
+})
+
+test('a session whose sidebar was left on Totals adds the usage up when it is drawn, not at its start', async ($, on) => {
+  const { runs } = engine(on, { language: '{"language":"English"}', kept: [['sidebar-view/S1', { tab: 'totals' }]], env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' }, run: argv => (isUsage(argv) ? usageOf(1000) : undefined) })
+  await $.session.start(START)
+  expect(runs.filter(isUsage).length).toBe(0)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await comes(async () => (await ui.find({ type: 'Text', text: /^\$1,000$/ }))?.text)).toBe('$1,000')
+  expect(runs.filter(isUsage).length).toBe(1)
+  await ui.unmount()
+})
+
 test('the Totals tab says why it could not add up', async ($, on) => {
   engine(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '' }, run: argv => (isUsage(argv) ? { exitCode: 1 } : undefined), logs: [/^usage totals: /] })
   await $.session.start(START)

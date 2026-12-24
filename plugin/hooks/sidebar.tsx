@@ -21,7 +21,7 @@ import { spinner } from './running'
 import { catalog, ready, seen } from './seen'
 import { archives, cacheTtl, compaction, keptDays, suggestions } from './settings'
 import { agentTypes, uncopied } from './spawn'
-import { openTab, tab, totalsPane } from './totals'
+import { openTab, showTab, tab, tabView, totalsPane } from './totals'
 import { applyEdit } from './switch-edits'
 import { board, isSidebarOn, labels, started } from './switches'
 
@@ -132,6 +132,53 @@ const KEPT_CLOSED = 100
 export async function openAtStart($: EngineInterface) {
   isOpened = (await $.store.get(CLOSED + (await $.session.id()))) !== undefined
   if (!isOpened) await open($, 'widget')
+}
+
+// What the person has open here, kept by conversation as well: read when the pane is first drawn for one, written when a draw finds it changed.
+const VIEW = 'sidebar-view/'
+const KEPT_VIEWS = 100
+const viewNow = () => ({ ...tabView(), unfolded: [...unfolded], folds: [...folds], openSteps: [...openSteps], areCallsOpen, opened: [...opened], detail })
+let keptView: { sid: string; read: Promise<void>; text: string } | undefined
+let viewSaves: Promise<unknown> = Promise.resolve()
+
+function showView(view: Partial<ReturnType<typeof viewNow>>) {
+  const refill = <T,>(set: Set<T>, items: readonly T[] = []) => {
+    set.clear()
+    for (const item of items) set.add(item)
+  }
+  showTab(view)
+  refill(unfolded, view.unfolded)
+  refill(openSteps, view.openSteps)
+  folds.clear()
+  for (const [list, isFolded] of view.folds ?? []) folds.set(list, isFolded)
+  areCallsOpen = view.areCallsOpen === true
+  opened = new Set(view.opened ?? DEFAULT_OPEN)
+  detail = view.detail === true
+}
+
+function readView($: EngineInterface, sid: string) {
+  const mine = { sid, text: '', read: Promise.resolve() }
+  mine.read = $.store.get(VIEW + sid).catch(() => undefined).then(view => {
+    if (view !== undefined && keptView === mine) showView(view as Partial<ReturnType<typeof viewNow>>)
+    mine.text = JSON.stringify(viewNow())
+  })
+  return mine
+}
+
+async function keepView($: EngineInterface) {
+  const sid = await $.session.id()
+  const mine = keptView !== undefined && keptView.sid === sid ? keptView : (keptView = readView($, sid))
+  await mine.read
+  const view = viewNow()
+  const text = JSON.stringify(view)
+  if (text === mine.text) return
+  mine.text = text
+  viewSaves = viewSaves.then(async () => {
+    // Set anew, so the one in use is the last to go.
+    await $.store.delete(VIEW + sid)
+    await $.store.set(VIEW + sid, view)
+    for (const key of (await $.store.keys()).filter(key => key.startsWith(VIEW)).slice(0, -KEPT_VIEWS)) await $.store.delete(key)
+  }).catch(error => report($, 'sidebar view', error))
 }
 
 async function keepClosed($: EngineInterface) {
@@ -262,6 +309,7 @@ export const register = (on: Parameters<Register>[0]) => {
       isUndrawn = false
       $.ui.status(undefined)
     }
+    await keepView($).catch(error => report($, 'sidebar view', error))
     const barOf = ({ tokens }: Now, point: number) => (
       <Box key="ctx-bar" width="100%" height={1} backgroundColor={TRACK}>
         <Box key="ctx-bar:fill" width={fillOf(tokens, point)} height={1} backgroundColor={LEVEL[levelOf(tokens, point)]} />
