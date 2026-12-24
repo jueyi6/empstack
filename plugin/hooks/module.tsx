@@ -21,6 +21,7 @@ import { withShape } from './lib/summary.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { calledTool, newTurn, planned, readKey, skillKey, spawned } from './panel'
+import { limitNote } from './plan-limits'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
 import { installRun } from './install-check'
@@ -150,10 +151,10 @@ function redrawn<T>($: EngineInterface, result: T): T {
   return result
 }
 
-async function withSize<T extends { deny?: unknown; context?: readonly string[] }>($: EngineInterface, result: T): Promise<T> {
+async function withUse<T extends { deny?: unknown; context?: readonly string[] }>($: EngineInterface, result: T): Promise<T> {
   if (result.deny !== undefined) return result
-  const line = await stepSize($)
-  return line ? { ...result, context: [...(result.context ?? []), line] } : result
+  const lines = [isAdaptive && (await stepSize($)), await limitNote($)].filter(line => typeof line === 'string')
+  return lines.length > 0 ? { ...result, context: [...(result.context ?? []), ...lines] } : result
 }
 
 const doneSteps = () => planItems(seen.plan).filter(step => step.status === 'completed').length
@@ -257,7 +258,7 @@ export const register: Register = (on, options) => {
     if (key !== undefined) await ready
     show($, () => key, isMain(e))
     const result = await next(e)
-    return isAdaptive && isMain(e) && key?.startsWith('playbook/') ? withSize($, result) : result
+    return isMain(e) && key?.startsWith('playbook/') ? withUse($, result) : result
   })
 
   // The session-start note sends the model to these files, so reading them asks for no yes. A deny stays a deny.
@@ -268,13 +269,13 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: PLAN_TOOLS }, async ($, e, next) => {
     const result = await next(e)
     if (!isMain(e)) return result
-    const done = isAdaptive ? doneSteps() : 0
+    const done = doneSteps()
     try {
       planned(seen, e.tool, e, result)
       $.ui.invalidate('ui.render')
       void glanced($)
     } catch {}
-    return isAdaptive && doneSteps() > done ? withSize($, result) : result
+    return doneSteps() > done ? withUse($, result) : result
   })
 
   pretool(
@@ -348,9 +349,10 @@ export const register: Register = (on, options) => {
     if (!isMidTurn) newTurnCopies()
     await registerCopies($, isMidTurn).catch(() => undefined)
     const desktop = isMain(e) ? takeDesktopNote() : ''
+    const use = isMain(e) && !e.command ? await limitNote($) : undefined
     // Claude Code takes the context the prompt carries into next(), not what
     // comes back, so the size is read first.
-    const notes = [desktop, ...carried, ...(isMain(e) ? lateNotes() : []), ...(isAdaptive ? await sizeOf($, e) : [])].filter(Boolean)
+    const notes = [desktop, ...carried, ...(isMain(e) ? lateNotes() : []), ...(isAdaptive ? await sizeOf($, e) : []), use ?? ''].filter(Boolean)
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(async ($, e, next) => {
     const drop = !next.called && passed !== e.text && board.skillCheck !== 'off' && (await typedUnfinished($, e.text))

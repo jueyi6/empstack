@@ -5726,6 +5726,47 @@ test("the sidebar shows the Claude plan's two windows and until when the prompt 
   await ui.unmount()
 })
 
+test("Claude hears once per limit window that the plan's 5-hour or week use passed 80%, at a prompt or a finished plan step", async ($, on) => {
+  const planUse: NonNullable<World['planUse']> = {}
+  const { submitted, clock } = engine(on, { switches: 'adaptive autocompact: off\n', planUse })
+  on('tool.call', { tool: 'TodoWrite' }, () => ({ result: '' }) as never)
+  await $.session.start(START)
+  const at = (ms: number) => new Date(clock.now() + ms)
+  const time = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const [soon, week, later] = [at(3 * 3_600_000), at(4 * 86_400_000), at(8 * 3_600_000)]
+  const uses = (fiveHour: number, sevenDay: number, resets = soon) => {
+    planUse.rateLimits = [
+      { kind: 'five_hour', percentUsed: fiveHour, resetsAt: resets.toISOString() },
+      { kind: 'seven_day', percentUsed: sevenDay, resetsAt: week.toISOString() },
+      { kind: 'seven_day_opus', percentUsed: 99, resetsAt: week.toISOString() },
+    ]
+  }
+  const said = async (e: object = {}) => {
+    await $.prompt.submit({ ...typed('hi'), ...e } as never)
+    return submitted.at(-1)?.context
+  }
+  uses(79, 20)
+  expect(await said()).toBeUndefined()
+  uses(83, 20)
+  // A command may never reach the model, and a subagent's prompt is not Claude's.
+  expect(await said({ command: 'clear' })).toBeUndefined()
+  expect(await said({ agentId: 'a1' })).toBeUndefined()
+  expect(await said()).toEqual([`Plan use: 83% of the 5-hour limit, resets ${time(soon)}.`])
+  uses(95, 79)
+  expect(await said()).toBeUndefined()
+  // A run nobody types into hears it as a step of its plan is done.
+  uses(95, 81)
+  const step = (status: string) => $.tool.call({ tool: 'TodoWrite', todos: [{ content: 'write the parser', status, activeForm: 'x' }] } as never) as Promise<{ context?: string[] }>
+  expect((await step('in_progress')).context).toBeUndefined()
+  const day = week.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  expect((await step('completed')).context).toEqual([`Plan use: 81% of the week limit, resets ${day} ${time(week)}.`])
+  uses(85, 90, later)
+  expect(await said()).toEqual([`Plan use: 85% of the 5-hour limit, resets ${time(later)}.`])
+  // The use is told only with an answer of the model, so a window that ended since is not at that use.
+  uses(85, 90, at(-1_000))
+  expect(await said()).toBeUndefined()
+})
+
 test("a GPT or Gemini subagent type auto-compacts at its own model's window, also once the bridge first tells it", async ($, on) => {
   const { registered } = gptWorld(on, { env: { PATH: '/usr/bin:/opt/bin', GEMINI_API_KEY: 'secret' }, disk: { '/data/gemini-model.json': JSON.stringify({ ...GEMINI_MODEL, models: [GEMINI_MODEL] }) } })
   await $.session.start(START)

@@ -11,6 +11,7 @@
 - Sidebar: when the daily `claude update` for the terminal fails, the `cli update` row says so in red with the update's last line, until one works. It failed unseen.
 - Sidebar: `days kept, desktop app` shows and sets how long chats of the desktop app are kept (`desktopSessionCleanupPeriodDays`), beside `days kept`, which alone never clears them. 0, the default, is no limit.
 - `sidebar language` (auto, english, korean) in the sidebar and `switches.md`: a Korean sidebar no longer needs the reply-language check, and a change shows at once. auto follows Claude Code's own `language` setting.
+- Claude hears once per limit window, in one short line, that the plan's 5-hour or week use passed 80%, with the number and the time it resets. The line tells it, at your prompt or as a step of its plan is done, and asks nothing of it; before, only the sidebar showed the number.
 
 ### Changed
 
