@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
 import { startedBySession } from "../../../plugin/hooks/lib/lines.mjs";
+import { answerStart, markRaise, markStart, takeStart } from "../../../plugin/hooks/lib/pending-start.mjs";
 import { boundary, call, events, runPreToolUse, writeTranscript } from "./run.mjs";
 
 const entry = () => call("Skill", { skill: "empstack:empstack" });
@@ -260,6 +261,30 @@ test("a session the lead starts reaches the app as sent, and a record under its 
   assert.equal(await start(lead, { proposal_id: "task-1" }), undefined);
   assert.equal(await start([prompt("fix it")], { ...bare, prompt: "Goal: another." }), undefined);
   assert.equal(records().length, 1);
+});
+
+test("a raise its starter never finished holds up no later session of the same brief, and a fresh one is waited for", async () => {
+  const files = new Map();
+  const io = {
+    stateRoot: async () => "/s",
+    list: async (dir) => [...files.keys()].map((path) => ({ name: path.slice(dir.length + 1) })),
+    read: async (path) => files.get(path),
+    write: async (path, text) => void files.set(path, text),
+    remove: async (path) => void files.delete(path),
+  };
+  const waited = [];
+  const take = (now) => takeStart(io, "Goal: x.", async (file) => (waited.push(file), false), async () => 0, now);
+  const minute = 60_000;
+  await markStart(io, "Goal: x.", { unwatched: true }, 0);
+  // Its permission card stood open for 20 minutes, and the starter died once the app had answered.
+  const dead = await markRaise(io, "Goal: x.", { model: "opus" }, 0);
+  await answerStart(io, dead, 20 * minute);
+  assert.deepEqual(await take(23 * minute), { unwatched: true, at: 0 });
+  assert.deepEqual(waited, []);
+  const own = await markRaise(io, "Goal: x.", { model: "haiku" }, 23 * minute);
+  await answerStart(io, own, 24 * minute);
+  assert.equal((await take(24 * minute + 5_000))?.model, "haiku");
+  assert.deepEqual(waited, [own]);
 });
 
 test("nested sessions start sessions: forbid refuses start_session in a session another session started, and nothing else", async () => {
