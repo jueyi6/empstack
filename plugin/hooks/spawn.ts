@@ -170,7 +170,8 @@ export async function lacksAgentTool($: EngineInterface, agentId: string) {
 // A fork reads its parent's cache, so its list stays the parent's.
 export async function startsNone($: EngineInterface, e: AgentSpawnInput) {
   if (e.fork || mayStartAgents({ depth: e.parentAgentId === undefined ? 1 : 2, brief: e.prompt }, board.nestedSubagents)) return false
-  return isInEmpstack($).catch(() => false)
+  // Read anew, as the gate does: a compaction that drops the empstack skill lifts it.
+  return $.session.info().then(({ transcriptPath }) => isEmpstackSession(transcriptPath, io($))).then(Boolean, () => false)
 }
 
 // In an empstack session a worker's brief opens with the worker rules (lib/contract.mjs).

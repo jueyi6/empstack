@@ -2006,6 +2006,20 @@ test("in an empstack session the Agent tool is off the list of a subagent that m
   expect([await isOffered(plain), await isOffered(free)]).toEqual([false, true])
 })
 
+test('once a compaction has dropped the empstack skill, a new subagent keeps the Agent tool, as the gate lets it start its own again', async ($, on) => {
+  on('tool.offer', () => ({ isOffered: true }) as never)
+  const before = jsonl(said('fix it'), used('Skill', { skill: 'empstack:empstack' }))
+  const { disk } = engine(on, { switches: '', disk: { '/t.jsonl': before } })
+  await $.session.start(START)
+  const isOffered = async () => {
+    const { agentId } = (await $.agent.spawn({ ...SPAWN, prompt: 'Goal: x.' } as never)) as { agentId: string }
+    return ((await $.tool.offer({ tool: 'Agent', for: 'list', provider: { kind: 'engine' }, agentId } as never)) as { isOffered: boolean }).isOffered
+  }
+  expect(await isOffered()).toBe(false)
+  disk.set('/t.jsonl', before + jsonl({ type: 'system', subtype: 'compact_boundary' } as never, said('go on')))
+  expect(await isOffered()).toBe(true)
+})
+
 test('a tool list asked for before its spawn has come back waits for it, half a second at most', async ($, on) => {
   on('tool.offer', () => ({ isOffered: true }) as never)
   let release = () => {}
