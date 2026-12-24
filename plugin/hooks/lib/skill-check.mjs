@@ -21,6 +21,7 @@ const DAY = 86_400_000;
 const INERT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|woff2?|ttf|otf|eot|mp[34]|wav|ogg|flac|webm|mov|pdf|docx|xlsx|pptx|ds_store)$/i;
 const DOC = /\.(md|mdx|markdown|txt|rst|adoc)$|(^|\/)(licen[cs]e|notice|authors|changelog|readme)[^/]*$/i;
 const DATA = /\.(json|jsonl|ya?ml|toml|lock|xml|xsd|css|html?|svg|csv|tsv|log|map|gitignore|npmignore|editorconfig)$/i;
+const SCRIPT = /\.(bat|cmd|ps1|psm1|vbs|ahk|sh|bash|zsh|py|rb|pl|php|lua|r|[cm]?[jt]sx?)$/i;
 const PYTHON_CACHE = /(^|\/)__pycache__\/|\.pyc$/;
 // What Python wrote there itself, and writes again from the source when it is gone.
 const PYTHON_MADE = /(^|\/)__pycache__\/[^/]+\.pyc$/;
@@ -52,6 +53,11 @@ function textIn(bytes) {
     return undefined;
   }
 }
+
+// A script or a page of text that is no clean UTF-8, such as a .bat in Windows' Korean code page. Its commands are ASCII
+// in every such encoding, so they read whole and the other letters come out as marks.
+const looseTextIn = (path, bytes) => ((SCRIPT.test(path) || DOC.test(path)) && !bytes.includes(0) ? new TextDecoder().decode(bytes) : undefined);
+const LOOSE = "in an older encoding or with control characters, so some letters may be unreadable";
 
 function decoded(run) {
   if (/^[0-9a-f]+$/i.test(run)) return run.length % 2 ? undefined : Uint8Array.from(run.match(/../g), (pair) => parseInt(pair, 16));
@@ -102,10 +108,11 @@ const isCode = (path) => !DOC.test(path) && !DATA.test(path);
 function kindOf({ path, bytes }) {
   if (PYTHON_CACHE.test(path)) return { kind: "cache" };
   if (isProgram(bytes)) return { kind: "program" };
-  const text = textIn(bytes);
+  const clean = textIn(bytes);
+  const text = clean ?? looseTextIn(path, bytes);
   if (text === undefined) return { kind: isMedia(bytes) ? "media" : INERT.test(path) ? "inert" : "unknown" };
   const acts = ACTS.test(text);
-  return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, acts } : { kind: "plain" };
+  return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, isLoose: clean === undefined } : { kind: "plain" };
 }
 
 async function walk(dir, io) {
@@ -196,7 +203,7 @@ async function gather({ files, links, isCut }, packages, isKnownFolder, io) {
   const blocks = [];
   const leftOut = new Set();
   const budget = { left: MAX_OUT };
-  for (const { path, kind, text, acts } of files) {
+  for (const { path, kind, text, isLoose } of files) {
     if (same.has(path) || kind === "plain") {
       leftOut.add(path);
       continue;
@@ -205,7 +212,7 @@ async function gather({ files, links, isCut }, packages, isKnownFolder, io) {
     if (kind === "cache" && !isKnownFolder) unresolved.push({ file: path, why: "compiledPython" });
     if (kind !== "read") continue;
     const note = notes.get(path);
-    blocks.push({ file: path, note, text });
+    blocks.push({ file: path, note: isLoose ? [note, LOOSE].filter(Boolean).join("; ") : note, text });
     if (!isCode(path)) continue;
     if (note !== undefined && note !== UNCOMPARED) unresolved.push({ file: path, why: note.startsWith("not in") ? "notInNpm" : "differs", detail: note.split(" of ").at(-1) });
     const { layers, shut } = layersOf(text, budget);

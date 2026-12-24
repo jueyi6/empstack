@@ -56,6 +56,7 @@
 - Skill security check: `Check with VirusTotal` uploaded files that held GitLab, Hugging Face, npm or Stripe keys, a Slack hook, a web token, a written-out password or an address with one. Such files now stay behind, and the result names each file that was not sent.
 - Skill security check: an answer typed into the box in your own words, such as "I wrote it, just run it", reached Claude as "The person chose not to run it". Claude now gets your words, and how to ask you again.
 - Skill security check: the reviewer was not told that a skill's own `.git` folder is left unread, saw only the first part of a gzip text made of several, and got file names as bare text that could pass for instructions. All three are closed.
+- Skill security check: a script saved in an older encoding, such as a `.bat` in Windows' Korean code page, or holding one stray control character was called "not text" and never read. The reviewer now reads it.
 - Skill security check: a script that lies in the skills folder itself, such as `~/.claude/skills/build.py`, could never run: the check took the file for a skill's folder and failed each time. It belongs to no skill, so it now runs like any other script.
 
 ## 0.15.51.28 (2026-12-24)
