@@ -195,6 +195,12 @@ test("a saved output counts where its call ran, and is followed when that agent 
   assert.deepEqual(t.rows().filter(({ cue }) => cue === "fold-stub").map(({ k, who, r }) => [k, who, r]), [["shown", "main", 1], ["used", "main", undefined], ["shown", "a1", 0]]);
 });
 
+test("the save-then-view note at the end of an output is a cue", () => {
+  const run = use("Bash", { command: "npm test" });
+  const shown = judge([says(run), result(run.id, `a 1\na 2\n${noteOf("a 1\na 2\n")}`)]).filter(({ k }) => k === "shown");
+  assert.deepEqual(shown.map(({ cue }) => cue), ["fold-note"]);
+});
+
 test("the spawn rules a refused Agent call carries are a cue of their own", () => {
   const spawn = use("Agent", { prompt: "x" });
   const denial = "[empstack] This Agent call names no `model`, so it would run on yours.";

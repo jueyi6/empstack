@@ -43,7 +43,7 @@ test("every request starts with the bytes of the one before", () => {
 test("a long result other than Read is a stub from its first send; a short one and a Read stay whole", () => {
   const blocks = sent.at(-1).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
   const of = (id) => stubText(blocks.find((b) => b.tool_use_id === id));
-  assert.match(of("toolu_1"), /^\[120 lines, \d+ chars, first line: "INFO worker 0 tick 0"\. Shown to you in full once/);
+  assert.match(of("toolu_1"), /^\[120 lines, \d+ chars, first line: "INFO worker 0 tick 0"\. Shown to you in full for one step/);
   assert.ok(of("toolu_1").includes(`saved copy at ${DIR}/empstack-fold-toolu_1.txt rather than recall it`));
   assert.equal(of("toolu_2"), "ok");
   assert.equal(of("toolu_3"), big(3));
@@ -84,6 +84,23 @@ test("the full text goes after the system messages Claude Code put after the res
   assert.equal(body.messages[2], notice);
   const replay = { messages: [call("toolu_a"), result("toolu_a", big(1)), notice, { role: "user", content: "next" }] };
   assert.deepEqual(stub(replay, DIR, new Set(["toolu_a"])), []);
+});
+
+test("a result whose full text has no place in the request keeps it", () => {
+  const notice = { role: "system", content: "notice" };
+  const body = { messages: [call("toolu_a"), result("toolu_a", big(1)), notice, { role: "user", content: "next" }] };
+  stub(body, DIR, new Set(["toolu_a"]));
+  assert.equal(body.messages[1].content[0].content, big(1));
+});
+
+// The API takes the system message out after one step, and the model then read a stub that points at it as a text that
+// never came.
+test("the stub says its full text was seen and is gone, and no text gives another lifetime", () => {
+  const body = { messages: [call("toolu_a"), result("toolu_a", big(1))] };
+  stub(body, DIR, new Set(["toolu_a"]));
+  assert.match(body.messages[1].content[0].content, /for one step, in a system message after this result: if it is not there now, you saw it/);
+  assert.match(body.messages[2].content, /^Full output of tool call toolu_a, shown for this step only\./);
+  assert.doesNotMatch(noteOf(LOG), /every request|next message/);
 });
 
 test("a preview of an output Claude Code saved itself stays whole", () => {
@@ -155,7 +172,7 @@ test("the note goes on log-shaped output only, and counts its patterns", () => {
   const prose = Array.from({ length: 300 }, (_, i) => [0, 1, 2, 3, 4].map((k) => words[(i * 7 + k * 5 + i * k) % words.length]).join(" ")).join("\n");
   assert.ok(log.length >= NOTE_MIN && logShaped(log));
   assert.equal(logShaped(prose), false);
-  assert.match(noteOf(log), /^\[This output was ~\d+\.\dk tokens, and it rides along in every request until the user's next message\. 300 of its 300 lines follow 1 repeating patterns\./);
+  assert.match(noteOf(log), /^\[This output was ~\d+\.\dk tokens\. 300 of its 300 lines follow 1 repeating patterns\./);
 });
 
 test("models that take system messages in messages[], and none else", () => {

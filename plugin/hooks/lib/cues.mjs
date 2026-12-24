@@ -280,7 +280,7 @@ export function tracker({ stubs = new Map() } = {}) {
         if (cut >= 0) show(who, "subagents-reference", denial.slice(cut + 2), at);
       }
       else if (text.includes(REREAD.slice(0, 40)) && text.length < REREAD.length + 40) show(who, "reread", REREAD, at);
-      const note = /\n(\[This output was ~[\d.]+k tokens, and it rides along[^\n]*\])/.exec(text)?.[1];
+      const note = /\n(\[This output was ~[\d.]+k tokens[^\n]*\])/.exec(text)?.[1];
       if (note) show(who, "fold-note", note, at);
       const size = stubs.get(block.tool_use_id);
       if (size !== undefined) show(who, "fold-stub", `${PREFIX}${block.tool_use_id}`, at, { tokens: size });
