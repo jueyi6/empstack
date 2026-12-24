@@ -697,7 +697,10 @@ test("VirusTotal's answer is kept with the verdict and shown, an engine count of
   assert.deepEqual([kept.isAllowed, canAskOutside(kept), w.reviews.length], [false, false, 1]);
   const asked = question("x", kept, wordsIn("English"));
   assert.match(asked, /VirusTotal: 0 of 60 antivirus engines call it dangerous, which does not prove it safe\. Its AI says malicious: Sends keys\.\nNot sent, since they may hold keys: \.env\nAdvice: Turn this skill off$/);
-  assert.match(question("x", kept, wordsIn("Korean")), /VirusTotal: 백신 60개 중 0개가 위험 판정\. 0개라고 안전하다는 뜻은 아님\. AI는 악성 판정: Sends keys\.\n열쇠나 비밀번호가 들었을 수 있어서 안 보낸 파일: \.env\n/);
+  assert.match(question("x", kept, wordsIn("Korean")), /VirusTotal: 백신 60개 중 0개가 위험 판정\. 0개라고 안전하다는 뜻은 아님\. AI는 악성 판정\. VirusTotal이 영어로 쓴 설명: "Sends keys\."\n열쇠나 비밀번호가 들었을 수 있어서 안 보낸 파일: \.env\n/);
+  const calm = question("x", { ...kept, outside: { ...kept.outside, ai: [{ verdict: "benign", analysis: "Counts words." }] } }, wordsIn("Korean"));
+  assert.match(calm, /AI는 이상 없음 판정\.\n/);
+  assert.doesNotMatch(calm, /Counts words/, "the verdict says it already");
 });
 
 test("once the box is gone the person reads a note written to them, not the model's copy", () => {
