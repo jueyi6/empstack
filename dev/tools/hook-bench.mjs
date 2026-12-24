@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Times the hooks per event: each command plugin/hooks/hooks.json registers, run
 // through sh as Claude Code runs it, with fixture input from
-// dev/tests/hooks/fixtures/events.json in scratch state; and, in process, the
-// hooks module's checks. Prints median and p90 ms per case, and per
+// dev/tests/hooks/fixtures/events.json and a 3 MB transcript in scratch state;
+// and, in process, the hooks module's checks. Prints median and p90 ms per case, and per
 // event the sum of its cases' medians, so a hook that moved from a command to
 // the module, or was added, is compared too.
 //   node dev/tools/hook-bench.mjs [--base <ref>] [--runs 15] [--save <name>] [--compare <name>]
@@ -12,11 +12,13 @@
 // --save/--compare keep this tree's numbers under os.tmpdir()/empstack-bench
 // and hold them to the same rule. Exits 1 too when the run left a new
 // untracked or ignored file (a __pycache__, say) in this checkout.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { agentFile } from "../../plugin/hooks/lib/lines.mjs";
+import { buildRepo, buildTranscript } from "./long-session.mjs";
 import { count, events, git, hookCommands, hookEnv, isMain, loadBaseline, pluginRoot, root, runHook, saveBaseline, table, worktree } from "./measure.mjs";
 
 export function percentile(values, p) {
@@ -50,15 +52,26 @@ export function eventTotals(byId) {
   return totals;
 }
 
-const fixture = (event, cwd) => {
+// What every event names: a repository and a 3 MB session in it, its subagent's as long. The hooks spend
+// most of a turn end on reading these.
+export function session(dir) {
+  const cwd = join(dir, "repo");
+  const transcript_path = join(dir, "session.jsonl");
+  const agent_transcript_path = agentFile(transcript_path, events().SubagentStop.agent_id);
+  mkdirSync(dirname(agent_transcript_path), { recursive: true });
+  const text = buildTranscript(cwd, buildRepo(cwd, 200), 3 * 2 ** 20).map((line) => `${JSON.stringify(line)}\n`).join("");
+  for (const path of [transcript_path, agent_transcript_path]) writeFileSync(path, text);
+  return { cwd, transcript_path, agent_transcript_path };
+}
+
+export const fixture = (event, at) => {
   const all = events();
-  return { ...(all[event] ?? { ...all.Stop, hook_event_name: event, reason: "other" }), cwd };
+  return { ...(all[event] ?? { ...all.Stop, hook_event_name: event, reason: "other" }), ...at };
 };
 const safe = (text) => String(text || "unknown").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 200);
 
-async function runner(tree, c, scratch) {
+async function runner(tree, c, scratch, at) {
   const env = hookEnv(join(tree, "plugin"), scratch);
-  const repo = join(scratch, "repo");
   const load = async (rel) => (existsSync(join(tree, rel)) ? import(pathToFileURL(join(tree, rel)).href) : {});
   const { testIo } = await load("dev/tests/hooks/run.mjs");
   const { preToolUse } = await load("plugin/hooks/lib/pretool.mjs");
@@ -73,7 +86,7 @@ async function runner(tree, c, scratch) {
     // The module starts it in the background.
     io.te = { ...io.te, start: async () => {} };
     let n = 0;
-    const send = (event) => fn({ ...fixture(event, repo), tool_use_id: `bench${n++}` }, io);
+    const send = (event) => fn({ ...fixture(event, at), tool_use_id: `bench${n++}` }, io);
     // TokenEconomizer leaves out a session until its first prompt, and a Stop with no call before it ends no turn.
     if (fn === handle) await send("UserPromptSubmit");
     return async () => {
@@ -84,7 +97,7 @@ async function runner(tree, c, scratch) {
   }
   const cmd = hookCommands(join(tree, "plugin")).find((h) => h.event === c.event && h.label === c.label);
   if (!cmd) return;
-  const input = fixture(c.event, repo);
+  const input = fixture(c.event, at);
   return async () => check(runHook(cmd.command, input, env));
 }
 
@@ -111,6 +124,7 @@ async function main() {
   const tree = opt.base && worktree(opt.base);
   const trees = { now: root, ...(tree && { base: tree.dir }) };
   const cases = caseList(hookCommands(pluginRoot), tree ? hookCommands(join(tree.dir, "plugin")) : []);
+  const at = session(scratch);
   const results = Object.fromEntries(cases.map((c) => [c.id, {}]));
   const errors = [];
   let baseLeft = [];
@@ -122,7 +136,7 @@ async function main() {
         const s = join(scratch, name, safe(c.id));
         mkdirSync(s, { recursive: true });
         try {
-          const once = await runner(dir, c, s);
+          const once = await runner(dir, c, s, at);
           if (!once) continue;
           await once(); // warm-up: Python's bytecode, the te-hook Python record
           run[name] = once;

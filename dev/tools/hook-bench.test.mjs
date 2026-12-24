@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { added, caseList, eventTotals, percentile, regressed, stats } from "./hook-bench.mjs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { added, caseList, eventTotals, fixture, percentile, regressed, session, stats } from "./hook-bench.mjs";
 
 test("median and p90 are nearest-rank", () => {
   const ms = [5, 1, 4, 2, 3, 10, 9, 8, 7, 6];
@@ -39,4 +42,19 @@ test("an event's total sums its cases", () => {
     "PreToolUse module": undefined,
   };
   assert.deepEqual(eventTotals(byId), { Stop: 400, PreToolUse: 120 });
+});
+
+test("a turn end is timed over a transcript as long as a real session's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-hook-bench-test-"));
+  try {
+    const at = session(dir);
+    const size = (path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+    const stop = fixture("Stop", at);
+    const subagentStop = fixture("SubagentStop", at);
+    assert.ok(size(stop.transcript_path) > 2 ** 20, `${stop.transcript_path} holds ${size(stop.transcript_path)} bytes`);
+    assert.ok(size(subagentStop.agent_transcript_path) > 2 ** 20);
+    assert.ok(size(join(stop.cwd, "lib.mjs")) > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
