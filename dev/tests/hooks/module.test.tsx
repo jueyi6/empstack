@@ -2896,6 +2896,8 @@ test('skill check: a pattern checks each skill it matches, and a name nobody can
   expect(await bash('node .claude/skills/zz*/check.mjs; node .claude/skills/zz$1/check.mjs')).toBeUndefined()
   expect([reviews.length, calls.length]).toEqual([0, 1])
   expect(await bash('for d in .claude/skills/t*/; do node "$d/check.mjs"; done')).toMatch(/"tsc" was stopped/)
+  // A folder the command alone knows is looked for from where it starts.
+  for (const to of ['$(git rev-parse --show-toplevel)', '$ROOT', '$(pwd)/..']) expect(await bash(`cd "${to}" && node .claude/skills/tsc/check.mjs`)).toMatch(/"tsc" was stopped/)
   expect(reviews).toHaveLength(1)
 })
 

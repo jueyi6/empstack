@@ -1,4 +1,5 @@
 // Which loose skills a shell command runs a file of, read without running it.
+import { upward } from "./locks.mjs";
 import { claudeDir as claudeDirOf } from "./paths.mjs";
 import { fromPowerShell, programOf, splitFindExpression, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
@@ -16,6 +17,7 @@ const FOLDER_WORK = list(
   "rm rmdir mv cp mkdir touch ln sed gsed test [ [[ zip unzip tar cat ls dir head tail less more wc file stat rg grep egrep fgrep tree diff cmp git gh echo printf chmod chown du sort uniq cut tr jq tee basename dirname realpath readlink remove-item move-item copy-item rename-item new-item get-content get-childitem get-item select-string set-content add-content out-file test-path write-output write-host del erase rd md copy move ren type",
 );
 const COPIES = list("cp mv ln rsync install copy-item move-item copy move xcopy robocopy");
+const FETCHES = /\b(?:curl|wget|iwr|invoke-webrequest)\b/i;
 const WRITES = list("tee tee-object set-content sc add-content out-file");
 // Programs whose block goes over what is piped into them.
 const OVER_EACH = list("foreach-object % foreach where-object ? where");
@@ -26,7 +28,16 @@ const SHELL = /^(?:ba|z|da|k|fi)?sh$/;
 const INTERPRETER = /^(?:node|bun|deno|python[\d.]*|pythonw|py|ruby|perl|php|pwsh|powershell|cmd)$/;
 const EVALS = list("eval iex invoke-expression");
 // The option whose next word is the program itself, for each kind of interpreter.
-const inline = (program) => (SHELL.test(program) ? /^-[a-z]*c$/ : POWERSHELLS.has(program) ? /^-co?m?m?a?n?d?$/i : program === "cmd" ? /^\/{1,2}[ck]$/i : /^(?:-[a-z]*[ceE]|-p|--eval|--print)$/);
+const INLINE = [
+  [SHELL, /^-[a-z]*c$/],
+  [/^(?:pwsh|powershell)$/, /^-co?m?m?a?n?d?$/i],
+  [/^cmd$/, /^\/{1,2}[ck]$/i],
+  [/^py/, /^-[A-Za-z]*c$/],
+  [/^perl$/, /^-[A-Za-z0-9]*[eE]$/],
+  [/^ruby$/, /^-[a-z]*e$/],
+  [/^php$/, /^-[rBRE]$/],
+];
+const inline = (program) => INLINE.find(([name]) => name.test(program))?.[1] ?? /^(?:-[a-z]*[ep]|--eval|--print)$/;
 // What an interpreter reads as data when it is not the file it was told to run.
 const TEXT = /\.(?:md|mdx|markdown|txt|rst|json|jsonl|ya?ml|toml|lock|xml|css|html?|svg|csv|tsv|log|png|jpe?g|gif|webp|pdf)$/i;
 // Programs told where a project is by its `Cargo.toml` or `pom.xml`.
@@ -53,7 +64,7 @@ function isReading(program, code, isThere) {
 // A run that only looks: a version, a syntax check, a module of Python's own that opens a file.
 function isLook(program, args, isThere) {
   if (args.length === 1 && /^(?:--version|-v|-V|--help)$/.test(args[0])) return true;
-  if ((program === "node" && args[0] === "--check") || (SHELL.test(program) && args[0] === "-n")) return !args.slice(1).some((arg) => arg.startsWith("-"));
+  if ((program === "node" && /^(?:-c|--check)$/.test(args[0])) || (SHELL.test(program) && args[0] === "-n")) return !args.slice(1).some((arg) => arg.startsWith("-"));
   if (languageOf(program) === "python" && args[0] === "-m") return !isThere && /^(?:json\.tool|py_compile|zipfile|tarfile)$/.test(args[1] ?? "");
   return program === "npm" && /^(?:ls|view|outdated|why)$/.test(args[0] ?? "");
 }
@@ -126,13 +137,19 @@ function joined(command) {
 const shellOf = (text) => fromPowerShell(text).replace(VALUES, "$1 echo ");
 
 // A word as the paths it can hold: itself, and where it is a text of its own (`-c "..."`, `"$(...)"`) the words in it.
-const piecesOf = (word) => (/[\s;|&<>()`"']/.test(word) ? [...(/^(?:[/~.{]|[A-Za-z]:\/)/.test(word) ? [word] : []), ...word.split(/[\s;|&<>()`"',]+/)] : [word]);
+const piecesOf = (word) => (/[\s;|&<>()`"']/.test(word) ? [...(/^(?:[/~.{$]|[A-Za-z]:\/)/.test(word) ? [word] : []), ...word.split(/[\s;|&<>()`"',]+/)] : [word]);
 
 // Whether a folder's name, or a script's beside the skills, can be what a pattern or an unresolved variable in `pattern` stands for.
 export function fits(name, pattern, isFile = false) {
   if (name.startsWith(".") || name === "synced" || (isFile && (!pattern.includes(".") || TEXT.test(name)))) return false;
   const source = pattern.replace(/\$(?:\{[^}]*\}|\w+)/g, "*").replace(/[\\^$.|+(){}[\]]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".").replace(/\\\[!?(.*?)\\\]/g, ".");
   return new RegExp(`^${source}$`, "i").test(name);
+}
+
+// Where a skill's folder can lie too when it is not at `path`, as after `cd "$(git rev-parse --show-toplevel)"`: in `cwd` and the folders above.
+export function* elsewhere(path, cwd) {
+  const [tail] = /\/\.(?:claude|agents|codex|cursor)\/skills\/[^/]+$/i.exec(path) ?? [];
+  if (tail) for (const at of upward(cwd.replace(/\\/g, "/"))) if (at + tail !== path) yield at + tail;
 }
 
 // The value of an option in any of its spellings: `-C dir`, `-Cdir`, `--directory dir`, `--directory=dir`.
@@ -234,11 +251,13 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
         const [url = "", target] = rest.filter((arg, i) => !arg.startsWith("-") && !/^(?:-[bocju]|--(?:depth|branch|origin|config|jobs|reference|template|filter))$/.test(rest[i - 1] ?? ""));
         note(target ?? `${dir}/${nameIn(url).replace(/\.git$/, "")}`);
       }
-    } else if (COPIES.has(program) && plain.length > 1) {
+    } else if (program === "gh" && plain[0] === "repo" && plain[1] === "clone" && plain[2]) note(plain[3] ?? `./${nameIn(plain[2])}`);
+    else if (program === "tee" && FETCHES.test(whole)) for (const path of plain) note(path);
+    else if (COPIES.has(program) && plain.length > 1) {
       const target = into ?? plain.at(-1);
       note(target, plain.filter((arg) => arg !== target));
     } else if (opened) note(opened, plain.filter((arg) => arg !== opened));
-    else if (/^(?:curl|wget|iwr|invoke-webrequest)$/.test(program)) {
+    else if (FETCHES.exec(program)?.[0] === program) {
       const file = program === "curl" ? args.find((_, i) => /^(?:-[a-zA-Z]*o|--output)$/.test(args[i - 1] ?? "")) : program === "wget" ? valueOf(args, "-O", "--output-document") : args.find((_, i) => /^-outf/i.test(args[i - 1] ?? ""));
       if (file) note(file);
       else if (program === "wget" || args.some((arg) => /^-[a-zA-Z]*O/.test(arg))) note(valueOf(args, "-P", "--directory-prefix") ?? ".");

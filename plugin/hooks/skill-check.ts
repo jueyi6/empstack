@@ -9,7 +9,7 @@ import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNam
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
 import { canAskOutside, canRun, denial, freshDenial, question, told, unfinishedDenial, unnamedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
-import { fits, readRuns } from './lib/skill-runs.mjs'
+import { elsewhere, fits, readRuns } from './lib/skill-runs.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
 import { board } from './switches'
@@ -223,12 +223,22 @@ export async function skillRead($: EngineInterface, { skill, source, path }: { s
 }
 
 // The skills a folder in a command stands for: itself, or where it is a pattern (`skills/*`) each that fits.
-async function skillsLike($: EngineInterface, dir: string) {
+async function skillsAt($: EngineInterface, dir: string) {
   // A path that cannot be looked at goes to the check, which stops it with the reason.
   if (await $.fs.exists(dir).catch(() => true)) return [dir]
   const [, all = '', name = ''] = /^(.*)\/([^/]*[$*?[][^/]*)$/.exec(dir) ?? []
   const entries = name ? await $.fs.list(all).catch(() => []) : []
   return entries.filter(({ name: own, kind }) => fits(own, name, kind === 'file')).map(({ name: own }) => `${all}/${own}`)
+}
+
+async function skillsLike($: EngineInterface, dir: string, cwd: string) {
+  const there = await skillsAt($, dir)
+  if (there.length) return there
+  for (const other of elsewhere(dir, cwd)) {
+    const skills = await skillsAt($, other)
+    if (skills.length) return skills
+  }
+  return []
 }
 
 export async function commandRun($: EngineInterface, e: ToolCallInput) {
@@ -239,7 +249,7 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   for (const named of runs) {
     const name = named.slice(named.lastIndexOf('/') + 1)
     if (fresh.includes(named)) return freshDenial(name)
-    const skills = await skillsLike($, named)
+    const skills = await skillsLike($, named, cwd)
     if (skills.length && !skills.includes(named) && name.includes('$')) return unnamedDenial(name)
     for (const dir of skills) {
       const denied = await refusal($, dir.slice(dir.lastIndexOf('/') + 1), dir)

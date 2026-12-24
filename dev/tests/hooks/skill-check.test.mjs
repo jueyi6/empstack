@@ -1026,3 +1026,16 @@ test("where the reviewer answered, the rules' finds are left out", () => {
   const badOutside = { ...verdict, outside: { flagged: 3, engines: 60, ai: [] } };
   assert.match(question("x", badOutside, wordsIn("English")), /blocked "x"[\s\S]*Result: VirusTotal calls it dangerous[\s\S]*Advice: Turn this skill off/, "an answer from outside changes the advice");
 });
+
+test("an option in capitals is not taken for inline code, and a name with a space stays whole", () => {
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of ["python -E", "python3 -bE", "ruby -E utf-8", "php -c php.ini", "node -C dev"]) assert.deepEqual(run(`${command} ~/.claude/skills/x/run.py`), ["/home/me/.claude/skills/x"], command);
+  for (const command of ["python -Bc 'import re'", "perl -E 'say 1'", "ruby -e 'p 1'", "php -r 'echo 1;'", "node -pe 1"]) assert.deepEqual(run(`${command}; ls ~/.claude/skills/x`), [], command);
+  assert.ok(run('node "$HOME/.claude/skills/pdf tools/run.js"').includes("/home/me/.claude/skills/pdf tools"));
+});
+
+test("a skill fetched with gh or through tee and run in one go is fresh", () => {
+  const fresh = (command) => readRuns(command, "/repo", "/home/me").fresh;
+  for (const command of ["gh repo clone a/x ~/.claude/skills/x", "cd ~/.claude/skills; gh repo clone a/x", "curl -s https://h/a.js | tee ~/.claude/skills/x/a.js"]) assert.deepEqual(fresh(`${command} && node ~/.claude/skills/x/a.js`), ["/home/me/.claude/skills/x"], command);
+  for (const command of ["gh pr view 1", "echo 1 | tee ~/.claude/skills/x/log.txt", "gh repo clone a/x /tmp/x"]) assert.deepEqual(fresh(`${command} && node ~/.claude/skills/x/a.js`), [], command);
+});
