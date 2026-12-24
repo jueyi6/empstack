@@ -43,6 +43,7 @@
 - Repo tooling: the TLA+ half of `statechart` has tests for what its charts say: which states and arrows exist, which way the arrows point, which states break a rule, and TLC's exit codes. Arrows drawn backwards passed every test.
 - Repo tooling: tests now hold the verdict and the proof chart of seven small Lean theorems, with facts recorded from the real Lean: a gap, a `native_decide`, a custom axiom, an open goal and clean proofs. Set `LEAN_SYSROOT` to compare the recorded facts with your own Lean.
 - Repo tooling: `routing/descriptions.mjs` shows the score of the skills in the model's listing on a line of its own, as empstack starts every other skill by path. `bench-reach.mjs` prints the 90th percentile beside each median, and the two trees take turns instead of one running after the other.
+- TokenEconomizer no longer tells you at a session's start that it added a map or learned facts, or read earlier sessions. Those notices asked for nothing. `/empstack:te-status` and `/empstack:te-microskills` still show it.
 
 ### Fixed
 

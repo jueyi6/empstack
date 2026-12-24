@@ -1,5 +1,4 @@
 // What TokenEconomizer says as a session starts. `seen` is the repository's notices.json, what the person was told already.
-import { sha1 } from "../identity.mjs";
 import { prunedLine } from "./toolprune.mjs";
 
 const MAP_HEADER = "# Repository map\nRanked key files and symbols (signatures only) of this repository. Consult it to find where things are before searching.\n\n";
@@ -13,21 +12,16 @@ export const isFresh = (source) => ["startup", "clear", "compact"].includes(sour
 
 export const mapBlock = (doc) => (doc?.map?.trim() ? MAP_HEADER + doc.map : "");
 
-export function withMap(block, session, seen, label) {
+export function withMap(block, session) {
   session.repomap_chars = length(block);
-  const isNews = !seen.repomap;
-  seen.repomap = true;
-  return { context: block, notice: isNews ? say(`added a map of ${label}'s key files and symbols to this session's context (~${Math.floor(length(block) / 4)} tokens; \`repomap=off\` to stop).`) : undefined };
+  return { context: block };
 }
 
 export const factsIn = (text) => text.split(/\r?\n/).filter((line) => line.startsWith("- ")).length;
 
-export async function withFacts({ rendered, rendered_ids }, session, seen, label) {
+export function withFacts({ rendered, rendered_ids }, session) {
   Object.assign(session, { injected_chars: length(rendered), ...(rendered_ids && { injected_ids: rendered_ids }) });
-  const digest = await sha1(rendered);
-  const isNews = seen.injection !== digest;
-  seen.injection = digest;
-  return { context: rendered, notice: isNews ? say(`added ${factsIn(rendered)} learned fact(s) about ${label} to this session's context (review with \`/empstack:te-microskills\`).`) : undefined };
+  return { context: rendered };
 }
 
 export const prunedAtStart = (removed) => ({ context: prunedLine(removed) });
@@ -62,5 +56,3 @@ export function paused(pausedAt, seen, cfg) {
 export const migrated = ({ sessions = 0, merged = 0 }) => ({
   notice: say(`state recorded by an earlier version is now filed by repository (${sessions} session(s) moved, ${merged} directory(ies) merged; nothing deleted) -- see \`/empstack:te-repos\`.`),
 });
-
-export const imported = (count, label) => ({ notice: `TokenEconomizer read ${Math.floor(count)} earlier session(s) of ${label} from Claude Code's history.` });

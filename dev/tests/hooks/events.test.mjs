@@ -144,19 +144,19 @@ const map = ["files", { "repos/<key>/repomap.json": { map: "src/a.py:\n  def b()
 const again = (source, extra) => ["start", { source, ...extra }];
 const inline = { TE_FOLD_SYNC: "1" };
 const SCENARIOS = {
-  "learned facts, told to the person once": { steps: [["start"], facts, again("clear"), again("resume"), again("compact")], config: { microskills: "envfacts" }, check: ({ seen, session }) => assert.deepEqual([seen.map(({ context, notice }) => [context.includes(FACTS), notice.includes("added 2 learned fact(s)")]), session.injected_ids], [[[false, false], [true, true], [false, false], [true, false]], ["f1", "f2"]]) },
+  "learned facts, given without a notice": { steps: [["start"], facts, again("clear"), again("resume"), again("compact")], config: { microskills: "envfacts" }, check: ({ seen, session }) => assert.deepEqual([seen.map(({ context, notice }) => [context.includes(FACTS), Boolean(notice)]), session.injected_ids], [[[false, false], [true, false], [false, false], [true, false]], ["f1", "f2"]]) },
   "learned facts in shadow mode": { steps: [["start"], facts, again("clear")], config: { microskills: "envfacts", shadow: true } },
   "tools pruned between sessions": { steps: [["prune", { tools: TOOLS }], ["start"], again("clear"), again("resume"), again("compact")], check: ({ seen }) => assert.deepEqual([/left out tools [^:]*: the tools of these MCP servers: srv \(3\)\./.test(said(seen)), seen.some(({ notice }) => notice)], [true, false]) },
   "a list of tools to prune that waits for a yes": { steps: [["start"], ["files", { "repos/<key>/claude/untool.json": { proposal: TOOLS } }], again("clear"), again("clear")], config: { toolprune: "propose" }, check: ({ seen }) => assert.equal(said(seen).match(/5 tool\(s\) went unused [^]*nothing changes until/g).length, 1) },
   "a list of tools to prune that could not be written": { steps: [["start"], ["files", { "repos/<key>/claude/untool.json": { proposal: TOOLS, auto_apply_refused: "the file is a link" } }], again("clear"), again("resume")], check: ({ seen }) => assert.match(said(seen), /could not be applied \(the file is a link\)/) },
   "side calls paused": { steps: [SIGNED_OUT, ["start"], again("clear")], config: { microskills: "distiller" }, check: ({ seen }) => assert.equal(said(seen).match(/so they are paused/g).length, 1) },
-  "earlier state moved and earlier sessions read": {
+  "earlier state moved, and earlier sessions read without a notice": {
     steps: [["files", { "index.json": { migration: { sessions: 2, merged: 1 } } }], ["start"], ["files", { "repos/<key>/claude/history.json": { state: "done", imported: 3 } }], again("clear"), again("clear")],
     vars: inline,
-    check: ({ seen }) => assert.deepEqual(seen.map(({ notice }) => /2 session\(s\) moved|read 3 earlier/.exec(notice)?.[0]), ["2 session(s) moved", "read 3 earlier", undefined]),
+    check: ({ seen }) => assert.deepEqual(seen.map(({ notice }) => /2 session\(s\) moved/.exec(notice)?.[0] ?? notice), ["2 session(s) moved", "", ""]),
   },
   "state still filed under an older key": { steps: [["clone"], ["start"], p(1), ["stop", { prompt_id: "p1" }], ["rekey"], again("startup", { session_id: "s-next" })], vars: inline, python: 1, check: ({ seen }) => assert.match(seen.at(-1).notice, /1 session\(s\) moved/) },
-  "a map of the repository at the start": { steps: [["start"], map, again("clear"), again("resume")], config: { repomap: "start", repomap_python: "no-aider" }, vars: inline, check: ({ seen }) => assert.match(said(seen), /# Repository map\n[^]*def b\(\)[^]*added a map of repo's key files/) },
+  "a map of the repository at the start": { steps: [["start"], map, again("clear"), again("resume")], config: { repomap: "start", repomap_python: "no-aider" }, vars: inline, check: ({ seen }) => assert.deepEqual([/# Repository map\n[^]*def b\(\)/.test(said(seen)), seen.some(({ notice }) => notice)], [true, false]) },
   "a map of the repository at the first prompt": { steps: [["start"], map, p(1), p(2)], config: { repomap: "on", repomap_python: "no-aider" }, vars: inline, python: 1, check: ({ seen }) => assert.equal(said(seen).match(/# Repository map/g).length, 1) },
   "a first prompt": { steps: [["start"], p(1)] },
   "two finished turns": { steps: [["start"], p(1), ["calls", { prompt_id: "p1", n: 3 }], ["stop", { prompt_id: "p1" }], p(2), ["stop", { prompt_id: "p2" }], p(3)] },

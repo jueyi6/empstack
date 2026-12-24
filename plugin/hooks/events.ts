@@ -6,7 +6,7 @@ import { handle } from './lib/events.mjs'
 // `below` runs meanwhile: the hooks beneath, which wait on nothing here.
 async function answer<Result extends object>($: EngineInterface, e: unknown, below: Promise<Result>) {
   const [under, answers] = await Promise.all([below, handle(e, io($))])
-  // A toast is gone in seconds. A session start's notices are said once ever, and a lasting one asks the person to act.
+  // A toast is gone in seconds. A session start's notices are said once, and both those and a lasting one ask the person to act.
   const isStart = (e as { hook_event_name?: string }).hook_event_name === 'SessionStart'
   for (const { notice, isLasting } of answers) if (notice) isStart || isLasting ? $.ui.log(notice) : $.ui.toast(notice)
   const contexts = answers.flatMap(({ context }) => context ?? [])

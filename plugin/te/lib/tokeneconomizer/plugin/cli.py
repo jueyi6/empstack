@@ -890,7 +890,6 @@ def cmd_upkeep(args):
              lambda: (ctx.host.name == "claude"
                       and denylist.lift_rules(ctx.store, ctx.repo.root)),
              lambda: "migration" in args.shown and repos.migration_notice(ctx.root),
-             lambda: "history" in args.shown and history.notice(ctx),
              lambda: repos.start_migration(ctx),
              lambda: history.maybe_start(ctx),
              lambda: (ctx.config.repomap != "off" and repomap.stale(ctx)
@@ -1249,7 +1248,7 @@ def build_parser():
     p.set_defaults(fn=cmd_fold)
     p = add("upkeep")
     p.add_argument("--session", required=True)
-    p.add_argument("--shown", action="append", default=[], choices=("migration", "history"),
+    p.add_argument("--shown", action="append", default=[], choices=("migration",),   # empstack
                    help="a notice the person has seen")
     p.set_defaults(fn=cmd_upkeep)
     p = add("judge")

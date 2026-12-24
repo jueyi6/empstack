@@ -199,10 +199,10 @@ function turnOf(session, key) {
 
 const logged = (session, cfg, entry) => void (session.log = [...(session.log ?? []), { ...entry, at: seconds(), shadow: cfg.shadow }].slice(-LOG_KEPT));
 
-function addMap(block, how, session, seen, { repo, cfg }) {
+function addMap(block, how, session, { cfg }) {
   session.repomap_done = true;
   logged(session, cfg, { kind: "repomap", chars: block.length, how });
-  return block && !cfg.shadow ? start.withMap(block, session, seen, repo.label) : undefined;
+  return block && !cfg.shadow ? start.withMap(block, session) : undefined;
 }
 
 export async function sessionStart(input, io) {
@@ -214,8 +214,8 @@ export async function sessionStart(input, io) {
     return brokenConfig(input, io, teHome);
   }
   const { home, repo, dir, store, cfg, pausedAt } = at;
-  const files = [`${store}/notices.json`, `${store}/injection.json`, `${store}/untool_applied.json`, `${store}/untool.json`, `${store}/history.json`, `${home}/index.json`, `${dir}/repomap.json`];
-  const [told, injection, applied, untool, history, index, map] = (await Promise.all(files.map((path) => io.read(path)))).map(json);
+  const files = [`${store}/notices.json`, `${store}/injection.json`, `${store}/untool_applied.json`, `${store}/untool.json`, `${home}/index.json`, `${dir}/repomap.json`];
+  const [told, injection, applied, untool, index, map] = (await Promise.all(files.map((path) => io.read(path)))).map(json);
   const entry = hold(input, io, at, true);
   const session = await entry.session;
   const source = input.source || "startup";
@@ -227,7 +227,7 @@ export async function sessionStart(input, io) {
   // Without the mark an earlier version wrote it, and a fact there may hold a value someone typed. `te upkeep` clears it.
   if (cfg.microskills !== "off" && injection?.masked && injection.rendered && isFresh) {
     logged(session, cfg, { kind: "inject", chars: injection.rendered.length, facts: start.factsIn(injection.rendered), source });
-    if (!cfg.shadow) answers.push(await start.withFacts(injection, session, seen, repo.label));
+    if (!cfg.shadow) answers.push(start.withFacts(injection, session));
   }
   const here = await appliedIn(applied, repo.root, io);
   if (cfg.toolprune !== "off" && !cfg.shadow) answers.push(start.proposed(here, untool, cfg.toolprune, seen));
@@ -238,17 +238,13 @@ export async function sessionStart(input, io) {
   const shown = [];
   if (!cfg.shadow) {
     if (pausedAt && (cfg.microskills.includes("distiller") || (at.isLocal && cfg.loopguard !== "off"))) answers.push(start.paused(pausedAt, seen, cfg));
-    // Python marks these two as shown, as it alone writes their files.
+    // Python marks this one as shown, as it alone writes the file.
     if (index?.migration && !index.migration.noticed) {
       shown.push("migration");
       answers.push(start.migrated(index.migration));
     }
-    if (history?.state === "done" && !history.noticed && history.imported >= 1) {
-      shown.push("history");
-      answers.push(start.imported(history.imported, repo.label));
-    }
   }
-  if (cfg.repomap === "start" && isFresh) answers.push(addMap(start.mapBlock(map), "cached", session, seen, at));
+  if (cfg.repomap === "start" && isFresh) answers.push(addMap(start.mapBlock(map), "cached", session, at));
 
   if (!same(seen, told ?? {})) await io.later(() => io.replace(`${store}/notices.json`, dump(seen)));
   await save(input, io, entry);
@@ -260,11 +256,7 @@ export async function sessionStart(input, io) {
 async function firstMap(input, io, at, session) {
   const made = await io.te.run(["repomap", "for-prompt"], at.repo.root, input.prompt ?? "").catch((error) => void io.report("te repomap", error));
   const { block = "", how = "none" } = json(made) ?? {};
-  const file = `${at.store}/notices.json`;
-  const seen = json(await io.read(file)) ?? {};
-  const answer = addMap(block, how, session, seen, at);
-  if (answer?.notice) await io.replace(file, dump(seen));
-  return answer;
+  return addMap(block, how, session, at);
 }
 
 // What tool pruning leaves out of this session: the list it started with, or the checkout's as it is now.
