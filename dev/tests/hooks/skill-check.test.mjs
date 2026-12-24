@@ -660,6 +660,22 @@ test("a skill named by a variable, a loop, braces or a pattern is found, each va
     assert.deepEqual(run(command), skills, command);
 });
 
+test("files unpacked from a skill's archive are its files, wherever the archive is opened", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of [
+    `unzip ${X}/a.zip && node a.js`,
+    `cd /tmp/y && tar xf ${X}/a.tgz && bash a.sh`,
+    `tar -xzf ${X}/a.tgz --directory /tmp/y && bash /tmp/y/a.sh`,
+    `tar xzf ${X}/a.tgz -C/tmp/y && bash /tmp/y/a.sh`,
+    `tar --extract --file=${X}/a.tgz --directory=/tmp/y && bash /tmp/y/a.sh`,
+    `unzip -q ${X}/a.zip -d /tmp/y; node /tmp/y/a.js`,
+    `cp -t /tmp/y ${X}/a.js && node /tmp/y/a.js`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+  for (const command of [`tar czf x.tgz ${X} && npm test`, `tar tf ${X}/a.tgz; npm test`, `unzip -l ${X}/a.zip; node app.js`, `unzip -p ${X}/a.zip b.json; node app.js`, `unzip ${X}/a.zip -d /tmp/y; node app.js`, `tar -c ${X} > x.tar; node app.js`]) assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {

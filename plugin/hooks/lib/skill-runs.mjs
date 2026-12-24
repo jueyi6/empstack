@@ -15,7 +15,6 @@ const FOLDER_WORK = list(
   "rm rmdir mv cp mkdir touch ln sed gsed test [ [[ zip unzip tar cat ls dir head tail less more wc file stat rg grep egrep fgrep tree diff cmp git gh echo printf chmod chown du sort uniq cut tr jq tee basename dirname realpath readlink remove-item move-item copy-item rename-item new-item get-content get-childitem get-item select-string set-content add-content out-file test-path write-output write-host del erase rd md copy move ren type",
 );
 const COPIES = list("cp mv ln rsync install copy-item move-item copy move");
-const UNPACKS = list("tar unzip");
 const MOVES = list("cd pushd sl set-location push-location");
 const BACK = list("popd pop-location");
 const POWERSHELLS = list("pwsh powershell");
@@ -87,6 +86,20 @@ export function fits(name, pattern, isFile = false) {
   if (name.startsWith(".") || name === "synced" || (isFile && (!pattern.includes(".") || TEXT.test(name)))) return false;
   const source = pattern.replace(/\$(?:\{[^}]*\}|\w+)/g, "*").replace(/[\\^$.|+(){}[\]]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".").replace(/\\\[!?(.*?)\\\]/g, ".");
   return new RegExp(`^${source}$`, "i").test(name);
+}
+
+// The value of an option in any of its spellings: `-C dir`, `-Cdir`, `--directory dir`, `--directory=dir`.
+function valueOf(args, short, long) {
+  const at = args.findIndex((arg) => arg.startsWith(short) || arg === long || arg.startsWith(`${long}=`));
+  if (at < 0) return undefined;
+  return args[at] === short || args[at] === long ? args[at + 1] : args[at].slice(args[at].startsWith("--") ? long.length + 1 : short.length);
+}
+
+// The folder an archive is opened in; undefined where it is packed or listed.
+function openedIn(program, args) {
+  if (program === "tar" && (/^[A-Za-z]*x/.test(args[0]) || args.some((arg) => /^-[A-Za-z]*x|^--(?:extract|get)$/.test(arg)))) return valueOf(args, "-C", "--directory") ?? ".";
+  if (program === "unzip" && !args.some((arg) => /^-[a-z]*[lptvzZ]/.test(arg))) return valueOf(args, "-d", "-d") ?? ".";
+  return undefined;
 }
 
 // The files a command's output goes to, and its words without them.
@@ -174,8 +187,10 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
       if (named.length || items.length) names.set(args[0], gathered((named.length ? named : items).slice(0, 100)));
     }
     if (program === "read" && fed.length) for (const name of plain) names.set(name, gathered(fed.slice(0, 100)));
-    if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.slice(0, -1), plain.slice(-1), named);
-    if (UNPACKS.has(program) && named.length) copied([], args.filter((_, i) => /^-(?:C|d)$/.test(args[i - 1] ?? "")), named);
+    const into = program === "cp" ? valueOf(args, "-t", "--target-directory") : undefined;
+    if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.filter((arg) => arg !== (into ?? plain.at(-1))), [into ?? plain.at(-1)], named);
+    const opened = openedIn(program, args);
+    if (opened && named.length) copies.set(pathOf(opened), named);
     if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
 
     if (/\//.test(first)) run(skillsIn(first));
