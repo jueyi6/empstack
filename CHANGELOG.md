@@ -151,6 +151,7 @@
 - Subagents that run tests side by side each hear of their own run. A note about another agent's tests could land on the wrong command, and the agent that ran them got none.
 - Tool output fold: a file that a command prints after doing something else (`date; cat notes.md`, `ls docs; sed -n 1,200p a.md`, `find … | xargs cat`) stays whole, as the docs say. Only the first program of a command was looked at, so Claude lost such a file after one step and read it again. Output that `tail` or `head` only shortens still folds, and so does a script's that the same command wrote with `cat > file`.
 - `statechart`: an arrow whose label ends in brackets of your own, such as `play [once loaded]`, keeps the condition from the other region: `play [once loaded, when on]`. The chart dropped it without a word and showed a step the model forbids, such as playing with no network.
+- `statechart`: a relative path in `TLA2TOOLS` or `JAVA` works. It failed with a message that blamed the spec. A jar that is not there, or a Java that does not start, is now named.
 
 ## 0.15.51.28 (2026-12-24)
 

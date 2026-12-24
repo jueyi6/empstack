@@ -185,8 +185,14 @@ const runToFiles = (
 
 // TLA2TOOLS and JAVA name what the person has; mise supplies only what they leave out.
 export async function findTlc(cwd: string, run = runChild, env: NodeJS.ProcessEnv = process.env) {
-  const { TLA2TOOLS, JAVA } = env;
-  if (TLA2TOOLS) return { jar: TLA2TOOLS, java: JAVA || "java" };
+  const { TLA2TOOLS } = env;
+  // TLC runs in a folder of its own, so a relative path is made absolute here. A bare name is looked up on PATH.
+  const JAVA = env.JAVA && path.basename(env.JAVA) !== env.JAVA ? path.resolve(env.JAVA) : env.JAVA;
+  if (TLA2TOOLS) {
+    const jar = path.resolve(TLA2TOOLS);
+    if (!fs.existsSync(jar)) throw new Error(`TLA2TOOLS names no file: ${jar}`);
+    return { jar, java: JAVA || "java" };
+  }
   const mise = (...args: string[]) => run("mise", args, { cwd, env: { ...env, MISE_CEILING_PATHS: cwd } });
   const wanted = JAVA ? [TLC_TOOL] : [TLC_TOOL, JAVA_TOOL];
   const where = () =>
@@ -315,17 +321,19 @@ export async function check(specFile: string, configFile: string): Promise<Check
       ["-o", "-I", folder, path.resolve(specFile)],
       ["-XX:TieredStopAtLevel=1"],
     );
+    if (xml.error)
+      throw new Error(
+        `Cannot start Java: ${xml.error.message}\nSet JAVA to a java binary (Java 11 or later).`,
+      );
     if (xml.status !== 0) {
-      const errors = xml.error
-        ? undefined
-        : sanyErrors(
-            await runJava(
-              "sany-errors",
-              "tla2sany.SANY",
-              [path.resolve(specFile)],
-              ["-XX:TieredStopAtLevel=1"],
-            ),
-          );
+      const errors = sanyErrors(
+        await runJava(
+          "sany-errors",
+          "tla2sany.SANY",
+          [path.resolve(specFile)],
+          ["-XX:TieredStopAtLevel=1"],
+        ),
+      );
       throw new Error(
         `SANY could not read ${specFile} (exit ${xml.status}):\n${errors ?? tail(xml)}`,
       );

@@ -71,3 +71,15 @@ test("a state nothing leads out of is a deadlock, unless the config turns that o
     assert.doesNotMatch(file("chart.mmd") ?? "", /breaks/);
   });
 });
+
+test("a jar or a java that is not there is named, and the spec is not blamed", { skip }, () => {
+  checkModel("Order", { config: "", env: { TLA2TOOLS: "tools/tla2tools.jar" } }, ({ status, stderr, dir }) => {
+    assert.equal(status, 2);
+    assert.equal(stderr.trim(), `TLA2TOOLS names no file: ${path.join(fs.realpathSync(dir), "tools", "tla2tools.jar")}`);
+  });
+  checkModel("Order", { config: "", env: { JAVA: "./no-java" } }, ({ status, stderr }) => {
+    assert.equal(status, 2);
+    assert.match(stderr, /^Cannot start Java: spawn \S+no-java ENOENT\nSet JAVA to a java binary \(Java 11 or later\)\.$/m);
+    assert.doesNotMatch(stderr, /Order\.tla/);
+  });
+});

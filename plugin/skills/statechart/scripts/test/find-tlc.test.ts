@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { findTlc } from "../run.ts";
 
@@ -29,4 +32,19 @@ test("with neither named, mise supplies TLC and a JDK", async () => {
   const found = await findTlc("/tmp", run, {});
   assert.equal(found.java, "/mise/tool");
   assert.ok(calls.some((args) => args.some((a) => a.startsWith("java"))));
+});
+
+test("a relative TLA2TOOLS or JAVA counts from the folder the command runs in, and a bare java from PATH", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-jar-"));
+  try {
+    const jar = path.join(dir, "tla2tools.jar");
+    fs.writeFileSync(jar, "");
+    const { run } = fakeMise();
+    const TLA2TOOLS = path.relative(process.cwd(), jar);
+    assert.deepEqual(await findTlc("/tmp", run, { TLA2TOOLS, JAVA: "./jdk/bin/java" }), { jar, java: path.resolve("jdk/bin/java") });
+    assert.deepEqual(await findTlc("/tmp", run, { TLA2TOOLS: jar, JAVA: "java17" }), { jar, java: "java17" });
+    assert.equal((await findTlc("/tmp", run, { JAVA: "jdk/bin/java" })).java, path.resolve("jdk/bin/java"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
