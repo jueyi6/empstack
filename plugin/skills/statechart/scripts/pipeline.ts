@@ -4,6 +4,7 @@ import { report } from "./backends/report.ts";
 import {
   type Answers,
   type Bug,
+  type Chart,
   type CheckedView,
   type CheckResult,
   type Graph,
@@ -20,6 +21,7 @@ import { loopCheck } from "./passes/loop-check.ts";
 import { bugs, drawOrder, walk } from "./passes/reach.ts";
 import { regionsLie } from "./passes/region-check.ts";
 import { drawRegions } from "./passes/regions.ts";
+import { messageOf } from "./run.ts";
 
 function* inParts(lines: string[]) {
   let start = 0;
@@ -58,10 +60,17 @@ export function compile(result: CheckResult, view: CheckedView) {
   const walked = walk(result.graph);
   const found = [...(result.paths ?? bugs(result.graph, walked))].sort(shortestFirst);
   for (const p of result.properties) if (p.bug) found.push({ rule: p.rule, ...p.bug });
-  const { chart, stories } =
-    found.length || !result.paths
-      ? project(result.graph, walked, view, found)
-      : { chart: undefined, stories: new Map<Bug, Story>() };
+  let chart: Chart | undefined;
+  let stories = new Map<Bug, Story>();
+  let failure: string | undefined;
+  if (found.length || !result.paths)
+    try {
+      ({ chart, stories } = project(result.graph, walked, view, found));
+    } catch (error) {
+      // The view answers wrongly for some state or step. TLC's result does not depend on it.
+      failure = messageOf(error);
+      ({ stories } = project(result.graph, walked, {}, found));
+    }
   const drawn = new Set<string>();
   for (const b of found) if (b.rule.kind !== "property") drawn.add(ruleKey(b.rule));
   // TLA+ names are case-sensitive and a disk may not be, so a name that matches an
@@ -75,11 +84,11 @@ export function compile(result: CheckResult, view: CheckedView) {
     taken.add(file.toLowerCase());
     traces.set(ruleKey(rule), { file, messages });
   }
-  const text = report(result, found, chart, stories, traces);
+  const text = report(result, found, chart, stories, traces, failure);
   const files = new Map<string, Iterable<string | Uint8Array>>();
   if (chart) files.set("chart.mmd", inParts(mermaidLines(chart)));
   files.set("report.md", [text]);
   files.set("tlc.out", plainText(result.messages));
   for (const { file, messages } of traces.values()) files.set(file, plainText(messages));
-  return { report: text, files, exit: result.exit };
+  return { report: text, files, failure, exit: failure === undefined ? result.exit : 2 };
 }

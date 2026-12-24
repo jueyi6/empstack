@@ -63,6 +63,7 @@ export function report(
   chart: Chart | undefined,
   stories: Map<Bug, Story>,
   traces: ReadonlyMap<string, { file: string }>,
+  failure: string | undefined,
 ) {
   const traceFile = (rule: Rule) => must(traces, ruleKey(rule)).file;
   let size = 0;
@@ -81,14 +82,18 @@ export function report(
   for (const t of graph.steps) if (must(graph.states, t.to).past) pastSteps++;
   const includes = (n: number) =>
     chart ? `, and the chart includes ${n === 1 ? "it" : "them"}` : "";
+  const noChart =
+    failure === undefined
+      ? undefined
+      : `The view failed, so the command drew no chart and names each state by its variables: ${failure}`;
   const out = [
     `# ${spec.module}`,
     "",
     paths
-      ? `TLC reached ${states.complete && !states.cut && states.distinct > CHART_STATES ? `${states.distinct.toLocaleString("en-US")} states, more than` : "more states than"} the chart budget of ${CHART_STATES}, so ${chart ? `the chart draws only the bug paths: ${size} states and ${arrows} arrows` : "the command wrote no chart.mmd"}.`
-      : `TLC reached ${graph.states.size - past - excluded} states and ${graph.steps.length - pastSteps} steps. The chart draws ${size} states and ${arrows} arrows.`,
+      ? `TLC reached ${states.complete && !states.cut && states.distinct > CHART_STATES ? `${states.distinct.toLocaleString("en-US")} states, more than` : "more states than"} the chart budget of ${CHART_STATES}${noChart ? `. ${noChart}` : `, so ${chart ? `the chart draws only the bug paths: ${size} states and ${arrows} arrows` : "the command wrote no chart.mmd"}.`}`
+      : `TLC reached ${graph.states.size - past - excluded} states and ${graph.steps.length - pastSteps} steps. ${noChart ?? `The chart draws ${size} states and ${arrows} arrows.`}`,
   ];
-  if (drawing)
+  if (chart && drawing)
     out.push(
       `TLC stopped the drawing run with exit ${drawing.status}, so the chart draws only the states that it reached before it stopped.`,
     );
@@ -112,6 +117,7 @@ export function report(
     out.push(`The view hides ${chart.quiet} steps, so the chart does not draw them.`);
   for (const { rule, outcome } of rules)
     if (
+      chart &&
       !paths &&
       rule.kind === "deadlock" &&
       outcome === "broken" &&

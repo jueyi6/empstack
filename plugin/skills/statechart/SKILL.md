@@ -56,6 +56,7 @@ TLC runs with one worker on the config as written. When a rule breaks, the comma
 
 - A rerun hits that cap or stops on an error → `report.md` lists the skipped rules under "Rules not checked" and the chart leaves them unmarked: they may hold or break. Remove the broken rules from the config or shrink the model to check them.
 - More than 500 states on the config as written → only bug paths are drawn, and no `chart.mmd` is written when no rule breaks. Every rule is still checked, and `report.md` gives the state count and each bug path. Shrink the model to draw the whole graph.
+- The view fails on a state or step → exit 2 with no chart, but `report.md` still gives every rule and bug path in the model's own values. Fix the view and rerun into a new `--out` folder for the chart.
 
 ### Read the report
 

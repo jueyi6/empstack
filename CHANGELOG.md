@@ -153,6 +153,7 @@
 - `statechart`: an arrow whose label ends in brackets of your own, such as `play [once loaded]`, keeps the condition from the other region: `play [once loaded, when on]`. The chart dropped it without a word and showed a step the model forbids, such as playing with no network.
 - `statechart`: a relative path in `TLA2TOOLS` or `JAVA` works. It failed with a message that blamed the spec. A jar that is not there, or a Java that does not start, is now named.
 - `statechart`: on Windows with a Korean code page and Java 11 to 17, Korean values of a TLA+ model no longer turn into `�`, which merged different states into one. The TLC that empstack installs reads no Korean in a spec at all; the skill now tells Claude to keep the spec in ASCII and write Korean in the view.
+- `statechart`: a mistake in the view file no longer throws away a finished TLA+ check. The command still exits 2 and draws no chart, but writes `report.md` and `tlc.out`, which say which rules broke and how. Before, minutes of checking ended in one line about the view.
 
 ## 0.15.51.28 (2026-12-24)
 

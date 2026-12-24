@@ -26,7 +26,8 @@ compiles THEOREM's lemma dependency graph and proof tree to Mermaid flowcharts.
                  TLA+ default: SPEC-chart. Lean default: <short-theorem>-proof beside FILE.lean.
 Exit code: 0 when every rule holds or the proof is clean, 1 when a rule breaks or the proof has
 an audit finding (sorry, error, open goal, native computation, or non-standard axiom), 2 on
-tool/check error, 130 or 143 on SIGINT or SIGTERM. Only exits 0 and 1 write output.`;
+tool/check error, 130 or 143 on SIGINT or SIGTERM. Only exits 0 and 1 write output, except that a
+finished TLC check whose view fails exits 2 and writes report.md and tlc.out without a chart.`;
 
 let stop: NodeJS.Signals | undefined;
 const stopped = new Promise<void>((resolve) => {
@@ -225,7 +226,7 @@ try {
     } else if (worker.signalCode) {
       console.error(`${worker.signalCode} killed the check, so the command wrote nothing.`);
       exitCode = 2;
-    } else if ((verdict === 0 || verdict === 1) && fs.existsSync(done)) {
+    } else if (fs.existsSync(done)) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       // Windows refuses to rename onto any existing folder, even an empty one, so an empty
       // --out goes first. rmdir is also the check that nothing appeared in it.

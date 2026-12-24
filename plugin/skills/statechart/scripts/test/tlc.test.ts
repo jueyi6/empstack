@@ -91,3 +91,18 @@ test("Korean values stay readable, and states apart, on a Java that writes in th
     assert.deepEqual((file("chart.mmd") ?? "").match(/s\d+: .*$/gm), ['s0: "대기"', 's1: "결제"', 's2: "실패"', "s1: Pay", "s2: Fail"]);
   });
 });
+
+test("a view that fails on a state costs the chart, not the finished check", { skip }, () => {
+  const view = `export const state = (v) => ({ idle: "Idle", loaded: "Ready" })[v.phase];\n`;
+  checkModel("Player", { config: "INVARIANT KnownPhase Quiet\n", view }, ({ status, stdout, stderr, file, dir }) => {
+    assert.equal(status, 2);
+    assert.match(stderr, /^The view's state\(\) returned undefined for the state .*phase = "playing"/m);
+    assert.deepEqual(fs.readdirSync(path.join(dir, "out")).sort(), ["report.md", "tlc.out"]);
+    const report = file("report.md") ?? "";
+    assert.ok(stdout.startsWith(report), stdout);
+    assert.match(report, /^TLC reached 6 states and 11 steps\. The view failed, so the command drew no chart and names each state by its variables: The view's state\(\) returned undefined/m);
+    assert.match(report, /## Quiet breaks\nThe shortest path has 3 steps:\n0\. phase="idle" net="off"\n[^]*\n3\. Play: phase="playing" net="on"\n/);
+    assert.match(report, /## Rules that hold\nKnownPhase, NoDeadlock/);
+    assert.match(file("tlc.out") ?? "", /Invariant Quiet is violated/);
+  });
+});

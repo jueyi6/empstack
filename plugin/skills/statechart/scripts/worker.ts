@@ -47,6 +47,7 @@ try {
     );
     const compiled = compile(await check(specFile, configFile), view);
     exit = compiled.exit;
+    if (compiled.failure !== undefined) console.error(compiled.failure);
     fs.mkdirSync(draft);
     for (const [name, parts] of compiled.files) {
       const fd = fs.openSync(path.join(draft, name), "wx");
