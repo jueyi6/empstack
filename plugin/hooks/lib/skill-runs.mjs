@@ -1,5 +1,5 @@
 // Which loose skills a shell command runs a file of, read without running it.
-import { fromPowerShell, programOf, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
+import { fromPowerShell, programOf, splitFindExpression, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { list } from "./te/shell-edits.mjs";
 
@@ -137,7 +137,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
   let before = cwd;
   const pushed = [];
 
-  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)(?:\[[^\]]*\]|%[^{}]*)?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)(?:\[[^\]]*\]|%[^{}]*)?\}|(\w+|@))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
   const pathOf = (word) => gathered(spread(word).map((one) => absolute(HOME_NAME.test(one) ? one : one.replace(UNKNOWN_ROOT, "."), from, home)));
   const skillsAt = (path) => spread(path).flatMap(skillAt);
   const skillAt = (path) => {
@@ -249,8 +249,21 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
       scan(args.join(" "));
       return named;
     }
+    if (program === "find") {
+      // What -exec runs stands for itself, with a file of each folder searched for `{}`.
+      const { tests, execs } = splitFindExpression(args);
+      const [where = "."] = tests;
+      const kept = from;
+      const isThere = args.some((arg) => /^-(?:exec|ok)dir$/.test(arg));
+      for (const argv of execs) {
+        if (isThere) from = pathOf(where);
+        command(argv.map((word) => word.replaceAll("{}", `${pathOf(where)}/{}`)), [], [], []);
+        from = kept;
+      }
+      return named;
+    }
     const spelled = [program, ...args].join(" ");
-    const isRunner = program === "find" ? /\s-(?:exec|ok)/.test(spelled) && RUNS.test(spelled) : !FOLDER_WORK.has(program) && RUNS.test(spelled);
+    const isRunner = !FOLDER_WORK.has(program) && RUNS.test(spelled);
     if (!isRunner) {
       line.push({ to, from });
       return named;
@@ -266,12 +279,18 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     line.push({ to, from, isShell, isFed });
 
     const isScript = code > 0 && (isShell || POWERSHELLS.has(program) || program === "cmd");
+    // `sh -c '...' name a b`: what follows the script is its `$0`, `$1`, `$2`.
+    if (isScript && isShell) {
+      const given = args.slice(code + 1);
+      given.slice(0, 10).forEach((arg, i) => names.set(String(i), arg));
+      if (given.length > 1) names.set("@", gathered(given.slice(1, 100)));
+    }
     if (isScript) apart(isShell ? (args[code] ?? "") : args.slice(code).join(" "), !isShell && program !== "cmd");
     if (isShell) args.forEach((arg, i) => arg === "<<<" && apart(args[i + 1] ?? ""));
     run(skillsAt(absolute(".", from, home)));
     for (const word of head) run(skillsIn(word));
     for (const [i, word] of args.entries()) {
-      if (isScript && (i === code || (i > code && !isShell))) continue;
+      if (isScript && i >= code) continue;
       if (isShell && args[i - 1] === "<<<") continue;
       if (i === operand && (isInterpreter || isSourced) && !code) run(skillsIn(word));
       else for (const piece of piecesOf(word)) if (!TEXT.test(piece)) run(skillsIn(piece));

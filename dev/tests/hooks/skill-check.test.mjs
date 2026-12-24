@@ -746,6 +746,13 @@ test("a skill's files named by a list, by a loop's input or by what a command pr
     assert.deepEqual(run(command), [], command);
 });
 
+test("find runs what its -exec names, and no more", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of [`find ${X} -name a.sh -exec {} \\;`, `find ${X} -name a.sh -execdir ./a.sh \\;`, `find ${X} -name '*.sh' -exec bash {} +`, `find ${X} -name '*.js' -exec sh -c 'node "$1"' _ {} \\;`, `find . -name package.json -exec node ${X}/a.js {} \\;`]) assert.deepEqual(run(command), [X], command);
+  for (const command of [`find ${X} -name '*.js' -exec grep -l node {} +`, `find ${X} -type f -exec sed -n '1,5p' {} \\; -o -name node`, `find ${X} -name '*.js' -exec sh -c 'wc -l "$1"' _ {} \\;`, `find /repo -name '*.js' -exec node {} \\; ; ls ${X}`]) assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
