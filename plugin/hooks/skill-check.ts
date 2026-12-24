@@ -5,10 +5,11 @@ import { heldBack } from './guests'
 import { asker, bytesFrom, io, shellWait } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
-import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed, skillsRun } from './lib/skill-check.mjs'
+import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
 import { canAskOutside, canRun, denial, question, told, unfinishedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
+import { skillsRun } from './lib/skill-runs.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
 import { board } from './switches'
@@ -174,7 +175,7 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
   const [cwd, { home }] = await Promise.all([$.session.cwd(), placesOf($)])
-  for (const dir of skillsRun(command, cwd, home ?? '')) {
+  for (const dir of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell')) {
     // A path that cannot be looked at goes to the check, which stops it with the reason.
     if (!(await $.fs.exists(dir).catch(() => true))) continue
     // A script that lies in the skills folder itself is no skill's.

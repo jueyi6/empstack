@@ -5,7 +5,6 @@
 import { MAX_OUT, unpack } from "./inflate.mjs";
 import { eachOf, oldHijack, reported } from "./osv.mjs";
 import { isPublic } from "./registries.mjs";
-import { unwrapped } from "./shell-commands.mjs";
 import { introOf, tracesOf } from "./skill-traces.mjs";
 import { isShareable } from "./virustotal.mjs";
 
@@ -445,18 +444,7 @@ export async function findSkill(name, roots, io) {
   return undefined;
 }
 
-// `synced/<ids>/` holds the skills of the person's claude.ai account, which Claude Code itself keeps there.
-const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+)(?:\/|$)/i;
-const RUNS =
-  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|fish|pwsh|powershell|cmd|source|chmod|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|(?:^|[;&|(\n])\s*(?:\.|make|java|go\s+run|Rscript|cscript|wscript)(?=\s|$)/i;
-const READS =
-  /^\s*(?:(?:time|sudo|timeout\s+\d+[smhd]?)\s+)?(?:cat|ls|dir|head|tail|less|more|wc|file|stat|rg|grep|find|tree|diff|git|Get-Content|Get-ChildItem|Select-String)\b(?!.*(?:\$\(|\s-(?:exec|ok)))[^;&|`\n]*$/i;
 const HOME = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|\$\{env:(?:USERPROFILE|HOME)\}|%USERPROFILE%)(?=[\\/]|$)/i;
-const MOVES = /^[\s(]*(?:cd|pushd|sl|Set-Location)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|()]+))[\s)]*$/i;
-// `NAME=value`, and PowerShell's `$name = value`.
-const ASSIGNS = /(?:^|[\s;&|(])(?:\$([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/g;
-const ONLY_ASSIGNS = /^\s*\$?[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*'|[^\s"'`(]+)\s*$/;
-const LONGEST_VALUE = 1000;
 
 export function absolute(path, cwd, home) {
   const given = slashes(path.replace(HOME, () => home));
@@ -467,53 +455,4 @@ export function absolute(path, cwd, home) {
     else if (part !== ".") parts.push(part);
   }
   return parts.join("/");
-}
-
-// The command with each variable it sets to a path written out where it is used.
-function spelledOut(command) {
-  const values = new Map();
-  const fill = (text) => (values.size ? text.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (as, braced, bare) => values.get(braced ?? bare) ?? as) : text);
-  for (const [, shell, plain, ...value] of command.matchAll(ASSIGNS)) {
-    const text = fill(value.find((v) => v !== undefined));
-    if (/[\\/]/.test(text) && text.length <= LONGEST_VALUE) values.set(shell ?? plain, text);
-  }
-  return fill(command);
-}
-
-// Whether the word after `before` is the program its command runs: first in it, or behind assignments and wrappers such as `timeout 60`.
-const isFirst = (before) => unwrapped([...(before.split(/[;&|(\n]/).at(-1).match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) ?? []), "/"]).length === 1;
-
-// The loose skills' folders a shell command runs a file of. A command that only reads names none.
-// A part that only looks at files is left out, unless it writes what it read somewhere.
-export function skillsRun(whole, cwd, home) {
-  // Most commands stop here, since every shell call comes this way.
-  if (![whole, cwd, home].some((text) => /skills/i.test(text))) return [];
-  const parts = spelledOut(whole)
-    .split(/;|&&|\|\||\n/)
-    .filter((part) => !(READS.test(part) && !part.includes(">")) && !ONLY_ASSIGNS.test(part));
-  const isRun = parts.some((part) => RUNS.test(part));
-  const folders = new Set();
-  const add = (path) => {
-    const folder = SKILL_FOLDER.exec(path)?.[1];
-    if (folder) folders.add(folder);
-  };
-  let from = cwd;
-  for (const part of parts) {
-    const moved = MOVES.exec(part);
-    if (moved) {
-      from = absolute(moved[1] ?? moved[2] ?? moved[3], from, home);
-      continue;
-    }
-    if (RUNS.test(part)) add(`${slashes(from)}/`);
-    for (const match of part.matchAll(/"([^"]+)"|'([^']+)'|([^\s"'|;&<>()]+)/g)) {
-      const word = (match[1] ?? match[2] ?? match[3]).replace(/^\w+=/, "");
-      if (!/[\\/]/.test(word)) continue;
-      const before = part.slice(Math.max(0, match.index - 200), match.index);
-      if (!isRun && !isFirst(before)) continue;
-      // A quoted text can be a command of its own: `bash -c "..."`, `"$(...)"`.
-      const isScript = match[3] === undefined && (/[`(]/.test(word) || /\s[-/]c(?:ommand)?\s*$/i.test(before));
-      for (const path of isScript ? word.split(/[\s|;&<>()`"']+/) : [word]) if (/[\\/]/.test(path)) add(absolute(path, from, home));
-    }
-  }
-  return [...folders];
 }

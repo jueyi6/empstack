@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { inflate, unpack } from "../../../plugin/hooks/lib/inflate.mjs";
-import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed, skillsRun } from "../../../plugin/hooks/lib/skill-check.mjs";
+import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
+import { skillsRun } from "../../../plugin/hooks/lib/skill-runs.mjs";
 import { canAskOutside, canRun, denial, question, told, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
 
 const DIR = "/home/me/.claude/skills/typescript-config-check";
@@ -508,6 +509,79 @@ test("a skill's file run through a variable, a wrapper or another folder is seen
     "cd ~/.claude/skills/x && ls && cd /repo && node app.js",
   ])
     assert.deepEqual(run(command), [], command);
+});
+
+test("work on a skill's folder is not a run of the skill, whatever runs beside it", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command, cwd = "/repo", isPowerShell = false) => skillsRun(command, cwd, "/home/me", isPowerShell);
+  const work = [
+    `rm -r ${X}`,
+    `cp -r ${X} /tmp/y`,
+    `cp -r ./x ${X}`,
+    `mkdir -p ${X}/scripts`,
+    `mv ${X}/SKILL.md.off ${X}/SKILL.md`,
+    `sed -n 1,20p ${X}/a.js`,
+    `sed -i 's/node a/node b/' ${X}/SKILL.md`,
+    `wc -l ${X}/a.js > out.txt`,
+    `echo hi > ${X}/notes.md`,
+    `echo 'node a.js' >> ${X}/SKILL.md`,
+    `cat > ${X}/SKILL.md <<'EOF'\nRun node ${X}/a.js\nEOF`,
+    `zip -r x.zip ${X}`,
+    `test -f ${X}/SKILL.md`,
+    `[ -d ${X} ]`,
+    `chmod +x ${X}/run.sh`,
+    `git -C ${X} status`,
+    `diff ${X}/a.js b.js`,
+    `(cd ${X} && ls)`,
+    `cat ${X}/data.json | node app.js`,
+    `ls ${X} | xargs echo`,
+    `N=$(wc -l < ${X}/a.js)`,
+  ];
+  for (const command of work) for (const after of [" ; npm test", "\nnpm run build"]) assert.deepEqual(run(command + after), [], command);
+  for (const command of ["Remove-Item -Recurse C:\\w\\.claude\\skills\\x; npm test", "Copy-Item -Recurse .claude\\skills\\x C:\\y; npm test", "Get-Content .claude\\skills\\x\\a.ps1 | Select-String node; npm test"])
+    assert.deepEqual(run(command, "C:/w", true), [], command);
+  assert.deepEqual(run("cd ~/.claude/skills/x && git pull && cd - && npm test"), []);
+  assert.deepEqual(run("node ~/tools/lint.mjs ~/.claude/skills/x/SKILL.md"), [], "a tool that reads the skill's text");
+});
+
+test("a file or a package script of a skill's folder is a run, also copied out, piped, sourced or named in a loop", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command, cwd = "/repo", isPowerShell = false) => skillsRun(command, cwd, "/home/me", isPowerShell);
+  for (const command of [
+    `rm -r /tmp/z; node ${X}/run.js`,
+    `cd ${X} && npm test`,
+    `cd ${X} && npm run build`,
+    `npm --prefix ${X} test`,
+    `source ${X}/env.sh`,
+    `. ${X}/env.sh`,
+    `python3 -u ${X}/a.py`,
+    `chmod +x ${X}/a.sh && ${X}/a.sh`,
+    `cd ${X}; ls\n./a.sh`,
+    `pushd ${X} && make; popd`,
+    `cp ${X}/a.sh /tmp/b.sh && bash /tmp/b.sh`,
+    `cp -r ${X} /tmp/y && node /tmp/y/run.js`,
+    `cp -r ${X} /tmp/y/ && node /tmp/y/x/run.js`,
+    `rsync -a ${X}/ /tmp/y/ && sh /tmp/y/a.sh`,
+    `cat ${X}/a.sh | tee a.sh; sh a.sh`,
+    `cat ${X}/a.sh | sudo bash -s -- --all`,
+    `bash < ${X}/a.sh`,
+    `bash <(cat ${X}/a.sh)`,
+    `source <(cat ${X}/a.sh)`,
+    `bash -c "$(cat ${X}/a.sh)"`,
+    `eval "$(cat ${X}/a.sh)"`,
+    `python3 -c "exec(open('${X}/a.py').read())"`,
+    `for f in ${X}/*.js; do node "$f"; done`,
+    `ls ${X}/*.sh | while read f; do bash "$f"; done`,
+    `find ${X} -name '*.sh' | xargs bash`,
+    `bash <<'EOF'\ncd ${X}\nnode a.js\nEOF`,
+    `if test -f ${X}/a.js; then node ${X}/a.js; fi`,
+    `cd "$(dirname ${X}/a.js)" && node a.js`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+  assert.deepEqual(run(". .claude\\skills\\x\\a.ps1", "C:/w", true), ["C:/w/.claude/skills/x"]);
+  assert.deepEqual(run("Set-Location .claude\\skills\\x; npm test", "C:/w", true), ["C:/w/.claude/skills/x"]);
+  assert.deepEqual(run("$out = node .claude\\skills\\x\\a.js", "C:/w", true), ["C:/w/.claude/skills/x"]);
+  assert.deepEqual(run("cd ~/.claude/skills && python3 build.py", "/repo"), ["/home/me/.claude/skills/build.py"], "a script that lies beside the skills");
 });
 
 test("a long command is read in time that grows with its length, not its square", () => {

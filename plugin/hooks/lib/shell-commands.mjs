@@ -1,6 +1,8 @@
 // The commands a shell text runs, read without running it.
 import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
 
+const ORDINARY = /[^\s'"$`#\\()<>;|&]*/y;
+
 // Shell words, quotes removed. An operator (`;`, `&&`, `||`, `|`, `&`, newline, a parenthesis) is its own word.
 // A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
 // A heredoc's body is no command: the newline that ends its line carries it as `bodies`. A here-string's
@@ -122,7 +124,13 @@ export function words(command) {
       out.push({ op: "\n", bodies });
     } else if (/\s/.test(c) && c !== "\n") end();
     else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
-    else add(c);
+    else {
+      // Ordinary characters are taken as one piece, which keeps a long command cheap.
+      ORDINARY.lastIndex = i + 1;
+      const more = ORDINARY.exec(command)[0];
+      add(c + more);
+      i += more.length;
+    }
   }
   end();
   return out;

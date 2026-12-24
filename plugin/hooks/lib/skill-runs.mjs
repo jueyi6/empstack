@@ -1,0 +1,234 @@
+// Which loose skills a shell command runs a file of, read without running it.
+import { fromPowerShell, programOf, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
+import { absolute } from "./skill-check.mjs";
+import { list } from "./te/shell-edits.mjs";
+
+// `synced/<ids>/` holds the skills of the person's claude.ai account, which Claude Code itself keeps there.
+const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+)(?:\/|$)/i;
+// A program that runs files or package scripts, at the start of a command or, behind a program not known here, anywhere in it.
+const RUNS =
+  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|java|go\s+run|Rscript|cscript|wscript)(?=\s|$)/i;
+// Programs that read, copy, change or remove what they are given and never run it. `find` does with -exec alone.
+const FOLDER_WORK = list(
+  "rm rmdir mv cp mkdir touch ln sed gsed test [ [[ zip unzip tar cat ls dir head tail less more wc file stat rg grep egrep fgrep tree diff cmp git gh echo printf chmod chown du sort uniq cut tr jq tee basename dirname realpath readlink remove-item move-item copy-item rename-item new-item get-content get-childitem get-item select-string set-content add-content out-file test-path write-output write-host del erase rd md copy move ren type",
+);
+const COPIES = list("cp mv ln rsync install copy-item move-item copy move");
+const MOVES = list("cd pushd sl set-location push-location");
+const BACK = list("popd pop-location");
+const POWERSHELLS = list("pwsh powershell");
+const SHELL = /^(?:ba|z|da|k|fi)?sh$/;
+const INTERPRETER = /^(?:node|bun|deno|python[\d.]*|pythonw|py|ruby|perl|php|pwsh|powershell|cmd)$/;
+const EVALS = list("eval iex invoke-expression");
+// The option whose next word is the program itself, for each kind of interpreter.
+const inline = (program) => (SHELL.test(program) ? /^-[a-z]*c$/ : POWERSHELLS.has(program) ? /^-co?m?m?a?n?d?$/i : program === "cmd" ? /^\/{1,2}[ck]$/i : /^(?:-[a-z]*[ceE]|-p|--eval|--print)$/);
+// What an interpreter reads as data when it is not the file it was told to run.
+const TEXT = /\.(?:md|mdx|markdown|txt|rst|json|jsonl|ya?ml|toml|lock|xml|css|html?|svg|csv|tsv|log|png|jpe?g|gif|webp|pdf)$/i;
+// npx and bunx run what follows them, so here they are programs of their own.
+const WRAPPED = new Map([...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"));
+
+const HOME_NAME = /^\$\{?HOME\b/;
+// A path that begins with a variable or substitution nobody resolved is taken to begin at the folder the command stands in.
+const UNKNOWN_ROOT = /^\$(?:\(\)|\w+|\{\w+\})(?=\/)/;
+// `NAME=value`, and PowerShell's `$name = value`.
+const ASSIGNS = /(?:^|[\s;&|(])(?:\$([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/g;
+// A PowerShell line that only gives a name a quoted text, which would read as a program's name once the `$name =` is gone.
+const TEXT_ALONE = /(^|[;\n{])\s*\$[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*')[ \t]*(?=[;\r\n}]|$)/g;
+const LONGEST_VALUE = 400;
+
+// The command with each variable it sets to a path written out where it is used.
+function spelledOut(command) {
+  const values = new Map();
+  const fill = (text) => (values.size ? text.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (as, braced, bare) => values.get(braced ?? bare) ?? as) : text);
+  for (const [, shell, plain, ...value] of command.matchAll(ASSIGNS)) {
+    const text = fill(value.find((v) => v !== undefined));
+    if (/[\\/]/.test(text) && text.length <= LONGEST_VALUE) values.set(shell ?? plain, text);
+  }
+  return fill(command.replace(TEXT_ALONE, "$1"));
+}
+
+// A word as the paths it can hold: itself, and where it is a text of its own (`-c "..."`, `"$(...)"`) the words in it.
+const piecesOf = (word) => (/[\s;|&<>()`"']/.test(word) ? [...(/^(?:[/~.]|[A-Za-z]:\/)/.test(word) ? [word] : []), ...word.split(/[\s;|&<>()`"',]+/)] : [word]);
+
+// The files a command's output goes to, and its words without them.
+function redirected(argv) {
+  const to = [];
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const [, file] = /^(?:\d*|\*)>{1,2}\|?(.*)$/s.exec(argv[i]) ?? [];
+    if (file === undefined) rest.push(argv[i]);
+    else to.push(file || (argv[++i] ?? ""));
+  }
+  return { to: to.filter((file) => file && !/^\d$/.test(file)), rest };
+}
+
+// The folders of the skills, and the scripts that lie beside them, that a command runs a file of. The path and the program that runs it
+// stand in one command: `rm -r <skill> && npm test` runs nothing of the skill. A file copied out, piped on or named in a loop is followed.
+export function skillsRun(whole, cwd, home, isPowerShell = false) {
+  // Most commands stop here, since every shell call comes this way.
+  if (![whole, cwd, home].some((text) => /skills/i.test(text))) return [];
+  const found = new Set();
+  // The skills a loop's variable or a substitution's result stands for, and those a copy came from, by where it went.
+  const names = new Map();
+  const copies = new Map();
+  let from = cwd;
+  let before = cwd;
+  const pushed = [];
+
+  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  const pathOf = (word) => absolute(HOME_NAME.test(word) ? word : word.replace(UNKNOWN_ROOT, "."), from, home);
+  const skillsAt = (path) => {
+    const own = SKILL_FOLDER.exec(path)?.[1];
+    if (own) return [own];
+    if (copies.size) for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) if (copies.has(at)) return copies.get(at);
+    return [];
+  };
+  const skillsIn = (word) =>
+    copies.size || /skills/i.test(word) || /skills/i.test(from)
+      ? piecesOf(word).flatMap((piece) => {
+          const path = piece.replace(/^-{0,2}[\w-]+=/, "");
+          return path && !path.startsWith("-") ? skillsAt(pathOf(path)) : [];
+        })
+      : [];
+  const run = (skills) => skills.forEach((skill) => found.add(skill));
+
+  function copied(sources, to, skills) {
+    for (const file of to) {
+      const path = pathOf(file).replace(/\/+$/, "");
+      // A copy into the folder the command stands in is known by its own name alone.
+      const isAround = `${absolute(".", from, home)}/`.startsWith(`${path}/`);
+      for (const at of [...(isAround ? [] : [path]), ...sources.map((source) => `${path}/${source.replace(/\/+$/, "").split("/").at(-1)}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
+    }
+  }
+
+  // One command. `inner` holds the skills its substitutions read, `fed` those of the commands piped into it. The answer is every skill it names.
+  function command(given, inner, fed, line) {
+    const { to, rest } = redirected((given[1] === "=" ? given.slice(2) : given).map(filled));
+    const argv = unwrapped(rest, WRAPPED);
+    const head = rest.slice(0, rest.length - argv.length);
+    const named = [...new Set([...inner, ...rest.flatMap(skillsIn)])];
+    if (to.length && (named.length || fed.length)) copied([], to, [...named, ...fed]);
+    if (!argv.length) {
+      const [, name] = /^(\w+)=$/.exec(rest.at(-1) ?? "") ?? [];
+      if (name && inner.length) names.set(name, inner.slice(0, 100).join(" "));
+      return named;
+    }
+    const [first, ...args] = argv;
+    const program = programOf(first);
+    const plain = args.filter((arg) => arg && !arg.startsWith("-"));
+    if (MOVES.has(program)) {
+      if (program.startsWith("push")) pushed.push(from);
+      // `cd "$(dirname <file>)"` leaves its place to the substitution.
+      const next = args.includes("-") ? before : !plain.length && inner.length ? inner[0] : pathOf(plain[0] ?? home);
+      before = from;
+      from = next;
+      return named;
+    }
+    if (BACK.has(program)) from = pushed.pop() ?? from;
+    if (program === "for") names.set(args[0], named.slice(0, 100).join(" "));
+    if (program === "read" && fed.length) for (const name of plain) names.set(name, fed.slice(0, 100).join(" "));
+    if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.slice(0, -1), plain.slice(-1), named);
+    if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
+
+    if (/\//.test(first)) run(skillsIn(first));
+    if (EVALS.has(program)) {
+      run(inner);
+      scan(args.join(" "));
+      return named;
+    }
+    const spelled = [program, ...args].join(" ");
+    const isRunner = program === "find" ? /\s-(?:exec|ok)/.test(spelled) && RUNS.test(spelled) : !FOLDER_WORK.has(program) && RUNS.test(spelled);
+    if (!isRunner) {
+      line.push({ to, from });
+      return named;
+    }
+    const isShell = SHELL.test(program);
+    const isInterpreter = isShell || INTERPRETER.test(program);
+    const code = isInterpreter ? args.findIndex((arg) => inline(program).test(arg)) + 1 : 0;
+    const operand = args.findIndex((arg) => arg && !/^-|^\d*</.test(arg));
+    const isFed = isInterpreter && !code && (operand < 0 || args.includes("-") || (isShell && args.includes("-s")));
+    if (isFed || head.some((word) => programOf(word) === "xargs")) run(fed);
+    if (code || isFed || program === "source" || program === ".") run(inner);
+    line.push({ to, from, isShell, isFed });
+
+    const isScript = code > 0 && (isShell || POWERSHELLS.has(program) || program === "cmd");
+    if (isScript) apart(isShell ? (args[code] ?? "") : args.slice(code).join(" "), !isShell && program !== "cmd");
+    if (isShell) args.forEach((arg, i) => arg === "<<<" && apart(args[i + 1] ?? ""));
+    run(skillsAt(absolute(".", from, home)));
+    for (const word of head) run(skillsIn(word));
+    for (const [i, word] of args.entries()) {
+      if (isScript && (i === code || (i > code && !isShell))) continue;
+      if (isShell && args[i - 1] === "<<<") continue;
+      if (i === operand && i !== code) run(skillsIn(word));
+      else for (const piece of piecesOf(word)) if (!TEXT.test(piece)) run(skillsIn(piece));
+    }
+    return named;
+  }
+
+  // The text a heredoc carries, for the commands on its line that run it or write it to a file.
+  function bodyOf(line, body) {
+    for (const { to, from: at, isShell, isFed } of line) {
+      if (!isFed && !to.length) continue;
+      const kept = from;
+      from = at;
+      const skills = [...new Set(piecesOf(` ${body}`).filter((piece) => to.length || !TEXT.test(piece)).flatMap(skillsIn))];
+      if (to.length && skills.length) copied([], to, skills);
+      if (isFed && isShell) scan(body);
+      else if (isFed) run(skills);
+      from = kept;
+    }
+  }
+
+  // A script another shell runs, whose `cd` ends with it.
+  function apart(text, isTheirs = false) {
+    const kept = [from, before];
+    scan(isTheirs ? fromPowerShell(text) : text);
+    [from, before] = kept;
+  }
+
+  function scan(text) {
+    const around = [];
+    let at = { given: [], inner: [], fed: [], piped: [], line: [], seen: new Set() };
+    const end = () => {
+      if (!at.given.length && !at.inner.length) return;
+      const named = command(at.given, at.inner, at.fed, at.line);
+      for (const skill of named) at.seen.add(skill);
+      at.piped = [...new Set([...at.fed, ...named])];
+      at.given = [];
+      at.inner = [];
+    };
+    const close = () => {
+      end();
+      const { seen } = at;
+      ({ at, from, before } = around.pop());
+      at.inner.push(...seen);
+    };
+    const tokens = words(text);
+    for (const [i, word] of tokens.entries()) {
+      const next = tokens[i + 1];
+      if (typeof word === "string") at.given.push(word);
+      // `2>&1` and `&> file` are no operators.
+      else if (word.op === "&" && (/[<>]$/.test(typeof tokens[i - 1] === "string" ? tokens[i - 1] : "") || (typeof next === "string" && next.startsWith(">")))) continue;
+      else if (word.op === "(" || word.op === "$(") {
+        around.push({ at, from, before, isSubstitution: word.op === "$(" });
+        at = { given: [], inner: [], fed: [], piped: [], line: [], seen: new Set() };
+      } else if (word.op === ")" || word.op === "$)") {
+        if (around.length && around.at(-1).isSubstitution === (word.op === "$)")) close();
+        else end();
+      } else {
+        end();
+        const isAfterPipe = tokens[i - 1]?.op === "|";
+        if (word.op === "|" && !isAfterPipe && next?.op !== "|") at.fed = at.piped;
+        else if (!isAfterPipe || word.op === "|") at.fed = [];
+        if (word.op === "\n") for (const body of word.bodies ?? []) bodyOf(at.line, body);
+        if (word.op === "\n") at.line = [];
+      }
+    }
+    while (around.length) close();
+    end();
+  }
+
+  const text = spelledOut(whole);
+  // A `\` before a letter parts a Windows path; bash's own escapes stand before other characters.
+  scan((isPowerShell ? fromPowerShell(text) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
+  return [...found];
+}
