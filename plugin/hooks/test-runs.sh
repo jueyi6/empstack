@@ -5,6 +5,18 @@
 # code is saved for the PostToolUse check (lib/test-runs.mjs) to report.
 # With no pipe nothing is cut, and the run prints as it goes.
 
+# A function in place of a program changes more than its output: `kill $!` ends the shell around it and leaves the
+# server, and `command -v node` prints no path. So a command that pipes no test run, or that ends what it started, gets
+# none. A shell that does not tell its command (sh) gets them all.
+__es_c=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
+__es_c=${__es_c#*"&& eval "}
+case $__es_c in
+  '') ;;
+  *'$!'* | kill* | *[!s]kill*) return 0 ;;
+  *'|'* | *'$('* | *'`'*) case $__es_c in *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac ;;
+  *) return 0 ;;
+esac
+
 __empstack_test() {
   [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}

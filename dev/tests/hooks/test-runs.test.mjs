@@ -456,3 +456,32 @@ for (const shell of ["powershell", "pwsh"])
     const r = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", HOOK], { cwd: data, encoding: "utf8", env });
     assert.deepEqual([r.status, r.stdout, r.stderr, readdirSync(data)], [0, "", "", []]);
   });
+
+for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
+  // What a command sees of the runners, as Claude Code runs it.
+  const seen = (command) => {
+    const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+    const env = { ...process.env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+    spawnSync("bash", ["-c", HOOK], { env });
+    const r = spawnSync(shell, ["-c", `. "${data}/env.sh" && eval '${command.replaceAll("'", `'"'"'`)}' < /dev/null && pwd -P >/dev/null`], { cwd: data, encoding: "utf8", env });
+    return { out: r.stdout.trim(), data };
+  };
+
+  test(`kill ends a server that a command started in the background (${shell})`, async () => {
+    const { data } = seen(`node -e "require('fs').writeFileSync('pid', String(process.pid)); setTimeout(() => {}, 30000)" >log 2>&1 & while [ ! -s pid ]; do sleep 0.1; done; kill $!; wait; echo test | cat`);
+    const pid = Number(readFileSync(join(data, "pid"), "utf8"));
+    const isAlive = () => { try { return process.kill(pid, 0); } catch { return false; } };
+    for (let i = 0; i < 20 && isAlive(); i++) await new Promise((done) => setTimeout(done, 100));
+    const left = isAlive();
+    if (left) process.kill(pid);
+    assert.equal(left, false, "the server still runs");
+  });
+
+  test(`a piped test run is still recorded beside the word skill, and as npm t (${shell})`, () => {
+    for (const command of ["type node | cat # test the skill", "type npm | cat; : npm t | cat"]) assert.match(seen(command).out, /function/, command);
+  });
+
+  test(`a command that pipes no test run finds the runners as they are (${shell})`, () => {
+    for (const command of ["command -v node", "command -v node | cat", "echo test; command -v node"]) assert.match(seen(command).out, /[\\/]node(\.exe)?$/, command);
+  });
+}
