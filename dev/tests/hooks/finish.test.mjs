@@ -528,3 +528,35 @@ test("Stop: tasks an interrupted request left are not sent back, unless this req
   assert.doesNotMatch(own, /migration/);
   assert.match(stop([...before, moved("1", "completed"), said("Wrote it.")]), /open items:\n- Run it \(pending\)\n/);
 });
+
+test("Stop: a turn that ends by asking the person waits with its plan open, wherever the question stands in its closing lines", () => {
+  const { prompt, stop } = lab();
+  const ends = (text) => stop([plan("completed", "in_progress", "pending"), said(text)], { last_assistant_message: text });
+  const waits = [
+    "어느 쪽으로 할까요?\n\n1. A안: 빠름\n2. B안: 안전함",
+    "정리했어요.\n\n어느 쪽으로 할까요?\n\n- A안: 빠름\n- B안: 안전함\n\n추천은 A안이에요.",
+    "진행할까요? 답이 없으면 A안으로 합니다.",
+    "배포 키가 없어요. 키를 어디에 두었는지 알려 주세요.",
+    "둘 중 하나 골라줘.",
+    "Delete the old table? (y/n)",
+    "Which one do you want?\n\n| Option | Cost |\n| --- | --- |\n| A | 1 |",
+    "Step 2 needs the API key. Let me know once it is in `.env`.",
+    "I stopped before step 2: please confirm the table name.",
+  ];
+  const goesOn = [
+    "Why did it fail? The path was wrong.\n\nFixed it.\n\nStep 3 is next.",
+    "Fixed the `what now?` label. Step 3 is next.",
+    "Reads https://a.test/x?y=1 now. Step 3 is next.",
+    "```\nready?\n```\nStep 3 is next.",
+    "1단계를 끝냈어요. 다음은 2단계예요.",
+  ];
+  // Three plan reminders a request, so each text has a request of its own.
+  for (const [i, text] of waits.entries()) {
+    prompt("Do the thing.", `w${i}`);
+    assert.equal(ends(text), undefined, text);
+  }
+  for (const [i, text] of goesOn.entries()) {
+    prompt("Do the thing.", `g${i}`);
+    assert.match(ends(text) ?? "", /- step 3 \(pending\)/, text);
+  }
+});

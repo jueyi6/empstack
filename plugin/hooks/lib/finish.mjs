@@ -150,7 +150,18 @@ function leadWaits(input, lines, start) {
 
 const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
 const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
-const QUESTION = /[?？][)\]*_`"'”’]*$/;
+// A question, with at most one sentence after it: "Go on? With no answer I take A."
+const QUESTION = /[?？؟][)\]*_"'”’]*(?:\s(?:(?![.!?。]\s)[\s\S])*)?$/;
+const REQUEST = /주세요|주십시오|(?:알려|골라|정해|말해|선택해|확인해)\s?(?:줘|주면)|\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide)|your (?:call|choice|decision))\b/i;
+const NOT_SAID = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s)/;
+
+// Whether a reply asks the person in its last two paragraphs, the options it lists aside.
+function asksPerson(text) {
+  const isSaid = (line) => !OPTION.test(line) || QUESTION.test(line.trimEnd());
+  const paragraphs = text.replace(NOT_SAID, " ").split(/\n\s*\n/).map((p) => p.split("\n").filter(isSaid).join("\n").trim());
+  return paragraphs.filter(Boolean).slice(-2).some((p) => QUESTION.test(p) || REQUEST.test(p));
+}
 
 // A turn that ends on a question waits for the person's answer. One that started or messaged a nested session waits
 // for that session, and the app wakes the lead when the session ends its turn. One that scheduled its own wake-up waits
@@ -162,7 +173,7 @@ function waitsOnOthers(input, lines, cycleLines) {
     const waits = LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_")) || (isWakeSet && WAKES.has(name));
     if (waits && results.has(id) && !results.get(id).failed) return true;
   }
-  return QUESTION.test(currentReply(input, lines).trimEnd());
+  return asksPerson(String(input.last_assistant_message ?? "").trim() || currentReply(input, lines));
 }
 
 // A background subagent, which lists itself as running, is woken again when work it
