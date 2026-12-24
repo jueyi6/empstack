@@ -54,6 +54,7 @@
 - docs: the features page says that agents a Workflow starts get no approval dialog and no pinned GPT or Gemini model.
 - docs: the features page and `/empstack:setup` say that `empstack:slim` drops what other plugins add to the system prompt.
 - docs: `/empstack:te-toolprune` says that `measure` sends two paid requests.
+- docs: the features page says that the bug review can come a second time when the fixes after it add 20 or more lines.
 
 ### Fixed
 
