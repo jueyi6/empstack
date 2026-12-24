@@ -219,8 +219,7 @@ test("SessionStart pruning drops test-run folders two days old and keeps the cur
   assert.deepEqual(readdirSync(join(state, "test-runs")), [SESSION]);
 });
 
-// macOS has no `timeout`.
-test("timeout with a valued option still wraps the runner", { skip: spawnSync("bash", ["-c", "command -v timeout"]).status !== 0 }, () => {
+test("timeout with a valued option still wraps the runner", () => {
   const work = mkdtempSync(join(tmpdir(), "empstack-work-"));
   const file = join(work, "y.test.mjs").replaceAll("\\", "/");
   writeFileSync(file, 'import { test } from "node:test";\ntest("ok", () => {});\n');
