@@ -173,6 +173,44 @@ describe("a queued stack and who merges it", () => {
   });
 });
 
+describe("checks read through GraphQL, for a gh without `pr checks --json`", () => {
+  const run = (conclusion: string | null, startedAt: string | null, { name = "test", event = "pull_request", app = "github-actions" } = {}) => ({
+    __typename: "CheckRun", name, conclusion, startedAt, detailsUrl: "https://ci.example/1",
+    status: conclusion === null ? "QUEUED" : "COMPLETED",
+    checkSuite: { app: { slug: app }, workflowRun: { event, workflow: { name: "CI" } } },
+  });
+  const read = (nodes: readonly object[]) => watch(PR, () => ({ checks: "unsupported", nodes }));
+  const [early, late] = ["2026-07-26T00:00:00Z", "2026-07-26T01:00:00Z"];
+
+  it("lets a re-run replace the run before it, in either order", async () => {
+    for (const nodes of [
+      [run("FAILURE", early), run("SUCCESS", late)],
+      [run("SUCCESS", late), run("FAILURE", early)],
+    ]) {
+      const { code, last } = await read(nodes);
+      assert.equal(code, 0, last);
+      assert.equal(JSON.parse(last).scope.pr.proof.ci.all.length, 1);
+      assert.doesNotMatch(last, /"run":/);
+    }
+    assert.equal((await read([run("SUCCESS", early), run("FAILURE", late)])).code, 4);
+    // A re-run still in the queue has no start time.
+    assertMatches(JSON.parse((await read([run(null, null), run("FAILURE", early)])).last), { kind: "TIMEOUT", reason: { kind: "pending-checks" } });
+  });
+
+  it("keeps the failure of another trigger, job or status", async () => {
+    for (const other of [{ event: "push" }, { name: "lint" }, { app: "circleci" }])
+      assert.equal((await read([run("FAILURE", early, other), run("SUCCESS", late)])).code, 4);
+    const status = (context: string, state: string, createdAt: string) => ({ __typename: "StatusContext", context, state, createdAt, targetUrl: null });
+    assert.equal((await read([status("test", "FAILURE", early), run("SUCCESS", late)])).code, 4);
+    assert.equal((await read([status("test", "FAILURE", early), status("test", "SUCCESS", late)])).code, 0);
+  });
+
+  it("reads past the first 100 checks", async () => {
+    const many = Array.from({ length: 100 }, (_, index) => run("SUCCESS", early, { name: `job-${index}` }));
+    assert.equal((await read([...many, run("FAILURE", late)])).code, 4);
+  });
+});
+
 describe("a PR that is not open", () => {
   it("is not called READY in the readable output once merged", async () => {
     const merged = { view: { state: "MERGED", mergedAt: "2026-07-26T00:00:00Z" } };

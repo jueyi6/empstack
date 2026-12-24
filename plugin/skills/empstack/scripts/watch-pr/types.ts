@@ -440,8 +440,14 @@ export type ChecksFastPath =
       readonly exitCode: number;
       readonly stderr: string;
     };
+/** Which check a rollup node is a run of, and since when it runs. */
+export interface RollupRun {
+  readonly key: string;
+  readonly startedAt: string | null;
+}
+export type RollupCheck = Check & { readonly run?: RollupRun };
 export interface RollupPage {
-  readonly checks: readonly Check[];
+  readonly checks: readonly RollupCheck[];
   readonly endCursor: string | null;
 }
 export interface RawReviewThread {

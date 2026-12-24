@@ -8,7 +8,7 @@ const PR_COMMIT_STATUS_QUERY =
 const PR_LANDING_QUERY =
   "\nquery PrLanding($owner: String!, $repo: String!, $pr: Int!) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      isInMergeQueue\n      autoMergeRequest {\n        enabledAt\n      }\n    }\n  }\n}\n";
 const PR_CHECK_ROLLUP_QUERY =
-  "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
+  "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    startedAt\n                    detailsUrl\n                    checkSuite { app { slug } workflowRun { event workflow { name } } }\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    createdAt\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 
 interface CommandResult {
   readonly code: number;
@@ -351,6 +351,23 @@ export function mapRollupNode(value: unknown): T.Check | null {
     ? { ...details, link, kind: "passed", reportedState: state }
     : { ...details, link, kind: "failed", reportedState: state || "FAILURE" };
 }
+// The rollup lists every run of a check. Like `gh pr checks`, take a run for
+// the same check when its name, app, workflow and trigger are the same.
+function rollupRun(value: unknown): T.RollupRun {
+  const node = record(value, "rollup node");
+  const time = node.startedAt ?? node.createdAt;
+  const suite = isRecord(node.checkSuite) ? node.checkSuite : {};
+  const app = isRecord(suite.app) ? suite.app.slug : null;
+  const run = isRecord(suite.workflowRun) ? suite.workflowRun : {};
+  const workflow = isRecord(run.workflow) ? run.workflow.name : null;
+  return {
+    key: raw([node.__typename, node.name ?? node.context, app, workflow, run.event]),
+    startedAt: typeof time === "string" ? time : null,
+  };
+}
+// A run with no start time is still queued, so it is the newest.
+const newerRun = (a: T.RollupRun, b: T.RollupRun): boolean =>
+  a.startedAt === null || (b.startedAt !== null && a.startedAt >= b.startedAt);
 function parseComment(value: unknown): T.ReviewComment {
   const object = record(value, "review comment");
   const author =
@@ -622,9 +639,10 @@ export class GhGitHubReader implements T.GitHubReader {
       at(commit, ["statusCheckRollup", "contexts"]),
       "contexts"
     );
-    const checks = list(contexts.nodes, "contexts.nodes")
-      .map(mapRollupNode)
-      .filter((check): check is T.Check => check !== null);
+    const checks = list(contexts.nodes, "contexts.nodes").flatMap((node) => {
+      const check = mapRollupNode(node);
+      return check === null ? [] : [{ ...check, run: rollupRun(node) }];
+    });
     const page = record(contexts.pageInfo, "contexts.pageInfo");
     if (typeof page.hasNextPage !== "boolean")
       missing("contexts.pageInfo.hasNextPage", page.hasNextPage);
@@ -687,15 +705,19 @@ export async function resolveChecks(
   const fast = await reader.checksFastPath(context);
   if (fast.kind === "checks" && fast.checks.length > 0)
     return { source: "gh-pr-checks", checks: fast.checks };
-  const checks: T.Check[] = [];
+  const newest = new Map<unknown, T.RollupCheck>();
   let after: string | null = null;
   do {
     const page = await reader.checkRollupPage(context, after);
-    checks.push(...page.checks);
+    for (const check of page.checks) {
+      const key = check.run?.key ?? check;
+      const known = newest.get(key)?.run;
+      if (known === undefined || check.run === undefined || newerRun(check.run, known)) newest.set(key, check);
+    }
     after = page.endCursor;
   } while (after !== null);
   // An empty rollup is GitHub's answer that the head commit has no checks.
-  return { source: "graphql-rollup", checks };
+  return { source: "graphql-rollup", checks: [...newest.values()].map(({ run, ...check }) => check) };
 }
 export async function resolveReviewThreads(
   reader: T.GitHubReader,
