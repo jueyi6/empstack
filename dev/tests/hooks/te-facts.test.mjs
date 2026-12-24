@@ -47,9 +47,9 @@ function shellLog(file, repo, calls) {
 const LEARN = `
 import json, sys
 from tokeneconomizer.microskills.envfacts import EnvFactsDistiller
-from tokeneconomizer.microskills.observe import GENERIC
+from tokeneconomizer.plugin.adapter import LiveAdapter
 q = json.load(sys.stdin)
-d = EnvFactsDistiller("r", vocab=GENERIC)
+d = EnvFactsDistiller("r", vocab=LiveAdapter(None, q["repo"]).env_vocabulary())
 seen = []
 for log in q["logs"]:
     d.render()

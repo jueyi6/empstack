@@ -46,6 +46,7 @@ class Vocabulary:
     # own, every edited file counts, and the proposer reads the generic digest
     # (`distiller.build_generic_digest`). The experiments' vocabularies keep their narrower one.
     generic: bool = False
+    origin_host: str = ""       # empstack: where the repository's `origin` is, "" when unknown
 
 
 PYTHON_GIT = Vocabulary(
@@ -283,15 +284,14 @@ def _hosts(body):
     return [h for h in map(safe_host, _URL_HOST_RE.findall(body)) if h]
 
 
-def _origin_hosts(o, root):
+def _origin_hosts(o, vocab):
     """empstack: the host a git command reaches that names no URL, only `origin` or nothing."""
     words = o.segment.split()
     after = words[words.index("git") + 2:] if "git" in words else ["?"]
     named = [w for w in after if not w.startswith("-")][:1]
     if named not in ([], ["origin"]):
         return ()
-    from ..plugin.paths import normalize_remote, origin_url
-    host = safe_host(normalize_remote(origin_url(root)).split("/")[0])
+    host = safe_host(vocab.origin_host)
     return (host,) if host else ()
 
 
@@ -905,7 +905,7 @@ def observe_task(transcript_path, vocab=None, root=None):
             continue
         for o in obs:
             if o.intent == "fetch_remote" and not o.hosts and vocab.generic:
-                o.hosts = _origin_hosts(o, root)     # empstack
+                o.hosts = _origin_hosts(o, vocab)     # empstack
             if o.intent == "run_tests":
                 o.labels = _test_labels(o)
                 o.label_err = bool(o.labels) and _label_failed(o.labels, out)

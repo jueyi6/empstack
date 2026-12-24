@@ -32,6 +32,7 @@ from .. import trace
 from ..loopguard import state_from_trajectory
 from ..microskills import GENERIC, NODE_WEB, PYTHON_GIT
 from ..toolprune.tools import PROTECTED_TOOLS
+from .paths import normalize_remote, origin_url  # empstack
 
 # Tools a person relies on in an interactive session, beyond the benchmark work surface.
 INTERACTIVE_PROTECTED = frozenset({
@@ -170,4 +171,6 @@ class LiveAdapter:
         return {}
 
     def env_vocabulary(self):
-        return detect_vocabulary(self.repo_root, self.vocabulary)
+        found = detect_vocabulary(self.repo_root, self.vocabulary)  # empstack
+        host = normalize_remote(origin_url(self.repo_root)).split("/")[0]  # empstack
+        return dataclasses.replace(found, origin_host=host) if host else found  # empstack

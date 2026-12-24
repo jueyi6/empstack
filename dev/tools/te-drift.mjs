@@ -74,6 +74,10 @@ function diff(a, b, cwd) {
   process.stdout.write(r.stdout);
 }
 
+const OWN_LIST = "on Claude Code the tools left out are in empstack's own list: no settings file is written, so no list waits for one";
+const COMMANDS = "a text names empstack's slash commands, `/empstack:te-...`";
+const VALUES = "a learned fact names the variable and never keeps its value";
+
 // Upstream tests that empstack's own changes in plugin/te/ break on purpose, each with
 // why. --test leaves them out, so it fails only on what a port broke. A port
 // that changes one of these behaviors updates this list.
@@ -90,6 +94,37 @@ const KNOWN = {
   "tests/test_dsh.py::test_the_plugin_folds_sessions_and_puts_the_learned_fact_in_its_section": "fails on upstream too where Windows' code page is not UTF-8",
   "tests/test_dsh.py::test_a_redirect_is_appended_to_the_tool_result_the_model_reads": "fails on upstream too where Windows' code page is not UTF-8",
   "tests/test_plugin_package.py::test_pi_completes_te_as_its_parser_declares_it": "`te upkeep` and `te repomap for-prompt` are empstack's, and it carries no pi extension",
+  "tests/test_history_import.py::test_an_import_ignores_and_keeps_the_deny_list_in_place": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_deny_list_that_waited_a_day_is_written_even_if_sessions_never_pause": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_pending_deny_list_is_dropped_once_toolprune_is_no_longer_auto": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_pending_deny_list_leaves_out_what_was_given_back_meanwhile": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_protected_tool_is_never_left_out_and_a_rule_already_written_comes_back": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_session_still_writing_its_log_keeps_the_deny_list_waiting": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_settings_file_the_plugin_creates_is_kept_out_of_git": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_tool_protected_after_the_list_formed_is_not_written": OWN_LIST,
+  "tests/test_live_hooks.py::test_a_tool_that_appears_after_a_deny_list_is_written_joins_the_catalog": OWN_LIST,
+  "tests/test_live_hooks.py::test_apply_and_restore_touch_only_the_plugins_own_rules": OWN_LIST,
+  "tests/test_live_hooks.py::test_by_default_a_deny_list_waits_until_the_repositorys_sessions_have_been_idle": OWN_LIST,
+  "tests/test_live_hooks.py::test_by_default_unused_tools_are_removed_from_the_next_session_and_it_says_so": OWN_LIST,
+  "tests/test_live_hooks.py::test_restore_takes_back_a_rule_whichever_write_of_apply_failed": OWN_LIST,
+  "tests/test_live_hooks.py::test_the_fold_leaves_one_detached_waiter_and_a_second_one_leaves": OWN_LIST,
+  "tests/test_live_hooks.py::test_the_web_is_never_proposed_and_an_old_deny_rule_for_it_is_given_back": OWN_LIST,
+  "tests/test_live_hooks.py::test_tools_given_back_stay_back_until_named_again": OWN_LIST,
+  "tests/test_live_safety.py::test_a_settings_file_that_does_not_parse_is_refused_not_overwritten": OWN_LIST,
+  "tests/test_live_safety.py::test_a_symlink_at_the_temporary_name_is_not_written_through": OWN_LIST,
+  "tests/test_live_safety.py::test_a_symlinked_settings_directory_is_refused[claude-.claude]": OWN_LIST,
+  "tests/test_live_safety.py::test_a_symlinked_settings_file_is_refused_and_its_target_untouched": OWN_LIST,
+  "tests/test_status_explain.py::test_applied_rules_belong_to_the_selected_checkout[True]": "`te status` calls it a list recorded as applied, no deny rules",
+  "tests/test_live_hooks.py::test_with_propose_unused_tools_are_proposed_but_nothing_changes_until_applied": COMMANDS,
+  "tests/test_live_repos.py::test_a_session_start_says_once_what_carrying_state_over_moved": COMMANDS,
+  "tests/test_live_repos.py::test_te_repos_says_which_checkouts_tool_pruning_left_tools_out_of": COMMANDS,
+  "tests/test_plugin_package.py::test_toolprune_note_after_refresh_catalog": COMMANDS,
+  "tests/test_history_import.py::test_a_moved_checkouts_logs_are_matched_by_their_exact_folder": "a folder's name alone imports no session: two projects can share it",
+  "tests/test_envfacts.py::test_history_fact_forms_only_when_probes_return_nothing": "no fact says that a repository has no remote: one cheap command shows it, and a repository gets one",
+  "tests/test_envfacts.py::test_refused_hosts_form_a_boundary_fact_and_a_reachable_host_does_not": "a host that answers leaves the fact, which stays for the others",
+  "tests/test_envfacts_args.py::test_a_value_set_in_the_code_counts_too": VALUES,
+  "tests/test_envfacts_args.py::test_an_environment_variable_the_code_asks_for_and_its_working_value_become_a_fact": VALUES,
+  "tests/test_live_core.py::test_a_unittest_failure_is_known_by_its_traceback": "a traceback's first line names no failure, so where the exception is cut off the lines around it do",
 };
 
 const ported = Object.keys(te.ported);
@@ -108,7 +143,9 @@ async function test(src) {
     for (const file of ported.filter((f) => f.startsWith("tokeneconomizer/"))) cpSync(join(src, file), join(tree, "plugin/lib", file));
     // tests/test_dead_code.py lists the checkout's files with git.
     for (const git of [["init", "-q"], ["-c", "core.autocrlf=false", "add", "-A"]]) execFileSync("git", git, { cwd: tree, stdio: "ignore" });
-    const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONPYCACHEPREFIX: join(work, "pycache") };
+    // Set inside a Claude Code session, where it names the `claude` a test expects not to find.
+    const { CLAUDE_CODE_EXECPATH, ...outside } = process.env;
+    const env = { ...outside, PYTHONDONTWRITEBYTECODE: "1", PYTHONPYCACHEPREFIX: join(work, "pycache") };
     const r = spawnSync(pytestPython(), ["-m", "pytest", "-q", "-p", "no:cacheprovider", ...Object.keys(KNOWN).flatMap((id) => ["--deselect", id]), "tests"], { cwd: tree, env, stdio: "inherit" });
     return r.status ?? 1;
   } finally {
