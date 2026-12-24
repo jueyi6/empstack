@@ -7,8 +7,10 @@
 # `safe` means removing the worktree loses nothing: DIRTY is exactly `clean`.
 # `git worktree remove` deletes ignored files too, so an ignored file that is
 # not build output shows as `+ignored:N`, and a submodule commit no remote holds
-# as `+submodule-commits:N`. A `git status` that fails, or a folder that is not
-# the worktree's own root, shows `unknown`. NOTE shows `locked` and `prunable`.
+# as `+submodule-commits:N`. A file marked `skip-worktree` or `assume-unchanged`
+# shows as `+hidden:N`, since git status leaves its edits out. A `git status`
+# that fails, or a folder that is not the worktree's own root, shows `unknown`.
+# NOTE shows `locked` and `prunable`.
 # A PR column of `?` means the PR lookup failed; `-` means the branch has no PR.
 #
 # Usage: worktree-audit.sh [-b|--base <ref>] [repo-path]
@@ -105,6 +107,18 @@ path_forms() { node -e '
 const p = process.argv[1], drive = /^([A-Za-z]):\/(.*)$/.exec(p), out = [p];
 if (drive) out.push(`/${drive[1].toLowerCase()}/${drive[2]}`, p.replace(/\//g, "\\\\"));
 process.stdout.write(out.join("\n") + "\n");' "$1"; }
+# Counts the entries of `git ls-files -v -z` that git status is told to leave out
+# (S or a lower-case letter) and that are on disk: a sparse checkout marks the
+# files it leaves out of the folder the same way.
+count_hidden() {
+	local n=0 entry
+	while IFS= read -r -d '' entry; do
+		case "$entry" in
+		[[:lower:]]" "*|"S "*) if [ -e "$1/${entry#? }" ] || [ -L "$1/${entry#? }" ]; then n=$((n + 1)); fi ;;
+		esac
+	done
+	echo "$n"
+}
 projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 main_transcripts="$projects/$(slug "$main_wt")"
 now=$(date +%s)
@@ -164,6 +178,11 @@ $0 == "" { next }
   if (!hit) c++ }
 END { print c + 0 }')
 			[ "$n" -gt 0 ] && dirty="$dirty+ignored:$n"
+		else dirty=unknown; fi
+	fi
+	if [ "$dirty" != unknown ]; then
+		if hidden=$(set -o pipefail; git -C "$wt" ls-files -v -z 2>/dev/null | count_hidden "$wt"); then
+			[ "$hidden" -gt 0 ] && dirty="$dirty+hidden:$hidden"
 		else dirty=unknown; fi
 	fi
 	# A submodule's own git folder lives under the worktree's git folder and goes

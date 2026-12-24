@@ -182,6 +182,28 @@ test("an ignored file that is not build output (.env) blocks safe", { skip: !bas
   } finally { f.done(); }
 });
 
+test("edits that git status is told to leave out block safe", { skip: !bash && "no Git Bash" }, () => {
+  for (const flag of ["--skip-worktree", "--assume-unchanged"]) {
+    const f = fixture();
+    try {
+      git(f.wt, "update-index", flag, "a.txt");
+      writeFileSync(join(f.wt, "a.txt"), "my settings\n");
+      const r = f.rows().wt;
+      assert.equal(r.bucket, "review", flag);
+      assert.equal(r.dirty, "clean+hidden:1");
+    } finally { f.done(); }
+  }
+});
+
+test("a sparse checkout, whose missing files carry the same mark, stays safe", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    git(f.wt, "update-index", "--skip-worktree", "a.txt");
+    rmSync(join(f.wt, "a.txt"));
+    assert.equal(f.rows().wt.bucket, "safe");
+  } finally { f.done(); }
+});
+
 test("a submodule commit that exists only in the worktree blocks safe", { skip: !bash && "no Git Bash" }, () => {
   const f = fixture();
   try {
