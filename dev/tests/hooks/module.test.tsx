@@ -1793,7 +1793,7 @@ const KEEP = { compact: 'keep the API design', next: 'build the importer' }
 const KEPT = 'keep the API design\n\nThe next request arrives as its own message right after this summary. Leave it out of the summary: build the importer'
 const QUEUED = 'empstack compacts as this turn ends. End it now in one line.'
 const ALREADY = 'empstack has a compaction queued already, which now keeps this. End this turn in one line.'
-const ONCE = 'Not compacting: this request already compacted once. Answer it.'
+const ONCE = 'Not compacting: this request compacted already and has not grown by 100k tokens since. Go on with it.'
 
 test('with adaptive autocompact off, prompts carry no size, no context tool is listed, and a turn end does nothing', async ($, on) => {
   const sent = adaptive(on, 'adaptive autocompact: off\n')
@@ -2069,6 +2069,41 @@ test('adaptive: a compact call compacts as the turn ends, then sends the next re
   await $.turn.complete(answered('Moving on.'))
   expect(sent.compactions).toEqual([KEPT, 'keep the plan'])
   expect(sent.prompts().length).toBe(1)
+})
+
+test('adaptive: one long request compacts again once 100k tokens came in since the last compaction, and never twice in a row', async ($, on) => {
+  const sent = adaptive(on, undefined, undefined, false, [/^adaptive compaction: /])
+  on('turn.step', async function* (_, e) {
+    const read = e.agentId ? 5_000 : sent.tokens - 3_000
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-opus-5-5', input_tokens: 1_000, output_tokens: 50, cache_read_input_tokens: read, cache_creation_input_tokens: 2_000 } }
+  } as never)
+  const step = async (agentId?: string) => {
+    for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-opus-5-5', ...(agentId && { agentId }) } as never)) void _
+  }
+  const at = async (tokens: number) => {
+    sent.tokens = tokens
+    await step()
+    return ask($, KEEP)
+  }
+  await $.session.start(START)
+  await $.prompt.submit(typed('build it all tonight'))
+  expect(await at(283_000)).toEqual({ result: QUEUED, isEnd: true })
+  await $.turn.complete(answered('Compacting.'))
+  // The first request after it is what the growth counts from, a subagent's aside.
+  await step('a1')
+  expect(await at(50_000)).toEqual({ result: ONCE })
+  expect(await at(149_000)).toEqual({ result: ONCE })
+  expect(await at(150_000)).toEqual({ result: QUEUED, isEnd: true })
+  // One that fails leaves the context as big as it was, and is not tried again and again.
+  sent.fail = 'the engine could not compact'
+  await $.turn.complete(answered('Compacting.'))
+  sent.fail = undefined
+  expect(await at(151_000)).toEqual({ result: ONCE })
+  expect(sent.compactions).toEqual([KEPT])
+  // Claude Code's own compaction counts as the last one too.
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
+  expect(await at(60_000)).toEqual({ result: ONCE })
+  expect(await at(160_000)).toEqual({ result: QUEUED, isEnd: true })
 })
 
 test('adaptive: a headless session, which refuses $.session.compact, compacts through /compact and still goes on', async ($, on) => {

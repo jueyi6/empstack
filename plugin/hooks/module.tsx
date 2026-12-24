@@ -3,7 +3,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { readUpdate, updateCli } from './cli-update'
-import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, stepSize, summaryOf } from './compaction'
+import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, stepSize, stepped, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { report, teEnv } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
@@ -408,6 +408,7 @@ export const register: Register = (on, options) => {
     const result = yield* guestStep($, e, next)
     noteCall(e.agentId, result)
     countCall(result)
+    if (isMain(e)) stepped(result)
     return result
   })
   on('classic.PostModelSwitch', async ($, e, next) => {

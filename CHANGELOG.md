@@ -32,6 +32,7 @@
 - When the work is done and only the plan was not ticked, the reminder about open plan steps has Claude update the plan alone. Claude wrote its whole answer a second time, or a line on housekeeping stood below it.
 - The bug hunt after 20 or more new lines says that Claude does it alone when it may start no subagents. Under instructions that forbid them it spent its last message on why no hunt had run.
 - In a session that compacts many times, the summary no longer has to carry everything the one before it held: finished work whose result is in files or commits, superseded plans and repeated tool details may go. Each summary came out longer than the last, and slower to write.
+- Adaptive autocompact: a request that runs for hours may be compacted by Claude again once 100k tokens came in since the last compaction. It could do so once per request, so an unattended run carried its full context on until Claude Code compacted in the middle of a turn. Two in a row stay refused.
 
 ### Fixed
 

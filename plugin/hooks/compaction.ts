@@ -1,4 +1,4 @@
-import type { EngineInterface, PromptSubmitInput } from 'claude-code'
+import type { EngineInterface, PromptSubmitInput, TurnStepResult } from 'claude-code'
 
 import { report } from './config'
 import { rows } from './guest-models'
@@ -25,6 +25,12 @@ let general: unknown
 // One adaptive compaction per request, so a Lead that asks again in the turn its
 // own compaction started cannot loop. A task notification is no request.
 let isArmed = true
+// A request that runs for hours may compact again once this much came in. Writing the summary and caching what is left costs about as much
+// as 150k tokens of input, and 100k less context saves about 10k at each request, so it pays after some 15. A chat that just compacted holds
+// 20k to 60k, so two in a row stay out of reach.
+const REGROWN = 100_000
+// What the first request since the last compaction, or since the tool last took one, was sent.
+let sentSince: number | undefined
 type Carried = { text: string; isOvertaken: boolean; isLate?: boolean }
 type Job = { compact: string; next?: Carried; isSent?: boolean }
 let queued: Job | undefined
@@ -117,6 +123,15 @@ export async function stepSize($: EngineInterface): Promise<string | undefined> 
   return size($)
 }
 
+export function stepped({ usage }: TurnStepResult) {
+  if (usage) sentSince ??= usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0)
+}
+
+async function isRegrown($: EngineInterface) {
+  const { tokens } = (await $.session.usage()).context
+  return tokens !== undefined && sentSince !== undefined && tokens - sentSince >= REGROWN
+}
+
 const isSize = (env: string | undefined) => typeof windowOf(env ?? '') === 'number'
 
 // Where Claude Code compacts with no size in the variable. Only it knows: "auto" is 400k on most 1M models, but 1M in a scheduled task or a
@@ -188,6 +203,7 @@ async function raise($: EngineInterface, window: number | 'default'): Promise<st
 
 export async function compacted($: EngineInterface) {
   isCheckpointed = false
+  sentSince = undefined
   told = undefined
   if (!isRecorded || current === base) return
   await setWindow($, base).catch(() => undefined)
@@ -300,9 +316,10 @@ export async function request($: EngineInterface, e: Request) {
     }
     queued = waiting
     said.push('empstack has a compaction queued already, which now keeps this. End this turn in one line.')
-  } else if (compact && !isArmed) said.push('Not compacting: this request already compacted once. Answer it.')
+  } else if (compact && !isArmed && !(await isRegrown($))) said.push('Not compacting: this request compacted already and has not grown by 100k tokens since. Go on with it.')
   else if (compact) {
     isArmed = false
+    sentSince = undefined
     queued = { compact, next: next === undefined ? undefined : { text: next, isOvertaken: false } }
     said.push('empstack compacts as this turn ends. End it now in one line.')
   }
