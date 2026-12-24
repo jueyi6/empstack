@@ -4,7 +4,7 @@
 //   node dev/tools/release.mjs prepare [<version>] [--trailer <line>]...
 //       moves CHANGELOG.md's "## Unreleased" under the version (the next one by default)
 //       and today's date, sets it in plugin.json, runs check.mjs and commits
-//       "chore(release): <version>". A failed check puts both files back. Before the commit it prints what the
+//       "chore(release): <version>". A failed check, or a module test that could not run, puts both files back. Before the commit it prints what the
 //       system prompt overlay's table takes off this machine's Claude Code (dev/tools/overlay-drift.mjs); that only warns.
 //   node dev/tools/release.mjs pr [--body-file <path>]
 //       brings the installed plugin to HEAD, which must be the commit that set the version, pushes it to
@@ -12,7 +12,8 @@
 //       CHANGELOG section. Once every check on that PR passes, .github/workflows/ship.yml runs "land".
 //   node dev/tools/release.mjs land <sha> <branch>
 //       in that workflow: fast-forwards GitHub's main to the PR's head, tags it v<version> and deletes every release
-//       branch whose commits that took in: the PR's own, and any earlier release's still there.
+//       branch whose commits that took in: the PR's own, and any earlier release's still there. A draft PR does not land:
+//       that holds a release after "pr". Marked ready again, it lands by a rerun of the ship workflow or by "ship".
 //   node dev/tools/release.mjs ship
 //       by hand, for a release the workflow cannot land, such as one that changes a workflow: lands it from
 //       local main, then confirms that local main, origin/main, GitHub's main, the installed copy and the tag
@@ -77,11 +78,14 @@ export function checksOf(rollup) {
   return { waiting, failed };
 }
 
-// What keeps main from moving to `sha`, from gh pr view's url, state, headRefOid and statusCheckRollup.
+const VIEW = "url,state,isDraft,headRefOid,statusCheckRollup";
+
+// What keeps main from moving to `sha`, from gh pr view's VIEW fields.
 export function blockers(view, sha) {
   const { failed, waiting } = checksOf(view.statusCheckRollup ?? []);
   return [
     ...(view.state === "OPEN" ? [] : [`the PR is ${String(view.state).toLowerCase()}`]),
+    ...(view.isDraft ? ["the PR is a draft"] : []),
     ...(view.headRefOid === sha ? [] : [`the PR's head is ${String(view.headRefOid).slice(0, 7)}, not HEAD ${sha.slice(0, 7)}`]),
     ...failed.map((n) => `${n} failed`),
     ...waiting.map((n) => `${n} waiting`),
@@ -197,7 +201,7 @@ function prepare(asked, trailers) {
     writeFileSync(join(root, CHANGELOG), c);
   };
   write(stamped);
-  if (spawnSync(process.execPath, [join(root, "dev", "tools", "check.mjs")], { cwd: root, stdio: "inherit" }).status !== 0) {
+  if (spawnSync(process.execPath, [join(root, "dev", "tools", "check.mjs")], { cwd: root, stdio: "inherit", env: { ...process.env, EMPSTACK_REQUIRE_MODULE_TEST: "1" } }).status !== 0) {
     write([manifest, changelog]);
     stop(`check.mjs failed; ${MANIFEST} and ${CHANGELOG} are back as they were`);
   }
@@ -233,7 +237,7 @@ function install(sha, untouched) {
   if (!same(shas, sha)) stop(`the installed ${PLUGIN} is at ${shas.join(", ") || "nothing"}, not HEAD ${sha}; ${untouched}`);
 }
 
-// Fast-forwards GitHub's main to `sha` and tags it; returns where GitHub's main and the tag ended.
+// Fast-forwards GitHub's main to `sha` and tags it, both or neither, so a failed run can run again; returns where GitHub's main and the tag ended.
 function publish(repo, version, sha) {
   const tag = `v${version}`;
   const existing = spawnSync("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`], { cwd: root, encoding: "utf8" }).stdout.trim();
@@ -243,9 +247,12 @@ function publish(repo, version, sha) {
   } catch (e) {
     stop(`${e.message}; main is not pushed`);
   }
-  run("git", ["push", "origin", `${sha}:refs/heads/main`]);
   if (plan === "create") run("git", ["tag", "-a", tag, sha, "-m", `empstack ${version}`]);
-  run("git", ["push", "origin", `refs/tags/${tag}`]);
+  const push = spawnSync("git", ["push", "--atomic", "origin", `${sha}:refs/heads/main`, `refs/tags/${tag}`], { cwd: root, encoding: "utf8", windowsHide: true });
+  if (push.status !== 0) {
+    if (plan === "create") run("git", ["tag", "-d", tag]);
+    stop(`GitHub took neither main nor ${tag}: ${(push.stderr || push.error?.message || "").trim()}`);
+  }
   run("git", ["fetch", "origin"]);
   return {
     "GitHub main": run("gh", ["api", `repos/${repo}/commits/main`, "--jq", ".sha"]),
@@ -273,7 +280,7 @@ function drop(repo, sha) {
 
 function ship() {
   const { version, repo, branch, sha } = release();
-  const view = JSON.parse(run("gh", ["pr", "view", branch, "--repo", repo, "--json", "url,state,headRefOid,statusCheckRollup"]));
+  const view = JSON.parse(run("gh", ["pr", "view", branch, "--repo", repo, "--json", VIEW]));
   const problems = blockers(view, sha);
   if (problems.length) stop(`${view.url}: ${problems.join(", ")}`);
   install(sha, "main is not pushed");
@@ -292,7 +299,7 @@ function land(sha, branch) {
   if (!sha || !branch) stop("land takes the PR's head commit and branch");
   const repo = repoOf(run("git", ["remote", "get-url", "origin"]));
   const version = JSON.parse(run("git", ["show", `${sha}:${MANIFEST}`])).version;
-  const view = JSON.parse(run("gh", ["pr", "view", branch, "--repo", repo, "--json", "url,state,headRefOid,statusCheckRollup"]));
+  const view = JSON.parse(run("gh", ["pr", "view", branch, "--repo", repo, "--json", VIEW]));
   // A re-run of the checks after the release landed.
   if (view.state === "MERGED" && view.headRefOid === sha) return console.log(`${view.url} has landed already`);
   const workflows = run("git", ["diff", "--name-only", "refs/remotes/origin/main", sha, "--", ".github/workflows"]).split("\n").filter(Boolean);

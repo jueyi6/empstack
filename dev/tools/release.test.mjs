@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { blockers, checksOf, deleteArgs, dropBranch, installedShas, landBlockers, landedReleases, nextVersion, notesOf, repoOf, setVersion, stampChangelog, tagPlan, taggedCommit } from "./release.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 test("the next version adds to empstack's own number, or starts at pstack's after a port", () => {
   assert.equal(nextVersion("0.15.51.12", "0.15.51"), "0.15.51.13");
@@ -63,6 +64,7 @@ test("main moves only for the open PR whose head is HEAD and whose checks all pa
   const view = { url: "u", state: "OPEN", headRefOid: "abc1234567", statusCheckRollup: green };
   assert.deepEqual(blockers(view, "abc1234567"), []);
   assert.deepEqual(blockers({ ...view, state: "CLOSED" }, "abc1234567"), ["the PR is closed"]);
+  assert.deepEqual(blockers({ ...view, isDraft: true }, "abc1234567"), ["the PR is a draft"]);
   assert.deepEqual(blockers({ ...view, headRefOid: "def7654321" }, "abc1234567"), ["the PR's head is def7654, not HEAD abc1234"]);
   assert.deepEqual(blockers({ ...view, statusCheckRollup: [] }, "abc1234567"), ["no check has started waiting"]);
 });
@@ -187,4 +189,92 @@ test("a check run that failed or was cancelled runs again by itself while it is 
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+// release.mjs in a repository of its own, whose origin is a bare one beside it. `gh` is played by a stub that answers
+// `pr view` with the fields asked for, and check.mjs by one that prints the environment it got.
+function releaseRepo(use) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-release-"));
+  const repo = join(dir, "repo");
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+  delete env.EMPSTACK_REQUIRE_MODULE_TEST;
+  const put = (path, text) => (mkdirSync(dirname(join(repo, path)), { recursive: true }), writeFileSync(join(repo, path), text));
+  const git = (...args) => execFileSync("git", args, { cwd: repo, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  try {
+    for (const path of ["dev/tools/release.mjs", "dev/tools/measure.mjs", "dev/tools/frontmatter.mjs", "dev/tools/routing/lib.mjs", "plugin/hooks/lib/home.mjs", "plugin/hooks/lib/paths.mjs"]) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      cpSync(new URL(`../../${path}`, import.meta.url), join(repo, path));
+    }
+    put("dev/tools/check.mjs", 'console.log(`module test required: ${process.env.EMPSTACK_REQUIRE_MODULE_TEST ?? "no"}`);\n');
+    put("dev/tools/overlay-drift.mjs", "");
+    put("dev/UPSTREAM.json", '{ "pstack": { "version": "0.1.0" } }\n');
+    put("plugin/.claude-plugin/plugin.json", '{ "version": "0.1.0" }\n');
+    put("CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n- a fix\n");
+    writeFileSync(join(dir, "gh.mjs"), `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const real = cp.spawnSync;
+const out = (stdout) => ({ status: 0, stdout, stderr: "" });
+cp.spawnSync = (file, args, options) => {
+  if (file !== "gh") return real(file, args, options);
+  if (args[0] === "api") return out(real("git", ["ls-remote", "origin", "refs/heads/main"], options).stdout.split("\\t")[0]);
+  const view = JSON.parse(process.env.VIEW);
+  const asked = args[args.indexOf("--json") + 1].split(",");
+  return out(args.includes("--jq") ? "MERGED" : JSON.stringify(Object.fromEntries(asked.map((k) => [k, view[k]]))));
+};
+syncBuiltinESMExports();
+`);
+    git("init", "-q", "-b", "main");
+    git("init", "-q", "--bare", "-b", "main", join(dir, "origin.git"));
+    git("remote", "add", "origin", "https://github.com/o/r.git");
+    git("config", `url.${pathToFileURL(join(dir, "origin.git")).href}.insteadOf`, "https://github.com/o/r.git");
+    git("add", "-A");
+    git("commit", "-q", "-m", "first");
+    git("push", "-q", "origin", "main");
+    git("fetch", "-q", "origin");
+    const release = (args, view) =>
+      spawnSync(process.execPath, ["--import", pathToFileURL(join(dir, "gh.mjs")).href, join(repo, "dev", "tools", "release.mjs"), ...args], { cwd: repo, env: { ...env, VIEW: JSON.stringify(view ?? {}) }, encoding: "utf8" });
+    use({ git, release, origin: join(dir, "origin.git") });
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+const green = [{ __typename: "CheckRun", name: "ubuntu", status: "COMPLETED", conclusion: "SUCCESS" }];
+
+test("prepare does not pass over a module test that could not run", () => {
+  releaseRepo(({ release }) => {
+    const r = release(["prepare"]);
+    assert.match(r.stdout, /^module test required: 1$/m);
+    assert.match(r.stdout, /^committed chore\(release\): 0\.1\.0\.1/m);
+  });
+});
+
+test("a draft PR is held, and lands once it is ready", () => {
+  releaseRepo(({ git, release }) => {
+    release(["prepare"]);
+    const sha = git("rev-parse", "HEAD");
+    const view = { url: "u", state: "OPEN", isDraft: true, headRefOid: sha, statusCheckRollup: green };
+    const main = () => git("ls-remote", "origin", "refs/heads/main").split("\t")[0];
+    const held = release(["land", sha, "release/0.1.0.1"], view);
+    assert.deepEqual([held.status, held.stderr.trim(), main() === sha], [1, "release: u: the PR is a draft", false]);
+    const landed = release(["land", sha, "release/0.1.0.1"], { ...view, isDraft: false });
+    assert.deepEqual([landed.status, landed.stderr, main() === sha], [0, "", true]);
+  });
+});
+
+test("a tag GitHub refuses keeps main where it was, so running land again releases both", () => {
+  releaseRepo(({ git, release, origin }) => {
+    release(["prepare"]);
+    const sha = git("rev-parse", "HEAD");
+    const view = { url: "u", state: "OPEN", isDraft: false, headRefOid: sha, statusCheckRollup: green };
+    const remote = () => git("ls-remote", "origin", "refs/heads/main", "refs/tags/v0.1.0.1^{}").split("\n").map((l) => l.split("\t")[0]);
+    const before = remote();
+    writeFileSync(join(origin, "hooks", "update"), '#!/bin/sh\ncase "$1" in refs/tags/*) exit 1 ;; esac\n', { mode: 0o755 });
+    const refused = release(["land", sha, "release/0.1.0.1"], view);
+    assert.equal(refused.status, 1);
+    assert.deepEqual(remote(), before);
+    assert.equal(git("tag"), "", "a tag left here would block the version's next release commit");
+    rmSync(join(origin, "hooks", "update"));
+    const landed = release(["land", sha, "release/0.1.0.1"], view);
+    assert.deepEqual([landed.status, landed.stderr, remote()], [0, "", [sha, sha]]);
+  });
 });
