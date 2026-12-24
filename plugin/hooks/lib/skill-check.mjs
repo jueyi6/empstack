@@ -22,6 +22,8 @@ const INERT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|woff2?|ttf|otf|eot|mp[34]
 const DOC = /\.(md|mdx|markdown|txt|rst|adoc)$|(^|\/)(licen[cs]e|notice|authors|changelog|readme)[^/]*$/i;
 const DATA = /\.(json|jsonl|ya?ml|toml|lock|xml|xsd|css|html?|svg|csv|tsv|log|map|gitignore|npmignore|editorconfig)$/i;
 const PYTHON_CACHE = /(^|\/)__pycache__\/|\.pyc$/;
+// What Python wrote there itself, and writes again from the source when it is gone.
+const PYTHON_MADE = /(^|\/)__pycache__\/[^/]+\.pyc$/;
 const PACKAGE = /^(.*?node_modules\/(?:@[^/]+\/)?[^/]+)\/(?!.*node_modules\/)(.+)$/;
 // Words in instructions that fetch or run something, and characters a person does not see.
 const ACTS =
@@ -288,6 +290,13 @@ async function reviewed({ name, language = "English", model = "opus", effort = "
   return result;
 }
 
+// Nobody can tell a cache Python left here from one that came with the skill and differs from its source, so before
+// the first check it is cleared. A file that cannot be removed stays listed.
+async function withoutPythonCache(dir, files, io) {
+  const isGone = await Promise.all(files.map(({ path }) => PYTHON_MADE.test(path) && io.remove(`${dir}/${path}`).then(() => true, () => false)));
+  return files.filter((_, i) => !isGone[i]);
+}
+
 const folderKey = async (dir) => `folder-${hex(await sha256(utf8.encode(dir)))}`;
 
 // A verdict stands until a stronger model is picked to read, and the person's yes stands for any.
@@ -318,7 +327,9 @@ async function check(skill, io) {
     return { ...kept.verdict, id, isChecked: true, isAllowed: kept.isAllowed === true };
   }
   const folder = await folderKey(dir);
-  const read = await gather(found, packages, (await io.load(folder)) !== undefined, io);
+  const isKnownFolder = (await io.load(folder)) !== undefined;
+  if (!isKnownFolder) found.files = await withoutPythonCache(dir, found.files, io);
+  const read = await gather(found, packages, isKnownFolder, io);
   const review = read.blocks.length ? await reviewed(skill, found.files, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
   const open = [...review.unresolved, ...read.unresolved, ...(malware ? [] : [{ file: ".", why: "osv" }])];
   const color = review.harmful.length ? "black" : open.length ? "gray" : "none";

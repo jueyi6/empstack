@@ -33,6 +33,7 @@ function world({ files = {}, npm = {}, osv = {}, review = () => ({ does: [], har
       if (!disk.has(path)) throw new Error(`no ${path}`);
       return disk.get(path);
     },
+    remove: async (path) => void disk.delete(path),
     linkTarget: async () => undefined,
     fetchJson: async (url, body) => {
       if (url.startsWith("https://api.osv.dev/")) {
@@ -289,14 +290,21 @@ test("plain data a skill writes into its own folder does not make it new, a chan
   assert.equal(w.reviews.length, 2);
 });
 
-test("Python's own cache does not make a cleared skill new, but a skill that arrives with one is told apart", async () => {
-  const w = world({ files: { "SKILL.md": "hi", "a.py": "print(1)" } });
-  assert.equal((await checkSkill({ name: "x", dir: DIR }, w.io)).color, "none");
+test("Python's own cache is cleared before the first check, so it stops no skill, and one left later makes no skill new", async () => {
+  const files = { "SKILL.md": "hi", "a.py": "print(1)", "__pycache__/a.cpython-314.pyc": Buffer.from([1, 0, 2]), "lib/__pycache__/b.cpython-314.pyc": Buffer.from([1, 0, 2]) };
+  const w = world({ files });
+  const look = (io = w.io) => checkSkill({ name: "x", dir: DIR }, io);
+  assert.equal((await look()).color, "none");
+  assert.deepEqual([...w.disk.keys()], [`${DIR}/SKILL.md`, `${DIR}/a.py`], "Python makes it again from the source that was read");
+  assert.doesNotMatch(sent(w.reviews), /pycache/);
   w.disk.set(`${DIR}/__pycache__/a.cpython-314.pyc`, bytes([1, 0, 2]));
-  assert.equal((await checkSkill({ name: "x", dir: DIR }, w.io)).color, "none");
-  assert.equal(w.reviews.length, 1);
-  const shipped = world({ files: { "SKILL.md": "hi", "a.py": "print(1)", "__pycache__/a.cpython-314.pyc": Buffer.from([1, 0, 2]) } });
-  assert.equal((await checkSkill({ name: "x", dir: DIR }, shipped.io)).color, "gray");
+  assert.equal((await look()).color, "none");
+  assert.deepEqual([w.reviews.length, w.disk.size], [1, 3]);
+  const shut = world({ files });
+  shut.io.remove = async () => { throw new Error("EACCES"); };
+  assert.deepEqual((await look(shut.io)).unresolved.map(({ why }) => why), ["compiledPython", "compiledPython"]);
+  const loose = world({ files: { "SKILL.md": "hi", "b.pyc": Buffer.from([1, 0, 2]) } });
+  assert.deepEqual((await look(loose.io)).unresolved, [{ file: "b.pyc", why: "compiledPython" }], "one beside the sources can run with no source");
 });
 
 test("a skill's text cannot close its own block in what the reviewer reads", async () => {

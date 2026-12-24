@@ -8,6 +8,7 @@ export type Verdict = { color: 'black' | 'gray' | 'none'; intro?: string; does: 
 export type SkillIo = {
   entries: (dir: string) => Promise<{ name: string; kind: 'file' | 'dir' | 'other'; size: number }[]>
   bytes: (path: string) => Promise<Uint8Array>
+  remove: (path: string) => Promise<unknown>
   linkTarget: (path: string) => Promise<string | undefined>
   fetchJson: (url: string, body?: unknown) => Promise<{ status: number; body?: unknown }>
   review: (request: { model: Reader; effort: 'low' | 'medium' | 'high'; system: string; prompt: string; schema: Record<string, unknown> }) => Promise<unknown>

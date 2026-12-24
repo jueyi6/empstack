@@ -52,6 +52,7 @@
 - Skill security check: a check that broke off or ran out of its time let the skill run unread, with nothing on screen. It now refuses the skill and says the check did not finish. A second call for a skill still being read waits for the same review, and packed text in a skill is opened up to 20 MB in all.
 - Skill security check: a command that ran a skill's file through a variable (`S=~/.claude/skills/x; node $S/a.js`), behind `FOO=1` or `timeout 60`, from inside parentheses or after another skill's file on the same line went unchecked. Each skill a command runs is now checked.
 - Skill security check: an answer of the reviewer's that came without its lists of findings, or a harm it named without a quote, counted as nothing found, and the skill ran. The first now counts as a check that did not finish, the second as a part to look at.
+- Skill security check: a Python skill that had run before was stopped at its first check with "Don't run", over the `__pycache__` files Python itself had left there. Those files are now deleted before that first check, and Python makes them again.
 - Skill security check: a script that lies in the skills folder itself, such as `~/.claude/skills/build.py`, could never run: the check took the file for a skill's folder and failed each time. It belongs to no skill, so it now runs like any other script.
 
 ## 0.15.51.28 (2026-12-24)
