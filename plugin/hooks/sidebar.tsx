@@ -26,13 +26,15 @@ import { applyEdit } from './switch-edits'
 import { board, isSidebarOn, labels, started } from './switches'
 
 export const PANE = 'empstack'
+// A terminal draws Hangul, kana and Han two cells wide.
+const cellsOf = (text: string) => [...text].reduce((n, c) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/.test(c) ? 2 : 1), 0)
 // The Switches name column in cells, indent included: the longest name with its colon and a space. The size groups indent 4.
 const SIZE_GROUPS: ReadonlySet<string> = new Set(['autocompact', 'subagent'])
 // A model's long name pushes its own value, not every row's.
 const switchNameWidth = ({ autocompact: _, unsized: __, ...switches }: SwitchesView) =>
   Math.max(
     ...Object.entries(switches).flatMap(([group, rows]) =>
-      [rows].flat().flatMap(row => (typeof row === 'object' && row ? [(SIZE_GROUPS.has(group) ? 4 : 2) + row.name.length + 2] : [])),
+      [rows].flat().flatMap(row => (typeof row === 'object' && row ? [(SIZE_GROUPS.has(group) ? 4 : 2) + cellsOf(row.name) + 2] : [])),
     ),
   )
 // Theme keys: green is done, yellow is now, red failed; a mark with no color is waiting and draws dim.
@@ -523,6 +525,9 @@ export const register = (on: Parameters<Register>[0]) => {
       }),
     )
     const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives, updateFailure)
+    const fullWidth = switchNameWidth(view.switches)
+    // Half of a terminal's pane at most, so the values keep room beside the names.
+    const nameWidth = isTerminal ? Math.min(fullWidth, Math.max(20, Math.floor(e.props.bodyColumns / 2) - 2)) : fullWidth
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {
@@ -934,22 +939,26 @@ export const register = (on: Parameters<Register>[0]) => {
                   const why = refused !== undefined && (refused.line === row.edit?.line || refused.line === row.extra?.edit?.line) ? refused.reason : undefined
                   const id = `${title}:${sub ?? notes?.[0] ?? ''}:${row.name}`
                   const inset = sub !== undefined || folded !== undefined ? 4 : 2
+                  const nameCells = cellsOf(row.name) + 2
+                  const isAbove = nameWidth < fullWidth && nameCells > nameWidth - inset
                   return [
                     tipped(
                       switchTip(row),
                       inset + 2,
-                    <Box key={`switch:${id}`} flexDirection="row" paddingLeft={inset - SQUARE}>
-                      <Box flexDirection="row" width={Math.max(switchNameWidth(view.switches) - inset, row.name.length + 2) + SQUARE}>
+                    <Box key={`switch:${id}`} flexDirection={isAbove ? 'column' : 'row'} paddingLeft={inset - SQUARE}>
+                      <Box flexDirection="row" width={isAbove ? undefined : Math.max(nameWidth - inset, nameCells) + SQUARE}>
                         <Box key="mark" width={SQUARE}>{row.isClaudeCode ? claudeMark : null}</Box>
                         <Text dimColor>{`${row.name}:`}</Text>
                       </Box>
                       {row.unreadable !== undefined ? (
-                        <Text wrap="wrap">
-                          <Text color={FAILED}>{`${row.unreadable} → ${row.value}`}</Text>
-                          {hint}
-                        </Text>
+                        <Box paddingLeft={isAbove ? nameWidth - inset + SQUARE : 0}>
+                          <Text wrap="wrap">
+                            <Text color={FAILED}>{`${row.unreadable} → ${row.value}`}</Text>
+                            {hint}
+                          </Text>
+                        </Box>
                       ) : (
-                        <Box flexDirection="row" flexWrap="wrap">
+                        <Box flexDirection="row" flexWrap="wrap" paddingLeft={isAbove ? nameWidth - inset + SQUARE : 0}>
                           {controls(row)}
                           {hint}
                         </Box>
@@ -959,7 +968,7 @@ export const register = (on: Parameters<Register>[0]) => {
                     ...(row.link ? linkNeeds(row.link) : []),
                     ...(row.unreadable !== undefined && row.edit
                       ? [
-                          <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={switchNameWidth(view.switches)}>
+                          <Box key={`fix:${id}`} flexDirection="row" flexWrap="wrap" paddingLeft={nameWidth}>
                             {controls(row)}
                           </Box>,
                         ]
@@ -967,14 +976,14 @@ export const register = (on: Parameters<Register>[0]) => {
                     ...lists(row, inset + 2),
                     ...(why !== undefined
                       ? [
-                          <Box key={`refused:${id}`} paddingLeft={switchNameWidth(view.switches)}>
+                          <Box key={`refused:${id}`} paddingLeft={nameWidth}>
                             <Text color={FAILED} wrap="wrap">{`${labels.notSaved} ${why}`}</Text>
                           </Box>,
                         ]
                       : []),
                     ...(row.problem !== undefined
                       ? [
-                          <Box key={`switch-problem:${id}`} paddingLeft={switchNameWidth(view.switches)}>
+                          <Box key={`switch-problem:${id}`} paddingLeft={nameWidth}>
                             <Text color={FAILED} wrap="wrap">{row.problem}</Text>
                           </Box>,
                         ]

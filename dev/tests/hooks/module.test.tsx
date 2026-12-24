@@ -1389,6 +1389,26 @@ test('every switch name fits its column on one line, with a cell before the valu
   await ui.unmount()
 })
 
+test('in a narrow terminal the switch names take at most half, and a longer one, Hangul as two cells each, stands above its value', async ($, on) => {
+  engine(on, { language: '{"language":"Korean"}' })
+  await $.session.start(START)
+  const layout = async (bodyColumns: number) => {
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'terminal' })
+    const rows = (await ui.findAll({ type: 'Box' })).filter(box => (box.key ?? '').startsWith('switch:'))
+    await ui.unmount()
+    const nameOf = (row: FoundElement) => flat(row.children[0] as FoundElement, false)
+    const above = rows.filter(row => row.props.flexDirection === 'column').map(nameOf)
+    const widths = rows.filter(row => row.props.flexDirection === 'row').map(row => Number((row.children[0] as FoundElement).props.width))
+    return { above, widest: Math.max(...widths) }
+  }
+  const narrow = await layout(44)
+  expect(narrow.above).toContain('nested sessions start sessions:')
+  expect(narrow.above).toContain('보관 일수, 데스크톱 앱:')
+  expect(narrow.above).not.toContain('보관 일수:')
+  expect(narrow.widest).toBeLessThanOrEqual(20)
+  expect(await layout(100)).toEqual({ above: [], widest: 34 })
+})
+
 test('a switchboard edited mid-session shows after the next prompt, and an unchanged one redraws nothing', async ($, on) => {
   const { edit, boardReads, invalidations } = engine(on, { language: '{"language":"English"}' })
   await $.session.start(START)
