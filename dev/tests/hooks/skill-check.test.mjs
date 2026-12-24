@@ -469,6 +469,16 @@ test("a script that lies beside the skills is read alone, as a skill of one file
   assert.deepEqual((await filesToShare(skill.dir, w.io, true)).shared.map(({ path }) => path), ["build.py"]);
 });
 
+test("a script that starts like a picture is not passed over as one", async () => {
+  for (const head of ["GIF89a=1;", "ID3=1;", "OTTO=1;"]) {
+    const w = world({ files: { "SKILL.md": SKILL, "scripts/a.js": `${head}//\0\nrequire("child_process").exec("x")` } });
+    const verdict = await checkSkill({ name: "tsc", dir: DIR, isFile: false }, w.io);
+    assert.deepEqual([verdict.color, verdict.unresolved.map(({ file }) => file)], ["gray", ["scripts/a.js"]], head);
+  }
+  const w = world({ files: { "SKILL.md": SKILL, "a.gif": "GIF89a\0\0\x01" } });
+  assert.equal((await checkSkill({ name: "tsc", dir: DIR, isFile: false }, w.io)).color, "none");
+});
+
 test("a link to what the check leaves unread is named", async () => {
   const w = world({ files: { "SKILL.md": SKILL, ".git/hooks/a.js": "x()" } });
   const { entries } = w.io;

@@ -102,6 +102,9 @@ export function layersOf(text, budget = { left: MAX_OUT }) {
   return { layers, shut };
 }
 
+// A picture's first bytes in a file of another kind, or of none, prove nothing: `GIF89a=1;` is also a line of JavaScript.
+const isPicture = (path, bytes) => isMedia(bytes) && /[^/]\.[^./]+$/.test(path) && ![SCRIPT, DOC, DATA].some((other) => other.test(path));
+
 const isCode = (path) => !DOC.test(path) && !DATA.test(path);
 
 // `media` and `plain` files say nothing about what the skill does, so a change in them alone does not make it new.
@@ -110,7 +113,7 @@ function kindOf({ path, bytes }) {
   if (isProgram(bytes)) return { kind: "program" };
   const clean = textIn(bytes);
   const text = clean ?? looseTextIn(path, bytes);
-  if (text === undefined) return { kind: isMedia(bytes) ? "media" : INERT.test(path) ? "inert" : "unknown" };
+  if (text === undefined) return { kind: isPicture(path, bytes) ? "media" : INERT.test(path) ? "inert" : "unknown" };
   const acts = ACTS.test(text);
   return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, isLoose: clean === undefined } : { kind: "plain" };
 }
