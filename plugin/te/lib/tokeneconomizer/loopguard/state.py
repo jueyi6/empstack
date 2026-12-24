@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 
+from ..redact import command_line       # empstack
 from ..trace import load_trajectory as _load_trajectory, tool_kind
 
 # An output that RAN code to verify behavior (the test/repro step of the edit->test
@@ -234,8 +235,7 @@ class SpiralState:
                 action = f"edit {', '.join(names)}"
         cmd = args.get("command", "") if tool_name == "bash" else ""
         if cmd:
-            short = re.sub(r"\s+", " ", cmd.strip())[:90]
-            action = f"$ {short}"
+            action = f"$ {command_line(cmd)}"        # empstack: no value typed into it
             if TEST_RUN_RE.search(cmd):
                 self.test_runs += 1
         elif tool_name in ("grep", "glob"):

@@ -24,8 +24,9 @@ The families:
                A label naming something that does not exist matches neither rewrite, so a plain
                mistake never becomes a fact. Retires when a label of the failing shape loads.
   EnvValue     code fails asking for an environment variable by name, and a later run that sets
-               it succeeds. Fact: "Code that imports the project needs `V` set here: `V=x`
-               works." Retires when that value fails the same way.
+               it succeeds. Fact: "Code here asks for the environment variable `V`; commands
+               that set it have worked." empstack: the value is not kept, as it may be a secret.
+               Retires when code goes on asking for a variable that is set.
   AbsentTool   a bare tool fails with command not found, the error naming that tool, and no
                way of running it works here. Fact: "`T ...` fails here with command not found,
                and no other way to run it has worked." Retires when `T` runs or a working form
@@ -43,7 +44,7 @@ from collections import Counter
 from ..names import repo_filename
 from .lifecycle import Forgetting, Lifecycle, write_json_atomic
 from .observe import (DEFAULT_VOCAB, NETWORK_ERRORS, form_failed, form_worked, is_bare,
-                      label_rule, observe_task)
+                      label_rule, observe_task, safe_form, safe_host)
 
 STATE_SUBDIR = "envfacts_state"
 MAX_FACTS = 4
@@ -111,11 +112,9 @@ class EnvFact:
                        key=lambda ab: len(ab[0]))
             return (f"{_usage(p['form'], '')} takes test labels without the `{p['param']}` prefix "
                     f"(`{b}`, not `{a}`).")
-        if self.family == "env_value":
-            good = self._best("good") or ""
-            bad = [v for v in sorted(p.get("bad") or {}) if v != good][:1]
-            return (f"Code that imports the project needs `{p['var']}` set here: "
-                    f"`{p['var']}={good}` works" + (f", `{bad[0]}` does not." if bad else "."))
+        if self.family == "env_value":      # empstack: the name alone, never a value
+            return (f"Code here asks for the environment variable `{p['var']}`; commands that set "
+                    f"it have worked.")
         if self.family == "absent_tool":
             t = p["tool"]
             return (f"`{t} …` fails here with command not found, and no other way to run it has "
@@ -150,6 +149,50 @@ class EnvFact:
         f.life = Lifecycle.from_dict(d["life"])
         f.life.drift = False
         return f
+
+
+# empstack: up to 0.15.51.28 a fact kept the values typed into commands, a password among them.
+def _clean_counts(counts, clean):
+    out = {}
+    for k, n in (counts or {}).items():
+        k = clean(k)
+        if k:
+            out[k] = out.get(k, 0) + n
+    return out
+
+
+def clean_record(rec):
+    """A saved fact without a value someone typed, or None when nothing of it can stay."""
+    family, p = rec.get("family"), dict(rec.get("params") or {})
+    if safe_form(rec.get("id") or "") != rec.get("id"):
+        return None
+    if family == "env_value":
+        p = {"var": p.get("var")}
+    elif family == "form_repair":
+        for key in ("b_counts", "b_fails"):
+            if key in p:
+                p[key] = _clean_counts(p[key], safe_form)
+    elif family == "boundary":
+        p["hosts"] = _clean_counts(p.get("hosts"), safe_host)
+        if not p["hosts"]:
+            return None
+    return dict(rec, params=p)
+
+
+def clean_state(doc):
+    """Clean a saved `envfacts_state` document in place, its forgotten facts included."""
+    facts = {k: clean_record(v) for k, v in (doc.get("facts") or {}).items()}
+    doc["facts"] = {k: v for k, v in facts.items() if v}
+    forgotten = {}
+    for k, entry in (doc.get("forgotten") or {}).items():
+        if safe_form(k) != k:
+            continue
+        rec = entry.get("record")
+        rec = clean_record(rec) if rec else None
+        claim = EnvFact.from_dict(rec).claim() if rec else ""
+        forgotten[k] = dict(entry, record=rec, claim=claim)
+    doc["forgotten"] = forgotten
+    return doc
 
 
 CONTRADICT_STREAK = 2     # FormRepair: consecutive contradicted tasks before one counts
@@ -508,38 +551,28 @@ class EnvFactsDistiller(Forgetting):
             fold(f, self.now, verdict, fired, exercised, files)
             verdicts[f.id] = (verdict, fired, exercised)
 
-        # ---- EnvValue: a variable the code asks for, and the value that satisfied it ----
+        # ---- EnvValue: a variable the code asks for, which setting it satisfied ----
+        # empstack: by name alone; what it was set to is neither read nor kept.
         env = digest.get("env") or []
         for i, c in enumerate(env):
             for var in c["need"]:
-                later = [d for d in env[i + 1:] if var in d["sets"]]
-                good = [d["sets"][var] for d in later if d["ok"] and var not in d["need"]]
-                if not good:
-                    continue
-                fid = f"env_value:{var}"
-                f = self.facts.get(fid)
-                if f is None:
-                    f = EnvFact(fid, "env_value", high=False, params={
-                        "var": var, "good": {}, "bad": {}})
-                    self.facts[fid] = f
-                f.params["good"][good[0]] = f.params["good"].get(good[0], 0) + 1
-                for d in later:
-                    if not d["ok"] and d["sets"][var] != good[0]:
-                        val = d["sets"][var]
-                        f.params["bad"][val] = f.params["bad"].get(val, 0) + 1
+                if any(var in d["sets"] and d["ok"] and var not in d["need"]
+                       for d in env[i + 1:]):
+                    self.facts.setdefault(f"env_value:{var}", EnvFact(
+                        f"env_value:{var}", "env_value", high=False, params={"var": var}))
         for f in [x for x in self.facts.values() if x.family == "env_value"]:
-            var, good = f.params["var"], f._best("good")
+            var = f.params["var"]
             asked = any(var in c["need"] for c in env)
-            good_ok = any(c["sets"].get(var) == good and c["ok"] for c in env)
-            good_failed = any(c["sets"].get(var) == good and var in c["need"] for c in env)
-            exercised = asked or any(var in c["sets"] for c in env)
+            set_ = [c for c in env if var in c["sets"]]
+            good_ok = any(c["ok"] and var not in c["need"] for c in set_)
+            exercised = asked or bool(set_)
             fired = asked or (f.id in injected and good_ok)
-            # Only the value working confirms the fact: code asking for the variable again
-            # shows the waste recurs (it fires), not that the learned value is right.
-            if good_failed:
-                verdict = "contradict"
-            elif good_ok:
+            # Only setting it confirms the fact: code asking for the variable again shows the
+            # waste recurs (it fires), not that setting it helps.
+            if good_ok:
                 verdict = "confirm"
+            elif any(var in c["need"] for c in set_):
+                verdict = "contradict"
             else:
                 verdict = None
             fold(f, self.now, verdict, fired, exercised, files)
@@ -627,7 +660,7 @@ class EnvFactsDistiller(Forgetting):
         if not os.path.exists(p):
             return self
         with open(p, encoding="utf-8") as fh:
-            d = json.load(fh)
+            d = clean_state(json.load(fh))      # empstack
         self.now = d.get("now", 0)
         self.routed_sessions = set(d.get("routed_sessions") or ())
         self.facts = {k: EnvFact.from_dict(v) for k, v in d.get("facts", {}).items()}

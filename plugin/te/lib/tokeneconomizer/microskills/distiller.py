@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 
+from .. import redact       # empstack
 from ..names import repo_filename
 from ..pricing import runner_effective_or_approx
 from ..trace import SHELL_TOOLS, call_cwds, tool_kind
@@ -118,7 +119,9 @@ def bash_cmds(calls):
     out = []
     for tool, args, res in calls:
         if tool in SHELL_TOOLS:
-            out.append(((args.get("command") or args.get("cmd") or ""), res))
+            # empstack: the window of these is saved, and shown to a model.
+            out.append((redact.command(args.get("command") or args.get("cmd") or ""),
+                        redact.text(res)))
     return out
 
 
@@ -633,6 +636,27 @@ def _reparse_cmds(dg):
     return [(c, out if i == 0 else "") for i, c in enumerate(cmds)]
 
 
+# ---- empstack: a `manual_state` document saved before commands were masked --------------
+def _clean_texts(value, key=""):
+    if key in ("id", "iid", "cite", "evidence", "life", "name"):
+        return value
+    if isinstance(value, dict):
+        return {k: _clean_texts(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clean_texts(v) for v in value]
+    return redact.text(value) if isinstance(value, str) else value
+
+
+def clean_state(doc):
+    """Mask the values in the facts, and drop the raw sessions they were proposed from."""
+    if doc.get("masked"):
+        return doc
+    for key in ("facts", "forgotten", "extractors"):
+        doc[key] = {k: _clean_texts(v) for k, v in (doc.get(key) or {}).items()}
+    doc.update(window=[], raw_cmds=[], masked=True)
+    return doc
+
+
 # ---- distiller -------------------------------------------------------------
 def _forgotten_evidence(rec):
     """The tasks a forgotten fact stood on when it was forgotten. An entry saved before they
@@ -957,6 +981,7 @@ class Distiller(Forgetting):
             "extractors": {k: e.to_dict() for k, e in self.extractors.items()},
             "facts": {k: f.to_dict() for k, f in self.facts.items()},
             "forgotten": self.forgotten,
+            "masked": True,             # empstack: see clean_state
             "window": window,
             "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]})
 
@@ -968,7 +993,8 @@ class Distiller(Forgetting):
                    max_facts=max_facts, max_tokens=max_tokens)
         if not os.path.exists(p):
             return self
-        d = json.load(open(p, encoding="utf-8"))
+        with open(p, encoding="utf-8") as fh:
+            d = clean_state(json.load(fh))      # empstack
         self.now = d.get("now", 0)
         self.opt_tokens = d.get("opt_tokens", 0.0)
         self.last_propose = d.get("last_propose", -1)

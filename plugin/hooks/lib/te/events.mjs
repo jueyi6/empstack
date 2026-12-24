@@ -9,6 +9,7 @@ import { writeDefaults } from "./defaults.mjs";
 import { limits, withTurn } from "./envelope.mjs";
 import { judged } from "./judge.mjs";
 import { isObject } from "./py.mjs";
+import { redactTurn } from "./redact.mjs";
 import { identity, isElsewhere, pin, pinned, safe } from "./repo.mjs";
 import * as start from "./start.mjs";
 import { appliedIn } from "./toolprune.mjs";
@@ -78,6 +79,11 @@ async function arrive(input, io) {
 
 // The command that does what a session start can leave for later: bin/te, the index, the import of earlier sessions, and sessions not folded yet.
 const upkeep = (input, shown = []) => ["upkeep", "--session", input.session_id, ...shown.flatMap((notice) => ["--shown", notice])];
+// Switched off, TokenEconomizer still has what an earlier version stored, values typed into commands among it; `te upkeep` takes those out once.
+async function cleanWhileOff(input, io, home) {
+  if (home === undefined || (await io.exists(`${home}/masked.json`)) || !(await io.exists(`${home}/repos`))) return;
+  await io.later(() => io.te.start(upkeep(input), input.cwd, `${home}/upkeep.log`));
+}
 const keptUp = new Set();
 function keepUp(input, io, { home, repo, store }, shown) {
   keptUp.add(home);
@@ -94,7 +100,12 @@ const isOpen = (g) => isObject(g) && Object.keys(g).length > 0;
 async function readSession(file, input, io) {
   const text = await io.read(file);
   if (text === undefined && (await io.exists(file))) throw new Error(`${file} could not be read`);
-  return json(text) ?? newSession(input);
+  const session = json(text) ?? newSession(input);
+  // An earlier version kept commands as typed, and the facts it gave the session.
+  delete session.injected_text;
+  redactTurn(session.turn);
+  redactTurn(session.closed_turn);
+  return session;
 }
 
 // `isNew`: a fold or another process may have written the document since, so it is read again.
@@ -180,7 +191,7 @@ export async function sessionStart(input, io) {
   const teHome = await io.te.home();
   if (teHome !== undefined) await writeDefaults(teHome, io).catch((error) => io.report("TokenEconomizer's defaults", error));
   const at = await arrive(input, io);
-  if (!at) return;
+  if (!at) return cleanWhileOff(input, io, teHome);
   const { home, repo, dir, store, cfg, pausedAt } = at;
   const files = [`${store}/notices.json`, `${store}/injection.json`, `${store}/untool_applied.json`, `${store}/untool.json`, `${store}/history.json`, `${home}/index.json`, `${dir}/repomap.json`];
   const [told, injection, applied, untool, history, index, map] = (await Promise.all(files.map((path) => io.read(path)))).map(json);
@@ -192,7 +203,8 @@ export async function sessionStart(input, io) {
 
   const seen = { ...told };
   const answers = [];
-  if (cfg.microskills !== "off" && injection?.rendered && isFresh) {
+  // Without the mark an earlier version wrote it, and a fact there may hold a value someone typed. `te upkeep` clears it.
+  if (cfg.microskills !== "off" && injection?.masked && injection.rendered && isFresh) {
     logged(session, cfg, { kind: "inject", chars: injection.rendered.length, facts: start.factsIn(injection.rendered), source });
     if (!cfg.shadow) answers.push(await start.withFacts(injection, session, seen, repo.label));
   }

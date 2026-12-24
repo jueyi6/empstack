@@ -116,6 +116,7 @@ def _fold_microskills(ctx, adapter, run_dir, session_id, injected=None, imported
         "profile": profile, "reason": reason, "rendered": rendered,
         "rendered_ids": stage.injected_ids(),
         "facts": srow.get("manual_facts"), "updated": time.time(),
+        "masked": True,         # empstack: the hooks give a session no block without it
         "sessions": int(prior.get("sessions", 0)),
         "imported_sessions": int(prior.get("imported_sessions", 0))}
     if routed_from is not None:
@@ -195,7 +196,7 @@ def forget_microskills(ctx, ids, undo=False):
                       if k.startswith("_") and k not in facts})
         ctx.store.write("injection.json", dict(
             prior, rendered=rendered, rendered_ids=stage.injected_ids(), facts=facts,
-            updated=time.time()))
+            masked=True, updated=time.time()))      # empstack: `masked`
     return out
 
 

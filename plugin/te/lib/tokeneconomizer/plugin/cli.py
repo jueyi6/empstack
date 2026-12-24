@@ -64,7 +64,7 @@ import time
 import traceback
 
 from .. import loopguard
-from . import (accounting, denylist, feedback, fold, history, hosts, paths, repomap, repos,
+from . import (accounting, cleanup, denylist, feedback, fold, history, hosts, paths, repomap, repos,
                sidecall, toolcheck)
 from .config import canonical, unset_config, write_config
 from .context import LiveContext
@@ -846,6 +846,10 @@ def cmd_upkeep(args):
     """empstack: what a session start leaves for later. The hooks module runs it in the
     background, or first when the checkout's state is still filed under an earlier key."""
     ctx = _session_ctx(args, args.session)      # building it carries that state over
+    try:
+        cleanup.mask_values(ctx.root, args.session)     # also when switched off: the values are there
+    except Exception:
+        traceback.print_exc()
     if not ctx.config.enabled:
         return 0
     steps = [lambda: paths.ensure_launcher(ctx.env),

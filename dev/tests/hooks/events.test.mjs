@@ -137,7 +137,7 @@ const p = (n, extra) => ["prompt", { prompt_id: `p${n}`, prompt: "Say hello in o
 const loop = [["start"], ["usual", { turns: [2, 2, 2, 2, 2, 2] }], p(1), ["calls", { prompt_id: "p1", n: 18, fail: true }], ["stop", { prompt_id: "p1" }]];
 const said = (seen) => seen.flatMap(({ context, notice }) => [context, notice]).filter(Boolean).join("\n");
 const FACTS = "Facts about this repository, learned from earlier sessions:\n- The tests run with `pytest -q`. 한글 𝄞\n- The build needs Node 20.\n";
-const facts = ["files", { "repos/<key>/claude/injection.json": { rendered: FACTS, rendered_ids: ["f1", "f2"] } }];
+const facts = ["files", { "repos/<key>/claude/injection.json": { masked: true, rendered: FACTS, rendered_ids: ["f1", "f2"] } }];
 const SIGNED_OUT = ["files", { "hosts/claude/sidecall.json": { at: 1, reason: "signed out" } }];
 const TOOLS = ["CronCreate", "CronList", "mcp__srv__a", "mcp__srv__b", "mcp__srv__c"];
 const map = ["files", { "repos/<key>/repomap.json": { map: "src/a.py:\n  def b(): ...\n" } }];

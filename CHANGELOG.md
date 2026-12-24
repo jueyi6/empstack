@@ -94,6 +94,7 @@
 - The loop guard and the learned facts know Korean error messages of Windows, PowerShell and compilers, and the `python3` that only points to the Microsoft Store.
 - The loop guard no longer calls a turn stuck when it fixes one bug after another with a failing test first. It took different failures for the same one, kept counting after the test passed, and read printed code with the word "error" in it as a failure.
 - The loop guard's judge now runs in the session itself, so it also works where `claude` is not on PATH or not signed in in the shell, such as with the desktop app alone. Before, it stayed silent there without a word.
+- TokenEconomizer: a value typed into a command, such as `PAYMENTS_API_KEY=…` or a password in a URL, is no longer kept in a learned fact, given to later sessions, or written to the loop guard's action log. The variable's name stays. What earlier versions stored under `~/.tokeneconomizer` is cleaned once, at the first session start, also with TokenEconomizer switched off, and `te-microskills forget` now takes the fact's text out of the file.
 
 ## 0.15.51.28 (2026-12-24)
 

@@ -4036,7 +4036,7 @@ test('auto memory turned off in the environment leaves the memory rules out of t
 test('a session starts with the note and the learned facts after what the hooks beneath add, its notices as lines in the transcript, and its upkeep behind the saved document', async ($, on) => {
   const found: unknown[] = []
   const { disk, runs, toasts, transcriptLines } = engine(on, {
-    disk: { ...tePin(), [`${TE}/repos/repo-1/claude/injection.json`]: JSON.stringify({ rendered: FACTS }), '/usr/bin/sh': '' },
+    disk: { ...tePin(), [`${TE}/repos/repo-1/claude/injection.json`]: JSON.stringify({ masked: true, rendered: FACTS }), '/usr/bin/sh': '' },
     beneath: event => (event === 'classic.SessionStart' ? { additionalContext: ['beneath'] } : {}),
     run: (argv, disk) => void (argv.includes('upkeep') && found.push(teDoc(disk).injected_text)),
   })

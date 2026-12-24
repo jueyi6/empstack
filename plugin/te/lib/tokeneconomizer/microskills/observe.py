@@ -16,6 +16,7 @@ import re
 import shlex
 from dataclasses import dataclass
 
+from ..redact import MASK       # empstack
 from ..trace import SHELL_TOOLS, call_cwds, load_trajectory, strip_rtk_prefix, tool_kind
 from .lifecycle import edited_files, edited_pyfiles
 
@@ -175,7 +176,7 @@ _WRAP_RE = re.compile(r"^/bin/(?:ba)?sh\s+-l?c\s+(.*)$", re.S)
 _WRAP_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 _WRAP_OPTION_RE = re.compile(r"-[a-z]*c")
 _HEREDOC_RE = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\b", re.S)
-_URL_HOST_RE = re.compile(r"https?://([^/\s'\"`]+)")
+_URL_HOST_RE = re.compile(r"https?://([^/\s'\"`?#]+)")     # empstack: a `?key=value` is no host
 
 # Error classes an ENVIRONMENT produces (as opposed to the code under test). Order matters:
 # the first match names the class.
@@ -275,8 +276,42 @@ def segments(cmd):
     return [s.strip().strip("()").strip() for s in out if s.strip().strip("()").strip()]
 
 
+def _hosts(body):
+    """empstack: the hosts a command names, credentials left out."""
+    return [h for h in map(safe_host, _URL_HOST_RE.findall(body)) if h]
+
+
 def _tokens(seg):
     return seg.split()
+
+
+# empstack: what a fact keeps of a command line. A form is written down as it was typed, and a
+# launcher's option can carry a credential (`uv run --index=https://user:pw@host`): only the
+# values of options that name a package, a group, an environment or a path stay.
+_FORM_OPTION_RE = re.compile(r"(--?[A-Za-z][\w-]*|[A-Za-z_]\w*)=(.*)")
+_NAMING_OPTIONS = frozenset({
+    "--with", "--with-editable", "--with-requirements", "--extra", "--group", "--only-group",
+    "--no-group", "--python", "--package", "--project", "--directory", "--env-file",
+    "--pyproject", "--environment", "--platform", "--manifest-path", "--workspace", "--script"})
+
+
+def safe_form(form):
+    """`form` without a value typed into it, but for the ones that say what to run."""
+    out = []
+    for word in form.split(" "):
+        m = _FORM_OPTION_RE.fullmatch(word)
+        if m and m.group(1) not in _NAMING_OPTIONS:
+            word = f"{m.group(1)}={MASK}"
+        elif "://" in word:
+            word = re.sub(r"[?#].*", "", re.sub(r"://.*@", f"://{MASK}@", word))
+        out.append(word)
+    return " ".join(out)
+
+
+def safe_host(host):
+    """A URL's host without `user:password@`; "" for one the shell had yet to fill in."""
+    host = host.rsplit("@", 1)[-1]
+    return "" if re.search(r"[$%{}<>*]", host) else host
 
 
 class Observation:
@@ -549,7 +584,7 @@ def _jvm_runs_tests(base, args):
 
 def _classify(head, base, rest, body, prefix, seg, call, vocab):
     def form(expr):
-        return (prefix + " " + expr).strip() if prefix else expr
+        return safe_form((prefix + " " + expr).strip() if prefix else expr)      # empstack
 
     if base == "py" and rest and _PY_TAG_RE.match(rest[0]):     # `py -3.12 -m pytest`
         head, rest = f"{head} {rest[0]}", rest[1:]
@@ -620,12 +655,12 @@ def _classify(head, base, rest, body, prefix, seg, call, vocab):
         return Observation(call, "probe_env", form(base), head, prefix, seg)
     if base in vocab.fetch_heads:
         return Observation(call, "fetch_remote", form(base), head, prefix, seg,
-                           hosts=_URL_HOST_RE.findall(body))
+                           hosts=_hosts(body))       # empstack
     if base == "git" and rest:
         sub = rest[0]
         if sub in GIT_FETCH_SUBS:
             return Observation(call, "fetch_remote", form(f"git {sub}"), head, prefix, seg,
-                               hosts=_URL_HOST_RE.findall(body))
+                               hosts=_hosts(body))   # empstack
         if sub in GIT_PROBE_SUBS:
             kind = _probe_kind(sub, rest[1:])
             if kind:
@@ -639,7 +674,7 @@ def _classify(head, base, rest, body, prefix, seg, call, vocab):
     if base in vocab.package_tools:
         if base.startswith(("pip", "npm", "yarn", "pnpm")) and rest and rest[0] in (
                 "install", "download", "add", "ci"):
-            hosts = _URL_HOST_RE.findall(body)
+            hosts = _hosts(body)     # empstack
             return Observation(call, "fetch_remote", form(f"{base} {rest[0]}"), head, prefix,
                                seg, hosts=hosts)
         return Observation(call, "package_tool", form(base), head, prefix, seg)
@@ -723,9 +758,10 @@ _LOADED_GENERIC_RE = re.compile(r"^ok\s+\S+\s+(?:[\d.]+s\b|\(cached\))|^--- (?:P
                                 r"\b(?:Passed|Failed)!\s+-|\bTests run: [1-9]\d*", re.M)
 # Code asking for an environment variable by name, and the ways a command sets one.
 _ENV_NEED_RE = re.compile(r"environment variable\s+['\"`]?([A-Z][A-Z0-9_]{2,})")
-_ENV_PREFIX_RE = re.compile(r"(?:^|[\s;&(])(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(['\"]?)([\w.\-/:]+)\2")
+# empstack: the name alone. A value is never read, so that none can be kept.
+_ENV_PREFIX_RE = re.compile(r"(?:^|[\s;&(])(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(?=['\"]?[^\s'\"])")
 _ENV_INCODE_RE = re.compile(r"os\.environ(?:\.setdefault\(\s*|\[\s*)['\"]([A-Z][A-Z0-9_]{2,})['\"]"
-                            r"\s*(?:,|\]\s*=)\s*['\"]([\w.\-/:]+)['\"]")
+                            r"\s*(?:,|\]\s*=)\s*[^\s=]")
 _FAILED_RE = re.compile(r"Traceback \(most recent call last\)|^\w*Error\b|"
                         r"\b[Ee]xit [Cc]ode[:=\s]+[1-9]", re.M)
 
@@ -780,8 +816,7 @@ def label_rule(a, b):
 def _env_calls(cmd, out, success):
     """What one call says about environment variables: those its output asks for, and those
     its command sets (inline, exported or in the code it runs)."""
-    sets = {m.group(1): m.group(3) for m in _ENV_PREFIX_RE.finditer(cmd)}
-    sets.update({m.group(1): m.group(2) for m in _ENV_INCODE_RE.finditer(cmd)})
+    sets = set(_ENV_PREFIX_RE.findall(cmd)) | set(_ENV_INCODE_RE.findall(cmd))     # empstack
     return {"need": sorted(set(_ENV_NEED_RE.findall(out or ""))), "sets": sets,
             "ok": bool(success) and not _FAILED_RE.search(out or "")}
 

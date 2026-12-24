@@ -2,6 +2,7 @@
 // redirect. A state is the plain object the session document stores.
 import { ERR, FAILED_SHAPE, PASSED_LINE, SPACE, TEST_RUN, VAGUE_LINE } from "./patterns.mjs";
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
+import { commandLine } from "./redact.mjs";
 
 export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {} });
 
@@ -53,7 +54,6 @@ function digestOf(text) {
 }
 
 const firstOf = (args, ...keys) => keys.map((key) => args[key]).find(Boolean);
-const GAPS = new RegExp(`[${SPACE}]+`, "gu");
 
 function editedBy(args) {
   const paths = Array.isArray(args.paths) && args.paths.length ? args.paths : [firstOf(args, "path", "filePath", "file_path", "relative_path")];
@@ -66,7 +66,7 @@ export function reading({ tool, args, command, text }, failed, work) {
   const files = EDITS.has(tool) ? editedBy(args) : [];
   let action = tool;
   if (files.length) action = `edit ${files.join(", ")}`;
-  else if (command) action = `$ ${clip(strip(command).replace(GAPS, " "), 90)}`;
+  else if (command) action = `$ ${commandLine(command)}`;
   else if (tool === "grep" || tool === "glob") action = `${tool} ${clip(String(args.pattern || ""), 40)}`;
   else if (tool === "view") action = `view ${baseName(String(firstOf(args, "path", "file_path") ?? ""))}`;
   const canFail = CONTENT.has(tool) ? failed === true : (failed ?? FAILED_SHAPE.test(text));

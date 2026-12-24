@@ -23,7 +23,7 @@ export function withMap(block, session, seen, label) {
 export const factsIn = (text) => text.split(/\r?\n/).filter((line) => line.startsWith("- ")).length;
 
 export async function withFacts({ rendered, rendered_ids }, session, seen, label) {
-  Object.assign(session, { injected_chars: length(rendered), injected_text: rendered, ...(rendered_ids && { injected_ids: rendered_ids }) });
+  Object.assign(session, { injected_chars: length(rendered), ...(rendered_ids && { injected_ids: rendered_ids }) });
   const digest = await sha1(rendered);
   const isNews = seen.injection !== digest;
   seen.injection = digest;
