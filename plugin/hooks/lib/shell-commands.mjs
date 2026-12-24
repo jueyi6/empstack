@@ -241,7 +241,7 @@ export function* shellCommands(text, options = {}) {
   for (const { argv, bodies } of simpleCommands(text, options.hasSubshells)) yield* commandsOf(argv, bodies, options);
 }
 
-// PowerShell text as a shell text with the same commands: no here-strings, backtick escapes, `\` escapes or `$name =`,
+// PowerShell text as a shell text with the same commands: no here-strings, backtick escapes, `\` escapes or `$name =`, `$env:NAME = "text"` as `NAME=text`,
 // and outside quotes a parenthesis is a substitution and a script block's braces end a command.
 export const fromPowerShell = (text) =>
   text
@@ -249,5 +249,6 @@ export const fromPowerShell = (text) =>
     .replace(/`(\r\n|[\s\S])/g, " ")
     .replace(/'[^']*'|"[^"]*"|<#[\s\S]*?#>/g, (m) => (m.startsWith("<#") ? " " : m))
     .replace(/\\/g, "/")
+    .replace(/\$env:(\w+)\s*\+?=\s*(?=["'])/gi, "$1=")
     .replace(/\$[\w:]+\s*=(?!=)/g, "")
     .replace(/'[^']*'|"[^"]*"|\$\{[^}]*\}|\$?\(|[{}]/g, (m) => (m.endsWith("(") ? "$(" : m === "{" || m === "}" ? ";" : m));

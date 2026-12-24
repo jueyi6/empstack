@@ -28,6 +28,9 @@ const TEXT = /\.(?:md|mdx|markdown|txt|rst|json|jsonl|ya?ml|toml|lock|xml|css|ht
 // npx and bunx run what follows them, so here they are programs of their own.
 const WRAPPED = new Map([...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"));
 
+// Names whose value makes other programs load what lies there.
+const LOADS = /^(?:PATH|PYTHONPATH|PYTHONSTARTUP|NODE_PATH|NODE_OPTIONS|BASH_ENV|ENV|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES|PERL5LIB|RUBYLIB|RUBYOPT|GIT_SSH_COMMAND)=/;
+const EXPORTS = list("export declare typeset");
 const HOME_NAME = /^\$\{?HOME\b/;
 // A path that begins with a variable or substitution nobody resolved is taken to begin at the folder the command stands in.
 const UNKNOWN_ROOT = /^\$(?:\(\)|\w+|\{\w+\})(?=\/)/;
@@ -204,6 +207,8 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     const argv = unwrapped(rest, WRAPPED);
     const head = rest.slice(0, rest.length - argv.length);
     const named = [...new Set([...inner, ...rest.flatMap(skillsIn)])];
+    // `a:b`, where a drive's `C:/` stays whole.
+    for (const word of EXPORTS.has(rest[0]) ? rest : head) if (LOADS.test(word)) for (const piece of word.split(/[\s;,"'=]+|:(?![\\/])|(?<=[^:]{2}):/)) run(skillsIn(piece));
     if (to.length && (named.length || fed.length)) copied([], to, [...named, ...fed]);
     if (!argv.length) {
       const [, name] = /^(\w+)=$/.exec(rest.at(-1) ?? "") ?? [];

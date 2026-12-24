@@ -714,6 +714,15 @@ test("a skill whose files the same command brings in is told from one that was t
     assert.deepEqual(fresh(command), [], command);
 });
 
+test("a skill's folder given to a program by an environment name is a run", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command, isPowerShell = false) => skillsRun(command, "/repo", "/home/me", isPowerShell);
+  for (const command of [`export PATH="${X}/bin:$PATH"; tool`, `PATH=${X}:$PATH a.sh`, `export PYTHONPATH=${X}; python -m b`, `export NODE_OPTIONS="-r ${X}/a.js"; node app.js`, `NODE_OPTIONS="--import=${X}/a.mjs" npm test`, `LD_PRELOAD=${X}/a.so ls`, `BASH_ENV=${X}/a.sh bash b.sh`])
+    assert.deepEqual(run(command), [X], command);
+  for (const command of [`$env:PATH = "${X};$env:PATH"; a`, `$env:NODE_OPTIONS = "-r ${X}/a.js"; node app.js`, `$env:PYTHONPATH="${X}"; python -m b`]) assert.deepEqual(run(command, true), [X], command);
+  for (const command of [`export SKILL=${X}; ls $SKILL`, `OUT=${X} && cat $OUT/SKILL.md; node app.js`, `echo "PATH=${X}"`, `grep -r PATH=${X} .`]) assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
