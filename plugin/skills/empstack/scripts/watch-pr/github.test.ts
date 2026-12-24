@@ -274,6 +274,7 @@ it("annotates Bugbot threads with distinct review-pass counts", () => {
                 comments: {
                   nodes: [
                     {
+                      url: "https://github.com/o/r/pull/1#discussion_r1",
                       body: "RUN_ID: run-1",
                       createdAt: "now",
                       path: "a.ts",
@@ -289,6 +290,7 @@ it("annotates Bugbot threads with distinct review-pass counts", () => {
                 comments: {
                   nodes: [
                     {
+                      url: "https://github.com/o/r/pull/1#discussion_r1",
                       body: "CURSOR_AUTOMATION_ID: run-2 severity high",
                       createdAt: "now",
                       path: null,
@@ -304,6 +306,7 @@ it("annotates Bugbot threads with distinct review-pass counts", () => {
                 comments: {
                   nodes: [
                     {
+                      url: "https://github.com/o/r/pull/1#discussion_r1",
                       body: "RUN_ID: run-3",
                       createdAt: "now",
                       path: null,
@@ -329,6 +332,8 @@ describe("review thread pagination", () => {
   const thread = (id: string, resolved = false) => ({
     id,
     firstComment: {
+      commentId: 1,
+      url: "",
       authorLogin: "someone",
       body: "please fix",
       path: "a.ts",
@@ -378,6 +383,8 @@ describe("review thread pagination", () => {
     const bugbot = (id: string, runId: string) => ({
       id,
       firstComment: {
+        commentId: 1,
+        url: "",
         authorLogin: "bugbot",
         body: `RUN_ID: ${runId}`,
         path: "a.ts",

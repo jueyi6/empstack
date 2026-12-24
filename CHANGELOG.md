@@ -34,6 +34,7 @@
 - The bug hunt after 20 or more new lines says that Claude does it alone when it may start no subagents. Under instructions that forbid them it spent its last message on why no hunt had run.
 - In a session that compacts many times, the summary no longer has to carry everything the one before it held: finished work whose result is in files or commits, superseded plans and repeated tool details may go. Each summary came out longer than the last, and slower to write.
 - Adaptive autocompact: a request that runs for hours may be compacted by Claude again once 100k tokens came in since the last compaction. It could do so once per request, so an unattended run carried its full context on until Claude Code compacted in the middle of a turn. Two in a row stay refused.
+- The PR watcher's answers name the commit they are about, so one on an older commit can be told from one on the newest. Unresolved review threads come with their comment id and link. A red check that GitHub does not require for the merge is marked as such, and while a merge queue or auto-merge has the PR, it no longer ends the watch of a stack.
 
 ### Fixed
 

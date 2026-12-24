@@ -9,6 +9,7 @@ import {
   fakeGh,
   fakeReader,
   ghCheck,
+  ghThread,
   passingCheck,
   pendingCheck,
 } from "./fakes.test-helper.ts";
@@ -144,7 +145,7 @@ describe("a queued stack and who merges it", () => {
       const { code, now, last } = await watch([...QUEUED, "--pretty"], () => ({ view: { mergeStateStatus } }));
       assert.equal(code, 6, last);
       assert.ok(now <= 180, `ended after ${now} s`);
-      assert.match(last, new RegExp(`^BLOCKER: not-queued\npr=1\nmergeStateStatus=${mergeStateStatus}\naction=`));
+      assert.match(last, new RegExp(`^BLOCKER: not-queued\npr=1\nhead=head-1\nmergeStateStatus=${mergeStateStatus}\naction=`));
     }
   });
 
@@ -170,6 +171,62 @@ describe("a queued stack and who merges it", () => {
     const view = { mergeStateStatus: "BLOCKED" };
     assert.deepEqual(kinds((await watch(QUEUED, () => ({ view, landing: "queue" }))).out), ["merge-queue"]);
     assert.deepEqual(kinds((await watch(QUEUED, () => ({ view, landing: "auto" }))).out), ["checks-may-follow", "merge-blocked"]);
+  });
+});
+
+describe("what a verdict names", () => {
+  const cases: readonly [string, number, GhAnswer][] = [
+    ["READY", 0, {}],
+    ["review-required", 5, { view: { reviewDecision: "REVIEW_REQUIRED" } }],
+    ["merge-conflicts", 2, { view: { mergeable: "CONFLICTING" } }],
+    ["review-threads", 3, { threads: [ghThread(7)] }],
+    ["failing-checks", 4, { checks: [ghCheck("ci", "FAILURE")] }],
+    ["draft-pr", 6, { view: { isDraft: true } }],
+  ];
+  for (const [name, code, answer] of cases)
+    it(`the commit it is about: ${name}`, async () => {
+      const json = await watch(PR, () => answer);
+      assert.equal(json.code, code, json.last);
+      const verdict = JSON.parse(json.last);
+      const about = verdict.blocker ?? verdict.scope?.pr ?? verdict;
+      assert.equal(about.headRefOid, "head-1");
+      const pretty = await watch(PRETTY, () => answer);
+      assert.match(pretty.last, /\bhead=head-1\b/);
+      if (code === 5) assert.match(pretty.out[0], /^WAITING: frontier=#1 head=head-1;/);
+    });
+
+  it("a review thread's comment id and link", async () => {
+    // Past 2^31, where GraphQL's databaseId ends.
+    const threads = [ghThread(3456789012), ghThread(8, { isResolved: true })];
+    const { last } = await watch(PR, () => ({ threads }));
+    const url = "https://github.com/o/r/pull/1#discussion_r3456789012";
+    assertMatches(JSON.parse(last), { blocker: { threads: [{ id: "PRRT_3456789012", firstComment: { commentId: 3456789012, url } }] } });
+    const pretty = await watch(PRETTY, () => ({ threads }));
+    assert.match(pretty.last, /\nunresolved=1\nPRRT_3456789012 comment=3456789012 https:\S+#discussion_r3456789012 a\.ts 3 someone .* please fix\n$/);
+  });
+
+  it("whether GitHub would merge without the red check", async () => {
+    const red = (mergeStateStatus: string) => () => ({
+      view: { mergeStateStatus },
+      checks: [ghCheck("test"), ghCheck("codecov/patch", "FAILURE")],
+    });
+    const optional = await watch(PRETTY, red("UNSTABLE"));
+    assert.equal(optional.code, 4);
+    assert.match(optional.last, /\nfailed=1\noptional=GitHub would merge without the failed checks .*\ncodecov\/patch FAILURE /);
+    assertMatches(JSON.parse((await watch(PR, red("UNSTABLE"))).last), { blocker: { requiredForMerge: false } });
+    assertMatches(JSON.parse((await watch(PR, red("BLOCKED"))).last), { blocker: { requiredForMerge: null } });
+    assert.doesNotMatch((await watch(PRETTY, red("BLOCKED"))).last, /optional/);
+  });
+
+  it("nothing of a red optional check while a queue lands the PR anyway", async () => {
+    const queued = (landing: "queue" | "none") =>
+      watch(["--queued-stack", "--stack-prs", "1"], (now) =>
+        now >= 600
+          ? { view: { state: "MERGED", mergedAt: "now" } }
+          : { view: { mergeStateStatus: "UNSTABLE" }, checks: [ghCheck("codecov/patch", "FAILURE")], landing }
+      );
+    assert.equal((await queued("queue")).code, 0);
+    assert.equal((await queued("none")).code, 4);
   });
 });
 
@@ -219,7 +276,7 @@ describe("a PR that is not open", () => {
     assert.match(one.last, /^MERGED: #1 already merged/);
     const open = [[1, "main"], [2, "feature-1"]] as const;
     const stack = await watch(["--pr", "1", "--stack", "--pretty"], (now, pr) => ({ open, ...(pr === 1 && now > 0 ? merged : {}) }));
-    assert.match(stack.last, /^READY: [^]*\nalready merged=#1\n$/);
+    assert.match(stack.last, /^READY: [^]*\nhead #2=head-2\nalready merged=#1\n$/);
   });
 
   it("does not speak of a queue to someone who watches one PR", async () => {

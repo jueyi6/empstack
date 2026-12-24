@@ -153,10 +153,22 @@ export interface GhAnswer {
   /** What `gh pr checks` cannot say: the nodes of the GraphQL rollup, 100 a page. */
   readonly nodes?: readonly object[];
   /** "old" is a GitHub Enterprise whose schema has no merge queue. */
+  readonly threads?: readonly object[];
   readonly landing?: "queue" | "auto" | "none" | "old";
   /** Open PRs as [number, base]; each head is `feature-<number>`. */
   readonly open?: readonly (readonly [number, string])[];
 }
+
+export const ghThread = (comment: number, { isResolved = false, body = "please fix\nmore" } = {}) => ({
+  id: `PRRT_${comment}`,
+  isResolved,
+  comments: {
+    nodes: [{
+      url: `https://github.com/o/r/pull/1#discussion_r${comment}`,
+      body, createdAt: "now", path: "a.ts", line: 3, author: { login: "someone" },
+    }],
+  },
+});
 
 export const ghCheck = (name: string, state = "SUCCESS") => ({
   name,
@@ -173,9 +185,14 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
     const line = argv.join(" ");
     const ok = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: "" });
     const pr = Number(/ pr=(\d+)/.exec(line)?.[1] ?? argv[3]) || 1;
-    const { view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [], nodes, landing = "none" } = answer(pr);
+    const { view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [], nodes, threads = [], landing = "none" } = answer(pr);
     const head = view?.headRefOid ?? `head-${pr}`;
     const pullRequest = (value: object) => ok({ data: { repository: { pullRequest: value } } });
+    const from = Number(/ after=(\d+)/.exec(line)?.[1] ?? 0);
+    const page = (all: readonly object[]) => ({
+      pageInfo: { hasNextPage: from + 100 < all.length, endCursor: String(from + 100) },
+      nodes: all.slice(from, from + 100),
+    });
     const called = argv[1] === "api" ? (/query (\w+)/.exec(line)?.[1] ?? line) : argv.slice(1, 3).join(" ");
     calls.push(called);
     switch (called) {
@@ -190,7 +207,7 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
         if (checks === "unsupported") return { code: 1, stdout: "", stderr: "unknown flag: --json\n" };
         return checks.length === 0 ? { code: 1, stdout: "", stderr: "no checks reported on the 'feature' branch\n" } : ok(checks);
       case "ReviewThreads":
-        return pullRequest({ reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } });
+        return pullRequest({ reviewThreads: page(threads) });
       case "PrCommitStatuses":
         return pullRequest({
           commits: {
@@ -200,12 +217,8 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
           },
         });
       case "PrCheckRollup": {
-        const from = Number(/ after=(\d+)/.exec(line)?.[1] ?? 0);
-        const contexts = {
-          pageInfo: { hasNextPage: from + 100 < (nodes?.length ?? 0), endCursor: String(from + 100) },
-          nodes: nodes?.slice(from, from + 100),
-        };
-        return pullRequest({ commits: { nodes: [{ commit: { statusCheckRollup: nodes ? { contexts } : null } }] } });
+        const statusCheckRollup = nodes ? { contexts: page(nodes) } : null;
+        return pullRequest({ commits: { nodes: [{ commit: { statusCheckRollup } }] } });
       }
       case "PrLanding":
         if (landing === "old")

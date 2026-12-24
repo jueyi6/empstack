@@ -79,6 +79,9 @@ export interface OpenPullRequest {
   readonly baseRefName: string;
 }
 export interface ReviewComment {
+  /** The id REST takes, as in `pulls/<pr>/comments/<id>/replies`; the thread's own id is GraphQL's. */
+  readonly commentId: number | null;
+  readonly url: string;
   readonly authorLogin: string | null;
   readonly body: string;
   readonly path: string | null;
@@ -204,6 +207,8 @@ export type Landing = "merge-queue" | "auto-merge" | "nobody" | "unknown";
 export interface ReadyPr {
   readonly kind: "ready-pr";
   readonly context: PrContext;
+  /** The commit the verdict is about. */
+  readonly headRefOid: string | null;
   readonly proof: {
     readonly mergeability: "clear";
     readonly threads: readonly [];
@@ -218,6 +223,7 @@ export interface ReadyPr {
 export interface MergedPr {
   readonly kind: "merged-pr";
   readonly context: PrContext;
+  readonly headRefOid: string | null;
   readonly mergedAt: string | null;
 }
 export type MergeGateReason =
@@ -226,28 +232,31 @@ export type MergeGateReason =
   | "behind-base"
   | "changes-requested"
   | "not-queued";
-export type MergeBlocker =
+export type MergeBlocker = {
+  readonly pr: PrContext;
+  /** The commit the verdict is about. */
+  readonly headRefOid: string | null;
+} & (
   | {
       readonly kind: "merge-conflicts";
-      readonly pr: PrContext;
       readonly facts: PullRequestFacts;
     }
   | {
       readonly kind: "review-threads";
-      readonly pr: PrContext;
       readonly threads: NonEmpty<ReviewThread>;
     }
   | {
       readonly kind: "failing-checks";
-      readonly pr: PrContext;
+      /** False when GitHub says it would merge without the failed checks; null when it does not say. */
+      readonly requiredForMerge: false | null;
       readonly ci: CiFailing | CiGithubRejected;
     }
   | {
       readonly kind: "merge-gate";
-      readonly pr: PrContext;
       readonly mergeStateStatus: MergeStateStatus;
       readonly reason: MergeGateReason;
-    };
+    }
+);
 export type QueryFailure =
   | {
       readonly kind: "json-parse";
@@ -317,6 +326,7 @@ export type QueueWaitReason =
 export interface WaitingDecision {
   readonly kind: "waiting";
   readonly frontier: PrContext;
+  readonly headRefOid: string | null;
   readonly reason: WaitReason;
 }
 export type PrDecision =
@@ -358,6 +368,7 @@ export type ProgressVerdict =
     })
   | (Progress<"WAITING"> & {
       readonly frontier: PrContext;
+      readonly headRefOid: string | null;
       readonly reason: QueueWaitReason;
     })
   | (Progress<"ADVANCE", "queued-stack"> & {
@@ -399,16 +410,24 @@ export type BlockerVerdict =
         readonly failure: QueryFailure;
       };
     });
-export type TimeoutVerdict = Terminal<"TIMEOUT", 5> & {
-  readonly reason:
-    | WaitReason
-    | { readonly kind: "status-unavailable"; readonly failure: QueryFailure }
+export type TimeoutVerdict = Terminal<"TIMEOUT", 5> &
+  (
     | {
-        readonly kind: "queued-stack";
         readonly frontier: PrContext;
-        readonly unmergedCount: number;
-      };
-};
+        readonly headRefOid: string | null;
+        readonly reason: WaitReason;
+      }
+    | {
+        readonly reason:
+          | { readonly kind: "status-unavailable"; readonly failure: QueryFailure }
+          | {
+              readonly kind: "queued-stack";
+              readonly frontier: PrContext;
+              readonly headRefOid: string | null;
+              readonly unmergedCount: number;
+            };
+      }
+  );
 export type TerminalVerdict =
   | (Terminal<"STATUS", 0> & {
       readonly reason: "status-only";

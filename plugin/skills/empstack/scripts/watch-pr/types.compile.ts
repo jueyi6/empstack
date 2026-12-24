@@ -39,6 +39,7 @@ const cleanCi = {
 const readyPr = {
   kind: "ready-pr",
   context,
+  headRefOid: "head",
   proof: {
     mergeability: "clear",
     threads: [],
@@ -86,7 +87,7 @@ const readyWhileHeld: ReadyPr = heldPr;
 // @ts-expect-error READY cannot carry the failing-checks exit code.
 const readyWithBlockerExit: ReadyVerdict = { ...ready, exitCode: 4 };
 
-const unprovenPr = { kind: "ready-pr", context } as const;
+const unprovenPr = { kind: "ready-pr", context, headRefOid: "head" } as const;
 
 // @ts-expect-error An open READY row must carry positive readiness proof.
 const readyWithoutProof: ReadyPr = unprovenPr;

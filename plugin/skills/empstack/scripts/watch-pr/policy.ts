@@ -149,8 +149,12 @@ export async function readSnapshot(args: {
         github: merge.github,
       };
   }
+  const checksDone =
+    ci.kind === "ci-clean" ||
+    ci.kind === "ci-none" ||
+    (ci.kind === "ci-failing" && facts.mergeStateStatus === "UNSTABLE");
   const landing =
-    args.pendingHistory === "omit" && (ci.kind === "ci-clean" || ci.kind === "ci-none")
+    args.pendingHistory === "omit" && checksDone
       ? { landing: await args.reader.landing(args.context) }
       : {};
   return {
@@ -169,9 +173,13 @@ export async function readSnapshot(args: {
     ),
   };
 }
+const subject = (row: T.PrSnapshot) => ({
+  pr: row.context,
+  headRefOid: row.facts.headRefOid,
+});
 const conflictBlocker = (row: T.PrSnapshot): T.MergeBlocker | null =>
   row.kind === "open" && mergeability(row.facts) === "conflicting"
-    ? { kind: "merge-conflicts", pr: row.context, facts: row.facts }
+    ? { kind: "merge-conflicts", ...subject(row), facts: row.facts }
     : null;
 // GitHub's own rollup of the commit still counts a check that it lists nowhere
 // yet. A Code Review Gate keeps the rollup pending until its owner approves.
@@ -199,13 +207,24 @@ function threadBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
   const threads = nonEmpty(row.threads);
   return threads === null
     ? null
-    : { kind: "review-threads", pr: row.context, threads };
+    : { kind: "review-threads", ...subject(row), threads };
 }
-const ciBlocker = (row: T.PrSnapshot): T.MergeBlocker | null =>
-  row.kind === "open" &&
-  (row.ci.kind === "ci-failing" || row.ci.kind === "ci-github-rejected")
-    ? { kind: "failing-checks", pr: row.context, ci: row.ci }
-    : null;
+// UNSTABLE is GitHub's word for: it may merge, and a check that is not required is red.
+const onlyOptionalRed = (row: T.PrSnapshot): boolean =>
+  row.kind === "open" && row.ci.kind === "ci-failing" && row.facts.mergeStateStatus === "UNSTABLE";
+function ciBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
+  if (row.kind !== "open" || (row.ci.kind !== "ci-failing" && row.ci.kind !== "ci-github-rejected"))
+    return null;
+  const optional = onlyOptionalRed(row);
+  // The queue or auto-merge lands such a PR on its own, so the watch of that goes on.
+  if (optional && (row.landing === "merge-queue" || row.landing === "auto-merge")) return null;
+  return {
+    kind: "failing-checks",
+    ...subject(row),
+    requiredForMerge: optional ? false : null,
+    ci: row.ci,
+  };
+}
 function gateReason(
   row: T.PrSnapshot,
   allowDraft: boolean
@@ -218,6 +237,12 @@ function gateReason(
     ? "changes-requested"
     : null;
 }
+const gate = (row: T.PrSnapshot, reason: T.MergeGateReason): T.MergeBlocker => ({
+  kind: "merge-gate",
+  ...subject(row),
+  mergeStateStatus: row.facts.mergeStateStatus,
+  reason,
+});
 function gateBlocker(
   row: T.PrSnapshot,
   allowDraft: boolean
@@ -228,7 +253,7 @@ function gateBlocker(
       row.kind === "open" &&
       row.ci.kind === "ci-pending")
     ? null
-    : { kind: "merge-gate", pr: row.context, mergeStateStatus: row.facts.mergeStateStatus, reason };
+    : gate(row, reason);
 }
 function readyContribution(
   row: T.PrSnapshot,
@@ -238,6 +263,7 @@ function readyContribution(
     return {
       kind: "merged-pr",
       context: row.context,
+      headRefOid: row.facts.headRefOid,
       mergedAt: row.facts.mergedAt,
     };
   if (
@@ -254,6 +280,7 @@ function readyContribution(
   return {
     kind: "ready-pr",
     context: row.context,
+    headRefOid: row.facts.headRefOid,
     proof: {
       mergeability: "clear",
       threads: [],
@@ -265,6 +292,29 @@ function readyContribution(
       },
     },
   };
+}
+const waiting = (row: T.PrSnapshot, reason: T.WaitReason): T.WaitingDecision => ({
+  kind: "waiting",
+  frontier: row.context,
+  headRefOid: row.facts.headRefOid,
+  reason,
+});
+/** The first blocker of a stack: every conflict, then threads, then checks, then the gates. */
+function stackBlocker(
+  rows: T.NonEmpty<T.PrSnapshot>,
+  allowDraft: boolean
+): T.MergeBlocker | null {
+  for (const tier of [
+    conflictBlocker,
+    threadBlocker,
+    ciBlocker,
+    (row: T.PrSnapshot) => gateBlocker(row, allowDraft),
+  ])
+    for (const row of rows) {
+      const blocker = tier(row);
+      if (blocker !== null) return blocker;
+    }
+  return null;
 }
 export function classifyPr(
   row: T.PrSnapshot,
@@ -279,7 +329,7 @@ export function classifyPr(
   ])
     if (blocker !== null) return { kind: "blocker", blocker };
   const reason = waitReason(row, settled);
-  if (reason !== null) return { kind: "waiting", frontier: row.context, reason };
+  if (reason !== null) return waiting(row, reason);
   const ready = readyContribution(row, allowDraft);
   if (ready === null) throw new Error("snapshot has no classified decision");
   return ready.kind === "merged-pr"
@@ -291,18 +341,11 @@ export function selectTierMajorStackDecision(
   allowDraft = false,
   settled: Settled = () => true
 ): T.StackDecision {
-  for (const tier of [conflictBlocker, threadBlocker, ciBlocker])
-    for (const row of rows) {
-      const blocker = tier(row);
-      if (blocker !== null) return { kind: "blocker", blocker };
-    }
-  for (const row of rows) {
-    const blocker = gateBlocker(row, allowDraft);
-    if (blocker !== null) return { kind: "blocker", blocker };
-  }
+  const blocker = stackBlocker(rows, allowDraft);
+  if (blocker !== null) return { kind: "blocker", blocker };
   for (const row of rows) {
     const reason = waitReason(row, settled);
-    if (reason !== null) return { kind: "waiting", frontier: row.context, reason };
+    if (reason !== null) return waiting(row, reason);
   }
   const prs = nonEmpty(
     rows
@@ -622,6 +665,7 @@ export async function runSimple(args: {
         kind: "WAITING",
         terminal: false,
         frontier: decision.frontier,
+        headRefOid: decision.headRefOid,
         reason: decision.reason,
       })
     );
@@ -633,6 +677,8 @@ export async function runSimple(args: {
           kind: "TIMEOUT",
           terminal: true,
           exitCode: 5,
+          frontier: decision.frontier,
+          headRefOid: decision.headRefOid,
           reason: decision.reason,
         }),
     };
@@ -758,12 +804,14 @@ export type QueueEvaluation =
       readonly kind: "timeout";
       readonly state: QueueState;
       readonly frontier: T.PrContext;
+      readonly headRefOid: string | null;
       readonly unmergedCount: number;
     }
   | {
       readonly kind: "waiting";
       readonly state: QueueState;
       readonly frontier: T.PrContext;
+      readonly headRefOid: string | null;
       readonly reason: T.QueueWaitReason;
       readonly emit: boolean;
     };
@@ -782,6 +830,7 @@ export function evaluateQueue(
               {
                 kind: "merged-pr" as const,
                 context: row.context,
+                headRefOid: row.facts.headRefOid,
                 mergedAt: row.facts.mergedAt,
               },
             ]
@@ -793,9 +842,8 @@ export function evaluateQueue(
   }
   const rows = nonEmpty(active);
   if (rows === null) throw new Error("active queue cannot be empty");
-  const decision = selectTierMajorStackDecision(rows, options.allowDraft, settled);
-  if (decision.kind === "blocker")
-    return { kind: "blocker", state, blocker: decision.blocker };
+  const blocker = stackBlocker(rows, options.allowDraft);
+  if (blocker !== null) return { kind: "blocker", state, blocker };
   const frontier = rows[0].context;
   if (state.frontier !== null && state.frontier.number !== frontier.number)
     return {
@@ -817,13 +865,14 @@ export function evaluateQueue(
     return {
       kind: "blocker",
       state,
-      blocker: { kind: "merge-gate", pr: frontier, mergeStateStatus: row.facts.mergeStateStatus, reason: "not-queued" },
+      blocker: gate(row, "not-queued"),
     };
   if (deadlinePassed(state.startedAt, options, now))
     return {
       kind: "timeout",
       state: { ...state, frontier },
       frontier,
+      headRefOid: row.facts.headRefOid,
       unmergedCount: active.length,
     };
   // The merge queue took the PR, so GitHub holds nothing against it.
@@ -845,6 +894,7 @@ export function evaluateQueue(
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: key, unqueuedSince },
     frontier,
+    headRefOid: row.facts.headRefOid,
     reason,
     emit: state.lastWaitKey !== key,
   };
@@ -956,6 +1006,7 @@ export async function runQueued(args: {
             reason: {
               kind: "queued-stack",
               frontier: evaluation.frontier,
+              headRefOid: evaluation.headRefOid,
               unmergedCount: evaluation.unmergedCount,
             },
           }),
@@ -967,6 +1018,7 @@ export async function runQueued(args: {
               kind: "WAITING",
               terminal: false,
               frontier: evaluation.frontier,
+              headRefOid: evaluation.headRefOid,
               reason: evaluation.reason,
             })
           );
