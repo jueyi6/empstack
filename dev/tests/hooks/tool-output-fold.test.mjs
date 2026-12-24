@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fetches } from "../../../plugin/hooks/lib/outside.mjs";
 import { BETA, MIN, NOTE_MIN, fresh, isMessages, logShaped, noteOf, readsSaved, stub, supports, tracker, withBeta } from "../../../plugin/hooks/lib/tool-output-fold.mjs";
 
 const DIR = "C:/u/.claude/projects/p/S1/tool-results";
@@ -380,4 +381,14 @@ test("a shell command that fetches from outside keeps its output in the tool res
 test("a result with a picture in it stays whole, since the saved copy holds text alone", () => {
   const withPicture = [{ type: "text", text: big(1) }, { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }];
   assert.deepEqual(fresh({ messages: [call("toolu_p"), result("toolu_p", withPicture)] }, { stubbed: new Set() }), []);
+});
+
+test("a short file is no log, however long its lines", () => {
+  const rows = (n) => Array.from({ length: n }, (_, i) => `{"id": ${i}, "text": "${"word ".repeat(60)}"}`).join("\n");
+  assert.deepEqual([logShaped(rows(13)), logShaped(rows(40))], [false, true]);
+});
+
+test("a command that cmd gets as one text is read for what it fetches", () => {
+  for (const command of ['cmd /c "gh issue view 1"', "cmd //c 'gh pr view 1'", "cmd /c gh pr view 1", 'cmd /s /c "cd x && gh issue view 1"']) assert.equal(fetches({ tool: "Bash", command }), true, command);
+  for (const command of ['cmd /c "dir"', 'cmd /c "npm test"']) assert.equal(fetches({ tool: "Bash", command }), false, command);
 });

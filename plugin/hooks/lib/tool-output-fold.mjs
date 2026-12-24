@@ -188,10 +188,11 @@ const shapeCounts = (lines) => {
   return [...count.values()].sort((a, b) => b - a);
 };
 
-// At least 60% of the lines in at most 8 shapes: prose that must be read whole never gets the note.
+// At least 60% of the lines in at most 8 shapes: prose that must be read whole never gets the note. Of a few lines, 8 shapes hold most by themselves.
+const LOG_LINES = 20;
 export function logShaped(stdout) {
   const lines = stdout.split("\n").filter((l) => l.trim());
-  return shapeCounts(lines).slice(0, 8).reduce((a, b) => a + b, 0) >= 0.6 * lines.length;
+  return lines.length >= LOG_LINES && shapeCounts(lines).slice(0, 8).reduce((a, b) => a + b, 0) >= 0.6 * lines.length;
 }
 
 export function noteOf(stdout) {

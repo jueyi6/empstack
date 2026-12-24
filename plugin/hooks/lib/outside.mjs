@@ -15,7 +15,7 @@ const ADDRESS = /\bhttps?:\/\/(?!localhost\b|127\.|\[::1\]|0\.0\.0\.0)/i;
 
 function runsFetcher(argv) {
   const program = programOf(argv[0] ?? "");
-  if (program === "cmd") return runsFetcher(argv.slice(1).filter((a) => !a.startsWith("/")));
+  if (program === "cmd") return fetches({ command: argv.slice(1).filter((a) => !a.startsWith("/")).join(" ") });
   if (program === "powershell" || program === "pwsh") return fetches({ tool: "PowerShell", command: argv.slice(1).filter((a) => !a.startsWith("-")).join(" ") });
   return FETCHERS.has(program) || argv.some((a) => FETCHING.get(program)?.has(a));
 }
