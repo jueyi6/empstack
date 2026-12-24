@@ -99,6 +99,18 @@ test("one failure that keeps coming back is still caught, whatever passes in bet
   }
 });
 
+test("a judge call that failed redirects no turn, one that could not tell does under aggressive", () => {
+  const usual = limits({ resolved_turns: Array(12).fill(4) }, "aggressive", { backstop_mult: 100 });
+  const after = (verdict) => {
+    const g = openTurn("k");
+    const judge = { poll: (pending) => pending && { verdict }, start: () => "J" };
+    return Array.from({ length: 30 }, () => fold(g, toolCall(failed("npm test", "ValueError: bad value 12"), []), { limits: usual, judge })).find(Boolean)?.reason;
+  };
+  assert.equal(after({ stuck: null, confidence: 0, reason: "runner-error:timeout" }), undefined);
+  assert.equal(after(undefined), undefined);
+  assert.equal(after({ stuck: true, confidence: 0.4 }), "ambiguous-past-envelope");
+});
+
 test("a session file holds no command it can be read from", () => {
   const { g } = decisions([failed("deploy --user me 'my words'", "Error: refused")]);
   assert.doesNotMatch(JSON.stringify(g.st.fail_runs), /deploy|words/);

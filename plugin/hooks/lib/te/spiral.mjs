@@ -132,7 +132,7 @@ export const isStuck = (st, thr) =>
   stagnation(st) >= thr.stagnation;
 
 // { stuck, reason } for a stuck turn, { isAmbiguous } when a judge could not tell. A judge is asked once there is a sign of trouble, and its
-// verdict decides; without one, the rule and the envelope do.
+// verdict decides; without one, the rule and the envelope do. A failed call, or a reply that holds no verdict, says nothing.
 export function assess(st, envelope, judge, thr) {
   if (!judge) return isStuck(st, thr) && envelope !== undefined && st.turns >= envelope ? { stuck: true, reason: `envelope:${st.turns}>=${fixed(envelope)}` } : {};
   if (st.turns < thr.gate_min_turns || (!st.repeated_fail_sigs && st.error_outputs < thr.gate_error_outputs)) return {};
@@ -140,7 +140,7 @@ export function assess(st, envelope, judge, thr) {
   if (!verdict) return {};
   const confidence = Number(verdict.confidence) || 0;
   if (verdict.stuck && confidence >= thr.judge_confidence) return { stuck: true, reason: `judge-stuck@${fixed(confidence, 2)}:${clip(String(verdict.reason ?? ""), 60)}` };
-  return { isAmbiguous: verdict.stuck !== false };
+  return { isAmbiguous: verdict.stuck !== false && (verdict.stuck != null || confidence > 0) };
 }
 
 export function nudgeText(st) {

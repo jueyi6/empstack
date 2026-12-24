@@ -165,6 +165,8 @@ def assess_abort(state, envelope=None, judge=None, thr=None):
             return True, f"judge-stuck@{conf:.2f}:{str(v.get('reason',''))[:60]}"
         if v.get("stuck") is False:
             return False, "judge-productive"
+        if v.get("stuck") is None and not conf:       # empstack: what a failed call leaves
+            return False, "judge-failed"              # empstack
         # judge AMBIGUOUS (stuck=None): do NOT abort on the (possibly under-calibrated,
         # early-stream) envelope alone: a resolvable task can run just past an envelope
         # learned from few turns. Ambiguity => SPARE; the hard backstop
