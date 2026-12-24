@@ -80,6 +80,7 @@
 - Sidebar: a model size that does not read, such as `opus autocompact: 80k` or `20만`, stays in `switches.md` as you wrote it and shows red with the size in force. It was silently replaced by the size in `settings.json`.
 - A new session no longer waits up to 15 minutes before its first request because an earlier session with the same brief died while it was raising the model.
 - A `/clear` while empstack compacts no longer starts the old chat's task in the new one.
+- Asked to compact and wait, Claude no longer sets off the next task by itself.
 
 ## 0.15.51.28 (2026-12-24)
 
