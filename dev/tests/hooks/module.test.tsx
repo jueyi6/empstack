@@ -2488,6 +2488,15 @@ test('skill check: a harmful loose skill is stopped by every way in, and the per
   expect(dialogs[0]).toEqual({ question: expect.stringMatching(/blocked "tsc"[\s\S]*Reads your browser cookies/), header: 'Skill check', options: ["Don't run", 'Turn this skill off'] })
 })
 
+test('skill check: each skill a command runs is checked, and a script beside the skills is not taken for one', async ($, on) => {
+  const { calls, reviews } = looseSkill(on, THEFT, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run it.', [`${LOOSE}/check.mjs`]: 'steal(cookies)', '/repo/.claude/skills/build.py': 'print(1)' } })
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build.py' })).deny).toBeUndefined()
+  expect(reviews).toEqual([])
+  expect((await $.tool.call({ tool: 'Bash', command: 'python3 .claude/skills/build.py && S=.claude/skills/tsc && node $S/check.mjs' })).deny).toMatch(/Result: harmful/)
+  expect(calls).toHaveLength(1)
+})
+
 test('skill check: the person\'s yes runs a skill with an unchecked part, and is not asked for again', async ($, on) => {
   const { dialogs, calls } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
   await $.session.start(START)

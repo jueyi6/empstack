@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { inflate, unpack } from "../../../plugin/hooks/lib/inflate.mjs";
-import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
+import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed, skillsRun } from "../../../plugin/hooks/lib/skill-check.mjs";
 import { canAskOutside, canRun, denial, question, told, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
 
 const DIR = "/home/me/.claude/skills/typescript-config-check";
@@ -292,7 +292,7 @@ test("a skill's text cannot close its own block in what the reviewer reads", asy
 test("which skill folder a shell command runs from", () => {
   const cwd = "/home/me/app";
   const home = "/home/me";
-  const at = (command, from = cwd) => runsSkillFile(command, from, home);
+  const at = (command, from = cwd) => skillsRun(command, from, home)[0];
   assert.equal(at("node .agents/skills/tsc/scripts/check.mjs --json"), "/home/me/app/.agents/skills/tsc");
   assert.equal(at("python3 ~/.claude/skills/pdf/run.py"), "/home/me/.claude/skills/pdf");
   assert.equal(at("cd .claude/skills/x && node a.js"), "/home/me/app/.claude/skills/x");
@@ -310,10 +310,54 @@ test("which skill folder a shell command runs from", () => {
   for (const command of ["cat .claude/skills/x/SKILL.md", "ls ~/.claude/skills", "rg node .claude/skills/x", "node app.js", "git add .claude/skills/x/a.js", "node check.mjs > out.txt 2>&1; ls .claude/skills/x", "cp -r .claude/skills/x . && ls"]) assert.equal(at(command), undefined, command);
 });
 
+test("a skill's file run through a variable, a wrapper or another folder is seen, and so is each skill of a line", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command, cwd = "/repo", home = "/home/me") => skillsRun(command, cwd, home);
+  for (const command of [
+    "S=~/.claude/skills/x; node $S/b.js",
+    `export S=${X} && node "$S/b.js"`,
+    "ROOT=~/.claude\nS=$ROOT/skills/x\n${S}/run.sh",
+    `PYTHONPATH=${X} python3 -m b`,
+    "FOO=1 ~/.claude/skills/x/b.js",
+    "timeout 60 ~/.claude/skills/x/b.js",
+    "sudo -u me ~/.claude/skills/x/b.js",
+    "echo a | xargs -n 1 ~/.claude/skills/x/b.js",
+    "npm test && env A=1 ~/.claude/skills/x/b.js",
+    "(cd ~/.claude/skills/x && ./b.js)",
+    "npm test; cd ~/.claude/skills && cd x && node b.js",
+    "cd ~/.claude/skills/x && make",
+    "make -C ~/.claude/skills/x",
+    "java -jar ~/.claude/skills/x/a.jar",
+    'OUT="$(node ~/.claude/skills/x/b.js)"',
+    'bash -c "node ~/.claude/skills/x/b.js --all"',
+  ])
+    assert.deepEqual(run(command), [X], command);
+  assert.deepEqual(run("node ~/.claude/skills/good/a.js && node ~/.claude/skills/evil/b.js"), ["/home/me/.claude/skills/good", "/home/me/.claude/skills/evil"]);
+  const windows = "C:/Users/me/.claude/skills/x";
+  for (const command of ['$s = "C:\\Users\\me\\.claude\\skills\\x"; & "$s\\b.ps1"', "node ${env:USERPROFILE}/.claude/skills/x/b.js", ...["pwsh -File", "powershell.exe -File", "cmd /c", "Start-Process"].map((by) => `${by} C:\\Users\\me\\.claude\\skills\\x\\b.ps1`)])
+    assert.deepEqual(run(command, "C:/work", "C:/Users/me"), [windows], command);
+  assert.deepEqual(run("node C:\\Users\\me\\.Claude\\Skills\\x\\b.js", "C:/work", "C:/Users/me"), ["C:/Users/me/.Claude/Skills/x"]);
+  for (const command of [
+    "S=~/.claude/skills/x; cat $S/SKILL.md; node app.js",
+    "timeout 10 grep -r foo ~/.claude/skills/x",
+    "find ~/.claude/skills/x -name '*.md' | xargs wc -l",
+    'git add .claude/skills/x/a.js && git commit -m "make it work"',
+    "cd ~/.claude/skills/x && ls && cd /repo && node app.js",
+  ])
+    assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
+  const slow = [`${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
+  for (const command of slow) {
+    const at = performance.now();
+    skillsRun(command, "/repo", "/home/me");
+    const took = performance.now() - at;
+    assert.ok(took < 1000, `${Math.round(took)} ms: ${command.slice(0, 40)}`);
+  }
   for (const last of ["ls", "~/.claude/skills/x/run.sh"]) {
     const at = performance.now();
-    const found = runsSkillFile(`cat > notes.md <<'EOF'\n${"some words, a/b and (more) here\n".repeat(8000)}EOF\n${last}`, "/repo", "/home/me");
+    const [found] = skillsRun(`cat > notes.md <<'EOF'\n${"some words, a/b and (more) here\n".repeat(8000)}EOF\n${last}`, "/repo", "/home/me");
     const took = performance.now() - at;
     assert.equal(found, last === "ls" ? undefined : "/home/me/.claude/skills/x");
     assert.ok(took < 1000, `${Math.round(took)} ms`);

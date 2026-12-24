@@ -21,4 +21,4 @@ export function noteOutside(skill: Skill, verdict: Verdict, outside: Outside, io
 export function filesToShare(dir: string, io: SkillIo): Promise<{ path: string; bytes: Uint8Array }[]>
 export function findSkill(name: string, roots: string[], io: Pick<SkillIo, 'entries' | 'bytes'>): Promise<string | undefined>
 export function skillsNamed(cwd: string, claudeDir: string): string[]
-export function runsSkillFile(command: string, cwd: string, home: string): string | undefined
+export function skillsRun(command: string, cwd: string, home: string): string[]

@@ -4,7 +4,7 @@ import { configDir, placesOf, report, stateRoot } from './config'
 import { askJson, bytesFrom, io, shellWait } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
-import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, runsSkillFile, skillsNamed } from './lib/skill-check.mjs'
+import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed, skillsRun } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
 import { canAskOutside, canRun, denial, question, told, unfinishedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
@@ -149,8 +149,14 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
   const [cwd, { home }] = await Promise.all([$.session.cwd(), placesOf($)])
-  const dir = runsSkillFile(command, cwd, home ?? '')
-  if (dir && (await $.fs.exists(dir).catch(() => false))) return (await gate($, dir.slice(dir.lastIndexOf('/') + 1), dir))?.denial
+  for (const dir of skillsRun(command, cwd, home ?? '')) {
+    // A path that cannot be looked at goes to the check, which stops it with the reason.
+    if (!(await $.fs.exists(dir).catch(() => true))) continue
+    // A script that lies in the skills folder itself is no skill's.
+    if (await $.fs.stat(dir).then(({ kind }) => kind === 'file', () => false)) continue
+    const stop = await gate($, dir.slice(dir.lastIndexOf('/') + 1), dir)
+    if (stop) return stop.denial
+  }
 }
 
 // What refuses a call whose check threw or overran the hook's time. It runs on one second of its own, so it reads no skill.

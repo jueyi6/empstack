@@ -172,7 +172,7 @@ export const WRAPPERS = new Map([
 ]);
 const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 
-function unwrapped(argv, wrappers) {
+export function unwrapped(argv, wrappers = WRAPPERS) {
   let takeValues;
   let i = 0;
   for (; i < argv.length; i++) {
