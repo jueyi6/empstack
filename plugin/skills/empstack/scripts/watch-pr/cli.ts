@@ -118,7 +118,8 @@ Options:
   --stack                     watch the connected open stack (default: false)
   --queued-stack              watch the captured stack until all PRs merge
                               (default: false)
-  --stack-prs <n,...>         frozen bottom-to-top queue (queued mode only)
+  --stack-prs <n,...>         frozen bottom-to-top queue (queued mode only);
+                              PowerShell needs quotes: '10,11,12'
   --interval <seconds>        poll interval (default: 60)
   --sweep-interval <seconds>  whole-stack sweep interval (default: 300)
   --timeout <seconds>         deadline; 0 disables it (default: 3600)
