@@ -267,11 +267,11 @@ export function withoutLine(text, name) {
 }
 
 // One sync. `board` is switches.md, `settings` settings.json, `hub` hub.json. Old-name lines are renamed first. Per model, s = switch, t = settings, last = record:
-// a line that does not read is left as written, and s waits until it reads; no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
+// a line that does not read is left as written, and s waits until it reads; no line takes t; s === t is in step; no record takes t, but on a switchboard the sidebar just made (`isNewBoard`) s is what the person set there; t === last: settings take s; s === last: line takes t; both moved: switch wins.
 // `rows` are the other companies' models for the /model list, and `gone` the companies whose rows leave it. For such a model no line and no record both mean auto.
 // `running` is the session's model. Without a switchboard only the rows are kept, and none is made.
 // Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
-export function syncHub({ board, settings, hub, rows = [], gone = [], running }) {
+export function syncHub({ board, settings, hub, rows = [], gone = [], running, isNewBoard = false }) {
   let text = board === undefined ? undefined : withLegacyLinesRenamed(board);
   let parsed;
   try {
@@ -299,7 +299,7 @@ export function syncHub({ board, settings, hub, rows = [], gone = [], running })
       record[model] = l ?? t;
       continue;
     }
-    const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
+    const isSwitchKept = s !== undefined && s !== t && (l === undefined ? isNewBoard : t === l || s !== l);
     if (isSwitchKept) {
       for (const id of versionsOf(model, ids)) setAutocompact(parsed, id, s);
       isSettingsChanged = true;

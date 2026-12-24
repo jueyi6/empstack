@@ -92,6 +92,7 @@
 - With `subagent approval: on`, a reviewer subagent starts on the model you pick in the dialog. After `All on Haiku` or `All on Sonnet` every reviewer was refused as weaker than the main model, whatever model Claude named.
 - A model you pick in the `subagent approval` dialog now holds over the switchboard. With a switch pinned to another model, or to GPT or Gemini, `All on Haiku` was asked, answered and then ignored.
 - A switch pinned to GPT or Gemini no longer moves a workflow's agents there, as `/empstack:setup` has said all along.
+- A model's autocompact size typed in the sidebar holds when it is the first thing you ever set there. With no `switches.md` yet, the new file went straight back to `auto`.
 - The `subagent approval` dialog names the model and effort the first subagent will run on. Where a switch pins one, such as `default: sonnet low`, it named the model Claude had asked for.
 - A switchboard line set to `inherit` no longer has `empstack:gpt` or `empstack:gemini` run on Claude without a word, so a GPT opinion you ask for is GPT's. These two types stay on their company's model; every other subagent under `inherit` runs on the main conversation's model as before.
 - `claude -p --help` and other calls that only print something are no longer refused for naming no model, nor is a call whose options stand in a shell variable, as in `claude -p $FLAGS "hi"`. The whole command was refused with a reason that was not true.

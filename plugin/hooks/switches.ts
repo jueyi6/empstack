@@ -66,20 +66,20 @@ export async function changeFiles<T>($: EngineInterface, work: () => Promise<T>)
 
 // Settings go first and the record last, so a write that fails leaves the
 // record behind and the next sync tries again. One that cannot be read skips the sync, and an empty switchboard counts as none.
-async function planSync($: EngineInterface, text: string | undefined, [settingsPath, hubPath]: [string, string]) {
+async function planSync($: EngineInterface, text: string | undefined, [settingsPath, hubPath]: [string, string], isNewBoard: boolean) {
   const [settings, hub, running] = await Promise.all([textOf($, settingsPath), textOf($, hubPath), $.session.model().catch(() => undefined), readGuests($)])
   if (settings === null || hub === null) return undefined
-  const out = syncHub({ board: isBlank(text) ? undefined : text, settings, hub, rows: rows(), gone: [...off], running })
+  const out = syncHub({ board: isBlank(text) ? undefined : text, settings, hub, rows: rows(), gone: [...off], running, isNewBoard })
   return out && [out.board, out.settings, out.hub].some(next => next !== undefined) ? { settings, hub, out } : undefined
 }
 
-async function syncAutocompact($: EngineInterface, text: string | undefined): Promise<string | undefined> {
+async function syncAutocompact($: EngineInterface, text: string | undefined, isNewBoard = false): Promise<string | undefined> {
   if (boardPath === undefined || settingsPath === undefined || hubPath === undefined) return text
   const [board, ...others] = [boardPath, settingsPath, hubPath] as const
-  if (!(await planSync($, text, others))) return text
+  if (!(await planSync($, text, others, isNewBoard))) return text
   return changingFiles($, async () => {
     const now = await boardNow($)
-    const plan = now === null ? undefined : await planSync($, now, others)
+    const plan = now === null ? undefined : await planSync($, now, others, isNewBoard)
     if (now === null || !plan) return now ?? text
     const { settings, hub, out } = plan
     if (out.settings !== undefined) await put($, others[0], settings, out.settings)
@@ -144,14 +144,16 @@ async function rewrite($: EngineInterface, change: (text: string) => string) {
   if (boardPath === undefined) await configs($)
   if (boardPath === undefined) throw new Error('no config folder')
   const path = boardPath
+  let isNewBoard = false
   const next = await changingFiles($, async () => {
     const read = await boardNow($)
     if (read === null) throw new Error('switches.md cannot be read, or suddenly reads as empty')
     const text = read ?? ''
+    isNewBoard = isBlank(read)
     const next = change(text)
     if (next !== text) await put($, path, read, next)
     return next
   })
-  boardText = await syncAutocompact($, next).catch(() => next)
+  boardText = await syncAutocompact($, next, isNewBoard).catch(() => next)
   seeBoard(parseSwitches(boardText))
 }

@@ -3684,6 +3684,17 @@ test("a model's autocompact size typed in the sidebar writes its line and settin
   await ui.unmount()
 })
 
+test("a model's autocompact size typed in the sidebar holds when it is the first thing set, with no switches.md yet", async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', settingsFile: '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":300000}}}\n', settings: {} })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await typeIn(ui, 'edit:haiku autocompact', '200k')
+  expect(world.board()).toMatch(/^haiku autocompact: 200k/m)
+  expect(world.board()).toMatch(/^opus autocompact: 300k/m)
+  expect(JSON.parse(world.files['settings.json'] ?? '{}').modelSettings['claude-haiku-5-5']).toEqual({ autoCompactWindow: 200_000 })
+  await ui.unmount()
+})
+
 const AAA = '---\nname: AAA-agent\ndescription: Reviews.\ntools: Read, Grep\ncolor: red\n---\n\nReview it.\n'
 
 test('an agent type the person defined is listed by subagent type; a size typed there writes its line and registers its copy, which its spawns run on', async ($, on) => {
