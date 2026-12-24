@@ -235,14 +235,14 @@ function weakReviewer(lead, toolInput) {
   return `[empstack] This \`Switch: ${name}\` subagent checks work, so it runs on a model at least as strong as the main one: \`${toolInput.model}\` is weaker than \`${lead}\`.`;
 }
 
-// `inherit` drops model and effort; `auto` leaves the call as written, except that a switchboard's
+// `inherit` drops model and effort, except that empstack's GPT and Gemini types stay on their company, which the person asked for; `auto` leaves the call as written, except that a switchboard's
 // `auto` refuses a spawn that names no model and would run on the caller's. A seat's autocompact size is the hooks module's.
 async function route(input, io, picked = false) {
   if (input.tool_name !== "Agent") return;
   const toolInput = input.tool_input ?? {};
   const value = valueFor((await readSwitches(io)).models, toolInput.prompt);
   // The spawn gets its guest model in hooks/guests.ts, since the Agent tool takes no such name. The call's own model stays: it does the work when the guest cannot.
-  if (guestOf(value.model) || (value.model === "auto" && GUEST_AGENTS.includes(toolInput.subagent_type)))
+  if (guestOf(value.model) || (["auto", "inherit"].includes(value.model) && GUEST_AGENTS.includes(toolInput.subagent_type)))
     return {
       ...(guestOf(value.model) && toolInput.subagent_type !== "fork" && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on the model the call names.` }),
       ...(value.effort && value.effort !== toolInput.effort && { updatedInput: { ...toolInput, effort: value.effort } }),
@@ -260,7 +260,7 @@ async function route(input, io, picked = false) {
   }
   const { model, effort, ...rest } = toolInput;
   const next = value.model === "inherit" ? rest : { ...toolInput, model: value.model, ...(value.effort && { effort: value.effort }) };
-  const company = GUEST_AGENTS.includes(toolInput.subagent_type) && value.model !== "inherit" && (toolInput.subagent_type === "empstack:gpt" ? "GPT" : "Gemini");
+  const company = GUEST_AGENTS.includes(toolInput.subagent_type) && (toolInput.subagent_type === "empstack:gpt" ? "GPT" : "Gemini");
   const told = company && { context: `[empstack] The person's switchboard runs this subagent on ${value.model}, not on ${company}.` };
   if (next.model === model && next.effort === effort) return told || undefined;
   return { updatedInput: next, ...told };

@@ -368,7 +368,7 @@ const turns = guestTurns()
 // The Agent tool takes no guest model's name, so such a seat's model is set here, beneath every other change to the spawn.
 export async function spawnedOn($: EngineInterface, e: AgentSpawnInput, next: (e: AgentSpawnInput) => Promise<AgentSpawnResult>) {
   const seat = valueFor(board.models, e.prompt).model
-  const wanted = e.fork ? undefined : guestOf(seat) ? seat : seat === 'auto' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
+  const wanted = e.fork ? undefined : guestOf(seat) ? seat : seat === 'auto' || seat === 'inherit' ? NAMES.find(company => e.subagentType === `${$.plugin.name}:${company}`) : undefined
   const company = guestOf(wanted)
   if (company === undefined) return next(e)
   const found = await bridgeToSend($, company)

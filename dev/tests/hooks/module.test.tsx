@@ -5049,6 +5049,14 @@ test('with the Codex CLI here, a subagent type runs on GPT and a fork stays on i
   expect(models).toEqual(['gpt-one', 'opus'])
 })
 
+test('with the switch at inherit, the GPT subagent type still runs on GPT and any other on the main model', async ($, on) => {
+  const { models } = gptWorld(on, { switches: 'default: inherit\n' })
+  await $.session.start(START)
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', subagentType: 'empstack:gpt', model: 'opus' })
+  await $.agent.spawn({ ...SPAWN, prompt: 'Go.', model: undefined } as never)
+  expect(models).toEqual(['gpt-one', undefined])
+})
+
 test('the sidebar shows how much of the ChatGPT plan is used once GPT has answered, as Codex last told it', async ($, on) => {
   const limits = (usedPercent: number) => JSON.stringify({ limits: [{ usedPercent, windowDurationMins: 43_200, resetsAt: null }] })
   const { invalidations, says } = gptWorld(on, { language: '{"language":"English"}' })

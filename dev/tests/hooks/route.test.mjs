@@ -261,6 +261,13 @@ test("a fork keeps its own model under a GPT switch, and is not said to run on G
   assert.doesNotMatch(stdout ?? "", /runs this subagent on gpt/);
 });
 
+test("a switch at inherit leaves empstack's own GPT and Gemini subagents on their company, and any other on the main model", async () => {
+  const { env } = agentsLab("default: inherit\nfeature: inherit\n");
+  for (const subagent_type of ["empstack:gpt", "empstack:gemini"])
+    for (const prompt of ["Look.", brief("Switch: feature")]) await untouched(env, { prompt, subagent_type, model: "opus", effort: "high" });
+  assert.equal("model" in (await route(env, { prompt: "Look.", model: "opus", effort: "high" })), false);
+});
+
 test("empstack's own GPT subagent needs no model named, unless its switch pins a Claude one", async () => {
   const { env, cwd } = agentsLab("feature: opus high\n");
   assert.equal(await denial(env, cwd, { prompt: "Look.", subagent_type: "empstack:gpt" }), undefined);
