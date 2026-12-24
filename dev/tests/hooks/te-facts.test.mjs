@@ -284,6 +284,21 @@ test("what microskills=on keeps of a session's commands and outputs is masked, a
   }
 });
 
+test("what microskills=on keeps stays while only the environment switches it on", needsTe, () => {
+  const box = lab({ microskills: "envfacts" });
+  box.start("s-new");
+  const repos = join(box.root, "repos");
+  const dir = join(repos, readdirSync(repos)[0], "claude", "mechanisms");
+  inPython(PROPOSED + "print(1)", { log: shellLog(join(box.dir, "s1.jsonl"), box.repo, [["npm run deploy-blue", "done"]]), dir });
+  const isKept = () => readFileSync(join(dir, "manual_state", "repo.json"), "utf8").includes("deploy-blue");
+  box.env.TE_MICROSKILLS = "on";
+  assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
+  assert.equal(isKept(), true);
+  delete box.env.TE_MICROSKILLS;
+  assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
+  assert.equal(isKept(), false);
+});
+
 test("a killed fold's copy of the conversation goes at the next session start, a running fold's stays", needsTe, () => {
   const box = lab();
   const temp = join(box.dir, "tmp");

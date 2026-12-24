@@ -88,16 +88,16 @@ def mask_values(root, session=None):
 
 
 def drop_window(root):
-    """Where the settings leave the paid proposer off, empty what it keeps of the last sessions'
-    commands and outputs. What was learned from them stays."""
+    """Where neither the settings files nor the environment turn the paid proposer on, empty what
+    it keeps of the last sessions' commands and outputs. What was learned from them stays."""
     for host in _each(root, "*"):
         held = [d for d in (host, *glob.glob(os.path.join(glob.escape(host), "premerge-*")))
                 if _files(d, "mechanisms", distiller.STATE_SUBDIR)]
         repo_dir = os.path.dirname(host)
         if not held or any(_is_broken(os.path.join(d, "config.json")) for d in (root, repo_dir)):
             continue
-        config = load_config(root, repo_dir=repo_dir, env={})
-        if config.enabled and "distiller" in config.microskills:
+        if any(c.enabled and "distiller" in c.microskills
+               for c in (load_config(root, repo_dir=repo_dir, env=env) for env in ({}, None))):
             continue
         with Store(host).locked("mechanisms") as got:
             for path in (p for d in held if got
