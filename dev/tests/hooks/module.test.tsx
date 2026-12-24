@@ -6603,6 +6603,25 @@ test('the context line says what the last turn and the conversation took, a suba
   expect(await said()).toBe('Last turn: 1 model request, 620k tokens processed (re-read cache included), about $2.00, 1 min. This conversation so far: 3 turns, about $3.32, 11 min of work.')
 })
 
+for (const [who, world, turns] of [
+  ['the desktop app, which has no person at the prompt by its flag, keeps', { env: { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' } }, 6],
+  ['a claude -p run keeps no', { hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: '0' }, env: { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' } }, 5],
+] as const)
+  test(`${who} count of what the conversation took for the process after it`, async ($, on) => {
+    let usd = 0
+    const { store } = engine(on, { switches: 'adaptive autocompact: on\n', usd: () => usd, kept: [['spent/S1', { turns: 5, usd: 10, ms: 3_000_000 }]], ...world })
+    on('turn.step', async function* (_, e) {
+      return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1 } }
+    } as never)
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    await $.session.start({ ...START, isInteractive: false })
+    await $.prompt.submit(typed('go on'))
+    for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5' } as never)) void _
+    usd = 2
+    await $.turn.complete({ ...answered('Done.'), durationMs: 60_000 })
+    expect((store.get('spent/S1') as { turns: number }).turns).toBe(turns)
+  })
+
 test("each turn's end writes down what its calls used, a subagent's too, and starts no program", async ($, on) => {
   const { runs, disk } = engine(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }, disk: { '/usr/bin/node': '' } })
   const usage = (read: number) => ({ model: 'claude-haiku-5-5', input_tokens: 2, output_tokens: 7, cache_read_input_tokens: read, cache_creation_input_tokens: 5, ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5 })

@@ -87,7 +87,6 @@ function freshArchives($: EngineInterface) {
 
 // Each step stands alone: a failure is logged and costs only itself.
 async function start($: EngineInterface, isInteractive: boolean) {
-  keepSpent(isInteractive)
   const logged =
     <T,>(where: string, fallback: T) =>
     (error: unknown) => {
@@ -114,6 +113,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
     readCompaction($).catch(logged('compaction settings', false)),
     readSuggestions($).catch(logged('prompt suggestions', false)),
     begin($, isInteractive).catch(logged('compaction', undefined)),
+    isAttended($).then(keepSpent).catch(logged('turn cost', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
     $.command.register({ name: LEGACY_COMMAND, description: `Old name of /${COMMAND}` }).catch(logged(LEGACY_COMMAND, undefined)),
     $.command.register({ name: AUTOCOMPACT, description: 'Show or set where this session alone auto-compacts', argumentHint: '[400k [once] | default]', immediate: true }).catch(logged(AUTOCOMPACT, undefined)),
@@ -139,9 +139,12 @@ async function start($: EngineInterface, isInteractive: boolean) {
   $.ui.invalidate('ui.render')
 }
 
+// `isInteractive` is false for the desktop app too, whose sessions have a person.
+const isAttended = async ($: EngineInterface) => !isHeadless({ mode: 'auto' }, await teEnv($))
+
 // A `claude -p` run is not the person at the desktop app: its answer is a program's to read, and a restart line would end up in it.
 async function syncAttended($: EngineInterface) {
-  if (!isHeadless({ mode: 'auto' }, await teEnv($))) await syncDesktop($, board)
+  if (await isAttended($)) await syncDesktop($, board)
 }
 
 const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined

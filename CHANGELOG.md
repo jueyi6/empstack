@@ -122,6 +122,7 @@
 - Sidebar: the tips on autocompact sizes say that Claude Code compacts about 33k before the size. They called the size the place where it compacts, so a size of 133k beside a meter at 100k looked wrong.
 - Desktop app: a message that comes in while Claude's own `/compact` still waits no longer leads to two compactions in a row, the second with nothing told to keep. A second call changes the waiting one, and a request your message overtook stays in the summary.
 - A request that Claude carries over a compaction says that it may be done already when a subagent's report or another session's message took a turn before it. Claude did the job in that turn and then got the same request as if it were new.
+- In the desktop app, "This conversation so far" beside each prompt goes on from where it was after the app restarts an idle session. It began again from nothing each time, and the first prompt after a restart had no "Last turn".
 
 ## 0.15.51.28 (2026-12-24)
 

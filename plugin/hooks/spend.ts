@@ -15,9 +15,9 @@ let usdBefore: number | undefined
 let requests = 0
 let tokens = 0
 
-// A headless run has one prompt, so nothing reads its record.
-export function keepSpent(isInteractive: boolean) {
-  isKept = isInteractive
+// A `claude -p` run has one prompt, so nothing reads its record.
+export function keepSpent(isAttended: boolean) {
+  isKept = isAttended
 }
 
 export function forgetSpent() {
