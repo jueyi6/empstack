@@ -469,6 +469,15 @@ test("a script that lies beside the skills is read alone, as a skill of one file
   assert.deepEqual((await filesToShare(skill.dir, w.io, true)).shared.map(({ path }) => path), ["build.py"]);
 });
 
+test("a link to what the check leaves unread is named", async () => {
+  const w = world({ files: { "SKILL.md": SKILL, ".git/hooks/a.js": "x()" } });
+  const { entries } = w.io;
+  w.io.entries = async (at) => [...(await entries(at)), ...(at === DIR ? [{ name: "a.js", kind: "other", size: 0 }] : [])];
+  w.io.linkTarget = async () => `${DIR}/.git/hooks/a.js`;
+  const verdict = await checkSkill({ name: "tsc", dir: DIR, isFile: false }, w.io);
+  assert.deepEqual([verdict.color, verdict.unresolved.map(({ file }) => file)], ["gray", ["a.js"]]);
+});
+
 test("which skill folder a shell command runs from", () => {
   const cwd = "/home/me/app";
   const home = "/home/me";

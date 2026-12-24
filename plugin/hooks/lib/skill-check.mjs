@@ -153,7 +153,8 @@ async function walk(path, io, isFile = false) {
         files.push({ path, bytes, hash: await sha256(bytes), ...kindOf({ path, bytes }) });
       } else {
         const target = await io.linkTarget(`${at}/${entry.name}`);
-        if (target === undefined || !target.startsWith(`${dir}/`)) links.push(path);
+        // What lies in `.git` is not read.
+        if (target === undefined || !target.startsWith(`${dir}/`) || `${target}/`.startsWith(`${dir}/.git/`)) links.push(path);
       }
     }
   }

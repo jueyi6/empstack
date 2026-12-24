@@ -132,6 +132,7 @@
 - Skill security check: a skill's file run by `cargo`, `go test`, `dotnet`, `gradle`, `mvn`, `rake`, `just`, `lua`, `osascript`, `pip install <folder>` and others is checked, and a command behind `setsid`, `stdbuf`, `caffeinate` or `doas` is read, installs included.
 - Skill security check: a package is looked up also where an output redirection touches its name (`npm i evil>log`).
 - Skill security check: a package named by a variable, a loop or braces (`P=evil; npm i $P`), through `eval`, or with `bun a` is looked up. It was installed unasked.
+- Skill security check: a link from a skill to a file inside its own `.git` folder, which is not read, is named as unread. The skill passed as clean.
 - Switches are no longer lost when two sessions run at once. A session that read `switches.md` while another was writing it took it for empty and wrote it back with the size lines alone. `switches.md`, `settings.json` and `hub.json` are now replaced whole, one session at a time, an edit saved in between is kept, and a switchboard that suddenly reads as empty is left alone.
 - Sidebar: a model size that does not read, such as `opus autocompact: 80k` or `20만`, stays in `switches.md` as you wrote it and shows red with the size in force. It was silently replaced by the size in `settings.json`.
 - A new session no longer waits up to 15 minutes before its first request because an earlier session with the same brief died while it was raising the model.
