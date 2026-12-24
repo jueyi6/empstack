@@ -129,6 +129,8 @@ type World = {
   listed?: { name: string; description: string; mcp: boolean }[]
   // What `$.session.usage({ breakdown })` answers under `context.breakdown`.
   breakdown?: Record<string, unknown>
+  // The window it says there that Claude Code compacts at, in a session whose settings hold no size; the model's own by default.
+  compactsAt?: () => number
   sessionId?: () => string
   // What `$.session.model()` answers.
   sessionModel?: () => string
@@ -189,6 +191,7 @@ const engine = (
     held: holding,
     listed = [{ name: 'Bash', description: 'Run a command.', mcp: false }],
     breakdown,
+    compactsAt,
     usd,
     planUse = {},
     unplaced,
@@ -431,7 +434,8 @@ const engine = (
   on('store.delete', (_, e) => ({ value: void store.delete(e.key) }))
   on('session.usage', (_, e) => {
     if (e?.breakdown) breakdowns.push(e.breakdown)
-    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && breakdown && { breakdown }) }, rateLimits: planUse.rateLimits ?? [], ...(planUse.promptCache && { promptCache: planUse.promptCache }), ...(usd && { cost: { usd: usd() } }) } }
+    const isSized = settings.autoCompactWindow !== undefined || settings.modelSettings !== undefined
+    return { value: { startedAt: 0, context: { ...usage(), percent: 5, ...(e?.breakdown && (breakdown || !isSized) && { breakdown: { categories: [], ...breakdown, ...(!isSized && { rawMaxTokens: compactsAt?.() ?? usage().window }) } }) }, rateLimits: planUse.rateLimits ?? [], ...(planUse.promptCache && { promptCache: planUse.promptCache }), ...(usd && { cost: { usd: usd() } }) } }
   })
   on('fs.list', (_, e) => {
     touched.push(slashed(e.path))
@@ -1449,7 +1453,7 @@ test('at session start, a switchboard with no autocompact lines gets them from s
   expect(JSON.parse(files['empstack/hub.json'] ?? '')).toEqual({ autocompact: { haiku: 110_000, sonnet: 'auto', opus: 'auto', fable: 'auto' }, models: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2'] })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(between(await switchRows(ui, 'Switches'), 'autocompact', 'worker:')).toEqual(autocompactRows('1M', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
+  expect(between(await switchRows(ui, 'Switches'), 'autocompact', 'worker:')).toEqual(autocompactRows('400k', ['[110k]', '[default]', '[default]', '[default]'], undefined, OFF))
   await ui.unmount()
 })
 
@@ -1833,6 +1837,27 @@ test('adaptive: near the window of the model itself, with no room to raise it, t
   sent.tokens = 740_000
   await $.prompt.submit(typed('hi'))
   expect(sent.contexts()).toEqual([[`Context: 740k tokens in use, auto-compacts at 967k. ${CHECKPOINT_NOTE}`]])
+})
+
+test('adaptive: with no size set, the meter, the notes and a raise follow the window Claude Code says it compacts at', async ($, on) => {
+  let compactsAt = 400_000
+  const used = { tokens: 150_000, window: 1_000_000 }
+  const { submitted, sets } = engine(on, { switches: 'adaptive autocompact: on\n', compactsAt: () => compactsAt, usage: () => used })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  const said = async (tokens: number) => {
+    used.tokens = tokens
+    await $.prompt.submit(typed('go on'))
+    return submitted.at(-1)?.context
+  }
+  expect(await said(150_000)).toEqual(['Context: 150k tokens in use, auto-compacts at 367k.'])
+  expect(await said(200_000)).toEqual([`Context: 200k tokens in use, auto-compacts at 367k. ${CHECKPOINT_NOTE}`])
+  expect(await ask($, { raise: '1M' })).toEqual({ result: 'empstack context: 200k tokens in use; auto-compacts near 467k (autocompact 500k).' })
+  expect(sets).toContain('CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000')
+  await ask($, { autocompact: 'default' })
+  // The person ran /autocompact 700k.
+  compactsAt = 700_000
+  expect(await said(210_000)).toEqual(['Context: 210k tokens in use, auto-compacts at 667k.'])
 })
 
 test('adaptive: the Lead raises the window 25% above the base at most, and a compaction puts the base back', async ($, on) => {
@@ -4225,7 +4250,8 @@ test('the sidebar opens on a context card: tokens against the autocompact point,
   used.tokens = 800_000
   await $.session.measure({ context: { tokens: 800_000, window: 1_000_000, percent: 80 }, rateLimits: [], changed: ['context'] })
   expect([(await cardTexts(ui))[0], await bar()]).toEqual(['컨텍스트 800k / 967k (83%)', ['100%', 'subtle', '83%', 'error']])
-  expect([world.toasts, world.breakdowns]).toEqual([[], []])
+  // One asks where Claude Code compacts; the folded parts ask for none.
+  expect([world.toasts, world.breakdowns]).toEqual([[], ['summary']])
   await ui.unmount()
 })
 
@@ -4284,10 +4310,10 @@ test('the folded breakdown is the traffic light: categories, then lights by grou
   await ui.press({ key: 'ctx-fold' })
   expect((await cardTexts(ui)).slice(1)).toEqual(['∨ 구성', '펼침 접음 상세 켬', '메시지 5.5k 0.6%', '시스템 프롬프트 3.7k 0.4%', 'MCP 서버 지침 1.4k 0.1%', '> 🟡 로드됨 2 8.7k', '> 🔵 목록만 0 0', '> ⚪ 지연 로드 2 746', '> 숨김 3개'])
   // A redraw reads the breakdown again only after the engine measured the session.
-  expect(world.breakdowns).toEqual(['summary'])
+  expect(world.breakdowns).toEqual(['summary', 'summary'])
   await $.session.measure({ context: { tokens: 60_000, window: 1_000_000, percent: 6 }, rateLimits: [], changed: ['context'] })
   await cardTexts(ui)
-  expect(world.breakdowns).toEqual(['summary', 'summary'])
+  expect(world.breakdowns).toEqual(['summary', 'summary', 'summary'])
   await ui.unmount()
 })
 
@@ -4320,10 +4346,10 @@ test('an open breakdown is read again after a measure that moved the context, an
   const context = { tokens: 60_000, window: 1_000_000, percent: 6 }
   await $.session.measure({ context, rateLimits: [], changed: ['rateLimits'] })
   await cardTexts(ui)
-  expect(world.breakdowns).toEqual(['summary'])
+  expect(world.breakdowns).toEqual(['summary', 'summary'])
   await $.session.measure({ context, rateLimits: [], changed: ['context'] })
   await cardTexts(ui)
-  expect(world.breakdowns).toEqual(['summary', 'summary'])
+  expect(world.breakdowns).toEqual(['summary', 'summary', 'summary'])
   await ui.unmount()
 })
 

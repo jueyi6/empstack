@@ -39,10 +39,17 @@ test("the window is the env var, else the model's autoCompactWindow, else the ge
   assert.equal(windowFrom(M, undefined, "claude-opus-5-5", byModel, 500_000), 300_000);
   assert.equal(windowFrom(M, undefined, "claude-opus-5-5[1m]", byModel, 500_000), 300_000);
   assert.equal(windowFrom(M, undefined, "claude-haiku-5-5", byModel, "400k"), 400_000);
-  assert.equal(windowFrom(M, undefined, "claude-sonnet-5-5", byModel, 500_000), M);
-  assert.equal(windowFrom(M, undefined, "claude-haiku-5-5", undefined, undefined), M);
+  assert.equal(windowFrom(M, undefined, "claude-sonnet-5-5", byModel, 500_000), 400_000);
   assert.equal(windowFrom(200_000, undefined, "claude-opus-5-5", byModel, 500_000), 200_000);
   assert.equal(windowFrom(M, undefined, undefined, byModel, 500_000), 500_000);
+});
+
+// code.claude.com/docs/en/model-config, "Compaction near 400K on a 1M model".
+test("with no size set, a Claude model with a 1M window of its own compacts at 400k, and any other at its whole window", () => {
+  const of = (max, model) => windowFrom(max, undefined, model, undefined, undefined);
+  for (const model of ["claude-haiku-5-5", "claude-opus-4-7", "claude-opus-5", "claude-sonnet-5-7", "claude-fable-5-2", "us.anthropic.claude-opus-5-6"]) assert.equal(of(1_000_000, model), 400_000, model);
+  for (const model of ["claude-opus-4-6[1m]", "claude-sonnet-4-6[1m]", "gemini-helium", undefined]) assert.equal(of(1_000_000, model), 1_000_000, String(model));
+  assert.equal(of(200_000, "claude-opus-5-6"), 200_000, "1M turned off");
 });
 
 test("the size note names the tokens in use and where auto-compaction comes", () => {
@@ -73,10 +80,11 @@ test("a modelSettings key the way Claude Code reads it: aliases and other spelli
   assert.equal(of({ opus: { autoCompactWindow: 400_000 }, "claude-opus-5-6": { autoCompactWindow: 300_000 } }), 300_000, "the exact id wins though it comes later");
   assert.equal(of({ opus: { autoCompactWindow: 300_000 }, "opus[1m]": { autoCompactWindow: 400_000 } }), 300_000, "else the first that matches");
   assert.equal(of({ "claude-opus-5-6": { effortLevel: "high" }, opus: { autoCompactWindow: 300_000 } }), 300_000, "an entry with no autoCompactWindow takes no part");
-  assert.equal(of({ opus: { autoCompactWindow: "auto" } }), M);
+  const AUTO = 400_000;
+  assert.equal(of({ opus: { autoCompactWindow: "auto" } }), AUTO);
   assert.equal(of({ opusplan: { autoCompactWindow: 300_000 } }, "claude-sonnet-5-6"), 300_000, "opusplan is Sonnet outside plan mode");
-  assert.equal(of({ sonnet: { autoCompactWindow: 300_000 } }), M, "another model's alias");
-  assert.equal(of({ "claude-opus-5-60": { autoCompactWindow: 300_000 } }), M, "a longer name is another model");
+  assert.equal(of({ sonnet: { autoCompactWindow: 300_000 } }), AUTO, "another model's alias");
+  assert.equal(of({ "claude-opus-5-60": { autoCompactWindow: 300_000 } }), AUTO, "a longer name is another model");
 });
 
 test("the checkpoint note starts at half of where Claude Code compacts", async () => {

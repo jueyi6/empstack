@@ -1,7 +1,7 @@
 // Adaptive autocompact: the Lead calls CONTEXT_TOOL to compact once its turn ends or to move its window. A tool call shows as a folded row;
 // answer text, an HTML comment included, shows as text.
 
-import { autocompactKey } from "./model-key.mjs";
+import { autocompactKey, modelKey } from "./model-key.mjs";
 
 export const CONTEXT_TOOL = "mcp__empstack__adaptive-autocompact";
 // The tool exists only under `adaptive autocompact: on`, so when to compact lives in its description, not in the session-start note.
@@ -25,7 +25,11 @@ export function windowOf(raw) {
   return tokens >= MIN_WINDOW ? tokens : undefined;
 }
 
-// The window Claude Code compacts at: CLAUDE_CODE_AUTO_COMPACT_WINDOW, then modelSettings for the model, then autoCompactWindow; none or "auto" is the model's own `max`.
+// What "auto" is on a Claude model whose own window is 1M (code.claude.com/docs/en/model-config); the 4.6 models reach 1M only as `[1m]`.
+const AUTO = 400_000;
+const autoOf = (max, model) => (max >= 1_000_000 && /^claude-(?!(?:opus|sonnet)-4-[0-6]$)/.test(modelKey(String(model ?? ""))) ? AUTO : max);
+
+// The window Claude Code compacts at, as its settings and docs tell it: CLAUDE_CODE_AUTO_COMPACT_WINDOW, then modelSettings for the model, then autoCompactWindow, else "auto".
 export function windowFrom(max, env, model, byModel, general) {
   const key = autocompactKey(byModel, model);
   const own = key === undefined ? undefined : byModel[key];
@@ -35,7 +39,7 @@ export function windowFrom(max, env, model, byModel, general) {
     if (typeof w === "number") return Math.min(w, max);
     if (String(value).trim().toLowerCase() === "auto") break;
   }
-  return max;
+  return autoOf(max, model);
 }
 
 // Claude Code auto-compacts this many tokens short of the compaction window

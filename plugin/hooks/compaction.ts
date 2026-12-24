@@ -4,6 +4,7 @@ import { report } from './config'
 import { rows } from './guest-models'
 import { CHECKPOINT_NOTE, isHalf, isNear, meterNote, mostOf, onceNote, pointOf, raiseNote, sizeNote, windowFrom, windowOf } from './lib/compaction.mjs'
 import { autocompactIn } from './lib/hub.mjs'
+import { newestIds } from './lib/model-key.mjs'
 import { withShape } from './lib/summary.mjs'
 import type { SessionAutocompact } from './panel'
 import { spentLine } from './spend'
@@ -64,9 +65,9 @@ export async function sessionAutocompact($: EngineInterface): Promise<SessionAut
   const [{ context }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
   return {
     model,
-    size: windowFrom(context.window, current, model, byModel, general),
+    size: (await windowsOf($, context, model))(current),
     isSessionOnly: typeof windowOf(current ?? '') === 'number',
-    autocompact: autocompactIn({ modelSettings: byModel }, rows().map(({ model }) => model)),
+    autocompact: autocompactIn({ modelSettings: byModel }, rows().map(({ model }) => model), newestIds([model])),
   }
 }
 
@@ -90,6 +91,7 @@ export async function sizeOf($: EngineInterface, e: PromptSubmitInput): Promise<
   if (e.command) return []
   const failed = failure === undefined ? [] : [failure]
   failure = undefined
+  if (!isSize(current)) told = undefined
   // The request an adaptive compaction carries on needs no size line: it just compacted, or the failure says why not.
   if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name) return failed
   const line = await size($, await spentLine($))
@@ -100,9 +102,24 @@ export async function stepSize($: EngineInterface): Promise<string | undefined> 
   return size($)
 }
 
+const isSize = (env: string | undefined) => typeof windowOf(env ?? '') === 'number'
+
+// Where Claude Code compacts with no size in the variable. Only it knows: "auto" is 400k on most 1M models, but 1M in a scheduled task or a
+// conversation resumed past 400k, and /autocompact moves it mid-session. Until the model answers, it tells 1M even where 400k will hold
+// (2.1.358), so the settings speak until then. It counts the whole conversation to tell (0.1 s at 130k tokens), so it is asked once a prompt.
+let told: { model: unknown; window: Promise<number | undefined> } | undefined
+
+async function windowsOf($: EngineInterface, context: { tokens?: number; window: number }, model: string) {
+  if (context.tokens !== undefined && !isSize(current) && told?.model !== model) {
+    told = { model, window: $.session.usage({ breakdown: 'summary' }).then((usage: any) => usage.context.breakdown?.rawMaxTokens, () => undefined) }
+  }
+  const own = told?.model === model ? await told.window : undefined
+  return (env: string | undefined) => (isSize(env) ? undefined : own) ?? windowFrom(context.window, env, model, byModel, general)
+}
+
 async function measure($: EngineInterface) {
   const [{ context, rateLimits, promptCache }, , model] = await Promise.all([$.session.usage(), record($), $.session.model()])
-  const of = (env: string | undefined) => windowFrom(context.window, env, model, byModel, general)
+  const of = await windowsOf($, context, model)
   const based = of(base)
   return { tokens: context.tokens, window: of(current), base: based, most: mostOf(based, context.window), max: context.window, rateLimits, promptCache }
 }
@@ -134,6 +151,7 @@ async function setWindow($: EngineInterface, value: string | undefined): Promise
   const set = await $.env.set('CLAUDE_CODE_AUTO_COMPACT_WINDOW', value)
   if ('deny' in set) return set.deny
   current = value
+  if (!isSize(value) && !isSize(base)) told = undefined
   return undefined
 }
 
@@ -155,6 +173,7 @@ async function raise($: EngineInterface, window: number | 'default'): Promise<st
 
 export async function compacted($: EngineInterface) {
   isCheckpointed = false
+  told = undefined
   if (!isRecorded || current === base) return
   await setWindow($, base).catch(() => undefined)
 }
