@@ -96,6 +96,17 @@ test("after compaction: a playbook read from this plugin is reloaded beside the 
   assert.equal(afterCompact(), [entryContext, outrank, list, record(transcript)].join("\n\n"));
 });
 
+test("after compaction: a playbook the shell printed is reloaded as one the Read tool read, one it searched is not", () => {
+  const { transcript, run, afterCompact } = lab([
+    skill("empstack:empstack"),
+    call("Bash", { command: `cat "${rootSlash}/skills/empstack/playbooks/wayfinder.md" | head -60` }),
+    call("Bash", { command: `grep -n Next "${rootSlash}/skills/empstack/playbooks/bug-fix.md"` }),
+  ]);
+  run("PreCompact");
+  const list = `${reloadList("empstack")}\n- wayfinder playbook: ${rootSlash}/skills/empstack/playbooks/wayfinder.md`;
+  assert.equal(afterCompact(), [entryContext, outrank, list, record(transcript)].join("\n\n"));
+});
+
 test("a skill unused for 3 compactions drops off the reload list", () => {
   const history = [skill("empstack:grill"), boundary, readSkill("architect"), boundary];
   const third = lab(history);

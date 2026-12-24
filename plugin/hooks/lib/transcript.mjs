@@ -1,5 +1,6 @@
 // What a session's transcript lines say: the plan, the skills used, where it was compacted.
 import { isBoundary, opensTurn, readLines, toolUses } from "./lines.mjs";
+import { openedFiles } from "./own-files.mjs";
 import { emptyPlan, endTurn, planItems, planStep } from "./plan.mjs";
 
 // The session's latest lines. An event's checks run at once on one `input` and share the read.
@@ -42,8 +43,10 @@ export function skillsUsed(lines, sinceBoundary = -1) {
   const used = new Set();
   for (const use of toolUses(lines, sinceBoundary + 1)) {
     if (use.name === "Skill" && use.input?.skill) used.add(use.input.skill);
-    const path = use.name === "Read" && typeof use.input?.file_path === "string" && use.input.file_path.replace(/\\/g, "/");
-    if (path && (/(?:^|\/)SKILL\.md$/.test(path) || /\/playbooks\/[^/]+\.md$/.test(path))) used.add(path);
+    for (const file of openedFiles(use.name, use.input)) {
+      const path = file.replace(/\\/g, "/");
+      if (/(?:^|\/)SKILL\.md$/.test(path) || /\/playbooks\/[^/]+\.md$/.test(path)) used.add(path);
+    }
   }
   return [...used];
 }

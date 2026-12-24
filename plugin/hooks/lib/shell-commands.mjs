@@ -5,7 +5,7 @@ import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
 // A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
 // A heredoc's body is no command: the newline that ends its line carries it as `bodies`. A here-string's
 // `<<<` is its own word.
-function words(command) {
+export function words(command) {
   const out = [];
   // The quotes, substitutions and `$((` open at this point, innermost last.
   const open = [];

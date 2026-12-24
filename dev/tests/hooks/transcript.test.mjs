@@ -148,6 +148,15 @@ test("planState counts a repeated tool_use line once", () => {
   assert.deepEqual(open([items, advance, advance]), ["b:in_progress", "c:pending"]);
 });
 
+test("skillsUsed lists a SKILL.md or playbook the shell printed", () => {
+  const lines = [
+    call("Bash", { command: "cat /p/skills/grill/SKILL.md | head -60" }),
+    call("PowerShell", { command: "Get-Content 'C:\\p\\skills\\empstack\\playbooks\\bug-fix.md'" }),
+    call("Bash", { command: "grep -n x /p/skills/unslop/SKILL.md; cat /p/README.md" }),
+  ];
+  assert.deepEqual(skillsUsed(lines), ["/p/skills/grill/SKILL.md", "C:/p/skills/empstack/playbooks/bug-fix.md"]);
+});
+
 test("skillLine keeps every line skillsUsed reads", async () => {
   const lines = [
     user,

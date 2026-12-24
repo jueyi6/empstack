@@ -15,12 +15,12 @@ import { CONTEXT_TOOL_DESCRIPTION } from './lib/compaction.mjs'
 import { workerContract } from './lib/contract.mjs'
 import { isCount } from './lib/guest-turns.mjs'
 import { holdBack } from './lib/mcp-instructions.mjs'
-import { readsOwnSkills } from './lib/own-files.mjs'
+import { readKeys, readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { withShape } from './lib/summary.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
-import { calledTool, newTurn, planned, readKey, skillKey, spawned } from './panel'
+import { calledTool, newTurn, planned, skillKey, spawned } from './panel'
 import { limitNote } from './plan-limits'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
@@ -160,6 +160,13 @@ async function withUse<T extends { deny?: unknown; context?: readonly string[] }
   return lines.length > 0 ? { ...result, context: [...(result.context ?? []), ...lines] } : result
 }
 
+// The skills and playbooks a shell command prints. Only the sidebar shows them, so a failure costs the command nothing.
+async function printed($: EngineInterface, e: { tool: string; command: string }) {
+  const keys = readKeys(e.tool, e, $.plugin.root)
+  if (keys.length > 0) await ready
+  for (const key of keys) show($, () => key, isMain(e))
+}
+
 const doneSteps = () => planItems(seen.plan).filter(step => step.status === 'completed').length
 
 export const register: Register = (on, options) => {
@@ -250,14 +257,16 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
     const deny = board.skillCheck !== 'off' && ((await installRun($, e)) ?? (await commandRun($, e)))
-    return deny ? { deny } : next(e)
+    if (deny) return { deny }
+    await printed($, e).catch(() => undefined)
+    return next(e)
   }).catch(async ($, e, next) => {
     const deny = !next.called && board.skillCheck !== 'off' && (await commandUnfinished($, e, next.error))
     return deny ? { deny } : next(e)
   })
 
   on('tool.call', { tool: ['Read'] }, async ($, e, next) => {
-    const key = e.tool === 'Read' ? readKey(e.file_path, $.plugin.root) : undefined
+    const [key] = readKeys(e.tool, e, $.plugin.root)
     if (key !== undefined) await ready
     show($, () => key, isMain(e))
     const result = await next(e)

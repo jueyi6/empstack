@@ -3,6 +3,7 @@ import type { ChildRecord } from './lib/child-runs.mjs'
 import { languageOf } from './lib/language-names.mjs'
 import { PLAN_TOOLS, emptyPlan, planItems, planStep } from './lib/plan.mjs'
 import type { Plan } from './lib/plan.mjs'
+import { readKeys } from './lib/own-files.mjs'
 import { NEXT, STAGES, nextLine, slug, stageTitles } from './lib/stages.mjs'
 import { currentModels } from './lib/current-models.mjs'
 import { switchLine } from './lib/switch-line.mjs'
@@ -176,8 +177,6 @@ export type View = {
 }
 
 
-export const PLAYBOOKS = 'skills/empstack/playbooks'
-
 const MAX_AGENTS = 1000
 const MAX_RUNS = 1000
 // Under a step, finished subagents past this many fold.
@@ -226,26 +225,6 @@ function nextEntry(catalog: Catalog, name: string): Entry | undefined {
   const stage = STAGES.find(s => s === name)
   if (stage) return { key: `stage/${stage}`, name: stage, group: stage }
   return catalog.get(`playbook/${slug(name)}`) ?? catalog.get(`skill/${slug(name)}`)
-}
-
-// One spelling per file: forward slashes, Git Bash's /c/ as c:/, no . or ..
-// segments, and one case, since Windows paths ignore it.
-const canonical = (path: string): string => {
-  const parts: string[] = []
-  for (const part of path.replace(/\\/g, '/').replace(/^\/([a-z])\//i, '$1:/').toLowerCase().split('/')) {
-    if (part === '..') parts.pop()
-    else if (part !== '.') parts.push(part)
-  }
-  return parts.join('/')
-}
-
-export function readKey(path: string, root: string): string | undefined {
-  const base = canonical(root).replace(/\/$/, '')
-  const file = canonical(path)
-  const playbook = file.startsWith(`${base}/${PLAYBOOKS}/`) && /^([^/]+)\.md$/.exec(file.slice(base.length + PLAYBOOKS.length + 2))
-  if (playbook) return `playbook/${playbook[1]}`
-  const skill = file.startsWith(`${base}/skills/`) && /^([^/]+)\/skill\.md$/.exec(file.slice(base.length + '/skills/'.length))
-  return skill ? `skill/${skill[1]}` : undefined
 }
 
 export const skillKey = (skill: string, plugin: string): string | undefined =>
@@ -504,9 +483,9 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
     if (typed && catalog.has(typed)) note(seen, typed, true)
     for (const use of row.toolUses) {
       const { tool, input, agentId } = use
-      const key = tool === 'Read' ? readKey(stringOf(input.file_path), at.root) : tool === 'Skill' ? skillKey(stringOf(input.skill), at.plugin) : undefined
-      if (key !== undefined && catalog.has(key)) note(seen, key, true)
-      else if ((PLAN_TOOLS as readonly string[]).includes(tool)) planned(seen, tool, input, use)
+      const keys = tool === 'Skill' ? [skillKey(stringOf(input.skill), at.plugin)] : readKeys(tool, input, at.root)
+      for (const key of keys) if (key !== undefined && catalog.has(key)) note(seen, key, true)
+      if ((PLAN_TOOLS as readonly string[]).includes(tool)) planned(seen, tool, input, use)
       else if (tool === 'Agent' && agentId !== undefined) {
         const listed = at.listed.get(agentId)
         const type = stringOf(input.subagent_type) || 'general-purpose'

@@ -26,7 +26,6 @@ import {
   outlineOf,
   planned,
   ranClaude,
-  readKey,
   replay,
   reported,
   runLine,
@@ -38,6 +37,7 @@ import {
   claudeLimits,
   limitRows,
 } from "../../../plugin/hooks/panel.ts";
+import { readKey } from "../../../plugin/hooks/lib/own-files.mjs";
 import { SETTING_OPTIONS, parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
 
 const root = join(import.meta.dirname, "..", "..", "..", "plugin");

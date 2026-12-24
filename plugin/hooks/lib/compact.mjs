@@ -2,6 +2,7 @@
 import { agentKey } from "./identity.mjs";
 import { compactedDoc, segment } from "./layout.mjs";
 import { readLines } from "./lines.mjs";
+import { readKey } from "./own-files.mjs";
 import { parent } from "./paths.mjs";
 import { readDoc, saveDoc } from "./session.mjs";
 import { boundaryIndexes, skillLine, skillsUsed } from "./transcript.mjs";
@@ -18,17 +19,16 @@ export function digestPath({ transcript_path, session_id }, stateRoot, part = 1)
 
 const skillsFolder = (io) => `${io.pluginRoot.replace(/\\/g, "/")}/skills`;
 
-function empstackFile(used, skills) {
+function empstackFile(used, root) {
   if (used.startsWith("empstack:")) return `${used.slice("empstack:".length)}/SKILL.md`;
-  if (used.slice(0, skills.length + 1).toLowerCase() !== `${skills}/`.toLowerCase()) return undefined;
-  const file = used.slice(skills.length + 1);
-  return /^(?:[^/]+\/SKILL|empstack\/playbooks\/[^/]+)\.md$/.test(file) ? file : undefined;
+  const [kind, name] = (readKey(used, root) ?? "").split("/");
+  return kind === "playbook" ? `empstack/playbooks/${name}.md` : kind === "skill" ? `${name}/SKILL.md` : undefined;
 }
 
-function recentFiles(lines, skills) {
+function recentFiles(lines, root) {
   const boundaries = boundaryIndexes(lines);
   const since = boundaries.length >= COMPACTIONS_KEPT_IDLE ? boundaries[boundaries.length - COMPACTIONS_KEPT_IDLE] : -1;
-  return [...new Set(skillsUsed(lines, since).map((used) => empstackFile(used, skills)).filter(Boolean))];
+  return [...new Set(skillsUsed(lines, since).map((used) => empstackFile(used, root)).filter(Boolean))];
 }
 
 const label = (file) => {
@@ -40,7 +40,7 @@ const label = (file) => {
 export async function preCompact(input, io) {
   await saveDoc(input, io, compactedDoc(agentKey(input)), { at: Date.now() });
   const lines = await readLines(input.transcript_path, io, skillLine);
-  await saveDoc(input, io, "compact", { files: recentFiles(lines, skillsFolder(io)) });
+  await saveDoc(input, io, "compact", { files: recentFiles(lines, io.pluginRoot) });
 }
 
 export async function afterCompaction(input, io) {

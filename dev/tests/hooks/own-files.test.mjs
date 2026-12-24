@@ -1,7 +1,7 @@
 // Which calls only read empstack's own skill files, the ones the session-start note sends the model to.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readsOwnSkills } from "../../../plugin/hooks/lib/own-files.mjs";
+import { openedFiles, readsOwnSkills } from "../../../plugin/hooks/lib/own-files.mjs";
 
 const WIN = "C:\\Users\\a b\\플러그인\\plugin";
 const own = "C:/Users/a b/플러그인/plugin/skills";
@@ -36,4 +36,30 @@ test("a shell command with anything more in it is not", () => {
 
 test("no other tool is, whatever path it names", () => {
   for (const tool of ["Edit", "Write", "PowerShell"]) assert.equal(readsOwnSkills(tool, { file_path: `${own}/a.md`, command: `cat "${own}/a.md"` }, WIN), false);
+});
+
+test("a file the shell prints whole or nearly whole is opened, as one the Read tool reads is", () => {
+  const file = "/p/skills/grill/SKILL.md";
+  const opened = (command, tool = "Bash") => openedFiles(tool, { command });
+  assert.deepEqual(openedFiles("Read", { file_path: file }), [file]);
+  for (const command of [
+    `cat ${file}`, `cat -n "${file}" 2>/dev/null`, `cat ${file} 2>&1`, `cat ${file} | head -60`, `head -n 60 ${file}`, `head -n60 ${file}`, `sed -n '1,120p' ${file}`, `sed -n '1,$p' ${file} | tr -d '\r'`,
+    `cd /p && ls; cat ${file} || true`, `cd /p/skills/grill && cat SKILL.md`, `cd /p/skills && cd grill && cat ./SKILL.md`,
+  ])
+    assert.deepEqual(opened(command).map((path) => path.replace("/./", "/")), [file], command);
+  assert.deepEqual(opened(`cat ${file} /p/skills/empstack/playbooks/bug-fix.md /p/run.sh`), [file, "/p/skills/empstack/playbooks/bug-fix.md"]);
+  const win = "C:\\p\\skills\\grill\\SKILL.md";
+  for (const command of [`Get-Content "${win}"`, `gc -Raw -LiteralPath '${win}'`, `Get-Content ${win} -TotalCount 80`, `Get-Content -Path "${win}" -Encoding utf8 | Select-Object -First 100`, `(Get-Content "${win}") | Out-String`, `Set-Location C:\\p\\skills\\grill; type SKILL.md`])
+    assert.deepEqual(opened(command, "PowerShell"), ["C:/p/skills/grill/SKILL.md"], command);
+});
+
+test("a search over a file, a glance at it, a copy and a write do not open it", () => {
+  const file = "/p/skills/grill/SKILL.md";
+  for (const command of [
+    `grep -n steps ${file}`, `cat ${file} | grep steps`, `cat ${file} 2>&1 | grep steps`, `cat ${file} | wc -l`, `head -5 ${file}`, `head ${file}`, `cat ${file} | head -5`, `tail -80 ${file}`, `sed -n '80,160p' ${file}`,
+    `sed -n '/Steps/p' ${file}`, `sed -i s/a/b/ ${file}`, `cat ${file} > /tmp/x`, `cat > ${file} <<'EOF'\ntext\nEOF`, `echo "cat ${file}"`, `N=$(cat ${file} | wc -c)`, `SIZE=$(cat ${file})`, `git diff ${file}`, "", undefined,
+  ])
+    assert.deepEqual(openedFiles("Bash", { command }), [], String(command));
+  for (const command of [`Select-String steps ${file}`, `Get-Content ${file} | Select-String steps`, `Get-Content ${file} -TotalCount 5`, `Get-Content ${file} -Tail 80`]) assert.deepEqual(openedFiles("PowerShell", { command }), [], command);
+  assert.deepEqual(openedFiles("Edit", { file_path: file }), []);
 });

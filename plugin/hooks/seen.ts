@@ -1,7 +1,8 @@
 // What this session was seen to do, and the skills and playbooks it is read against.
 import type { EngineInterface } from 'claude-code'
 
-import { PLAYBOOKS, catalogOf, unseen } from './panel'
+import { PLAYBOOKS } from './lib/own-files.mjs'
+import { catalogOf, unseen } from './panel'
 import type { Catalog } from './panel'
 
 export let catalog: Catalog = new Map()

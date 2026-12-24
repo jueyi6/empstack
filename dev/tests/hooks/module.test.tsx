@@ -620,6 +620,31 @@ test('a playbook the session reads is its stage, with its steps and what comes n
   }
 })
 
+test('a playbook the shell prints is the stage too, now and after a reload; one it searches is not', async ($, on) => {
+  let command = ''
+  const { root } = engine(on, { language: '{"language":"English"}', history: () => [{ role: 'assistant', text: '', toolUses: command ? [{ id: 't1', tool: 'Bash', input: { command } }] : [] }] as never })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  const stage = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const text = (await ui.find({ type: 'Text', text: /^Build · / }))?.text
+    await ui.unmount()
+    return text
+  }
+  await $.session.start(START)
+  const file = `${root()}/skills/empstack/playbooks/bug-fix.md`
+  await $.tool.call({ tool: 'Bash', command: `grep -n Next "${file}"` })
+  expect(await stage()).toBe(undefined)
+  await $.tool.call({ tool: 'Bash', command: `cat "${file}" | head -60` })
+  expect(await stage()).toBe('Build · Bug fix')
+  await ended($, 'clear')
+  await $.prompt.submit(typed('hi'))
+  expect(await stage()).toBe(undefined)
+  command = `sed -n '1,200p' "${file}"`
+  await ended($, 'resume')
+  await $.prompt.submit(typed('hi'))
+  expect(await stage()).toBe('Build · Bug fix')
+})
+
 test('a stage a Next line names reads in the sidebar\'s language', async ($, on) => {
   const { root } = engine(on, { language: '{"language":"한국어"}' })
   await $.session.start(START)

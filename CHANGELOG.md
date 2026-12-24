@@ -123,6 +123,7 @@
 - Desktop app: a message that comes in while Claude's own `/compact` still waits no longer leads to two compactions in a row, the second with nothing told to keep. A second call changes the waiting one, and a request your message overtook stays in the summary.
 - A request that Claude carries over a compaction says that it may be done already when a subagent's report or another session's message took a turn before it. Claude did the job in that turn and then got the same request as if it were new.
 - In the desktop app, "This conversation so far" beside each prompt goes on from where it was after the app restarts an idle session. It began again from nothing each time, and the first prompt after a restart had no "Last turn".
+- A playbook or skill that Claude reads through the shell (`cat`, `sed -n`, `Get-Content`) now counts as opened, as one read with the Read tool does: the sidebar shows its stage and steps, and after a compaction Claude is told to read it again. A search over the file or a look at its first lines does not count.
 
 ## 0.15.51.28 (2026-12-24)
 
