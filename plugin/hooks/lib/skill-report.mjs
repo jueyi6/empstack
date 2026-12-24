@@ -38,6 +38,7 @@ const WORDS = {
       again: "Check again in a few minutes. If it keeps failing, pick another model at `skill security check` in empstack's sidebar",
     },
     further: "Pressing `Check with VirusTotal` uploads this skill's files only, and security companies get a copy. The first use signs you up there once, anonymously.",
+    held: "VirusTotal is not offered: nothing goes outside Claude under data rules of your organization, such as HIPAA or zero data retention, or while Claude Code has not said whether any apply.",
     kept: (name) => `"${name}" runs without asking again until its files change.`,
     told: {
       stop: (name) => `The skill "${name}" did not run, and your message was not sent. To go on without the skill, send it again without /${name}.`,
@@ -49,6 +50,7 @@ const WORDS = {
     unsent: (name, why) => `VirusTotal could not check the skill "${name}": ${why === "tooLarge" ? "it is larger than 4 MB" : why}`,
     installStopped: (names) => `empstack stopped an install of a package reported as malware: ${names}`,
     installUnasked: (names) => `empstack got no answer on ${some(names, (n) => `${n} more`)}, so the install went on without looking ${names.length > 1 ? "them" : "it"} up in the list of malware.`,
+    installHeld: "empstack did not look this install up in the list of malware: no package name goes outside Claude under data rules of your organization, such as HIPAA or zero data retention, or while Claude Code has not said whether any apply.",
     installOwn: "These packages come from a registry of your own. empstack tells nobody their names, so they were not looked up in the list of malware.",
     installUnread: (files) => `empstack could not tell from ${files} which versions this install brings, so they were not looked up in the list of malware. The install went on.`,
     allowed: (name) => `The skill "${name}" can run now. Call it again.`,
@@ -82,6 +84,7 @@ const WORDS = {
       encoded: "holds encoded data that could not be opened",
       malware: (release) => `an npm package reported as malware, ${release}`,
       osv: "its npm packages could not be looked up in OSV's list of malware",
+      held: "its npm packages were not looked up in OSV's list of malware, since data rules of your organization keep their names in",
       review: "the review did not finish",
       failed: "the check failed",
     },
@@ -122,6 +125,7 @@ const WORDS = {
       again: "몇 분 뒤에 다시 검사. 계속 안 되면 empstack 사이드바의 `skill security check` 줄에서 다른 모델 고르기",
     },
     further: "VirusTotal로 검사를 누르면 이 스킬의 파일만 올라가고 보안 업체들과 공유됨. 처음 쓸 때 익명으로 한 번 등록됨.",
+    held: "VirusTotal 검사는 쓸 수 없음. 조직의 데이터 규칙(HIPAA, 데이터 보관 안 함 등)이 있거나 있는지 아직 알 수 없으면 Claude 밖으로 아무것도 보내지 않음.",
     kept: (name) => `"${name}" 스킬은 파일이 바뀔 때까지 다시 묻지 않고 실행함.`,
     told: {
       stop: (name) => `"${name}" 스킬은 실행되지 않았고, 메시지도 보내지 않음. 스킬 없이 하려면 /${name} 없이 다시 보내면 됨.`,
@@ -133,6 +137,7 @@ const WORDS = {
     unsent: (name, why) => `VirusTotal로 "${name}" 스킬을 검사하지 못함: ${why === "tooLarge" ? "4MB보다 큼" : why}`,
     installStopped: (names) => `악성코드로 신고된 패키지라 empstack이 설치를 막음: ${names}`,
     installUnasked: (names) => `답이 없어서 악성코드 목록에서 조회하지 못한 채 설치함: ${some(names, (n) => `그 밖에 ${n}개`)}`,
+    installHeld: "이 설치는 악성코드 목록에서 조회하지 않음. 조직의 데이터 규칙(HIPAA, 데이터 보관 안 함 등)이 있거나 있는지 아직 알 수 없으면 패키지 이름을 Claude 밖으로 보내지 않음.",
     installOwn: "직접 지정한 저장소에서 받는 패키지라 이름을 밖으로 보내지 않음. 그래서 악성코드 목록에서 조회하지 않고 설치함.",
     installUnread: (files) => `${files}에서 설치할 버전을 알아내지 못해, 악성코드 목록에서 조회하지 못한 채 설치함.`,
     allowed: (name) => `이제 "${name}" 스킬을 쓸 수 있음. 다시 부르면 됨.`,
@@ -166,6 +171,7 @@ const WORDS = {
       encoded: "암호처럼 바꿔 놓은 데이터가 있는데 못 엶",
       malware: (release) => `악성코드로 신고된 npm 패키지 ${release}`,
       osv: "OSV의 악성코드 목록에서 npm 패키지를 조회하지 못함",
+      held: "조직의 데이터 규칙 때문에 npm 패키지 이름을 보내지 않아서, OSV의 악성코드 목록에서 조회하지 않음",
       review: "검토를 끝내지 못함",
       failed: "검사에 실패함",
     },
@@ -225,7 +231,8 @@ function report(verdict, words, isForModel = false) {
 }
 
 // A finding already shown as harm needs no second opinion.
-export const canAskOutside = ({ isChecked, color, outside }) => isChecked && color === "gray" && !outside;
+const isWorthAsking = ({ isChecked, color, outside }) => isChecked && color === "gray" && !outside;
+export const canAskOutside = (verdict) => isWorthAsking(verdict) && !verdict.isHeldBack;
 
 const HEADLINES = { gray: "gray", unchecked: "unchecked", failed: "unchecked" };
 const ADVICE = { gray: "stop", unchecked: "again", failed: "again" };
@@ -236,7 +243,7 @@ export const canRun = (verdict) => resultOf(verdict) === "gray";
 export function question(name, verdict, words) {
   const result = resultOf(verdict);
   const advice = `${words.advice}: ${words.advised[ADVICE[result] ?? "off"]}`;
-  return [words.stopped[HEADLINES[result] ?? "danger"](name), "", ...report(verdict, words), advice, ...(canAskOutside(verdict) ? ["", words.further] : [])].join("\n");
+  return [words.stopped[HEADLINES[result] ?? "danger"](name), "", ...report(verdict, words), advice, ...(isWorthAsking(verdict) ? ["", verdict.isHeldBack ? words.held : words.further] : [])].join("\n");
 }
 
 // What the person reads once the box is gone. Nobody saw a box where nobody could answer, so that copy says it all.

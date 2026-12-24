@@ -75,6 +75,7 @@
 - Skill security check: one package that could not be looked up no longer lets every install through unchecked for 10 minutes. The others in the command and the commands after it are looked up as usual, and the note names what had no answer. `pip install aiohttp`, `uv` or `grpcio` set it off, since PyPI's page on them is 5 to 13 MB; the check now reads a list of about 10 KB.
 - Skill security check: a skill with many npm packages no longer waits minutes on a network that swallows requests. A list that gives no answer within 8 seconds is not asked for the rest, and the note that the skill is being read shows before npm is asked.
 - Skill security check: the names of private packages stay private. An `@company/package` at an exact version went to OSV; now npm, which the install asks anyway, is asked first, and a name it does not have goes no further. An install from another registry, by `--registry`, `--index-url`, `.npmrc`, `.yarnrc.yml` or pip's settings, is not looked up at all, and a note says so. A package from a company's registry inside a skill is read as the skill's own code instead.
+- Skill security check: under data rules of your organization, such as HIPAA or zero data retention, no package name goes to the lists and `Check with VirusTotal` is not offered. The same rule already kept a session from GPT and Gemini. The question, or a note at an install, says why.
 
 ## 0.15.51.28 (2026-12-24)
 

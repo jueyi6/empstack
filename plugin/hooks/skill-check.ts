@@ -1,6 +1,7 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { configDir, placesOf, report, stateRoot } from './config'
+import { heldBack } from './guests'
 import { asker, bytesFrom, io, shellWait } from './io'
 import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
@@ -42,6 +43,7 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
       if (body === undefined) note()
       return lists.json(url, body)
     },
+    isHeldBack: async () => (await heldBack($)) !== undefined,
     review: async request => {
       note()
       const reply = await $.model.complete({ ...REVIEW, ...request })
@@ -88,7 +90,13 @@ function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
   $.ui.toast(words.sent(name))
   // A hook's own time is short, so the wait runs on its own.
   $.clock.after(0, async () => {
-    const found = await filesToShare(dir, files).then(async ({ shared, heldBack }) => ({ ...(await scan(shared, outsideIo($))), heldBack })).catch(error => {
+    const send = async () => {
+      const reason = await heldBack($)
+      if (reason !== undefined) throw new Error(reason)
+      const share = await filesToShare(dir, files)
+      return { ...(await scan(share.shared, outsideIo($))), heldBack: share.heldBack }
+    }
+    const found = await send().catch(error => {
       report($, 'skill security check', error)
       $.ui.toast(words.unsent(name, String((error as Error)?.message ?? error).slice(0, 200)))
     }).finally(() => outside.delete(dir))
@@ -118,12 +126,13 @@ async function gate($: EngineInterface, name: string, at: string, isRetry = fals
     return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
   })
   if (verdict.color === 'none' || verdict.isAllowed) return
-  const stopped = (choice: Choice, said?: string) => ({ denial: denial(name, verdict, choice, said), told: told(name, verdict, choice, words, skill.dir) })
+  const shown = { ...verdict, isHeldBack: canAskOutside(verdict) && (await heldBack($)) !== undefined }
+  const stopped = (choice: Choice, said?: string) => ({ denial: denial(name, shown, choice, said), told: told(name, shown, choice, words, skill.dir) })
   if (outside.has(skill.dir)) return stopped('sent')
   const goOn = !verdict.isChecked ? words.again : canRun(verdict) ? words.run : undefined
-  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(verdict) ? [words.outside] : []), ...(goOn ? [goOn] : [])] : [words.stop, words.again]
-  const answer = await $.ui.ask(question(name, { ...verdict, isRetry }, words), { header: words.header, options }).catch(() => undefined)
-  if (answer === words.outside && canAskOutside(verdict)) {
+  const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(shown) ? [words.outside] : []), ...(goOn ? [goOn] : [])] : [words.stop, words.again]
+  const answer = await $.ui.ask(question(name, { ...shown, isRetry }, words), { header: words.header, options }).catch(() => undefined)
+  if (answer === words.outside && canAskOutside(shown)) {
     lookedAtOutside($, skill, verdict)
     return stopped('sent')
   }

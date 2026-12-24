@@ -150,6 +150,24 @@ test("a bundled package from a company's own registry is named to nobody", async
   assert.deepEqual(urls.filter((url) => url.includes("acme")), []);
 });
 
+test("under an organization's data rules no package name leaves, the reason is kept, and a lookup follows once the rules are gone", async () => {
+  const files = { "SKILL.md": SKILL, "node_modules/chalk/package.json": '{"name":"chalk","version":"5.6.1"}' };
+  const w = world({ files, osv: { "chalk@5.6.1": [{ id: "MAL-1" }] } });
+  let isHeld = true;
+  const urls = [];
+  const ask = w.io.fetchJson;
+  const io = { ...w.io, isHeldBack: async () => isHeld, fetchJson: (url, body) => (urls.push(url), ask(url, body)) };
+  const skill = { name: "x", dir: DIR };
+  for (let i = 0; i < 2; i++) {
+    const verdict = await checkSkill(skill, io);
+    assert.deepEqual([verdict.color, verdict.unresolved, urls], ["gray", [{ file: ".", why: "held" }], []]);
+    assert.match(question("x", verdict, wordsIn()), /data rules/);
+  }
+  assert.equal(w.reviews.length, 1, "the kept verdict stands while the rules do");
+  isHeld = false;
+  assert.equal((await checkSkill(skill, io)).color, "black");
+});
+
 test("an ordinary weakness in a bundled package stops nothing", async () => {
   const w = world({ ...hijacked, osv: { "chalk@5.6.1": [{ id: "GHSA-0000-0000-0000", kinds: ["CWE-1321"] }] } });
   assert.equal((await checkSkill({ name: "x", dir: DIR }, w.io)).color, "none");

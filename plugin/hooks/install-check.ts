@@ -1,6 +1,7 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report } from './config'
+import { heldBack } from './guests'
 import { asker, bytesFrom, io } from './io'
 import { installsIn, malwareInstalled, mayInstall } from './lib/installs.mjs'
 import { readLanguage } from './lib/language-names.mjs'
@@ -18,6 +19,10 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   const installs = installsIn(command, cwd, home ?? '', e.tool === 'PowerShell')
   if (!installs.length) return
   const words = wordsIn((await readLanguage(io($)))?.name)
+  if ((await heldBack($)) !== undefined) {
+    $.ui.toast(words.installHeld)
+    return
+  }
   const registries = asker($, ANSWER_MS, REGISTRIES_MS)
   const osv = asker($, ANSWER_MS, REGISTRIES_MS + ANSWER_MS)
   const [npm, pip, uv] = await Promise.all([$.env.get('npm_config_registry'), $.env.get('PIP_INDEX_URL'), $.env.get('UV_DEFAULT_INDEX')].map(read => read.catch(() => undefined)))

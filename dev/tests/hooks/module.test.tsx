@@ -2657,6 +2657,26 @@ test('skill check: an install from a registry of the person\'s own names nothing
   expect(toasts.filter(t => /a registry of your own/.test(t)).length).toBe(1)
 })
 
+for (const [label, rules, wait] of [['data rules', ['hipaa'], 0], ['data rules that are not known yet', undefined, 2000]] as const)
+  test(`skill check: under ${label} no package name and no file leaves, and the person reads why`, async ($, on) => {
+    const { toasts, dialogs, clock } = looseSkill(on, UNSURE, { dataRules: () => rules && [...rules], answer: options => options[0] })
+    const asked = registries(on)
+    await $.session.start(START)
+    const waited = async <T,>(call: Promise<T>) => {
+      for (let i = 0; wait && i < 5; i++) {
+        await settled()
+        await clock.advance(500)
+      }
+      return call
+    }
+    expect((await waited($.tool.call({ tool: 'Bash', command: 'npm install evil' }))).deny).toBeUndefined()
+    expect(toasts.filter(t => /data rules/.test(t)).length).toBe(1)
+    expect((await waited($.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/was stopped/)
+    expect(dialogs[0]!.options).toEqual(["Don't run", 'Turn this skill off', 'Run anyway'])
+    expect(dialogs[0]!.question).toMatch(/VirusTotal is not offered[\s\S]*data rules/)
+    expect(asked).toEqual([])
+  })
+
 test('skill check: off lets an install go unasked', async ($, on) => {
   looseSkill(on, {}, { switches: 'skill security check: off\n' })
   const asked = registries(on)

@@ -343,8 +343,10 @@ async function check(skill, io) {
   const packages = packagesIn(found.files);
   const releases = packages.filter((p) => p.release);
   // Malware is often reported days after it is published, so OSV is asked again for a kept verdict too, once a day.
-  const isUnasked = !kept?.isAllowed && kept?.verdict?.unresolved.some((u) => u.why === "osv");
-  const isDue = releases.length > 0 && (isUnasked || !(Date.now() - kept?.at < DAY));
+  // Under an organization's data rules no name goes out, and what is kept stands until they are gone.
+  const isHeldBack = releases.length > 0 && (await io.isHeldBack?.()) === true;
+  const isUnasked = !kept?.isAllowed && kept?.verdict?.unresolved.some((u) => u.why === "osv" || (u.why === "held" && !isHeldBack));
+  const isDue = releases.length > 0 && !isHeldBack && (isUnasked || !(Date.now() - kept?.at < DAY));
   const malware = isDue ? await malwareIn(releases, io).catch(() => undefined) : [];
   if (malware?.length) {
     const verdict = { by: "osv", color: "black", intro, does: [], traces: [], harmful: malware, unresolved: [] };
@@ -360,9 +362,9 @@ async function check(skill, io) {
   const folder = await folderKey(dir);
   const isKnownFolder = (await io.load(folder)) !== undefined;
   if (!isKnownFolder) found.files = await withoutPythonCache(dir, found.files, io);
-  const read = await gather(found, packages, isKnownFolder, io);
+  const read = await gather(found, isHeldBack ? packages.map((p) => ({ ...p, release: undefined })) : packages, isKnownFolder, io);
   const review = read.blocks.length ? await reviewed(skill, found, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
-  const open = [...review.unresolved, ...read.unresolved, ...(malware ? [] : [{ file: ".", why: "osv" }])];
+  const open = [...review.unresolved, ...read.unresolved, ...(isHeldBack ? [{ file: ".", why: "held" }] : malware ? [] : [{ file: ".", why: "osv" }])];
   const color = review.harmful.length ? "black" : open.length ? "gray" : "none";
   const verdict = { by: model, ...(kept?.verdict.outside && { outside: kept.verdict.outside }), color, intro, does: review.does.slice(0, 5), traces: color === "none" ? [] : tracesOf(read.blocks), harmful: review.harmful, unresolved: open };
   if (review.isChecked) {
