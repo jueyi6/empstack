@@ -52,6 +52,7 @@
 - docs: README says what Node.js, Git and Python are each needed for.
 - docs: the features page says why `/autocompact` is refused in a session with a size of its own, and why the desktop app can refuse a new session after a compaction.
 - docs: the features page says that agents a Workflow starts get no approval dialog and no pinned GPT or Gemini model.
+- docs: the features page and `/empstack:setup` say that `empstack:slim` drops what other plugins add to the system prompt.
 
 ### Fixed
 
