@@ -124,6 +124,7 @@
 - A request that Claude carries over a compaction says that it may be done already when a subagent's report or another session's message took a turn before it. Claude did the job in that turn and then got the same request as if it were new.
 - In the desktop app, "This conversation so far" beside each prompt goes on from where it was after the app restarts an idle session. It began again from nothing each time, and the first prompt after a restart had no "Last turn".
 - A playbook or skill that Claude reads through the shell (`cat`, `sed -n`, `Get-Content`) now counts as opened, as one read with the Read tool does: the sidebar shows its stage and steps, and after a compaction Claude is told to read it again. A search over the file or a look at its first lines does not count.
+- Sidebar: a follow-up message to a finished subagent keeps its row. The name, the tool count and the tokens went back to the start, and the count began again. The message itself now reaches a worker as Claude wrote it; empstack tried to put the worker rules before it, which Claude Code refuses.
 
 ## 0.15.51.28 (2026-12-24)
 

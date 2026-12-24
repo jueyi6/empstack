@@ -275,6 +275,13 @@ export function spawned(seen: Seen, spawn: Spawn): void {
   capped(seen.agents, MAX_AGENTS, seen.gone.agents)
 }
 
+// A follow-up message runs a finished subagent on, so its row goes on too. False where there is no row.
+export function resumed(seen: Seen, id: string): boolean {
+  const agent = seen.agents.get(id)
+  if (agent) agent.status = 'running'
+  return agent !== undefined
+}
+
 // Past the limit the oldest finished one goes, else the oldest.
 function capped(map: Map<string, { id: string; status: AgentStatus; tokens?: number }>, max: number, gone: Gone) {
   while (map.size > max) {

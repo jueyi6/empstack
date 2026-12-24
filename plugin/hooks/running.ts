@@ -66,7 +66,8 @@ export async function readAgents($: EngineInterface) {
     if (!mine) continue
     listedOnce.add(agent.id)
     const tokens = agent.tokenCount ?? 0
-    listedUsage(seen, agent.id, { tokens, out: outOf(agent) })
+    // 0 stands for no reading yet, as when a follow-up has just started it again.
+    if (tokens > 0) listedUsage(seen, agent.id, { tokens, out: outOf(agent) })
     if (agent.effort !== undefined) listedEffort(seen, agent.id, String(agent.effort))
     const status = LISTED[agent.status]
     if (mine.status === 'running' && (status === 'completed' || status === 'failed' || status === 'stopped')) reported(seen, agent.id, status)

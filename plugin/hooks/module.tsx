@@ -20,7 +20,7 @@ import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { withShape } from './lib/summary.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
-import { calledTool, newTurn, planned, skillKey, spawned } from './panel'
+import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
 import { limitNote } from './plan-limits'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
@@ -403,12 +403,13 @@ export const register: Register = (on, options) => {
   })
 
   on('agent.spawn', async ($, e, next) => {
-    const spawn = await changedSpawn($, e)
-    const result = await spawnedOn($, spawn, next)
+    // Claude Code takes no change to a resumed run.
+    const spawn = e.resume ? e : await changedSpawn($, e)
+    const result = e.resume ? await next(e) : await spawnedOn($, spawn, next)
     const id = result.agentId
     if (id === undefined) return result
     try {
-      spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model })
+      if (!e.resume || !resumed(seen, id)) spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model })
       $.ui.invalidate('ui.render')
       turning($)
       void readAgents($)

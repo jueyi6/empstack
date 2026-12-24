@@ -522,7 +522,7 @@ const engine = (
     types.push(e.subagentType)
     prompts.push(e.prompt)
     models.push(e.model)
-    return { model: 'claude-opus-5-5', agentId: `a${types.length}` }
+    return { model: 'claude-opus-5-5', agentId: e.resume?.agentId ?? `a${types.length}` }
   })
   return {
     clock,
@@ -740,6 +740,37 @@ test("a subagent's row shows its tokens, what it started with and worked through
   listed = [{ id: 'a1', status: 'completed', effort: 'medium', tokenCount: 50_000, usage: [{ output_tokens: 3_000 }] }]
   await $.agent.report({ agentId: 'a1', subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: 'Status: done' })
   expect(await drawn()).toEqual(['∨ Subagents 1 · 50k', '  ✓ verifier · opus-5-5 medium  50k', '     start 16.3k  read 30.7k  wrote 3k  tools 3'])
+})
+
+test("a follow-up to a finished subagent reaches it as it was sent, and its row runs on with its name and numbers", async ($, on) => {
+  let listed: unknown[] = [{ id: 'a1', status: 'running', tokenCount: 41_200, usage: [{ output_tokens: 2_800 }] }]
+  const entry = '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Skill","input":{"skill":"empstack:empstack"}}],"usage":{"input_tokens":3,"cache_creation_input_tokens":12000,"cache_read_input_tokens":4297,"output_tokens":9}}}\n'
+  const { clock, prompts } = engine(on, { language: '{"language":"English"}', agents: () => listed as AgentInfo[], disk: { '/t.jsonl': entry, '/t/subagents/agent-a1.jsonl': entry } })
+  on('agent.report', (_, e) => ({ text: e.text }))
+  await $.session.start(START)
+  const drawn = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const rows = [(await ui.find({ type: 'Text', text: /opus-5-5/ }))?.text?.replace(/[◜◝◞◟]/, '◜'), (await ui.find({ type: 'Text', text: /^ +start / }))?.text]
+    await ui.unmount()
+    return rows
+  }
+  await spawnOf($, 'Switch: verifier')
+  await $.tool.call({ tool: 'Read', file_path: '/repo/a.ts', agentId: 'a1' } as never)
+  await clock.advance(2_500)
+  listed = [{ ...(listed[0] as object), status: 'completed' }]
+  await $.agent.report({ agentId: 'a1', subagentType: 'empstack:worker', provider: { plugin: 'empstack', tier: 'user' }, status: 'completed', text: 'Status: done' })
+  const row = 'verifier · empstack:worker · opus-5-5  41.2k'
+  const numbers = (tools: number) => `     start 16.3k  read 22.1k  wrote 2.8k  tools ${tools}`
+  expect(await drawn()).toEqual([`  ✓ ${row}`, numbers(1)])
+
+  // The engine has no reading of the new run yet.
+  listed = [{ id: 'a1', status: 'running', tokenCount: 0 }]
+  const spawn = { ...SPAWN, subagentType: 'empstack:worker', provider: { plugin: 'empstack', tier: 'user' }, prompt: 'Check the other file too.', description: 'Check it', resume: { agentId: 'a1' } } as const
+  await $.agent.spawn(spawn)
+  expect(prompts.at(-1)).toBe('Check the other file too.')
+  await $.tool.call({ tool: 'Read', file_path: '/repo/b.ts', agentId: 'a1' } as never)
+  await clock.advance(2_500)
+  expect(await drawn()).toEqual([`  ◜ ${row}`, numbers(2)])
 })
 
 test("the calls by tool stay out of the subagents' rows until the button beside the header is pressed, for a list of their own and for a step's", async ($, on) => {
