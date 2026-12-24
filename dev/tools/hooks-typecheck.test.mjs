@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TSC, hooksTypecheck, keyOf, parseErrors, unexcused } from "./hooks-typecheck.mjs";
@@ -43,4 +43,13 @@ test("a copy of plugin/hooks type-checks, and a broken file in it does not", { s
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+// The stub check allows an implicit any, and so says nothing of a missing one; Claude Code's own check, in the install smoke, does (TS7016).
+test("each lib file a hooks file imports has its declarations", () => {
+  const hooks = join(root, "plugin", "hooks");
+  const files = readdirSync(hooks).filter((name) => /\.tsx?$/.test(name));
+  const imported = files.flatMap((name) => [...readFileSync(join(hooks, name), "utf8").matchAll(/ from '\.\/(lib\/[\w-]+)\.mjs'/g)].map((m) => m[1]));
+  assert.ok(imported.length > 0);
+  assert.deepEqual([...new Set(imported)].filter((lib) => !existsSync(join(hooks, `${lib}.d.mts`))), []);
 });
