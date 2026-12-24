@@ -357,6 +357,9 @@ export async function replyLanguage(input, io) {
   if (leadWaits(input, lines, cycleStart(lines, request))) return;
   const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
+  // The notes before the answer were in the other language, but a rewrite would only say the answer again.
+  const answer = share(input.last_assistant_message ?? "", language);
+  if (answer.letters >= REPLY_LETTERS && answer.ratio >= MINIMUM) return;
   if (lines.slice(cycleStart(lines, cycle)).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content)))) return;
   if (await isPrinted(io)) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });

@@ -68,6 +68,15 @@ test("Stop: an English reply with a few Korean words in it still gets the rewrit
   assert.match(stop(`${ENGLISH} 테스트는 모두 통과했음, 확인 바람.`) ?? "", /^\[empstack language\] Your reply was 1\d% Korean\./);
 });
 
+test("Stop: a Korean answer ends the turn though the notes before it were English; one too short to judge does not", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  prompt("훅을 고쳐 줘", "p1");
+  const notes = [typed("고쳐 줘"), said(ENGLISH), use(), result(), said(`${ENGLISH} ${ENGLISH}`), use(), result()];
+  assert.equal(stop(KOREAN, {}, notes), undefined);
+  assert.match(stop("끝남.", {}, notes) ?? "", /^\[empstack language\] Your reply was \d% Korean\./);
+});
+
 test("Stop: a Korean reply, or one too short to judge, ends the turn", () => {
   const { set, prompt, stop } = lab();
   set("Korean");
