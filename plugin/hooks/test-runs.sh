@@ -14,7 +14,7 @@ __empstack_test() {
   __es_q="&& eval '"
   case $__es_s in *"$__es_q"*)
     # Git Bash's own name for the folder (`/tmp/x`) is not the one the hook is given, which `pwd -W` prints.
-    __es_w=$(cd "$__es_cwd" && pwd -W) 2>/dev/null || __es_w=$__es_cwd
+    __es_w=$({ cd "$__es_cwd" && pwd -W; } 2>/dev/null) || __es_w=$__es_cwd
     printf '%s\n' "$$ $__es_w" "${__es_s#*"$__es_q"}" >"$__es_f.call" ;;
   esac
   printf '%s\n' "$*" >"$__es_f.cmd"

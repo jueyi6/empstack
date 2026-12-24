@@ -280,7 +280,7 @@ function agents(shell, calls, files = { pytest: 'echo start; cat result 2>/dev/n
   for (const { command, cwd } of calls) {
     const quoted = `'${command.replaceAll("'", `'"'"'`)}'`;
     const r = spawnSync(shell, ["-c", `. "${data}/env.sh" && eval ${quoted} < /dev/null && pwd -P >/dev/null`], { cwd, encoding: "utf8", env });
-    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([r.status, r.stderr], [0, ""], "Claude reads what the recorder itself prints");
   }
   const io = testIo({ EMPSTACK_STATE_DIR: data });
   return async ({ command, cwd, ...more }) => (await testRuns({ ...bash(command, ""), cwd, ...more }, io))?.context;
