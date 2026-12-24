@@ -259,7 +259,7 @@
    "lines": [
     "e27225c8a06d68a5c81c7f757196ed4b132009a4f56c9d51a24baff84f47f00f"
    ],
-   "to": "Optional model override. Name a costlier model than your own only when the user, or instructions such as CLAUDE.md or a skill, ask for that model.",
+   "to": "Model for this agent; name it and `effort` on each spawn. Name a costlier model than your own only when the user, or instructions such as CLAUDE.md or a skill, ask for that model.",
    "if": [
     "13d524beacbb1c1e28621c039430131cfd968b87e43c289f027fa598c614a665"
    ]
@@ -269,7 +269,7 @@
    "lines": [
     "4117fe0f225718d2811b893a547130e509a8de348cd02ba2aaf59380905e3e6c"
    ],
-   "to": "Reasoning effort for this agent. Set this ONLY when the user, or instructions such as CLAUDE.md or a skill, explicitly ask for a specific effort level, never on your own judgment."
+   "to": "Reasoning effort for this agent, fitted to the work."
   },
   {
    "at": "tool Agent name",
@@ -345,7 +345,7 @@
    "lines": [
     "105753b31b1a7e72876cfaad76bf4969bc7d3f8b317f841c266520267aa9a50d"
    ],
-   "to": "Otherwise pick the obvious option, mention it in your response, and proceed.",
+   "to": "When you are not blocked, pick the obvious option, mention it in your response, and proceed.",
    "if": [
     "e400be7f3da4810d5160a97fa932f7a42d9fda7ba42bfe1a31c565fc5d9fd01c"
    ]

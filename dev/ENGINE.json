@@ -503,7 +503,7 @@
  "offline": {
   "version": "2.1.358",
   "recorded": "2026-12-24",
-  "overlay": 1358,
+  "overlay": 1381,
   "tools": {
    "Agent": "description*:string effort:string isolation:string mode:string model:string name:string prompt*:string subagent_type:string team_name:string",
    "Bash": "command*:string description:string run_in_background:boolean timeout:number",

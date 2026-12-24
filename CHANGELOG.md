@@ -32,6 +32,7 @@
 
 ### Fixed
 
+- The Agent tool's own text now asks Claude to name a subagent's model and effort. It used to tell Claude never to pick an effort, so empstack refused about one start in seven and Claude wrote the whole brief again.
 - The system prompt overlay no longer carries seven passages of the desktop app's own prompt. It now moves the lines it finds in the live prompt, as its other entries always did.
 - Three steps now work as written: `automate-me` dates a skill by its file, not by `git log` in a folder that is no repository; `recall` and the decision-log audit take this session's transcript by its id, not the newest file; review-thread ids come from the watcher's JSON.
 - The GitHub tracker notes now create the `wayfinder:*` labels first. A repository without them would refuse the first map issue.
