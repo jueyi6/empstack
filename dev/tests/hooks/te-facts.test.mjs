@@ -148,3 +148,52 @@ test("forgetting a fact leaves none of it but its id", needsTe, () => {
   assert.deepEqual([state.includes(SECRET), Object.keys(JSON.parse(state).facts), Object.keys(JSON.parse(state).forgotten)], [false, [], ["env_value:PAYMENTS_API_KEY"]]);
   assert.ok(!readFileSync(join(host, "injection.json"), "utf8").includes(SECRET));
 });
+
+test("an empty `git remote -v` teaches nothing, and a fact an earlier version made of one goes", needsPython, () => {
+  const probes = [["git remote -v", ""], ["git branch -a", "* main"], ["git tag", ""]];
+  assert.deepEqual(learn(times(6, probes)).last.facts, []);
+  const old = { facts: { "empty_probe:vcs_refs": { id: "empty_probe:vcs_refs", family: "empty_probe", params: { kinds: { remote: 9 } }, life: { key: "empty_probe:vcs_refs", state: "ACTIVE" } } } };
+  assert.deepEqual(inPython("import json, sys\nfrom tokeneconomizer.microskills.envfacts import clean_state\nprint(json.dumps(clean_state(json.load(sys.stdin))))", old).facts, {});
+});
+
+const BOUNDARY = "boundary:fetch_remote";
+const refused = (host) => [`curl https://${host}/x`, REFUSED(host), true];
+const reached = (host) => [`curl https://${host}/x`, "<html>ok</html>"];
+
+test("a refused host is a fact only while it is refused, and says one try can tell", needsPython, () => {
+  const offline = times(5, [refused("github.com")]);
+  const { last } = learn(offline);
+  assert.match(last.block, /github\.com.* were refused.*one try/);
+  for (const [name, after] of Object.entries({
+    "a fetch that works": [[reached("github.com")]],
+    "a retry that works in the session it was refused in": [[refused("github.com"), reached("github.com")]],
+    "sessions with no new refusal": times(6, [["ls", "a"]]),
+  })) {
+    const { last } = learn([...offline, ...after]);
+    assert.deepEqual([last.block, last.facts], ["", []], name);
+  }
+});
+
+test("one host that answers leaves the others refused", needsPython, () => {
+  const { last } = learn([...times(5, [refused("a.example.com"), refused("b.example.com")]), [reached("a.example.com"), refused("b.example.com")]]);
+  assert.match(last.block, /to b\.example\.com were/);
+});
+
+test("a git command that names no URL counts for the host of its remote, and gh for github.com", needsPython, () => {
+  for (const [name, works] of Object.entries({
+    "git push": ["git push origin main", "To https://github.com/o/r.git\n   1..2  main -> main"],
+    "git pull": ["git pull", "Already up to date."],
+    gh: ["gh pr list", "#1 a title"],
+  })) {
+    const repo = mkdtempSync(join(tmpdir(), "empstack-origin-"));
+    mkdirSync(join(repo, ".git"));
+    writeFileSync(join(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(join(repo, ".git", "config"), '[remote "origin"]\n\turl = git@github.com:o/r.git\n');
+    assert.deepEqual(learn([...times(5, [refused("github.com")]), [works]], repo).last.facts, [], name);
+  }
+});
+
+test("this machine and its own network are no host a fact tells of", needsPython, () => {
+  const local = ["localhost:3000", "app.localhost", "127.0.0.1:8080", "0.0.0.0:80", "[::1]:5173", "10.1.2.3", "192.168.0.4", "172.20.0.2", "nas.local", "host.docker.internal", "db"];
+  assert.deepEqual(learn(times(5, local.map(refused))).last.facts, []);
+});

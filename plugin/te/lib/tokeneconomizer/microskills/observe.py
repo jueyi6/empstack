@@ -98,6 +98,8 @@ _RUN_SCRIPT_HEADS = frozenset({"npm", "yarn", "pnpm", "bun"})
 
 DEFAULT_VOCAB = PYTHON_GIT
 GIT_FETCH_SUBS = frozenset({"fetch", "clone", "pull", "ls-remote"})
+GH_SUBS = frozenset({"api", "gist", "issue", "pr", "release", "repo", "run", "search",
+                     "workflow"})        # empstack: `gh` commands that reach github.com
 GIT_PROBE_SUBS = frozenset({"remote", "branch", "tag", "fsck", "stash", "show-ref",
                             "for-each-ref"})
 # Wrappers a command can be typed behind, each with its options that take a value: `sudo -u bob
@@ -281,6 +283,18 @@ def _hosts(body):
     return [h for h in map(safe_host, _URL_HOST_RE.findall(body)) if h]
 
 
+def _origin_hosts(o, root):
+    """empstack: the host a git command reaches that names no URL, only `origin` or nothing."""
+    words = o.segment.split()
+    after = words[words.index("git") + 2:] if "git" in words else ["?"]
+    named = [w for w in after if not w.startswith("-")][:1]
+    if named not in ([], ["origin"]):
+        return ()
+    from ..plugin.paths import normalize_remote, origin_url
+    host = safe_host(normalize_remote(origin_url(root)).split("/")[0])
+    return (host,) if host else ()
+
+
 def _tokens(seg):
     return seg.split()
 
@@ -308,10 +322,17 @@ def safe_form(form):
     return " ".join(out)
 
 
+# This machine and its own network, which are down whenever nothing runs there.
+_LOCAL_HOST_RE = re.compile(
+    r"^[^.]*$|\.(?:localhost|local|internal|lan|test)$|^(?:0|10|127)\.[\d.]+$|"
+    r"^(?:169\.254|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+$")
+
+
 def safe_host(host):
-    """A URL's host without `user:password@`; "" for one the shell had yet to fill in."""
-    host = host.rsplit("@", 1)[-1]
-    return "" if re.search(r"[$%{}<>*]", host) else host
+    """A URL's host without `user:password@` and port; "" for one the shell had yet to fill in,
+    and for this machine or its own network."""
+    host = re.sub(r":\d*$", "", host.rsplit("@", 1)[-1]).lower()
+    return "" if re.search(r"[$%{}<>*]", host) or _LOCAL_HOST_RE.search(host) else host
 
 
 class Observation:
@@ -658,7 +679,7 @@ def _classify(head, base, rest, body, prefix, seg, call, vocab):
                            hosts=_hosts(body))       # empstack
     if base == "git" and rest:
         sub = rest[0]
-        if sub in GIT_FETCH_SUBS:
+        if sub in GIT_FETCH_SUBS or (vocab.generic and sub == "push"):      # empstack: push
             return Observation(call, "fetch_remote", form(f"git {sub}"), head, prefix, seg,
                                hosts=_hosts(body))   # empstack
         if sub in GIT_PROBE_SUBS:
@@ -667,6 +688,9 @@ def _classify(head, base, rest, body, prefix, seg, call, vocab):
                 return Observation(call, "probe_vcs_refs", form(f"git {sub}"), head, prefix,
                                    seg, probe=kind)
         return None
+    if vocab.generic and base == "gh" and rest and rest[0] in GH_SUBS:      # empstack
+        return Observation(call, "fetch_remote", form(f"gh {rest[0]}"), head, prefix, seg,
+                           hosts=("github.com",))
     # cargo-nextest, Rust's other test runner: `cargo nextest run`, or its alias `cargo nextest r`
     if vocab.generic and base == "cargo" and rest[:1] == ["nextest"] and rest[1:2] in (["run"],
                                                                                      ["r"]):
@@ -880,6 +904,8 @@ def observe_task(transcript_path, vocab=None, root=None):
         if not obs:
             continue
         for o in obs:
+            if o.intent == "fetch_remote" and not o.hosts and vocab.generic:
+                o.hosts = _origin_hosts(o, root)     # empstack
             if o.intent == "run_tests":
                 o.labels = _test_labels(o)
                 o.label_err = bool(o.labels) and _label_failed(o.labels, out)

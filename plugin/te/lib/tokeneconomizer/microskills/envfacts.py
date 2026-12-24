@@ -7,18 +7,18 @@ fact, injected at the start of the next session. Every specific string in a rend
 interpreter path, a runner form, a refused host -- is a PARAMETER learned from the sessions;
 nothing here names a path, an environment manager, a repository or a benchmark.
 
-The families:
+The families (empstack: upstream's EmptyProbe, "no git remote, no refs beyond HEAD", is gone: one
+cheap command shows it, and a person's repository gets a remote):
 
   FormRepair   in one session, form A of an intent (run the interpreter, run the tests, use the
                package tool) fails with an infrastructure error and a later form B succeeds.
                Fact: "`A ...` fails here with <error>; `B ...` works." Retires when a bare form
                runs the test runner successfully.
   Boundary     every call of an operation class (fetching from a host) fails with one
-               environmental error class and none succeeds. Fact: "Connections to <hosts> are
-               refused here." Retires when a fetch to a listed host succeeds.
-  EmptyProbe   discovery probes of one kind (VCS refs beyond the checkout) return nothing in
-               every session where they run. Fact: "no remote, no refs beyond HEAD". Retires --
-               hard -- the moment a probe returns something.
+               environmental error class and none succeeds. Fact: "Connections to <hosts> were
+               refused in recent sessions." empstack: a host leaves it when a fetch from it
+               succeeds or no session has been refused for a while, and this machine or its own
+               network is never one.
   ArgRepair    the test runner cannot load a label of one shape and, run the same way, loads it
                rewritten into another (a leading package prefix dropped, `::` written as `.`).
                A label naming something that does not exist matches neither rewrite, so a plain
@@ -102,8 +102,9 @@ class EnvFact:
                     f"{_usage(b)} works.")
         if self.family == "boundary":
             hosts = [h for h, _ in Counter(p.get("hosts", {})).most_common(3)]
-            return ("Outbound connections to " + _join(hosts) +
-                    " are refused here; nothing can be fetched from them.")
+            # empstack: what was seen, not a ban that keeps itself true
+            return ("Connections to " + _join(hosts) + " were refused in recent sessions; one try "
+                    "tells whether they still are.")
         if self.family == "arg_repair":
             if p.get("kind") == "sep":
                 return (f"{_usage(p['form'], '')} takes dotted test labels (`module.Class.test`, "
@@ -119,9 +120,6 @@ class EnvFact:
             t = p["tool"]
             return (f"`{t} …` fails here with command not found, and no other way to run it has "
                     f"worked.")
-        if self.family == "empty_probe":
-            return ("This checkout has no git remote and no branches, tags or unreachable "
-                    "objects beyond HEAD; its history ends at the checked-out commit.")
         return ""
 
     def _best(self, key):
@@ -164,7 +162,7 @@ def _clean_counts(counts, clean):
 def clean_record(rec):
     """A saved fact without a value someone typed, or None when nothing of it can stay."""
     family, p = rec.get("family"), dict(rec.get("params") or {})
-    if safe_form(rec.get("id") or "") != rec.get("id"):
+    if safe_form(rec.get("id") or "") != rec.get("id") or family == "empty_probe":
         return None
     if family == "env_value":
         p = {"var": p.get("var")}
@@ -195,6 +193,7 @@ def clean_state(doc):
     return doc
 
 
+BOUNDARY_LAPSE = 5        # empstack: sessions a refused host is told of with no new refusal
 CONTRADICT_STREAK = 2     # FormRepair: consecutive contradicted tasks before one counts
 
 
@@ -356,7 +355,7 @@ class EnvFactsDistiller(Forgetting):
         cands = [f for f in self.facts.values()
                  if f.injectable() and f.claim() and lint_ok(f.claim())]
         prio = {"form_repair": 0, "arg_repair": 1, "env_value": 2, "absent_tool": 3,
-                "empty_probe": 4, "boundary": 5}
+                "boundary": 4}
         cands.sort(key=lambda f: (prio.get(f.family, 9),
                                   0 if f.params.get("intent") == "run_interpreter" else 1,
                                   -f.firing_rate()))
@@ -579,49 +578,34 @@ class EnvFactsDistiller(Forgetting):
             verdicts[f.id] = (verdict, fired, exercised)
 
         # ---- Boundary: hosts refused ----
+        # empstack: a host counts for as long as it is refused. One that answers, or that no
+        # session was refused by lately, goes; a session given the fact seldom tries it.
         fetches = by_intent.get("fetch_remote", [])
-        failed_hosts = Counter(h for o in fetches if o.outcome in NETWORK_ERRORS for h in o.hosts)
-        ok_hosts = {h for o in fetches if o.outcome == "ran" for h in o.hosts}
+        last = {h: o.outcome for o in fetches if o.outcome for h in o.hosts}
+        failed_hosts = {h for h, outcome in last.items() if outcome in NETWORK_ERRORS}
+        ok_hosts = {h for h, outcome in last.items() if outcome == "ran"}
         fid = "boundary:fetch_remote"
         f = self.facts.get(fid)
         if f is None and failed_hosts:
             f = EnvFact(fid, "boundary", high=True, params={"hosts": {}})
             self.facts[fid] = f
         if f is not None:
-            for h, n in failed_hosts.items():
-                f.params["hosts"][h] = f.params["hosts"].get(h, 0) + n
-            known = set(f.params["hosts"])
-            exercised = any(o.hosts for o in fetches)
-            fired = bool(failed_hosts)
-            if ok_hosts & known:
-                verdict = "contradict"
-            elif failed_hosts:
-                verdict = "confirm"
+            seen = f.params.setdefault("seen", {})
+            before = f.life.confirms[-1][0] if f.life.confirms else self.now
+            for h in failed_hosts:
+                f.params["hosts"][h] = f.params["hosts"].get(h, 0) + 1
+                seen[h] = self.now
+            for h in list(f.params["hosts"]):
+                if h in ok_hosts or self.now - seen.setdefault(h, before) > BOUNDARY_LAPSE:
+                    del f.params["hosts"][h], seen[h]
+            if f.params["hosts"]:
+                verdict = "confirm" if failed_hosts else None
+                fired = bool(failed_hosts)
+                exercised = any(o.hosts for o in fetches)
+                fold(f, self.now, verdict, fired, exercised, files)
+                verdicts[fid] = (verdict, fired, exercised)
             else:
-                verdict = None
-            fold(f, self.now, verdict, fired, exercised, files)
-            verdicts[fid] = (verdict, fired, exercised)
-
-        # ---- EmptyProbe: refs beyond the checkout ----
-        probes = [o for o in by_intent.get("probe_vcs_refs", []) if o.outcome in ("hit", "empty")]
-        fid = "empty_probe:vcs_refs"
-        f = self.facts.get(fid)
-        if f is None and probes:
-            f = EnvFact(fid, "empty_probe", high=True, params={"kinds": {}})
-            self.facts[fid] = f
-        if f is not None:
-            for o in probes:
-                f.params["kinds"][o.probe] = f.params["kinds"].get(o.probe, 0) + 1
-            exercised = bool(probes)
-            fired = exercised
-            if any(o.outcome == "hit" for o in probes):
-                verdict = "contradict"
-            elif probes:
-                verdict = "confirm"
-            else:
-                verdict = None
-            fold(f, self.now, verdict, fired, exercised, files)
-            verdicts[fid] = (verdict, fired, exercised)
+                del self.facts[fid]
 
         self.last_digest = {"iid": iid, "resolved": resolved, "injected": sorted(injected),
                             "verdicts": verdicts, "n_calls": digest["n_calls"]}

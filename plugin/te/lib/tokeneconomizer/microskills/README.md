@@ -12,9 +12,8 @@ Each finished session goes through three steps:
    once, every edited file, and the proposer's language-neutral digest and prompt; the experiments
    use `PYTHON_GIT` or `NODE_WEB`, the paper's narrower reading.
 2. **Propose.** `envfacts.py` turns recurring shapes of evidence into candidate facts, with no
-   model call: a failing form followed by a working one (*form repair*), every fetch to a host
-   refused (*boundary*), VCS probes that always come back empty (*empty probe*), a test label
-   that loads once rewritten (*arg repair*), a missing environment variable that a later run
+   model call: a failing form followed by a working one (*form repair*), fetches from a host
+   refused lately (*boundary*), a test label that loads once rewritten (*arg repair*), a missing environment variable that a later run
    sets (*env value*). `distiller.py` adds an LLM proposer that authors facts with host-checked
    detectors; in the plugin, `microskills=on` runs both (micro-skills is off by default).
 3. **Keep or retire** (`lifecycle.py`). A candidate becomes active after confirmations on
