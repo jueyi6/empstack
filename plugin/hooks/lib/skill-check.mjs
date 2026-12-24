@@ -4,6 +4,7 @@
 // `none` means nothing was found, not that the skill is safe. `isChecked` is false where the review did not finish.
 import { MAX_OUT, unpack } from "./inflate.mjs";
 import { eachOf, oldHijack, reported } from "./osv.mjs";
+import { isPublic } from "./registries.mjs";
 import { unwrapped } from "./shell-commands.mjs";
 import { introOf, tracesOf } from "./skill-traces.mjs";
 import { isShareable } from "./virustotal.mjs";
@@ -150,7 +151,8 @@ async function walk(dir, io) {
 
 function releaseIn(manifest) {
   try {
-    const { name, version } = JSON.parse(textIn(manifest.bytes));
+    const { name, version, private: isPrivate, publishConfig } = JSON.parse(textIn(manifest.bytes));
+    if (isPrivate || (publishConfig?.registry && !isPublic(publishConfig.registry))) return undefined;
     if (/^(@[\w.~-]+\/)?[\w.~-]+$/.test(name) && /^\d[\w.+-]*$/.test(version)) return { name, version };
   } catch {
     // No manifest that names a release.
@@ -158,14 +160,29 @@ function releaseIn(manifest) {
   return undefined;
 }
 
-// The npm packages the skill brought along, each with its files and the release its manifest names.
+// The packages npm took from another registry, by its own note in node_modules.
+function fromElsewhere(files) {
+  const roots = new Set();
+  for (const { path, bytes } of files.filter((f) => /(^|\/)node_modules\/\.package-lock\.json$/.test(f.path)))
+    try {
+      const base = path.slice(0, -"node_modules/.package-lock.json".length);
+      for (const [at, { resolved }] of Object.entries(JSON.parse(textIn(bytes)).packages)) if (resolved && !isPublic(resolved)) roots.add(base + at);
+    } catch {
+      // Not npm's note.
+    }
+  return roots;
+}
+
+// The npm packages the skill brought along, each with its files and the release its manifest names. One from a company's own registry gets no
+// release: its name is told to nobody, and its files are read like the skill's own.
 function packagesIn(files) {
   const packages = new Map();
   for (const file of files) {
     const [, root, path] = PACKAGE.exec(file.path) ?? [];
     if (root) packages.set(root, [...(packages.get(root) ?? []), { ...file, inPackage: path }]);
   }
-  return [...packages].map(([root, own]) => ({ root, own, release: releaseIn(own.find((f) => f.inPackage === "package.json")) }));
+  const elsewhere = fromElsewhere(files);
+  return [...packages].map(([root, own]) => ({ root, own, release: elsewhere.has(root) ? undefined : releaseIn(own.find((f) => f.inPackage === "package.json")) }));
 }
 
 // The bundled releases that are malware. A hijacked release equals npm's own copy, so comparing cannot show it.

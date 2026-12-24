@@ -1,14 +1,13 @@
 // The registry packages a shell command would install, read without running it, and which of them are reported as malware.
 import { projectAt, upward } from "./locks.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
+import { isOwn, isPublic, registriesFor } from "./registries.mjs";
 import { fromPowerShell, programOf, shellCommands, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
 const MANAGERS = /\b(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
-// Yarn's registry is npm's own under another name.
-const PUBLIC = /^https?:\/\/(registry\.(npmjs\.org|yarnpkg\.com)|pypi\.org)\//;
 // npx and bunx install what follows them, so here they are commands of their own.
 const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
@@ -40,7 +39,7 @@ function split(words, takeValues, wanted, isDone) {
       rest.push(word);
       if (isDone(rest)) break;
     }
-    else if (wanted.has(option)) values.push({ option, value: inline ?? words[++i] ?? "" });
+    else if (wanted.has(option) || option.endsWith(":registry")) values.push({ option, value: inline ?? words[++i] ?? "" });
     else if (inline === undefined && takeValues.has(option)) i++;
   }
   return { rest, values };
@@ -68,9 +67,15 @@ function npmInstall(program, words) {
   const isRunner = /^(npx|pnpx|bunx)$/.test(program);
   // npm itself reads options after the program's name too.
   const isDone = ([verb, name]) => isRunner || (program !== "npm" && RUNS.has(verb) && name !== undefined);
-  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package"), isDone);
+  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package --registry"), isDone);
   const extra = values.filter(({ option }) => option === "-p" || option === "--package").flatMap(({ value }) => npmPackage(value));
-  const at = values.find(({ option }) => option !== "-p" && option !== "--package")?.value;
+  const at = values.find(({ option }) => /^(--prefix|-C|--dir|--cwd)$/.test(option))?.value;
+  // `--@acme:registry=` sets one scope's.
+  const registries = Object.fromEntries(values.filter(({ option }) => option.endsWith("registry")).map(({ option, value }) => [/^--(@[^:]+):/.exec(option)?.[1] ?? "", value]));
+  return { registries, at, ...npmPackages(program, words, rest, extra, isRunner) };
+}
+
+function npmPackages(program, words, rest, extra, isRunner) {
   const [verb, ...args] = program !== "yarn" ? rest : rest[0] === "global" ? rest.slice(1) : rest[0] === "workspace" ? rest.slice(2) : rest;
   // pnpm's exec only runs what the project has.
   if (isRunner || (RUNS.has(verb) && !(verb === "exec" && program !== "npm"))) {
@@ -78,27 +83,34 @@ function npmInstall(program, words) {
     return { packages: extra.length ? extra : first ? npmPackage(first) : [], isRun: true };
   }
   if (CREATES.has(verb)) return { packages: args[0] ? npmPackage(creator(args[0])) : [] };
-  if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true, program, at };
+  if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true, program };
   if (UPDATES[program]?.has(verb) || (program === "npm" && verb === "audit" && args[0] === "fix")) {
     const packages = verb === "audit" ? [] : args.flatMap(npmPackage);
     if (words.some((word) => word === "-g" || word === "--global")) return { packages };
     // Berry's `yarn up` does not keep to the ranges.
-    return { packages, isProject: true, isUpdate: true, isNewest: (program === "yarn" && verb === "up") || words.some((word) => word === "--latest" || word === "-L"), program, at };
+    return { packages, isProject: true, isUpdate: true, isNewest: (program === "yarn" && verb === "up") || words.some((word) => word === "--latest" || word === "-L"), program };
   }
   return { packages: NPM_ADD.has(verb) ? args.flatMap(npmPackage) : [] };
 }
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list("--from --with --spec --directory --project"), isDone);
+  const { rest, values } = split(words, PIP_VALUES, list("--from --with --spec --directory --project -i --index-url --default-index --index --source"), isDone);
+  const at = values.find(({ option }) => /^--(directory|project)$/.test(option))?.value;
+  const index = values.find(({ option }) => /^(-i|--source|--.*index.*)$/.test(option))?.value;
+  // uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
+  const registries = index === undefined || /^pypi$/i.test(index) ? {} : { "": index.replace(/^[\w-]+=/, "") };
+  return { registries, at, ...pipPackages(program, words, rest, values) };
+}
+
+function pipPackages(program, words, rest, values) {
   const named = values.filter(({ option }) => /^--(from|with|spec)$/.test(option));
-  const at = values.find((value) => !named.includes(value))?.value;
   const asked = named.flatMap(({ value }) => value.split(",").flatMap(pipPackage));
   const isFrom = named.some(({ option }) => option !== "--with");
   const [verb, next, ...others] = rest;
   const run = (word) => [...asked, ...(isFrom || !word ? [] : pipPackage(word))];
   if (program === "uv" ? verb === "sync" : program === "poetry" && /^(install|sync|update)$/.test(verb))
-    return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")), program, at };
+    return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")), program };
   if (program === "uvx") return { packages: run(verb) };
   if (program === "uv") {
     if (verb === "tool" && next === "run") return { packages: run(others[0]) };
@@ -196,7 +208,7 @@ async function projectPackages({ dir, program, isUpdate, isNewest, packages: nam
   if (!lock) return { packages: asked };
   if (!releases) return { packages: asked.filter(({ spec }) => EXACT.test(spec)), unread: lock };
   const names = new Set(releases.map(({ name }) => name));
-  const locked = releases.filter(({ url }) => !url || PUBLIC.test(url)).map(({ name, version }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version }));
+  const locked = releases.map(({ name, version, url }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version, url, isLocked: true }));
   // In a workspace a name the lock does not have can be a neighbour's, on no registry.
   return { packages: [...locked, ...asked.filter(({ name }) => !isWorkspace && !names.has(name))] };
 }
@@ -231,33 +243,42 @@ function newestIn(feed) {
   return finished.reduce((best, version) => (isHigher(version, best) ? version : best), finished[0] ?? versions[0]);
 }
 
-// The version the registry would hand out, or undefined for a name it does not have.
-async function versionOf({ ecosystem, name, spec }, io) {
+// The version the registry would hand out, or undefined for a name it does not have. A name that can be a company's own is asked for there even at
+// an exact version, so that it is told to nobody else: any on PyPI, and on npm one with a scope. A lock file names too many for that.
+async function versionOf({ ecosystem, name, spec, isLocked }, io) {
+  if (isLocked) return spec;
   if (ecosystem === "PyPI") {
-    if (spec) return spec;
     const feed = await pypiFeed(name, io);
-    return feed && newestIn(feed);
+    return feed && (spec || newestIn(feed));
   }
-  if (EXACT.test(spec)) return spec.replace(/^v/, "");
-  const url = /^$|^[a-z][\w.-]*$/i.test(spec)
-    ? `https://registry.npmjs.org/${name.replace("/", "%2f")}/${spec || "latest"}`
-    : `https://data.jsdelivr.com/v1/packages/npm/${name}/resolved?specifier=${encodeURIComponent(spec)}`;
-  return (await answer(io.fetchJson, url))?.version ?? undefined;
+  const exact = EXACT.test(spec) ? spec.replace(/^v/, "") : undefined;
+  if (exact && !name.startsWith("@")) return exact;
+  const isRange = !exact && !/^$|^[a-z][\w.-]*$/i.test(spec);
+  const known = isRange && !name.startsWith("@") ? {} : await answer(io.fetchJson, `https://registry.npmjs.org/${name.replace("/", "%2f")}/${exact ?? (isRange ? "latest" : spec || "latest")}`);
+  if (!known || !isRange) return known?.version;
+  return (await answer(io.fetchJson, `https://data.jsdelivr.com/v1/packages/npm/${name}/resolved?specifier=${encodeURIComponent(spec)}`))?.version ?? undefined;
 }
 
 const cleared = new Map();
 const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}`;
 
 // The releases among these installs that OSV calls malware, the files whose versions could not be told, and the packages a list gave no answer on,
-// with the first error.
-export async function malwareInstalled(installs, io) {
+// with the first error. `isAllOwn` says that every package comes from a registry of the person's own, so none was looked up.
+export async function malwareInstalled(installs, io, home) {
   const packages = new Map();
   const unread = new Set();
+  let hasOwn = false;
   for (const install of installs) {
     const { dir, isProject, isRun } = install;
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);
-    for (const one of found.packages) if (!(isRun && !one.spec && (await isInProject(one.name, dir, io)))) packages.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
+    if (!found.packages.length) continue;
+    const registries = { ...(await registriesFor(found.packages[0].ecosystem, [...upward(dir)], home, io)), ...install.registries };
+    for (const one of found.packages) {
+      if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
+      if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;
+      else packages.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
+    }
   }
   const unasked = [];
   let error;
@@ -283,5 +304,5 @@ export async function malwareInstalled(installs, io) {
       }, noAnswer(part.map(({ name, version }) => `${name}@${version}`))),
     ),
   );
-  return { malware, unread: [...unread], unasked, error };
+  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !packages.size };
 }

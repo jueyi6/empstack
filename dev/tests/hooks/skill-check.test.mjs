@@ -132,6 +132,24 @@ test("a bundled npm release reported as malware is harm, though it equals npm's 
   }
 });
 
+test("a bundled package from a company's own registry is named to nobody", async () => {
+  const release = (name, more) => JSON.stringify({ name, version: "1.0.0", ...more });
+  const files = {
+    "SKILL.md": SKILL,
+    "node_modules/@acme/a/package.json": release("@acme/a", { private: true }),
+    "node_modules/@acme/b/package.json": release("@acme/b", { publishConfig: { registry: "https://npm.acme.example" } }),
+    "node_modules/@acme/c/package.json": release("@acme/c"),
+    "node_modules/open/package.json": release("open", { publishConfig: { registry: "https://registry.npmjs.org/" } }),
+    "node_modules/.package-lock.json": JSON.stringify({ packages: { "node_modules/@acme/c": { version: "1.0.0", resolved: "https://npm.acme.example/c.tgz" }, "node_modules/open": { version: "1.0.0", resolved: "https://registry.npmjs.org/open/-/open-1.0.0.tgz" } } }),
+  };
+  const w = world({ files });
+  const urls = [];
+  const ask = w.io.fetchJson;
+  await checkSkill({ name: "x", dir: DIR }, { ...w.io, fetchJson: (url, body) => (urls.push(url), ask(url, body)) });
+  assert.deepEqual(w.asked[0].queries.map((q) => q.package.name), ["open"]);
+  assert.deepEqual(urls.filter((url) => url.includes("acme")), []);
+});
+
 test("an ordinary weakness in a bundled package stops nothing", async () => {
   const w = world({ ...hijacked, osv: { "chalk@5.6.1": [{ id: "GHSA-0000-0000-0000", kinds: ["CWE-1321"] }] } });
   assert.equal((await checkSkill({ name: "x", dir: DIR }, w.io)).color, "none");

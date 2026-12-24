@@ -20,7 +20,8 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   const words = wordsIn((await readLanguage(io($)))?.name)
   const registries = asker($, ANSWER_MS, REGISTRIES_MS)
   const osv = asker($, ANSWER_MS, REGISTRIES_MS + ANSWER_MS)
-  const { malware, unread, unasked, error } = await malwareInstalled(installs, {
+  const [npm, pip, uv] = await Promise.all([$.env.get('npm_config_registry'), $.env.get('PIP_INDEX_URL'), $.env.get('UV_DEFAULT_INDEX')].map(read => read.catch(() => undefined)))
+  const { malware, unread, unasked, isAllOwn, error } = await malwareInstalled(installs, {
     // A lock file can be larger than one read gives.
     bytes: async (path: string) => {
       const stat = await $.fs.stat(path).catch(() => undefined)
@@ -29,12 +30,14 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
     exists: (path: string) => $.fs.exists(path).catch(() => false),
     fetchJson: (url: string, body?: unknown) => (body === undefined ? registries : osv).json(url, body),
     fetchText: registries.text,
-  })
+    registries: { npm, PyPI: pip ?? uv },
+  }, home ?? '')
   if (error) report($, 'skill security check', error)
   if (malware.length) {
     $.ui.toast(words.installStopped(malware.map(({ name, version }) => `${name}@${version}`).join(', ')))
     return installDenial(malware)
   }
+  if (isAllOwn) $.ui.toast(words.installOwn)
   if (unread.length) $.ui.toast(words.installUnread(unread.join(', ')))
   if (unasked.length) $.ui.toast(words.installUnasked(unasked))
 }

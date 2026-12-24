@@ -97,7 +97,7 @@ test("a bare install takes the project it runs in", () => {
   assert.deepEqual(named("uv --directory api sync"), ["project /repo/api"]);
 });
 
-function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {} } = {}) {
+function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {}, pinned = [] } = {}) {
   const asked = [];
   const io = {
     bytes: async (path) => (path in files ? Buffer.from(files[path]) : undefined),
@@ -106,7 +106,8 @@ function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {}
       asked.push(body ? body.queries.map((q) => `${q.package.ecosystem} ${q.package.name}@${q.version}`) : url);
       if (Object.keys(isDown).some((host) => url.includes(host))) throw new Error("offline");
       if (body) return { status: 200, body: { results: body.queries.map((q) => { const id = malware[`${q.package.name}@${q.version}`]; return id ? { vulns: [{ id: "GHSA-1" }, { id }] } : {}; }) } };
-      const [, name] = /registry\.npmjs\.org\/(.+)\/latest$/.exec(url) ?? [];
+      const [, name, exact] = /registry\.npmjs\.org\/(.+)\/(?:latest|(\d.*))$/.exec(url) ?? [];
+      if (exact) return pinned.includes(`${decodeURIComponent(name)}@${exact}`) ? { status: 200, body: { version: exact } } : { status: 404 };
       const version = url.includes("jsdelivr") ? ranges[decodeURIComponent(url.split("/npm/")[1]).replace("/resolved?specifier=", "@")] : latest[decodeURIComponent(name)];
       return version ? { status: 200, body: { version } } : { status: 404 };
     },
@@ -120,7 +121,7 @@ function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {}
   };
   return { io, asked };
 }
-const looked = (command, w) => malwareInstalled(installsIn(command, "/repo", "/home/me"), w.io);
+const looked = (command, w) => malwareInstalled(installsIn(command, "/repo", "/home/me"), w.io, "/home/me");
 const found = async (command, w) => (await looked(command, w)).malware.map(({ name, version, id }) => `${name}@${version} ${id}`);
 
 test("the version that would be installed is the one looked up", async () => {
@@ -138,6 +139,55 @@ test("a pip range that can stop below the newest release is not judged by the ne
 test("a name the registry does not have is not told to OSV", async () => {
   const w = world({ isDown: { "osv.dev": true } });
   assert.deepEqual(await found("npm i @acme/secret-project", w), []);
+});
+
+const osvAsked = ({ asked }) => asked.filter(Array.isArray).flat();
+
+test("an exact version of a name that can be a company's own goes to OSV only where the public registry has it", async () => {
+  const w = world({ pinned: ["@open/lib@1.0.0"], latest: { "public-py": "2.0.0" }, malware: { "@open/lib@1.0.0": "MAL-1" } });
+  assert.deepEqual(await found("npm i @acme/payroll-core@3.2.1 @open/lib@1.0.0", w), ["@open/lib@1.0.0 MAL-1"]);
+  await found("npm i @acme/payroll-core@^3", w);
+  await found("pip install acme-payroll==1.2.0 public-py==1.9.0", w);
+  assert.deepEqual(osvAsked(w), ["npm @open/lib@1.0.0", "PyPI public-py@1.9.0"]);
+  assert.equal(w.asked.some((url) => url.includes("jsdelivr")), false, "nor to the CDN that resolves ranges");
+});
+
+test("the names of an install from another registry go nowhere, and the person is told", async () => {
+  const w = world({ files: {} });
+  for (const command of [
+    "npm i acme-tool@1.0.0 --registry https://npm.acme.example",
+    "npm i --@acme:registry=https://npm.acme.example @acme/x@1.0.0",
+    "npx --registry=https://npm.acme.example acme-tool@1.0.0",
+    "pip install --index-url https://pypi.acme.example/simple acme-payroll==1.2.0",
+    "uv pip install --index acme=https://pypi.acme.example/simple acme-payroll==1.2.0",
+    "uv add --default-index https://pypi.acme.example/simple acme-payroll",
+    "poetry add --source acme acme-payroll",
+  ]) {
+    const { malware, isAllOwn } = await looked(command, w);
+    assert.deepEqual([malware, isAllOwn, w.asked], [[], true, []], command);
+  }
+  for (const command of ["npm i evil-x@1.0.0 --registry https://registry.npmmirror.com", "pip install -i https://pypi.tuna.tsinghua.edu.cn/simple evil-x==1.0.0"])
+    assert.deepEqual(await found(command, world({ latest: { "evil-x": "1.0.0" }, malware: { "evil-x@1.0.0": "MAL-1" } })), ["evil-x@1.0.0 MAL-1"], "a public mirror has public names");
+});
+
+test("a registry set in .npmrc, .yarnrc.yml, pip's file or the environment keeps its names in", async () => {
+  const pnpm = { "/repo/package.json": '{"dependencies":{"@acme/x":"1.0.0"}}', "/repo/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\npackages:\n\n  '@acme/x@1.0.0':\n    resolution: {integrity: sha512-x}\n\n  open-dep@1.0.0:\n    resolution: {integrity: sha512-x}\n" };
+  const scoped = world({ files: { ...pnpm, "/repo/.npmrc": "# ours\n@acme:registry=https://npm.acme.example/\n//npm.acme.example/:_authToken=${TOKEN}\n" } });
+  assert.equal((await looked("pnpm i", scoped)).isAllOwn, false);
+  assert.deepEqual(scoped.asked, [["npm open-dep@1.0.0"]]);
+  const home = world({ files: { ...pnpm, "/home/me/.npmrc": "registry=https://npm.acme.example\n" } });
+  assert.deepEqual([(await looked("pnpm i", home)).isAllOwn, home.asked], [true, []]);
+  const back = world({ files: { "/repo/.npmrc": "registry = https://registry.npmjs.org/", "/home/me/.npmrc": "registry=https://npm.acme.example\n" } });
+  await looked("npm i back-dep@1.0.0", back);
+  assert.deepEqual(back.asked, [["npm back-dep@1.0.0"]], "the project's file comes before the person's");
+  const berry = world({ files: { "/repo/package.json": "{}", "/repo/.yarnrc.yml": 'nodeLinker: node-modules\nnpmScopes:\n  acme:\n    npmAlwaysAuth: true\n    npmRegistryServer: "https://npm.acme.example"\n  open:\n    npmPublishAccess: public\n', "/repo/yarn.lock": '__metadata:\n  version: 8\n\n"@acme/x@npm:^1":\n  resolution: "@acme/x@npm:1.0.0"\n\n"berry-dep@npm:^1":\n  resolution: "berry-dep@npm:1.0.0"\n' } });
+  await looked("yarn", berry);
+  assert.deepEqual(berry.asked, [["npm berry-dep@1.0.0"]]);
+  const pip = world({ files: { "/home/me/.config/pip/pip.conf": "[global]\nindex-url = https://pypi.acme.example/simple\n" } });
+  assert.deepEqual([(await looked("pip install acme-payroll", pip)).isAllOwn, pip.asked], [true, []]);
+  const env = world();
+  const { isAllOwn } = await malwareInstalled(installsIn("npm i env-dep@1.0.0", "/repo", "/home/me"), { ...env.io, registries: { npm: "https://npm.acme.example" } }, "/home/me");
+  assert.deepEqual([isAllOwn, env.asked], [true, []]);
 });
 
 test("a bare install looks up the lock file, or else package.json, of the nearest project", async () => {

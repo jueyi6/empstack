@@ -2648,6 +2648,15 @@ test('skill check: a skill with many npm packages gives up soon where the networ
   expect(reviews).toHaveLength(1)
 })
 
+test('skill check: an install from a registry of the person\'s own names nothing to anybody, with a note', async ($, on) => {
+  const { toasts } = looseSkill(on, {}, { env: { npm_config_registry: 'https://npm.acme.example' } })
+  const asked = registries(on)
+  await $.session.start(START)
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm install evil' })).deny).toBeUndefined()
+  expect(asked).toEqual([])
+  expect(toasts.filter(t => /a registry of your own/.test(t)).length).toBe(1)
+})
+
 test('skill check: off lets an install go unasked', async ($, on) => {
   looseSkill(on, {}, { switches: 'skill security check: off\n' })
   const asked = registries(on)
