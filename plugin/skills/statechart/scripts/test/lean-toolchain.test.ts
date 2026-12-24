@@ -31,3 +31,22 @@ test("with no other Lean to fall back on, the error still names the one on PATH"
   const run = async ({ file }: { file: string }) => (file === "lean" ? leanSays("v4.30.0") : file === "lake" ? ok("Lake version 5.0.0\n") : { status: 1, stdout: "", stderr: "", error: undefined });
   await assert.rejects(resolveToolchain({ pkgDir: os.tmpdir(), pinnedVersion: undefined, run, host: { platform: "linux", arch: "x64" } }), /Lean on PATH is v4\.30\.0/);
 });
+
+// elan's own `lean` and `lake`: they run the default toolchain unless ELAN_TOOLCHAIN names one.
+const elan = (byDefault: string | undefined) => async ({ file, env }: { file: string; env: NodeJS.ProcessEnv }) => {
+  const failed = { status: 1, stdout: "", stderr: "error: no default toolchain configured", error: undefined };
+  if (file !== "lean" && file !== "lake") return failed;
+  const version = env.ELAN_TOOLCHAIN?.replace("leanprover/lean4:", "") ?? byDefault;
+  if (version === undefined) return failed;
+  return file === "lean" ? leanSays(version) : ok("Lake version 5.0.0\n");
+};
+
+for (const [what, byDefault] of [["another version as", "v4.30.0"], ["no", undefined]] as const) {
+  test(`the Lean that elan installed is used with ${what} default`, async () => {
+    delete process.env.LEAN_SYSROOT;
+    const run = elan(byDefault);
+    // No mise build exists for Windows, so elan is what the error tells its users to install.
+    const found = await resolveToolchain({ pkgDir: os.tmpdir(), pinnedVersion: undefined, run, host: { platform: "win32", arch: "x64" } });
+    assert.match((await run({ file: found.lean, env: found.env })).stdout, new RegExp(`version ${SUPPORTED_LEAN.slice(1)}`));
+  });
+}

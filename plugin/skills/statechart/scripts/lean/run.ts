@@ -178,27 +178,19 @@ export async function resolveToolchain(input: {
     return { lean, lake, env };
   }
 
-  const probe = await run({
-    file: "lean",
-    args: ["--version"],
-    cwd: input.pkgDir,
-    env: process.env,
-  });
   let onPath: string | undefined;
-  if (probe.status === 0 && !probe.error) {
+  // elan's `lean` runs its default toolchain, or none, until ELAN_TOOLCHAIN names one.
+  for (const env of [process.env, { ...process.env, ELAN_TOOLCHAIN: `leanprover/lean4:${wanted}` }]) {
+    const probe = await run({ file: "lean", args: ["--version"], cwd: input.pkgDir, env });
+    if (probe.error) break;
+    if (probe.status !== 0) continue;
     const found = parseLeanVersionOutput(probe.stdout);
-    if (found !== wanted) onPath = `Lean on PATH is ${found ?? "unknown"}, but statechart requires ${wanted}.`;
-  }
-  if (probe.status === 0 && !probe.error && !onPath) {
-    const lakeProbe = await run({
-      file: "lake",
-      args: ["--version"],
-      cwd: input.pkgDir,
-      env: process.env,
-    });
-    if (lakeProbe.status === 0 && !lakeProbe.error) {
-      return { lean: "lean", lake: "lake", env: process.env };
+    if (found !== wanted) {
+      onPath ??= `Lean on PATH is ${found ?? "unknown"}, but statechart requires ${wanted}.`;
+      continue;
     }
+    const lakeProbe = await run({ file: "lake", args: ["--version"], cwd: input.pkgDir, env });
+    if (lakeProbe.status === 0 && !lakeProbe.error) return { lean: "lean", lake: "lake", env };
   }
 
   const platform = platformKeyOf(host);
