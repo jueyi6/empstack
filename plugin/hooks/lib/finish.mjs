@@ -28,7 +28,7 @@ const EMPTY = "Your final message is empty. Write your report now as your final 
 const NO_STATUS = "Your report does not start with a `Status: done|partial|blocked` line. Send the whole report again with that line first.";
 const TO_STARTER = "Only your last message reaches the session that started you. End with your whole report in it again; an earlier message it points to never arrives.";
 const openItems = (items) =>
-  ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, or close each one with its status."].join("\n");
+  ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open."].join("\n");
 
 const capped = (rows) => [...rows.slice(0, REACH_FILES), ...(rows.length > REACH_FILES ? [`...and ${rows.length - REACH_FILES} more files.`] : [])];
 
@@ -234,7 +234,7 @@ export async function stop(input, io) {
   const cycleLines = lines.slice(start);
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
-  if (planLeft && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
+  if (planLeft && input.permission_mode !== "plan" && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
     const open = planState(sinceAdaptive(lines), cycleLines);
     if (open.length) checks.plan = openItems(open);
   }

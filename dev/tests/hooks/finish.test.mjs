@@ -19,7 +19,7 @@ test("Stop: open plan items get the list and the closing sentence", () => {
   prompt("Do the thing.", "p1");
   assert.equal(
     stop([todos("completed", "in_progress", "pending")]),
-    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (in_progress)\n- step 3 (pending)\nContinue them, or close each one with its status.",
+    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (in_progress)\n- step 3 (pending)\nContinue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open.",
   );
 });
 
@@ -204,7 +204,7 @@ test("SubagentStop: open items in the agent's own transcript get one continue", 
   const lines = [kickoff("Go."), todos("completed", "pending")];
   assert.equal(
     subStop(lines),
-    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (pending)\nContinue them, or close each one with its status.",
+    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (pending)\nContinue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open.",
   );
   assert.equal(subStop(lines), undefined);
 });
@@ -559,4 +559,11 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     prompt("Do the thing.", `g${i}`);
     assert.match(ends(text) ?? "", /- step 3 \(pending\)/, text);
   }
+});
+
+test("Stop: the plan reminder lets a turn the person limited end, and plan mode gets none", () => {
+  const { prompt, stop } = lab();
+  prompt("Plan it, but do only step 1 today.", "p1");
+  assert.match(stop([todos("completed", "pending")]), /or, if you were asked to stop here, say so in one line and leave them open\.$/);
+  assert.equal(stop([todos("completed", "pending")], { permission_mode: "plan" }), undefined);
 });
