@@ -46,6 +46,7 @@
 - TokenEconomizer no longer tells you at a session's start that it added a map or learned facts, or read earlier sessions. Those notices asked for nothing. `/empstack:te-status` and `/empstack:te-microskills` still show it.
 - docs: the pages describe what changed since the last release in the finish checks, the skill and install checks, autocompact, GPT and Gemini models, sessions and the sidebar.
 - docs: the features page says what a skill check costs, by the size of the skill.
+- docs: the features page names the ways of giving Claude instructions that the skill check does not see, or sees late.
 
 ### Fixed
 
