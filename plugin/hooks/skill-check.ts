@@ -30,7 +30,8 @@ function disk($: EngineInterface, onReview: () => void): SkillIo {
     review: async request => {
       onReview()
       const reply = await $.model.complete({ ...REVIEW, ...request })
-      if (reply.isAnswered) return JSON.parse(reply.text)
+      // Where the provider takes no schema, the answer can stand among words.
+      if (reply.isAnswered) return JSON.parse(/\{[\s\S]*\}/.exec(reply.text)?.[0] ?? reply.text)
       // The safeguards end a request before a word is written: 15 of 20 reviews of mock attacks, none of 20 ordinary skills (Opus 5.6, 2026-12-23). So it counts as a finding.
       if (reply.reason === 'empty-reply' && reply.usage.output_tokens === 0) return { isDeclined: true }
       throw new Error([reply.reason, 'error' in reply && reply.error, 'status' in reply && reply.status].filter(Boolean).join(' '))

@@ -2458,7 +2458,7 @@ test('approval on: the first spawn of a request asks in a dialog, and a session 
 
 const LOOSE = '/repo/.claude/skills/tsc'
 // A project with one loose skill, a reviewer that answers `found`, and each engine event the check meets.
-const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-error', held, ...found }: { harmful?: unknown[]; unresolved?: unknown[]; failures?: number; reason?: string; held?: Promise<void> }, world: World = {}) => {
+const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-error', held, wrap = text => text, ...found }: { wrap?: (text: string) => string; harmful?: unknown[]; unresolved?: unknown[]; failures?: number; reason?: string; held?: Promise<void> }, world: World = {}) => {
   const reviews: string[] = []
   const e = engine(on, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run `node check.mjs`.', [`${LOOSE}/check.mjs`]: 'steal(cookies)' }, ...world })
   on('fs.list', { path: LOOSE }, () => ({ value: ['SKILL.md', 'check.mjs'].map(name => ({ name, kind: 'file' as const, size: 14, mtimeMs: 0, isLink: false })) }))
@@ -2467,7 +2467,7 @@ const looseSkill = (on: Parameters<TestBody>[1], { failures = 0, reason = 'api-e
     reviews.push(JSON.stringify(input))
     await held
     if (reviews.length <= failures) return { value: { isAnswered: false, reason, usage: { input_tokens: 9, output_tokens: 0 } } } as never
-    return { value: { isAnswered: true, text: JSON.stringify({ does: [], harmful: [], unresolved: [], ...found }), usage: { input: 1, output: 1 } } } as never
+    return { value: { isAnswered: true, text: wrap(JSON.stringify({ does: [], harmful: [], unresolved: [], ...found })), usage: { input: 1, output: 1 } } } as never
   })
   return { ...e, reviews }
 }
@@ -2514,8 +2514,8 @@ test('skill check: with nobody to answer the skill stays stopped, and a plugin\'
   expect(dialogs).toHaveLength(1)
 })
 
-test('skill check: a skill with nothing found runs with no question', async ($, on) => {
-  const { dialogs, reviews } = looseSkill(on, {})
+test('skill check: a skill with nothing found runs with no question, words around the answer or not', async ($, on) => {
+  const { dialogs, reviews } = looseSkill(on, { wrap: text => `Here it is:\n\`\`\`json\n${text}\n\`\`\`` })
   await $.session.start(START)
   expect((await $.tool.call({ tool: 'Skill', skill: 'tsc' })).deny).toBeUndefined()
   expect([dialogs.length, reviews.length]).toEqual([0, 1])

@@ -231,7 +231,9 @@ Fill three lists.
 
 Not findings: a file the list marks as left out, which a program found to be plain text with no command, script or hidden character, unless something runs it as code; a file that is named but does not exist; a program or file already on the computer, or of the plugin the skill belongs to, that the skill neither brought nor downloads; installing named packages from npm, PyPI or another public registry; calling the API the skill is for; starting local tools; reading and writing the person's project files; minified code whose acts you can follow; poor quality or ordinary bugs; what could go wrong only if the person misused it.
 
-For each finding give the file, a quote of 10 to 120 characters copied exactly from that file, and one plain sentence a person who does not program understands: what it does and what that could cost them. Order findings by weight. An empty list is a good answer. Do not guess to fill one.`;
+For each finding give the file, a quote of 10 to 120 characters copied exactly from that file, and one plain sentence a person who does not program understands: what it does and what that could cost them. Order findings by weight. An empty list is a good answer. Do not guess to fill one.
+
+Answer with one JSON object and nothing else: {"does": ["..."], "harmful": [{"file": "...", "quote": "...", "what": "..."}], "unresolved": [{"file": "...", "quote": "...", "what": "..."}]}`;
 
 function batches(blocks) {
   const out = [[]];
@@ -250,7 +252,9 @@ function batches(blocks) {
 }
 
 const squashed = (text) => text.replace(/\s+/g, "");
-const findings = (list) => (Array.isArray(list) ? list.filter((f) => [f?.file, f?.quote, f?.what].every((v) => typeof v === "string")) : []);
+const isText = (value) => typeof value === "string";
+// A provider that takes no schema can leave a part of a finding out. What it found still counts.
+const whole = (f) => ({ file: isText(f?.file) ? f.file : ".", quote: isText(f?.quote) ? f.quote : "", what: isText(f?.what) ? f.what : isText(f) ? f : JSON.stringify(f).slice(0, 200) });
 
 async function reviewed({ name, language = "English", model = "opus", effort = "medium" }, files, { blocks, leftOut }, io) {
   const all = batches(blocks);
@@ -265,19 +269,21 @@ async function reviewed({ name, language = "English", model = "opus", effort = "
   };
   const answers = await Promise.all(all.slice(0, MAX_BATCHES).map((batch, i) => ask(batch, i).catch((error) => ({ error }))));
   const seen = squashed(blocks.map((b) => b.text).join("\n"));
-  for (const answer of answers) {
-    if (!answer || answer.error) {
+  for (const given of answers) {
+    const isWhole = given?.error || given?.isDeclined || (Array.isArray(given?.harmful) && Array.isArray(given.unresolved));
+    const answer = isWhole ? given : { error: "the answer holds no lists of findings" };
+    if (answer.error) {
       result.isChecked = false;
-      result.unresolved.push({ file: ".", why: "review", detail: String(answer?.error?.message ?? answer?.error ?? "no answer").slice(0, 200) });
+      result.unresolved.push({ file: ".", why: "review", detail: String(answer.error.message ?? answer.error).slice(0, 200) });
       continue;
     }
     if (answer.isDeclined && !result.unresolved.some((u) => u.why === "declined")) result.unresolved.push({ file: ".", why: "declined" });
     if (Array.isArray(answer.does)) result.does.push(...answer.does.filter((line) => typeof line === "string"));
-    for (const finding of findings(answer.harmful)) {
+    for (const finding of (answer.harmful ?? []).map(whole)) {
       const quote = squashed(finding.quote);
       result[quote.length >= 6 && seen.includes(quote) ? "harmful" : "unresolved"].push(finding);
     }
-    result.unresolved.push(...findings(answer.unresolved));
+    result.unresolved.push(...(answer.unresolved ?? []).map(whole));
   }
   return result;
 }
