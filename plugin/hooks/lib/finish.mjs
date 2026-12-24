@@ -229,13 +229,14 @@ function kickoff(lines) {
 }
 
 // Claude Code can deliver the report as the message of a closing SubagentHandback call,
-// and last_assistant_message then holds only the text beside it.
+// and last_assistant_message then holds only the text beside it. Undefined when the answer is a StructuredOutput call, whose schema is its form.
 function report(input, lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const content = lines[i]?.type === "assistant" ? lines[i].message?.content : undefined;
     if (!Array.isArray(content)) continue;
     const handback = content.find((b) => b?.type === "tool_use" && b.name === "SubagentHandback");
     if (handback) return typeof handback.input?.message === "string" ? handback.input.message : "";
+    if (content.some((b) => b?.type === "tool_use" && b.name === "StructuredOutput")) return undefined;
     if (textOf(content).trim()) break;
   }
   return typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";
@@ -334,9 +335,9 @@ export async function subagentStop(input, io) {
   const text = report(input, lines);
 
   const checks = {};
-  if (!text.trim()) {
+  if (text !== undefined && !text.trim()) {
     if (!used.has("empty")) checks.empty = EMPTY;
-  } else if (!used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !hasStatus(text)) checks.status = NO_STATUS;
+  } else if (text !== undefined && !used.has("status") && /\bworker\.md\b/.test(kickoff(lines)) && !hasStatus(text)) checks.status = NO_STATUS;
   if (!used.has("plan")) {
     const open = planState(lines);
     if (open.length) checks.plan = openItems(open);

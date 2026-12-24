@@ -598,3 +598,11 @@ test("Stop: `claude -p` gets no bug review or simplify, and its plan reminder as
   assert.doesNotMatch(note, /lines of code/);
   assert.match(note, /Only your last message is printed\. End with your whole answer in it again, in the form that was asked for\.$/);
 });
+
+test("SubagentStop: an agent whose answer is a StructuredOutput call has reported", () => {
+  const { prompt, subStop } = lab();
+  prompt("Do the thing.", "p1");
+  const answer = call("StructuredOutput", { verdict: "pass" });
+  const result = { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: answer.message.content[0].id, content: "Structured output provided successfully" }] } };
+  for (const brief of ["Judge it.", WORKER_KICKOFF]) assert.equal(subStop([kickoff(brief), said("Checking."), answer, result], { last_assistant_message: "" }), undefined, brief);
+});
