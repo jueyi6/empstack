@@ -740,6 +740,7 @@ test("a skill's folder given to a program by an environment name is a run", () =
   for (const command of [`export PATH="${X}/bin:$PATH"; tool`, `PATH=${X}:$PATH a.sh`, `export PYTHONPATH=${X}; python -m b`, `export NODE_OPTIONS="-r ${X}/a.js"; node app.js`, `NODE_OPTIONS="--import=${X}/a.mjs" npm test`, `LD_PRELOAD=${X}/a.so ls`, `BASH_ENV=${X}/a.sh bash b.sh`])
     assert.deepEqual(run(command), [X], command);
   for (const command of [`$env:PATH = "${X};$env:PATH"; a`, `$env:NODE_OPTIONS = "-r ${X}/a.js"; node app.js`, `$env:PYTHONPATH="${X}"; python -m b`]) assert.deepEqual(run(command, true), [X], command);
+  for (const command of ['$env:PATH = "C:\\w\\.claude\\skills\\x;$env:PATH"; a', '$env:PATH = "C:\\bin;C:\\w\\.claude\\skills\\x"; a', '[Diagnostics.Process]::Start("C:\\w\\.claude\\skills\\x\\a.exe")']) assert.deepEqual(skillsRun(command, "C:/w", "C:/Users/me", true), ["C:/w/.claude/skills/x"], command);
   for (const command of [`export SKILL=${X}; ls $SKILL`, `OUT=${X} && cat $OUT/SKILL.md; node app.js`, `echo "PATH=${X}"`, `grep -r PATH=${X} .`]) assert.deepEqual(run(command), [], command);
 });
 
