@@ -105,15 +105,19 @@ const REWRITTEN = new Set(["attachment:skill_listing", "attachment:mcp_instructi
 export const touches = (key) =>
   REWRITTEN.has(key.replace(/#\d+$/, "")) || (key.startsWith("tool:") && (defers(key.slice(5)) || key.slice(5) === "SendUserFile"));
 
+// A message's first sentence, its long types as '…': the engine's declarations spell a type out, so an added key or
+// overload would otherwise turn a known error into a new one. An apostrophe inside a word opens no quote.
+const gist = (message) => /^(?:(?<!\w)'[^']*'|[^'.]|(?<=\w)')*\.?/.exec(message)[0].replace(/(?<!\w)'[^']{60,}'/g, "'…'");
+
 export function parseValidate(text) {
   const errors = [];
   let file;
   for (const line of text.split(/\r?\n/)) {
     const head = /^Validating hooks: (.+)$/.exec(line);
     if (head) file = basename(head[1].trim().replace(/\\/g, "/"));
-    const m = /^\s*❯ line (\d+), column \d+: error (TS\d+): (.*)$/.exec(line);
-    const message = m?.[3].replace(/'(?:[A-Za-z]:)?[\\/][^']*?[\\/](plugin[\\/]hooks[\\/][^']*)'/g, (_, path) => `'${path.replace(/\\/g, "/")}'`);
-    if (m && file) errors.push({ file, line: Number(m[1]), code: m[2], message });
+    // The mark before "line" depends on the terminal: ❯, or > where it has no Unicode.
+    const m = /^\s*(?:\S\s+)?line (\d+), column \d+: error (TS\d+): (.*)$/.exec(line);
+    if (m && file) errors.push({ file, line: Number(m[1]), code: m[2], message: gist(m[3]) });
   }
   return errors;
 }
@@ -122,7 +126,10 @@ export function validateErrors(r) {
   if (r.error) throw new Error(`claude plugin validate: ${r.error.message}`);
   const output = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   if (!/^Validating hooks: /m.test(output)) throw new Error(`claude plugin validate checked no hooks (exit ${r.status}): ${output.trim().slice(0, 300)}`);
-  return parseValidate(output);
+  const errors = parseValidate(output);
+  const printed = output.match(/: error TS\d+: /g)?.length ?? 0;
+  if (printed !== errors.length) throw new Error(`claude plugin validate printed ${printed} type error(s) and this tool could read ${errors.length} of them; its output changed`);
+  return errors;
 }
 
 export function findings(record, now, errors, known) {

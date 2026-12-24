@@ -26,6 +26,7 @@
 - Repo tooling: a release no longer goes out when the one test that loads the hooks module could not run. `release.mjs prepare` printed `skipped` and committed; it now stops.
 - Repo tooling: turning a release's PR into a draft holds it. The draft landed as soon as its checks passed.
 - Repo tooling: GitHub takes a release's `main` and tag together or not at all. When only the tag failed, `main` had moved, and a second run said the release had landed and left it without a tag.
+- Repo tooling: `engine-drift.mjs` read no type errors at all in a terminal where Claude Code prints `>` instead of `❯`. It now reads any mark, and stops when it cannot read an error Claude Code printed.
 
 ## 0.15.51.28 (2026-12-24)
 

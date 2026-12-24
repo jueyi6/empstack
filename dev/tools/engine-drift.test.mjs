@@ -64,7 +64,7 @@ test("empstack's own touch points are marked", () => {
   assert.equal(touches("attachment:todo_reminder"), false);
 });
 
-test("the validator's type errors come out per file, line numbers kept apart, paths from plugin/hooks", () => {
+test("the validator's type errors come out per file, line numbers kept apart, each as its first sentence", () => {
   const text = [
     "Validating hooks: C:\\x\\plugin\\hooks\\hooks.json",
     "",
@@ -83,7 +83,7 @@ test("the validator's type errors come out per file, line numbers kept apart, pa
     "  ❯ line 6, column 28: error TS7016: Could not find a declaration file for module './lib/a.mjs'. '/home/me/src/plugin/hooks/lib/a.mjs' implicitly has an 'any' type.",
     "  ❯ line 7, column 28: error TS7016: Could not find a declaration file for module './lib/b.mjs'. 'C:\\Users\\me\\src\\plugin\\hooks\\lib\\b.mjs' implicitly has an 'any' type.",
   ].join("\r\n");
-  const declared = (m) => `Could not find a declaration file for module './lib/${m}.mjs'. 'plugin/hooks/lib/${m}.mjs' implicitly has an 'any' type.`;
+  const declared = (m) => `Could not find a declaration file for module './lib/${m}.mjs'.`;
   assert.deepEqual(parseValidate(text), [
     { file: "compaction.ts", line: 91, code: "TS2339", message: "Property 'isInteractive' does not exist on type 'SessionInfo'." },
     { file: "io.ts", line: 67, code: "TS2304", message: "Cannot find name 'setTimeout'." },
@@ -91,6 +91,21 @@ test("the validator's type errors come out per file, line numbers kept apart, pa
     { file: "io.ts", line: 6, code: "TS7016", message: declared("a") },
     { file: "io.ts", line: 7, code: "TS7016", message: declared("b") },
   ]);
+});
+
+test("a long type in an error is left out, so a declaration that grew is not a new error, and the misspelled name stays", () => {
+  const message = (text) => parseValidate(`Validating hooks: /x/hooks/sidebar.tsx\n  ❯ line 1, column 1: error TS7053: ${text}`)[0].message;
+  const long = (more) => `'"idleMin" | "pruningSessions" | ${more}"session" | "autocompact" | "subagent" | "retention"'`;
+  const index = (more) => message(`Element implicitly has an 'any' type because expression of type ${long(more)} can't be used to index type 'Record<"session" | "autocompact" | "subagent" | "retention", string>'. Property 'idleMin' does not exist on type 'X'.`);
+  assert.equal(index(""), "Element implicitly has an 'any' type because expression of type '…' can't be used to index type '…'.");
+  assert.equal(index('"reader" | '), index(""));
+  assert.equal(message(`Property 'currentFolder' does not exist on type '{ readonly cwd: () => Promise<string>; readonly info: () => Promise<SessionInfo>; ... 9 more ...; }'.`), "Property 'currentFolder' does not exist on type '…'.");
+});
+
+test("type errors are read whatever mark a terminal prints before them, and one that cannot be read is no clean result", () => {
+  const output = (mark) => ({ status: 0, stdout: `Validating hooks: /x/plugin/hooks/io.ts\n\n${mark}line 67, column 33: error TS2304: Cannot find name 'setTimeout'.\n`, stderr: "" });
+  for (const mark of ["  ❯ ", "  > ", "  "]) assert.equal(validateErrors(output(mark)).length, 1, JSON.stringify(mark));
+  assert.throws(() => validateErrors(output("  at the ")), /1 type error.* 0 of them/);
 });
 
 test("a validator run that did not check the hooks is an error, not a clean result", () => {

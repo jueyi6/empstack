@@ -1,20 +1,18 @@
 # Type errors `claude plugin validate plugin` reports in plugin/hooks against the engine's own declarations
-# that need no fix, as dev/tools/engine-drift.mjs prints them without the line: `<file> <TS code> <message>`.
-# Judged on 2.1.346 and 2.1.353: timers exist at runtime though the declarations lack them; the rest are narrowing
-# artifacts of its strict options, none reachable at runtime, except
+# that need no fix, as dev/tools/engine-drift.mjs prints them without the line: `<file> <TS code> <first sentence>`,
+# a long type as '…'. dev/tools/install-smoke.mjs fails in CI on any other.
+# Judged on 2.1.346, 2.1.353 and 2.1.358: timers exist at runtime though the declarations lack them; the rest are
+# narrowing artifacts of its strict options, none reachable at runtime, except
 # pretool.ts, whose context beside a deny the engine drops (measured). Delete a line when its error is fixed.
-# The pretool.ts line is the validator's truncated message: a change in the declarations changes its
-# `[+N chars]` and flags it again.
+desktop-sync.ts TS2322 Type 'string | undefined' is not assignable to type 'string'.
 io.ts TS2304 Cannot find name 'setTimeout'.
 io.ts TS2304 Cannot find name 'setTimeout'.
-io.ts TS2322 Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
-running.ts TS2345 Argument of type 'SessionMessagesValue' is not assignable to parameter of type 'Row[]'. Type 'SessionMessagesDeny' is missing the following properties from type 'Row[]': length, pop, push, concat, and 35 more.
-spawn.ts TS2345 Argument of type 'number | ""' is not assignable to parameter of type 'number'. Type 'string' is not assignable to type 'number'.
-desktop-sync.ts TS2322 Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
-switches.ts TS2345 Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+io.ts TS2322 Type 'string | undefined' is not assignable to type 'string'.
+pretool.ts TS2345 Argument of type '…' is not assignable to parameter of type '…'.
+raise.ts TS2352 Conversion of type '{ context: string[]; }' to type 'ToolCallResult' may be a mistake because neither type sufficiently overlaps with the other.
+raise.ts TS2339 Property 'length' does not exist on type 'SessionMessagesResult | undefined[]'.
+running.ts TS2345 Argument of type 'SessionMessagesValue' is not assignable to parameter of type 'Row[]'.
 running.ts TS18048 'task' is possibly 'undefined'.
-sidebar.tsx TS7053 Element implicitly has an 'any' type because expression of type '"idleMin" | "pruningSessions" | "session" | "autocompact" | "subagent" | "retention"' can't be used to index type 'Record<"session" | "autocompact" | "subagent" | "retention", string>'. Property 'idleMin' does not exist on type 'Record<"session" | "autocompact" | "subagent" | "retention", string>'.
-module.tsx TS2345 Argument of type 'Next<"tool.call", McpToolCallInputFallback & AgentLoop & ToolRequestMeta, ToolCallResult<string>, { ...; }>' is not assignable to parameter of type '(e: Start) => Promise<ToolCallResult>'. Types of parameters 'e' and 'e' are incompatible. Type 'Start' is not assignable to type 'McpToolCallInputFallback & AgentLoop & ToolRequestMeta & ToolNamed<any>'. Type 'ToolInputOf<"TaskUpdate", { taskId: string; subject?: string | undefined; description?: string | undefined; activeForm?: string | undefined; status?: "completed" | "pending" | "in_progress" | "deleted" | undefined; addBlocks?: string[] | undefined; addBlockedBy?: string[] | undefined; owner?: string | undefined; met...' is not assignable to type 'McpToolCallInputFallback & AgentLoop & ToolRequestMeta & ToolNamed<any>'. Type 'ToolInputOf<"TaskUpdate", { taskId: string; subject?: string | undefined; description?: string | undefined; activeForm?: string | undefined; status?: "completed… [+357 chars]
-pretool.ts TS2345 Argument of type '($: EngineInterface, e: { readonly tool: "TaskUpdate"; readonly tool_use_id: string; readonly taskId: string; readonly subject?: string | undefined; readonly description?: string | undefined; ... 7 more ...; readonly requestMeta?: { ...; } | undefined; } | ... 107 more ... | { ...; }, next: Next<...>) => Promise<...>' is not assignable to parameter of type '($: EngineInterface, e: { readonly tool: "TaskUpdate"; readonly tool_use_id: string; readonly taskId: string; readonly subject?: string | undefined; readonly description?: string | undefined; ... 7 more ...; readonly requestMeta?: { ...; } | undefined; } | ... 107 more ... | { ...; }, next: Next<...>) => ToolCallRes...'. Type 'Promise<{ deny: string; result?: undefined; context?: undefined; ref?: undefined; text?: undefined; isError?: undefined; isReadOnly?: undefined; content?: undefined; isEnd?: undefined; } | { isError: true; result: unknown; ... 6 more ...; deny?: undefined; } | { ...; } | { ...… [+2031 chars]
-raise.ts TS2352 Conversion of type '{ context: string[]; }' to type 'ToolCallResult' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first. Type '{ context: string[]; }' is not comparable to type '{ isError: true; result: unknown; text?: string | undefined; ref?: number | undefined; context?: readonly string[] | undefined; isReadOnly?: true | undefined; content?: undefined; isEnd?: undefined; deny?: undefined; } | { ...; }'. Property 'result' is missing in type '{ context: string[]; }' but required in type '{ result: unknown; content?: readonly ApiContentBlock[] | undefined; isEnd?: boolean | undefined; context?: readonly string[] | undefined; ref?: number | undefined; text?: string | undefined; isReadOnly?: true | undefined; isError?: undefined; deny?: undefined; }'.
-raise.ts TS2339 Property 'length' does not exist on type 'SessionMessagesResult | undefined[]'. Property 'length' does not exist on type 'SessionMessagesDeny'.
+sidebar.tsx TS7053 Element implicitly has an 'any' type because expression of type '…' can't be used to index type '…'.
+spawn.ts TS2345 Argument of type 'number | ""' is not assignable to parameter of type 'number'.
+switches.ts TS2345 Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
