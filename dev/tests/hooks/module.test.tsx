@@ -5245,7 +5245,7 @@ test('with both companies, the window told to Claude Code is the main conversati
     return variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')
   }
   expect(variable('CLAUDE_CODE_MAX_CONTEXT_TOKENS')).toBe('272000')
-  expect([await told('gemini-helium'), await told('gpt-one'), await told('gemini-helium'), await told('claude-opus-5-5')]).toEqual(['1048576', '272000', '1048576', '272000'])
+  expect([await told('gemini-helium'), await told('gpt-one'), await told('gemini-helium'), await told('claude-opus-5-5'), await told('GPT-Two')]).toEqual(['1048576', '272000', '1048576', '272000', '400000'])
 })
 
 test('the sidebar sets what `gpt` stands for from the models the person has, and where each of them compacts', async ($, on) => {

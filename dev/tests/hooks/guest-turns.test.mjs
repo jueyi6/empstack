@@ -45,6 +45,13 @@ test("each company's models go to its own bridge", async () => {
   assert.deepEqual([companies, went.claude], [["gemini", "gemini", "gpt"], []]);
 });
 
+test("a name typed with capitals, as empstack shows it, goes to the bridge as the company writes it", async () => {
+  const { went, companies, send } = routes();
+  await send({ model: "GPT-6-Luna", messages: [] });
+  await send({ model: "Gemini-Helium", messages: [] });
+  assert.deepEqual([companies, went.gpt.map((e) => JSON.parse(e.init.body).model), went.claude], [["gpt", "gemini"], ["gpt-6-luna", "gemini-helium"], []]);
+});
+
 test("a company's name alone goes out as the model the person chose for it, a full name as it is", async () => {
   const { went, send } = routes({ named: (company) => (company === "gpt" ? "gpt-b" : undefined) });
   for (const model of ["gpt", "gpt-a", "gemini"]) await send({ model, messages: [], max_tokens: 9 });

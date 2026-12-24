@@ -7,7 +7,7 @@ const STAND_IN = "sonnet";
 const MAIN = "main";
 
 // Parsing a whole conversation takes time, and most requests are Claude's and hold nothing of a guest's. Inside a string the quotes are escaped.
-const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini|gemma)|"signature":"${MARK}`);
+const MAY_CONCERN = new RegExp(`"model":"(?:gpt|gemini|gemma)|"signature":"${MARK}`, "i");
 
 const isAnthropic = (url) => /^https:\/\/(?:[\w-]+\.)*anthropic\.com[:/]/.test(url);
 
@@ -66,8 +66,9 @@ export function guestTurns() {
       const found = await bridge(company);
       if (found.reason !== undefined) return refused(id, found.reason);
       const headers = { "content-type": "application/json", "x-empstack-token": found.token };
-      const model = body.model === company && named(company);
-      const init = { ...e.init, headers, compress: undefined, ...(model && { body: JSON.stringify({ ...body, model }) }) };
+      const asked = body.model.toLowerCase();
+      const model = (asked === company && named(company)) || asked;
+      const init = { ...e.init, headers, compress: undefined, ...(model !== body.model && { body: JSON.stringify({ ...body, model }) }) };
       let got;
       try {
         got = await next({ ...e, url: `http://127.0.0.1:${found.port}/v1/messages`, init });

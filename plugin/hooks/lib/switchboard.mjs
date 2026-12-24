@@ -100,11 +100,11 @@ const AUTO = Object.freeze({ model: "auto" });
 // A switch holds one seat or a list for a panel. isSeat tells an invalid seat (a size under 100k included), which reads as auto.
 export const isSeat = (raw) => parseSeat(raw) !== AUTO || /^auto$/i.test(raw.trim());
 
-// A guest model is another company's. The company's name alone is its default model. Google serves Gemma beside Gemini.
-const GUEST = /^(?:(gpt|gemini)(?:-[a-z0-9][a-z0-9.-]*)?|gemma-[a-z0-9][a-z0-9.-]*)$/;
+// A guest model is another company's. The company's name alone is its default model. Google serves Gemma beside Gemini. /model gives the name as it was typed.
+const GUEST = /^(?:(gpt|gemini)(?:-[a-z0-9][a-z0-9.-]*)?|gemma-[a-z0-9][a-z0-9.-]*)$/i;
 export const guestOf = (model) => {
   const match = typeof model === "string" && GUEST.exec(model);
-  return match ? (match[1] ?? "gemini") : undefined;
+  return match ? (match[1]?.toLowerCase() ?? "gemini") : undefined;
 };
 
 const BUG_REVIEWER = "bug reviewer";

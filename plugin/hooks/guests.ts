@@ -391,9 +391,9 @@ export async function routed($: EngineInterface, e: Fetch, next: (e: Fetch) => P
 let line: string | undefined
 export async function named($: EngineInterface, model: string) {
   const company = guestOf(model)
-  main = company && model
+  main = company && model.toLowerCase()
   await tellWindow($)
-  const text = company && `${labels.model}: ${COMPANIES[company].shown(model)}`
+  const text = company && main && `${labels.model}: ${COMPANIES[company].shown(main)}`
   if (text === line || (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) !== 'claude-desktop') return
   line = text
   $.ui.status(text)
