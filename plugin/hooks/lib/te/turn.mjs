@@ -1,7 +1,7 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
 import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
-import { DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SPACE, VERIFY } from "./patterns.mjs";
+import { CUTS, DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REDIRECT, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SPACE, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
@@ -16,11 +16,11 @@ function parsed(command) {
 }
 
 // { pieces: [command, separator, command, ...], pipefail }, quoted text masked and heredoc bodies left out. A `bash -lc '<script>'` is read by its script.
-function pieces(command) {
+function pieces(command, mask = () => "Q") {
   const [shell, flag, script] = parsed(command);
   const run = script !== undefined && SHELLS.has(baseName(shell)) && flag.startsWith("-") && flag.includes("c") ? script : command;
   const text = splitHeredocs(run)[0];
-  const found = text.replace(QUOTED, "Q").replace(/[(){}]/g, " ").split(SEPARATOR);
+  const found = text.replace(QUOTED, mask).replace(/[(){}]/g, " ").split(SEPARATOR);
   while (found.length > 1 && !strip(found.at(-1))) found.splice(-2);
   return { pieces: found, pipefail: text.includes("pipefail") };
 }
@@ -53,6 +53,18 @@ export function exitStatusCovers(command) {
 
 // The command a stage runs, past its prefix and in its POSIX spelling.
 const asRun = (stage) => stage.replaceAll("\\", "/").replace(DRIVE, "/").replace(EXE, "").replace(PREFIX, "").replace(PY_LAUNCHER, "$1python");
+
+// What a command ran, so that a pass is known for the same work that failed: its test runs, else its commands that do work, without what filters or
+// sends their output.
+function workOf(command) {
+  if (!strip(command)) return "";
+  const stages = pieces(command).pieces;
+  const named = pieces(command, (quoted) => quoted.replace(CUTS, "_")).pieces;
+  const at = stages.flatMap((_, i) => (i % 2 === 0 && i < named.length ? [i] : []));
+  const tests = at.filter((i) => VERIFY.test(asRun(stages[i])) && !NOT_A_RUN.test(stages[i]));
+  const work = tests.length ? tests : at.filter((i) => !isQuiet(stages[i]));
+  return work.map((i) => words(asRun(named[i]).replace(REDIRECT, "")).join(" ")).join("\n");
+}
 
 const RANK = ["own", "hidden", "mixed"];
 // What the command's exit status says of the test runs in it: undefined with none, "own" when it is theirs, "hidden" when a pipe, `||`
@@ -146,7 +158,7 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
     else if (status === "hidden") code = undefined;
     if (ranNone) verifies = false;
   }
-  const read = reading(call, code === undefined ? undefined : code !== 0);
+  const read = reading(call, code === undefined ? undefined : code !== 0, workOf(command));
   if (verifies) read.isTest = true;
   count(g.st, read, wrote);
   count(g.whole, read, wrote);

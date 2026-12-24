@@ -197,10 +197,25 @@ _PREFIX_RE = re.compile(r"^\s*(?:(?:\w+=\S*|nohup|command(?:\s+-p)?(?:\s+--)?|"
                         r"dotenv(?:\s+(?!--(?:\s|$))\S+)*\s+--)\s+)*")
 # What only reports on the run before it: `echo "exit=$?"`, `true`, `exit 0`.
 _REPORT_RE = re.compile(r"^\s*(?:echo|printf|true|:|exit)(?:\s|$)")
+# empstack: `work_of` and its patterns.
+_CUTS_RE = re.compile(r"[;|&\n(){}]")  # empstack
+_REDIRECT_RE = re.compile(r"\s*[\d&]?>{1,2}(?:&\d|\s*[^\s>]+)")  # empstack
+
+
+def work_of(cmd):  # empstack: the function
+    """What `cmd` ran, so that a pass is known for the same work that failed: its test runs, else its commands that do
+    work, without what filters or sends their output."""
+    stages, named = _pieces(cmd)[0], _pieces(cmd, lambda m: _CUTS_RE.sub("_", m.group(0)))[0]
+    at = range(0, min(len(stages), len(named)), 2)
+    tests = [i for i in at if VERIFY_RE.match(_as_run(stages[i])) and not _NOT_A_RUN_RE.search(stages[i])]
+    work = tests or [i for i in at if not _quiet(stages[i])]
+    return "\n".join(" ".join(_REDIRECT_RE.sub("", _as_run(named[i])).split()) for i in work)
+
+
 _RANK = {"own": 0, "hidden": 1, "mixed": 2}
 
 
-def _pieces(cmd):
+def _pieces(cmd, mask="Q"):  # empstack: mask
     """`cmd` as its commands and the separators between them (`[cmd, sep, cmd, ...]`), with
     quoted text masked and heredoc bodies left out, and whether it sets `pipefail`. A command
     recorded as `bash -lc '<script>'` (Codex) is split by its script: its heredocs are read
@@ -213,7 +228,7 @@ def _pieces(cmd):
             and parts[1].startswith("-") and "c" in parts[1]):
         cmd = parts[2]
     cmd = _split_heredocs(cmd)[0]       # a heredoc's lines are input, not commands
-    pieces = _SEP_RE.split(re.sub(r"[(){}]", " ", _QUOTED_RE.sub("Q", cmd)))
+    pieces = _SEP_RE.split(re.sub(r"[(){}]", " ", _QUOTED_RE.sub(mask, cmd)))  # empstack: mask
     while len(pieces) > 1 and not pieces[-1].strip():      # a trailing `;` or newline
         del pieces[-2:]
     return pieces, "pipefail" in cmd
@@ -335,7 +350,7 @@ _RUN_FAILED_RE = re.compile("|".join((
     r"\b[1-9]\d* (?:failed|errors?)\b.*\bin \d+(?:\.\d+)?s\b",    # pytest
     r"^FAILED \((?:failures|errors)=",                             # unittest, Django
     r"^tests finished:.*\b[1-9]\d* (?:failed|exceptions?)\b",      # sympy's bin/test
-    r"^# fail [1-9]",                                               # TAP (`node --test`)
+    r"^[#\u2139] fail [1-9]",                                       # empstack: node's spec reporter too, not TAP alone
     r"^Tests:.*\b[1-9]\d* failed\b",                               # jest
     r"^\s*Tests\s+[1-9]\d* failed\b",                               # vitest
     r"^\s*[1-9]\d* failing\b",                                      # mocha
@@ -362,7 +377,7 @@ _RUN_PASSED_RE = re.compile("|".join((
     r"\b\d+ passed\b.*\bin \d+(?:\.\d+)?s\b",
     r"^OK(?: \(.*\))?\s*$",
     r"^tests finished: \d+ passed",
-    r"^# fail 0\b",
+    r"^[#\u2139] fail 0\b",  # empstack: node's spec reporter
     r"^Tests:\s+\d+ passed",
     r"^\s*Tests\s+\d+ passed",
     r"^\s*\d+ passing\b",
@@ -586,8 +601,9 @@ class TurnGuard:
             elif status == "hidden":
                 exit_code = None
         failed = None if exit_code is None else exit_code != 0
-        self.st.update(name, args or {}, result or "", failed)
-        self.whole.update(name, args or {}, result or "", failed)
+        work = work_of(cmd) if cmd else ""  # empstack
+        self.st.update(name, args or {}, result or "", failed, work)  # empstack: work
+        self.whole.update(name, args or {}, result or "", failed, work)  # empstack: work
         if verifies and not TEST_RUN_RE.search(cmd):
             # `SpiralState` counts the Python runners its thresholds were tuned on; the turn's
             # other test runs (`npx vitest`, `go test`) are verifications too, in what the

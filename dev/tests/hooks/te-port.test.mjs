@@ -66,3 +66,61 @@ from tokeneconomizer.pricing import weights_for
 print(json.dumps([weights_for({"model": m})["cache_read"] for m in json.load(sys.stdin)]))`, models);
   assert.deepEqual(found, [0.05, 0.05, 0.05, 0.05, 0.025, 0.1]);
 });
+
+// One turn of calls against a repository whose turns usually take 4 calls, its backstop at 10. No judge, so the rule alone decides.
+const USUAL = limits({ resolved_turns: Array(12).fill(4), resolved_snaps: Array(12).fill({ turns: 4, edit_churn: 1, distinct_edit_files: 1, error_outputs: 1, stagnation: 0 }) }, "default", {});
+function decisions(calls) {
+  const g = openTurn("k");
+  const judge = { poll: () => undefined, start: () => undefined };
+  return { g, found: calls.map((c) => fold(g, toolCall(c, []), { limits: USUAL, judge })).filter(Boolean) };
+}
+const ran = (command, stdout) => ({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout, stderr: "" } });
+const failed = (command, text) => ({ tool_name: "Bash", tool_input: { command }, error: `Exit code 1\n${text}` });
+const edit = (file) => ({ tool_name: "Edit", tool_input: { file_path: file }, tool_response: { structuredPatch: [] } });
+const nodeFailure = (name) => `✔ says an Error by name (0.4ms)\n✖ ${name} (1.2ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\nℹ pass 1\nℹ fail 1`;
+
+const BUGS = ["reads an empty file", "keeps the last line", "names the owner", "drops a stale lock", "sorts by date", "asks once", "closes the pipe", "rounds half up", "skips a link", "trims the title", "waits its turn", "finds the root"];
+test("a turn that fixes one bug after another, each by a failing test first, is not stuck", () => {
+  for (const [how, red] of [["seen whole", failed], ["behind a filter", (command, text) => ran(`${command} 2>&1 | tail -20`, text)]]) {
+    const calls = BUGS.flatMap((bug, i) => [
+      edit("a.test.mjs"), red(`node --test a.test.mjs`, nodeFailure(bug)), edit("a.mjs"), ran("node --test a.test.mjs 2>&1 | tail -5", "ℹ pass 9\nℹ fail 0"),
+      ran("sed -n 1,20p a.mjs; node show.mjs | head", 'assert.equal(a, b);\nthrow new Error("failed");'), ran(`git commit -qm "fix: ${i}"; node log.mjs | tail -2`, "1a2b3c4 fix: an assert that FAILED\n1227 pass, 0 fail"),
+    ]);
+    const { g, found } = decisions(calls);
+    assert.deepEqual(found, [], how);
+    assert.equal(g.st.repeated_fail_sigs, 0, how);
+  }
+});
+
+test("one failure that keeps coming back is still caught, whatever passes in between", () => {
+  for (const [how, fail] of [["seen whole", (i) => failed("node --test b.test.mjs", nodeFailure("keeps the order").replace("1.2ms", `${i}.7ms`))], ["behind a filter", () => ran("python repro.py 2>&1 | tail -5", "Traceback (most recent call last):\n  File \"/tmp/a.py\", line 3, in <module>\nValueError: bad value 12")]]) {
+    const calls = Array.from({ length: 9 }, (_, i) => [edit("b.mjs"), fail(i), ran("node --test a.test.mjs", "ℹ pass 9\nℹ fail 0")]).flat();
+    assert.equal(decisions(calls).found[0]?.action, "nudge", how);
+  }
+});
+
+test("a session file holds no command it can be read from", () => {
+  const { g } = decisions([failed("deploy --user me 'my words'", "Error: refused")]);
+  assert.doesNotMatch(JSON.stringify(g.st.fail_runs), /deploy|words/);
+});
+
+// Said by cmd, PowerShell 5.1 and the Microsoft Store's python on a Korean Windows, but for the compilers' two and the Store's English one.
+const LOCALIZED = [
+  "'nosuchprog'은(는) 내부 또는 외부 명령, 실행할 수 있는 프로그램, 또는\n배치 파일이 아닙니다.", "지정된 파일을 찾을 수 없습니다.", "지정된 경로를 찾을 수 없습니다.",
+  "nosuchprog : 'nosuchprog' 용어가 cmdlet, 함수, 스크립트 파일 또는 실행할 수 있는 프로그램 이름으로 인식되지 않습니다.",
+  "A.java:3: 오류: 기호를 찾을 수 없습니다.", "a.cs(3,1): 오류 CS0103: 이름이 없습니다.", "Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings.",
+];
+test("a Korean error message, and the Store's python that is none, count as failures", () => {
+  for (const text of LOCALIZED) assert.equal(decisions([failed("build", text), failed("build", text)]).g.st.repeated_fail_sigs, 1, text);
+  assert.equal(decisions([failed("build", "오류 0개")]).g.st.error_outputs, 0);
+});
+
+test("a command that Windows says is missing is learned as missing, in Korean and for the Store's python", needsPython, () => {
+  const found = inPython(
+    `import json, sys
+from tokeneconomizer.microskills import observe
+print(json.dumps([[observe.error_class(t), observe._not_found_name(observe._error_line(t, "command_missing"))] for t in json.load(sys.stdin)]))`,
+    [LOCALIZED[0], LOCALIZED[3], LOCALIZED.at(-1), LOCALIZED[1]],
+  );
+  assert.deepEqual(found, [["command_missing", "nosuchprog"], ["command_missing", "nosuchprog"], ["command_missing", "Python"], [null, ""]]);
+});

@@ -24,8 +24,28 @@ ERR_RE = re.compile(
     # `# fail 2` and `not ok 3`, mocha's and rspec's counts, JUnit's, and Go's `--- FAIL: T`
     # and `FAIL<tab>pkg` (not unittest's `FAIL: test_x`, which would change the line a Python
     # failure is known by, and so which failures count as repeats).
-    r"^# fail [1-9]|^not ok \d|\b[1-9]\d* (?:failing|failures?)\b|Failures: [1-9]|"
-    r"^(?-i:--- FAIL: |FAIL\t|FAIL$))", re.IGNORECASE | re.MULTILINE)
+    r"^[#\u2139] fail [1-9]|^not ok \d|\b[1-9]\d* (?:failing|failures?)\b|Failures: [1-9]|"  # empstack: node's spec reporter
+    r"^(?-i:--- FAIL: |FAIL\t|FAIL$)|"  # empstack: the next two lines
+    r"\uc624\ub958(?!\s*0)|\uc608\uc678|\uc2e4\ud328(?!:\s*0)|"  # empstack: Korean error, exception, failure
+    # empstack: Korean "cannot be found", "is not recognized", cmd's "not a batch file"; the Store's python stub
+    r"\ucc3e\uc744 \uc218 \uc5c6|\uc778\uc2dd\ub418\uc9c0 \uc54a|\ubc30\uce58 \ud30c\uc77c\uc774 \uc544\ub2d9|"  # empstack
+    r"was not found; run without arguments)", re.IGNORECASE | re.MULTILINE)  # empstack
+# empstack: a line that has the shape of a failure. Where the exit status is unknown the word alone is not enough:
+# printed source, a passing test's name and a commit subject have it too.
+_FAILED_SHAPE_RE = re.compile(  # empstack
+    r"^\s*(?:Traceback \(most recent call last\)|(?:E\s+|Uncaught |Caused by: )?[\w.$]*(?:Error|Exception)"  # empstack
+    r"(?: \[\w+\])?(?::|$)|FAILED\b|FAIL(?:\t|$)|--- FAIL: |not ok \d|[#\u2139] fail [1-9]|"  # empstack
+    r"[1-9]\d* (?:failing|failures?)\b)|"  # empstack
+    r"^(?:\S+ )?(?:fatal )?(?:error|\uc624\ub958)(?:\[\w+\]| \w+)?:|Failures: [1-9]|"  # empstack
+    r"\ucc3e\uc744 \uc218 \uc5c6|\uc778\uc2dd\ub418\uc9c0 \uc54a|\ubc30\uce58 \ud30c\uc77c\uc774 \uc544\ub2d9|"  # empstack
+    r"was not found; run without arguments", re.MULTILINE)  # empstack
+# empstack: a line of a failed run that is about a test that passed.
+_PASSED_LINE_RE = re.compile(r"^\s*(?:[\u2714\u2713\u221a]|ok\b|PASS\b|# Subtest\b)|\bPASSED\b")  # empstack
+# empstack: a line that says a check failed and not which, so that different failures share it.
+_VAGUE_LINE_RE = re.compile(  # empstack
+    r"^\s*(?:Traceback \(most recent|(?:E\s+)?AssertionError(?: \[ERR_ASSERTION\])?:?\s*"  # empstack
+    r"(?:Expected (?:values|\"actual\") .*|The expression evaluated .*)?$|"  # empstack
+    r"[#\u2139] fail\b|FAILED \(|FAIL$|\d+ (?:failing|failures?)\b|Tests:)")  # empstack
 _EDIT_TOOLS = ("edit", "str_replace", "create")
 # Tools whose output is the content of files, not the outcome of running anything: a test file
 # full of `assert` read back is not a failure, nor is reading it twice a repeated one.
@@ -127,22 +147,28 @@ def _failure_sig(text):
     same failure recurring after edits). Leakage-safe: a hash, never the content."""
     if not text:
         return None
-    first = None
-    for ln in text.splitlines():
-        if ERR_RE.search(ln):
-            first = ln
-            break
-    if first is None:
+    # empstack: the first line that says which failure it is. With none, the lines around the first vague one name it:
+    # node prints the test's name above `Expected values to be strictly equal:`, and the values below.
+    said = [ln for ln in text.splitlines() if ln.strip()]  # empstack
+    found = [i for i, ln in enumerate(said) if ERR_RE.search(ln) and not _PASSED_LINE_RE.search(ln)]  # empstack
+    if not found:  # empstack
         return None
-    norm = re.sub(r"0x[0-9a-f]+|\d+|/\S+", "", first)
-    return hashlib.md5(norm.strip().encode("utf-8", "replace")).hexdigest()[:10]
+    named = next((said[i] for i in found if not _VAGUE_LINE_RE.search(said[i])), None)  # empstack
+    if named is None:  # empstack
+        named = "\n".join(said[max(0, found[0] - 1):found[0] + 5])  # empstack
+    return _digest(re.sub(r"0x[0-9a-f]+|\d+|/[^\s:]+", "", named).strip())  # empstack: keeps pytest's `::test_name`
+
+
+def _digest(text):  # empstack: split from _failure_sig
+    # empstack: the letter first, as in spiral.mjs, where a key that reads as a number would be listed before the others
+    return "e" + hashlib.md5(text.encode("utf-8", "replace")).hexdigest()[:9]  # empstack
 
 
 class SpiralState:
     """Compact, incremental fold of one trajectory's spiral signals. Cheap to update
     per event so it can run live."""
     __slots__ = ("turns", "edit_counts", "edit_order", "error_outputs",
-                 "test_runs", "fail_sigs", "repeated_fail_sigs", "recent")
+                 "test_runs", "fail_sigs", "repeated_fail_sigs", "recent", "fail_runs")  # empstack: fail_runs
 
     def __init__(self):
         self.turns = 0
@@ -154,6 +180,7 @@ class SpiralState:
         self.repeated_fail_sigs = 0  # # of failing outputs that REPEAT an earlier sig
         self.recent = []             # leakage-safe rolling log of recent actions (for the
                                      # LLM trace-judge); process-only, never fix content
+        self.fail_runs = {}          # empstack: what ran, hashed -> {failure signature: count}
 
     # ---- derived signals ----
     @property
@@ -171,13 +198,24 @@ class SpiralState:
         total = sum(self.fail_sigs.values())
         return (self.repeated_fail_sigs / total) if total else 0.0
 
-    def update(self, tool_name, args, result_text, failed=None):
+    def update(self, tool_name, args, result_text, failed=None, work=""):  # empstack: work
         """Fold one completed tool call into the state. `failed` is what the agent reported
         about the call -- True for a non-zero exit or a tool error, False for success, None when
         it did not say -- and decides whether its output can be a failing one: a call known to
         have succeeded is not, a content tool only when the tool itself failed, and otherwise
-        the output's own markers decide."""
+        the output's own markers decide. empstack: `work` names what a command ran; once it
+        passes, the failures it had are over and count no more."""
         self.turns += 1
+        ran = _digest(work) if work else ""  # empstack
+        if ran and failed is False:  # empstack: the block
+            for sig, n in self.fail_runs.pop(ran, {}).items():
+                left = self.fail_sigs[sig] - n
+                self.repeated_fail_sigs -= min(n, self.fail_sigs[sig] - 1)
+                self.error_outputs -= n
+                if left:
+                    self.fail_sigs[sig] = left
+                else:
+                    del self.fail_sigs[sig]
         args = args if isinstance(args, dict) else {}
         tool_name = canon_tool(tool_name)   # accept Copilot- or Claude-named tools
         action = tool_name or "?"
@@ -206,6 +244,8 @@ class SpiralState:
             action = f"view {basename(args.get('path') or args.get('file_path') or '')}"
         fail = None
         can_fail = failed is True if tool_name in _CONTENT_TOOLS else failed is not False
+        if failed is None and not _FAILED_SHAPE_RE.search(result_text or ""):  # empstack
+            can_fail = False  # empstack
         if result_text and can_fail and ERR_RE.search(result_text):
             self.error_outputs += 1
             sig = _failure_sig(result_text)
@@ -214,6 +254,9 @@ class SpiralState:
                 if sig in self.fail_sigs:
                     self.repeated_fail_sigs += 1
                 self.fail_sigs[sig] = self.fail_sigs.get(sig, 0) + 1
+                if ran:  # empstack
+                    runs = self.fail_runs.setdefault(ran, {})  # empstack
+                    runs[sig] = runs.get(sig, 0) + 1  # empstack
         # rolling leakage-safe action log (tool name / command / search / error-SIGNATURE
         # only — no file contents, edit bodies, or view output), capped to recent window.
         tag = f"  [err#{fail}]" if fail else ""

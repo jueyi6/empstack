@@ -32,6 +32,9 @@ from tokeneconomizer.plugin import hosts  # noqa: E402
 PATTERNS = {
     "TEST_RUN": (state.TEST_RUN_RE, "search"),
     "ERR": (state.ERR_RE, "search"),
+    "FAILED_SHAPE": (state._FAILED_SHAPE_RE, "search"),
+    "PASSED_LINE": (state._PASSED_LINE_RE, "search"),
+    "VAGUE_LINE": (state._VAGUE_LINE_RE, "search"),
     "HEREDOC_START": (shell_edits._HEREDOC_START, "search"),
     "SOURCE_FILE": (shell_edits._SOURCE_FILE, "search"),
     "PYTHON": (shell_edits._PYTHON, "search"),
@@ -45,6 +48,8 @@ PATTERNS = {
     "SEPARATOR": (turn._SEP_RE, "search"),
     "NOT_A_RUN": (turn._NOT_A_RUN_RE, "search"),
     "PREFIX": (turn._PREFIX_RE, "match"),
+    "CUTS": (turn._CUTS_RE, "all"),
+    "REDIRECT": (turn._REDIRECT_RE, "all"),
     "REPORT": (turn._REPORT_RE, "match"),
     "DRIVE": (turn._DRIVE_RE, "all"),
     "EXE": (turn._EXE_RE, "all"),

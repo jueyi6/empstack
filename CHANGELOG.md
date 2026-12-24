@@ -92,6 +92,8 @@
 - `command -v python3` in Claude's shell no longer finds a program that is not installed (`pnpm`, `cargo`, `timeout` and the other wrapped runners too), so Claude picks the one that is there. A `node` function of your own profile, such as a lazy nvm's, keeps working.
 - On Windows without Git Bash a session starts with no hook error from empstack. A session resumed, cleared or compacted many times no longer piles up copies of the same two set-up lines before each command, and one resumed after a plugin update prints no "No such file" line.
 - A command refused after failing three times runs again once you send a message. After you started Docker or signed in, "try again" used to be refused until some other call had succeeded.
+- The loop guard and the learned facts know Korean error messages of Windows, PowerShell and compilers, and the `python3` that only points to the Microsoft Store.
+- The loop guard no longer calls a turn stuck when it fixes one bug after another with a failing test first. It took different failures for the same one, kept counting after the test passed, and read printed code with the word "error" in it as a failure.
 
 ## 0.15.51.28 (2026-12-24)
 

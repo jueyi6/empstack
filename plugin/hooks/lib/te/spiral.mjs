@@ -1,9 +1,9 @@
 // loopguard/state.py and rules.py: the failure-loop signals of one run of tool calls, when they count as stuck, and the
 // redirect. A state is the plain object the session document stores.
-import { ERR, SPACE, TEST_RUN } from "./patterns.mjs";
+import { ERR, FAILED_SHAPE, PASSED_LINE, SPACE, TEST_RUN, VAGUE_LINE } from "./patterns.mjs";
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
 
-export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [] });
+export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {} });
 
 const CANON = new Map(Object.entries({
   bash: "bash", shell: "bash", powershell: "bash", read: "view", view: "view", grep: "grep", glob: "glob", edit: "edit", multiedit: "edit",
@@ -27,19 +27,29 @@ export const timesEdited = (st, file) => own(st.edit_counts, file);
 // The share of failures that repeat an earlier one.
 const stagnation = (st) => (sum(st.fail_sigs) ? st.repeated_fail_sigs / sum(st.fail_sigs) : 0);
 
-const VARYING = new RegExp(`0x[0-9a-f]+|\\p{Nd}+|/[^${SPACE}]+`, "gu");
-// Names the first failing line by what it says without numbers, addresses and paths: two runs that fail the same way get one name.
+const VARYING = new RegExp(`0x[0-9a-f]+|\\p{Nd}+|/[^${SPACE}:]+`, "gu");
+// Names a failure by the first line that says which one it is, without numbers, addresses and paths: two runs that fail the same way get one name.
+// With no such line, the lines around the first vague one name it: node prints the test's name above `Expected values to be strictly equal:`, and the values below.
 function failureSignature(text) {
+  const said = lines(text).filter((line) => strip(line));
+  const found = said.flatMap((line, i) => (ERR.test(line) && !PASSED_LINE.test(line) ? [i] : []));
+  if (!found.length) return;
+  const named = found.find((i) => !VAGUE_LINE.test(said[i]));
+  return digestOf(strip((named === undefined ? said.slice(Math.max(0, found[0] - 1), found[0] + 5).join("\n") : said[named]).replace(VARYING, "")));
+}
+
+// The letter keeps the names in the order they came: an object lists keys that read as numbers first.
+function digestOf(text) {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
-  for (const c of strip(lines(text).find((line) => ERR.test(line))?.replace(VARYING, "") ?? "")) {
+  for (const c of text) {
     const code = c.codePointAt(0);
     a = Math.imul(a ^ code, 2654435761);
     b = Math.imul(b ^ code, 1597334677);
   }
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("").slice(0, 10);
+  return `e${[a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("").slice(0, 9)}`;
 }
 
 const firstOf = (args, ...keys) => keys.map((key) => args[key]).find(Boolean);
@@ -50,30 +60,48 @@ function editedBy(args) {
   return [...new Set(paths.filter((p) => typeof p === "string").map(baseName))].filter(Boolean);
 }
 
-// What one finished call adds to a state. `failed` is undefined when the agent did not say, and then the output's own markers decide.
-export function reading({ tool, args, command, text }, failed) {
+// What one finished call adds to a state. `failed` is undefined when the agent did not say, and then only a line with the shape of a failure counts:
+// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran.
+export function reading({ tool, args, command, text }, failed, work) {
   const files = EDITS.has(tool) ? editedBy(args) : [];
   let action = tool;
   if (files.length) action = `edit ${files.join(", ")}`;
   else if (command) action = `$ ${clip(strip(command).replace(GAPS, " "), 90)}`;
   else if (tool === "grep" || tool === "glob") action = `${tool} ${clip(String(args.pattern || ""), 40)}`;
   else if (tool === "view") action = `view ${baseName(String(firstOf(args, "path", "file_path") ?? ""))}`;
-  const canFail = CONTENT.has(tool) ? failed === true : failed !== false;
-  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), failure: text && canFail && ERR.test(text) ? failureSignature(text) : undefined };
+  const canFail = CONTENT.has(tool) ? failed === true : (failed ?? FAILED_SHAPE.test(text));
+  const isError = Boolean(text) && canFail && ERR.test(text);
+  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, ran: work && digestOf(work), isPass: failed === false };
+}
+
+// The work passes, so the failures it had are over and count no more.
+function settle(st, ran) {
+  for (const [failure, n] of Object.entries(st.fail_runs[ran] ?? {})) {
+    const all = st.fail_sigs[failure];
+    st.repeated_fail_sigs -= Math.min(n, all - 1);
+    st.error_outputs -= n;
+    if (all > n) st.fail_sigs[failure] = all - n;
+    else delete st.fail_sigs[failure];
+  }
+  delete st.fail_runs[ran];
 }
 
 // Adds one call to the state. `wrote` names the files its shell command wrote.
-export function count(st, { files, action, isTest, failure }, wrote) {
+export function count(st, { files, action, isTest, isError, failure, ran, isPass }, wrote) {
   st.turns++;
+  // A turn left open by a version that kept none.
+  st.fail_runs ??= {};
+  if (ran && isPass) settle(st, ran);
   for (const file of [...files, ...wrote]) {
     st.edit_order.push(file);
     add(st.edit_counts, file);
   }
   if (isTest) st.test_runs++;
+  if (isError) st.error_outputs++;
   if (failure) {
-    st.error_outputs++;
     if (st.fail_sigs[failure]) st.repeated_fail_sigs++;
     add(st.fail_sigs, failure);
+    if (ran) add((st.fail_runs[ran] ??= {}), failure);
   }
   const edits = wrote.length ? `  [edits ${wrote.slice(0, 4).join(", ")}${wrote.length > 4 ? ", ..." : ""}]` : "";
   st.recent = [...st.recent, `${String(st.turns).padStart(3)}: ${action}${failure ? `  [err#${failure}]` : ""}${edits}`].slice(-40);

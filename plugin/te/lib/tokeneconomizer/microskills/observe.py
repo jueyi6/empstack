@@ -182,7 +182,10 @@ _URL_HOST_RE = re.compile(r"https?://([^/\s'\"`]+)")
 ERROR_CLASSES = (
     ("module_missing", re.compile(r"ModuleNotFoundError|No module named|Cannot find module|"
                                   r"ERR_MODULE_NOT_FOUND", re.I)),
-    ("command_missing", re.compile(r"command not found|: not found\b|is not recognized", re.I)),
+    ("command_missing", re.compile(r"command not found|: not found\b|is not recognized|"
+                                   # empstack: the Store's python stub; PowerShell's and cmd's Korean
+                                   r"was not found; run without arguments|\uc6a9\uc5b4\uac00 .*\uc778\uc2dd\ub418\uc9c0 \uc54a|"  # empstack
+                                   r"\ub0b4\ubd80 \ub610\ub294 \uc678\ubd80 \uba85\ub839", re.I)),  # empstack
     # The interpreter started, but the script it was told to run is not where it looked:
     # `python runtests.py` outside the directory that has it.
     ("script_missing", re.compile(r"can't open file .*No such file or directory", re.I)),
@@ -201,7 +204,9 @@ NETWORK_ERRORS = frozenset({"connection_refused", "name_resolution", "unreachabl
 # The command a "not found" line names: `bash: ruff: command not found`, `/bin/sh: 1: ruff: not
 # found`, `zsh: command not found: ruff`, `'ruff' is not recognized ...`.
 _NOT_FOUND_NAME_RE = re.compile(r"([^\s:'\"]+):\s+(?:command\s+)?not found\b(?!:)|"
-                                r"command not found:\s+(\S+)|'([^']+)' is not recognized", re.I)
+                                r"command not found:\s+(\S+)|'([^']+)' is not recognized|"
+                                # empstack: the same in the three forms above
+                                r"(Python) was not found; run|'([^']+)'(?: \uc6a9\uc5b4\uac00|\uc740\(\ub294\) \ub0b4\ubd80)", re.I)  # empstack
 FORM_ERRORS = frozenset({"module_missing", "command_missing", "script_missing",
                          "usage_error", "permission_denied"})
 
@@ -871,6 +876,8 @@ def observe_task(transcript_path, vocab=None, root=None):
             for o in chosen:
                 o.outcome = err
                 o.not_found = bool(missing) and _base(o.head) == missing
+                if missing == "Python" and _base(o.head) in ("python", "python3"):  # empstack: the Store's stub
+                    o.not_found = True  # empstack
             if success:
                 for o in obs:
                     if o.outcome is None:
