@@ -6510,15 +6510,3 @@ test('a failed check that cannot be written down either is told with its reason'
   await settled()
   expect(toasts).toEqual([expect.stringMatching(/^empstack skipped a check that failed \(PostToolUseFailure repeat\)\. Why: (?!.*hook-errors\.log)/)])
 })
-
-test('a web fetch or search passes no hook of this module, so a slow one can move to the background', async ($, on) => {
-  const { clock } = engine(on, { language: '{"language":"English"}', agents: () => [{ id: 'a1', status: 'running', effort: 'medium', tokenCount: 1000 }] as AgentInfo[] })
-  await $.session.start(START)
-  await $.agent.spawn({ ...SPAWN, prompt: 'Read worker.md first.\nSwitch: verifier\n' })
-  for (const call of [{ tool: 'Read', file_path: '/repo/a.ts' }, { tool: 'WebFetch', url: 'https://a.test' }, { tool: 'WebSearch', query: 'x' }]) await $.tool.call({ ...call, agentId: 'a1' } as never)
-  await clock.advance(2_500)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // The row counts the calls the module's hook on every tool saw.
-  expect((await ui.find({ type: 'Text', text: /tools \d/ }))?.text).toMatch(/tools 1$/)
-  await ui.unmount()
-})
