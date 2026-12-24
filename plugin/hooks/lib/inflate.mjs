@@ -128,9 +128,11 @@ function run(input, from, budget) {
 
 export const inflate = (input) => run(input, 0, { left: MAX_OUT }).bytes;
 
-function gzipStart(input) {
-  const flags = input[3];
-  let at = 10;
+const isGzip = (input, at) => input[at] === 0x1f && input[at + 1] === 0x8b && input[at + 2] === 8;
+
+function gzipStart(input, start) {
+  const flags = input[start + 3];
+  let at = start + 10;
   if (flags & 4) at += 2 + (input[at] | (input[at + 1] << 8));
   for (const flag of [8, 16])
     if (flags & flag) {
@@ -151,7 +153,19 @@ export function unpack(input, budget = { left: MAX_OUT }) {
       return undefined;
     }
   };
-  if (input[0] === 0x1f && input[1] === 0x8b && input[2] === 8) return tried(gzipStart(input))?.bytes;
+  if (isGzip(input, 0)) {
+    // A gzip file can hold several members, one after another; 8 bytes of checksum and size end each.
+    const members = [];
+    for (let at = 0; isGzip(input, at); ) {
+      const member = tried(gzipStart(input, at));
+      if (!member) return undefined;
+      members.push(member.bytes);
+      at = member.end + 8;
+    }
+    const all = new Uint8Array(members.reduce((sum, bytes) => sum + bytes.length, 0));
+    members.reduce((at, bytes) => (all.set(bytes, at), at + bytes.length), 0);
+    return all;
+  }
   const zlib = (input[0] & 15) === 8 && ((input[0] << 8) | input[1]) % 31 === 0 && !(input[1] & 32) ? tried(2) : undefined;
   if (zlib) return zlib.bytes;
   const raw = tried(0);

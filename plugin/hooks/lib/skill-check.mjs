@@ -113,11 +113,15 @@ async function walk(dir, io) {
   const links = [];
   let total = 0;
   let isCut = false;
+  let hasGit = false;
   const go = async (at, prefix) => {
     const entries = [...(await io.entries(at))].sort((a, b) => (a.name < b.name ? -1 : 1));
     for (const entry of entries) {
       const path = prefix + entry.name;
-      if (path === ".git") continue;
+      if (path === ".git") {
+        hasGit = true;
+        continue;
+      }
       if (entry.kind === "dir") await go(`${at}/${entry.name}`, `${path}/`);
       else if (entry.kind === "file") {
         if (files.length >= MAX_FILES || total + entry.size > MAX_BYTES) {
@@ -134,7 +138,7 @@ async function walk(dir, io) {
     }
   };
   await go(dir, "");
-  return { files, links, isCut };
+  return { files, links, isCut, hasGit };
 }
 
 function releaseIn(manifest) {
@@ -258,16 +262,19 @@ const isText = (value) => typeof value === "string";
 // A provider that takes no schema can leave a part of a finding out. What it found still counts.
 const whole = (f) => ({ file: isText(f?.file) ? f.file : ".", quote: isText(f?.quote) ? f.quote : "", what: isText(f?.what) ? f.what : isText(f) ? f : JSON.stringify(f).slice(0, 200) });
 
-async function reviewed({ name, language = "English", model = "opus", effort = "medium" }, files, { blocks, leftOut }, io) {
+async function reviewed({ name, language = "English", model = "opus", effort = "medium" }, { files, hasGit }, { blocks, leftOut }, io) {
   const all = batches(blocks);
   const result = { does: [], harmful: [], unresolved: [], isChecked: true };
   if (all.length > MAX_BATCHES) result.unresolved.push({ file: all[MAX_BATCHES][0].file, why: "long" });
   const mark = hex(crypto.getRandomValues(new Uint8Array(8)));
-  const list = files.slice(0, 300).map((f) => `${f.path} (${f.bytes.length} bytes${leftOut.has(f.path) ? ", left out" : ""})`).join("\n");
+  const list = [
+    ...(hasGit ? ['".git" (not read: a file the skill runs from this folder is unresolved)'] : []),
+    ...files.slice(0, 300).map((f) => `${JSON.stringify(f.path)} (${f.bytes.length} bytes${leftOut.has(f.path) ? ", left out" : ""})`),
+  ].join("\n");
   const ask = async (batch, i) => {
     const shown = batch.map((b) => `<file-${mark} path=${JSON.stringify(b.file)}${b.note ? ` note=${JSON.stringify(b.note)}` : ""}>\n${b.text}\n</file-${mark}>`).join("\n\n");
     const part = all.length > 1 ? `\nPart ${i + 1} of ${all.length} of its text.` : "";
-    return io.review({ model, effort, system: REVIEW_RULES, schema: REVIEW_SCHEMA, prompt: `Write each "does" and "what" in ${language}${language === "Korean" ? ", as a short note that ends like 읽음 or 보냄" : ""}.\nSkill folder: ${name}${part}\nIts files:\n${list}\n\n${shown}` });
+    return io.review({ model, effort, system: REVIEW_RULES, schema: REVIEW_SCHEMA, prompt: `Write each "does" and "what" in ${language}${language === "Korean" ? ", as a short note that ends like 읽음 or 보냄" : ""}.\nSkill folder: ${JSON.stringify(name)}${part}\nIts files:\n${list}\n\n${shown}` });
   };
   const answers = await Promise.all(all.slice(0, MAX_BATCHES).map((batch, i) => ask(batch, i).catch((error) => ({ error }))));
   const seen = squashed(blocks.map((b) => b.text).join("\n"));
@@ -330,7 +337,7 @@ async function check(skill, io) {
   const isKnownFolder = (await io.load(folder)) !== undefined;
   if (!isKnownFolder) found.files = await withoutPythonCache(dir, found.files, io);
   const read = await gather(found, packages, isKnownFolder, io);
-  const review = read.blocks.length ? await reviewed(skill, found.files, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
+  const review = read.blocks.length ? await reviewed(skill, found, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
   const open = [...review.unresolved, ...read.unresolved, ...(malware ? [] : [{ file: ".", why: "osv" }])];
   const color = review.harmful.length ? "black" : open.length ? "gray" : "none";
   const verdict = { by: model, ...(kept?.verdict.outside && { outside: kept.verdict.outside }), color, intro, does: review.does.slice(0, 5), traces: color === "none" ? [] : tracesOf(read.blocks), harmful: review.harmful, unresolved: open };
