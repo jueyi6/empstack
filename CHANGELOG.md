@@ -6,6 +6,8 @@
 
 ### Changed
 
+- Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave or its playbook names.
+
 ### Fixed
 
 - Three steps now work as written: `automate-me` dates a skill by its file, not by `git log` in a folder that is no repository; `recall` and the decision-log audit take this session's transcript by its id, not the newest file; review-thread ids come from the watcher's JSON.
