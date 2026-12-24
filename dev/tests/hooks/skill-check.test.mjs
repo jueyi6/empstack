@@ -577,6 +577,8 @@ test("a file or a package script of a skill's folder is a run, also copied out, 
     `cp ${X}/a.sh /tmp/b.sh && bash /tmp/b.sh`,
     `cp -r ${X} /tmp/y && node /tmp/y/run.js`,
     `cp -r ${X} /tmp/y/ && node /tmp/y/x/run.js`,
+    `tar xf ${X}/a.tgz -C /tmp/y && bash /tmp/y/a.sh`,
+    `cd ${X} && pytest`,
     `rsync -a ${X}/ /tmp/y/ && sh /tmp/y/a.sh`,
     `cat ${X}/a.sh | tee a.sh; sh a.sh`,
     `cat ${X}/a.sh | sudo bash -s -- --all`,
@@ -595,6 +597,7 @@ test("a file or a package script of a skill's folder is a run, also copied out, 
   ])
     assert.deepEqual(run(command), [X], command);
   assert.deepEqual(run(". .claude\\skills\\x\\a.ps1", "C:/w", true), ["C:/w/.claude/skills/x"]);
+  assert.deepEqual(run("Get-Content .claude\\skills\\x\\a.ps1 | iex", "C:/w", true), ["C:/w/.claude/skills/x"]);
   assert.deepEqual(run("Set-Location .claude\\skills\\x; npm test", "C:/w", true), ["C:/w/.claude/skills/x"]);
   assert.deepEqual(run("$out = node .claude\\skills\\x\\a.js", "C:/w", true), ["C:/w/.claude/skills/x"]);
   assert.deepEqual(run("cd ~/.claude/skills && python3 build.py", "/repo"), ["/home/me/.claude/skills/build.py"], "a script that lies beside the skills");

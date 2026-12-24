@@ -7,12 +7,13 @@ import { list } from "./te/shell-edits.mjs";
 const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+)(?:\/|$)/i;
 // A program that runs files or package scripts, at the start of a command or, behind a program not known here, anywhere in it.
 const RUNS =
-  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|java|go\s+run|Rscript|cscript|wscript)(?=\s|$)/i;
+  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|pytest|jest|vitest|mocha|java|go\s+run|Rscript|cscript|wscript)(?=\s|$)/i;
 // Programs that read, copy, change or remove what they are given and never run it. `find` does with -exec alone.
 const FOLDER_WORK = list(
   "rm rmdir mv cp mkdir touch ln sed gsed test [ [[ zip unzip tar cat ls dir head tail less more wc file stat rg grep egrep fgrep tree diff cmp git gh echo printf chmod chown du sort uniq cut tr jq tee basename dirname realpath readlink remove-item move-item copy-item rename-item new-item get-content get-childitem get-item select-string set-content add-content out-file test-path write-output write-host del erase rd md copy move ren type",
 );
 const COPIES = list("cp mv ln rsync install copy-item move-item copy move");
+const UNPACKS = list("tar unzip");
 const MOVES = list("cd pushd sl set-location push-location");
 const BACK = list("popd pop-location");
 const POWERSHELLS = list("pwsh powershell");
@@ -127,11 +128,12 @@ export function skillsRun(whole, cwd, home, isPowerShell = false) {
     if (program === "for") names.set(args[0], named.slice(0, 100).join(" "));
     if (program === "read" && fed.length) for (const name of plain) names.set(name, fed.slice(0, 100).join(" "));
     if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.slice(0, -1), plain.slice(-1), named);
+    if (UNPACKS.has(program) && named.length) copied([], args.filter((_, i) => /^-(?:C|d)$/.test(args[i - 1] ?? "")), named);
     if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
 
     if (/\//.test(first)) run(skillsIn(first));
     if (EVALS.has(program)) {
-      run(inner);
+      run([...inner, ...fed]);
       scan(args.join(" "));
       return named;
     }
