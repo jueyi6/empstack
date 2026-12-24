@@ -638,6 +638,28 @@ test("cmd's `cd /d` and a program in the folder a command moved to are followed"
   assert.deepEqual(run(`cmd /c "cd /d ${X} && dir"`), []);
 });
 
+test("a skill named by a variable, a loop, braces or a pattern is found, each value where it stands", () => {
+  const all = "/home/me/.claude/skills";
+  const X = `${all}/x`;
+  const Y = `${all}/y`;
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const [command, skills] of [
+    [`N=x; node ${all}/$N/a.js`, [X]],
+    [`for s in x y; do node ${all}/$s/a.js; done`, [X, Y]],
+    [`for s in x y; do (cd ${all}/$s && npm test); done`, [X, Y]],
+    [`for s in x y; do cp -r ${all}/$s /tmp/$s; node /tmp/$s/a.js; done`, [X, Y]],
+    [`node ${all}/{x,y}/a.js`, [X, Y]],
+    [`for d in ${X} ${Y}; do node "\${d%/}/a.js"; done`, [X, Y]],
+    [`for d in ${all}/*/; do bash "$d/a.sh"; done`, [`${all}/*`]],
+    [`node ${all}/$1/a.js`, [`${all}/$1`]],
+    [`S=${X}; node $S/a.js; S=/repo; ls $S`, [X]],
+    [`S=${X}; [ -d "$S" ] || S=.claude/skills/x; node "$S/a.js"`, [X, "/repo/.claude/skills/x"]],
+    [`S=${X}; cat $S/SKILL.md; S=/repo; node $S/a.js`, []],
+    [`for s in x y; do cat ${all}/$s/SKILL.md; done; node app.js`, []],
+  ])
+    assert.deepEqual(run(command), skills, command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {

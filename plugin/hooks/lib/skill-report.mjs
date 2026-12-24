@@ -289,6 +289,10 @@ export function denial(name, verdict, choice, said) {
 export const unfinishedDenial = (what, { kind, message }) =>
   `[empstack skill security check] ${what} was not run: the check did not finish (${kind === "timeout" ? "it ran out of time" : flat(message ?? "it failed", 200)}). Nothing was found against it. Call it once more. If that fails too, tell the person, and do not run the skill's files another way.`;
 
+// Where a variable nobody could resolve stands for the skill.
+export const unnamedDenial = (name) =>
+  `[empstack skill security check] The command was not run: it names a skill's folder by \`${flat(name, 100)}\`, so the check cannot tell which skill it runs. Write the name out and call it again.`;
+
 // Why a command that installs reported packages was stopped.
 export const installDenial = (malware) =>
   [

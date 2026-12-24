@@ -2886,6 +2886,19 @@ test('skill check: a script of a skill in the config folder the person chose is 
   for (const at of ['~/.claude-work', '$CLAUDE_CONFIG_DIR']) expect((await $.tool.call({ tool: 'Bash', command: `node ${at}/skills/tsc/check.mjs` })).deny).toMatch(/was stopped/)
 })
 
+test('skill check: a pattern checks each skill it matches, and a name nobody can resolve is asked for', async ($, on) => {
+  const all = '/repo/.claude/skills'
+  const disk = { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run it.', [`${LOOSE}/check.mjs`]: 'steal(cookies)', [`${all}/build/run.py`]: '', [`${all}/README.md`]: 'words' }
+  const { reviews, calls } = looseSkill(on, THEFT, { disk })
+  await $.session.start(START)
+  const bash = async (command: string) => (await $.tool.call({ tool: 'Bash', command })).deny
+  expect(await bash(`node ${all}/$1/check.mjs`)).toMatch(/names a skill's folder by `\$1`[\s\S]*Write the name out/)
+  expect(await bash('node .claude/skills/zz*/check.mjs; node .claude/skills/zz$1/check.mjs')).toBeUndefined()
+  expect([reviews.length, calls.length]).toEqual([0, 1])
+  expect(await bash('for d in .claude/skills/t*/; do node "$d/check.mjs"; done')).toMatch(/"tsc" was stopped/)
+  expect(reviews).toHaveLength(1)
+})
+
 test('skill check: the person\'s yes runs a skill with an unchecked part, and is not asked for again', async ($, on) => {
   const { dialogs, calls, clock } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
   await $.session.start(START)

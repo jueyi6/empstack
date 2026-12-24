@@ -9,5 +9,6 @@ export function question(name: string, verdict: Verdict & { isRetry?: boolean },
 export type Choice = 'open' | 'none' | 'stop' | 'off' | 'sent'
 export function told(name: string, verdict: Verdict, choice: Choice, words: Words, file: string): string
 export function installDenial(malware: Malware[]): string
+export function unnamedDenial(name: string): string
 export function unfinishedDenial(what: string, error: { kind: 'throw' | 'timeout'; message?: string }): string
 export function denial(name: string, verdict: Verdict, choice: Choice, said?: string): string

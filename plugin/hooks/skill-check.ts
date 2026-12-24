@@ -7,9 +7,9 @@ import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
-import { canAskOutside, canRun, denial, question, told, unfinishedDenial, wordsIn } from './lib/skill-report.mjs'
+import { canAskOutside, canRun, denial, question, told, unfinishedDenial, unnamedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
-import { skillsRun } from './lib/skill-runs.mjs'
+import { fits, skillsRun } from './lib/skill-runs.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
 import { board } from './switches'
@@ -222,15 +222,27 @@ export async function skillRead($: EngineInterface, { skill, source, path }: { s
   return skill === lastTyped ? (await gate($, skill, slashes(dir)))?.denial : refusal($, skill, slashes(dir))
 }
 
+// The skills a folder in a command stands for: itself, or where it is a pattern (`skills/*`) each that fits.
+async function skillsLike($: EngineInterface, dir: string) {
+  // A path that cannot be looked at goes to the check, which stops it with the reason.
+  if (await $.fs.exists(dir).catch(() => true)) return [dir]
+  const [, all = '', name = ''] = /^(.*)\/([^/]*[$*?[][^/]*)$/.exec(dir) ?? []
+  const entries = name ? await $.fs.list(all).catch(() => []) : []
+  return entries.filter(({ name: own, kind }) => fits(own, name, kind === 'file')).map(({ name: own }) => `${all}/${own}`)
+}
+
 export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
   const [cwd, { home }, claudeDir] = await Promise.all([$.session.cwd(), placesOf($), configDir($)])
-  for (const dir of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)) {
-    // A path that cannot be looked at goes to the check, which stops it with the reason.
-    if (!(await $.fs.exists(dir).catch(() => true))) continue
-    const denied = await refusal($, dir.slice(dir.lastIndexOf('/') + 1), dir)
-    if (denied) return denied
+  for (const named of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)) {
+    const skills = await skillsLike($, named)
+    const name = named.slice(named.lastIndexOf('/') + 1)
+    if (skills.length && !skills.includes(named) && name.includes('$')) return unnamedDenial(name)
+    for (const dir of skills) {
+      const denied = await refusal($, dir.slice(dir.lastIndexOf('/') + 1), dir)
+      if (denied) return denied
+    }
   }
 }
 

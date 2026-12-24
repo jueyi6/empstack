@@ -38,21 +38,56 @@ const ASSIGNS = /(?:^|[\s;&|(])(?:\$(?:env:)?([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*
 const TEXT_ALONE = /(^|[;\n{])[ \t]*\$[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*')[ \t]*(?=[;\r\n}]|$)/g;
 const LONGEST_VALUE = 400;
 
-const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){1,400}))?\}|(?:env:)?([A-Za-z_]\w*))/gi;
+const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){1,400})|%[^{}]*)?\}|(?:env:)?([A-Za-z_]\w*))/gi;
+// A value that is a path or a name.
+const NAMES = /[\\/]|^[\w.@-]+$/;
+// What stands before an assignment that may not happen, so that the value before it counts too.
+const MAYBE = /(?:\|\||\)|\b(?:then|else|do))\s*$/;
 
-// The command with each variable it sets to a path, or gives such a default, written out where it is used.
+// Words with braces as the words they stand for: `{a,b}/c` is `a/c` and `b/c`.
+const BRACES = /\{([^{}\n"']*,[^{}\n"']*)\}/;
+function spread(word) {
+  const all = [word];
+  for (let i = 0; i < all.length && word.length <= 4000; ) {
+    const braces = all.length < 100 && BRACES.exec(all[i]);
+    if (!braces) i++;
+    else all.splice(i, 1, ...braces[1].split(",").map((one) => all[i].slice(0, braces.index) + one + all[i].slice(braces.index + braces[0].length)));
+  }
+  return all;
+}
+const gathered = (words) => (words.length > 1 ? `{${words.join(",")}}` : words[0]);
+
+// The command with each variable it sets to a path or a name, or gives a path as its default, written out where it is used.
 function spelledOut(command, claudeDir) {
   const values = new Map([["CLAUDE_CONFIG_DIR", claudeDir]]);
   const fill = (text) => text.replace(USED, (as, braced, other, bare) => values.get(braced ?? bare) ?? (/[\\/]/.test(other) ? fill(other) : as));
-  for (const [, shell, plain, ...value] of command.matchAll(ASSIGNS)) {
-    const text = fill(value.find((v) => v !== undefined));
-    if (/[\\/]/.test(text) && text.length <= LONGEST_VALUE) values.set(shell ?? plain, text);
+  let out = "";
+  let last = 0;
+  for (const { 0: whole, 1: shell, 2: plain, index } of command.matchAll(ASSIGNS)) {
+    out += fill(command.slice(last, index));
+    last = index + whole.length;
+    const name = shell ?? plain;
+    const at = whole.indexOf("=") + 1;
+    const value = fill(whole.slice(at));
+    const text = value.trim().replace(/^(["'])(.*)\1$/s, "$2");
+    const before = MAYBE.test(command.slice(Math.max(0, index - 20), index)) ? values.get(name) : undefined;
+    // PowerShell's `$v = node -v` holds what the program printed.
+    if ((shell && !/^["']/.test(value.trim()) ? /[\\/]/ : NAMES).test(text) && text.length <= LONGEST_VALUE) values.set(name, before && before !== text ? gathered([before, text]).slice(0, 4000) : text);
+    else if (!before) values.delete(name);
+    out += whole.slice(0, at) + value;
   }
-  return fill(command.replace(TEXT_ALONE, "$1"));
+  return (out + fill(command.slice(last))).replace(TEXT_ALONE, "$1");
 }
 
 // A word as the paths it can hold: itself, and where it is a text of its own (`-c "..."`, `"$(...)"`) the words in it.
-const piecesOf = (word) => (/[\s;|&<>()`"']/.test(word) ? [...(/^(?:[/~.]|[A-Za-z]:\/)/.test(word) ? [word] : []), ...word.split(/[\s;|&<>()`"',]+/)] : [word]);
+const piecesOf = (word) => (/[\s;|&<>()`"']/.test(word) ? [...(/^(?:[/~.{]|[A-Za-z]:\/)/.test(word) ? [word] : []), ...word.split(/[\s;|&<>()`"',]+/)] : [word]);
+
+// Whether a folder's name, or a script's beside the skills, can be what a pattern or an unresolved variable in `pattern` stands for.
+export function fits(name, pattern, isFile = false) {
+  if (name.startsWith(".") || name === "synced" || (isFile && (!pattern.includes(".") || TEXT.test(name)))) return false;
+  const source = pattern.replace(/\$(?:\{[^}]*\}|\w+)/g, "*").replace(/[\\^$.|+(){}[\]]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".").replace(/\\\[!?(.*?)\\\]/g, ".");
+  return new RegExp(`^${source}$`, "i").test(name);
+}
 
 // The files a command's output goes to, and its words without them.
 function redirected(argv) {
@@ -80,9 +115,10 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
   let before = cwd;
   const pushed = [];
 
-  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
-  const pathOf = (word) => absolute(HOME_NAME.test(word) ? word : word.replace(UNKNOWN_ROOT, "."), from, home);
-  const skillsAt = (path) => {
+  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)(?:%[^{}]*)?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  const pathOf = (word) => gathered(spread(word).map((one) => absolute(HOME_NAME.test(one) ? one : one.replace(UNKNOWN_ROOT, "."), from, home)));
+  const skillsAt = (path) => spread(path).flatMap(skillAt);
+  const skillAt = (path) => {
     const own = SKILL_FOLDER.exec(path)?.[1];
     if (own) return [own];
     const [theirs] = (path.toLowerCase().startsWith(chosen.toLowerCase()) && CHOSEN.exec(path.slice(chosen.length))) || [];
@@ -100,8 +136,7 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
   const run = (skills) => skills.forEach((skill) => found.add(skill));
 
   function copied(sources, to, skills) {
-    for (const file of to) {
-      const path = pathOf(file).replace(/\/+$/, "");
+    for (const path of to.flatMap((file) => spread(pathOf(file)))) {
       // A copy into the folder the command stands in is known by its own name alone.
       const isAround = `${absolute(".", from, home)}/`.startsWith(`${path}/`);
       for (const at of [...(isAround ? [] : [path]), ...sources.map((source) => `${path}/${source.replace(/\/+$/, "").split("/").at(-1)}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
@@ -117,7 +152,7 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
     if (to.length && (named.length || fed.length)) copied([], to, [...named, ...fed]);
     if (!argv.length) {
       const [, name] = /^(\w+)=$/.exec(rest.at(-1) ?? "") ?? [];
-      if (name && inner.length) names.set(name, inner.slice(0, 100).join(" "));
+      if (name && inner.length) names.set(name, gathered(inner.slice(0, 100)));
       return named;
     }
     const [first, ...args] = argv;
@@ -134,8 +169,11 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
       return named;
     }
     if (BACK.has(program)) from = pushed.pop() ?? from;
-    if (program === "for") names.set(args[0], named.slice(0, 100).join(" "));
-    if (program === "read" && fed.length) for (const name of plain) names.set(name, fed.slice(0, 100).join(" "));
+    if (program === "for" || program === "select") {
+      const items = args.slice(2).filter((item) => /^[^\s,"'`]+$/.test(item));
+      if (named.length || items.length) names.set(args[0], gathered((named.length ? named : items).slice(0, 100)));
+    }
+    if (program === "read" && fed.length) for (const name of plain) names.set(name, gathered(fed.slice(0, 100)));
     if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.slice(0, -1), plain.slice(-1), named);
     if (UNPACKS.has(program) && named.length) copied([], args.filter((_, i) => /^-(?:C|d)$/.test(args[i - 1] ?? "")), named);
     if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
