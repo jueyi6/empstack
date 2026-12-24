@@ -1,4 +1,5 @@
 // Which loose skills a shell command runs a file of, read without running it.
+import { claudeDir as claudeDirOf } from "./paths.mjs";
 import { fromPowerShell, programOf, splitFindExpression, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { list } from "./te/shell-edits.mjs";
@@ -166,7 +167,7 @@ function redirected(argv) {
 export const skillsRun = (...given) => readRuns(...given).skills;
 
 // The same, with those of them whose files the command itself fetches or puts there before it runs them: no check could read these.
-export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${home}/.claude`) {
+export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = claudeDirOf({}, home) ?? "") {
   // Most commands stop here, since every shell call comes this way.
   if (![whole, cwd, home].some((text) => /skills/i.test(text))) return { skills: [], fresh: [] };
   const chosen = claudeDir.replace(/\\/g, "/");
