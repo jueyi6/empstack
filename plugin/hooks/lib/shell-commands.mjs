@@ -125,6 +125,8 @@ export function words(command) {
     } else if (/\s/.test(c) && c !== "\n") end();
     else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
     else {
+      // `word>file` is two words; `2>file`, `*>file` and `>>` are one.
+      if ((c === ">" || c === "<") && inner !== "((" && word !== undefined && !/^(?:\d+|\*|.*[<>])$/s.test(word)) end();
       // Ordinary characters are taken as one piece, which keeps a long command cheap.
       ORDINARY.lastIndex = i + 1;
       const more = ORDINARY.exec(command)[0];
