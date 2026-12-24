@@ -4271,7 +4271,7 @@ test('auto memory turned off in the environment leaves the memory rules out of t
 test('a session starts with the note and the learned facts after what the hooks beneath add, its notices as lines in the transcript, and its upkeep behind the saved document', async ($, on) => {
   const found: unknown[] = []
   const { disk, runs, toasts, transcriptLines } = engine(on, {
-    disk: { ...tePin(), [`${TE}/repos/repo-1/claude/injection.json`]: JSON.stringify({ masked: true, rendered: FACTS }), '/usr/bin/sh': '' },
+    disk: { ...tePin(), [`${TE}/repos/repo-1/claude/injection.json`]: JSON.stringify({ masked: true, rendered: FACTS }), [`${TE}/repos/repo-1/claude/untool.json`]: '{"proposal":["CronList"],"auto_apply_refused":"no"}', '/usr/bin/sh': '' },
     beneath: event => (event === 'classic.SessionStart' ? { additionalContext: ['beneath'] } : {}),
     run: (argv, disk) => void (argv.includes('upkeep') && found.push(teDoc(disk).injected_chars)),
   })
@@ -4280,7 +4280,7 @@ test('a session starts with the note and the learned facts after what the hooks 
   expect([beneath, facts, rest]).toEqual(['beneath', FACTS, []])
   expect(note).toMatch(/^empstack is this user's engineering workflow: /)
   await $.classic.SessionEnd(END)
-  expect([toasts, transcriptLines]).toEqual([[], [expect.stringMatching(/^TokenEconomizer: added 1 learned fact\(s\) about /)]])
+  expect([toasts, transcriptLines]).toEqual([[], [expect.stringMatching(/^TokenEconomizer: 1 tool\(s\) went unused /)]])
   expect(found).toEqual([FACTS.length])
   expect(detached(runs)).toEqual([[true, `${TE}/repos/repo-1/claude/upkeep.log`, ['upkeep', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']], FOLD()])
   expect(teDoc(disk).source).toBe('startup')

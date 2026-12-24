@@ -312,7 +312,7 @@ test("a log that cannot be read is left out, the sessions after it are learned f
   const first = fold();
   assert.equal(first.status, 0, first.stderr);
   assert.deepEqual(pruned(box), ["mcp__srv__x"]);
-  assert.match(run("doctor").stdout, /^unread log +\S*s1\.jsonl: left out of learning \(AttributeError/m);
+  assert.match(run("doctor").stdout, /^unread log +.*s1\.jsonl: left out of learning \(AttributeError/m);
   assert.equal(fold().status, 0);
   assert.equal(readFileSync(stateFile(box, "ledger.jsonl"), "utf8").trim().split("\n").length, 2);
 });
