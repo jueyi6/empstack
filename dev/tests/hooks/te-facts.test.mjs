@@ -288,3 +288,29 @@ test("a killed fold's copy of the conversation goes at the next session start, a
   assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
   assert.deepEqual([killed, running, other].map((dir) => existsSync(dir)), [false, true, true]);
 });
+
+// What becomes of a fact and a named feature the model proposes with `pattern`, after three sessions that ran `command`.
+const PROPOSE = `
+import json, sys, time
+from tokeneconomizer.microskills.distiller import Distiller
+from tokeneconomizer.microskills.observe import GENERIC
+q = json.load(sys.stdin)
+d = Distiller("r", vocab=GENERIC)
+for i, log in enumerate(q["logs"]):
+    d.update(log, iid=f"s{i}")
+fact = lambda detector: {"id": "f", "claim": "c", "injection": "i", "cite": ["s0", "s1", "s2"], "detector": detector}
+began = time.monotonic()
+said = {name: [d._admit_extractor({"name": name, "kind": "out_regex", "pattern": p}), d._admit(dict(fact({"scope": "ran_checks", "confirm": p}), id=name))[1]] for name, p in q["patterns"].items()}
+said["contradict"] = d._admit(dict(fact({"scope": "ran_checks", "confirm": "npm test", "contradict": "."}), id="contradict"))[1]
+print(json.dumps({"said": said, "took": time.monotonic() - began}))
+`;
+
+test("a model's pattern that matches anything is no evidence, and one that would run for ever is stopped", needsPython, () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-propose-"));
+  const logs = times(3, [["npm test", `${"a".repeat(60)}!\n3 passed`]]).map((calls, i) => shellLog(join(dir, `s${i}.jsonl`), dir, calls));
+  const patterns = { any: ".", space: "\\s", empty: "x*", word: "(?i)[a-z]{3,}", long: "a".repeat(401), endless: "(a+)+$", real: "\\d+ passed" };
+  const { said, took } = inPython(PROPOSE, { logs, patterns });
+  const refused = [false, "grounding-fail(0/2)"];
+  assert.deepEqual(said, { any: refused, space: refused, empty: refused, word: refused, long: refused, endless: refused, real: [true, "admitted"], contradict: "bad-regex" });
+  assert.ok(took < 20, `${took} s`);
+});

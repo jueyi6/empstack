@@ -180,6 +180,7 @@
 - TokenEconomizer: a session log it cannot read is left out, and `te doctor` names it. One such log ended all later learning in the repository, with nothing said.
 - TokenEconomizer: a forked session counts only what was said after the fork. Its copied history counted again as unused tools, tokens and failures, so one failure could become a fact.
 - TokenEconomizer: when a learning run was killed on Windows, a full copy of the conversation stayed in the temp folder. The next session start deletes such copies once they are an hour old.
+- TokenEconomizer: with `microskills=on`, a pattern the model writes that matches any text, such as `.`, no longer proves a fact, and one that would search for ever is stopped after 3 seconds and refused. It could keep a learning run busy without end.
 
 ## 0.15.51.28 (2026-12-24)
 

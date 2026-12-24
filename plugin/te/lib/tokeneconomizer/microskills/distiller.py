@@ -16,11 +16,13 @@ ever retires a fact, revising it cannot manufacture credibility, and the earned 
 The proposer's effective-token cost accrues on `Distiller.opt_tokens`, which the caller charges
 to the ledger as overhead.
 """
+import functools            # empstack
 import glob
 import json
 import os
 import re
 import subprocess
+import sys                  # empstack
 
 from .. import redact       # empstack
 from ..names import repo_filename
@@ -276,13 +278,72 @@ def proposer_view(dg):
     return {k: v for k, v in dg.items() if not k.startswith("_")}
 
 
-def _rx(pat):
-    if not pat or not isinstance(pat, str):
-        return None
+# ---- empstack: a pattern the model wrote, searched in a process that can be stopped ------
+# `re` cannot be interrupted, and a pattern such as `(a+)+$` can take hours on one line. The
+# child ends itself from a thread that needs no lock Python holds.
+_SEARCHER = """
+import faulthandler, json, re, sys
+for line in sys.stdin:
+    pattern, text, limit = json.loads(line)
+    faulthandler.dump_traceback_later(limit, exit=True)
+    found = re.search(pattern, text) is not None
+    faulthandler.cancel_dump_traceback_later()
+    print(int(found), flush=True)
+"""
+SEARCH_S = 3
+# A pattern that finds something here, or in nothing at all, says nothing about a session.
+_ANY_TEXT = ("", "Lorem ipsum dolor sit amet,\nconsetetur 1234 sadipscing elitr.")
+_searcher = None
+
+
+class _Pattern:
+    def __init__(self, pat):
+        self.pattern, self.too_slow = pat, False
+
+    def search(self, text):
+        global _searcher
+        if self.too_slow:
+            return False
+        try:
+            if _searcher is None:
+                _searcher = subprocess.Popen(
+                    [sys.executable, "-I", "-S", "-B", "-c", _SEARCHER], stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    creationflags=0x08000000 if os.name == "nt" else 0)     # CREATE_NO_WINDOW
+            _searcher.stdin.write(json.dumps([self.pattern, text, SEARCH_S]).encode() + b"\n")
+            _searcher.stdin.flush()
+            answer = _searcher.stdout.readline().strip()
+        except OSError:
+            answer = b""
+        if not answer:
+            self.too_slow = True
+            if _searcher is not None:
+                _searcher.kill()
+                _searcher.communicate()
+                _searcher = None
+        return answer == b"1"
+
+
+@functools.lru_cache(maxsize=None)
+def _pattern(pat):
     try:
-        return re.compile(pat)
-    except re.error:
+        re.compile(pat)
+    except (re.error, OverflowError, RecursionError):
         return None
+    found = _Pattern(pat)
+    return None if any(found.search(t) for t in _ANY_TEXT) else found
+
+
+def _rx(pat):
+    if not pat or not isinstance(pat, str) or len(pat) > MAX_LINE:         # empstack: the length
+        return None
+    found = _pattern(pat)                                                  # empstack
+    return None if found is None or found.too_slow else found              # empstack
+
+
+def _patterns_ok(detector):                                                # empstack
+    """Can each pattern of a detector be searched, and does it say anything?"""
+    return all(_rx(detector[k]) for k in ("confirm", "contradict") if detector.get(k))
 
 
 # ---- detector DSL: host-executable, no LLM at eval time --------------------
@@ -792,6 +853,9 @@ class Distiller(Forgetting):
         for dg in self.window:
             cmds = _reparse_cmds(dg)
             dg.setdefault("features", {})[ex.name] = ex.compute(cmds)
+        if ex.rx.too_slow:                              # empstack
+            del self.extractors[ex.name]                # empstack
+            return False                                # empstack
         return True
 
     # ---- fact admission: new id = append; existing id = contradict-only revise --
@@ -871,6 +935,8 @@ class Distiller(Forgetting):
             hits = self._ground(spec)
             if hits < MIN_CITE:
                 return False, f"grounding-fail({hits}/{MIN_CITE})"
+            if not _patterns_ok(spec.get("detector") or {}):       # empstack
+                return False, "bad-regex"                          # empstack
             if self.forgotten and self._restates_forgotten(spec):
                 return False, "restates-forgotten"
             spec.setdefault("rev", 1)
@@ -999,7 +1065,8 @@ class Distiller(Forgetting):
         self.opt_tokens = d.get("opt_tokens", 0.0)
         self.last_propose = d.get("last_propose", -1)
         self.extractors = {k: Extractor(v) for k, v in d.get("extractors", {}).items()}
-        self.facts = {k: Fact.from_dict(v) for k, v in d.get("facts", {}).items()}
+        self.facts = {k: Fact.from_dict(v) for k, v in d.get("facts", {}).items()
+                      if _patterns_ok(v["spec"].get("detector") or {})}    # empstack
         self.window = list(d.get("window") or [])[-WINDOW:]
         self.raw_window = [[(c, "") for c in cmds] for cmds in d.get("raw_cmds") or []]
         self.forgotten = dict(d.get("forgotten") or {})
