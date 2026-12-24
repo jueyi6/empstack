@@ -183,6 +183,7 @@
 - TokenEconomizer: when a learning run was killed on Windows, a full copy of the conversation stayed in the temp folder. The next session start deletes such copies once they are an hour old.
 - TokenEconomizer: with `microskills=on`, a pattern the model writes that matches any text, such as `.`, no longer proves a fact, and one that would search for ever is stopped after 3 seconds and refused. It could keep a learning run busy without end.
 - Loop guard: with `loopguard_aggr=aggressive`, a judge call that failed or gave no verdict no longer interrupts Claude with a redirect. It counted as "could not tell".
+- `/empstack:te-toolprune measure`: the command's text now says that it sends two small paid requests.
 
 ## 0.15.51.28 (2026-12-24)
 
