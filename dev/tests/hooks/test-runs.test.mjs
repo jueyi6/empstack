@@ -224,7 +224,7 @@ test("timeout with a valued option still wraps the runner", { skip: spawnSync("b
   const work = mkdtempSync(join(tmpdir(), "empstack-work-"));
   const file = join(work, "y.test.mjs").replaceAll("\\", "/");
   writeFileSync(file, 'import { test } from "node:test";\ntest("ok", () => {});\n');
-  const r = sh(`timeout -s KILL 60 node --test '${file}' | tail -1`);
+  const r = sh(`timeout -s KILL 60 node --test '${file}' | tail -1`, "bash", programs({ timeout: TIMEOUT }).env);
   assert.equal(list(r.runs).filter((n) => n.endsWith(".rc")).length, 1, r.stderr);
 });
 
@@ -258,6 +258,9 @@ function programs(files) {
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
   return { dir: dir.replaceAll("\\", "/"), env: { [key]: [dir, process.env[key]].join(delimiter) } };
 }
+
+// macOS has no `timeout`, and a name that is not installed gets no function.
+const TIMEOUT = 'while case $1 in -s | -k) ;; *) false ;; esac; do shift 2; done; shift; exec "$@"';
 
 // The line sets PATH before the environment script is sourced, as a login shell's profile does.
 function withPath(path, cmd) {
@@ -326,7 +329,7 @@ const RUNNERS = [
 test("every runner it names has its failing run kept with stderr, counted, and its first failure shown", async () => {
   const work = mkdtempSync(join(tmpdir(), "empstack-work-"));
   const script = 'head -1 "$OUT" >&2; tail -n +2 "$OUT"; exit $CODE';
-  const files = Object.fromEntries(["pytest", "python", "python3", "npm", "pnpm", "yarn", "npx", "bunx", "bun", "go", "cargo"].map((name) => [name, script]));
+  const files = { timeout: TIMEOUT, ...Object.fromEntries(["pytest", "python", "python3", "npm", "pnpm", "yarn", "npx", "bunx", "bun", "go", "cargo"].map((name) => [name, script])) };
   for (const [i, [run, output, code, counted, failure]] of RUNNERS.entries()) {
     const OUT = join(work, `${i}.txt`).replaceAll("\\", "/");
     writeFileSync(OUT, `${output.join("\n")}\n`);
