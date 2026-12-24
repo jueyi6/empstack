@@ -56,6 +56,7 @@
 - docs: `/empstack:te-toolprune` says that `measure` sends two paid requests.
 - docs: the features page says that the bug review can come a second time when the fixes after it add 20 or more lines.
 - docs: a new reference page lists every switch, everything that leaves the computer, and everything that spends money or plan use on its own.
+- docs: the sidebar section of the features page is the same in both languages, in short paragraphs, with the labels the sidebar shows, and links to the reference page for the switches.
 
 ### Fixed
 
