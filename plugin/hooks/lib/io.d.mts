@@ -53,6 +53,8 @@ export type Io = {
   deniedTools?(): Promise<string[] | undefined>
   /** The tools the model can call now, deferred ones included and denied or hidden ones not; only the module has it. */
   toolNames?(): Promise<string[]>
+  /** Whether ToolSearch, the one way back for a pruned tool, is in this session: not under `ENABLE_TOOL_SEARCH=false`. Only the module has it. */
+  hasToolSearch?(): Promise<boolean>
   /** The option the person picked, or their own words; rejects with no answer. Only the module has it. */
   ask?(question: string, header: string, options: string[]): Promise<string>
   /** The session's subagents, none where the engine lists none. */

@@ -285,7 +285,9 @@ async function readLeftOut(input, io, sid) {
   const at = first && !first.repo ? await look(input, io, await identity(input.cwd, first.env, io)) : first;
   if (!at || at.cfg.toolprune === "off" || at.cfg.shadow) return NONE;
   const [session, applied] = (await Promise.all([`${at.store}/sessions/${sid}.json`, `${at.store}/untool_applied.json`].map((path) => io.read(path)))).map(json);
-  return leaving(session?.pruned_seen ?? (await appliedIn(applied, at.repo.root, io)).removed, input, io);
+  const listed = session?.pruned_seen ?? (await appliedIn(applied, at.repo.root, io)).removed;
+  if (listed.length && (await io.hasToolSearch?.()) === false) return NONE;
+  return leaving(listed, input, io);
 }
 
 export async function userPrompt(input, io) {

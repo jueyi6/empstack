@@ -257,6 +257,7 @@ export function io($: EngineInterface): Io {
       const [tools, { hidden }] = await Promise.all([$.tool.list(), leftOutOf($, made)])
       return tools.map(tool => tool.name).filter(name => !hidden.has(name))
     },
+    hasToolSearch: () => $.tool.list().then(tools => tools.length === 0 || tools.some(tool => tool.name === 'ToolSearch'), () => true),
     keptDays: () => $.settings.read({ key: 'cleanupPeriodDays' }).then(days => (typeof days === 'number' ? days : undefined), () => undefined),
     memoryOn: async () => {
       const read = (key: string) => $.settings.read({ key }).catch(() => undefined)

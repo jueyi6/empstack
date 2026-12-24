@@ -3779,6 +3779,14 @@ test("tool pruning hides its MCP tools from the session, folds its built-in ones
   expect(runs).toEqual([])
 })
 
+test('a session without ToolSearch, which could bring no pruned tool back, keeps them all and hears of none', async ($, on) => {
+  const listed = POOL.filter(({ name }) => name !== 'ToolSearch')
+  pruning(on, { listed: listed as never })
+  const started = (await $.session.start(START)) as { context?: string[] }
+  expect(JSON.stringify(started)).not.toContain('Tool pruning left out')
+  expect(await offers($)).toContain('mcp__gh__issue')
+})
+
 test("one search for a pruned tool loads it, in the conversation that searched and the process that resumes it", async ($, on) => {
   const { disk, runs } = pruning(on)
   await $.session.start(START)
@@ -4038,7 +4046,7 @@ test('a session starts with the note and the learned facts after what the hooks 
   const { disk, runs, toasts, transcriptLines } = engine(on, {
     disk: { ...tePin(), [`${TE}/repos/repo-1/claude/injection.json`]: JSON.stringify({ masked: true, rendered: FACTS }), '/usr/bin/sh': '' },
     beneath: event => (event === 'classic.SessionStart' ? { additionalContext: ['beneath'] } : {}),
-    run: (argv, disk) => void (argv.includes('upkeep') && found.push(teDoc(disk).injected_text)),
+    run: (argv, disk) => void (argv.includes('upkeep') && found.push(teDoc(disk).injected_chars)),
   })
   await $.session.start(START)
   const { additionalContext: [beneath, note, facts, ...rest] = [] } = await $.classic.SessionStart(starting('startup'))
@@ -4046,7 +4054,7 @@ test('a session starts with the note and the learned facts after what the hooks 
   expect(note).toMatch(/^empstack is this user's engineering workflow: /)
   await $.classic.SessionEnd(END)
   expect([toasts, transcriptLines]).toEqual([[], [expect.stringMatching(/^TokenEconomizer: added 1 learned fact\(s\) about /)]])
-  expect(found).toEqual([FACTS])
+  expect(found).toEqual([FACTS.length])
   expect(detached(runs)).toEqual([[true, `${TE}/repos/repo-1/claude/upkeep.log`, ['upkeep', '--session', 'S1', '--host', 'claude', '--cwd', '/repo']], FOLD()])
   expect(teDoc(disk).source).toBe('startup')
 })
