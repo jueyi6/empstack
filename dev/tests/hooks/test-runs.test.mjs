@@ -299,6 +299,31 @@ test("a watch run under a filter is not held back for its end", () => {
   assert.equal(list(r.runs).filter((n) => n.endsWith(".rc")).length, 1, "only the run told not to watch is kept");
 });
 
+const SHELLS = ["bash", "sh", "zsh"].filter((shell) => spawnSync(shell, ["-c", "exit 0"]).status === 0);
+
+test("under set -e, set -u and noclobber a run shows its output, keeps its exit code and leaves a record", () => {
+  const { env } = programs({ pytest: "echo first; echo last; exit ${CODE:-0}", yarn: "echo installed" });
+  for (const shell of SHELLS)
+    for (const options of ["set -e", "set -eu", "set -euC"])
+      for (const code of ["0", "3"]) {
+        const at = `${shell}, ${options}, exit ${code}`;
+        const plain = sh(`${options}; pytest; echo after`, shell, { ...env, CODE: code });
+        assert.deepEqual([plain.stdout, plain.status], code === "0" ? ["first\nlast\nafter\n", 0] : ["first\nlast\n", 3], `${at}: ${plain.stderr}`);
+        const piped = sh(`${options}; { pytest; echo after; } 2>&1 | cat`, shell, { ...env, CODE: code });
+        assert.equal(piped.stdout, code === "0" ? "first\nlast\nafter\n" : "first\nlast\n", `${at}, piped: ${piped.stderr}`);
+        assert.deepEqual(list(piped.runs).filter((n) => n.endsWith(".rc")).map((n) => readFileSync(join(piped.runs, n), "utf8")), [`${code}\n`], at);
+        assert.equal(sh(`${options}; yarn; yarn | cat`, shell, env).stdout, "installed\ninstalled\n", at);
+      }
+});
+
+test("a failing run under set -euo pipefail ends the script with its own code, also when head closes the pipe", () => {
+  const { env } = programs({ pytest: "i=0; while [ $i -lt 20000 ]; do echo line $i; i=$((i+1)); done; exit 3" });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    const r = sh("set -euo pipefail; pytest 2>&1 | head -1; echo after", shell, env);
+    assert.deepEqual([r.stdout, r.status], ["line 0\n", 3], `${shell}: ${r.stderr}`);
+  }
+});
+
 test("errors sent to a file of their own stay out of the filtered output", () => {
   const { env } = programs({ pytest: "echo out; echo err >&2" });
   const r = sh(`f=$(mktemp); pytest 2>"$f" | cat; echo "file: $(cat "$f")"; pytest 2>&1 | sort`, "bash", env);

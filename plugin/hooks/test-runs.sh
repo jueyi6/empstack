@@ -10,10 +10,11 @@ __empstack_test() {
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   { [ -n "$EMPSTACK_TEST_RUNS" ] && mkdir -p "$__es_d" && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
   printf '%s\n' "$*" >"$__es_f.cmd"
-  if [ /dev/stdout -ef /dev/stderr ]; then command "$@" >"$__es_f" 2>&1; else command "$@" >"$__es_f"; fi
-  __es_rc=$?
+  # Under `set -e` a bare failing line would end the shell before the output is printed; `>|` writes under noclobber too.
+  __es_rc=0
+  if [ /dev/stdout -ef /dev/stderr ]; then command "$@" >|"$__es_f" 2>&1 || __es_rc=$?; else command "$@" >|"$__es_f" || __es_rc=$?; fi
   printf '%s\n' "$__es_rc" >"$__es_f.rc"
-  cat "$__es_f" 2>/dev/null
+  cat "$__es_f" 2>/dev/null || :
   return "$__es_rc"
 }
 
@@ -39,13 +40,13 @@ __empstack_is_test() {
       done
       return 1 ;;
     npm | pnpm | yarn)
-      case $1 in
+      case ${1-} in
         test | t) return 0 ;;
-        run | run-script) case $2 in test | test:*) return 0 ;; esac ;;
+        run | run-script) case ${2-} in test | test:*) return 0 ;; esac ;;
       esac
       return 1 ;;
-    npx | bunx) case $1 in vitest | jest) return 0 ;; esac; return 1 ;;
-    bun | go | cargo) [ "$1" = test ] ;;
+    npx | bunx) case ${1-} in vitest | jest) return 0 ;; esac; return 1 ;;
+    bun | go | cargo) [ "${1-}" = test ] ;;
     *) return 1 ;;
   esac
 }

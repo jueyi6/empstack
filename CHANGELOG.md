@@ -143,6 +143,7 @@
 - The PR watcher writes a `WAITING` line only when what it waits for changes. An hour of a long build put the same line in Claude's context 60 times.
 - Asking the PR watcher for the status once (`--status-only`) always answers at once. With GitHub's rate limit used up it waited up to an hour; it now says that the limit is used up and when to ask again.
 - Worktree cleanup no longer calls a worktree `safe` to delete when it holds edits that git was told to ignore in a tracked file (`skip-worktree`, `assume-unchanged`), such as your own settings. It shows them as `+hidden`.
+- A command under `set -u` can run a bare `yarn` again: it stopped with `$1: unbound variable` and installed nothing. A test run into a pipe now runs under noclobber (`set -C`, also from your shell profile), where it never started, and under `set -e` it shows its output in every shell.
 
 ## 0.15.51.28 (2026-12-24)
 
