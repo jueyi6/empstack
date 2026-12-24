@@ -364,7 +364,8 @@ def claude_success_code(name, args, resp=None):
     the command ran (`loopguard.exit_status_covers`); else None, and the markers decide."""
     from ..loopguard.state import canon_tool
     from ..loopguard.turn import exit_status_covers
-    if canon_tool(name) != "bash" or (isinstance(resp, dict) and resp.get("interrupted")):
+    if canon_tool(name) != "bash" or (isinstance(resp, dict) and (  # empstack: or still running
+            resp.get("interrupted") or resp.get("backgroundTaskId"))):  # empstack
         return None
     cmd = args.get("command") if isinstance(args, dict) else None
     return 0 if exit_status_covers(cmd) else None

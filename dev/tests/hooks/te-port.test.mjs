@@ -99,6 +99,14 @@ test("one failure that keeps coming back is still caught, whatever passes in bet
   }
 });
 
+test("a test run sent to the background has not passed yet, so the failures before it still count", needsPython, () => {
+  const run = { ...ran("npm test", ""), tool_response: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b1" } };
+  const calls = Array.from({ length: 9 }, () => [edit("b.mjs"), failed("npm test", "ValueError: bad value 12"), run]).flat();
+  assert.equal(decisions(calls).found[0]?.action, "nudge");
+  const read = "import json, sys\nfrom tokeneconomizer.plugin.hosts import ClaudeCode\nprint(json.dumps(ClaudeCode().tool_call(json.load(sys.stdin))[3]))";
+  assert.deepEqual([toolCall(run, []).code, inPython(read, run)], [undefined, null]);
+});
+
 test("a judge call that failed redirects no turn, one that could not tell does under aggressive", () => {
   const usual = limits({ resolved_turns: Array(12).fill(4) }, "aggressive", { backstop_mult: 100 });
   const after = (verdict) => {

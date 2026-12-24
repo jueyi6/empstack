@@ -25,7 +25,7 @@ function exitCode(response) {
   return found ? Number(found[1]) : undefined;
 }
 
-// A failed call comes as PostToolUseFailure with an `error` text and no response. Claude Code gives a shell call that succeeded no exit status.
+// A failed call comes as PostToolUseFailure with an `error` text and no response. Claude Code gives a shell call that succeeded no exit status, and one in the background has none yet.
 export function toolCall(input, roles) {
   const tool = canonTool(String(input.tool_name || ""), roles);
   const args = isObject(input.tool_input) ? input.tool_input : {};
@@ -33,6 +33,6 @@ export function toolCall(input, roles) {
   const isFailure = input.tool_response == null && input.tool_result == null && input.error != null;
   const response = isFailure ? (typeof input.error === "string" ? input.error : JSON.stringify(input.error)) : input.tool_response;
   let code = exitCode(response);
-  if (code === undefined && !isFailure && tool === "bash" && !response?.interrupted && exitStatusCovers(command)) code = 0;
+  if (code === undefined && !isFailure && tool === "bash" && !response?.interrupted && !response?.backgroundTaskId && exitStatusCovers(command)) code = 0;
   return { tool, args, command, text: clip(textOf(response), TEXT_MAX), code };
 }
