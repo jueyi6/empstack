@@ -59,7 +59,7 @@
 
 ## Install
 
-You need Claude Code 2.1.334 or newer and Node.js 22.18 or newer. Python 3.10 or newer is for TokenEconomizer; without it everything else still works.
+You need Claude Code 2.1.334 or newer and Node.js 22.18 or newer, and on Windows Git for Windows, whose Git Bash the shell hooks use. Python 3.10 or newer is for TokenEconomizer; without it everything else still works.
 
 1. Uninstall these first if you have them: `mpstack`, `pstack`, Matt Pocock's skills, or the TokenEconomizer plugin. empstack carries its own copy of each, and two copies conflict.
 2. In Claude Code, run:

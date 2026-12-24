@@ -59,7 +59,7 @@
 
 ## 설치
 
-Claude Code 2.1.334 이상과 Node.js 22.18 이상이 필요합니다. Python 3.10 이상은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다.
+Claude Code 2.1.334 이상과 Node.js 22.18 이상이 필요합니다. Windows에서는 Git for Windows도 필요합니다. 셸 훅이 거기 든 Git Bash로 돕니다. Python 3.10 이상은 TokenEconomizer용이고, 없어도 나머지는 모두 동작합니다.
 
 1. `mpstack`, `pstack`, Matt Pocock의 skills, TokenEconomizer 플러그인이 이미 설치되어 있다면 먼저 지우세요. empstack에 각각의 복사본이 들어 있어서, 두 벌이 있으면 충돌합니다.
 2. Claude Code에서 실행합니다.

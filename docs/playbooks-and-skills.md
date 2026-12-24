@@ -4,7 +4,7 @@
 
 ## Playbooks
 
-The entry skill opens one of these for each task. They live in [`plugin/skills/empstack/playbooks/`](../plugin/skills/empstack/playbooks/), and each ends by naming the next.
+The session-start note and the entry skill open one of these for work that needs it. They live in [`plugin/skills/empstack/playbooks/`](../plugin/skills/empstack/playbooks/), and each ends by naming the next.
 
 | Stage | Playbook | What it does |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | --- | --- | --- |
 | [`empstack`](../plugin/skills/empstack/SKILL.md) | The workflow. Points a task to the playbook for its stage. The session-start note sends planning, bugs, slowness and refactors straight to their file and other large work here; opening it is the model's call, so type `/empstack:empstack <task>` to be sure. | Claude |
 | [`help`](../plugin/skills/help/SKILL.md) | Answers questions about empstack, and which skill fits a job. | Claude |
-| [`adaptive-autocompact`](../plugin/skills/adaptive-autocompact/SKILL.md) | Sets where this session alone auto-compacts when you ask in words ("compact this session at 350k"), or puts it back. Limited to now ("raise it to 500k for this task"), it holds until the next compaction. It has no `/empstack:` command; type `/empstack-adaptive-autocompact 400k`, `400k once` or `default` instead. | Claude |
+| [`adaptive-autocompact`](../plugin/skills/adaptive-autocompact/SKILL.md) | Sets the autocompact size of this session alone when you ask in words ("set this session's autocompact to 350k"), or puts it back; it compacts about 33k before the size. Limited to now ("raise it to 500k for this task"), it holds until the next compaction. It has no `/empstack:` command; type `/empstack-adaptive-autocompact 400k`, `400k once` or `default` instead. | Claude |
 
 ### Catching up and understanding
 
@@ -118,7 +118,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | --- | --- | --- |
 | [`setup`](../plugin/skills/setup/SKILL.md) | Checks Node and Python, writes the switchboard where you pin each subagent's model and effort, choose how much gets delegated, and set autocompact sizes, and offers the short main agent. | You |
 | [`language`](../plugin/skills/language/SKILL.md) | `/empstack:language <language>` sends replies that come back in English to be rewritten in your language, or `off` stops it. | You |
-| [`prompt-overlay`](../plugin/skills/prompt-overlay/SKILL.md) | `/empstack:prompt-overlay <what to change>` writes your own find-and-replace rule over the system prompt or a tool description into `~/.claude/empstack/prompt-overlay.md`; it applies from the next session while `system prompt overlay` is on. | You |
+| [`prompt-overlay`](../plugin/skills/prompt-overlay/SKILL.md) | `/empstack:prompt-overlay <what to change>` writes your own find-and-replace rule over the system prompt or a tool description into `~/.claude/empstack/prompt-overlay.md`; it applies from the next session while `system prompt overlay` is on. | Claude |
 
 ### TokenEconomizer
 
@@ -180,4 +180,4 @@ Skills and playbooks that are gone, and what does their job now. The skills' `/e
 | Pause safely (playbook) | Ask in words for a `wip:` commit and a note before you stop. Claude Code keeps the transcript, and `--resume` or the session list continues the same conversation. Keeping an unattended run going: the entry skill's `references/unattended.md`. Stopping an autopilot run: step 7 of Autopilot-full. |
 | Session pickup (playbook) | Name the note to continue from ("read HANDOFF.md and continue"). With no note, `/empstack:recall` resumes a prior chat. |
 | `swarm` | Ask in words for parallel workers. Their rules are under Parallel workers in [`subagents.md`](../plugin/skills/empstack/references/subagents.md), and a pin on `swarm workers` still applies to them. |
-| `tdd` | Step 4 of the [Bug fix](../plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |
+| `tdd` | Step 3 of the [Bug fix](../plugin/skills/empstack/playbooks/bug-fix.md) playbook: the failing test lands before the fix, fails for the bug's reason before it, and an existing test changes only when the intended behavior did. |

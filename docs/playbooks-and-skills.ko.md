@@ -4,7 +4,7 @@
 
 ## 플레이북
 
-진입 스킬이 작업마다 이 중 하나를 엽니다. 모두 [`plugin/skills/empstack/playbooks/`](../plugin/skills/empstack/playbooks/)에 있고, 끝에서 다음 플레이북을 알려 줍니다.
+이 절차가 필요한 작업이면 세션 시작 안내나 진입 스킬이 이 중 하나를 엽니다. 모두 [`plugin/skills/empstack/playbooks/`](../plugin/skills/empstack/playbooks/)에 있고, 끝에서 다음 플레이북을 알려 줍니다.
 
 | 단계 | 플레이북 | 하는 일 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@
 | --- | --- | --- |
 | [`empstack`](../plugin/skills/empstack/SKILL.md) | 워크플로 자체입니다. 작업 단계에 맞는 플레이북을 알려 줍니다. 세션 시작 안내는 기획, 버그, 느림, 리팩터링을 해당 파일로 바로 보내고 그 밖의 큰 작업을 여기로 보냅니다. 여는 건 모델의 판단이므로, 확실히 쓰려면 `/empstack:empstack <작업>`을 입력하세요. | Claude |
 | [`help`](../plugin/skills/help/SKILL.md) | empstack 자체와, 어떤 일에 어떤 스킬이 맞는지에 답합니다. | Claude |
-| [`adaptive-autocompact`](../plugin/skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 지점을 정하거나 되돌립니다. "이번 작업만 50만으로 늘려줘"처럼 지금으로 한정하면 다음 압축까지만 유지합니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`, `400k once`, `default` 중 하나를 입력합니다. | Claude |
+| [`adaptive-autocompact`](../plugin/skills/adaptive-autocompact/SKILL.md) | "이 세션만 자동압축 35만으로 설정해"처럼 말로 요청하면 이 세션만의 자동 압축 크기를 정하거나 되돌립니다. 실제 압축은 이보다 약 33k 앞에서 일어납니다. "이번 작업만 50만으로 늘려줘"처럼 지금으로 한정하면 다음 압축까지만 유지합니다. `/empstack:` 명령은 없고, 직접 하려면 `/empstack-adaptive-autocompact 400k`, `400k once`, `default` 중 하나를 입력합니다. | Claude |
 
 ### 따라잡기와 이해
 
@@ -118,7 +118,7 @@
 | --- | --- | --- |
 | [`setup`](../plugin/skills/setup/SKILL.md) | Node와 Python을 확인하고 스위치보드를 씁니다. 서브에이전트마다 모델과 추론 강도를 고정하고, 위임 정도와 자동 압축 크기를 정하는 곳입니다. 짧은 메인 에이전트도 권합니다. | 사용자 |
 | [`language`](../plugin/skills/language/SKILL.md) | `/empstack:language <언어>`로 영어로 나온 답을 그 언어로 다시 쓰게 하고, `off`로 끕니다. | 사용자 |
-| [`prompt-overlay`](../plugin/skills/prompt-overlay/SKILL.md) | `/empstack:prompt-overlay <바꿀 내용>`으로 시스템 프롬프트나 도구 설명에 씌울 내 찾아 바꾸기 규칙을 `~/.claude/empstack/prompt-overlay.md`에 씁니다. `system prompt overlay`가 켜져 있으면 다음 세션부터 적용됩니다. | 사용자 |
+| [`prompt-overlay`](../plugin/skills/prompt-overlay/SKILL.md) | `/empstack:prompt-overlay <바꿀 내용>`으로 시스템 프롬프트나 도구 설명에 씌울 내 찾아 바꾸기 규칙을 `~/.claude/empstack/prompt-overlay.md`에 씁니다. `system prompt overlay`가 켜져 있으면 다음 세션부터 적용됩니다. | Claude |
 
 ### TokenEconomizer
 
@@ -180,4 +180,4 @@
 | Pause safely (플레이북) | 멈추기 전에 `wip:` 커밋과 메모를 남겨 달라고 말로 요청합니다. Claude Code가 대화 기록을 남기므로 `--resume`이나 세션 목록으로 같은 대화를 이어 갑니다. 무인 실행을 계속 이어 가기: 진입 스킬의 `references/unattended.md`. autopilot 멈추기: Autopilot-full 7단계. |
 | Session pickup (플레이북) | 이어 갈 노트를 지목해 요청합니다("HANDOFF.md 읽고 이어서 해"). 노트가 없으면 `/empstack:recall`이 이전 대화를 이어받습니다. |
 | `swarm` | 병렬 작업자를 말로 요청합니다. 규칙은 [`subagents.md`](../plugin/skills/empstack/references/subagents.md)의 Parallel workers에 있고, `swarm workers`에 고정한 값도 그대로 적용됩니다. |
-| `tdd` | [버그 수정](../plugin/skills/empstack/playbooks/bug-fix.md) playbook의 4단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
+| `tdd` | [버그 수정](../plugin/skills/empstack/playbooks/bug-fix.md) 플레이북의 3단계. 실패하는 테스트를 수정보다 먼저 커밋하고, 수정 전에 버그 때문에 실패하는지 확인하며, 기존 테스트는 의도한 동작이 바뀌었을 때만 고칩니다. |
