@@ -26,9 +26,7 @@
 - For maintainers: the GPT bridge and Totals programs are now each run by a test. Every test passed with a syntax error in either.
 - "Do only step 1 today" or "stop here" no longer pushes Claude past that point: the reminder about open plan steps now lets it say in one line that you asked it to stop, with the steps left open. In plan mode the reminder does not come.
 - The bug hunt and the `simplify` reminder now count code that Claude wrote with a shell heredoc (`cat > file <<EOF`), and edits anywhere in the checkout when the shell stands in a subfolder. A large change made that way ended with no review. Files changed by `sed` or a script still do not count.
-- A resumed or forked session no longer gets the session-start note a second time while the conversation still holds it. That saves about 300 tokens at each resume.
 - When one of empstack's checks fails, it is still skipped so your work goes on, but a short notice now says so once a session and names the file with the reason, `hook-errors.log`. Before, a failure was logged only with `EMPSTACK_DEBUG=1`, so checks could be off with everything looking well.
-- A slow web fetch or web search can move to the background again while Claude goes on. Claude Code holds back a call that a plugin's hook may see, and empstack listened to every tool. Web calls are no longer in a subagent's tool count in the sidebar, nor in the guard against a call that failed three times.
 - Sidebar: the `mcp idle` tip says that `off` puts the desktop app's MCP servers back, while `untouched` leaves them as they are now.
 - Sidebar: the lists you opened, the tab, its period and `Detail` come back with the conversation when the desktop app restarts it. They went back to their defaults each time.
 
