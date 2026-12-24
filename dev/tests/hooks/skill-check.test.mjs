@@ -883,18 +883,17 @@ test("other languages' runners and other wrappers are known", () => {
 
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
+  // The best of three: with the whole suite running, one 0.2 s read has taken 3.2 s.
+  const best = (read) => Math.round(Math.min(...[1, 2, 3].map(() => { const at = performance.now(); read(); return performance.now() - at; })));
   for (const command of slow) {
-    const at = performance.now();
-    skillsRun(command, "/repo", "/home/me");
-    const took = performance.now() - at;
-    assert.ok(took < 1000, `${Math.round(took)} ms: ${command.slice(0, 40)}`);
+    const took = best(() => skillsRun(command, "/repo", "/home/me"));
+    assert.ok(took < 1000, `${took} ms: ${command.slice(0, 40)}`);
   }
   for (const last of ["ls", "~/.claude/skills/x/run.sh"]) {
-    const at = performance.now();
-    const [found] = skillsRun(`cat > notes.md <<'EOF'\n${"some words, a/b and (more) here\n".repeat(8000)}EOF\n${last}`, "/repo", "/home/me");
-    const took = performance.now() - at;
+    let found;
+    const took = best(() => { [found] = skillsRun(`cat > notes.md <<'EOF'\n${"some words, a/b and (more) here\n".repeat(8000)}EOF\n${last}`, "/repo", "/home/me"); });
     assert.equal(found, last === "ls" ? undefined : "/home/me/.claude/skills/x");
-    assert.ok(took < 1000, `${Math.round(took)} ms`);
+    assert.ok(took < 1000, `${took} ms`);
   }
 });
 
