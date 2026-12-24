@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { costOf, refresh } from "../../../plugin/hooks/lib/usage-totals.mjs";
 
 const NOW = new Date(2026, 11, 21, 12).getTime();
@@ -174,4 +176,13 @@ test("a copy goes once it is old, and what it held stays counted", async (t) => 
   await w.read();
   assert.equal(readdirSync(w.kept).length, 1);
   assert.deepEqual([(await w.read(Date.now() + 3 * DAY)).periods.all.calls, readdirSync(w.kept).length], [1, 0]);
+});
+
+test("the program prints the totals of the folders it is given, as JSON", (t) => {
+  const { put, ledger } = world(t);
+  put("a/s.jsonl", call({ at: Date.now(), out: M }));
+  const [state, projects] = [dirname(ledger), join(dirname(ledger), "..", "projects")];
+  const { stdout, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/usage-totals.mjs", import.meta.url)), state, projects], { encoding: "utf8" });
+  assert.equal(stderr, "");
+  assert.deepEqual([JSON.parse(stdout).periods.all.calls, JSON.parse(stdout).periods.all.cost], [1, 20]);
 });

@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gptBridge } from "../../../plugin/hooks/lib/gpt-bridge.mjs";
 import { collector } from "../../../plugin/hooks/lib/guest-answer.mjs";
 
@@ -207,4 +212,44 @@ test("the conversation unused longest is let go once there are too many", async 
   const { ask, count } = world(Array.from({ length: 33 }, () => [...says("x"), done(), ends()]));
   for (let at = 0; at < 33; at++) await ask(request());
   assert.equal(count("thread/unsubscribe"), 1);
+});
+
+test("the process tells where it listens, the account's models with their windows and the plan's limits, and answers a request from Codex", async (t) => {
+  // Codex is this Node with scripts named as Codex's first arguments are.
+  const cwd = mkdtempSync(join(tmpdir(), "empstack-gpt-bridge-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 5 }));
+  writeFileSync(join(cwd, "debug"), `console.log(JSON.stringify({ models: [{ slug: "gpt-a", context_window: 272000 }] }));`);
+  const models = [{ ...MODELS[1], hidden: false }, MODELS[0], { id: "o9", model: "o9", displayName: "O9" }, { ...MODELS[1], id: "gpt-old", model: "gpt-old" }];
+  const events = [{ method: "turn/started", params: {} }, ...says("Hello"), done(), ends()];
+  writeFileSync(
+    join(cwd, "app-server"),
+    `const say = (line) => console.log(JSON.stringify(line));
+    const results = {
+      "account/read": { account: { type: "chatgpt", planType: "plus" }, requiresOpenaiAuth: true },
+      "model/list": { data: ${JSON.stringify(models)} },
+      "modelProvider/capabilities/read": { imageGeneration: true },
+      "thread/start": { thread: { id: "t" }, isolatedDynamicTools: true },
+      "turn/start": { turn: { id: "turn" } },
+    };
+    require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method } = JSON.parse(line);
+      if (id === undefined) return;
+      say({ id, result: results[method] ?? {} });
+      if (method === "turn/start") for (const { method, params } of ${JSON.stringify(events)}) say({ method, params: { threadId: "t", ...params } });
+      if (method === "turn/start") say({ method: "account/rateLimits/updated", params: { rateLimits: { primary: { usedPercent: 7 }, secondary: null } } });
+    });`,
+  );
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/gpt-bridge.mjs", import.meta.url)), process.execPath], { cwd, stdio: ["pipe", "pipe", "inherit"] });
+  t.after(() => child.kill());
+  const lines = child.stdout.setEncoding("utf8").iterator({ destroyOnReturn: false });
+  const next = async () => JSON.parse((await lines.next()).value);
+  const { port, token, ...told } = await next();
+  const [a, b] = [{ id: "gpt-a", name: "GPT-A", window: 272000 }, { id: "gpt-b", name: "GPT-B" }];
+  assert.deepEqual(told, { model: a, models: [a, b], images: [{ id: "gpt", name: "GPT" }] });
+  const response = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify(request({ stream: false })) });
+  assert.deepEqual((await response.json()).content, [{ type: "text", text: "Hello" }]);
+  assert.deepEqual(await next(), { limits: [{ usedPercent: 7 }] });
+  const ended = new Promise((resolve) => child.on("exit", resolve));
+  child.stdin.end();
+  assert.equal(await ended, 0, "it ends with its input");
 });

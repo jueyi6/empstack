@@ -19,6 +19,7 @@
 - Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave or its playbook names.
 - Repo tooling: CI fails when empstack calls something the released Claude Code no longer has. `claude plugin validate` printed it as a warning that nothing read, so a misspelled or removed call would have reached users.
 - Repo tooling: the workflows take GitHub's actions by commit instead of by a tag that can move, and a check run that ships nothing can no longer push a waiting release out of the queue.
+- For maintainers: the GPT bridge and Totals programs are now each run by a test. Every test passed with a syntax error in either.
 
 ### Fixed
 
