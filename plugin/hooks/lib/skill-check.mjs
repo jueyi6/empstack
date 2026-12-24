@@ -457,7 +457,8 @@ export function absolute(path, cwd, home) {
   const parts = [];
   for (const part of (/^([A-Za-z]:|\/)/.test(at) ? at : `${slashes(cwd)}/${at}`).split("/")) {
     if (part === "..") parts.pop();
-    else if (part !== ".") parts.push(part);
+    // `//server/share` keeps its two slashes; behind them `a//b` is `a/b`.
+    else if (part !== "." && (part || parts.length < 2)) parts.push(part);
   }
   return parts.join("/");
 }

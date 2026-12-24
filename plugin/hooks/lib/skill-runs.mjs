@@ -5,6 +5,8 @@ import { list } from "./te/shell-edits.mjs";
 
 // `synced/<ids>/` holds the skills of the person's claude.ai account, which Claude Code itself keeps there.
 const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+)(?:\/|$)/i;
+// The same under the config folder the person chose, once that part of the path is gone.
+const CHOSEN = /^\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+/i;
 // A program that runs files or package scripts, at the start of a command or, behind a program not known here, anywhere in it.
 const RUNS =
   /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|pytest|jest|vitest|mocha|java|go\s+run|Rscript|cscript|wscript)(?=\s|$)/i;
@@ -31,15 +33,17 @@ const HOME_NAME = /^\$\{?HOME\b/;
 // A path that begins with a variable or substitution nobody resolved is taken to begin at the folder the command stands in.
 const UNKNOWN_ROOT = /^\$(?:\(\)|\w+|\{\w+\})(?=\/)/;
 // `NAME=value`, and PowerShell's `$name = value`.
-const ASSIGNS = /(?:^|[\s;&|(])(?:\$([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/g;
+const ASSIGNS = /(?:^|[\s;&|(])(?:\$(?:env:)?([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/gi;
 // A PowerShell line that only gives a name a quoted text, which would read as a program's name once the `$name =` is gone.
 const TEXT_ALONE = /(^|[;\n{])[ \t]*\$[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*')[ \t]*(?=[;\r\n}]|$)/g;
 const LONGEST_VALUE = 400;
 
-// The command with each variable it sets to a path written out where it is used.
-function spelledOut(command) {
-  const values = new Map();
-  const fill = (text) => (values.size ? text.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (as, braced, bare) => values.get(braced ?? bare) ?? as) : text);
+const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){1,400}))?\}|(?:env:)?([A-Za-z_]\w*))/gi;
+
+// The command with each variable it sets to a path, or gives such a default, written out where it is used.
+function spelledOut(command, claudeDir) {
+  const values = new Map([["CLAUDE_CONFIG_DIR", claudeDir]]);
+  const fill = (text) => text.replace(USED, (as, braced, other, bare) => values.get(braced ?? bare) ?? (/[\\/]/.test(other) ? fill(other) : as));
   for (const [, shell, plain, ...value] of command.matchAll(ASSIGNS)) {
     const text = fill(value.find((v) => v !== undefined));
     if (/[\\/]/.test(text) && text.length <= LONGEST_VALUE) values.set(shell ?? plain, text);
@@ -64,9 +68,10 @@ function redirected(argv) {
 
 // The folders of the skills, and the scripts that lie beside them, that a command runs a file of. The path and the program that runs it
 // stand in one command: `rm -r <skill> && npm test` runs nothing of the skill. A file copied out, piped on or named in a loop is followed.
-export function skillsRun(whole, cwd, home, isPowerShell = false) {
+export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `${home}/.claude`) {
   // Most commands stop here, since every shell call comes this way.
   if (![whole, cwd, home].some((text) => /skills/i.test(text))) return [];
+  const chosen = claudeDir.replace(/\\/g, "/");
   const found = new Set();
   // The skills a loop's variable or a substitution's result stands for, and those a copy came from, by where it went.
   const names = new Map();
@@ -80,6 +85,8 @@ export function skillsRun(whole, cwd, home, isPowerShell = false) {
   const skillsAt = (path) => {
     const own = SKILL_FOLDER.exec(path)?.[1];
     if (own) return [own];
+    const [theirs] = (path.toLowerCase().startsWith(chosen.toLowerCase()) && CHOSEN.exec(path.slice(chosen.length))) || [];
+    if (theirs) return [path.slice(0, chosen.length) + theirs];
     if (copies.size) for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) if (copies.has(at)) return copies.get(at);
     return [];
   };
@@ -230,7 +237,7 @@ export function skillsRun(whole, cwd, home, isPowerShell = false) {
     end();
   }
 
-  const text = spelledOut(whole);
+  const text = spelledOut(whole, claudeDir);
   // A `\` before a letter parts a Windows path; bash's own escapes stand before other characters.
   scan((isPowerShell ? fromPowerShell(text) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
   return [...found];

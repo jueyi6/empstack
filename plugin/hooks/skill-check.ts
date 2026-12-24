@@ -225,8 +225,8 @@ export async function skillRead($: EngineInterface, { skill, source, path }: { s
 export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
-  const [cwd, { home }] = await Promise.all([$.session.cwd(), placesOf($)])
-  for (const dir of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell')) {
+  const [cwd, { home }, claudeDir] = await Promise.all([$.session.cwd(), placesOf($), configDir($)])
+  for (const dir of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)) {
     // A path that cannot be looked at goes to the check, which stops it with the reason.
     if (!(await $.fs.exists(dir).catch(() => true))) continue
     const denied = await refusal($, dir.slice(dir.lastIndexOf('/') + 1), dir)

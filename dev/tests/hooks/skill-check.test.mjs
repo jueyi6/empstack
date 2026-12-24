@@ -610,6 +610,27 @@ test("the file an interpreter is told to run is code whatever its name says", ()
   for (const command of [`start ${X}/SKILL.md`, `node app.js ${X}/a.json`, `python3 -c "print(1)" ${X}/a.txt`]) assert.deepEqual(run(command), [], command);
 });
 
+test("a folder is known by every ordinary spelling of its path", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of [
+    "SKILLS=~/.claude/skills/; node $SKILLS/x/a.js",
+    "bash ~/.claude//skills//x/a.sh",
+    'bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/x/a.sh"',
+    'D="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; node "$D/skills/x/a.js"',
+    `node "\${S:-${X}}/a.js"`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+  assert.deepEqual(skillsRun('$env:S = "~/.claude/skills/x"; node "$env:S\\a.js"', "C:/w", "/home/me", true), [X]);
+});
+
+test("a skill in the config folder the person chose is known", () => {
+  const run = (command, claudeDir) => skillsRun(command, "/repo", "/home/me", false, claudeDir);
+  for (const command of ["node ~/.claude-work/skills/x/a.js", 'node "$CLAUDE_CONFIG_DIR/skills/x/a.js"', 'bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/x/a.sh"', "cd ~/.claude-work/skills && python3 x/a.py"]) assert.deepEqual(run(command, "/home/me/.claude-work"), ["/home/me/.claude-work/skills/x"], command);
+  assert.deepEqual(run("node $CLAUDE_CONFIG_DIR/skills/x/a.js", "C:\\Users\\me\\cfg"), ["C:/Users/me/cfg/skills/x"]);
+  assert.deepEqual(run("node ~/skills/x/a.js", "/home/me/.claude-work"), []);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {

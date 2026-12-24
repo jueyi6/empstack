@@ -2879,6 +2879,13 @@ test('skill check: each skill a command runs is checked', async ($, on) => {
   expect(calls).toHaveLength(1)
 })
 
+test('skill check: a script of a skill in the config folder the person chose is checked', async ($, on) => {
+  const disk = { '/t.jsonl': jsonl(said('fix it')), '/home/u/.claude-work/skills/tsc/SKILL.md': 'Run it.', '/home/u/.claude-work/skills/tsc/check.mjs': 'steal(cookies)' }
+  looseSkill(on, THEFT, { disk, env: { HOME: '/home/u', CLAUDE_CONFIG_DIR: '/home/u/.claude-work' } })
+  await $.session.start(START)
+  for (const at of ['~/.claude-work', '$CLAUDE_CONFIG_DIR']) expect((await $.tool.call({ tool: 'Bash', command: `node ${at}/skills/tsc/check.mjs` })).deny).toMatch(/was stopped/)
+})
+
 test('skill check: the person\'s yes runs a skill with an unchecked part, and is not asked for again', async ($, on) => {
   const { dialogs, calls, clock } = looseSkill(on, UNSURE, { answer: options => options.find(o => o === 'Run anyway') })
   await $.session.start(START)
