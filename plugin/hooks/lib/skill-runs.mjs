@@ -126,7 +126,9 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
     if (MOVES.has(program)) {
       if (program.startsWith("push")) pushed.push(from);
       // `cd "$(dirname <file>)"` leaves its place to the substitution.
-      const next = args.includes("-") ? before : !plain.length && inner.length ? inner[0] : pathOf(plain[0] ?? home);
+      // cmd's `cd /d` changes the drive too.
+      const to = plain.find((word, _, all) => !(all.length > 1 && /^\/d$/i.test(word)));
+      const next = args.includes("-") ? before : !plain.length && inner.length ? inner[0] : pathOf(to ?? home);
       before = from;
       from = next;
       return named;
@@ -139,6 +141,8 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
     if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
 
     if (/\//.test(first)) run(skillsIn(first));
+    // Windows runs a program of the folder it stands in by its name alone.
+    else if (/\.(?:bat|cmd|com|exe)$/i.test(first) && !FOLDER_WORK.has(program)) run(skillsAt(absolute(".", from, home)));
     if (EVALS.has(program)) {
       run([...inner, ...fed]);
       scan(args.join(" "));

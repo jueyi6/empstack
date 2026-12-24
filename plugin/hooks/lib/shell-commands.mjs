@@ -177,6 +177,7 @@ export const WRAPPERS = new Map([
   ...TAKE_VALUES,
   ["exec", list("-a")],
   ["winpty", new Set()],
+  ["call", new Set()],
   ["xargs", list("-I -n -P -L -s -E -d -a")],
   ["npx", list("-p --package")],
   ["bunx", list("-p --package")],

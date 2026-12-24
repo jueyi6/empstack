@@ -631,6 +631,13 @@ test("a skill in the config folder the person chose is known", () => {
   assert.deepEqual(run("node ~/skills/x/a.js", "/home/me/.claude-work"), []);
 });
 
+test("cmd's `cd /d` and a program in the folder a command moved to are followed", () => {
+  const X = "C:/Users/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "C:/w", "C:/Users/me", true);
+  for (const command of [`cmd /c "cd /d ${X} && node a.js"`, `cmd /c "cd /d ${X} && a.bat"`, `cmd /c "cd ${X} && call a.bat"`, `cmd /c "pushd ${X} && setup.exe --all"`]) assert.deepEqual(run(command), [X], command);
+  assert.deepEqual(run(`cmd /c "cd /d ${X} && dir"`), []);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
