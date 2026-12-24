@@ -15,7 +15,7 @@ What empstack does on its own once it is installed, how each part works, and wha
 
 ### Loop guard
 
-Two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call and no message from you in between, is refused on the next try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge, a Haiku request, looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
+Two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call and no message from you in between, is refused on the next try, at once and with no model call. Stage 2: after 8 to 20 tool calls, by how long turns usually run in the repository, TokenEconomizer's judge, a Haiku request, looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 
 ### Root scans
 
@@ -323,17 +323,17 @@ Under the card it shows how much of your Claude plan's 5-hour and 7-day limits i
 
 Next come the stage and the playbook, with the playbook's steps or the session's task list and the step in progress. Each subagent stands under the step it started in, with its switch, model, effort and tokens and a mark that turns while it runs. Its numbers are `start` (its first request's input), `read`, `wrote` and `tools`. Press `> tool calls` to see which tools the subagents called and how often.
 
-A `Subagents` line totals them. Below it are the playbooks passed through and the next one, what this turn opened (it stays until your next request), and, folded, every playbook and skill by group.
+Then come the playbooks passed through and the next one, and what this turn opened (it stays until your next request). A `Subagents` line totals the subagents. Last, folded, is every playbook and skill by group.
 
 A press on a subagent's row opens its transcript. One on a skill under `All playbooks and skills` puts its command in the prompt box before what you typed. Minimized, the sidebar draws the context, the stage, the step in progress and the subagents that run. On a terminal too narrow for it, the context and the step stand in the status line until `/empstack-sidebar` opens it.
 
-Each `claude -p` run an agent starts in Bash or PowerShell shows its model, effort, start time, state, time taken and tokens. empstack leaves the command as sent and reads the tokens from the run's transcript. A run shows no tokens when its prompt is not an argument (stdin, a variable), or with a loop, `--continue` or more than one call in the command. When the command changed to another folder first, the tokens show once the run ends.
+Each `claude -p` run an agent starts in Bash or PowerShell shows its model, effort, start time, state, time taken and tokens. empstack leaves the command as sent and reads the tokens from the run's transcript. A run that loads no empstack shows no tokens when its prompt is not an argument (stdin, a variable), or with a loop, `--continue` or more than one call in the command. When the command changed to another folder first, the tokens show once the run ends.
 
 A session that a script starts with `claude -p` shows too, tokens included, from a record it writes at its first prompt. One that loads no empstack (`--setting-sources ''`) writes none.
 
 The steps, the subagents and the `claude -p` runs each sit under a header you press to fold or unfold them. A list longer than five starts folded, and folded it keeps its counts and what is still in progress or running.
 
-The `Switches` block at the bottom shows every setting of the switchboard, one per row under sub-headings, with the current value bold in green (`mode:  solo · focused · balanced · swarm`). [Reference](reference.md#switches) explains each. A square in Claude's orange before a name marks a setting of Claude Code itself, kept in its `settings.json`. empstack leaves those as they are until you press one.
+The `Switches` block at the bottom shows the settings of the switchboard, one per row under sub-headings, with the current value bold in green (`mode:  solo · focused · balanced · swarm`). [Reference](reference.md#switches) explains each. A square in Claude's orange before a name marks a setting of Claude Code itself, kept in its `settings.json`. empstack leaves those as they are until you press one, except the autocompact sizes of models, which it [keeps the same](#autocompact-size-per-model) in both files.
 
 Under `GPT and Gemini` are the buttons that connect a company, and once one is connected, its model rows. When idle compaction is on but cannot run, its row says why. `cli update` shows in red why the last update failed.
 
@@ -341,7 +341,7 @@ Press a value to write it into the switchboard; comments stay. Press a model, ef
 
 A line in the file that empstack cannot read shows in red with the value it uses instead (`mode:  swram → balanced (unreadable)`), and stays in the file as you wrote it.
 
-`this session:` sets the autocompact size of this session alone, as `/empstack-adaptive-autocompact` does. The other sizes, `adaptive autocompact`, `skill pruning`, `system prompt overlay` and `sidebar` take effect in a new session, and a changed row shows `(next session)`. An agent file with a field empstack cannot copy, such as a `tools` list it cannot parse, gets no size, and its row says why.
+`this session:` sets the autocompact size of this session alone, as `/empstack-adaptive-autocompact` does. The sizes of models, `adaptive autocompact`, `skill pruning`, `system prompt overlay` and `sidebar` take effect in a new session, and a changed row shows `(next session)`. The size of an agent type applies from the next prompt. An agent file with a field empstack cannot copy, such as a `tools` list it cannot parse, gets no size, and its row says why.
 
 On `mcp idle`, a time or `off` applies to the desktop app's config at once. `untouched` comments the line out and leaves the config as it is now, and `off` puts the servers back.
 
@@ -351,9 +351,9 @@ On `mcp idle`, a time or `off` applies to the desktop app's config at once. `unt
 
 `Totals` adds up every session on this computer over 7 days, 30 days or all time, at public API prices: by day, by who ran (sessions, subagents, `claude -p`), by model and by project. It also shows the cache hit rate, what the cache saved, and how often and at what cost a session rebuilt its cache.
 
-It adds up when you press the tab and uses no tokens. The first count reads every transcript (11 to 24 seconds for 5.4 GB, measured); later ones read only what was added. Each turn's end writes down what its calls used, so a session you delete still counts, and the daily sums stay after Claude Code deletes old transcripts. `sidebar: off` stops all of it.
+It adds up when you press the tab and uses no tokens. The first count reads every transcript (11 to 24 seconds for 5.4 GB, measured); later ones read only what was added. Each turn's end writes down what its calls used, so a session you delete still counts, and the daily sums stay after Claude Code deletes old transcripts. `sidebar: off` stops this writing; a press on `Totals` still counts the transcripts.
 
-Not counted are runs that leave no transcript (`claude -p --no-session-persistence`) and use on other computers and on the web. A model with no known price shows its calls only. Amounts are worked out when shown, so a corrected price reaches past days too; days an earlier version counted keep the amount they had once their transcripts are gone.
+Not counted are runs that neither leave a transcript (`claude -p --no-session-persistence`) nor load empstack, and use on other computers and on the web. A model with no known price shows its calls only. Amounts are worked out when shown, so a corrected price reaches past days too; days an earlier version counted keep the amount they had once their transcripts are gone.
 
 ### Color diagrams
 

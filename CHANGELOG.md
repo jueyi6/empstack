@@ -58,6 +58,7 @@
 - docs: a new reference page lists every switch, everything that leaves the computer, and everything that spends money or plan use on its own.
 - docs: the sidebar section of the features page is the same in both languages, in short paragraphs, with the labels the sidebar shows, and links to the reference page for the switches.
 - docs: small errors in the README, features and development pages are fixed (missing entries in the contents lists, mixed Korean terms, incomplete paths, a broken link in this file), and the README links the issue forms and SECURITY.md.
+- docs: the reference page and the sidebar section are corrected after a second check against the code (when a switch applies, sessions under data rules, when the loop guard asks its judge, what the feedback form sends).
 
 ### Fixed
 

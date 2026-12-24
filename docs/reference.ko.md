@@ -6,9 +6,9 @@
 
 ## 스위치
 
-스위치는 `~/.claude/empstack/switches.md`에 `bug review: off`처럼 한 줄씩 있고, [사이드바](features.ko.md#empstack-사이드바)에도 한 줄씩 나옵니다. **굵은 글씨**가 기본값이고, 줄이 없으면 기본값입니다. `skill pruning`, `system prompt overlay`, `sidebar`, `adaptive autocompact`와 저장한 자동 압축 크기는 다음 세션부터, 나머지는 늦어도 다음 프롬프트부터 적용됩니다.
+스위치는 `~/.claude/empstack/switches.md`에 `bug review: off`처럼 한 줄씩 있고, 대부분 [사이드바](features.ko.md#empstack-사이드바)에도 나옵니다. **굵은 글씨**가 기본값이고, 줄이 없으면 기본값입니다. `skill pruning`, `system prompt overlay`, `sidebar`, `adaptive autocompact`, `cli update`와 모델별 자동 압축 크기는 다음 세션부터 적용됩니다. `mcp idle`, `mcp idle keep`과 꺼 둔 `image model`을 다시 켜는 것은 파일을 고치면 다음 세션부터, 사이드바에서 누르면 바로 적용됩니다. 나머지는 늦어도 다음 프롬프트부터 적용됩니다.
 
-마지막 세 줄은 TokenEconomizer의 설정입니다. 이 파일에 있지 않고, `/empstack:te-config set`으로 지금 저장소의 값을 바꿉니다. `--global`을 붙이면 모든 저장소에 적용됩니다.
+마지막 세 줄은 TokenEconomizer의 설정입니다. 이 파일에도 사이드바에도 없고, `/empstack:te-config set`으로 지금 저장소의 값을 바꿉니다. `--global`을 붙이면 모든 저장소에 적용됩니다.
 
 | 스위치 | 값 | 달라지는 점 |
 | --- | --- | --- |
@@ -34,9 +34,9 @@
 | `claude fallback` | **`on`**, `off` | `off`: GPT나 Gemini 모델이 답할 수 없으면 오류만 나오고 Claude가 이어받지 않습니다. |
 | `adaptive autocompact` | **`on`**, `off` | `off`: Claude가 스스로 압축하지 않고, 자동 압축 지점에서 Claude Code만 압축합니다. |
 | `haiku autocompact`, `sonnet autocompact`, `opus autocompact`, `fable autocompact`, 또는 GPT·Gemini 모델 이름 뒤에 `autocompact` | **`auto`**, `100k` 이상의 크기 | 그 모델로 도는 세션과 서브에이전트의 [자동 압축 크기](features.ko.md#모델별-자동-압축-크기)입니다. |
-| `worker autocompact`, 또는 다른 에이전트 종류 이름 뒤에 `autocompact` | 줄 없음, `100k` 이상의 크기 | 그 종류의 서브에이전트가 쓰는 크기입니다. 모델의 크기보다 작을 때만 적용됩니다. |
-| `default`(사이드바에서는 `스위치 없음`) | **`auto`**, `inherit`, `opus high`처럼 모델과 추론 강도 | 자기 스위치가 없는 일을 맡은 서브에이전트의 모델과 추론 강도입니다. `auto`: 띄우는 에이전트가 고릅니다. `inherit`: 그 에이전트 종류의 모델이며, 대부분 띄운 쪽의 모델입니다. `opus high 150k`처럼 끝에 크기를 적으면 자동 압축 크기도 정합니다. |
-| `bug-fix`, `feature`, `refactoring`, `perf-issue`, `hillclimb`, `autopilot owner`, `watcher`, `artifact parser`, `swarm workers`, `verifier`, `bug reviewer`, `visual-parity workers`, `arena runners`, `arena cross-judge`, `interrogate reviewers`, `comment-sicko`, `explorer`, `research`, `history reader`, `record investigator`, `feature reader`, `trail reviewer`, `figure-it-out workers`, `upstream reader`, `upstream port` | `default`와 같음. `arena runners`와 `interrogate reviewers`는 쉼표로 나눈 목록도 받으며, 항목 하나가 서브에이전트 하나입니다. | 그 일을 맡은 서브에이전트에 같은 것을 정합니다. 각각이 무슨 일인지는 `/empstack:setup`이 설명합니다. |
+| `worker autocompact`, 또는 내 에이전트 파일의 이름 뒤에 `autocompact` | 줄 없음, `100k` 이상의 크기 | 그 종류의 서브에이전트가 쓰는 크기입니다. 모델의 크기보다 작을 때만 적용됩니다. |
+| `default`(사이드바에서는 `스위치 없음`) | **`auto`**, `inherit`, `opus high`처럼 모델과 추론 강도 | 자기 스위치가 없는 일을 맡은 서브에이전트의 모델과 추론 강도입니다. `auto`: 띄우는 에이전트가 고릅니다. `inherit`: 그 에이전트 종류의 모델이며, 대부분 띄운 쪽의 모델입니다. `opus high 150k`처럼 끝에 적은 크기는 empstack의 `worker` 서브에이전트가 쓰는 자동 압축 크기이며, 모델의 크기보다 작을 때만 적용됩니다. |
+| `bug-fix`, `feature`, `refactoring`, `perf-issue`, `hillclimb`, `autopilot owner`, `watcher`, `artifact parser`, `swarm workers`, `verifier`, `bug reviewer`, `visual-parity workers`, `arena runners`, `arena cross-judge`, `interrogate reviewers`, `comment-sicko`, `explorer`, `research`, `history reader`, `record investigator`, `feature reader`, `trail reviewer`, `figure-it-out workers`, `upstream reader`, `upstream port` | `default`와 같음. `arena runners`와 `interrogate reviewers`는 쉼표로 나눈 목록도 받으며, 항목 하나가 서브에이전트 하나입니다. | 그 일을 맡은 서브에이전트에 같은 것을 정합니다. 각각이 무슨 일인지는 `/empstack:setup`이 설명합니다. 사이드바에는 파일에 줄이 있는 것만 나옵니다. |
 | `claude -p` | **`auto`**, 모델과 추론 강도, `inherit` | `auto`: 에이전트가 실행하는 `claude -p` 명령은 모델과 추론 강도를 적어야 합니다. 모델을 정하면 그 모델만 적을 수 있습니다. `inherit`: 검사하지 않습니다. |
 | `mcp idle` | 줄 없음(사이드바에서는 **`손대지 않음`**), `60m` 같은 시간, `off` | 시간: 데스크톱 앱의 로컬 MCP 서버를 처음 쓸 때 켜고, 그 시간 동안 안 쓰면 끕니다. `off`: 원래대로 되돌립니다. `손대지 않음`: 앱의 설정을 지금 상태로 둡니다. |
 | `mcp idle keep` | 쉼표로 나눈 서버 이름 | 이 서버들은 늘 켜 둡니다. |
@@ -53,6 +53,7 @@
 - `프롬프트 캐시` 아래의 `세션`(`promptCacheTtl`)과 `서브에이전트`(`subagentPromptCacheTtl`)
 - `대화 기록` 아래의 `보관 일수`(`cleanupPeriodDays`)와 `보관 일수, 데스크톱 앱`(`desktopSessionCleanupPeriodDays`). 데스크톱 앱 대화는 두 기간이 모두 지나야 지워지고, `기한 없음`이면 지워지지 않습니다.
 - `프롬프트 제안`(`promptSuggestionEnabled`)
+- 모델별 자동 압축 크기(`modelSettings`). empstack이 스위치보드와 `settings.json`의 값을 같게 맞춥니다.
 
 `PR이 끝나면 세션 보관`은 데스크톱 앱 자체의 설정이고, 앱에서만 나옵니다.
 
@@ -63,35 +64,37 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 | 받는 곳 | 내용 | 언제 | 끄는 방법 |
 | --- | --- | --- | --- |
 | Anthropic(내 계정) | 스킬의 코드와 글 | 새 스킬이나 바뀐 스킬을 처음 실행하기 전 | `skill security check: off` |
-| Anthropic(내 계정) | 그 턴에서 최근에 한 일의 요약 | 루프 가드가 판정 모델에 물을 때 | `/empstack:te-config set loopguard=off --global` |
-| OpenAI(`chatgpt.com`, `auth.openai.com`), Codex CLI를 거침 | GPT 모델로 도는 세션이나 서브에이전트의 대화 전체(읽은 파일 포함), 그림을 그릴 때는 프롬프트와 고칠 그림, 어떤 모델을 쓸 수 있는지 묻는 요청 | GPT 모델을 쓰거나 `gpt`로 그릴 때. 모델 목록은 하루에 한 번 다시 묻습니다. | `gpt` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
+| Anthropic(내 계정) | 그 턴에서 최근에 한 일의 요약. `microskills=on`이면 끝난 세션의 요약도 | 루프 가드가 판정 모델에 물을 때, 사실을 쓸 때 | `/empstack:te-config set loopguard=off --global`. 사실 쓰기는 기본값인 `microskills=envfacts` |
+| OpenAI(`chatgpt.com`, `auth.openai.com`), Codex CLI를 거침 | GPT 모델로 도는 세션이나 서브에이전트의 대화 전체(읽은 파일 포함), 그림을 그릴 때는 프롬프트와 고칠 그림, 어떤 모델을 쓸 수 있는지 묻는 요청 | GPT 모델을 쓰거나 `gpt`로 그릴 때. 컴퓨터에 이미 Codex CLI가 있으면 누르지 않아도 모델 목록을 묻고, 그 뒤로 하루에 한 번 다시 묻습니다. | `gpt` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
 | Google(`generativelanguage.googleapis.com`), 내 키로 보냄 | Gemini에 대해 위와 같은 것, 그리고 키 확인 | Gemini 모델을 쓰거나 Gemini로 그릴 때. `GEMINI_API_KEY`에 있는 키는 누르지 않아도 씁니다. | `gemini` 옆의 `연결 해제`. 그림만 끄려면 `image model: off` |
 | OSV(`api.osv.dev`) | npm과 PyPI 패키지의 이름과 버전 | Claude가 설치 명령을 실행하기 전, 그리고 스킬에 npm 패키지가 있을 때(이때는 하루에 한 번 다시) | `skill security check: off` |
 | npm(`registry.npmjs.org`), jsDelivr(`data.jsdelivr.com`), PyPI(`pypi.org`) | 패키지 이름, 명령이나 스킬에 버전이 있으면 버전도 | 설치될 버전을 알아내고, 스킬에 든 패키지를 공개된 것과 비교할 때 | `skill security check: off` |
 | npm | Codex CLI 내려받기 | `Codex 설치하고 연결`을 누를 때. 그렇게 설치한 것은 일주일에 한 번 새로 받습니다. | Codex CLI를 직접 설치합니다. 주기적인 갱신은 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`으로 멈춥니다. |
 | npm | 다이어그램을 그리는 Pele 내려받기 | 첫 다이어그램을 그릴 때, Claude가 먼저 알린 뒤 | 다이어그램을 부탁하지 않습니다. |
-| VirusTotal(`ai.virustotal.com`) | 스킬의 코드와 지시문, 4MB까지. 키가 든 것으로 보이는 파일은 뺍니다. | `VirusTotal로 검사`를 누를 때만. 처음 누르면 이 컴퓨터를 이름 없이 등록합니다. | 누르지 않습니다. |
+| VirusTotal(`ai.virustotal.com`) | 스킬의 코드, 지시문, 프로그램, 4MB까지. 키가 든 것으로 보이는 파일은 뺍니다. | `VirusTotal로 검사`를 누를 때만. 처음 누르면 이 컴퓨터를 이름 없이 등록합니다. | 누르지 않습니다. |
 | Anthropic의 업데이트 서버 | `claude update`가 보내는 것 | 데스크톱 앱에서 하루에 한 번, 그리고 앱의 Claude Code가 더 새로울 때 | `cli update: off` |
-| Google Forms(`docs.google.com`) | TokenEconomizer가 저장소에서 한 일의 개수와 사용자의 답. 이름, 경로, 명령은 없습니다. | TokenEconomizer의 의견 양식(`te feedback`)을 보낼 때만. 보내 달라고 묻지 않습니다. | 보내지 않습니다. |
-| GitHub, 내 `gh`를 거침 | PR에 대한 요청 | 플레이북이 PR을 지켜보는 동안 | 부탁하지 않습니다. |
+| Google Forms(`docs.google.com`) | TokenEconomizer가 저장소에서 한 일의 개수, 운영체제, 모델 이름, 프로젝트 종류, TokenEconomizer 설정, 사용자의 답. 저장소 이름, 경로, 명령은 없습니다. | TokenEconomizer의 의견 양식(`te feedback`)을 보내거나 그 링크를 열 때만. 보내 달라고 묻지 않습니다. | 보내지 않습니다. |
+| GitHub, 내 `gh`를 거침 | 푸시, PR, 머지, 답글, 이슈 | 사용 중인 플레이북이 PR을 열거나 지켜보거나 머지할 때, 이슈를 올릴 때(GitLab은 `glab`을 거침) | 부탁하지 않습니다. |
 | GitHub, 그리고 `mise`가 Java를 받는 곳 | TLA+와 Lean 도구, Java 내려받기 | `statechart` 스킬이 이 도구들로 모델을 검사할 때 | 부탁하지 않습니다. |
+| winget, Homebrew, Linux 배포판, `mise.run` | Python이나 `mise` 내려받기 | `/empstack:setup`이나 `create-formal-verification-skill`에 필요해서 묻고, 허락했을 때 | 거절합니다. |
 | `endoflife.date` | 지원 중인 Python 버전을 묻는 요청 | `/empstack:setup`을 실행할 때 | 실행하지 않습니다. |
 
-조직의 데이터 규칙(HIPAA, 데이터 무보관)이 걸린 세션에서는 직접 부탁한 내려받기를 빼면 OpenAI, Google, OSV, npm, jsDelivr, PyPI, VirusTotal에 아무것도 보내지 않습니다.
+조직의 데이터 규칙(HIPAA, 데이터 무보관)이 걸린 세션에서는 대화, 그림, 스킬, 패키지 이름을 OpenAI, Google, OSV, npm, jsDelivr, PyPI, VirusTotal에 보내지 않습니다. 어떤 모델을 쓸 수 있는지는 내 로그인이나 키로 OpenAI와 Google에 여전히 묻고, empstack이 설치한 Codex CLI도 여전히 새로 받습니다.
 
 조사를 부탁했을 때 Claude가 찾아보는 것과 직접 설치한 MCP 서버가 보내는 것은 이 목록에 없습니다.
 
 ## 알아서 비용을 쓰는 것
 
-매번 부탁하지 않아도 돈이나 요금제 한도를 쓰는 것들입니다. 모두 내 Claude 계정으로 돕니다.
+매번 부탁하지 않아도 돈이나 요금제 한도를 쓰는 것들입니다. 내 Claude 계정으로 돌고, GPT나 Gemini 모델이 맡은 일은 ChatGPT 요금제나 Gemini 키로 돕니다.
 
 | 무엇 | 모델 | 얼마나 자주 | 끄는 방법 |
 | --- | --- | --- | --- |
+| 요청한 일을 맡는 서브에이전트 | Claude가 고른 모델이나 [모델 스위치](#스위치)에 적은 모델 | 일에 따라 다름. `swarm`이면 더 많고 `focused`면 적음 | `mode: solo`. 먼저 묻게 하려면 `subagent approval: on` |
 | [스킬 보안 검사](features.ko.md#스킬-보안-검사) | Opus medium, 또는 스위치에 적은 모델 | 새 스킬이나 바뀐 스킬마다 한 번. 평범한 작은 스킬은 약 $0.055, 추정으로 `docx`, `xlsx`, `pptx`만 한 스킬은 약 $0.22~0.27, 아주 큰 스킬은 $1.1~1.5 | `skill security check: off` |
 | [버그 리뷰](features.ko.md#마무리-점검) | Claude가 고른 모델이나 `bug reviewer`에 적은 모델로 도는 서브에이전트 | 새 코드를 20줄 이상 남긴 요청마다 한 번, 가끔 두 번. Sonnet으로 약 $0.35 | `bug review: off` |
 | `simplify` 알림 | 서브에이전트 하나. Claude가 필요 없는 이유를 말하면 띄우지 않습니다. | 코드를 100줄 이상 더한 요청마다 한 번 | 스위치 없음 |
-| 계획을 마저 끝내거나 답변 언어를 고치도록 돌려보낸 턴 | 대화의 모델 | 계획은 요청마다 세 번까지, 언어는 답변마다 한 번 | 언어는 `/empstack:language off`. 계획은 없음 |
-| [루프 가드](features.ko.md#루프-가드)의 판정 모델 | Haiku | 도구 호출이 약 18번을 넘고 실패가 되풀이되거나 오류가 많은 턴에서만. 그 상태가 이어지면 호출 5~20번마다 다시 묻고, 방향을 돌리는 글을 쓸 때 한 번 더 씁니다. | `/empstack:te-config set loopguard=off --global` |
+| 계획을 마저 끝내거나, 바꾼 이름을 쓰는 파일을 확인하거나, 답변 언어를 고치도록 돌려보낸 턴. 서브에이전트는 보고가 비었거나 상태 줄이 없을 때도 | 대화나 서브에이전트의 모델 | 대화의 계획은 요청마다 세 번까지, 나머지는 각각 한 번 | 언어는 `/empstack:language off`. 나머지는 스위치 없음 |
+| [루프 가드](features.ko.md#루프-가드)의 판정 모델 | Haiku | 도구 호출이 8~20번(저장소에서 턴이 보통 얼마나 긴지에 따라 다름)을 넘고 실패가 되풀이되거나 오류가 많은 턴에서만. 그 상태가 이어지면 호출 5~20번마다 다시 묻고, 방향을 돌리는 글을 쓸 때 한 번 더 씁니다. | `/empstack:te-config set loopguard=off --global` |
 | [adaptive autocompact](features.ko.md#adaptive-autocompact) | 대화의 모델 | 앞선 대화를 이어받지 않는 일 앞에서 Claude가 압축할 때마다 요약 한 번 | `adaptive autocompact: off` |
 | [`claude fallback`](features.ko.md#gptgemini-모델) | Claude 모델 | GPT나 Gemini 모델이 답하지 못한 단계마다 | `claude fallback: off` |
 | TokenEconomizer가 사실을 쓰는 호출 | Haiku | 기본은 꺼짐. `microskills=on`으로 켜면 세 세션마다 한 번 | `/empstack:te-config set microskills=envfacts` |
