@@ -112,6 +112,7 @@
 - A desktop-app session started without a `model` is held back at most once per request. The same start in slightly other words was refused again, brief and all. A cloud session is not held back, since the app ignores the model there.
 - `claude -p --help` and other calls that only print something are no longer refused for naming no model, nor is a call whose options stand in a shell variable, as in `claude -p $FLAGS "hi"`. The whole command was refused with a reason that was not true.
 - `claude -p` is also seen behind `cmd /c`, `winpty` and `Start-Process`: such a call has to name a model and effort too, and a big model gets the note on picking a smaller one. They ran on the big default model without a word.
+- A reply that ends on a question for you is no longer sent back over open plan steps when one more sentence, a `Sources:` line or a list of sources comes after the question. The same holds for a question in Japanese or Chinese, which puts no space after it.
 
 ## 0.15.51.28 (2026-12-24)
 

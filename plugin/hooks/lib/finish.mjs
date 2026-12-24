@@ -224,15 +224,17 @@ function leadWaits(input, lines, start) {
 const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
 const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 // A question, with at most one sentence after it: "Go on? With no answer I take A."
-const QUESTION = /[?？؟][)\]*_"'”’]*(?:\s(?:(?![.!?。]\s)[\s\S])*)?$/;
+const QUESTION = /(?:[?؟][)\]*_"'”’]*(?=\s|$)|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/;
 const REQUEST = /주세요|주십시오|(?:알려|골라|정해|말해|선택해|확인해)\s?(?:줘|주면)|\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide)|your (?:call|choice|decision))\b/i;
 const NOT_SAID = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+// The sources a reply ends on: their line or heading, and the list or links under it.
+const SOURCES = /(?:^|\n)[ \t#>*_-]*(?:sources|출처)[*_]*(?:[ \t]*[:：].*|[ \t]*)(?:\n[ \t]*(?:(?:[-*•]|\d+[.)])[ \t].*|(?:\[|<?https?:).*)?)*$/i;
 const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s)/;
 
-// Whether a reply asks the person in its last two paragraphs, the options it lists aside.
+// Whether a reply asks the person in its last two paragraphs, its sources and the options it lists aside.
 function asksPerson(text) {
   const isSaid = (line) => !OPTION.test(line) || QUESTION.test(line.trimEnd());
-  const paragraphs = text.replace(NOT_SAID, " ").split(/\n\s*\n/).map((p) => p.split("\n").filter(isSaid).join("\n").trim());
+  const paragraphs = text.replace(NOT_SAID, " ").trimEnd().replace(SOURCES, "").split(/\n\s*\n/).map((p) => p.split("\n").filter(isSaid).join("\n").trim());
   return paragraphs.filter(Boolean).slice(-2).some((p) => QUESTION.test(p) || REQUEST.test(p));
 }
 

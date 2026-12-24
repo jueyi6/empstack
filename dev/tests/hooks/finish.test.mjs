@@ -545,6 +545,13 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     "Which one do you want?\n\n| Option | Cost |\n| --- | --- |\n| A | 1 |",
     "Step 2 needs the API key. Let me know once it is in `.env`.",
     "I stopped before step 2: please confirm the table name.",
+    "Which one should I build? With no answer I take A.\n\nSources: [Guide](https://a.test/x)",
+    "Which one should I build?\n\nI would take A.\n\nSources:\n- [Guide](https://a.test/x)\n- https://b.test/y",
+    "Which one should I build? I would take A.\nSources: [Guide v1. Setup](https://a.test/x), https://b.test/y",
+    "어느 쪽으로 할까요?\n\n추천은 A안이에요.\n\n**출처:** [문서](https://a.test/x)",
+    "어느 쪽으로 할까요?\n\n추천은 A안이에요.\n\n## 출처\n\n1. https://a.test/x\n2. https://b.test/y",
+    "Sources: https://a.test/x\n- https://b.test/y\n\nWhich one should I build?",
+    "どちらにしますか？返答がなければAで進めます。",
   ];
   const goesOn = [
     "Why did it fail? The path was wrong.\n\nFixed it.\n\nStep 3 is next.",
@@ -552,6 +559,9 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     "Reads https://a.test/x?y=1 now. Step 3 is next.",
     "```\nready?\n```\nStep 3 is next.",
     "1단계를 끝냈어요. 다음은 2단계예요.",
+    "Step 3 is next.\n\nSources: https://a.test/what?",
+    "Why did it fail? The path was wrong. Step 3 is next.\n\nSources: https://a.test/x",
+    "なぜ失敗？パスが違った。直した。次は3です。",
   ];
   // Three plan reminders a request, so each text has a request of its own.
   for (const [i, text] of waits.entries()) {
