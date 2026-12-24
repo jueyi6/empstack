@@ -62,6 +62,7 @@
 - A turn that waits for a command Claude Code moved to the background by itself is no longer sent back. The finish check knew only commands started in the background on purpose, so a build past the time limit, one moved with Ctrl+B or a workflow got "Your plan still has open items" while it still ran.
 - Tasks left from a request you stopped with Esc no longer come back as open work after a later, unrelated request. With the terminal's TaskCreate list, Claude was told to continue them. They count again once a request takes one of them up.
 - A turn that ends by asking you is no longer sent back to go on with its plan when the question is followed by its options or another sentence, or is a request such as "…알려 주세요" or "let me know". Only a reply whose very last character was `?` counted.
+- With a reply language set, an English mail, pull request text or translation you asked for is no longer sent back to be written again in your language.
 
 ## 0.15.51.28 (2026-12-24)
 

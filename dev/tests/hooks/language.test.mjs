@@ -57,7 +57,7 @@ test("Stop: a Korean setting and a mostly English reply get one rewrite note", (
   prompt("훅을 고쳐 줘", "p1");
   assert.equal(
     stop(ENGLISH),
-    "[empstack language] Your reply was 0% Korean. Write the same content again in Korean, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.",
+    "[empstack language] Your reply was 0% Korean. Write the same content again in Korean, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are. If the user asked for this text in another language, end the turn instead.",
   );
 });
 
@@ -293,4 +293,15 @@ test("set.mjs: takes a language named in two words, quoted or not", () => {
   assert.equal(readFileSync(file, "utf8"), '{"language":"Chinese"}\n');
   assert.equal(set("Modern", "Russian").status, 0);
   assert.equal(readFileSync(file, "utf8"), '{"language":"Russian"}\n');
+});
+
+test("Stop: a reply the person asked for in another language is not sent back", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  for (const [i, asked] of ["고객에게 보낼 사과 메일을 영어로 써 줘", "이 문단 번역해 줘", "Answer in English: 훅이 뭐야?", "영문 PR 설명 써 줘"].entries()) {
+    prompt(asked, `p${i}`);
+    assert.equal(stop(ENGLISH, {}, [typed(asked)]), undefined, asked);
+  }
+  prompt("고쳐 줘", "q1");
+  assert.ok(stop(ENGLISH, {}, [typed("영어로 써 줘"), said(ENGLISH), typed("고쳐 줘")]));
 });

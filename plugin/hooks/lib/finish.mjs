@@ -1,7 +1,7 @@
 // The finish checks: what a turn or a subagent's run may not end without.
 import { asksCompaction } from "./compaction.mjs";
 import { agentKey } from "./identity.mjs";
-import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, share } from "./language.mjs";
+import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { agentFile, isPrompt, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { scan, unvisitedUses } from "./reach.mjs";
@@ -110,7 +110,7 @@ function bugReview(cwd, byFile, n) {
 
 function cycleStart(lines, cycle) {
   const at = lines.findIndex((l) => l?.type === "user" && l.promptId === cycle);
-  return at >= 0 ? at : lines.findLastIndex(isPrompt) + 1;
+  return at >= 0 ? at : Math.max(0, lines.findLastIndex(isPrompt));
 }
 
 // The checks that already sent this prompt's work back, undefined once it was sent back often enough.
@@ -271,12 +271,14 @@ export async function replyLanguage(input, io) {
   const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
   if ((await facts(input, io, "language", cycle)).length) return;
   const lines = await recentLines(input, io);
-  if (leadWaits(input, lines, cycleStart(lines, cycle))) return;
+  const start = cycleStart(lines, cycle);
+  if (leadWaits(input, lines, start)) return;
   const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
+  if (lines.slice(start).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content)))) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
   return {
-    context: `${LANGUAGE_HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are.`,
+    context: `${LANGUAGE_HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are. If the user asked for this text in another language, end the turn instead.`,
   };
 }
 
