@@ -116,6 +116,7 @@
 - `claude -p` is also seen behind `cmd /c`, `winpty` and `Start-Process`: such a call has to name a model and effort too, and a big model gets the note on picking a smaller one. They ran on the big default model without a word.
 - A reply that ends on a question for you is no longer sent back over open plan steps when one more sentence, a `Sources:` line or a list of sources comes after the question. The same holds for a question in Japanese or Chinese, which puts no space after it.
 - Claude is no longer sent back to "open plan steps" while a command it started still runs, when a subagent's report or a note of the desktop app comes in meanwhile. Such a message was taken for a new request of yours, which forgot what the work was waiting for.
+- Sidebar: the tips on autocompact sizes say that Claude Code compacts about 33k before the size. They called the size the place where it compacts, so a size of 133k beside a meter at 100k looked wrong.
 
 ## 0.15.51.28 (2026-12-24)
 
