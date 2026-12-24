@@ -108,6 +108,7 @@
 - Tool pruning: a session without ToolSearch, as under `ENABLE_TOOL_SEARCH=false`, keeps all its tools. A pruned one could not come back there.
 - An agent file whose tools stand on one line with a rule in parentheses, such as `tools: Read, Bash(git log:*)`, now takes the auto-compact size you set for it. The sidebar said that `tools` does not read.
 - With `subagent approval: on`, a reviewer subagent starts on the model you pick in the dialog. After `All on Haiku` or `All on Sonnet` every reviewer was refused as weaker than the main model, whatever model Claude named.
+- The `subagent approval` dialog names the model and effort the first subagent will run on. Where a switch pins one, such as `default: sonnet low`, it named the model Claude had asked for.
 
 ## 0.15.51.28 (2026-12-24)
 

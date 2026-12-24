@@ -339,6 +339,22 @@ test("approval on with a dialog: a model picked in the dialog runs a reviewer to
   }
 });
 
+test("approval on with a dialog: it names the model and effort the switchboard gives the spawn", async () => {
+  const first = async (pin, tool_input = {}) => {
+    const { asked, opts } = dialog((options) => options[0]);
+    await spawn(p1, opts({ board: `${ON.board}${pin}\n`, extra: { tool_input: { prompt: "x", model: "opus", effort: "high", ...tool_input } } }));
+    return /\nFirst: (.*)$/.exec(asked[0].question)[1];
+  };
+  assert.equal(await first("default: sonnet low"), "general-purpose (sonnet low)");
+  assert.equal(await first("default: sonnet"), "general-purpose (sonnet high)");
+  assert.equal(await first("default: inherit"), "general-purpose (your model)");
+  assert.equal(await first("default: gpt medium"), "general-purpose (gpt medium)");
+  assert.equal(await first("verifier: sonnet low"), "general-purpose (opus high)");
+  assert.equal(await first("verifier: sonnet low", { prompt: "Goal: check.\nSwitch: verifier\n" }), "general-purpose (sonnet low)");
+  assert.equal(await first("default: sonnet low", { subagent_type: "fork" }), "fork (your model)");
+  assert.equal(await first("default: inherit", { subagent_type: "empstack:gpt" }), "empstack:gpt (gpt high)");
+});
+
 test("approval on with a dialog that answers nothing: the spawn waits for a typed yes, and keeps its model", async () => {
   for (const nothing of [undefined, null, ""]) {
     const { opts } = dialog(() => nothing);

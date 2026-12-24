@@ -142,16 +142,16 @@ async function delegate(input, io) {
   }
   const session = await scan(input.transcript_path, io);
   if (!session.entry) return;
-  const [note, gate] = await Promise.all([reference(input, session, io), board.approval === "on" ? approve(input, session, io) : undefined]);
+  const [note, gate] = await Promise.all([reference(input, session, io), board.approval === "on" ? approve(input, session, board, io) : undefined]);
   return note ? { ...gate, context: note } : gate;
 }
 
-async function approve(input, session, io) {
+async function approve(input, session, board, io) {
   const wait = {
     deny: `[empstack] No subagent yet: show the delegation plan that **Approval** in ${inPlugin(io, "skills/empstack/references/subagents.md")} asks for and end your turn. Spawn after the user's yes.`,
   };
   if (!io.ask) return session.approved ? undefined : wait;
-  const answer = await approval(input, session.prompt, io);
+  const answer = await approval(input, session.prompt, board, io);
   if (!answer) return wait;
   if (answer.words !== undefined)
     return { deny: `[empstack] The person answered the subagent dialog in their own words: "${answer.words}". Do what they asked; a spawn they allow shows the dialog again.` };
@@ -165,9 +165,21 @@ const WORDS = {
   ko: { header: "서브에이전트", question: "이번 요청에 서브에이전트를 쓸까요?", first: "첫 스폰", own: "현재 모델", options: ["계획대로", "전부 Sonnet", "전부 Haiku", "쓰지 않음"] },
 };
 
-async function ask(input, io) {
+const GUEST_AGENTS = ["empstack:gpt", "empstack:gemini"];
+
+// The model and effort a spawn gets from its switch, as `route` and hooks/guests.ts set them; none is the lead's own.
+function runsOn(board, { subagent_type, prompt, model, effort }) {
+  if (subagent_type === "fork") return {};
+  const seat = valueFor(board.models, prompt);
+  if (seat.model !== "auto" && seat.model !== "inherit") return { model: seat.model, effort: seat.effort ?? effort };
+  if (GUEST_AGENTS.includes(subagent_type)) return { model: guestOf(subagent_type.slice(9)), effort };
+  return seat.model === "auto" ? { model, effort } : {};
+}
+
+async function ask(input, board, io) {
   const words = WORDS[(await readLanguage(io))?.name === "Korean" ? "ko" : "en"];
-  const { subagent_type, model, effort, description } = input.tool_input ?? {};
+  const { subagent_type, description } = input.tool_input ?? {};
+  const { model, effort } = runsOn(board, input.tool_input ?? {});
   const first = `${subagent_type ?? "general-purpose"} (${[model ?? words.own, effort].filter(Boolean).join(" ")})${description ? `: ${description}` : ""}`;
   const picked = await io.ask(`${words.question}\n${words.first}: ${first}`, words.header, words.options);
   // No answer at all is what a dialog that was dismissed returns; `approval` treats a throw as that.
@@ -180,13 +192,13 @@ async function ask(input, io) {
 // with no answer the spawn waits for a typed yes, and the next prompt is that yes.
 const asked = new Map();
 
-function approval(input, prompt, io) {
+function approval(input, prompt, board, io) {
   const last = asked.get(input.session_id);
   if (last && last.prompt === prompt) return last.answer;
   const entry = { prompt, unanswered: false };
   entry.answer = last?.unanswered
     ? Promise.resolve({ choice: "planned" })
-    : ask(input, io).then(
+    : ask(input, board, io).then(
         (answer) => {
           // Their own words settle no spawn, so the next one asks again.
           if (answer.words !== undefined) asked.delete(input.session_id);
@@ -222,8 +234,6 @@ async function inheritsModel(type, cwd, io) {
   }
   return INHERITING.has(type) || undefined;
 }
-
-const GUEST_AGENTS = ["empstack:gpt", "empstack:gemini"];
 
 const REVIEWS = new Set(["verifier", "bug reviewer", "interrogate reviewers", "arena cross-judge", "trail reviewer"]);
 
