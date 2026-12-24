@@ -190,7 +190,7 @@ export const register: Register = (on, options) => {
   // A fork keeps its parent's list, so the refusal above stays.
   on('tool.offer', { tool: 'mcp__empstack__adaptive-autocompact', for: 'list' }, ($, e, next) => (isMain(e) ? next(e) : { isOffered: false }))
 
-  on('tool.run', { tool: 'mcp__empstack__image' }, ($, e) => draw($, e))
+  on('tool.run', { tool: 'mcp__empstack__image' }, ($, e, next) => draw($, e, next.signal))
 
   for (const command of [COMMAND, LEGACY_COMMAND])
     on('command.run', { command }, async $ => {

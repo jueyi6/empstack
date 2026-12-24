@@ -43,7 +43,7 @@ const windowOf = (company: Company, id?: string) => {
 // Claude Code 2.1.332 has no way for a hook to keep a process open; 2.1.346 does.
 export function messageOf(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
-  return /process\.open is not a function/.test(message) ? 'this needs a newer Claude Code (run claude update)' : message
+  return /process\.(?:open|spawn) is not a function/.test(message) ? 'this needs a newer Claude Code (run claude update)' : message
 }
 
 async function placeOf($: EngineInterface) {

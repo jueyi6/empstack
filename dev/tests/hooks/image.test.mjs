@@ -67,6 +67,18 @@ test("Codex's picture is taken from its answer or the file it saved, and its pro
   await assert.rejects(byCodex(codex([item({ type: "imageGeneration", failure: { type: "usageLimitExceeded" } }), done]), request), /limit for pictures/);
 });
 
+test("a picture that takes longer than its limit is given up, and says so", async (t) => {
+  const google = createServer(() => undefined);
+  await new Promise((resolve) => google.listen(0, "127.0.0.1", resolve));
+  t.after(() => (google.closeAllConnections(), google.close()));
+  const env = { ...process.env, GEMINI_API_KEY: "k", GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${google.address().port}` };
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/image.mjs", import.meta.url))], { env, stdio: ["pipe", "pipe", "inherit"] });
+  t.after(() => child.kill());
+  child.stdin.end(JSON.stringify({ company: "gemini", model: "gemini-draws", prompt: "A cat", images: [], folder: tmpdir(), file: join(tmpdir(), "never.png"), limitMs: 600 }));
+  const out = await Promise.race([new Promise((resolve) => child.stdout.once("data", (piece) => resolve(String(piece)))), new Promise((resolve) => setTimeout(resolve, 15_000, "still drawing"))]);
+  assert.equal(out, '{"reason":"no picture came in 0.01 minutes"}');
+});
+
 test("whatever stopped a picture, the answer says what to do next, and gives the prompt for the web unless the prompt or a file was the trouble", () => {
   const nextOf = (reason, company = "gemini") => blocked([{ company, id: "m", reason }], "A cat");
   const cases = [

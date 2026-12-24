@@ -77,13 +77,20 @@ async function offer($: EngineInterface) {
 const DRAW_MS = 5 * 60_000
 const isAbsolute = (path: string) => /^(?:[a-z]:[\\/]|[\\/])/i.test(path)
 
+// Claude Code ends a spawned process when the person presses Stop; one that `$.process.run` started would draw on.
+async function drawnBy($: EngineInterface, argv: string[], input: string): Promise<{ file?: string; reason?: string }> {
+  let out = ''
+  for await (const { stream, text } of $.process.spawn({ argv, input })) if (stream === 'stdout') out += text
+  return JSON.parse(out)
+}
+
 // The drawing process reads and writes on its own, past the person's rules for Read and Edit. A mode that denies without a rule let the call itself through.
 async function deniedBy($: EngineInterface, tool: 'Read' | 'Write', path: string): Promise<string | undefined> {
   const { decision, rule } = await $.tool.check({ tool, input: { file_path: path } }).catch(() => ({ decision: undefined, rule: undefined }))
   return decision === 'deny' && rule !== undefined ? `The person's rule ${rule} denies ${path}. No picture was asked for.` : undefined
 }
 
-export async function draw($: EngineInterface, e: { readonly [name: string]: unknown }) {
+export async function draw($: EngineInterface, e: { readonly [name: string]: unknown }, signal?: { readonly aborted: boolean }) {
   const images = e.images ?? []
   if (typeof e.prompt !== 'string' || !e.prompt.trim() || typeof e.file !== 'string' || !e.file.trim() || !Array.isArray(images) || !images.every(path => typeof path === 'string'))
     return { deny: 'image takes prompt and file, and images as a list of paths.' }
@@ -99,11 +106,9 @@ export async function draw($: EngineInterface, e: { readonly [name: string]: unk
   const tries: { company: Company; id: string; reason: string }[] = []
   for (const { company, id } of drawing) {
     const program = company === 'gpt' ? (await codexHere($)).program : undefined
-    const stdin = JSON.stringify({ company, model: id, prompt: e.prompt, file: whole(e.file), images: images.map(whole), folder, program })
-    const told: { file?: string; reason?: string } = await $.process
-      .run([node, `${$.plugin.root}/hooks/image.mjs`], { stdin, timeoutMs: DRAW_MS })
-      .then(({ stdout }: { stdout: string }) => JSON.parse(stdout))
-      .catch((error: unknown) => ({ reason: messageOf(error) }))
+    const stdin = JSON.stringify({ company, model: id, prompt: e.prompt, file: whole(e.file), images: images.map(whole), folder, program, limitMs: DRAW_MS })
+    const told: { file?: string; reason?: string } = await drawnBy($, [node, `${$.plugin.root}/hooks/image.mjs`], stdin).catch((error: unknown) => ({ reason: messageOf(error) }))
+    if (signal?.aborted) return { deny: 'Stopped before a picture came.' }
     if (told.file) return { result: [`Saved ${told.file}, drawn by ${id}. The person has not seen it yet.`, ...tries.map(({ id, reason }) => `${id} drew nothing: ${reason}`)].join('\n') }
     tries.push({ company, id, reason: told.reason ?? 'no answer' })
   }

@@ -375,6 +375,11 @@ const engine = (
     const out = run(e.argv, disk, e.init?.stdin)
     return { value: { exitCode: 0, stdout: typeof out === 'string' ? out : '', stderr: '', ...(typeof out === 'object' && out) } }
   })
+  on('process.spawn', async function* (_, e) {
+    const out = run(e.argv, disk, e.input)
+    if (typeof out === 'string') yield { stream: 'stdout', text: out } as never
+    return { value: { code: 0, signal: null } } as never
+  })
   const save = (e: { path: string; text: string }) => {
     written.push(slashed(e.path))
     if (unwritable?.test(e.path)) throw new Error(`EACCES: ${e.path}`)
@@ -5356,6 +5361,18 @@ test('the image tool draws by the ChatGPT plan first and by Gemini where that fa
   expect(JSON.stringify(await draw())).toContain('gpt drew nothing: limit')
   expect(asked.map(({ company }) => company)).toEqual(['gpt', 'gemini', 'gpt'])
   await ui.unmount()
+})
+
+// Claude Code ends a spawned process when the person presses Stop, and lets one that was run go on.
+test('a picture is drawn by a process that Stop ends', async ($, on) => {
+  const { runs } = gptWorld(on, {
+    disk: { '/data/gpt-model.json': JSON.stringify(DRAWS) },
+    run: argv => (argv[1]?.endsWith('image.mjs') ? '{"file":"/cat.png"}' : ''),
+  })
+  await $.session.start(START)
+  await settled()
+  expect(JSON.stringify(await $.tool.run({ tool: IMAGE, prompt: 'A cat', file: '/cat.png' } as never))).toContain('Saved /cat.png')
+  expect(runs.filter(argv => argv[1]?.endsWith('image.mjs'))).toEqual([])
 })
 
 test("the person's deny rules hold for the image tool: no denied picture is sent and nothing is written where writing is denied", async ($, on) => {

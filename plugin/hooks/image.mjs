@@ -1,5 +1,5 @@
-// A process of its own, started by images.ts: draws one picture and writes it. Its input is JSON, { company, model, prompt, images, file, folder, program }:
-// `images` and `file` are absolute paths, `folder` empstack's data folder with the Gemini key, `program` the Codex program. The output is { file } or { reason }.
+// A process of its own, started by images.ts: draws one picture and writes it. Its input is JSON, { company, model, prompt, images, file, folder, program, limitMs }:
+// `images` and `file` are absolute paths, `folder` empstack's data folder with the Gemini key, `program` the Codex program, `limitMs` how long it may take. The output is { file } or { reason }.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -41,6 +41,8 @@ async function save(path, data, n = 1) {
 let text = "";
 for await (const piece of process.stdin.setEncoding("utf8")) text += piece;
 const asked = JSON.parse(text);
+const tell = (told) => process.stdout.write(JSON.stringify(told), () => process.exit());
+if (asked.limitMs) setTimeout(() => tell({ reason: `no picture came in ${asked.limitMs / 60_000} minutes` }), asked.limitMs);
 let told;
 try {
   const { mime, data } = await drawn(asked);
@@ -49,4 +51,4 @@ try {
 } catch (error) {
   told = { reason: reasonOf(error.message, asked.company === "gemini" ? "Google" : undefined) };
 }
-process.stdout.write(JSON.stringify(told), () => process.exit());
+tell(told);
