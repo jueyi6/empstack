@@ -164,6 +164,12 @@ test("a passing failure is tried again while nothing was said, and not after", a
   await assert.rejects(world(Array.from({ length: 9 }, () => says(0))).ask(request()), refusal(529, "overloaded_error", /broke off/));
 });
 
+test("a connection lost after the first words is told as that, and marked as one that may pass; a limit is not", async () => {
+  const refused = (error) => world([[...says(0, "Hal"), apiError(error)]]).ask(request()).catch(({ message, isPassing }) => [message, isPassing]);
+  assert.deepEqual(await refused({ code: "ECONNRESET", message: "aborted" }), ["the connection to Google dropped", true]);
+  assert.deepEqual(await refused({ code: "rate_limit_exceeded", message: "Slow down" }), ["Slow down", false]);
+});
+
 test("each failure is refused in the form Claude Code acts on", async () => {
   const failing = (error) => world([[apiError(error)]]).ask(request());
   await assert.rejects(failing({ status: 400, code: "invalid_request", message: "The input token count (1100000) exceeds the maximum number of tokens allowed (1048576)." }), refusal(400, "invalid_request_error", /^prompt is too long: \d+ tokens > \d+ maximum$/));

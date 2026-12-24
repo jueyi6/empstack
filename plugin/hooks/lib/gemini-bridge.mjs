@@ -42,9 +42,12 @@ export function geminiBridge({ send, models, first, newId, wait }) {
 
   const modelOf = (name) => (name === "gemini" ? first : models.find(({ id }) => id === name));
 
-  function refusalOf(error, model) {
+  // An answer cut off after its first words has had no second try here, so guest-server.mjs may give it one.
+  function refusalOf(error, model, hasBegun) {
     if (TOO_LONG.test(error.message)) return tooLong();
-    const refusal = Object.assign(unavailable(reasonOf(error.message, "Google")), isKeyRefused(error) && { isSignIn: true });
+    // Node says only "aborted".
+    const reason = error.code === "ECONNRESET" ? "the connection to Google dropped" : reasonOf(error.message, "Google");
+    const refusal = Object.assign(unavailable(reason), { isPassing: hasBegun && !isLimit(error) && isPassing(error) }, isKeyRefused(error) && { isSignIn: true });
     if (isLimit(error)) limits.set(model, { refusal, until: Date.now() + STANDS_MS });
     return refusal;
   }
@@ -131,10 +134,10 @@ export function geminiBridge({ send, models, first, newId, wait }) {
           return;
         } catch (error) {
           const ms = hasBegun || signal?.aborted ? undefined : waitFor(error, { failures, waited });
-          if (ms === undefined) throw refusalOf(error, model);
+          if (ms === undefined) throw refusalOf(error, model, hasBegun);
           waited += ms;
           await wait(ms);
-          if (signal?.aborted) throw refusalOf(error, model);
+          if (signal?.aborted) throw refusalOf(error, model, hasBegun);
         }
       }
     },

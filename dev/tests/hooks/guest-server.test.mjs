@@ -22,6 +22,22 @@ test("a request refused after its answer had begun is refused at once when Claud
   assert.equal(asked, 3, "only Claude Code's first retry is answered for it");
 });
 
+test("an answer that a passing failure cut off is asked for once more when Claude Code sends it again, and refused if that fails too", async (t) => {
+  let asked = 0;
+  const { port, token, close } = await serve(async (_, emit) => {
+    asked++;
+    emit("message_start", {});
+    throw Object.assign(unavailable("Dropped"), { isPassing: true });
+  });
+  t.after(close);
+  const send = async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-empstack-token": token }, body: JSON.stringify({ model: "gemini-a", stream: true, messages: [] }) });
+    await response.text();
+    return [response.status, asked];
+  };
+  assert.deepEqual([await send(), await send(), await send()], [[200, 1], [200, 2], [529, 2]]);
+});
+
 test("a bridge that a dead network keeps from starting gives up and says so", async () => {
   await assert.rejects(inTime(new Promise(() => undefined), "Google", 20), /Google did not answer in 0\.02 s/);
   assert.equal(await inTime(Promise.resolve(1), "Google", 20), 1);

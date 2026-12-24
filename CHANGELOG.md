@@ -35,6 +35,7 @@
 - Repo tooling: GitHub takes a release's `main` and tag together or not at all. When only the tag failed, `main` had moved, and a second run said the release had landed and left it without a tag.
 - Repo tooling: `engine-drift.mjs` read no type errors at all in a terminal where Claude Code prints `>` instead of `❯`. It now reads any mark, and stops when it cannot read an error Claude Code printed.
 - Tool output fold: Claude no longer says that the full text of a folded output never reached it. The text did reach it, but the API takes it out after one step, and the note left behind still pointed at it. The note now says so, and every text about a folded output gives the same lifetime. A folded output that Claude had not answered when another message followed it now goes along whole.
+- Gemini: a connection that drops in the middle of an answer no longer hands the rest of the turn, or a subagent's whole job, to Claude. The answer is asked for once more, and Claude takes over only when that fails too. The reason then says that the connection to Google dropped, where it said "aborted".
 
 ## 0.15.51.28 (2026-12-24)
 

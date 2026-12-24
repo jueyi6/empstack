@@ -78,7 +78,7 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
   }
 
   // Claude Code sends a request that failed after its headers again, up to ten times, and never learns that Claude should take over. The first time
-  // it comes back it is refused with the status and reason that could not be sent before.
+  // it comes back it is refused with the status and reason that could not be sent before. An error marked `isPassing` gets one more try first.
   const late = new Map();
   const sameAs = ({ model, thread, messages }) => JSON.stringify([model, thread, messages]);
 
@@ -87,11 +87,12 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
     const hungUp = new AbortController();
     response.on("close", () => response.writableFinished || hungUp.abort());
     let body;
+    let before;
     try {
       body = await bodyOf(request);
-      const before = late.get(sameAs(body));
+      before = late.get(sameAs(body));
       late.delete(sameAs(body));
-      if (before) throw before;
+      if (before && !before.isFree) throw before.error;
       if (body.stream) return await stream(response, body, hungUp.signal);
       const whole = collector();
       await ask(body, whole.emit, hungUp.signal);
@@ -99,9 +100,10 @@ export function serve(answer, { headersMs = HEADERS_MS } = {}) {
     } catch (error) {
       if (response.headersSent && !hungUp.signal.aborted) {
         const key = sameAs(body);
-        late.set(key, error);
+        const failure = { error, isFree: error.isPassing === true && !before };
+        late.set(key, failure);
         // It holds the whole conversation.
-        setTimeout(() => late.delete(key), LATE_MS).unref();
+        setTimeout(() => late.get(key) === failure && late.delete(key), LATE_MS).unref();
       }
       refuse(response, error);
     }
