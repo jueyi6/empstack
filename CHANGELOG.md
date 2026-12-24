@@ -9,6 +9,7 @@
 - Forms for reporting a bug or an idea on GitHub, and `SECURITY.md`, which says how to report a security problem privately.
 - Skill security check: more ways to install are looked up: `cmd /c npm i`, `powershell -Command "npm i"` and `iex`, updates (`npm update`, `npm audit fix`, `pnpm up`, `yarn upgrade`, `yarn up`, `bun update`), `uv sync` and `poetry install` with their own lock files, `pipx upgrade` and `inject`, `uv tool upgrade` and `python -m uv`. `popd` and `Pop-Location` lead back to the right project, and an install in a folder named only by a variable gets a note instead of a look at the wrong project.
 - Sidebar: when the daily `claude update` for the terminal fails, the `cli update` row says so in red with the update's last line, until one works. It failed unseen.
+- Sidebar: `days kept, desktop app` shows and sets how long chats of the desktop app are kept (`desktopSessionCleanupPeriodDays`), beside `days kept`, which alone never clears them. 0, the default, is no limit.
 
 ### Changed
 

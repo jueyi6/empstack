@@ -5,19 +5,24 @@ import { textOf } from './config'
 import { format } from './lib/mcp-idle.mjs'
 import { failed, textOf as answerOf } from './raise'
 import { IDLE_MIN_TOKENS, compactionOf } from './panel'
-import type { CacheTtl, Compaction, Suggestions } from './panel'
+import type { CacheTtl, Compaction, KeptDays, Suggestions } from './panel'
 import { put } from './shared-files'
 import { changeFiles, configs, settingsPath } from './switches'
 
 // Claude Code's prompt cache time, read at session start and at every prompt. Unset, a session gets 1h and subagents 5m (1h with ENABLE_PROMPT_CACHING_1H).
 export let cacheTtl: CacheTtl = { main: '1h', sub: '5m' }
-// Days Claude Code keeps this computer's transcripts (cleanupPeriodDays); unset, 30.
-export let keptDays = 30
+// Days Claude Code keeps this computer's transcripts (cleanupPeriodDays; unset, 30). One the desktop app started or last continued stays until it is
+// also past desktopSessionCleanupPeriodDays (unset or 0, no limit), which no project's file can set.
+const APP_DAYS = 'desktopSessionCleanupPeriodDays'
+export let keptDays: KeptDays = { cleanupPeriodDays: 30, [APP_DAYS]: 0 }
 export async function readKeptDays($: EngineInterface): Promise<boolean> {
-  const value: unknown = await $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined)
-  const before = keptDays
-  keptDays = typeof value === 'number' ? value : 30
-  return keptDays !== before
+  const [all, ...app]: unknown[] = await Promise.all([
+    $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined),
+    ...(['policy', 'flag', 'user'] as const).map(source => $.settings.read({ source, key: APP_DAYS }).catch(() => undefined)),
+  ])
+  const before = JSON.stringify(keptDays)
+  keptDays = { cleanupPeriodDays: typeof all === 'number' ? all : 30, [APP_DAYS]: app.find(days => typeof days === 'number') ?? 0 }
+  return JSON.stringify(keptDays) !== before
 }
 // Claude Code's guess at the next prompt, one more request after each reply; unset, on. An env var outranks the setting, as for the cache time.
 const SUGGESTION_ENV = 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION'
@@ -118,7 +123,7 @@ async function edit($: EngineInterface, paths: string[], change: (settings: Reco
   if (text === null) throw new Error('settings.json cannot be read')
   const settings = text === undefined ? {} : (JSON.parse(text.replace(/^\uFEFF/, '')) as Record<string, unknown>)
   change(settings)
-  const held = above.findIndex(source => paths.some(path => at(source, path) !== undefined && JSON.stringify(at(source, path)) !== JSON.stringify(at(settings, path))))
+  const held = above.findIndex((source, i) => paths.some(path => !(path === APP_DAYS && i < 2) && at(source, path) !== undefined && JSON.stringify(at(source, path)) !== JSON.stringify(at(settings, path))))
   if (held >= 0) return `${ABOVE[held]?.[1]} sets it, and outranks settings.json`
   await put($, settingsPath, text, format(settings, text ?? '{}\n'))
   return undefined
@@ -162,12 +167,12 @@ export async function setSuggestions($: EngineInterface, isOn: boolean) {
   return undefined
 }
 
-export async function setKeptDays($: EngineInterface, days: number) {
-  const held = await editSettings($, ['cleanupPeriodDays'], settings => {
-    settings.cleanupPeriodDays = days
+export async function setKeptDays($: EngineInterface, key: keyof KeptDays, days: number) {
+  const held = await editSettings($, [key], settings => {
+    settings[key] = days
   })
   if (held) return held
-  keptDays = days
+  keptDays = { ...keptDays, [key]: days }
   return undefined
 }
 

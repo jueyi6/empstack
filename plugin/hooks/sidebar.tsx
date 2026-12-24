@@ -218,7 +218,7 @@ const SEAT_TIPS: Record<string, string> = { default: 'switch/no switch', [CLAUDE
 const switchTip = ({ edit, name }: SwitchRow) =>
   edit?.kind === 'compaction' || edit?.kind === 'suggestions' || edit?.kind === 'archive'
     ? `switch/${edit.line}`
-    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'guest' ? 'switch/guest model' : edit.kind === 'image' ? 'switch/image model' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : SWITCH_TIPS[edit.kind]
+    : edit === undefined || edit.kind === 'option' ? `switch/${edit?.line ?? name}` : edit.kind === 'cache' ? 'switch/prompt cache' : edit.kind === 'guest' ? 'switch/guest model' : edit.kind === 'image' ? 'switch/image model' : edit.kind === 'seat' ? (SEAT_TIPS[edit.line] ?? 'switch/model switch') : edit.line === 'desktopSessionCleanupPeriodDays' ? 'switch/app transcripts' : SWITCH_TIPS[edit.kind]
 const fieldKey = (edit: SwitchEdit) => `edit:${edit.kind === 'session' ? 'this session' : edit.line}`
 
 // One edit at a time, so each reads what the one before wrote.

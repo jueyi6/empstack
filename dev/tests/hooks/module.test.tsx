@@ -1289,7 +1289,7 @@ const agentRows = (rows: string[]) => {
   const from = rows.findIndex(row => row === '  by subagent type' || row === '  서브에이전트 종류별') + 1
   return rows.slice(from, rows.findIndex((row, i) => i >= from && !row.includes(': ')))
 }
-const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'prompt input', 'prompt suggestions: [on] · off', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
+const MODELS_HEAD = ['prompt cache', 'sessions: 5m · [1h]', 'subagents: [5m] · 1h', 'transcripts', 'days kept: [30]', 'days kept, desktop app: [no limit]', 'prompt input', 'prompt suggestions: [on] · off', 'model · effort', "  auto: the AI picks per call", "  inherit: the caller's model and effort", "  custom: what you write, such as haiku low"]
 const CALLS = ['non-interactive mode (claude -p)', '  auto: the AI picks per call', '  custom: what you write, such as haiku low', 'claude -p: [auto]']
 const DESKTOP = ['Claude desktop app', 'mcp idle: [untouched] · off · 30m · 60m · 2h', 'cli update: [on] · off']
 
@@ -1328,7 +1328,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '비대화형 모드 (claude -p)',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '스위치 없음', 'feature', 'arena runners', 'mcp idle', 'cli update']
+  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '보관 일수, 데스크톱 앱', '스위치 없음', 'feature', 'arena runners', 'mcp idle', 'cli update']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: [start] · off',
     'mode: solo · focused · balanced · [swarm]',
@@ -1342,6 +1342,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'worker: [기본값]',
     '세션: 5m · [1h]',
     '보관 일수: [30]',
+    '보관 일수, 데스크톱 앱: [기한 없음]',
     '스위치 없음: [sonnet]',
     'feature: [opus high]',
     'arena runners: [auto, auto]',
@@ -3554,6 +3555,7 @@ test('the Switches block draws its Buttons and fields on every surface, and a pr
       'edit:fable autocompact',
       'edit:worker autocompact',
       'edit:cleanupPeriodDays',
+      'edit:desktopSessionCleanupPeriodDays',
       'edit:default',
       'edit:feature',
       'edit:claude -p',
@@ -4184,6 +4186,25 @@ test('the days Claude Code keeps transcripts show as one number, and any whole n
     expect(await refusal(ui)).toEqual(['not saved: a whole number of days from 1 to 9007199254740991'])
   }
   expect(JSON.parse(world.files['settings.json'] ?? '{}').cleanupPeriodDays).toBe(Number.MAX_SAFE_INTEGER)
+  await ui.unmount()
+})
+
+test("the desktop app's own chats have their own row: no limit until a number is set, and no project file reaches it", async ($, on) => {
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{"theme":"dark"}\n', above: { project: { desktopSessionCleanupPeriodDays: 7 } } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const kept = async () => (await switchRows(ui, 'Switches')).filter(row => row.startsWith('days kept'))
+  expect(await kept()).toEqual(['days kept: [30]', 'days kept, desktop app: [no limit]'])
+  for (const [text, days, shown] of [['90', 90, '90'], ['0', 0, 'no limit'], ['14', 14, '14'], ['no limit', 0, 'no limit']] as const) {
+    await typeIn(ui, 'edit:desktopSessionCleanupPeriodDays', text)
+    expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', desktopSessionCleanupPeriodDays: days })
+    expect(await kept()).toEqual(['days kept: [30]', `days kept, desktop app: [${shown}]`])
+  }
+  await $.prompt.submit(typed('go'))
+  expect(await kept()).toEqual(['days kept: [30]', 'days kept, desktop app: [no limit]'])
+  await ui.press({ key: 'edit:desktopSessionCleanupPeriodDays' })
+  await ui.input({ key: 'edit:desktopSessionCleanupPeriodDays', text: '1.5' })
+  expect(await refusal(ui)).toEqual(['not saved: a whole number of days, or 0 for no limit'])
   await ui.unmount()
 })
 

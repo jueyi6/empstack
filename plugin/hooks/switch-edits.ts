@@ -31,10 +31,11 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
   if (edit.kind === 'archive') return setArchives($, typed === 'on')
   if (edit.kind === 'suggestions') return setSuggestions($, typed === 'on')
   if (edit.kind === 'retention') {
-    // Claude Code takes any whole number from 1; past 2^53 - 1 a number is not held exactly.
-    const days = Number(typed)
-    if (!/^\d+$/.test(typed) || !Number.isSafeInteger(days) || days < 1) return labels.badDays
-    return setKeptDays($, days)
+    // Claude Code takes any whole number from 1, for the desktop app's chats from 0; past 2^53 - 1 a number is not held exactly.
+    const isApp = edit.line === 'desktopSessionCleanupPeriodDays'
+    const days = isApp && Object.values(LABELS).some(words => words.noLimit === typed.toLowerCase()) ? 0 : /^\d+$/.test(typed) ? Number(typed) : -1
+    if (!Number.isSafeInteger(days) || days < (isApp ? 0 : 1)) return isApp ? labels.badAppDays : labels.badDays
+    return setKeptDays($, isApp ? 'desktopSessionCleanupPeriodDays' : 'cleanupPeriodDays', days)
   }
   const raw = edit.kind !== 'seat' && [labels.defaultSize, ...Object.values(LABELS).map(words => words.defaultSize)].includes(typed) ? 'default' : typed
   if (edit.kind === 'pruningSessions') {
