@@ -37,6 +37,7 @@
 - The PR watcher's answers name the commit they are about, so one on an older commit can be told from one on the newest. Unresolved review threads come with their comment id and link. A red check that GitHub does not require for the merge is marked as such, and while a merge queue or auto-merge has the PR, it no longer ends the watch of a stack.
 - `watch-pr --help` says that the PR list of `--stack-prs` needs quotes in PowerShell.
 - For maintainers: the rules of the PR watcher and the plain cases of unpushed work in the worktree audit are each held by a test. Most of them could be broken with every test green. The audit's tests also pass on a computer that signs commits.
+- For maintainers: the test-run recorder is now tested with every runner it names (pytest, npm, pnpm, yarn, jest, vitest, bun, go, cargo, `timeout`), by stand-in programs, not with `node --test` alone.
 
 ### Fixed
 

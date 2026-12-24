@@ -270,10 +270,9 @@ function withPath(path, cmd) {
 }
 
 // Runs each command in a shell of its own as Claude Code does, all in one session, and gives the check for one of them.
-function agents(shell, calls) {
+function agents(shell, calls, files = { pytest: 'echo start; cat result 2>/dev/null || echo "1 passed in 0.1s"' }, extra = {}) {
   const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
-  const { env: withPrograms } = programs({ pytest: 'echo start; cat result 2>/dev/null || echo "1 passed in 0.1s"' });
-  const env = { ...process.env, ...withPrograms, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+  const env = { ...process.env, ...programs(files).env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
   for (const { command, cwd } of calls) {
     const quoted = `'${command.replaceAll("'", `'"'"'`)}'`;
@@ -281,7 +280,7 @@ function agents(shell, calls) {
     assert.equal(r.status, 0, r.stderr);
   }
   const io = testIo({ EMPSTACK_STATE_DIR: data });
-  return async ({ command, cwd }) => (await testRuns({ ...bash(command, ""), cwd }, io))?.context;
+  return async ({ command, cwd, ...more }) => (await testRuns({ ...bash(command, ""), cwd, ...more }, io))?.context;
 }
 
 for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
@@ -303,6 +302,72 @@ for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
     assert.equal(await ask(a), undefined);
   });
 }
+
+// What each runner prints when a test fails: its first line on stderr, the rest on stdout.
+const PYTEST = ["collected 3 items", ".F.", "=================================== FAILURES ===================================", "____________ test_adds ____________", "E       assert 3 == 4", "=========== short test summary info ===========", "FAILED test_math.py::test_adds - assert 3 == 4", "========================= 1 failed, 2 passed in 0.12s ========================="];
+const JEST = ["PASS src/a.test.js", "  ● math › adds", "    Expected: 4", "Test Suites: 1 failed, 1 passed, 2 total", "Tests:       1 failed, 1 skipped, 5 passed, 7 total"];
+const RUNNERS = [
+  ["pytest", PYTEST, "1", "2 pass, 1 fail", "=+ FAILURES =+\\n_+ test_adds _+\\nE +assert 3 == 4"],
+  ["python -m pytest -q", PYTEST, "1", "2 pass, 1 fail", "=+ FAILURES =+"],
+  ["python3 -X dev -m pytest", PYTEST, "2", "2 pass, 1 fail", "=+ FAILURES =+"],
+  ["npm test", JEST, "1", "5 pass, 1 fail, 1 skipped", " +● math › adds\\n +Expected: 4"],
+  ["npm run test:unit", JEST, "1", "5 pass, 1 fail, 1 skipped", " +● math"],
+  ["pnpm test", JEST, "1", "5 pass, 1 fail, 1 skipped", " +● math"],
+  ["yarn test", JEST, "1", "5 pass, 1 fail, 1 skipped", " +● math"],
+  ["npx jest", JEST, "1", "5 pass, 1 fail, 1 skipped", " +● math"],
+  ["bunx vitest run", ["RUN v3", " FAIL  a.test.ts > adds", "AssertionError: expected 3 to be 4", " Test Files  1 failed | 1 passed (2)", "      Tests  1 failed | 3 passed (4)"], "1", "3 pass, 1 fail", " FAIL +a\\.test\\.ts > adds\\nAssertionError"],
+  ["bun test", ["bun test v1.2", "(pass) subtracts", "(fail) adds [0.10ms]", " 4 pass", " 1 fail"], "1", "4 pass, 1 fail", "\\(fail\\) adds"],
+  ["go test ./...", ["go: downloading x v1", "ok  \tx/a\t0.1s", "--- FAIL: TestAdds (0.00s)", "    a_test.go:9: got 3, want 4", "FAIL\tx/b\t0.2s"], "1", undefined, "--- FAIL: TestAdds.*\\n +a_test\\.go:9: got 3"],
+  ["cargo test", ["   Compiling x v0.1.0", "test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured", "thread 'tests::adds' panicked at src/lib.rs:9:5:", "left: 3", "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured"], "101", "6 pass, 1 fail, 1 skipped", "thread 'tests::adds' panicked.*\\nleft: 3"],
+  ["timeout -k 5 60 pytest", PYTEST, "1", "2 pass, 1 fail", "=+ FAILURES =+"],
+];
+
+test("every runner it names has its failing run kept with stderr, counted, and its first failure shown", async () => {
+  const work = mkdtempSync(join(tmpdir(), "empstack-work-"));
+  const script = 'head -1 "$OUT" >&2; tail -n +2 "$OUT"; exit $CODE';
+  const files = Object.fromEntries(["pytest", "python", "python3", "npm", "pnpm", "yarn", "npx", "bunx", "bun", "go", "cargo"].map((name) => [name, script]));
+  for (const [i, [run, output, code, counted, failure]] of RUNNERS.entries()) {
+    const OUT = join(work, `${i}.txt`).replaceAll("\\", "/");
+    writeFileSync(OUT, `${output.join("\n")}\n`);
+    const command = `${run} 2>&1 | tail -1`;
+    const note = await agents("bash", [{ command }], files, { OUT, CODE: code })({ command });
+    assert.ok(note?.startsWith(`[empstack] \`${run}\` exit ${code}${counted ? `: ${counted}` : ""}. Your filter showed part of it; `), `${run}: ${note}`);
+    assert.match(note, new RegExp(`<test-output>\n${failure}`), run);
+    assert.equal(readFileSync(/output is in (.+)\.\n/.exec(note)[1], "utf8"), `${output.join("\n")}\n`, `${run}: the whole output, stderr too`);
+  }
+});
+
+test("a command of the same programs that runs no tests is left alone", () => {
+  const names = ["pytest", "python", "npm", "pnpm", "yarn", "npx", "bun", "go", "cargo"];
+  const { env } = programs(Object.fromEntries(names.map((name) => [name, "echo ran"])));
+  const commands = ["python setup.py", "python -m pip list", "npm run build", "npm run latest", "pnpm install", "yarn add jest", "npx tsc", "bun run test.ts", "go build ./...", "cargo build"];
+  const r = sh(commands.map((command) => `${command} | cat`).join("; "), "bash", env);
+  assert.equal(r.stdout, "ran\n".repeat(commands.length), r.stderr);
+  assert.deepEqual(list(r.runs), []);
+});
+
+test("a run its call's time limit cut is reported, and one in the background is not", async () => {
+  const { io, dir } = lab();
+  const command = "npm test | tail -1";
+  record(dir, "run-t", "npm test", "ok 1\nslow test begins");
+  const cut = { ...bash(command, ""), hook_event_name: "PostToolUseFailure", tool_response: undefined, error: "Command timed out after 2m 0s" };
+  assert.match((await testRuns(cut, io)).context, /did not finish .*\n<test-output>\nok 1\nslow test begins\n/);
+  record(dir, "run-u", "npm test", "ℹ pass 3\nℹ fail 0", 0);
+  assert.equal(await testRuns(bash(command, "", { tool_input: { command, run_in_background: true } }), io), undefined);
+});
+
+test("a shell that has no session id still has its runs found", async () => {
+  const command = "pytest | tail -1";
+  assert.equal(await agents("bash", [{ command }], undefined, { CLAUDE_CODE_SESSION_ID: "" })({ command }), "[empstack] `pytest` exit 0: 1 pass, 0 fail.");
+});
+
+test("a long failure is cut, and the note names the file with the rest", async () => {
+  const { io, dir } = lab();
+  record(dir, "run-l", "npm test", ["  ● adds", ...Array.from({ length: 900 }, (_, i) => `    line ${i} of the difference`)].join("\n"), 1);
+  const { context } = await testRuns(bash("npm test | tail -1", ""), io);
+  assert.ok(context.length < 3500, `${context.length} characters`);
+  assert.match(context, /line 50 of the difference[\s\S]*…\n<\/test-output>$/);
+});
 
 test("command -v finds only the runners that are installed, and one installed later in the next session", () => {
   const { dir } = programs({ pnpm: "echo real pnpm" });
@@ -349,6 +414,7 @@ test("under set -e, set -u and noclobber a run shows its output, keeps its exit 
         const piped = sh(`${options}; { pytest; echo after; } 2>&1 | cat`, shell, { ...env, CODE: code });
         assert.equal(piped.stdout, code === "0" ? "first\nlast\nafter\n" : "first\nlast\n", `${at}, piped: ${piped.stderr}`);
         assert.deepEqual(list(piped.runs).filter((n) => n.endsWith(".rc")).map((n) => readFileSync(join(piped.runs, n), "utf8")), [`${code}\n`], at);
+        assert.equal(sh(`${options}; pytest | cat`, shell, { ...env, CODE: code }).stdout, "first\nlast\n", `${at}, stderr apart`);
         assert.equal(sh(`${options}; yarn; yarn | cat`, shell, env).stdout, "installed\ninstalled\n", at);
       }
 });
