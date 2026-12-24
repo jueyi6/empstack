@@ -31,6 +31,7 @@ const TO_STARTER = "Only your last message reaches the session that started you.
 const PRINTED = "Only your last message is printed. End with your whole answer in it again, in the form that was asked for.";
 const openItems = (items) =>
   ["Your plan still has open items:", ...items.map((t) => `- ${t.content} (${t.status})`), "Continue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open."].join("\n");
+const DONE = " If the work is done, only update the plan and do not write your answer again.";
 
 const capped = (rows) => [...rows.slice(0, REACH_FILES), ...(rows.length > REACH_FILES ? [`...and ${rows.length - REACH_FILES} more files.`] : [])];
 
@@ -334,8 +335,9 @@ export async function stop(input, io) {
     }
   }
   if (!Object.keys(checks).length) return;
-  const sent = await sendBack(input, io, b, "main", checks);
   const last = printed ? PRINTED : (await startedBySession(io, input.transcript_path)) && TO_STARTER;
+  if (checks.plan && !last) checks.plan += DONE;
+  const sent = await sendBack(input, io, b, "main", checks);
   return last ? { context: `${sent.context}\n\n${last}` } : sent;
 }
 

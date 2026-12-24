@@ -29,6 +29,7 @@
 - When one of empstack's checks fails, it is still skipped so your work goes on, but a short notice now says so once a session and names the file with the reason, `hook-errors.log`. Before, a failure was logged only with `EMPSTACK_DEBUG=1`, so checks could be off with everything looking well.
 - Sidebar: the `mcp idle` tip says that `off` puts the desktop app's MCP servers back, while `untouched` leaves them as they are now.
 - Sidebar: the lists you opened, the tab, its period and `Detail` come back with the conversation when the desktop app restarts it. They went back to their defaults each time.
+- When the work is done and only the plan was not ticked, the reminder about open plan steps has Claude update the plan alone. Claude wrote its whole answer a second time, or a line on housekeeping stood below it.
 
 ### Fixed
 

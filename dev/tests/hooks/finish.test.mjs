@@ -19,7 +19,7 @@ test("Stop: open plan items get the list and the closing sentence", () => {
   prompt("Do the thing.", "p1");
   assert.equal(
     stop([todos("completed", "in_progress", "pending")]),
-    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (in_progress)\n- step 3 (pending)\nContinue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open.",
+    "[empstack finish check]\n\nYour plan still has open items:\n- step 2 (in_progress)\n- step 3 (pending)\nContinue them, close each one with its status, or, if you were asked to stop here, say so in one line and leave them open. If the work is done, only update the plan and do not write your answer again.",
   );
 });
 
@@ -30,6 +30,7 @@ test("Stop: in a session another session started, the check says only the last m
   const sent = stop([kickoff(brief), todos("completed", "in_progress")]);
   assert.match(sent, /Your plan still has open items/);
   assert.match(sent, /Only your last message reaches the session that started you/);
+  assert.doesNotMatch(sent, /do not write your answer again/);
   prompt("Do the thing.", "p2");
   assert.doesNotMatch(stop([kickoff("Do the thing."), todos("completed", "in_progress")]), /session that started you/);
 });
@@ -608,7 +609,7 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
 test("Stop: the plan reminder lets a turn the person limited end, and plan mode gets none", () => {
   const { prompt, stop } = lab();
   prompt("Plan it, but do only step 1 today.", "p1");
-  assert.match(stop([todos("completed", "pending")]), /or, if you were asked to stop here, say so in one line and leave them open\.$/);
+  assert.match(stop([todos("completed", "pending")]), /or, if you were asked to stop here, say so in one line and leave them open\./);
   assert.equal(stop([todos("completed", "pending")], { permission_mode: "plan" }), undefined);
 });
 
@@ -636,7 +637,7 @@ test("Stop: `claude -p` gets no bug review or simplify, and its plan reminder as
   assert.equal(stop([write("/home/u/lab/src/a.ts", 150)]), undefined);
   const note = stop([write("/home/u/lab/src/a.ts", 150), todos("completed", "pending")]);
   assert.match(note, /- step 2 \(pending\)/);
-  assert.doesNotMatch(note, /lines of code/);
+  assert.doesNotMatch(note, /lines of code|do not write your answer again/);
   assert.match(note, /Only your last message is printed\. End with your whole answer in it again, in the form that was asked for\.$/);
 });
 
