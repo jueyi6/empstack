@@ -80,6 +80,13 @@ type StatusQueryBlocker = {
   readonly failures: number;
   readonly failure: { readonly detail: string };
 };
+const GATE_ACTIONS: Readonly<Record<T.MergeGateReason, string>> = {
+  "closed-without-merge": "reopen the PR, or leave it out of the watch",
+  "draft-pr": "mark the PR ready for review",
+  "behind-base": "update the PR branch with its base branch, then rearm",
+  "changes-requested": "resolve the changes-requested review",
+  "not-queued": "the PR is in no merge queue and has no auto-merge, so nobody will merge it: merge or queue it, then rearm",
+};
 function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
   switch (blocker.kind) {
     case "merge-conflicts":
@@ -116,17 +123,11 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
       ].join("\n");
     }
     case "merge-gate": {
-      const action =
-        blocker.reason === "closed-without-merge"
-          ? "restore or remove the closed PR from the queued stack"
-          : blocker.reason === "draft-pr"
-            ? "mark the PR ready for review before waiting for the merge queue"
-            : blocker.reason === "behind-base"
-              ? "update the PR branch with its base branch, then rearm"
-              : "resolve the changes-requested review before waiting for the merge queue";
+      const action = GATE_ACTIONS[blocker.reason];
       return [
         `BLOCKER: ${blocker.reason}`,
         `pr=${blocker.pr.number}`,
+        `mergeStateStatus=${blocker.mergeStateStatus}`,
         `action=${action}`,
       ].join("\n");
     }
@@ -182,10 +183,14 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
     case "BLOCKER":
       return `${renderBlocker(verdict.blocker)}\n`;
     case "READY": {
+      const prs = verdict.scope.kind === "single" ? [verdict.scope.pr] : verdict.scope.prs;
+      const merged = prs.filter((pr) => pr.kind === "merged-pr").map((pr) => `#${pr.context.number}`).join(",");
+      if (prs.every((pr) => pr.kind === "merged-pr"))
+        return `MERGED: ${merged} already merged; nothing left to watch\n`;
       const detail =
         verdict.scope.kind === "single" && verdict.scope.pr.kind === "ready-pr"
           ? `\nmergeStateStatus=${verdict.scope.pr.proof.ci.github.mergeStateStatus}\nreviewDecision=${verdict.scope.pr.proof.gate.reviewDecision}\nisDraft=${verdict.scope.pr.proof.gate.draft === "draft-allowed"}${verdict.scope.pr.proof.gate.draft === "draft-allowed" ? "\nnote=draft allowed (--allow-draft); leave draft \u2014 do not mark ready" : ""}`
-          : "";
+          : merged && `\nalready merged=${merged}`;
       return `READY: no merge conflicts, no unresolved review threads, ${readyChecks(verdict.scope)}, no approval missing${detail}\n`;
     }
     case "COMPLETE":

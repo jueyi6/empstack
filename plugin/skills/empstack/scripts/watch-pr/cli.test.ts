@@ -135,6 +135,69 @@ describe("READY only when GitHub's merge state allows it", () => {
   });
 });
 
+describe("a queued stack and who merges it", () => {
+  const QUEUED = ["--queued-stack", "--stack-prs", "1,2"];
+  const kinds = (out: readonly string[]) => out.map((line) => JSON.parse(line)).filter((v) => v.kind === "WAITING").map((v) => v.reason.kind);
+
+  it("ends when the PR that could land is in no merge queue and has no auto-merge", async () => {
+    for (const mergeStateStatus of ["CLEAN", "BLOCKED"]) {
+      const { code, now, last } = await watch([...QUEUED, "--pretty"], () => ({ view: { mergeStateStatus } }));
+      assert.equal(code, 6, last);
+      assert.ok(now <= 180, `ended after ${now} s`);
+      assert.match(last, new RegExp(`^BLOCKER: not-queued\npr=1\nmergeStateStatus=${mergeStateStatus}\naction=`));
+    }
+  });
+
+  it("ends when the queue throws the PR out", async () => {
+    const { code, now, last } = await watch(QUEUED, (now) => ({ landing: now < 600 ? "queue" : "none" }));
+    assert.equal(code, 6, last);
+    assert.equal(now, 660);
+    assertMatches(JSON.parse(last), { blocker: { kind: "merge-gate", reason: "not-queued", pr: { number: 1 } } });
+  });
+
+  it("goes on while a queue or auto-merge has the PR, and through the moment between the queue and the merge", async () => {
+    const merged = { view: { state: "MERGED", mergedAt: "now" } };
+    for (const landing of ["queue", "auto", "old"] as const) {
+      const { code, last } = await watch(QUEUED, (now, pr) =>
+        now >= pr * 600 ? merged : { landing: landing !== "old" && now >= pr * 600 - 30 ? "none" : landing }
+      );
+      assert.equal(code, 0, `${landing}: ${last}`);
+      assertMatches(JSON.parse(last), { kind: "COMPLETE" });
+    }
+  });
+
+  it("reads BLOCKED as the queue's business while the PR is in it, and as a wait under auto-merge", async () => {
+    const view = { mergeStateStatus: "BLOCKED" };
+    assert.deepEqual(kinds((await watch(QUEUED, () => ({ view, landing: "queue" }))).out), ["merge-queue"]);
+    assert.deepEqual(kinds((await watch(QUEUED, () => ({ view, landing: "auto" }))).out), ["checks-may-follow", "merge-blocked"]);
+  });
+});
+
+describe("a PR that is not open", () => {
+  it("is not called READY in the readable output once merged", async () => {
+    const merged = { view: { state: "MERGED", mergedAt: "2026-07-26T00:00:00Z" } };
+    const one = await watch(PRETTY, () => merged);
+    assert.equal(one.code, 0);
+    assert.match(one.last, /^MERGED: #1 already merged/);
+    const open = [[1, "main"], [2, "feature-1"]] as const;
+    const stack = await watch(["--pr", "1", "--stack", "--pretty"], (now, pr) => ({ open, ...(pr === 1 && now > 0 ? merged : {}) }));
+    assert.match(stack.last, /^READY: [^]*\nalready merged=#1\n$/);
+  });
+
+  it("does not speak of a queue to someone who watches one PR", async () => {
+    for (const [view, reason] of [
+      [{ state: "CLOSED" }, "closed-without-merge"],
+      [{ isDraft: true }, "draft-pr"],
+      [{ reviewDecision: "CHANGES_REQUESTED" }, "changes-requested"],
+    ] as const) {
+      const { code, last } = await watch(PRETTY, () => ({ view }));
+      assert.equal(code, 6);
+      assert.match(last, new RegExp(`^BLOCKER: ${reason}\npr=1\n`));
+      assert.doesNotMatch(last, /queue/);
+    }
+  });
+});
+
 describe("parseArgs", () => {
   it("uses the specified defaults", () => {
     assertMatches(parseArgs([], silentIo), {

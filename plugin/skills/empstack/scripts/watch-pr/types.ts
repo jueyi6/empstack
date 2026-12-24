@@ -193,7 +193,14 @@ export type PrSnapshot =
       readonly threads: readonly ReviewThread[];
       readonly ci: CiState;
       readonly reviewAutomationRunning: boolean;
+      /** Read in queued mode only, once the checks do not hold the PR. */
+      readonly landing?: Landing;
     };
+/**
+ * Who merges the PR once it may merge: the merge queue it is in, its own
+ * auto-merge, or nobody. "unknown" is a GitHub Enterprise without merge queues.
+ */
+export type Landing = "merge-queue" | "auto-merge" | "nobody" | "unknown";
 export interface ReadyPr {
   readonly kind: "ready-pr";
   readonly context: PrContext;
@@ -217,7 +224,8 @@ export type MergeGateReason =
   | "closed-without-merge"
   | "draft-pr"
   | "behind-base"
-  | "changes-requested";
+  | "changes-requested"
+  | "not-queued";
 export type MergeBlocker =
   | {
       readonly kind: "merge-conflicts";
@@ -237,6 +245,7 @@ export type MergeBlocker =
   | {
       readonly kind: "merge-gate";
       readonly pr: PrContext;
+      readonly mergeStateStatus: MergeStateStatus;
       readonly reason: MergeGateReason;
     };
 export type QueryFailure =
@@ -458,6 +467,7 @@ export interface GitHubReader {
     after: string | null
   ): Promise<ReviewThreadPage>;
   commitRollups(context: PrContext): Promise<readonly CommitRollup[]>;
+  landing(context: PrContext): Promise<Landing>;
 }
 export interface PollingOptions {
   readonly interval: number;

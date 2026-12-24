@@ -149,10 +149,15 @@ export async function readSnapshot(args: {
         github: merge.github,
       };
   }
+  const landing =
+    args.pendingHistory === "omit" && (ci.kind === "ci-clean" || ci.kind === "ci-none")
+      ? { landing: await args.reader.landing(args.context) }
+      : {};
   return {
     kind: "open",
     context: args.context,
     facts,
+    ...landing,
     threads,
     ci,
     reviewAutomationRunning: checks.checks.some(
@@ -223,7 +228,7 @@ function gateBlocker(
       row.kind === "open" &&
       row.ci.kind === "ci-pending")
     ? null
-    : { kind: "merge-gate", pr: row.context, reason };
+    : { kind: "merge-gate", pr: row.context, mergeStateStatus: row.facts.mergeStateStatus, reason };
 }
 function readyContribution(
   row: T.PrSnapshot,
@@ -653,6 +658,8 @@ export interface QueueState {
   readonly nextSweepAt: number;
   readonly frontier: T.PrContext | null;
   readonly lastWaitKey: string | null;
+  /** Since when the frontier could land and nobody was asked to merge it. */
+  readonly unqueuedSince: number | null;
   readonly startedAt: number;
 }
 export const createQueueState = (
@@ -665,6 +672,7 @@ export const createQueueState = (
   nextSweepAt: now,
   frontier: null,
   lastWaitKey: null,
+  unqueuedSince: null,
   startedAt: now,
 });
 const orderedRows = (state: QueueState): T.PrSnapshot[] =>
@@ -792,10 +800,24 @@ export function evaluateQueue(
   if (state.frontier !== null && state.frontier.number !== frontier.number)
     return {
       kind: "advance",
-      state: { ...state, frontier, lastWaitKey: null },
+      state: { ...state, frontier, lastWaitKey: null, unqueuedSince: null },
       merged: state.frontier,
       frontier,
       remaining: active.length,
+    };
+  const row = rows[0];
+  const landing = row.kind === "open" ? row.landing : undefined;
+  const held = waitReason(row, settled);
+  const unqueuedSince =
+    landing === "nobody" && (held === null || held.kind === "merge-blocked")
+      ? (state.unqueuedSince ?? now)
+      : null;
+  // A PR leaves the queue a moment before it reads as merged, hence the grace.
+  if (unqueuedSince !== null && now - unqueuedSince >= SETTLE_SECONDS)
+    return {
+      kind: "blocker",
+      state,
+      blocker: { kind: "merge-gate", pr: frontier, mergeStateStatus: row.facts.mergeStateStatus, reason: "not-queued" },
     };
   if (deadlinePassed(state.startedAt, options, now))
     return {
@@ -804,10 +826,11 @@ export function evaluateQueue(
       frontier,
       unmergedCount: active.length,
     };
-  const reason = waitReason(rows[0], settled) ?? {
-    kind: "merge-queue" as const,
-    unmergedCount: active.length,
-  };
+  // The merge queue took the PR, so GitHub holds nothing against it.
+  const reason =
+    landing !== "merge-queue" && held !== null
+      ? held
+      : { kind: "merge-queue" as const, unmergedCount: active.length };
   const key =
     reason.kind === "pending-checks"
       ? `pending:${frontier.number}:${reason.pending.length}`
@@ -820,7 +843,7 @@ export function evaluateQueue(
             : `${reason.kind}:${frontier.number}`;
   return {
     kind: "waiting",
-    state: { ...state, frontier, lastWaitKey: key },
+    state: { ...state, frontier, lastWaitKey: key, unqueuedSince },
     frontier,
     reason,
     emit: state.lastWaitKey !== key,

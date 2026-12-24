@@ -5,6 +5,8 @@ const REVIEW_THREADS_QUERY =
   "\nquery ReviewThreads($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      reviewThreads(first: 100, after: $after) {\n        pageInfo {\n          hasNextPage\n          endCursor\n        }\n        nodes {\n          id\n          isResolved\n          comments(first: 1) {\n            nodes {\n              body\n              createdAt\n              path\n              line\n              author { login }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 const PR_COMMIT_STATUS_QUERY =
   "\nquery PrCommitStatuses($owner: String!, $repo: String!, $pr: Int!) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 50) {\n        nodes {\n          commit {\n            oid\n            statusCheckRollup {\n              state\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
+const PR_LANDING_QUERY =
+  "\nquery PrLanding($owner: String!, $repo: String!, $pr: Int!) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      isInMergeQueue\n      autoMergeRequest {\n        enabledAt\n      }\n    }\n  }\n}\n";
 const PR_CHECK_ROLLUP_QUERY =
   "\nquery PrCheckRollup($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 1) {\n        nodes {\n          commit {\n            statusCheckRollup {\n              contexts(first: 100, after: $after) {\n                pageInfo {\n                  hasNextPage\n                  endCursor\n                }\n                nodes {\n                  __typename\n                  ... on CheckRun {\n                    name\n                    status\n                    conclusion\n                    detailsUrl\n                  }\n                  ... on StatusContext {\n                    context\n                    state\n                    targetUrl\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 
@@ -663,6 +665,18 @@ export class GhGitHubReader implements T.GitHubReader {
               ),
       };
     });
+  }
+  async landing(context: T.PrContext): Promise<T.Landing> {
+    try {
+      const value = await runJson(this.#run, graphqlArgs(PR_LANDING_QUERY, context));
+      const pr = record(at(value, ["data", "repository", "pullRequest"]), "pullRequest");
+      if (at(pr, ["isInMergeQueue"]) === true) return "merge-queue";
+      return at(pr, ["autoMergeRequest"]) === null ? "nobody" : "auto-merge";
+    } catch (error) {
+      if (error instanceof WatcherQueryError && error.message.includes("doesn't exist on type"))
+        return "unknown";
+      throw error;
+    }
   }
 }
 

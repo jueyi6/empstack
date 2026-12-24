@@ -136,6 +136,10 @@ export function fakeReader(
       calls.push("commitRollups");
       return options.commitRollups ?? [{ oid: "head", state: "SUCCESS" }];
     },
+    async landing() {
+      calls.push("landing");
+      return "auto-merge";
+    },
   };
 }
 
@@ -146,6 +150,10 @@ export interface GhAnswer {
   readonly checks?: readonly object[] | "unsupported";
   readonly rollup?: RollupState;
   readonly previousRollup?: RollupState;
+  /** What `gh pr checks` cannot say: the nodes of the GraphQL rollup, 100 a page. */
+  readonly nodes?: readonly object[];
+  /** "old" is a GitHub Enterprise whose schema has no merge queue. */
+  readonly landing?: "queue" | "auto" | "none" | "old";
   /** Open PRs as [number, base]; each head is `feature-<number>`. */
   readonly open?: readonly (readonly [number, string])[];
 }
@@ -165,7 +173,7 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
     const line = argv.join(" ");
     const ok = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: "" });
     const pr = Number(/ pr=(\d+)/.exec(line)?.[1] ?? argv[3]) || 1;
-    const { view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [] } = answer(pr);
+    const { view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [], nodes, landing = "none" } = answer(pr);
     const head = view?.headRefOid ?? `head-${pr}`;
     const pullRequest = (value: object) => ok({ data: { repository: { pullRequest: value } } });
     const called = argv[1] === "api" ? (/query (\w+)/.exec(line)?.[1] ?? line) : argv.slice(1, 3).join(" ");
@@ -191,8 +199,18 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
             })),
           },
         });
-      case "PrCheckRollup":
-        return pullRequest({ commits: { nodes: [{ commit: { statusCheckRollup: null } }] } });
+      case "PrCheckRollup": {
+        const from = Number(/ after=(\d+)/.exec(line)?.[1] ?? 0);
+        const contexts = {
+          pageInfo: { hasNextPage: from + 100 < (nodes?.length ?? 0), endCursor: String(from + 100) },
+          nodes: nodes?.slice(from, from + 100),
+        };
+        return pullRequest({ commits: { nodes: [{ commit: { statusCheckRollup: nodes ? { contexts } : null } }] } });
+      }
+      case "PrLanding":
+        if (landing === "old")
+          return { code: 1, stdout: "", stderr: "gh: Field 'isInMergeQueue' doesn't exist on type 'PullRequest'\n" };
+        return pullRequest({ isInMergeQueue: landing === "queue", autoMergeRequest: landing === "auto" ? { enabledAt: "now" } : null });
     }
     return { code: 1, stdout: "", stderr: `the fake gh does not know: ${line}` };
   };

@@ -8,6 +8,6 @@ Verifier briefs carry `Switch: verifier`.
 
 - A stack → land only the verified run from the bottom: stop below the first PR without `PASS` or `PASS+NOTES`. A verified PR above it waits, unless its branch neither holds nor needs the code below: then it can move onto trunk and land alone after a fresh verdict, since its old one ran with that code beneath it.
 - Merging a stack → one PR at a time, naming only the lowest unmerged one: a PR whose base is still its parent's branch merges into that branch, not trunk. After each merge, retarget the next PR to trunk (`gh pr edit <pr> --base <trunk>`), move its patch onto the merge result and push it with `--force-with-lease`. While the stack lands, that move is the only change to any branch or base. A base that moves to trunk when its parent merges is expected.
-- Watching a stack land → run `../scripts/watch-pr/watch-pr --queued-stack --stack-prs <the run's PRs, bottom-to-top>` in the background, and rerun it with the same list until it reports `COMPLETE`.
+- Watching a stack land → run `../scripts/watch-pr/watch-pr --queued-stack --stack-prs <the run's PRs, bottom-to-top>` in the background, and rerun it with the same list until it reports `COMPLETE`. `not-queued` means that nothing will merge that PR: merge or queue it first.
 
 **Next:** none.
