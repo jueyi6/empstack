@@ -694,6 +694,25 @@ test('a new prompt clears the turn, and the folded list opens to a group of skil
   await ui.unmount()
 })
 
+test('what the turn opened stays through a notice, a message into the running turn and a subagent\'s own prompt, and goes at the next request', async ($, on) => {
+  const { root } = engine(on, { language: '{"language":"English"}' })
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/grill/SKILL.md` })
+  const turn = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const text = (await ui.find({ type: 'Text', text: /^This turn/ }))?.text
+    await ui.unmount()
+    return text
+  }
+  const notice = { text: '<task-notification><task-id>b1</task-id><status>completed</status></task-notification>', wait: false, origin: { kind: 'task-notification' } } as const
+  for (const prompt of [{ ...notice, turnId: 'T1' }, { ...typed('also this'), turnId: 'T1' }, { ...typed('look around'), agentId: 'a1' }, notice]) {
+    await $.prompt.submit(prompt as never)
+    expect(await turn()).toBe('This turn  grill')
+  }
+  await $.prompt.submit(typed('next'))
+  expect(await turn()).toBe('This turn  none yet')
+})
+
 test('a subagent with no task list shows by its switch while it runs, and with a mark once it reports', async ($, on) => {
   engine(on, { language: '{"language":"English"}', agents: () => [{ id: 'a1', effort: 'xhigh' }] as unknown as AgentInfo[] })
   on('agent.report', (_, e) => ({ text: e.text }))

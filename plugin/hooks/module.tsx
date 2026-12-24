@@ -352,12 +352,13 @@ export const register: Register = (on, options) => {
     if (isReplayDue) await replay($)
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
-    const wasActive = newTurn(seen)
+    // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
+    const isMidTurn = e.turnId !== undefined
+    const wasActive = isMain(e) && !isMidTurn && e.origin?.kind !== 'task-notification' && newTurn(seen)
     const changed = await Promise.all([reread($).catch(() => false), readLanguages($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
     freshArchives($)
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
-    // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.
-    const isMidTurn = e.turnId !== undefined
+    // The copies wait for a turn that starts.
     if (!isMidTurn) newTurnCopies()
     await registerCopies($, isMidTurn).catch(() => undefined)
     const desktop = isMain(e) ? takeDesktopNote() : ''
