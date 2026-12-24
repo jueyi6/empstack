@@ -111,4 +111,3 @@ Close calls:
 | A subagent said it may not start agents | That is `nested subagents`. By default only an autopilot PR owner may. |
 | A desktop app MCP server answers its first call slowly | That is `mcp idle`: the server had stopped after its idle time and starts again on the call. Add it to `mcp idle keep`, or raise the time. |
 | The empstack sidebar shows a value in red with "(unreadable)" | That switchboard line does not read; the value after the arrow is the one in effect. Fix the line. |
-| A step said "Skipped in Claude Code" | The upstream step needs a tool Claude Code lacks. The line says which. |

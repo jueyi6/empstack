@@ -23,7 +23,7 @@ When the task matches no playbook, design one. The first deliverable is the work
    - The definition of done as a falsifiable predicate (**prove-it-works**).
    - Scope, quantified: rough units and effort, plus the blockers found.
    - The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less.
-3. Present the framing and tradeoffs. Reversible work proceeds without waiting (Autonomy in **empstack**).
+3. Present the framing and tradeoffs. Reversible work proceeds without waiting.
    - The person is there and the run will take hours → wait for their yes on the framing.
 
 ## Phase B: Design the workflow

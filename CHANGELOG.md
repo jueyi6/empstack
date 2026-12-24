@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Skills no longer point at things that are gone: an "Autonomy" section, a "Skipped in Claude Code" message, a "new task" phrase, and a lead who always typed `/empstack:empstack`.
 - `help` and `reflect` say "skill folder" again where a rename had left the made-up words "skill pruninger".
 - `/empstack:help` no longer says `prompt-overlay` starts only when you type it, and lists `recall` and `sharpen` among the skills that do.
 - `/empstack:setup` run again no longer drops the switch of a subagent type you made, such as `doc-writer: sonnet low`. It removes only switches empstack itself shipped and retired.
