@@ -227,7 +227,7 @@ A reviewer (`verifier`, `bug reviewer`, `interrogate reviewers`, `arena cross-ju
 
 A size at the end of a value, as in `verifier: haiku 150k` or `feature: auto 150k`, sets the autocompact size of that switch's subagents, which compact about 33k before it: empstack registers a copy of `worker` with that `autoCompactWindow` and runs the spawn on it. It only lowers the size your settings give a subagent, at least `100k`, and other agent types such as `general-purpose` keep the settings' size.
 
-The agents a Claude Code workflow (the `Workflow` tool) starts make no Agent call: a pin sets their model but not their effort, and `auto` refuses none of them.
+The agents a Claude Code workflow (the `Workflow` tool) starts make no Agent call: a pinned Claude model holds for them, but not its effort, and a pinned GPT or Gemini model does not. `auto` refuses none of them, and the [approval dialog](#delegation-approval) does not come up.
 
 ### GPT and Gemini models
 
@@ -241,7 +241,7 @@ A GPT or Gemini model works wherever Claude Code takes a model, from Claude Code
 Use it by name:
 
 - **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`, or the same name after `claude --model`. The newest of each kind of model you have is also in the terminal's `/model` list, once it is connected, with your default, the one in use and any you gave a size; an older one works by name. empstack keeps those rows in `settings.json` (`modelPicker`), and leaves rows you put there yourself. The desktop app's model picker lists Claude models only: type `/model` and the name in the message box there. The app's own button then says the model is unsupported, since it names only its own list; empstack adds a line by the message box with the model that runs.
-- **Any subagent:** `<switch>: gpt high` in the switchboard, a full name such as `gpt-6.2-sol high` or `gemini-4-neon high`, or `model: gpt-6-luna` in an agent's own file. Pressing a switch's value in the sidebar lists Claude's models, `gpt` and `gemini`; picking a company lists its models beside it, the newest of each kind. `gpt` is your account's default model, and `gemini` is Gemini Helium, unless you set another (below). Ask for a GPT or Gemini subagent in words and the lead starts `empstack:gpt` or `empstack:gemini`.
+- **Any subagent**, except those a [workflow](#model-routing) starts: `<switch>: gpt high` in the switchboard, a full name such as `gpt-6.2-sol high` or `gemini-4-neon high`, or `model: gpt-6-luna` in an agent's own file. Pressing a switch's value in the sidebar lists Claude's models, `gpt` and `gemini`; picking a company lists its models beside it, the newest of each kind. `gpt` is your account's default model, and `gemini` is Gemini Helium, unless you set another (below). Ask for a GPT or Gemini subagent in words and the lead starts `empstack:gpt` or `empstack:gemini`.
 
 The same group in the sidebar sets these once a company is connected, and the switchboard takes the same lines:
 
@@ -277,7 +277,7 @@ Gemini:
 
 ### Delegation approval
 
-By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, the first subagent waits for your yes after the plan. A dialog names the model that subagent will run on, and a model you pick there holds for reviewers too.
+By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, the first subagent waits for your yes after the plan. A dialog names the model that subagent will run on, and a model you pick there holds for reviewers too. Agents that a workflow (the `Workflow` tool) starts do not ask.
 
 ### Spawn guard
 
