@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import "../tests/no-git-env.mjs";
 
 test("the next version adds to empstack's own number, or starts at pstack's after a port", () => {
   assert.equal(nextVersion("0.15.51.12", "0.15.51"), "0.15.51.13");

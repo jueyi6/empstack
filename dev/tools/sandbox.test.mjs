@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { removeLeftovers, sandbox } from "./sandbox.mjs";
@@ -22,6 +22,43 @@ test("a process run with the sandbox's env keeps its home, config and temp folde
     box.remove();
   }
   assert.equal(existsSync(box.dir) || existsSync(box.temp), false);
+});
+
+const git = (env, ...args) => spawnSync("git", args, { env, encoding: "utf8" });
+
+test("a git hook's variables, a signed-commit setting, a proxy and TokenEconomizer's settings do not reach the tests", () => {
+  const theirs = {
+    GIT_DIR: "/real/.git", GIT_INDEX_FILE: "/real/.git/index", GIT_WORK_TREE: "/real", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "commit.gpgsign", GIT_CONFIG_VALUE_0: "true",
+    HTTP_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9", TE_DISABLE: "1", TOKENECONOMIZER_HOME: "/real/te",
+  };
+  const box = sandbox({ ...process.env, ...theirs, TE_PYTHON: "/a/python", EMPSTACK_REQUIRE_TE: "1" });
+  const repo = mkdtempSync(join(box.temp, "repo-"));
+  try {
+    assert.deepEqual(Object.keys(theirs).filter((name) => box.env[name] === theirs[name] && name !== "GIT_CONFIG_COUNT"), []);
+    assert.deepEqual([box.env.TE_PYTHON, box.env.EMPSTACK_REQUIRE_TE], ["/a/python", "1"], "what says how the tests run stays");
+    assert.equal(git(box.env, "-C", repo, "init", "-q").status, 0);
+    assert.ok(existsSync(join(repo, ".git")));
+    assert.equal(git(box.env, "-C", repo, "config", "commit.gpgsign").stdout.trim(), "false");
+  } finally {
+    box.remove();
+  }
+});
+
+test("a test file run by hand from a git hook leaves the repository the hook runs in alone", () => {
+  const real = mkdtempSync(join(tmpdir(), "empstack-hook-"));
+  const clean = { ...process.env };
+  for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete clean[name];
+  try {
+    git(clean, "init", "-q", real);
+    const config = readFileSync(join(real, ".git", "config"), "utf8");
+    for (const file of ["../tests/hooks/node-io.mjs", "../tests/no-git-env.mjs"]) {
+      const code = `await import(${JSON.stringify(new URL(file, import.meta.url).href)}); (await import("node:child_process")).execFileSync("git", ["-C", ${JSON.stringify(tmpdir())}, "config", "--local", "user.name", "t"], { stdio: "ignore" });`;
+      spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...clean, GIT_DIR: join(real, ".git") } });
+      assert.equal(readFileSync(join(real, ".git", "config"), "utf8"), config, file);
+    }
+  } finally {
+    rmSync(real, { recursive: true, force: true });
+  }
 });
 
 test("remove() deletes a sandbox that a test left files in", () => {

@@ -8,7 +8,10 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const gitConfig = { "color.ui": "always", "grep.lineNumber": "true", "grep.column": "true", "diff.noprefix": "true", "log.decorate": "full" };
+const gitConfig = { "color.ui": "always", "grep.lineNumber": "true", "grep.column": "true", "diff.noprefix": "true", "log.decorate": "full", "commit.gpgsign": "false" };
+// The person's own git, proxy and TokenEconomizer variables: a git hook's GIT_DIR alone would have the tests commit
+// into the real repository. TE_PYTHON only says which Python runs the tests.
+const theirs = /^(?:GIT_|TE_(?!PYTHON$)|TOKENECONOMIZER_|(?:https?|all|no)_proxy$)/i;
 
 export function sandbox(base = process.env) {
   const dir = mkdtempSync(join(tmpdir(), `empstack 검사-${process.pid}-`));
@@ -16,7 +19,7 @@ export function sandbox(base = process.env) {
   const temp = mkdtempSync(join(tmpdir(), `empstack temp-${process.pid}-`));
   mkdirSync(home, { recursive: true });
   const env = {
-    ...base,
+    ...Object.fromEntries(Object.entries(base).filter(([name]) => !theirs.test(name))),
     HOME: home,
     USERPROFILE: home,
     CLAUDE_CONFIG_DIR: join(dir, "claude 설정"),

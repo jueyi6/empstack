@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import "../no-git-env.mjs";
 import { lastBytes, linesPast } from "../../../plugin/hooks/lib/file-window.mjs";
 import { activeTeHome, claudeDir } from "../../../plugin/hooks/lib/home.mjs";
 import { languageFile } from "../../../plugin/hooks/lib/language-file.mjs";

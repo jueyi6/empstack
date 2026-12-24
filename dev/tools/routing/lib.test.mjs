@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import "../../tests/no-git-env.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bin = mkdtempSync(join(tmpdir(), "empstack 라우팅-"));
