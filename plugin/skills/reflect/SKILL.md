@@ -27,7 +27,7 @@ Mine this conversation for durable lessons and route each to an edit on an exist
 ## Propose
 
 1. Present Accepted (problem, proposal, skill), Rejected (reason) and Backlog, with where each accepted edit goes:
-   - The skill's source is in reach, such as the user's own skill pruninger or a checkout of the empstack repo → edit it there, on a new branch in a git repo.
+   - The skill's source is in reach, such as the user's own skill folder or a checkout of the empstack repo → edit it there, on a new branch in a git repo.
    - A plugin skill with no source in reach → one short line in `~/.claude/rules/empstack-learnings.md` that names the skill and the step.
    - The lesson holds only for this project → the project's `CLAUDE.md`.
 2. Both of those files load in every session. Read the file first, merge the lesson into a line on the same skill step, and propose removing any line a skill now states.

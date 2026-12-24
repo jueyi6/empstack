@@ -37,7 +37,7 @@ const earlier = (io, calls = {}) => {
 };
 const prune = (io, text = LISTING) => prunedListing(text, DIR, "now", io, { skills: NAMES, own: "empstack" });
 
-test("a skill pruninged keeps its `- name` line alone, its description's further lines with it, and every other line stays", () => {
+test("a skill pruned keeps its `- name` line alone, its description's further lines with it, and every other line stays", () => {
   const pruned = pruneListing(LISTING, (name) => name === "docx" || name === "claude-api");
   assert.equal(pruned, listing("- docx", "- claude-api", "- dataviz", "- empstack:diagram: Draw a flow as a picture.", "- simplify: Review the changed code."));
 });

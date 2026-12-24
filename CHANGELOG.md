@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- `help` and `reflect` say "skill folder" again where a rename had left the made-up words "skill pruninger".
 - `/empstack:help` no longer says `prompt-overlay` starts only when you type it, and lists `recall` and `sharpen` among the skills that do.
 - `/empstack:setup` run again no longer drops the switch of a subagent type you made, such as `doc-writer: sonnet low`. It removes only switches empstack itself shipped and retired.
 - A step that hands Claude to a skill only you can type, such as `why` from `no-comments` or `arena` from `interrogate`, now names the skill's file to read. Claude Code refuses to call such a skill, so the step could be skipped.

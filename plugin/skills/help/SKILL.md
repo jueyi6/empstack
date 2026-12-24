@@ -83,7 +83,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | See or forget the repo facts injected at session start | [`/empstack:te-microskills`](../te-microskills/SKILL.md) |
 | List or merge the repos TokenEconomizer keeps state for | [`/empstack:te-repos`](../te-repos/SKILL.md) |
 
-A skill pruninger next to this one that the table lacks: route by its frontmatter description.
+A skill folder next to this one that the table lacks: route by its frontmatter description.
 
 Close calls:
 
