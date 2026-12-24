@@ -3,7 +3,7 @@
 //   node dev/tools/cue-report.mjs                      the ledger of the installed plugin, kept once you make its folder
 //   node dev/tools/cue-report.mjs --transcripts 14     the last 14 days of Claude Code's transcripts, judged now
 //   --state <dir>      another state folder    --session <id>    one session
-//   --days <n>         sessions from then on   --entry <text>    claude-desktop, cli or sdk-cli (`claude -p`)
+//   --days <n>         texts shown since then  --entry <text>    claude-desktop, cli or sdk-cli (`claude -p`)
 //   --project <text>, --exclude <text>         by working folder --json   one object per cue
 // shown: times it entered a context. followed: showings answered by the act plugin/hooks/lib/cues.mjs names for the cue.
 // tokens: the text itself, chars/4. resent: those tokens times the later model calls that still carried them, until a
@@ -24,7 +24,9 @@ import { fmt, isMain, table } from "./measure.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 // Below this many showings a rate of 0 says little: a cue followed 1 time in 10 shows none in 20 about 12% of the time.
+// That holds for showings apart from each other, which those of one session are not.
 export const ENOUGH = 20;
+export const SESSIONS = 5;
 const IDLE = 0.05;
 
 export const parseRows = (text) => text.split("\n").map(json).filter(Boolean);
@@ -73,27 +75,29 @@ export function summarize(sessions) {
 
 export function verdicts(cues) {
   const judged = cues.filter(({ act }) => act);
+  const isEnough = (c) => c.shown >= ENOUGH && c.sessions >= SESSIONS;
   return {
-    unused: judged.filter((c) => c.shown >= ENOUGH && c.followed / c.shown < IDLE),
-    few: judged.filter((c) => c.shown < ENOUGH && c.followed === 0),
+    unused: judged.filter((c) => isEnough(c) && c.followed / c.shown < IDLE),
+    few: judged.filter((c) => !isEnough(c) && c.followed === 0),
     unjudged: cues.filter(({ act }) => !act),
   };
 }
 
-export function render(cues, count) {
+export function render(cues, entries, filters = "") {
   const rate = (c) => (c.act ? `${c.followed} (${Math.round((100 * c.followed) / c.shown)}%)` : "-");
   const names = (list) => list.map((c) => `- ${c.cue}: ${c.followed} of ${c.shown}, ${fmt(c.tokens)} tokens and ${fmt(c.resent)} resent${c.weak ? ` (${c.weak})` : ""}`);
   const { unused, few, unjudged } = verdicts(cues);
+  const kinds = [...Map.groupBy(entries, (entry) => entry || "unknown")].map(([kind, { length }]) => `${kind} ${length}`).join(", ");
   return [
-    `${count} sessions with empstack's texts; tokens est (chars/4)`,
+    `${entries.length} session${entries.length === 1 ? "" : "s"} with empstack's texts${kinds && ` (${kinds})`}${filters && `, ${filters}`}; tokens est (chars/4)`,
     "",
     table(["cue", "shown", "sessions", "followed", "tokens", "resent", "counts as followed"], cues.map((c) => [c.cue, fmt(c.shown), fmt(c.sessions), rate(c), fmt(c.tokens), fmt(c.resent), `${c.act ?? "no act shows it"}${c.weak ? " *" : ""}`])),
     "",
     "* weak evidence: see `weak` in plugin/hooks/lib/cues.mjs",
     "",
-    `Looks unused (followed under ${100 * IDLE}% of ${ENOUGH}+ showings):`,
+    `Looks unused (followed under ${100 * IDLE}% of ${ENOUGH}+ showings in ${SESSIONS}+ sessions):`,
     ...(unused.length ? names(unused) : ["- none"]),
-    ...(few.length ? ["", `Not followed yet, under ${ENOUGH} showings: ${few.map(({ cue, shown }) => `${cue} (${shown})`).join(", ")}`] : []),
+    ...(few.length ? ["", `Not followed yet, under ${ENOUGH} showings or ${SESSIONS} sessions: ${few.map(({ cue, shown }) => `${cue} (${shown})`).join(", ")}`] : []),
     ...(unjudged.length ? ["", `No act shows whether these help: ${unjudged.map(({ cue }) => cue).join(", ")}`] : []),
   ].join("\n");
 }
@@ -119,19 +123,26 @@ if (isMain(import.meta.url)) {
   });
   const days = Number(o.transcripts ?? o.days ?? Infinity);
   if (Number.isNaN(days)) throw new Error("--days and --transcripts take a number of days");
+  const since = Date.now() - days * DAY;
   const state = o.state ?? process.env.EMPSTACK_STATE_DIR ?? join(claudeDir() ?? homedir(), "plugins", "data", "empstack-empstack");
   const projects = join(claudeDir() ?? homedir(), "projects");
   const files = (o.transcripts === undefined ? jsonlIn(join(state, FOLDER)) : foldersIn(projects).flatMap(jsonlIn)).filter(
-    (file) => (!o.session || file.includes(o.session)) && statSync(file).mtimeMs >= Date.now() - days * DAY,
+    (file) => (!o.session || file.includes(o.session)) && statSync(file).mtimeMs >= since,
   );
   const sessions = [];
+  const entries = [];
   for (const file of files) {
-    const rows = o.transcripts === undefined ? parseRows(readFileSync(file, "utf8")) : await replay(file);
+    // A session goes on for weeks, so what it showed before the window is left out.
+    const rows = (o.transcripts === undefined ? parseRows(readFileSync(file, "utf8")) : await replay(file)).filter((row) => row.k !== "shown" || row.at === undefined || row.at >= since);
     const { entry = "", cwd = "" } = rows[0] ?? {};
-    if (rows.some(({ k }) => k === "shown") && (!o.entry || entry.includes(o.entry)) && (!o.project || cwd.includes(o.project)) && (!o.exclude || !cwd.includes(o.exclude))) sessions.push(rows);
+    if (rows.some(({ k }) => k === "shown") && (!o.entry || entry === o.entry) && (!o.project || cwd.includes(o.project)) && (!o.exclude || !cwd.includes(o.exclude))) {
+      sessions.push(rows);
+      entries.push(entry);
+    }
   }
   const cues = summarize(sessions);
+  const filters = ["transcripts", "days", "entry", "session", "project", "exclude"].filter((name) => o[name] !== undefined).map((name) => `--${name} ${o[name]}`).join(" ");
   if (o.transcripts === undefined && !existsSync(join(state, FOLDER))) console.error(`The ledger is off. Make the folder ${join(state, FOLDER)} to keep one from the next turn on, or pass --transcripts 14.`);
   else if (!sessions.length) console.error(`No sessions with empstack's texts in ${o.transcripts === undefined ? join(state, FOLDER) : projects}`);
-  console.log(o.json ? JSON.stringify(cues, null, 2) : render(cues, sessions.length));
+  console.log(o.json ? JSON.stringify(cues, null, 2) : render(cues, entries, filters));
 }
