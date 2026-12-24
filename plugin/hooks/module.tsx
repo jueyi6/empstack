@@ -2,7 +2,7 @@
 // Learn the module API from the built-in plugin-authoring skill and the code here. Searching the disk finds nothing.
 import type { EngineInterface, Register } from 'claude-code'
 
-import { updateCli } from './cli-update'
+import { readUpdate, updateCli } from './cli-update'
 import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
 import { report, teEnv } from './config'
@@ -120,7 +120,11 @@ async function start($: EngineInterface, isInteractive: boolean) {
   ])
   freshArchives($)
   await syncBoard($).catch(logged('autocompact sync', undefined))
-  if (board.cliUpdate === 'on') void updateCli($).catch(logged('cli update', undefined))
+  if (board.cliUpdate === 'on')
+    void updateCli($)
+      .then(() => readUpdate($, true))
+      .then(isChanged => isChanged && $.ui.invalidate('ui.render'))
+      .catch(logged('cli update', undefined))
   readyAfter(
     catalogLoaded.then(() => {
       replayed($, rows, agents)
@@ -336,7 +340,7 @@ export const register: Register = (on, options) => {
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)
-    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), followAll($)])
+    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
     freshArchives($)
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.

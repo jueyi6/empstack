@@ -10,3 +10,4 @@ export declare function isDue(facts: {
   engine: string | undefined
   tried: string | undefined
 }): boolean
+export declare function failureIn(log: string | undefined): string | undefined

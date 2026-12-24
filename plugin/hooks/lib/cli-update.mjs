@@ -19,3 +19,11 @@ export function isDue({ entrypoint, config, settingsEnv, env, last, now, engine,
   if (engine && (!tried || isNewer(engine, tried))) return true;
   return last === undefined || now - last >= DAY_MS;
 }
+
+// The last line an update that failed wrote; undefined for one that worked or still runs. The log ends with `exit <code>`.
+export function failureIn(log) {
+  const lines = (log ?? "").replace(/\u001b\[[\d;]*m/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+  const end = lines.pop();
+  if (!/^exit \d+$/.test(end ?? "") || end === "exit 0") return undefined;
+  return (lines.pop() ?? end).slice(0, 200);
+}

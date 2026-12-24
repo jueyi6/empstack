@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { contextNow, sessionAutocompact } from './compaction'
 import { report } from './config'
 import { cancel, connect, disconnect, pasted, steps } from './connect'
+import { updateFailure } from './cli-update'
 import { isRestartDue } from './desktop-sync'
 import { asking, isCodexMissing, limits } from './guests'
 import { failed, guests, lost, notes, usable } from './guest-models'
@@ -473,7 +474,7 @@ export const register = (on: Parameters<Register>[0]) => {
         return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id), images: guest.images?.map(model => model.id) }) }]
       }),
     )
-    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives)
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives, updateFailure)
     const nameOf = (entry: Entry) => (entry.key.startsWith('stage/') ? labels[entry.group] : entry.name)
     const names = (list: Entry[]) => (list.length === 0 ? labels.none : list.map(nameOf).join(' · '))
     const toggle = (fold: Fold) => () => {

@@ -5276,6 +5276,22 @@ test('cli update: of two sessions that start at once, one starts the update', as
   expect(updates(runs).length).toBe(1)
 })
 
+test('cli update: a try that failed shows on its row with the last line it wrote, until one works', async ($, on) => {
+  const { disk } = engine(on, { env: APP, language: '{"language":"English"}', disk: { ...NATIVE } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const shown = async () => (await ui.find({ type: 'Text', text: /claude update failed/ }))?.text
+  expect(await shown()).toBeUndefined()
+  disk.set('/data/cli-update.log', 'Checking for updates\nError: EACCES: permission denied\nexit 1\n')
+  await $.prompt.submit(typed('hi'))
+  expect(await shown()).toBe('claude update failed: Error: EACCES: permission denied')
+  disk.set('/data/cli-update.log', 'Claude Code is up to date (2.1.354)\nexit 0\n')
+  await $.prompt.submit(typed('again'))
+  expect(await shown()).toBeUndefined()
+  await ui.unmount()
+})
+
 for (const [name, world] of Object.entries({
   'with `cli update: off`': { env: APP, switches: 'cli update: off\n', disk: NATIVE },
   'in a terminal session': { env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, disk: NATIVE },

@@ -156,10 +156,12 @@ export async function shellWait($: EngineInterface, script: string, args: string
 
 // The shell ends at once and leaves its command running. One that kept the shell's output open would hold `$.process.run` until it ends.
 const DETACHED = 'trap "" HUP; log=$1; shift; "$@" >>"$log" 2>&1 </dev/null &'
-export async function startDetached($: EngineInterface, log: string, argv: string[]) {
+// The same, its log ended with `exit <code>`.
+export const DETACHED_TOLD = 'trap "" HUP; log=$1; shift; { "$@"; echo "exit $?"; } >>"$log" 2>&1 </dev/null &'
+export async function startDetached($: EngineInterface, log: string, argv: string[], script = DETACHED) {
   const shell = await sh($)
   if (!shell) throw new Error(`no sh found to start ${argv[0]}`)
-  await $.process.run([shell, '-c', DETACHED, 'sh', log, ...argv], { timeoutMs: 10_000 })
+  await $.process.run([shell, '-c', script, 'sh', log, ...argv], { timeoutMs: 10_000 })
 }
 
 // What `te` prints for a command the person typed. `toolprune refresh-catalog` starts a `claude -p` of its own.

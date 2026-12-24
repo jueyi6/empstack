@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY_MS, engineIn, isDue } from "../../../plugin/hooks/lib/cli-update.mjs";
+import { DAY_MS, engineIn, failureIn, isDue } from "../../../plugin/hooks/lib/cli-update.mjs";
 
 const now = 10 * DAY_MS;
 // The app's session on a machine with a native install whose own auto-update is on; the app sets DISABLE_AUTOUPDATER itself.
@@ -45,4 +45,10 @@ test("not when the person turned updates off", () => {
   assert.equal(isDue({ ...app, env: { ...app.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" } }), false);
   assert.equal(isDue({ ...app, config: { installMethod: "native", autoUpdates: false } }), false);
   assert.equal(isDue({ ...app, settingsEnv: { DISABLE_AUTOUPDATER: "0" } }), true);
+});
+
+test("a log that ends in another exit code than 0 is a failed update, told by the line before it", () => {
+  assert.equal(failureIn("Checking\n\u001b[31mError: no network\u001b[39m\n\nexit 1\n"), "Error: no network");
+  assert.equal(failureIn("exit 127\n"), "exit 127");
+  for (const fine of [undefined, "", "Checking\n", "Claude Code is up to date (2.1.354)\nexit 0\n"]) assert.equal(failureIn(fine), undefined);
 });

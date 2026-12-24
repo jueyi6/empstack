@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
-import { placesOf, stateRoot } from './config'
-import { startDetached, takes } from './io'
-import { engineIn, isDue } from './lib/cli-update.mjs'
+import { placesOf, readOr, stateRoot } from './config'
+import { DETACHED_TOLD, startDetached, takes } from './io'
+import { engineIn, failureIn, isDue } from './lib/cli-update.mjs'
 import { under } from './lib/paths.mjs'
 
 // Starts `claude update` and leaves it running. Its log holds the last try, whose time is the log's.
@@ -31,5 +31,14 @@ export async function updateCli($: EngineInterface) {
   if (!(await $.fs.exists(program).catch(() => false))) return
   if (engine) await $.fs.write(version, engine)
   if (!(await takes($, log, last))) return
-  await startDetached($, log, [program, 'update'])
+  await startDetached($, log, [program, 'update'], DETACHED_TOLD).catch(error => $.fs.write(log, `${error instanceof Error ? error.message : String(error)}\nexit 1\n`))
+}
+
+// Why the last update failed, for its row in the sidebar. Resolves whether that changed.
+export let updateFailure: string | undefined
+export async function readUpdate($: EngineInterface, isOn: boolean) {
+  const before = updateFailure
+  const isInApp = isOn && (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) === 'claude-desktop'
+  updateFailure = isInApp ? failureIn(await readOr($, under(await stateRoot($), 'cli-update.log'))) : undefined
+  return updateFailure !== before
 }
