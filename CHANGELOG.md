@@ -13,6 +13,7 @@
 - Asking how a PR stands now gets one status check. Claude pushes fixes and answers reviewers only when you ask it to get the PR green.
 - Wayfinder shows you the map and ticket titles and waits for your yes before it files them on a tracker others can see.
 - Before a panel, a fan-out or an unattended run, Claude now says how many agents it expects and roughly what they cost. A panel seats five at most unless you ask for more, and an unattended run stops and reports at a limit you gave or its playbook names.
+- Repo tooling: CI fails when empstack calls something the released Claude Code no longer has. `claude plugin validate` printed it as a warning that nothing read, so a misspelled or removed call would have reached users.
 
 ### Fixed
 

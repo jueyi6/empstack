@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { entryProblems, filesUnder, listedPlugin, trackedPluginFiles } from "./install-smoke.mjs";
+import { entryProblems, filesUnder, listedPlugin, trackedPluginFiles, typeProblems } from "./install-smoke.mjs";
 
 const want = { id: "empstack@empstack", version: "1.2.3" };
 const good = { enabled: true, version: "1.2.3", installPath: "/x" };
@@ -49,4 +49,17 @@ test("listedPlugin finds the plugin by id in claude plugin list --json", () => {
   assert.equal(listedPlugin(json, "empstack@empstack").version, "1.2.3");
   assert.equal(listedPlugin(json, "missing@x"), undefined);
   assert.equal(listedPlugin("not json", "empstack@empstack"), undefined);
+});
+
+test("a call Claude Code's declarations do not have is a problem though validate exits 0, a known error is not", () => {
+  const stdout = [
+    "Validating hooks: /x/hooks/install-check.ts",
+    "  ❯ line 18, column 56: error TS2339: Property 'currentFolder' does not exist on type 'Session'.",
+    "Validating hooks: /x/hooks/io.ts",
+    "  ❯ line 67, column 33: error TS2304: Cannot find name 'setTimeout'.",
+  ].join("\n");
+  assert.deepEqual(typeProblems({ status: 0, stdout, stderr: "" }, ["io.ts TS2304 Cannot find name 'setTimeout'."]), [
+    "plugin/hooks/install-check.ts:18 TS2339 Property 'currentFolder' does not exist on type 'Session'. (not in dev/types/engine-known-errors.txt)",
+  ]);
+  assert.match(typeProblems({ status: 0, stdout: "Validation passed", stderr: "" }, [])[0], /checked no hooks/);
 });

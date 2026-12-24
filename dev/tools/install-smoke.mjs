@@ -10,12 +10,15 @@
 // at an empty folder and claude runs in the scratch folder, so neither this machine's
 // user settings nor this repo's .claude/ take part.
 // The hooks module is not run: it waits for a rollout flag that only a signed-in
-// claude fetches.
+// claude fetches. Its calls are checked against the released Claude Code's own declarations
+// instead: `claude plugin validate` prints a misspelled or removed one as a warning and exits 0.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { KNOWN, validateErrors } from "./engine-drift.mjs";
+import { knownErrors, unexcused } from "./hooks-typecheck.mjs";
 import { isMain, root } from "./measure.mjs";
 import { claudeSync } from "./routing/lib.mjs";
 
@@ -61,6 +64,15 @@ export function entryProblems(entry, { id, version, tracked, files }) {
   return problems;
 }
 
+// `run` is what `claude plugin validate` gave for the plugin.
+export function typeProblems(run, known) {
+  try {
+    return unexcused(validateErrors(run), known).map((e) => `plugin/hooks/${e.file}:${e.line} ${e.code} ${e.message} (not in dev/types/engine-known-errors.txt)`);
+  } catch (e) {
+    return [e.message];
+  }
+}
+
 function tail(text, lines = 15) {
   return (text ?? "").trim().split(/\r?\n/).slice(-lines).join("\n");
 }
@@ -95,7 +107,7 @@ function main() {
       const files = entry?.installPath ? filesUnder(entry.installPath) : undefined;
       problems.push(...entryProblems(entry, { id, version, tracked, files }));
       if (Array.isArray(files)) {
-        run("claude plugin validate <installed copy>", ["plugin", "validate", entry.installPath]);
+        problems.push(...typeProblems(run("claude plugin validate <installed copy>", ["plugin", "validate", entry.installPath]), knownErrors(KNOWN)));
         console.log(`installed copy: ${tracked.length} tracked files, ${files.length} files`);
       }
     }
