@@ -8,7 +8,11 @@
 __empstack_test() {
   [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
-  { [ -n "$EMPSTACK_TEST_RUNS" ] && mkdir -p "$__es_d" && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
+  { [ -n "$EMPSTACK_TEST_RUNS" ] && mkdir -p -m 700 "$__es_d" && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
+  # The call this shell runs, which Claude Code gives it as `... && eval '<command>' ...`, for the check to tell parallel agents apart by.
+  __es_s=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
+  __es_q="&& eval '"
+  case $__es_s in *"$__es_q"*) printf '%s\n' "$$ $__es_cwd" "${__es_s#*"$__es_q"}" >"$__es_f.call" ;; esac
   printf '%s\n' "$*" >"$__es_f.cmd"
   # Under `set -e` a bare failing line would end the shell before the output is printed; `>|` writes under noclobber too.
   __es_rc=0
@@ -78,6 +82,8 @@ __empstack_timeout() {
   done
   if [ -n "$__es_at" ] && __empstack_from "$__es_at" "$@"; then __empstack_test timeout "$@"; else command timeout "$@"; fi
 }
+
+__es_cwd=$PWD
 
 # Which of the names are installed, kept for this PATH: looking for one that is not took 90 ms of each command
 # on Windows. The SessionStart command drops the list, so a session sees what was installed before it.

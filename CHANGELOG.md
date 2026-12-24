@@ -144,6 +144,7 @@
 - Asking the PR watcher for the status once (`--status-only`) always answers at once. With GitHub's rate limit used up it waited up to an hour; it now says that the limit is used up and when to ask again.
 - Worktree cleanup no longer calls a worktree `safe` to delete when it holds edits that git was told to ignore in a tracked file (`skip-worktree`, `assume-unchanged`), such as your own settings. It shows them as `+hidden`.
 - A command under `set -u` can run a bare `yarn` again: it stopped with `$1: unbound variable` and installed nothing. A test run into a pipe now runs under noclobber (`set -C`, also from your shell profile), where it never started, and under `set -e` it shows its output in every shell.
+- Subagents that run tests side by side each hear of their own run. A note about another agent's tests could land on the wrong command, and the agent that ran them got none.
 
 ## 0.15.51.28 (2026-12-24)
 

@@ -2,6 +2,7 @@
 // the counts and the failures. The runs are recorded by the shell functions in ../test-runs.sh.
 
 import { fenced } from "./fence.mjs";
+import { folded } from "./paths.mjs";
 
 const BLOCK = 3000;
 const MAX_NOTES = 3;
@@ -87,33 +88,58 @@ function note({ cmd, rc, out, shown, path, failed }) {
 // A shell without CLAUDE_CODE_SESSION_ID files its runs under "shared". Subagents share the session's folder.
 async function records(root, session, io) {
   const out = [];
-  for (const dir of [`${root}/${session}`, `${root}/shared`])
-    for (const { name, mtime } of await io.list(dir)) if (name.endsWith(".cmd")) out.push({ path: `${dir}/${name.slice(0, -4)}`, mtime });
+  for (const dir of [`${root}/${session}`, `${root}/shared`]) {
+    const files = await io.list(dir);
+    const ended = new Map(files.filter(({ name }) => name.endsWith(".rc")).map(({ name, mtime }) => [name.slice(0, -3), mtime]));
+    for (const { name, mtime } of files) if (name.endsWith(".cmd")) out.push({ path: `${dir}/${name.slice(0, -4)}`, mtime, ended: ended.get(name.slice(0, -4)) });
+  }
   return out.sort((a, b) => a.mtime - b.mtime);
 }
 
-// A record belongs to this call when it started while the call ran and names a program the command runs.
-// One still running belongs to another call unless this call was stopped; one finished before the call
-// is spent (a background run, or a call no record matched), so its markers go and its output stays.
+const forget = async (path, io) => {
+  for (const end of [".cmd", ".rc", ".call"]) await io.remove(path + end);
+};
+
+// The shell that made a record: its process, the folder it began in, and its command as Claude Code quoted it.
+// Undefined for a shell that cannot say (dash), or another way of starting one.
+function shellOf(text) {
+  const [, id, cwd, command] = /^(\d+) (.*)\n([\s\S]*)$/.exec(text ?? "") ?? [];
+  return id && { id, cwd, command };
+}
+const quoted = (command) => `${command.replaceAll("'", `'"'"'`)}'`;
+// Git Bash writes C:\x as /c/x.
+const place = (path) => folded(path).replace(/^\/([a-z])(?=\/|$)/, "$1:");
+
+// A record belongs to this call when it started while the call ran, names a program the command runs, and the shell that
+// made it ran this command. Agents that run the same command at once have a shell each: this call takes one, from its own
+// folder if there is one. A run still going belongs to another call unless this call was stopped. One that ended long
+// before is spent (a background run, or a call never asked about), so its markers go and its output stays.
 export async function testRuns(input, io) {
   const command = String(input.tool_input?.command ?? "");
   if (input.tool_name !== "Bash" || !input.session_id || input.tool_input?.run_in_background || !RUNNER.test(`${command} `)) return;
   const failed = input.hook_event_name === "PostToolUseFailure";
   const stopped = Boolean(input.tool_response?.interrupted || input.is_interrupt || (failed && /timed out|timeout/i.test(String(input.error ?? "").slice(0, 300))));
-  const began = Date.now() - (Number.isFinite(input.duration_ms) ? input.duration_ms : NO_DURATION_MS) - SLACK_MS;
+  const now = Date.now();
+  const began = now - (Number.isFinite(input.duration_ms) ? input.duration_ms : NO_DURATION_MS) - SLACK_MS;
   const root = `${await io.stateRoot()}/test-runs`.replace(/\\/g, "/");
   const shown = shownOf(input, failed);
-  const notes = [];
-  for (const { path, mtime } of await records(root, input.session_id, io)) {
-    const rcText = await io.read(`${path}.rc`);
+  const found = [];
+  for (const { path, mtime, ended } of await records(root, input.session_id, io)) {
     if (mtime < began) {
-      if (rcText !== undefined) for (const end of [".cmd", ".rc"]) await io.remove(path + end);
+      if (ended < now - NO_DURATION_MS) await forget(path, io);
       continue;
     }
     const cmd = (await io.read(`${path}.cmd`))?.trim() ?? "";
-    if (!ranIn(cmd, `${command} `) || (rcText === undefined && !stopped)) continue;
+    if (!ranIn(cmd, `${command} `) || (ended === undefined && !stopped)) continue;
+    const shell = shellOf(await io.read(`${path}.call`));
+    if (!shell || shell.command.startsWith(quoted(command))) found.push({ path, cmd, shell });
+  }
+  const mine = (found.find(({ shell }) => shell && place(shell.cwd) === place(input.cwd)) ?? found.find(({ shell }) => shell))?.shell.id;
+  const notes = [];
+  for (const { path, cmd } of found.filter(({ shell }) => shell?.id === mine)) {
+    const rcText = await io.read(`${path}.rc`);
     const out = flat((await io.tail(path, 512 * 1024)) ?? "");
-    for (const end of [".cmd", ".rc"]) await io.remove(path + end);
+    await forget(path, io);
     const text = note({ cmd, rc: rcText === undefined ? null : Number(rcText.trim()), out, shown, path, failed });
     if (text) notes.push(text);
   }

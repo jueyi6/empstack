@@ -148,6 +148,7 @@ function sh(cmd, shell = "bash", extra = {}) {
   return { ...r, runs: `${data}/test-runs/${SESSION}` };
 }
 
+const SHELLS = ["bash", "sh", "zsh"].filter((shell) => spawnSync(shell, ["-c", "exit 0"]).status === 0);
 const list = (dir) => { try { return readdirSync(dir); } catch { return []; } };
 
 test("the shell functions let a test run finish under head and keep its output and exit code", () => {
@@ -185,10 +186,13 @@ test("a run still going belongs to another call: no note, and it stays", async (
   assert.ok(readdirSync(dir).includes("run-h.cmd"));
 });
 
-test("a finished run from before the call is no news: no note, and its markers go", async () => {
+test("a finished run from before the call is no news: no note, and its markers go once no call can still ask for it", async () => {
   const { io, dir } = lab();
   record(dir, "run-i", "npm test", "ℹ pass 1\nℹ fail 0", 0);
   age(dir, "run-i", 60_000);
+  assert.equal(await testRuns(bash("npm test | tail -1", "x"), io), undefined);
+  assert.ok(readdirSync(dir).includes("run-i.cmd"), "the call that made it may not have been asked about yet");
+  age(dir, "run-i", 11 * 60_000);
   assert.equal(await testRuns(bash("npm test | tail -1", "x"), io), undefined);
   assert.ok(!readdirSync(dir).includes("run-i.cmd"));
   assert.ok(readdirSync(dir).includes("run-i"), "the output file stays for notes already given");
@@ -265,6 +269,41 @@ function withPath(path, cmd) {
   return { once, start };
 }
 
+// Runs each command in a shell of its own as Claude Code does, all in one session, and gives the check for one of them.
+function agents(shell, calls) {
+  const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+  const { env: withPrograms } = programs({ pytest: 'echo start; cat result 2>/dev/null || echo "1 passed in 0.1s"' });
+  const env = { ...process.env, ...withPrograms, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+  spawnSync("bash", ["-c", HOOK], { env });
+  for (const { command, cwd } of calls) {
+    const quoted = `'${command.replaceAll("'", `'"'"'`)}'`;
+    const r = spawnSync(shell, ["-c", `. "${data}/env.sh" && eval ${quoted} < /dev/null && pwd -P >/dev/null`], { cwd, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  const io = testIo({ EMPSTACK_STATE_DIR: data });
+  return async ({ command, cwd }) => (await testRuns({ ...bash(command, ""), cwd }, io))?.context;
+}
+
+for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
+  test(`agents that test side by side each hear of their own run (${shell})`, async () => {
+    const calls = ["pytest mine | tail -1", "pytest other | tail -1 # it's longer", "pytest mine | tail -1 && echo more"].map((command) => ({ command }));
+    const ask = agents(shell, calls);
+    assert.equal(await ask({ command: "pytest mine" }), undefined, "a call that no pipe cut has no record of its own");
+    assert.equal(await ask(calls[1]), "[empstack] `pytest other` exit 0: 1 pass, 0 fail.");
+    assert.equal(await ask(calls[0]), "[empstack] `pytest mine` exit 0: 1 pass, 0 fail.");
+    assert.equal(await ask(calls[2]), "[empstack] `pytest mine` exit 0: 1 pass, 0 fail.");
+  });
+
+  test(`agents that run the same command at once each hear of one run, from their own folder (${shell})`, async () => {
+    const [a, b] = ["a", "b"].map(() => ({ command: "pytest x | wc -l", cwd: mkdtempSync(join(tmpdir(), "empstack-tree-")) }));
+    writeFileSync(join(b.cwd, "result"), "2 passed in 0.1s\n");
+    const ask = agents(shell, [a, b]);
+    assert.equal(await ask(b), "[empstack] `pytest x` exit 0: 2 pass, 0 fail.");
+    assert.equal(await ask({ ...a, cwd: "/left/for/another" }), "[empstack] `pytest x` exit 0: 1 pass, 0 fail.");
+    assert.equal(await ask(a), undefined);
+  });
+}
+
 test("command -v finds only the runners that are installed, and one installed later in the next session", () => {
   const { dir } = programs({ pnpm: "echo real pnpm" });
   const { once, start } = withPath(`PATH=$(cd '${dir}' && pwd)`, "for p in python3 pnpm cargo timeout; do command -v $p >/dev/null 2>&1 && echo $p; done; cargo; echo rc=$?");
@@ -298,8 +337,6 @@ test("a watch run under a filter is not held back for its end", () => {
   assert.equal(r.stdout, "ran\n".repeat(4), r.stderr);
   assert.equal(list(r.runs).filter((n) => n.endsWith(".rc")).length, 1, "only the run told not to watch is kept");
 });
-
-const SHELLS = ["bash", "sh", "zsh"].filter((shell) => spawnSync(shell, ["-c", "exit 0"]).status === 0);
 
 test("under set -e, set -u and noclobber a run shows its output, keeps its exit code and leaves a record", () => {
   const { env } = programs({ pytest: "echo first; echo last; exit ${CODE:-0}", yarn: "echo installed" });
