@@ -19,7 +19,7 @@ export type SkillIo = {
 export function checkSkill(skill: Skill, io: SkillIo): Promise<Verdict>
 export function allowSkill(skill: Skill, verdict: Verdict, io: SkillIo): Promise<void>
 export function noteOutside(skill: Skill, verdict: Verdict, outside: Outside, io: SkillIo): Promise<void>
-export function filesToShare(dir: string, io: SkillIo): Promise<{ path: string; bytes: Uint8Array }[]>
+export function filesToShare(dir: string, io: SkillIo): Promise<{ shared: { path: string; bytes: Uint8Array }[]; heldBack: string[] }>
 export function findSkill(name: string, roots: string[], io: Pick<SkillIo, 'entries' | 'bytes'>): Promise<string | undefined>
 export function skillsNamed(cwd: string, claudeDir: string): string[]
 export function skillsRun(command: string, cwd: string, home: string): string[]

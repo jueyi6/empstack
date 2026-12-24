@@ -363,11 +363,12 @@ export async function noteOutside({ name, dir }, { id, isChecked, isAllowed, ...
   await io.save(id, { name, dir, at: Date.now(), verdict: { ...verdict, outside }, isAllowed });
 }
 
-// What to send to VirusTotal: the code, the instructions and whatever could not be read, without npm's own files, plain data, pictures, documents or the person's keys.
+// What to send to VirusTotal: the code, the instructions and whatever could not be read, without npm's own files, plain data, pictures, documents or the person's keys. `heldBack` names the files left out for the keys, since VirusTotal's answer does not speak for them.
 export async function filesToShare(dir, io) {
   const { files } = await walk(dir, io);
   const { same } = await compared(packagesIn(files), io);
-  return files.filter((f) => ["read", "program", "unknown"].includes(f.kind) && !same.has(f.path) && isShareable(f)).map(({ path, bytes }) => ({ path, bytes }));
+  const own = files.filter((f) => ["read", "program", "unknown"].includes(f.kind) && !same.has(f.path));
+  return { shared: own.filter(isShareable).map(({ path, bytes }) => ({ path, bytes })), heldBack: own.filter((f) => !isShareable(f)).map((f) => f.path) };
 }
 
 const slashes = (path) => path.replace(/\\/g, "/").replace(/\/+$/, "");

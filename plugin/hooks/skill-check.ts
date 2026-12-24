@@ -74,7 +74,7 @@ function lookedAtOutside($: EngineInterface, skill: Skill, verdict: Verdict) {
   $.ui.toast(words.sent(name))
   // A hook's own time is short, so the wait runs on its own.
   $.clock.after(0, async () => {
-    const found = await filesToShare(dir, files).then(shared => scan(shared, outsideIo($))).catch(error => {
+    const found = await filesToShare(dir, files).then(async ({ shared, heldBack }) => ({ ...(await scan(shared, outsideIo($))), heldBack })).catch(error => {
       report($, 'skill security check', error)
       $.ui.toast(words.unsent(name, String((error as Error)?.message ?? error).slice(0, 200)))
     }).finally(() => outside.delete(dir))

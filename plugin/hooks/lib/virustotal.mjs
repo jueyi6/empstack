@@ -7,11 +7,21 @@ const MAX_WAIT_S = 300;
 const AI_POLL_S = 15;
 
 const SECRET_NAME =
-  /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)[^/]*|\.npmrc|\.netrc|\.pypirc|\.git-credentials|auth\.json|id_(?:rsa|ed25519|ecdsa)[^/]*|[^/]*\.(?:pem|key|p12|pfx)|[^/]*(?:credential|secret|token)[^/]*\.(?:json|ya?ml|toml|txt|ini))$/i;
-const SECRET_TEXT = /-----BEGIN [A-Z ]*PRIVATE KEY|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abp]-[\w-]{10,}|\bAIza[\w-]{35}/;
+  /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)[^/]*|\.npmrc|\.netrc|\.pypirc|\.git-credentials|auth\.json|id_(?:rsa|ed25519|ecdsa)[^/]*|[^/]*\.(?:pem|key|p12|pfx)|[^/]*(?:credential|secret|token)[^/]*\.(?:json|ya?ml|toml|txt|ini)|(?:secrets?|credentials?|passwords?)\.\w+|cookies?\.(?:txt|json|sqlite))$/i;
+// A sample value, such as `your-password` or `${TOKEN}`, is no key.
+const SAMPLE = /^(?:your|my|change|example|placeholder|password|passwd|secret|xxx|\*\*\*|\.\.\.)/i;
+const KEYS = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY/,
+  /\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{35}/,
+  /\bglpat-[\w-]{20,}|\bhf_[A-Za-z0-9]{30,}|\bnpm_[A-Za-z0-9]{36}|\b[sr]k_live_[A-Za-z0-9]{16,}|\bhooks\.slack\.com\/services\/\w/,
+  /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/,
+];
+// A password in an address, and one written out beside its name.
+const VALUES = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'`]{0,100}:([^\s/@"'`<>${}]{3,200})@/gi, /(?:password|passwd|secret|token|api_?key)["']?\s{0,5}[:=]\s{0,5}["']([^\s"'<>${}]{8,})["']/gi];
+const holdsKeys = (text) => KEYS.some((key) => key.test(text)) || VALUES.some((rule) => [...text.matchAll(rule)].some(([, value]) => !SAMPLE.test(value)));
 
 // False for a file that looks like it holds the person's own keys.
-export const isShareable = ({ path, text = "" }) => !SECRET_NAME.test(path) && !SECRET_TEXT.test(text);
+export const isShareable = ({ path, text = "" }) => !SECRET_NAME.test(path) && !holdsKeys(text);
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   let c = n;

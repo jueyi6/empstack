@@ -84,5 +84,24 @@ test("no AI verdict in time gives the engines' count alone; a refusal and too la
 test("a file that may hold the person's keys is not shared", () => {
   for (const path of [".env", "a/.env.local", "deploy.pem", "client_secret.json", ".npmrc"]) assert.equal(isShareable({ path }), false, path);
   for (const path of [".env.example", "SKILL.md", "scripts/token.js"]) assert.equal(isShareable({ path }), true, path);
-  assert.equal(isShareable({ path: "notes.md", text: `key ${"gh"}p_${"a".repeat(36)}` }), false);
+  for (const path of ["config/secrets.py", "credentials.sh", "cookies.txt"]) assert.equal(isShareable({ path }), false, path);
+  // Put together here, so no scanner takes this file for one that holds keys.
+  const long = "aB3".repeat(12);
+  const keys = {
+    GitHub: `${"gh"}p_${"a".repeat(36)}`,
+    Anthropic: `${"sk"}-ant-${long}`,
+    "private key": `-----BEGIN RSA ${"PRIVATE"} KEY-----`,
+    GitLab: `${"glp"}at-${long}`,
+    "Hugging Face": `${"h"}f_${long}`,
+    npm: `${"np"}m_${long}`,
+    Stripe: `${"sk"}_live_${long}`,
+    "Slack hook": `https://hooks.slack.com/${"services"}/T0/B0/${long}`,
+    "JSON web token": `${"ey"}J${long}.${"ey"}J${long}.${long}`,
+    "database address": `postgres://me:${"hunter"}22@db.example.com/app`,
+    password: `${"pass"}word = 'hunter22xyz'`,
+    "API key": `"${"api"}_key": "${long}"`,
+  };
+  for (const [kind, text] of Object.entries(keys)) assert.equal(isShareable({ path: "a.js", text: `x\n${text}\n` }), false, kind);
+  for (const text of ["postgres://user:password@localhost/db", "https://example.com:8080/a@b", 'password = "your-password-here"', 'token = "${TOKEN}"', "const token = readToken('config/path.json')", "npm_config_registry", "hf_hub_download(repo_id)", 'password: "<your password>"'])
+    assert.equal(isShareable({ path: "a.js", text }), true, text);
 });

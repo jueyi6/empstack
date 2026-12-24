@@ -1,4 +1,4 @@
-export type Outside = { flagged: number; engines: number; ai: { verdict: string; analysis: string }[]; url?: string }
+export type Outside = { flagged: number; engines: number; ai: { verdict: string; analysis: string }[]; url?: string; heldBack?: string[] }
 export type OutsideIo = {
   token: () => Promise<string | undefined>
   keepToken: (token: string) => Promise<unknown>

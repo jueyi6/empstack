@@ -463,13 +463,14 @@ test("a skill the safeguards refused is called suspicious, with what it says, wh
 test("VirusTotal's answer is kept with the verdict and shown, an engine count of 0 with its limit", async () => {
   const w = world({ files: { "SKILL.md": "hi", "a.js": "1", ".env": "K=1", "own.json": "{}" }, review: () => ({ isDeclined: true }) });
   const skill = { name: "x", dir: DIR };
-  assert.deepEqual((await filesToShare(DIR, w.io)).map((f) => f.path), ["SKILL.md", "a.js"]);
-  await noteOutside(skill, await checkSkill(skill, w.io), { flagged: 0, engines: 60, ai: [{ verdict: "malicious", analysis: "Sends\nkeys." }] }, w.io);
+  const { shared, heldBack } = await filesToShare(DIR, w.io);
+  assert.deepEqual([shared.map((f) => f.path), heldBack], [["SKILL.md", "a.js"], [".env"]]);
+  await noteOutside(skill, await checkSkill(skill, w.io), { heldBack, flagged: 0, engines: 60, ai: [{ verdict: "malicious", analysis: "Sends\nkeys." }] }, w.io);
   const kept = await checkSkill(skill, w.io);
   assert.deepEqual([kept.isAllowed, canAskOutside(kept), w.reviews.length], [false, false, 1]);
   const asked = question("x", kept, wordsIn("English"));
-  assert.match(asked, /VirusTotal: 0 of 60 antivirus engines call it dangerous, which does not prove it safe\. Its AI says malicious: Sends keys\.\nAdvice: Turn this skill off$/);
-  assert.match(question("x", kept, wordsIn("Korean")), /VirusTotal: 백신 60개 중 0개가 위험 판정\. 0개라고 안전하다는 뜻은 아님\. AI는 악성 판정: Sends keys\./);
+  assert.match(asked, /VirusTotal: 0 of 60 antivirus engines call it dangerous, which does not prove it safe\. Its AI says malicious: Sends keys\.\nNot sent, since they may hold keys: \.env\nAdvice: Turn this skill off$/);
+  assert.match(question("x", kept, wordsIn("Korean")), /VirusTotal: 백신 60개 중 0개가 위험 판정\. 0개라고 안전하다는 뜻은 아님\. AI는 악성 판정: Sends keys\.\n열쇠나 비밀번호가 들었을 수 있어서 안 보낸 파일: \.env\n/);
 });
 
 test("once the box is gone the person reads a note written to them, not the model's copy", () => {

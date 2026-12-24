@@ -28,6 +28,7 @@ const WORDS = {
     at: (file, line) => (line ? `${file} line ${line}` : file),
     engines: ({ flagged, engines }) => `${flagged} of ${engines} antivirus engines call it dangerous${flagged ? "" : ", which does not prove it safe"}`,
     ai: (verdict) => `Its AI says ${verdict}`,
+    heldBack: "Not sent, since they may hold keys",
     advice: "Advice",
     advised: {
       off: "Turn this skill off",
@@ -109,6 +110,7 @@ const WORDS = {
     at: (file, line) => (line ? `${file} ${line}번째 줄` : file),
     engines: ({ flagged, engines }) => `백신 ${engines}개 중 ${flagged}개가 위험 판정${flagged ? "" : ". 0개라고 안전하다는 뜻은 아님"}`,
     ai: (verdict) => `AI는 ${{ malicious: "악성", suspicious: "의심", benign: "이상 없음" }[verdict] ?? verdict} 판정`,
+    heldBack: "열쇠나 비밀번호가 들었을 수 있어서 안 보낸 파일",
     advice: "권장",
     advised: {
       off: "이 스킬 끄기",
@@ -183,7 +185,7 @@ function outsideLines({ outside }, words) {
   if (!outside) return [];
   const [ai] = outside.ai;
   const judged = ai?.verdict ? ` ${words.ai(ai.verdict)}${ai.analysis ? `: ${flat(ai.analysis, 300)}` : "."}` : "";
-  return [`VirusTotal: ${words.engines(outside)}.${judged}`];
+  return [`VirusTotal: ${words.engines(outside)}.${judged}`, ...(outside.heldBack?.length ? [`${words.heldBack}: ${flat(outside.heldBack.join(", "), 200)}`] : [])];
 }
 
 const isBadOutside = ({ outside }) => outside !== undefined && (outside.flagged > 0 || outside.ai.some((i) => i.verdict === "malicious"));
