@@ -12,3 +12,5 @@ The arguments I typed after the command are: "$ARGUMENTS". Run this with the Bas
 ```
 te="${CLAUDE_PLUGIN_ROOT}/te/scripts/te"; [ -x "$te" ] || te="${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}/bin/te"; "$te" --cwd "$(pwd -W 2>/dev/null || pwd)" toolprune $ARGUMENTS
 ```
+
+`measure` sends two paid requests to Haiku, one with every tool and one without the pruned ones.

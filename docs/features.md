@@ -185,7 +185,7 @@ On by default; `serial reads: off` turns it off. When the lead's or a subagent's
 
 Once per context, and again after it compacts. A call that is not read-only reads no file; a read-only one reads only the transcript's last 64 KB.
 
-Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`, answered at once with no model request (see [TokenEconomizer](playbooks-and-skills.md#tokeneconomizer)).
+Commands for TokenEconomizer: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-microskills`, `te-repos`, answered at once with no model request, except `te-toolprune measure`, which sends two paid ones to Haiku (see [TokenEconomizer](playbooks-and-skills.md#tokeneconomizer)).
 
 ## Context and compaction
 
