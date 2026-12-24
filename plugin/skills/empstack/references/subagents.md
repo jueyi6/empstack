@@ -20,7 +20,7 @@ A playbook step that says to delegate follows the mode. Autopilot's owners and v
 - Inside a playbook step: `subagent_type: "empstack:worker"`. **interrogate** and **arena** name their own type.
 - Read-only: a search goes to `Explore`, which reads excerpts. A review or audit that must read files whole goes to `general-purpose`. Either way, put "do not edit files" in the brief and run `git status` afterward.
 - Workers that edit at the same time never touch the same file. Give each file one owner, or each worker its own checkout.
-- Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so for work that depends on uncommitted changes, write them, untracked files included, to a patch the brief says to `git apply` and confirm with `git status`. Once you have what you need from a worktree, remove it with `git worktree remove` and delete its branch, unless it holds unmerged work you still need.
+- Own checkout: `isolation: "worktree"`, with the starting branch or commit in the brief. A new worktree starts from the last commit, so for work that depends on uncommitted changes, write them, untracked files included, to a patch the brief says to `git apply` and confirm with `git status`. Once you have what you need from a worktree, remove it with `git -c core.longPaths=true worktree remove` and delete its branch, unless it holds unmerged work you still need.
 
 **Code workers.** A worker that writes code for a change no playbook names carries `Switch: feature`.
 
