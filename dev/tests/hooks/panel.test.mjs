@@ -125,7 +125,7 @@ test("a playbook's steps are its first numbered list, each cut to its lead", () 
   // A template's list and a second procedure are not steps.
   assert.equal(outline("decomposition").steps.length, 6);
   assert.deepEqual(outlineOf("1. **First** a.\n2. **Second** b.\n\n#### Later\n\n1. **Other** c.\n").steps, ["First", "Second"]);
-  assert.deepEqual([outline("wayfinder").steps.length, outline("wayfinder").steps[0]], [3, "Name the goal"]);
+  assert.deepEqual([outline("wayfinder").steps.length, outline("wayfinder").steps[0]], [4, "Name the goal"]);
   assert.deepEqual(outline("opening-a-pr").steps, []);
   for (const [name, text] of playbooks)
     assert.ok(outlineOf(text).steps.every((s) => s.length > 0 && s.length <= 80 && !/[*`]/.test(s)), name);
