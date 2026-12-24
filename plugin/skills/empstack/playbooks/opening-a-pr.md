@@ -6,6 +6,6 @@ Work in a git worktree off trunk that holds no unrelated work, and rebase into s
 
 Title: `type(scope): subject`, naming a real symbol when one carries the change. Body: a one-minute briefing of 40 lines at most with these `##` headings in order, dropping empty ones: `## Why`, `## What changed`, `## Scope`, `## Tradeoffs` (only rejected alternatives a reviewer would otherwise ask about), `## Blast Radius`, `## Verification`.
 
-Stack follow-ups by base branch. Open PRs ready, never draft: the run's PR tool with `draft: false`, else `gh pr create` without `--draft`, or `origin pr create --status open` when Origin's CLI resolves the repository.
+Stack follow-ups by base branch. Open PRs ready, never draft: the run's PR tool with `draft: false`, else `gh pr create` without `--draft`.
 
 **Next:** the **Babysit** playbook when the person asks for the PR's status.

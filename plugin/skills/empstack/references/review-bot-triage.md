@@ -10,7 +10,7 @@ Classify each review bot thread before acting:
 - `dismiss`: The comment is low-risk, and the current code or context proves the concern does not need a code change. Reply with a short reason that cites the proof and resolve the thread.
 - `ask`: The comment is high-severity, touches security, privacy, data loss or retention, training data, auth, billing, or a permission boundary, or you cannot tell whether it is real. Leave the thread unresolved and unanswered, put it to the person with its URL, the claim, and why it needs them, and go on with the other threads. When the PR tip already makes the check a security finding calls missing, before the side effect it guards, name that line: the review may have run before the commit that added it.
 
-On GitHub, resolve a thread with `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<thread-id>`, where `<thread-id>` is the thread's `id` in `threads` of the watcher's `review-threads` blocker. On Origin, `origin pr thread --help` lists the thread commands. Resolve only a review bot's thread. A person's thread is theirs to resolve.
+Resolve a thread with `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id=<thread-id>`, where `<thread-id>` is the thread's `id` in `threads` of the watcher's `review-threads` blocker. Resolve only a review bot's thread. A person's thread is theirs to resolve.
 
 No learned pattern settles a finding in an `ask` category, or one about migration, schema, idempotency, concurrency, or cross-system behavior, even when an earlier PR dismissed something similar. Judge those on the code alone.
 

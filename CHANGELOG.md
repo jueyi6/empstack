@@ -6,6 +6,8 @@
 
 ### Changed
 
+- The shipping, babysit and PR steps and the worktree audit use `gh` alone. They no longer look for `origin`, the command line of Cursor's own forge.
+
 - `recall`, `interrogate`, `blast-radius` and the decision log's closing note write their headings in the language of the reply.
 - Asking how a PR stands now gets one status check. Claude pushes fixes and answers reviewers only when you ask it to get the PR green.
 - Wayfinder shows you the map and ticket titles and waits for your yes before it files them on a tracker others can see.

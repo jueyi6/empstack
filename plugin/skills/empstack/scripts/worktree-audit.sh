@@ -78,25 +78,19 @@ else
 fi
 
 # PR state by branch, fetched once as "<branch>\t#<number>/<state>\t<head commit>"
-# lines with a lowercase state, the head commit empty when the CLI gives none.
-# Origin when its CLI can read this repo's PRs, otherwise gh.
-# Empty when neither can. node reads the JSON, since Git for Windows has no jq.
+# lines with a lowercase state.
+# Empty when gh cannot read them. node reads the JSON, since Git for Windows has no jq.
 pr_lines() { node -e '
-const [head, state, oid] = process.argv.slice(1);
 let list = [];
 try { list = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch {}
 for (const p of Array.isArray(list) ? list : [])
-	process.stdout.write(`${p[head]}\t#${p.number}/${String(p[state]).toLowerCase()}\t${(oid && p[oid]) || ""}\n`);' "$@"; }
+	process.stdout.write(`${p.headRefName}\t#${p.number}/${String(p.state).toLowerCase()}\t${p.headRefOid}\n`);'; }
 prs=$(mktemp)
 pr_ok=no
-if command -v origin >/dev/null 2>&1 \
-	&& raw=$(origin pr list --author "@me" --state all --limit 1000 \
-		--json number,status,headRef 2>/dev/null); then
-	printf '%s' "$raw" | pr_lines headRef status > "$prs"; pr_ok=yes
-elif raw=$(gh pr list --author "@me" --state all --limit 1000 \
+if raw=$(gh pr list --author "@me" --state all --limit 1000 \
 	--json number,state,headRefName,headRefOid 2>/dev/null); then
-	printf '%s' "$raw" | pr_lines headRefName state headRefOid > "$prs"; pr_ok=yes
-else echo "warn: no PR lookup worked (origin or gh failed); PR column shows ?" >&2
+	printf '%s' "$raw" | pr_lines > "$prs"; pr_ok=yes
+else echo "warn: no PR lookup worked (gh failed); PR column shows ?" >&2
 fi
 
 # Claude Code keeps a session's transcripts in $CLAUDE_CONFIG_DIR/projects/<slug>/
@@ -203,13 +197,11 @@ END { print c + 0 }')
 
 	# Removal keeps nothing but what the base or a merged PR already holds. A
 	# squash merge leaves HEAD outside the base, so a merged PR counts only when
-	# its head commit is this HEAD, or, where the CLI names no head commit, when
-	# HEAD is pushed. A closed PR, or a commit after the merge, holds work.
+	# its head commit is this HEAD. A closed PR, or a commit after the merge, holds work.
 	landed=no
 	if [ "$merged" = YES ]; then landed=yes
 	else case "$pr" in */merged)
-		if [ -n "$pr_head" ]; then [ "$pr_head" = "$head" ] && landed=yes
-		else [ "$remote" = pushed ] && landed=yes; fi ;;
+		[ "$pr_head" = "$head" ] && landed=yes ;;
 	esac; fi
 
 	# Most recent chat that ran in this worktree. A session started there has

@@ -108,54 +108,6 @@ test("buckets and PR states come out without jq, and chats are read from CLAUDE_
   }
 });
 
-test("with Origin, which names no head commit, a merged PR's worktree is safe only while its HEAD is the pushed branch", { skip: !bash && "no Git Bash" }, () => {
-  const tmp = mkdtempSync(join(tmpdir(), "wt audit origin-"));
-  try {
-    const main = join(tmp, "main");
-    mkdirSync(main);
-    git(main, "init", "-q", "-b", "main");
-    writeFileSync(join(main, "a.txt"), "a\n");
-    git(main, "add", "a.txt");
-    git(main, "commit", "-q", "-m", "a");
-    const worktree = (name) => {
-      const dir = join(tmp, name);
-      git(main, "worktree", "add", "-q", "-b", name, dir);
-      writeFileSync(join(dir, `${name}.txt`), "x\n");
-      git(dir, "add", ".");
-      git(dir, "commit", "-q", "-m", name);
-      return dir;
-    };
-    // Squash-merged, so no HEAD is in main. The remote branch is what the PR merged.
-    git(main, "update-ref", "refs/remotes/origin/pushed", git(worktree("pushed"), "rev-parse", "HEAD").trim());
-    const after = worktree("after");
-    git(main, "update-ref", "refs/remotes/origin/after", git(after, "rev-parse", "HEAD").trim());
-    writeFileSync(join(after, "late.txt"), "after the merge\n");
-    git(after, "add", "late.txt");
-    git(after, "commit", "-q", "-m", "late");
-    worktree("pruned");
-    const bin = join(tmp, "bin");
-    mkdirSync(bin);
-    const prs = ["pushed", "after", "pruned"].map((headRef, i) => ({ number: i + 1, status: "MERGED", headRef }));
-    script_(bin, "origin", `cat <<'JSON'\n${JSON.stringify(prs)}\nJSON`);
-    script_(bin, "gh", "exit 1");
-
-    const run = spawnSync(bash, [script, "-b", "main", main], {
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: join(tmp, "config") },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const rows = Object.fromEntries(
-      run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 10 && c[0] !== "SIZE").map((c) => [c[9].split("/").pop(), c]),
-    );
-    // Columns: SIZE AGE MERGED DIRTY REMOTE PR LAST_CHAT BUCKET NOTE WORKTREE
-    assert.deepEqual(rows.pushed.slice(2, 8), ["no", "clean", "pushed", "#1/merged", "-", "safe"]);
-    assert.deepEqual(rows.after.slice(2, 8), ["no", "clean", "ahead1", "#2/merged", "-", "review"]);
-    assert.deepEqual(rows.pruned.slice(2, 8), ["no", "clean", "no-remote", "#3/merged", "-", "review"]);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
 // A repo with one worktree `wt` on main's own commit, so it counts as merged and,
 // with nothing else in it, is safe. `ghBody` is what the fake gh prints; null fails it.
 function fixture({ ghBody = "[]", gitignore = "node_modules/\n.env\n" } = {}) {
@@ -296,4 +248,12 @@ test("a PR lookup that fails shows ?, not the - of no PR", { skip: !bash && "no 
     assert.equal(ok.rows().wt.pr, "-");
     assert.equal(bad.rows().wt.pr, "?");
   } finally { ok.done(); bad.done(); }
+});
+
+test("PRs are read with gh alone, not with a program that happens to be named origin", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture({ ghBody: null });
+  try {
+    script_(join(f.tmp, "bin"), "origin", `echo '[{"number":1,"status":"MERGED","headRef":"feat"}]'`);
+    assert.equal(f.rows().wt.pr, "?");
+  } finally { f.done(); }
 });
