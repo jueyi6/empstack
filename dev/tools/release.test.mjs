@@ -232,9 +232,9 @@ syncBuiltinESMExports();
     git("commit", "-q", "-m", "first");
     git("push", "-q", "origin", "main");
     git("fetch", "-q", "origin");
-    const release = (args, view) =>
-      spawnSync(process.execPath, ["--import", pathToFileURL(join(dir, "gh.mjs")).href, join(repo, "dev", "tools", "release.mjs"), ...args], { cwd: repo, env: { ...env, VIEW: JSON.stringify(view ?? {}) }, encoding: "utf8" });
-    use({ git, release, origin: join(dir, "origin.git") });
+    const release = (args, view, options) =>
+      spawnSync(process.execPath, ["--import", pathToFileURL(join(dir, "gh.mjs")).href, join(repo, "dev", "tools", "release.mjs"), ...args], { cwd: repo, env: { ...env, VIEW: JSON.stringify(view ?? {}) }, encoding: "utf8", ...options });
+    use({ put, git, release, origin: join(dir, "origin.git") });
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -246,6 +246,17 @@ test("prepare does not pass over a module test that could not run", () => {
     const r = release(["prepare"]);
     assert.match(r.stdout, /^module test required: 1$/m);
     assert.match(r.stdout, /^committed chore\(release\): 0\.1\.0\.1/m);
+  });
+});
+
+test("Ctrl+C during prepare's check puts the version and the changelog back", { skip: process.platform === "win32" && "no process group to send it to" }, () => {
+  releaseRepo(({ put, git, release }) => {
+    // The terminal sends it to the whole group, release.mjs and the check alike.
+    put("dev/tools/check.mjs", 'process.kill(0, "SIGINT");\nsetTimeout(() => {}, 10_000);\n');
+    git("commit", "-qam", "a slow check");
+    const r = release(["prepare"], {}, { detached: true });
+    assert.equal(git("status", "--porcelain"), "");
+    assert.match(r.stderr, /are back as they were/);
   });
 });
 
