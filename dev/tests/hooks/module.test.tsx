@@ -4547,8 +4547,8 @@ test('session start waits for no playbook read, and a playbook read meanwhile st
   let land = () => {}
   const until = new Promise<void>(done => (land = done))
   const { root, opened } = engine(on, { language: '{"language":"English"}', held: { paths: /[\\/]playbooks[\\/]/, until } })
-  const started = await Promise.race([$.session.start(START).then(() => true), new Promise(done => setTimeout(done, 2000, false))])
-  expect(started).toBe(true)
+  // A start that waited for one would never end here.
+  await $.session.start(START)
   const read = $.tool.call({ tool: 'Read', file_path: `${root()}/skills/empstack/playbooks/bug-fix.md` })
   land()
   await read
