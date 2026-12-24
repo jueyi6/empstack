@@ -35,6 +35,7 @@ import {
   switchesOf,
   unseen,
   viewOf,
+  claudeLimits,
   limitRows,
 } from "../../../plugin/hooks/panel.ts";
 import { SETTING_OPTIONS, parseSwitches } from "../../../plugin/hooks/lib/switchboard.mjs";
@@ -674,4 +675,17 @@ test("a GPT limit's row gives its use and when it starts over; two windows give 
   // Claude Code can tell one of the plan's windows alone, so each says which it is.
   assert.deepEqual(limitRows([{ ...week, resetsAt: null }], now, LABELS.Korean, LABELS.Korean.claudeLimit).map(({ name }) => name), ["Claude 한도 7일"]);
   assert.deepEqual(texts([{ usedPercent: 7, windowDurationMins: null, resetsAt: null }], LABELS.English), ["GPT limit  7%"]);
+});
+
+test("a limit that starts over within a day says the hour, past midnight too, and a later one the date", () => {
+  const now = new Date(2026, 11, 24, 22, 30).getTime();
+  const at = (...date) => new Date(...date).toISOString();
+  const values = (windows) => limitRows(claudeLimits(windows), now, LABELS.Korean, LABELS.Korean.claudeLimit).map(({ value }) => value);
+  assert.deepEqual(values([{ kind: "five_hour", percentUsed: 81, resetsAt: at(2026, 11, 25, 2, 0) }, { kind: "seven_day", percentUsed: 40, resetsAt: at(2026, 11, 26, 9, 0) }]), ["81% · 02:00 초기화", "40% · 12월 26일 초기화"]);
+});
+
+test("a Claude limit of one model or budget says whose it is", () => {
+  const names = (labels, ...kinds) => limitRows(claudeLimits(kinds.map((kind) => ({ kind, percentUsed: 1 }))), 0, labels, labels.claudeLimit).map(({ name }) => name);
+  assert.deepEqual(names(LABELS.Korean, "five_hour", "seven_day", "seven_day_opus", "spend_limit"), ["Claude 한도 5시간", "Claude 한도 7일", "Claude 한도 7일 opus", "Claude 한도 spend"]);
+  assert.deepEqual(names(LABELS.English, "seven_day_overage_included", "overage"), ["Claude limit 7d overage included", "Claude limit overage"]);
 });

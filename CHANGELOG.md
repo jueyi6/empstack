@@ -43,6 +43,7 @@
 - A switchboard line set to `inherit` no longer has `empstack:gpt` or `empstack:gemini` run on Claude without a word, so a GPT opinion you ask for is GPT's. These two types stay on their company's model; every other subagent under `inherit` runs on the main conversation's model as before.
 - `/model GPT-6-Luna`, typed with capitals as empstack itself writes the name, reaches GPT. The request went to Anthropic, which does not know the model. The same holds for Gemini.
 - Gemini: a connection that drops in the middle of an answer no longer hands the rest of the turn, or a subagent's whole job, to Claude. The answer is asked for once more, and Claude takes over only when that fails too. The reason then says that the connection to Google dropped, where it said "aborted".
+- Sidebar: a plan limit that starts over within a day shows the hour, also when that is after midnight. At 22:30 the 5-hour limit said only `resets Dec 25`; it now says `resets 02:00`. A limit for one model or budget, such as a 7-day Opus limit or a gateway's spend limit, says which it is.
 
 ## 0.15.51.28 (2026-12-24)
 

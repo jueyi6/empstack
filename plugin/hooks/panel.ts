@@ -415,13 +415,15 @@ export function runLine(run: Run, now: number, labels: Labels = LABELS.English):
 }
 
 // One window of a plan's limit, as Codex tells it: `resetsAt` is in seconds.
-export type GptLimit = { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null }
-// The windows of the Claude plan, as Claude Code names them. Any other, such as a gateway's spend limit, has no length.
+export type GptLimit = { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null; scope?: string }
+// The windows of the Claude plan, as Claude Code names them: a length, whose use it counts (`seven_day_opus`), or both. A gateway's `spend_limit` has no length.
 const CLAUDE_WINDOW: Record<string, number> = { five_hour: 5 * 60, seven_day: 7 * 24 * 60 }
+const CLAUDE_KIND = /^(five_hour|seven_day)?_?(.*?)(?:_limit)?$/
 export const claudeLimits = (windows: readonly { kind: string; percentUsed: number; resetsAt?: string }[]): GptLimit[] =>
   windows.map(({ kind, percentUsed, resetsAt }) => {
     const at = Date.parse(resetsAt ?? '')
-    return { usedPercent: percentUsed, windowDurationMins: CLAUDE_WINDOW[kind] ?? null, resetsAt: Number.isNaN(at) ? null : at / 1000 }
+    const [, length = '', scope = ''] = CLAUDE_KIND.exec(kind) ?? []
+    return { usedPercent: percentUsed, windowDurationMins: CLAUDE_WINDOW[length] ?? null, resetsAt: Number.isNaN(at) ? null : at / 1000, ...(scope && { scope: scope.replaceAll('_', ' ') }) }
   })
 const DAY = 24 * 60
 const NEAR_LIMIT = 80
@@ -432,14 +434,14 @@ export const cacheText = (until: number, labels: Labels) => labels.until.replace
 export function limitRows(limits: readonly GptLimit[], now: number, labels: Labels, name?: string): { name: string; value: string; level: 'low' | 'near' | 'full' }[] {
   // The use is told only with an answer of the model, so a window that has started over since has no known use.
   const open = limits.filter(({ resetsAt }) => resetsAt === null || resetsAt * 1000 > now)
-  return open.map(({ usedPercent, windowDurationMins: minutes, resetsAt }) => {
+  return open.map(({ usedPercent, windowDurationMins: minutes, resetsAt, scope }) => {
     const used = Math.round(usedPercent)
     const length = (name === undefined && open.length < 2) || minutes === null ? '' : minutes % DAY === 0 ? ` ${minutes / DAY}${labels.days}` : ` ${Math.round(minutes / 60)}${labels.hours}`
     const at = new Date((resetsAt ?? 0) * 1000)
-    const isToday = at.toDateString() === new Date(now).toDateString()
-    const when = isToday ? timeText(at) : at.toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
+    const isWithinDay = at.getTime() - now < DAY * 60_000
+    const when = isWithinDay ? timeText(at) : at.toLocaleDateString(labels.locale, { month: 'short', day: 'numeric' })
     return {
-      name: `${name ?? labels.gptLimit}${length}`,
+      name: `${name ?? labels.gptLimit}${length}${scope ? ` ${scope}` : ''}`,
       value: resetsAt === null ? `${used}%` : `${used}% · ${labels.resets.replace('{at}', when)}`,
       level: used >= 100 ? 'full' : used >= NEAR_LIMIT ? 'near' : 'low',
     }
