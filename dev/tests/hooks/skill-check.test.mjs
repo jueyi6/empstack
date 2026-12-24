@@ -611,7 +611,7 @@ test("the file an interpreter is told to run is code whatever its name says", ()
 });
 
 test("a long command is read in time that grows with its length, not its square", () => {
-  const slow = [`${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
+  const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
     const at = performance.now();
     skillsRun(command, "/repo", "/home/me");

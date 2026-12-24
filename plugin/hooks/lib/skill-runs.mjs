@@ -33,7 +33,7 @@ const UNKNOWN_ROOT = /^\$(?:\(\)|\w+|\{\w+\})(?=\/)/;
 // `NAME=value`, and PowerShell's `$name = value`.
 const ASSIGNS = /(?:^|[\s;&|(])(?:\$([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/g;
 // A PowerShell line that only gives a name a quoted text, which would read as a program's name once the `$name =` is gone.
-const TEXT_ALONE = /(^|[;\n{])\s*\$[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*')[ \t]*(?=[;\r\n}]|$)/g;
+const TEXT_ALONE = /(^|[;\n{])[ \t]*\$[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*')[ \t]*(?=[;\r\n}]|$)/g;
 const LONGEST_VALUE = 400;
 
 // The command with each variable it sets to a path written out where it is used.
