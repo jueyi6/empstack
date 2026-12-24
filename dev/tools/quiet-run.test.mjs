@@ -15,17 +15,17 @@ function suite(body) {
   return { dir, file };
 }
 
-test("a passing run is one line, and the log keeps every test", () => {
+test("a passing run is one line, and the log keeps every test", async () => {
   const { dir, file } = suite("");
-  const r = quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
+  const r = await quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
   assert.equal(r.status, 0);
   assert.equal(r.verdict, "✓ node --test: 40 pass, 0 fail");
   assert.match(readFileSync(r.log, "utf8"), /t39/);
 });
 
-test("a failing run names each failure with its cause and the log", () => {
+test("a failing run names each failure with its cause and the log", async () => {
   const { dir, file } = suite(`test("clamp caps values above hi", () => assert.equal(Math.min(12, 99), 10));`);
-  const r = quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
+  const r = await quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
   assert.equal(r.status, 1);
   const [first] = r.verdict.split("\n");
   assert.equal(first, "✗ node --test: 40 pass, 1 fail");
@@ -35,34 +35,34 @@ test("a failing run names each failure with its cause and the log", () => {
   assert.doesNotMatch(r.verdict, /✔ t\d/, "passing tests stay in the log");
 });
 
-test("a command with no counts falls back to its exit code", () => {
+test("a command with no counts falls back to its exit code", async () => {
   const dir = mkdtempSync(join(tmpdir(), "quiet-run-"));
-  const r = quietRun("lint", process.execPath, ["-e", "console.log('a'); process.exit(2)"], { env }, dir);
+  const r = await quietRun("lint", process.execPath, ["-e", "console.log('a'); process.exit(2)"], { env }, dir);
   assert.equal(r.verdict.split("\n")[0], "✗ lint: exit 2");
 });
 
-test("every failure is named even when the causes overflow the block", () => {
+test("every failure is named even when the causes overflow the block", async () => {
   const many = Array.from({ length: 12 }, (_, i) => `test("bad ${i}", () => assert.deepEqual({ a: ${i}, b: "${"x".repeat(200)}" }, { a: -1 }));`).join("\n");
   const { dir, file } = suite(many);
-  const r = quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
+  const r = await quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
   for (let i = 0; i < 12; i++) assert.match(r.verdict, new RegExp(`bad ${i}\\b`));
 });
 
-test("a command that cannot start says why", () => {
+test("a command that cannot start says why", async () => {
   const dir = mkdtempSync(join(tmpdir(), "quiet-run-"));
-  const r = quietRun("missing", join(dir, "no-such-program"), [], { env }, dir);
+  const r = await quietRun("missing", join(dir, "no-such-program"), [], { env }, dir);
   assert.match(r.verdict, /^✗ missing: .*ENOENT/);
 });
 
-test("two runs keep separate logs", () => {
+test("two runs keep separate logs", async () => {
   const { dir, file } = suite("");
-  const a = quietRun("node --test", process.execPath, ["--test", file], { env });
-  const b = quietRun("node --test", process.execPath, ["--test", file], { env });
+  const a = await quietRun("node --test", process.execPath, ["--test", file], { env });
+  const b = await quietRun("node --test", process.execPath, ["--test", file], { env });
   assert.notEqual(a.log, b.log);
 });
 
-test("the counts are the run's closing summary, not a line a test printed", () => {
+test("the counts are the run's closing summary, not a line a test printed", async () => {
   const { dir, file } = suite(`test("talks", () => console.log("ℹ fail 3"));`);
-  const r = quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
+  const r = await quietRun("node --test", process.execPath, ["--test", file], { env }, dir);
   assert.equal(r.verdict, "✓ node --test: 41 pass, 0 fail");
 });

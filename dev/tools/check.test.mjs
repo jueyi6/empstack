@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -179,6 +179,32 @@ test("a check that could not run is named on the last line, and EMPSTACK_REQUIRE
     const passed = gate(dir, bin, {});
     assert.equal(passed.status, 0, passed.stdout + passed.stderr);
     assert.doesNotMatch(passed.stdout.trim().split("\n").at(-1), /module test/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+// Windows ends a process without a signal it could answer; there the next check removes the folders.
+test("a check that is stopped takes its temp folders and its tests with it", { skip: process.platform === "win32" }, async () => {
+  const dir = copyTree();
+  const temp = join(dir, "own-temp");
+  mkdirSync(temp);
+  const pids = join(dir, "test-pid");
+  for (const file of git(dir, "ls-files", "-z", "*.test.mjs", "*.test.ts").split("\0")) if (file && !file.startsWith("plugin/te/")) rmSync(join(dir, file));
+  writeFileSync(join(dir, "slow.test.mjs"), `import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\ntest("slow", async () => {\n  writeFileSync(${JSON.stringify(pids)}, String(process.pid));\n  await new Promise((done) => setTimeout(done, 60_000));\n});\n`);
+  try {
+    const { NODE_TEST_CONTEXT, ...env } = process.env;
+    const check = spawn(process.execPath, [join(dir, "dev/tools/check.mjs")], { cwd: dir, env: { ...env, TMPDIR: temp }, stdio: "ignore" });
+    const over = new Promise((done) => check.on("close", (code, signal) => done(signal ?? code)));
+    while (!existsSync(pids) && check.exitCode === null) await new Promise((done) => setTimeout(done, 50));
+    assert.equal(readdirSync(temp).filter((name) => name.startsWith("empstack ")).length, 2);
+    check.kill("SIGTERM");
+    assert.equal(await over, 143);
+    assert.deepEqual(readdirSync(temp).filter((name) => name.startsWith("empstack ")), []);
+    // A killed process stays listed until its new parent has taken note of it.
+    const isRunning = () => /^[^Z\s]/.test(spawnSync("ps", ["-o", "stat=", "-p", readFileSync(pids, "utf8")], { encoding: "utf8" }).stdout.trim());
+    for (let i = 0; i < 40 && isRunning(); i++) await new Promise((done) => setTimeout(done, 50));
+    assert.equal(isRunning(), false);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

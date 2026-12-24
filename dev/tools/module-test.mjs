@@ -28,7 +28,8 @@ export function parts(source) {
 // watch-pr's node tests too, so it gets a copy holding the manifest, hooks/ and the module test.
 export function moduleTest({ env = process.env, timeout = TIMEOUT_MS, log = LOG } = {}) {
   if (claudeSync(["--version"], { env, timeout: 30_000 }).status !== 0) return { skipped: "claude is not on PATH" };
-  const copy = mkdtempSync(join(tmpdir(), "empstack-module-"));
+  // removeLeftovers of sandbox.mjs knows this name.
+  const copy = mkdtempSync(join(tmpdir(), `empstack-module-${process.pid}-`));
   try {
     cpSync(join(pluginRoot, ".claude-plugin", "plugin.json"), join(copy, ".claude-plugin", "plugin.json"));
     cpSync(join(pluginRoot, "hooks"), join(copy, "hooks"), { recursive: true });

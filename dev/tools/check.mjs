@@ -16,7 +16,7 @@ import { hooksTypecheck } from "./hooks-typecheck.mjs";
 import { scriptsTypecheck } from "./scripts-typecheck.mjs";
 import { pictures } from "../readme-art/tokens.mjs";
 import { moduleTest } from "./module-test.mjs";
-import { sandbox } from "./sandbox.mjs";
+import { removeLeftovers, sandbox } from "./sandbox.mjs";
 import { quietRun } from "./quiet-run.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -437,10 +437,20 @@ const tests = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--
   .map((f) => join(root, f));
 // The tests run where code that leans on a default breaks: home, Claude config and
 // temp folders whose paths hold a space and non-ASCII letters, and git output settings a user may have turned on.
+removeLeftovers();
 const box = sandbox();
-const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : quietRun("node --test", process.execPath, ["--test", ...tests], { env: box.env }, undefined, true);
-if (testRun.verdict) console.log(testRun.verdict);
+const stop = new AbortController();
+let stopped;
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]])
+  process.once(signal, () => {
+    stopped = code;
+    stop.abort();
+  });
+const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : await quietRun("node --test", process.execPath, ["--test", ...tests], { env: box.env, signal: stop.signal }, undefined, true);
+if (testRun.verdict && !stopped) console.log(testRun.verdict);
 box.remove();
+if (stopped) process.exit(stopped);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeAllListeners(signal);
 if (testRun.status !== 0) problems.push("node --test failed");
 
 // A check that could not run is named on the last line, and fails where the environment says it must run.

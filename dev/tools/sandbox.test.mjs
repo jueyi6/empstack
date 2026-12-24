@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { sandbox } from "./sandbox.mjs";
+import { removeLeftovers, sandbox } from "./sandbox.mjs";
 
 const inside = (dir, path) => path.toLowerCase().startsWith(dir.toLowerCase() + sep);
 
@@ -31,4 +31,27 @@ test("remove() deletes a sandbox that a test left files in", () => {
   writeFileSync(join(leftover, "file"), "x");
   box.remove();
   assert.equal(existsSync(box.dir) || existsSync(box.temp), false);
+});
+
+test("the folders of a run that is gone are removed, those of a live one and anything else stay", () => {
+  const temp = mkdtempSync(join(tmpdir(), "empstack-leftovers-"));
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  const make = (name) => {
+    mkdirSync(join(temp, name, "deep"), { recursive: true });
+    return join(temp, name);
+  };
+  try {
+    const dead = [`empstack temp-${gone}-a1B2c3`, `empstack 검사-${gone}-a1B2c3`, `empstack-module-${gone}-a1B2c3`].map(make);
+    const kept = [`empstack temp-${process.pid}-a1B2c3`, "empstack temp-a1B2c3", `other-${gone}-a1B2c3`].map(make);
+    removeLeftovers(temp);
+    assert.deepEqual([dead, kept].map((dirs) => dirs.map((dir) => existsSync(dir))), [[false, false, false], [true, true, true]]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("a sandbox carries the id of the process that made it", () => {
+  const box = sandbox();
+  box.remove();
+  for (const dir of [box.dir, box.temp]) assert.ok(dir.includes(`-${process.pid}-`), dir);
 });

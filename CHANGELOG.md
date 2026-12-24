@@ -165,6 +165,7 @@
 - Repo tooling: `subagent-routing.mjs` takes its prices from the Totals tab instead of its own older table, which priced Opus 5.6 a third too high. It now counts the agents of a workflow, counts what a forked session copied once, and prints `no price` for a model without one, where a GPT or Gemini subagent stood as $0.000 and pulled the medians down.
 - Repo tooling: `session-overhead.mjs` books the context meter, the repository map, the finish check and every other text of empstack's as its own, by the same names as `cue-report.mjs`, and counts the worker rules in a subagent's brief. Most of it stood under "not empstack's". Lines a fork or a resume copied count once, and the table by workflow tier, which no longer exists, is gone.
 - Repo tooling: `cue-report.mjs --entry cli` shows terminal sessions alone; it took every `claude -p` run too. `--days` and `--transcripts` leave out what an old session showed before the window, a text looks unused only after 5 sessions, and the first line names the filters and the kinds of session.
+- Repo tooling: a `check.mjs` stopped with Ctrl+C ends the tests it started and deletes its temporary folders, and the next one deletes those of a check that was killed. Until now both stayed behind.
 
 ## 0.15.51.28 (2026-12-24)
 

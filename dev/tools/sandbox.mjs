@@ -4,16 +4,16 @@
 // breaks here. The temp path has a space but no non-ASCII letter: a .cmd file written there reads
 // in the console's code page, and cmd.exe cannot run one whose path is not in it.
 // Git output settings a person may have turned on are set too.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const gitConfig = { "color.ui": "always", "grep.lineNumber": "true", "grep.column": "true", "diff.noprefix": "true", "log.decorate": "full" };
 
 export function sandbox(base = process.env) {
-  const dir = mkdtempSync(join(tmpdir(), "empstack 검사-"));
+  const dir = mkdtempSync(join(tmpdir(), `empstack 검사-${process.pid}-`));
   const home = join(dir, "홈 폴더");
-  const temp = mkdtempSync(join(tmpdir(), "empstack temp-"));
+  const temp = mkdtempSync(join(tmpdir(), `empstack temp-${process.pid}-`));
   mkdirSync(home, { recursive: true });
   const env = {
     ...base,
@@ -33,4 +33,25 @@ export function sandbox(base = process.env) {
   // A TokenEconomizer process a test left running may still be writing, so a removal is retried.
   const gone = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   return { dir, temp, env, remove: () => (gone(dir), gone(temp)) };
+}
+
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== "ESRCH";
+  }
+};
+
+// Deletes what checks that were killed left in `base`: the folders named after a process that is gone.
+export function removeLeftovers(base = tmpdir()) {
+  for (const name of readdirSync(base)) {
+    const pid = /^(?:empstack temp|empstack 검사|empstack-module)-(\d+)-/.exec(name)?.[1];
+    if (!pid || isAlive(Number(pid))) continue;
+    // One that will not go now waits for the next check.
+    try {
+      rmSync(join(base, name), { recursive: true, force: true });
+    } catch {}
+  }
 }
