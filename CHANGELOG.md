@@ -50,6 +50,7 @@
 - docs: README's way to get a fix before the next release updates the marketplace first; without that the old version was installed again.
 - docs: README says how to remove empstack: what stays behind, what to undo while it is still installed, and what may be deleted then.
 - docs: README says what Node.js, Git and Python are each needed for.
+- docs: the features page says why `/autocompact` is refused in a session with a size of its own, and why the desktop app can refuse a new session after a compaction.
 
 ### Fixed
 

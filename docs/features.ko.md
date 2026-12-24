@@ -203,6 +203,8 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 `adaptive autocompact: on`(기본값, `off`로 끔)이면 요청이 앞선 대화를 이어받지 않을 때 크기와 상관없이 바로 압축하고, 같은 세션에서 그 요청을 시작합니다. `/empstack-adaptive-autocompact 400k`는 이 세션만의 자동 압축 크기를 정하고(실제 압축은 약 33k 앞), `400k once`는 다음 압축까지만 유지하며, `default`는 되돌립니다. 말로 해도 `adaptive-autocompact` 스킬이 같은 일을 합니다.
 
+이 세션만의 크기를 정해 두면 Claude Code가 `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set and takes precedence`라며 `/autocompact`를 거부합니다. empstack이 이 변수로 그 세션의 크기를 정하기 때문입니다. 크기는 `/empstack-adaptive-autocompact`로 바꾸세요. `/empstack-adaptive-autocompact default`로 되돌리면 `/autocompact`도 다시 됩니다.
+
 ### 모델별 자동 압축 크기
 
 `haiku autocompact: 200k`(`sonnet`, `opus`, `fable`도 같고, `auto` 또는 `default`는 Claude Code가 모델마다 고르는 크기로, 1M 창을 가진 모델은 대부분 400k)는 그 모델로 도는 세션과 서브에이전트의 자동 압축 크기입니다. 실제 압축은 이보다 약 33k 앞에서 일어납니다. `settings.json`의 `modelSettings.<모델 id>.autoCompactWindow`와 양방향으로 맞춰지고, 처음 맞출 때는 `settings.json`의 값이 이깁니다. 바꾼 크기는 다음 세션부터 적용됩니다. 모델의 새 마이너 버전은 두 번째 세션부터 앞 버전의 크기를 이어받습니다. 연결한 [GPT·Gemini 모델](#gptgemini-모델)도 `gpt-6-luna autocompact: 200k`처럼 모델마다 크기를 정합니다.
@@ -210,6 +212,8 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 ### 압축
 
 요약을 인계서 형식으로 쓰게 하고, 앞선 요약에 있던 것 중 결과가 파일이나 커밋에 남은 끝난 일, 바뀐 계획, 되풀이된 도구 세부는 빼게 합니다. 압축 뒤에는 다시 읽을 스킬과 플레이북, 전체 기록 위치를 알려 줍니다.
+
+empstack이 시작한 압축 뒤에는 Claude가 새 세션을 띄우려 할 때 데스크톱 앱이 거부할 수 있습니다. 실제로는 아닌데 사용자가 다른 기기에서 작업 중이라고 보기 때문이며, [앱의 결함](https://github.com/anthropics/claude-code/issues/119702)입니다. [`sessions start on any turn: on`](#중첩-세션)으로 두면 거부된 요청을 empstack이 한 번 더 보냅니다.
 
 ## 서브에이전트와 세션
 

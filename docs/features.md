@@ -203,6 +203,8 @@ A call with `compact` ends the turn. The session then compacts the way `/compact
 
 With `adaptive autocompact: on` (the default; `off` turns it off), Claude compacts as soon as a request does not build on the chat and starts that request right after, in the same session. `/empstack-adaptive-autocompact 400k` sets the autocompact size of this session alone (it compacts about 33k before it), `400k once` holds only until the next compaction, and `default` puts it back. Asking in words does the same.
 
+While the session has a size of its own, Claude Code refuses `/autocompact` with `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set and takes precedence`, because empstack sets the size through that variable, in this session alone. Set the size with `/empstack-adaptive-autocompact` instead, or give it `default`, after which `/autocompact` works again.
+
 ### Autocompact size per model
 
 `haiku autocompact: 200k` (also `sonnet`, `opus` and `fable`; `auto` or `default` is the size Claude Code picks for the model: 400k on most models with a 1M window) sets the autocompact size of that model's sessions and subagents; they compact about 33k before it. It stays in step with `modelSettings.<model id>.autoCompactWindow` in `settings.json` both ways, and on the first sync the values in `settings.json` win. A changed size applies from the next session. A new minor version of a model takes the size of the one before it from its second session on. Each connected [GPT or Gemini model](#gpt-and-gemini-models) has its own size the same way, such as `gpt-6-luna autocompact: 200k`.
@@ -210,6 +212,8 @@ With `adaptive autocompact: on` (the default; `off` turns it off), Claude compac
 ### Compaction
 
 The summary is written as a handoff that leaves out what an earlier summary held and nobody needs any more: finished work whose result is in files or commits, superseded plans and repeated tool details. After it the model is told which skills and playbooks to reread and where the full transcript is.
+
+After a compaction that empstack started, the desktop app can refuse a new session Claude wants to start, saying that you work from another device though you do not. That is [a fault of the app](https://github.com/anthropics/claude-code/issues/119702). With [`sessions start on any turn: on`](#nested-sessions) empstack sends the refused start again, once.
 
 ## Subagents and sessions
 
