@@ -106,6 +106,7 @@
 - `te feedback` no longer opens the browser at a Google Forms address that already carries the summary. It prints the link and says what opening it sends.
 - TokenEconomizer: session files that are folded, or whose log is gone, are deleted after 30 days, and so is the Python bytecode of plugin versions that are no longer installed. Both stayed forever.
 - Tool pruning: a session without ToolSearch, as under `ENABLE_TOOL_SEARCH=false`, keeps all its tools. A pruned one could not come back there.
+- An agent file whose tools stand on one line with a rule in parentheses, such as `tools: Read, Bash(git log:*)`, now takes the auto-compact size you set for it. The sidebar said that `tools` does not read.
 
 ## 0.15.51.28 (2026-12-24)
 

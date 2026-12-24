@@ -74,8 +74,11 @@ function valueOf(key, raw, under) {
   const value = scalar(raw);
   if (value === UNREAD) return UNREAD;
   if (value === "") return undefined;
-  // `Bash(git add, git commit), Read` splits at a comma only Claude Code knows.
-  if (isList) return value.includes("(") && value.includes(",") ? UNREAD : value.split(",").map((item) => item.trim()).filter(Boolean);
+  if (isList) {
+    const items = value.split(",").map((item) => item.trim()).filter(Boolean);
+    // In `Bash(git add, git commit), Read` a comma stands inside parentheses, where only Claude Code knows whether it splits.
+    return items.length > 1 && items.some((item) => item.split("(").length !== item.split(")").length) ? UNREAD : items;
+  }
   if (key === "maxTurns") return /^\d+$/.test(value) ? Number(value) : UNREAD;
   if (key === "effort" && /^\d+$/.test(value)) return Number(value);
   if (!(key in CHOICES)) return value;

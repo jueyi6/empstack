@@ -12,6 +12,7 @@ test("a list field reads as a block of `- item` lines, `[a, b]`, or one line wit
   assert.deepEqual(agentFile(file('skills: "a, b"')).fields.skills, ["a", "b"]);
   assert.deepEqual(agentFile(file("tools: []")).fields.tools, []);
   assert.deepEqual(agentFile(file("tools: Bash(git log:*)")).fields.tools, ["Bash(git log:*)"]);
+  assert.deepEqual(agentFile(file("tools: Read, Bash(git log:*), Bash(git diff:*)")).fields.tools, ["Read", "Bash(git log:*)", "Bash(git diff:*)"]);
 });
 
 test("a comment after a `[a, b]` list that has brackets of its own is not part of the list", () => {
@@ -49,6 +50,7 @@ test("a field a copy keeps that does not read with confidence is named, and left
     // A comma inside parentheses splits where only Claude Code knows.
     ["tools: Bash(git add, git commit), Read", "tools"],
     ['tools: "Bash(git add, git commit), Read"', "tools"],
+    ["tools: Bash(git (x) add, git commit), Read", "tools"],
     ["isolation: sandbox", "isolation"],
     ["background: yes", "background"],
     ["omitClaudeMd: 1", "omitClaudeMd"],
