@@ -46,7 +46,8 @@ def _long(m):
     return MASK if is_key else w
 
 
-def _keys(word):
+def keys(word):
+    """`word` with the credentials and keys that show as such masked."""
     word = _KNOWN_KEY.sub(MASK, _USER.sub(lambda m: (m.group(1) or "") + MASK + "@", word))
     return word if _FILE.fullmatch(word) else _LONG.sub(_long, word)
 
@@ -55,13 +56,13 @@ def _plain(word):
     """A word with no quote in it."""
     at = word.find("=")
     if at > 0 and word[at:].strip("="):
-        return _keys(word[:at]) + "=" + MASK
+        return keys(word[:at]) + "=" + MASK
     m = _LABELLED.fullmatch(word)
     if m:
         return m.group(1) + ":" + MASK
     if re.match(r"-[pPu][^=]{3}", word):
         return word[:2] + MASK
-    return _keys(word)
+    return keys(word)
 
 
 def _word(word):
@@ -77,7 +78,7 @@ def _word(word):
         return word[0] + inner + word[0]
     before = word[:q.start()]
     if before.find("=") > 0:
-        return _keys(before[:before.find("=")]) + "=" + MASK
+        return keys(before[:before.find("=")]) + "=" + MASK
     return _plain(before) + MASK
 
 

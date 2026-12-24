@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-from ..redact import command_line       # empstack
+from ..redact import command_line, keys # empstack
 from ..trace import load_trajectory as _load_trajectory, tool_kind
 
 # An output that RAN code to verify behavior (the test/repro step of the edit->test
@@ -239,7 +239,7 @@ class SpiralState:
             if TEST_RUN_RE.search(cmd):
                 self.test_runs += 1
         elif tool_name in ("grep", "glob"):
-            action = f"{tool_name} {str(args.get('pattern') or '')[:40]}"
+            action = f"{tool_name} {keys(str(args.get('pattern') or ''))[:40]}"  # empstack: keys
         elif tool_name == "view":
             action = f"view {basename(args.get('path') or args.get('file_path') or '')}"
         fail = None

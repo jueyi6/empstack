@@ -28,7 +28,8 @@ const PART = "(?:(?:[a-z]+|[A-Z]+|[A-Z][a-z]+)[0-9]{0,3}|[0-9]{1,4})";
 const NAME = new RegExp(`^[_-]*${PART}(?:[_-]+${PART})+[_-]*$`);
 const GAPS = new RegExp(`[${SPACE}]+`, "gu");
 
-function keys(word) {
+// `word` with the credentials and keys that show as such masked.
+export function keys(word) {
   const shown = word.replace(USER, (_, scheme = "") => `${scheme}${MASK}@`).replace(KNOWN_KEY, MASK);
   return FILE.test(shown) ? shown : shown.replace(LONG, (w) => (/[0-9]/.test(w) && /[A-Za-z]/.test(w) && !NAME.test(w) ? MASK : w));
 }

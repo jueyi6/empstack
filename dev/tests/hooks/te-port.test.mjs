@@ -124,6 +124,13 @@ test("a session file holds no command it can be read from", () => {
   assert.doesNotMatch(JSON.stringify(g.st.fail_runs), /deploy|words/);
 });
 
+test("a key searched for is left out of the action log, in Python too", needsPython, () => {
+  const key = "ghp" + "_FAKEFAKEFAKE";
+  const { g } = decisions([{ tool_name: "Grep", tool_input: { pattern: `x|${key}` }, tool_response: "" }]);
+  const read = "import json, sys\nfrom tokeneconomizer.loopguard.state import SpiralState\ns = SpiralState()\ns.update('Grep', {'pattern': json.load(sys.stdin)}, '')\nprint(json.dumps(s.recent))";
+  assert.deepEqual([g.st.recent, inPython(read, `x|${key}`)], [["  1: grep x|…"], ["  1: grep x|…"]]);
+});
+
 // Said by cmd, PowerShell 5.1 and the Microsoft Store's python on a Korean Windows, but for the compilers' two and the Store's English one.
 const LOCALIZED = [
   "'nosuchprog'은(는) 내부 또는 외부 명령, 실행할 수 있는 프로그램, 또는\n배치 파일이 아닙니다.", "지정된 파일을 찾을 수 없습니다.", "지정된 경로를 찾을 수 없습니다.",
