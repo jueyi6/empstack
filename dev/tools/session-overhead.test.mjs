@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SOURCES, classify, findTranscripts, instructionLabel, kindOf, report, scanner, summarize } from "./session-overhead.mjs";
+import { classify, findTranscripts, instructionLabel, kindOf, report, scanner, summarize } from "./session-overhead.mjs";
+import { meterNote } from "../../plugin/hooks/lib/compaction.mjs";
 import { note } from "../../plugin/hooks/lib/entry.mjs";
 
 const NOTE = note("/p");
@@ -21,26 +22,48 @@ function scan(lines, file = "/p/s.jsonl") {
   return s.row();
 }
 
-test("the source table is ordered and the first match wins", () => {
-  assert.deepEqual(SOURCES.map(([id]) => id), ["session-note", "te-manual", "tool-pruning", "meter", "switches", "language", "finish", "worker-contract", "compaction-reload"]);
-  assert.equal(classify("empstack is this user's engineering workflow. Invoke it."), "session-note");
-  assert.equal(classify("# repo operating manual (TokenEconomizer)"), "te-manual");
-  assert.equal(classify("[empstack] Tool pruning: 3 tools"), "tool-pruning");
-  assert.equal(classify("empstack context: 40%"), "meter");
-  assert.equal(classify("ctx 66k/317k"), "meter");
-  assert.equal(classify("[empstack] the switches.md changed on disk"), "switches");
-  assert.equal(classify("[empstack language] Reply in Korean"), "language");
-  assert.equal(classify("[empstack finish check] open items"), "finish");
-  assert.equal(classify("[empstack worker contract] Start your report"), "worker-contract");
-  assert.equal(classify("empstack skills and playbooks used before this compaction: x"), "compaction-reload");
-  assert.equal(classify("[empstack] a message nobody listed yet"), "empstack-other");
+test("each text empstack injects today is its own, by the names cues.mjs gives", () => {
+  const texts = {
+    "session-note": NOTE,
+    meter: `${meterNote(45_000, 267_000)}.`,
+    "compact-trust": "Actual tool results outrank plans or claims in the summary.",
+    "repo-map": "# Repository map\nRanked key files and symbols",
+    nudge: "Process check (automated): so far you've made 5 edits",
+    unattended: "Nobody may be watching this session.",
+    facts: "# repo operating manual (TokenEconomizer)",
+    "finish-plan": "[empstack finish check]\n\nYour plan still has open items:\n- a (pending)",
+    other: "[empstack] a message nobody listed yet",
+  };
+  for (const [id, text] of Object.entries(texts)) assert.deepEqual(classify(text).map((p) => p.id), [id]);
+  assert.deepEqual(classify(`${NOTE}\n\n# Repository map\na.js`).map((p) => p.id), ["session-note", "repo-map"], "one hook text holds the notes of several checks");
+  assert.deepEqual(classify("[empstack finish check] a line no cue names").map((p) => p.id), ["other"]);
+});
+
+test("the worker rules that open a subagent's brief count as injected, and the kickoff does not", () => {
+  const rules = "[empstack worker rules]\n\nStay inside your task.";
+  const row = scan([user(`${rules}\n\n---\n\nYour kickoff:\n\nfix the parser`)], "/p/s1/subagents/agent-1.jsonl");
+  assert.deepEqual(row.injected, { "worker-rules": { count: 1, chars: rules.length } });
+  assert.equal(row.prompts, 1);
+});
+
+test("lines a forked or resumed session copied count once", () => {
+  const at = (line, second) => j({ ...JSON.parse(line), timestamp: `2026-12-01T10:00:0${second}.000Z` });
+  const lines = [at(user("go"), 0), at(assistant(use("a", "/x/empstack/plugin/skills/help/SKILL.md")), 1), at(user([result("a", "x".repeat(40))]), 2), at(stop("[empstack finish check]\n\nYour plan still has open items:\n- a"), 3), at(reply("m1", 7), 4)];
+  const counted = new Set();
+  const read = (more) => {
+    const s = scanner("/p/s.jsonl", "p", counted);
+    for (const l of [...lines, ...more]) s.feed(l);
+    return s.row();
+  };
+  const rows = [read(lines), read([at(user("now the docs"), 9)])];
+  assert.deepEqual(rows.map((r) => [r.prompts, r.toolCalls, r.instructions.count, r.injected["finish-plan"]?.count, r.forced["finish-plan"]?.input]), [[1, 1, 1, 1, 112], [1, 0, 0, undefined, undefined]]);
 });
 
 test("foreign and legacy hooks are split from empstack's own", () => {
-  assert.equal(classify("mpstack is this user's engineering workflow."), "legacy");
-  assert.equal(classify("[pstack finish check] open items"), "legacy");
-  assert.equal(classify("Contents of C:\\Users\\me\\Documents\\repos\\empstack\\docs\\AGENTS.md: rules"), "foreign");
-  assert.equal(classify("Another plugin says hello"), "foreign");
+  assert.deepEqual(classify("mpstack is this user's engineering workflow.").map((p) => p.id), ["legacy"]);
+  assert.deepEqual(classify("[pstack finish check] open items").map((p) => p.id), ["legacy"]);
+  assert.deepEqual(classify("Contents of C:\\Users\\me\\Documents\\repos\\empstack\\docs\\AGENTS.md: rules").map((p) => p.id), ["foreign"]);
+  assert.deepEqual(classify("Another plugin says hello").map((p) => p.id), ["foreign"]);
   const row = scan([hook("empstack context: 10%", "mpstack is this user's workflow", "something foreign")]);
   const s = summarize([row]);
   assert.equal(s.sources.find((x) => x.id === "meter").count, 1);
@@ -136,31 +159,14 @@ test("a transcript under /subagents/ is a subagent", () => {
   assert.equal(scan([], "/u/projects/p/s1/subagents/a.jsonl").kind, "subagent");
 });
 
-const LITE_NOTE = "empstack is this user's engineering workflow, and yours is lite: how you solve the task is yours.";
-const GUIDED_NOTE = "empstack is this user's engineering workflow. For any non-trivial engineering task, your first tool call is the Skill `empstack:empstack`. Follow it.";
-const AUTO_NOTE = "empstack is this user's engineering workflow. For a non-trivial engineering task, invoke the Skill `empstack:empstack`.\n- If you are a stronger model than Sonnet: invoke it before your first edit.";
 const stop = (content, hookEvent = "Stop") => j({ type: "attachment", attachment: { type: "hook_additional_context", hookEvent, content: [content] } });
 const reply = (id, output, model = "claude-opus-5-5") => j({ type: "assistant", message: { id, model, role: "assistant", content: [{ type: "text", text: "." }], usage: { input_tokens: 2, cache_read_input_tokens: 100, cache_creation_input_tokens: 10, output_tokens: output } } });
-
-test("a main session's tier is its last session note's, and none without one", () => {
-  assert.equal(scan([hook(LITE_NOTE)]).tier, "lite");
-  assert.equal(scan([hook(GUIDED_NOTE)]).tier, "guided");
-  assert.equal(scan([hook(GUIDED_NOTE), hook(LITE_NOTE)]).tier, "lite", "a compaction after /model gives a new note");
-  assert.equal(scan([hook("empstack context: 1%")]).tier, null);
-});
-
-test("the one note is tier auto unless it names the workflow the person set", () => {
-  assert.equal(scan([hook(NOTE), reply("m1", 1, "claude-haiku-5-5")]).tier, "auto");
-  assert.equal(scan([hook(`${NOTE} empstack switches: workflow lite.`)]).tier, "lite");
-  assert.equal(scan([hook(`${NOTE} empstack switches: workflow guided, subagent approval on.`)]).tier, "guided");
-  assert.equal(scan([hook(AUTO_NOTE)]).tier, "auto", "the note that carried both branches");
-});
 
 test("a Stop hook's text forces a turn, charged with its first API call's last usage line", () => {
   const row = scan([
     user("go"),
     reply("m0", 5),
-    stop("[empstack finish check]\n\nYour plan still has open items"),
+    stop("[empstack finish check]\n\nYour plan still has open items:\n- a"),
     reply("m1", 7),
     reply("m1", 30),
     reply("m2", 4),
@@ -175,24 +181,20 @@ test("a Stop hook's text forces a turn, charged with its first API call's last u
     reply("m6", 50),
   ]);
   assert.deepEqual(row.forced, {
-    finish: { turns: 1, input: 112, output: 30 },
+    "finish-plan": { turns: 1, input: 112, output: 30 },
     foreign: { turns: 1, input: 112, output: 1 },
-    language: { turns: 1, input: 0, output: 0 },
+    other: { turns: 1, input: 0, output: 0 },
   });
-  assert.equal(row.injected.finish.count, 1);
+  assert.equal(row.injected["finish-plan"].count, 1);
   assert.equal(row.injected.foreign, undefined, "a blocking error is not injected text");
 });
 
-test("SubagentStop counts in a subagent transcript, and the summary adds turns per source and tier", () => {
-  const sub = scan([user("brief"), stop("[empstack finish check] report", "SubagentStop"), reply("s1", 3)], "/p/s/subagents/a.jsonl");
-  const lite = scan([hook(LITE_NOTE), user("a"), stop("[empstack finish check] x"), reply("l1", 2), user("b")]);
-  const guided = scan([hook(GUIDED_NOTE), user("a")]);
-  const s = summarize([sub, lite, guided, scan([user("plain")])]);
-  assert.deepEqual(s.forced.map((f) => [f.id, f.sessions, f.turns, f.input]), [["finish", 2, 2, 224]]);
-  assert.deepEqual(s.tiers.map((t) => [t.tier, t.sessions, t.forcedTurns, t.prompts]), [["auto", 0, 0, 0], ["lite", 1, 1, 2], ["guided", 1, 0, 1], ["none", 1, 0, 1]]);
-  const out = report([sub, lite, guided], [{ mtime: 0 }], { days: 14 });
-  assert.match(out, /Main sessions by tier[^\n]*\n.*\nlite\s+1\s+0\s+-\s+2\s+1\s+50\nguided\s+1\s+0\s+-\s+1\s+0\s+0\n/);
-  assert.match(out, /Forced turns[^\n]*\n.*\nfinish\s+2\s+2\s+224\s+5\s+112$/);
+test("SubagentStop counts in a subagent transcript, and the summary adds turns per source", () => {
+  const plan = "[empstack finish check]\n\nYour plan still has open items:\n- a";
+  const sub = scan([user("brief"), stop(plan, "SubagentStop"), reply("s1", 3)], "/p/s/subagents/a.jsonl");
+  const main = scan([hook(NOTE), user("a"), stop(plan), reply("l1", 2), user("b")]);
+  assert.deepEqual(summarize([sub, main, scan([user("plain")])]).forced.map((f) => [f.id, f.sessions, f.turns, f.input]), [["finish-plan", 2, 2, 224]]);
+  assert.match(report([sub, main], [{ mtime: 0 }], { days: 14 }), /Forced turns[^\n]*\n.*\nfinish-plan\s+2\s+2\s+224\s+5\s+112$/);
 });
 
 test("the report shows empstack's total apart from foreign and legacy, per kind", () => {
