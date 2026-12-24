@@ -224,3 +224,30 @@ test("a call whose options stand in a variable goes through, and a variable that
   ])
     assert.match((await denial(command)) ?? "", /names no `--model` and no `--effort`/, command);
 });
+
+test("a call behind cmd, winpty or Start-Process is seen", async () => {
+  const powershell = (command) => denial(command, lab(), "PowerShell");
+  for (const command of ["cmd /c claude -p x", 'cmd.exe /d /c "cd web && claude -p x"', "cmd //c claude -p x", "winpty claude -p x", `powershell -Command "Start-Process claude -ArgumentList '-p','x'"`])
+    assert.ok(await denial(command), command);
+  for (const command of ["cmd /c dir", "cmd /c claude --version", 'cmd /c claude -p "it\'s one; check" --model haiku --effort low', "winpty claude mcp list"]) assert.equal(await denial(command), undefined, command);
+  for (const command of [
+    "cmd /c claude -p x",
+    "Start-Process claude -ArgumentList '-p','x'",
+    "Start-Process -NoNewWindow -Wait -FilePath 'C:\\Users\\me\\claude.exe' -ArgumentList @(\n  '-p',\n  'x'\n)",
+    "Start-Process -ArgumentList '-p x' -FilePath claude",
+    "start claude '-p x' -RedirectStandardOutput out.txt",
+    "Start-Process cmd '/c claude -p x'",
+  ])
+    assert.ok(await powershell(command), command);
+  for (const command of [
+    "Start-Process claude",
+    "Start-Process claude -ArgumentList $options",
+    "Start-Process claude -ArgumentList 'mcp','list'",
+    "Start-Process notepad 'claude -p x'",
+    "Start-Process claude -ArgumentList '-p','\"it''s one, two\"','--model','haiku','--effort','low' -Wait",
+    "Start-Process claude -ArgumentList '-p x --model haiku --effort low'",
+  ])
+    assert.equal(await powershell(command), undefined, command);
+  assert.ok((await answer("cmd /c claude -p x --model opus --effort high")).context.endsWith(RULE));
+  assert.ok((await answer("Start-Process claude '-p x --model opus --effort high'", lab(), "PowerShell")).context.endsWith(RULE));
+});

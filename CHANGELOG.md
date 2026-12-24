@@ -111,6 +111,7 @@
 - The `subagent approval` dialog names the model and effort the first subagent will run on. Where a switch pins one, such as `default: sonnet low`, it named the model Claude had asked for.
 - A desktop-app session started without a `model` is held back at most once per request. The same start in slightly other words was refused again, brief and all. A cloud session is not held back, since the app ignores the model there.
 - `claude -p --help` and other calls that only print something are no longer refused for naming no model, nor is a call whose options stand in a shell variable, as in `claude -p $FLAGS "hi"`. The whole command was refused with a reason that was not true.
+- `claude -p` is also seen behind `cmd /c`, `winpty` and `Start-Process`: such a call has to name a model and effort too, and a big model gets the note on picking a smaller one. They ran on the big default model without a word.
 
 ## 0.15.51.28 (2026-12-24)
 

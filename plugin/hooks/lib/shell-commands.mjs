@@ -165,6 +165,7 @@ export const programOf = (word) => word.replace(/^.*[\\/]/, "").replace(/\.exe$/
 export const WRAPPERS = new Map([
   ...TAKE_VALUES,
   ["exec", list("-a")],
+  ["winpty", new Set()],
   ["xargs", list("-I -n -P -L -s -E -d -a")],
   ["npx", list("-p --package")],
   ["bunx", list("-p --package")],

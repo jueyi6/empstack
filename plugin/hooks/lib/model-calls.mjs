@@ -23,15 +23,50 @@ function split(args) {
 }
 const POWERSHELL = /^(powershell|pwsh)$/;
 const FLAG_COMMAND = /^-(c|com(m(a(nd?)?)?)?)$/i;
+// Git Bash turns `/c` into a path, so it is written `//c` there.
+const CMD_COMMAND = /^\/{1,2}[ck]$/i;
 
-// Every command of a text, also those another command runs: find -exec, and the script given to powershell or pwsh -Command.
-function* commandsIn(text, powershell) {
-  for (const argv of shellCommands(powershell ? fromPowerShell(text) : text)) {
-    yield argv;
-    if (programOf(argv[0]) === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* commandsOf(exec);
-    const at = POWERSHELL.test(programOf(argv[0])) ? argv.findIndex((a) => FLAG_COMMAND.test(a)) : -1;
-    if (at > 0) yield* commandsIn(argv.slice(at + 1).join(" "), true);
+const START_PROCESS = /^(start-process|saps|start)$/;
+const START_SWITCH = /^-(wait|nonewwindow|passthru|usenewenvironment|loaduserprofile|arg(s|umentlist))$/i;
+const START_VALUE = /^-(workingdirectory|windowstyle|verb|credential|environment|redirectstandard\w+)$/i;
+// The command Start-Process starts. It joins its argument list with spaces, so the program splits it anew, at quotes the list itself holds.
+function started(words) {
+  const rest = [];
+  let program;
+  for (let i = 0; i < words.length; i++) {
+    if (/^-filepath$/i.test(words[i])) program = words[++i];
+    else if (START_VALUE.test(words[i])) i++;
+    else if (words[i] && !START_SWITCH.test(words[i])) rest.push(words[i]);
   }
+  program ??= rest.shift();
+  const args = (rest.join(" ").match(/(?:"[^"]*"|[^\s,"])+/g) ?? []).map((arg) => arg.replaceAll('"', ""));
+  // A list in a variable is not known here.
+  return program ? [program, ...(args[0]?.startsWith("$") ? [] : args)] : undefined;
+}
+const plainLists = (text) => text.replace(/(-arg\w*\s+)@\(([^()]*)\)/gi, (_, option, items) => option + items.replace(/\s+/g, " "));
+
+// Every command of a text, also those another command runs: find -exec, cmd /c, Start-Process, and the script given to powershell or pwsh -Command.
+function* commandsIn(text, powershell) {
+  for (const argv of shellCommands(powershell ? fromPowerShell(plainLists(text)) : text)) yield* opened(argv);
+}
+
+function* opened(argv) {
+  yield argv;
+  const program = programOf(argv[0]);
+  const after = (flag) => argv.slice(argv.findIndex((a) => flag.test(a)) + 1 || argv.length);
+  if (program === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* openedAll(commandsOf(exec));
+  if (POWERSHELL.test(program)) yield* commandsIn(after(FLAG_COMMAND).join(" "), true);
+  if (program === "cmd") {
+    const words = after(CMD_COMMAND);
+    if (words.length === 1) yield* commandsIn(words[0].replace(/\\/g, "/"), false);
+    else yield* openedAll(commandsOf(words));
+  }
+  const inner = START_PROCESS.test(program) && started(argv.slice(1));
+  if (inner) yield* opened(inner);
+}
+
+function* openedAll(commands) {
+  for (const argv of commands) yield* opened(argv);
 }
 
 const valueOf = (args, flag) => {
