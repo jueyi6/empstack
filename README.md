@@ -123,7 +123,7 @@ Connect each once, under `Switches` → `GPT and Gemini` at the bottom of the si
 
 Then name the model where you want it:
 
-- **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`. The terminal's `/model` list shows every model you have; in the desktop app, type the name. `/model sonnet` goes back to Claude.
+- **This conversation:** `/model gpt-6-luna` or `/model gemini-helium`. The terminal's `/model` list shows the newest of each kind; type the name for an older one, and in the desktop app. `/model sonnet` goes back to Claude.
 - **One subagent:** ask in words, such as "have a GPT subagent review this change".
 - **Every subagent of one kind:** set its switch in `~/.claude/empstack/switches.md`, such as `bug reviewer: gpt high`.
 
@@ -181,6 +181,8 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 | [Playbooks and skills](docs/playbooks-and-skills.md) | All 17 playbooks and 55 skills, and what starts each. |
 | [Development](docs/development.md) | How empstack is built, the repository layout, tests, and porting from upstream. |
 | [Changelog](CHANGELOG.md) | What each release changed. |
+
+Found a bug or have an idea? [Open an issue](https://github.com/jueyi6/empstack/issues/new/choose). Report a security problem privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Updating
 

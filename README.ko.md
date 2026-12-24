@@ -82,7 +82,7 @@ Claude Code 전용입니다. Cursor에서는 동작하지 않습니다.
 
 - Python 버전을 확인하고, 없거나 3.10보다 낮거나 지원이 끝난 버전이면 현재 안정 버전 설치를 제안합니다(`winget`, `brew`, 리눅스 배포판 패키지).
 - Node.js가 22.18 이상인지 확인합니다.
-- 스위치 모음집 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다.
+- 스위치보드 `~/.claude/empstack/switches.md`를 씁니다. empstack이 서브에이전트를 띄우는 자리마다 모델과 추론 강도를 여기서 고정할 수 있습니다.
 - empstack의 짧은 메인 에이전트 [`empstack:slim`](docs/features.ko.md#작게-만든-이유)을 권합니다.
 
 </details>
@@ -123,7 +123,7 @@ Claude Code 전용입니다. Cursor에서는 동작하지 않습니다.
 
 연결한 뒤에는 쓰고 싶은 곳에 모델 이름을 적습니다.
 
-- **지금 대화:** `/model gpt-6-luna`나 `/model gemini-helium`을 칩니다. 쓸 수 있는 모델은 터미널의 `/model` 목록에 모두 나오고, 데스크톱 앱에서는 이름을 직접 칩니다. `/model sonnet`을 치면 Claude로 돌아갑니다.
+- **지금 대화:** `/model gpt-6-luna`나 `/model gemini-helium`을 칩니다. 터미널의 `/model` 목록에는 종류마다 최신 모델이 나옵니다. 구버전과 데스크톱 앱에서는 이름을 직접 칩니다. `/model sonnet`을 치면 Claude로 돌아갑니다.
 - **서브에이전트 하나:** "GPT 서브에이전트한테 이 변경 리뷰 맡겨 줘"처럼 말로 부탁합니다.
 - **한 종류의 서브에이전트 전부:** `~/.claude/empstack/switches.md`에서 스위치를 바꿉니다. 예: `bug reviewer: gpt high`
 
@@ -181,6 +181,8 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 | [플레이북과 스킬](docs/playbooks-and-skills.ko.md) | 플레이북 17개와 스킬 55개, 각각 누가 시작하는지 |
 | [개발](docs/development.ko.md) | 만든 방식, 폴더 구성, 테스트, 원본 업데이트를 옮기는 절차 |
 | [변경 기록](CHANGELOG.md) | 릴리스마다 바뀐 점 |
+
+버그를 찾았거나 제안이 있으면 [이슈를 남겨 주세요](https://github.com/jueyi6/empstack/issues/new/choose). 보안 문제는 [SECURITY.md](SECURITY.md)에 적힌 대로 비공개로 알려 주세요.
 
 ## 업데이트
 

@@ -6,7 +6,7 @@
 
 - **pstack 우선.** pstack과 Matt의 스킬이 겹치는 일은 pstack 것만 넣었습니다.
 - **한 줄기.** Matt의 wayfinder, 스펙, 티켓 스킬은 pstack 플레이북 옆의 플레이북이 됐습니다. 모든 작업이 단계별 카탈로그 하나를 거치고, 플레이북마다 다음 플레이북을 알려 줍니다. wayfinder의 결정 티켓은 pstack의 도구로 풀고, 완성된 지도는 다음 단계가 정해진 입력으로 읽습니다.
-- **Claude 전용.** 모든 에이전트가 Claude 모델로 돕니다. Cursor 전용 도구와 경로는 Claude Code에 있는 것으로 바꿨습니다.
+- **Claude Code 전용.** 에이전트는 기본으로 Claude 모델로 돌고, 연결하면 [GPT나 Gemini](features.ko.md#gptgemini-모델)로도 돕니다. Cursor 전용 도구와 경로는 Claude Code에 있는 것으로 바꿨습니다.
 - **TokenEconomizer도 뜻으로 옮깁니다.** Claude Code용 실행 부분은 `plugin/te/`에 있습니다. empstack이 고친 줄마다 `# empstack:` 주석이 붙어 있고, `node dev/tools/te-drift.mjs`가 기준 커밋과 비교해 그 목록을 보여 줍니다. 훅 이벤트마다 하는 일은 훅 모듈이 `plugin/hooks/lib/te/`의 코드로 같은 상태 파일을 읽고 쓰며 처리합니다. 이 코드가 대신하는 원본 파일은 `dev/UPSTREAM.json`에 적혀 있습니다.
 
 ## 테스트
@@ -22,7 +22,7 @@
 | `plugin/skills/<이름>/` | 그 밖의 스킬과 명령 |
 | `plugin/agents/` | `slim`(짧은 메인 에이전트), `worker`(모든 작업용 서브에이전트), `comment-sicko`(주석 리뷰) |
 | `plugin/hooks/` | 훅 모듈 `module.tsx`. 훅 이벤트마다 하는 검사는 `lib/`(TokenEconomizer는 `lib/te/`)에 있고, `tools.ts`와 사이드바(`sidebar.tsx`, 그릴 행은 `panel.ts`가 계산)도 여기 있습니다. 모듈이 기억하는 값은 종류마다 파일이 하나씩입니다: 스위치보드 `switches.ts`, Claude Code 설정 `settings.ts`, 실행 중인 서브에이전트와 세션 `running.ts`, 바꿔 보내는 서브에이전트 생성 `spawn.ts`. |
-| `plugin/mcp-proxy/` | `mcp idle` 스위치. `proxy.mjs`는 Claude 데스크톱 앱의 MCP 서버를 첫 도구 호출 때 켜고 일정 시간 안 쓰면 끄며, `wrap.mjs`는 데스크톱 설정 파일이 이 프록시를 거치게 손으로 바꿈. 세션 시작 때는 훅 모듈이 `hooks/lib/mcp-idle.mjs`로 같은 일을 함. `mcp-proxy/README.md` 참고 |
+| `plugin/mcp-proxy/` | `mcp idle` 스위치. `proxy.mjs`는 Claude 데스크톱 앱의 MCP 서버를 첫 도구 호출 때 켜고 일정 시간 안 쓰면 끄며, `wrap.mjs`는 데스크톱 설정 파일이 이 프록시를 거치게 손으로 바꿈. 세션 시작 때는 훅 모듈이 `plugin/hooks/lib/mcp-idle.mjs`로 같은 일을 함. `plugin/mcp-proxy/README.md` 참고 |
 | `plugin/te/` | empstack의 변경에 `# empstack:` 주석을 단 TokenEconomizer |
 | `plugin/licenses/`, `plugin/GLOSSARY.md` | 원본 라이선스 원문, 스킬이 쓰는 용어 |
 | `docs/`, `assets/` | README가 링크하는 문서와 그림 |
@@ -66,8 +66,8 @@
 
 1. **무엇이 바뀌었나 본다.** `node dev/tools/upstream.mjs`가 [`dev/UPSTREAM.json`](../dev/UPSTREAM.json)의 기준 커밋과 원본의 최신 커밋을 비교해서 바뀐 원본 파일과 커밋 메시지를 보여 줍니다. empstack의 어느 파일에 해당하는지는 보여 주지 않습니다. 원본 파일 하나가 empstack의 여러 문서로 나뉘어 들어가기도 하고, 문서 하나에 여러 원본 스킬이 합쳐져 있기도 하기 때문입니다.
 2. **뜻을 요약한다.** 변경 묶음마다 서브에이전트가 원본의 이전 글과 새 글을 읽고, 무엇이 뜻으로 바뀌었는지 한 문단으로 적습니다.
-3. **자리를 정한다.** 리드가 요약마다 그 생각을 맡은 empstack 문서를 찾아 결정합니다. 그대로 반영, 고쳐서 반영, 받지 않음(이유와 함께: pstack 우선, Claude 전용이 아님, 이미 있음 등). 결정은 임시 기록 파일 `.empstack/update/<날짜>.md`에 변경마다 한 덩어리씩 적습니다.
+3. **자리를 정한다.** 리드가 요약마다 그 생각을 맡은 empstack 문서를 찾아 결정합니다. 그대로 반영, 고쳐서 반영, 받지 않음(이유와 함께: pstack 우선, Claude Code 전용이 아님, 이미 있음 등). 결정은 임시 기록 파일 `.empstack/update/<날짜>.md`에 변경마다 한 덩어리씩 적습니다.
 4. **옮긴다.** 정한 문서를 뜻에 맞게 고칩니다. 통째로 복사하는 일은 없습니다. TokenEconomizer도 같습니다(`dev/tools/te-drift.mjs --upstream`이 원본의 변경을 보여 줌). 파일 묶음마다 서브에이전트가 고치고, 리드가 기록 파일을 바탕으로 `dev/tools/port-review.mjs`와 `dev/tools/token-report.mjs`로 직접 검토합니다.
-5. **검사한다.** `node dev/tools/check.mjs`가 스킬 머리말, 링크, 금지 용어, 크기 상한, 플레이북 사이의 모든 경로, 훅 테스트를 확인합니다. 푸시할 때마다 GitHub에서도 같은 검사가 돕니다.
+5. **검사한다.** `node dev/tools/check.mjs`가 스킬 머리말, 링크, 금지 용어, 크기 상한, 플레이북 사이의 모든 경로, 훅 테스트를 확인합니다. PR과 `main`에 푸시할 때는 GitHub에서도 같은 검사가 돕니다.
 6. **바뀐 곳을 실제로 돌려 본다.** 바뀐 곳에 맞는 검사만 돌립니다. 훅이면 `dev/tools/hook-bench.mjs`와 `dev/tools/live-check.mjs`, 진입 스킬이면 `node dev/tools/routing/smoke.mjs`(길찾기, 미정 기능, 버그 수정 요청을 세 번씩 넣어 맞는 플레이북을 먼저 여는지 봄). 표는 절차서에 있습니다.
 7. **올린다.** `dev/UPSTREAM.json`과 `CHANGELOG.md`를 고치고 `main`에 푸시합니다. `CHANGELOG.md`에는 기록 파일을 옮겨, 원본의 변경마다 어디에 들어갔는지, 또는 왜 받지 않았는지 한 줄씩 적습니다.

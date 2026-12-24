@@ -6,7 +6,7 @@
 
 - **pstack first.** Where pstack and Matt's skills overlap, pstack's skill ships. Matt's overlapping skills are left out.
 - **One track.** Matt's wayfinder, spec and ticket skills became playbooks beside pstack's, so every task goes through one catalog of stages and each playbook names the next. Wayfinder's tickets are resolved with pstack's tools, and a finished map is settled input to what follows.
-- **Claude only.** Every agent runs on a Claude model. Cursor-only tools and paths are replaced with what Claude Code has.
+- **Claude Code only.** Agents run on Claude models, and on [GPT or Gemini](features.md#gpt-and-gemini-models) once you connect one. Cursor-only tools and paths are replaced with what Claude Code has.
 - **TokenEconomizer, ported by meaning.** Its Claude Code runtime lives in `plugin/te/`. Every line empstack changed there carries a `# empstack:` comment, and `node dev/tools/te-drift.mjs` lists them against the pinned upstream. What it does at each hook event runs in the hooks module instead, from `plugin/hooks/lib/te/`, on the same state files; `dev/UPSTREAM.json` names the upstream files that replaces.
 
 ## Testing
