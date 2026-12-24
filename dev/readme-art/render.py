@@ -57,7 +57,7 @@ def draw(node):
             css.append(f"color:var(--{color})")
         return f'<span style="{";".join(css)}">{inner or html.escape(props.get("label", ""))}</span>'
     css.append(f"display:flex;flex-direction:{props.get('flexDirection', 'row')}")
-    for name, rule in (("flexWrap", "flex-wrap:{}"), ("justifyContent", "justify-content:{}"), ("paddingLeft", "padding-left:{}ch")):
+    for name, rule in (("flexWrap", "flex-wrap:{}"), ("justifyContent", "justify-content:{}"), ("paddingLeft", "padding-left:{}ch"), ("gap", "gap:{}ch"), ("columnGap", "column-gap:{}ch")):
         if name in props:
             css.append(rule.format(props[name]))
     for name, rule in (("marginTop", "margin-top"), ("marginBottom", "margin-bottom")):

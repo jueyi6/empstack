@@ -66,7 +66,7 @@ test('scene', async ($, on) => {
 
   await plan(3)
   tokens = 96_800
-  await spawn(WORKS, 'verifier', 'claude-opus-5-5', 'medium')
+  await spawn(WORKS, 'verifier', 'claude-opus-5-6', 'medium')
   await uses('a2', ['Read', 'Bash', 'Bash'])
   agents = [explored, agent('a2', 'running', 'medium', 30_200, 1_900)]
   await shot(t('An agent that did not write it hunts for bugs.', '코드를 쓰지 않은 에이전트가 버그를 찾습니다'))
