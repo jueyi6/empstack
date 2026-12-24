@@ -25,12 +25,21 @@ function age(dir, name, ago) {
   for (const f of [name, `${name}.cmd`, `${name}.rc`]) if (existsSync(join(dir, f))) utimesSync(join(dir, f), t, t);
 }
 
-// The two ways Claude Code has handed a shell its command: 2.1.358's, and the one before it.
+// The ways Claude Code starts a shell for a command: 2.1.358's, the one before it, and a bash it started ahead of time, which reads its command as it runs.
 const quote = (command) => `'${command.replaceAll("'", `'"'"'`)}'`;
+const grouped = (command, before) => `${before}\n: && \\builtin shopt -u extglob 2>/dev/null || true && { eval ${quote(command)} < /dev/null; } && { case \${PWD-} in //*) false;; esac && pwd -PW 2>/dev/null >| "$TMPDIR/cwd" || pwd -P >| "$TMPDIR/cwd"; }`;
+const AHEAD = `IFS= \\builtin read -r -d '' __claude_bytes && LC_ALL=C IFS= \\builtin read -r -N "$__claude_bytes" __claude_line || { \\builtin echo 'This command did not run. The shell stopped waiting. Run it again.'; \\builtin exit 126; }; SECONDS=0; eval "\\builtin unset -v __claude_bytes __claude_line; $__claude_line"`;
 const WRAPS = {
-  grouped: (command, before) => `${before} && { eval ${quote(command)} < /dev/null; } && { case \${PWD-} in //*) false;; esac && pwd -PW 2>/dev/null >| "$TMPDIR/cwd" || pwd -P >| "$TMPDIR/cwd"; }`,
-  plain: (command, before) => `${before} && eval ${quote(command)} < /dev/null && pwd -P >| "$TMPDIR/cwd"`,
+  grouped: (...line) => ({ script: grouped(...line) }),
+  plain: (command, before) => ({ script: `${before} && eval ${quote(command)} < /dev/null && pwd -P >| "$TMPDIR/cwd"` }),
+  ahead: (...line) => ({ script: AHEAD, input: `${String(Buffer.byteLength(grouped(...line))).padStart(5, "0")}\0${grouped(...line)}` }),
 };
+// Claude Code starts none ahead of time in zsh or an old bash.
+const forms = (shell) => Object.entries(WRAPS).filter(([form]) => form !== "ahead" || spawnSync(shell, ["-c", "(( ${BASH_VERSINFO[0]:-0} * 100 + ${BASH_VERSINFO[1]:-0} >= 404 ))"]).status === 0);
+function started(shell, wrap, command, before, options) {
+  const { script, input } = wrap(command, before);
+  return spawnSync(shell, ["-c", script], { ...options, encoding: "utf8", input });
+}
 
 // `call`: the command of the Bash call that ran it, which the shell keeps with its process and folder.
 let shells = 0;
@@ -308,14 +317,14 @@ function agents(shell, calls, wrap = WRAPS.grouped, files = { pytest: 'echo star
   const env = { ...process.env, ...programs(files).env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data, ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
   for (const { command, cwd } of calls) {
-    const r = spawnSync(shell, ["-c", wrap(command, `. "${data}/env.sh"`)], { cwd, encoding: "utf8", env });
+    const r = started(shell, wrap, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd, env });
     assert.deepEqual([r.status, r.stderr], [0, ""], "Claude reads what the recorder itself prints");
   }
   const io = testIo({ EMPSTACK_STATE_DIR: data });
   return async ({ command, cwd, ...more }) => (await testRuns({ ...bash(command, ""), cwd, ...more }, io))?.context;
 }
 
-for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for (const [form, wrap] of Object.entries(WRAPS)) {
+for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for (const [form, wrap] of forms(shell)) {
   test(`agents that test side by side each hear of their own run (${shell}, ${form})`, async () => {
     const calls = ["pytest mine | tail -1", "pytest other | tail -1 # it's longer", "pytest mine | tail -1 && echo more"].map((command) => ({ command }));
     const ask = agents(shell, calls, wrap);
@@ -486,13 +495,13 @@ for (const shell of ["powershell", "pwsh"])
     assert.deepEqual([r.status, r.stdout, r.stderr, readdirSync(data)], [0, "", "", []]);
   });
 
-for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for (const [form, wrap] of Object.entries(WRAPS)) {
+for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for (const [form, wrap] of forms(shell)) {
   // What a command sees of the runners, as Claude Code runs it.
   const seen = (command) => {
     const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
     const env = { ...process.env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
     spawnSync("bash", ["-c", HOOK], { env });
-    const r = spawnSync(shell, ["-c", wrap(command, `. "${data}/env.sh"`)], { cwd: data, encoding: "utf8", env });
+    const r = started(shell, wrap, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd: data, env });
     return { out: r.stdout.trim(), data };
   };
 

@@ -11,30 +11,15 @@ if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
   unset EMPSTACK_AUTOCOMPACT_START EMPSTACK_AUTOCOMPACT_BASE
 fi
 
-# A function in place of a program changes more than its output: `kill $!` ends the shell around it and leaves the
-# server, and `command -v node` prints no path. So a command that pipes no test run, or that ends what it started, gets
-# none. A shell that does not tell its command (sh) gets them all.
-__es_c=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
-__es_c=${__es_c#*"eval '"}
-__es_c=${__es_c%"' < /dev/null"*}
-case $__es_c in
-  '') ;;
-  *'$!'* | kill* | *[!s]kill*) return 0 ;;
-  *'|'* | *'$('* | *'`'*) case $__es_c in *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac ;;
-  *) return 0 ;;
-esac
-
 __empstack_test() {
   [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   { [ -n "$EMPSTACK_TEST_RUNS" ] && (umask 077 && mkdir -p "$__es_d") && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
-  # The call this shell runs, which Claude Code gives it as `... { eval '<command>' ...`, for the check to tell parallel agents apart by.
-  __es_s=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
-  __es_q="eval '"
-  case $__es_s in *"$__es_q"*)
+  # The command this shell runs, for the check to tell parallel agents apart by.
+  case $__es_call in *?*)
     # Git Bash's own name for the folder (`/tmp/x`) is not the one the hook is given, which `pwd -W` prints.
     __es_w=$({ cd "$__es_cwd" && pwd -W; } 2>/dev/null) || __es_w=$__es_cwd
-    printf '%s\n' "$$ $__es_w" "${__es_s#*"$__es_q"}" >"$__es_f.call" ;;
+    printf '%s\n' "$$ $__es_w" "$__es_call" >"$__es_f.call" ;;
   esac
   printf '%s\n' "$*" >"$__es_f.cmd"
   # Under `set -e` a bare failing line would end the shell before the output is printed; `>|` writes under noclobber too.
@@ -108,29 +93,51 @@ __empstack_timeout() {
 
 __es_cwd=$PWD
 
-# Which of the names are installed, kept for this PATH: looking for one that is not took 90 ms of each command
-# on Windows. The SessionStart command drops the list, so a session sees what was installed before it.
-__es_file=$EMPSTACK_TEST_RUNS/programs
-__es_path=
-__es_have=
-# zsh reports a missing file past a 2>/dev/null of the same command, so that one stands outside.
-{ { IFS= read -r __es_path && IFS= read -r __es_have; } <"$__es_file"; } 2>/dev/null
-if [ "$__es_path" != "$PATH" ] || [ -z "$__es_have" ]; then
-  __es_have=' '
-  for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
-    if command -v "$__es_p" >/dev/null 2>&1; then __es_have="$__es_have$__es_p "; fi
-  done
-  { [ -d "$EMPSTACK_TEST_RUNS" ] || mkdir -p "$EMPSTACK_TEST_RUNS"; printf '%s\n' "$PATH" "$__es_have" >"$__es_file"; } 2>/dev/null
-fi
-
-# A name that is not installed gets no function, or `command -v` would find it. One the person's profile made a
-# function or an alias stays theirs.
-for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
-  case $__es_have in *" $__es_p "*) ;; *) continue ;; esac
-  if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
-  case $__es_p in
-    timeout) eval 'timeout() { __empstack_timeout "$@"; }' ;;
-    *) eval "$__es_p() { __empstack_wrap $__es_p \"\$@\"; }" ;;
+# A function in place of a program changes more than its output: `kill $!` ends the shell around it and leaves the
+# server, and `command -v node` prints no path. So a command that pipes no test run, or that ends what it started, gets
+# none. A shell that does not tell its command (sh) gets them all.
+__empstack_begin() {
+  case $1 in
+    '') ;;
+    *'$!'* | kill* | *[!s]kill*) return 0 ;;
+    *'|'* | *'$('* | *'`'*) case $1 in *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac ;;
+    *) return 0 ;;
   esac
-done
+
+  # Which of the names are installed, kept for this PATH: looking for one that is not took 90 ms of each command
+  # on Windows. The SessionStart command drops the list, so a session sees what was installed before it.
+  __es_file=$EMPSTACK_TEST_RUNS/programs
+  __es_path=
+  __es_have=
+  # zsh reports a missing file past a 2>/dev/null of the same command, so that one stands outside.
+  { { IFS= read -r __es_path && IFS= read -r __es_have; } <"$__es_file"; } 2>/dev/null
+  if [ "$__es_path" != "$PATH" ] || [ -z "$__es_have" ]; then
+    __es_have=' '
+    for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
+      if command -v "$__es_p" >/dev/null 2>&1; then __es_have="$__es_have$__es_p "; fi
+    done
+    { [ -d "$EMPSTACK_TEST_RUNS" ] || mkdir -p "$EMPSTACK_TEST_RUNS"; printf '%s\n' "$PATH" "$__es_have" >"$__es_file"; } 2>/dev/null
+  fi
+
+  # A name that is not installed gets no function, or `command -v` would find it. One the person's profile made a
+  # function or an alias stays theirs.
+  for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
+    case $__es_have in *" $__es_p "*) ;; *) continue ;; esac
+    if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
+    case $__es_p in
+      timeout) eval 'timeout() { __empstack_timeout "$@"; }' ;;
+      *) eval "$__es_p() { __empstack_wrap $__es_p \"\$@\"; }" ;;
+    esac
+  done
+}
+
+# Claude Code hands its shell the command as `... { eval '<command>' < /dev/null; } ...`. A bash it started ahead of time
+# reads that line as it runs, so there the command shows only when its turn comes, to a DEBUG trap, which then goes.
+__es_call=
+__es_c=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
+case $__es_c in
+  *"eval '"*) __es_call=${__es_c#*"eval '"}; __empstack_begin "${__es_call%"' < /dev/null"*}" ;;
+  *'$__claude_line'*) trap 'case $BASH_COMMAND in "eval '"'"'"*) trap - DEBUG; __es_call=${BASH_COMMAND#*"eval '"'"'"}; __empstack_begin "${__es_call%"'"'"' < /dev/null"*}" ;; esac' DEBUG ;;
+  *) __empstack_begin "$__es_c" ;;
+esac
 :

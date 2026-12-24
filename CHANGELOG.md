@@ -108,6 +108,7 @@
 - Drawing with GPT no longer starts the MCP servers of your own Codex configuration. They slowed the start and could be called outside Claude Code's permissions.
 - The `image` tool saves to and reads from the right place when Claude names a file `~/Desktop/cat.png`, or `/c/Users/...` as Git Bash writes it on Windows. It said the picture was saved, into a folder named `~` inside the project or into `C:\c\Users`.
 - `Stop` while a picture is being drawn ends the drawing. It went on in the background, up to five minutes, and could still save the file and use up your plan or cost you money.
+- A test run cut by a filter such as `| tail` is noted again in every Bash call. Claude Code hands some commands to a bash it started ahead of time, and there the note with the real result was often missing.
 - `switches.md`, `settings.json` and `hub.json` are now replaced whole, one session at a time, so a full disk or a crash leaves none of them half written. A switchboard that suddenly reads as empty is left alone.
 - Sidebar: a model size that does not read, such as `opus autocompact: 80k` or `20만`, stays in `switches.md` as you wrote it and shows red with the size in force. It was silently replaced by the size in `settings.json`.
 - Sidebar: a plan limit that starts over within a day shows the hour, also when that is after midnight. At 22:30 the 5-hour limit said only `resets Dec 25`; it now says `resets 02:00`. A limit for one model or budget, such as a 7-day Opus limit or a gateway's spend limit, says which it is.
