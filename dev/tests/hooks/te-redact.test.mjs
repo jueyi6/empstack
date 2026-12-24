@@ -14,6 +14,7 @@ const LEAKS = [
   `curl -H "Authorization: Bearer ${V}" https://x.dev`, `curl -H 'X-Blorp: ${V}' https://x.dev`, `http x.dev X-Auth-Token:${V}`, `curl https://me:${V}@x.dev/a`, `git clone https://${V}@x.dev/a.git`, `curl "https://x.dev/a?blorp=${V}&b=1"`, `curl https://x.dev/a?b=1&blorp=${V}`,
   `curl -d '{"blorp":"${V}"}' https://x.dev`, `echo ${V} | sudo -S ls`, `echo -n "${V}" | base64`, `printf '%s' ${V} | gh auth login --with-token`, `cat <<< ${V}`, `cat > .env <<EOF\nBLORP=${V}\nEOF`, `psql "host=x password=${V}"`, `python -c "login('${V}')"`, `npm config set //r/:_authToken=${V}`,
   `redis-cli AUTH ${V}`, `git config user.password ${V}`, `gh secret set BLORP_KEY ${V}`, `openssl enc -pass pass:${V}`, `gh api ${KEY}`, `tool "${KEY}"`, `bash -lc 'BLORP=${V} npm test'`, `BLORP=${V}`, `BLORP="${V}`, `(BLORP=${V} x)`, `a && BLORP=${V} b`, `a\nBLORP=${V} b`, `config set a.b=${V}`,
+  `if true; then echo ${V}; fi`, `{ echo ${V}; } > f`, `sudo echo ${V}`, `Connect-Blorp -Password '${V}'`, `$p = ConvertTo-SecureString '${V}' -AsPlainText -Force`, `ConvertTo-SecureString "${V}" -AsPlainText`, `psql postgres://me:a@${V}@x.dev/a`,
 ];
 const KEPT = [
   ["python -m pytest -q tests/test_a.py", "python -m pytest -q tests/test_a.py"], ["cd web && npm run test:unit", "cd web && npm run test:unit"], ["git diff --stat src/a.ts | head", "git diff --stat src/a.ts | head"],
@@ -26,6 +27,21 @@ test("no value typed into a command is left in it", () => {
 
 test("what a command runs stays readable", () => {
   for (const [command, shown] of KEPT) assert.equal(redact(command), shown);
+});
+
+// What tools print and files hold: [text, what is left of it].
+const PRINTED = [
+  [`{"password": "${V}", "a": 1}`, '{"password": …, "a": 1}'], [`{"token":"${V} \\" b","a":1}`, '{"token":…,"a":1}'], [`{\\"password\\": \\"${V}\\"}`, '{\\"password\\": …}'], [`password: '${V} b'`, "password: …"], [`{"password": "${V}`, '{"password": …'],
+  [`secretKey: ${V}`, "secretKey: …"], [`"SecretAccessKey": "ab/${V}/cd"`, '"SecretAccessKey": …'], [`aws_secret_access_key = ab/${V}`, "aws_secret_access_key = …"], [`password = ${V}`, "password = …"],
+  [`> Authorization: Bearer ${V}`, "> Authorization: …"], [`authorization: Basic ${V}`, "authorization: …"], [`postgres://me:a@${V}@x.dev/a`, "postgres://…@x.dev/a"], [`dial me:${V}@tcp(db:3306)/x`, "dial …@tcp(db:3306)/x"],
+  [`HOME       C:\\Users\\me\nBLORP_TOKEN                    ${V}`, "HOME       C:\\Users\\me\nBLORP_TOKEN                    …"],
+  [`a\n-----BEGIN RSA ${"PRIVATE"} KEY-----\nab/${V}/cd\n-----END RSA ${"PRIVATE"} KEY-----\nb`, "a\n…\nb"], [`-----BEGIN ${"PRIVATE"} KEY-----\nab/${V}/cd`, "…"],
+  ["exit=1", "exit=1"], ["5 passed: 3 skipped", "5 passed: 3 skipped"], ["python:3.12@sha256:ab", "python:3.12@sha256:ab"], ["npm:react@18", "npm:react@18"], ["a.py:12: error: expected ')'", "a.py:12: error: expected ')'"],
+];
+
+test("no secret a tool printed is left in its output, and the rest stays", needsPython, () => {
+  const found = inPython("import json, sys\nfrom tokeneconomizer import redact\nprint(json.dumps([redact.text(t) for t in json.load(sys.stdin)]))", PRINTED.map(([text]) => text));
+  assert.deepEqual(found, PRINTED.map(([, left]) => left));
 });
 
 const PIECES = [...LEAKS, ...KEPT.map(([c]) => c), "\\", "\"", "'", " ", "\n", "=", "==", "-p", "--x", "<<", "<<<", "<", "$(", ")", "ſecret:x", "한글=값", "𝄞", "\u00a0", "\x85", "\t", "\r\n", "echo", "a1".repeat(12), "https://", "@", ":", "/", "{"];
@@ -42,7 +58,7 @@ test("Python keeps the same text of a command", needsPython, () => {
 });
 
 test("a long command costs no more than its length", () => {
-  for (const unit of ["a=", "a:", "\"", "\\", "-x ", "a.", "https://a:", "a1_"]) {
+  for (const unit of ["a=", "a:", "\"", "\\", "-x ", "a.", "https://a:", "a1_", "-"]) {
     const start = performance.now();
     redact(unit.repeat(200_000 / unit.length));
     const ms = performance.now() - start;

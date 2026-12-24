@@ -23,11 +23,14 @@ _OPEN = re.compile(
 _SECRET = r"(?:pass(?:w|wd|word|phrase)?|pwd|secret|token|api[_-]?key|auth|authorization|credential|cookie)s?"
 # A word that says the next one is a secret: `AUTH`, `user.password`, `API_KEY`, `login`.
 _NAMES_ONE = re.compile(r"[A-Za-z0-9_./:$-]*(?:" + _SECRET + r"|login|(?:^|[_.:/-])key)", re.I | re.A)
-_LABELLED = re.compile(r"(-*[A-Za-z_-]*" + _SECRET + r"[A-Za-z_-]*):[\s\S]+", re.I | re.A)
+# PowerShell's cmdlet that takes one, and the words another command can follow.
+_TAKES_ONE = re.compile(r"ConvertTo-SecureString", re.I | re.A)
+_LEADS = re.compile(r"then|do|else|if|elif|while|until|time|sudo|command|builtin|exec|nohup|env|[{!]")
+_LABELLED = re.compile(r"([A-Za-z_-]*" + _SECRET + r"[A-Za-z_-]*):[\s\S]+", re.I | re.A)
 _FILE = re.compile(
     r"[A-Za-z0-9_./\\:@*-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|toml|yaml|yml|md|txt|go|rs|java|kt|rb|php|"
     r"c|cc|cpp|h|hpp|cs|sh|ps1|sql|html|css|cfg|ini|lock|xml|proto)")
-_USER = re.compile(r"(://)[^ \t\r\n/@]*@|(?<![^/])[^ \t\r\n/@:]+:[^ \t\r\n/@]+@")
+_USER = re.compile(r"(://)[^ \t\r\n/]*@|(?<![^/])[^ \t\r\n/@:]+:[^ \t\r\n/]+@")
 _KNOWN_KEY = re.compile(
     r"(?<![A-Za-z0-9])(?:(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abeprs]|hf)[-_]|npm_|pypi-|AKIA|AIza)"
     r"[A-Za-z0-9_-]{8,}")
@@ -93,7 +96,7 @@ def command(cmd):
         elif prints:
             if out[-1] != MASK and out[-2:-1] != [MASK]:
                 out.append(MASK)
-        elif hide and not _FLAG.fullmatch(word) and not _FILE.fullmatch(word):
+        elif hide and not any(p.fullmatch(word) for p in (_FLAG, _FILE, _TAKES_ONE)):
             out.append(MASK)
             hide = False
         else:
@@ -101,11 +104,12 @@ def command(cmd):
             out.append(shown)
             assigns = head and "=" in word
             prints = head and _PRINTS.fullmatch(word) is not None
-            hide = shown == word and (
-                re.fullmatch(r"[+:?]?=", word) is not None
-                or (_FLAG.fullmatch(word) is not None and _OPEN.fullmatch(word) is None)
-                or (not head and _NAMES_ONE.fullmatch(word) is not None))
-            head = assigns
+            hide = (_TAKES_ONE.fullmatch(word) is not None
+                    or (not head and _NAMES_ONE.fullmatch(word) is not None)
+                    or (shown == word and (
+                        re.fullmatch(r"[+:?]?=", word) is not None
+                        or (_FLAG.fullmatch(word) is not None and _OPEN.fullmatch(word) is None))))
+            head = assigns or (head and _LEADS.fullmatch(word) is not None)
     return "".join(out)
 
 
@@ -136,13 +140,30 @@ def actions(turn):
     return changed
 
 
-_TEXT_ASSIGN = re.compile(r"(?<![\w.$-])([\w.$-]*\w)=(?!=)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"'`,;)]+)")
-_TEXT_LABEL = re.compile(r"((?:" + _SECRET + r")[\"']?\s*:\s*|\b(?:Bearer|Basic)\s+)[^\s\"'`,;)]+", re.I)
+_TEXT_PEM = re.compile(
+    r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", re.S)
+# `exit=1` says how a command ended, so a number of up to three digits stays.
+_TEXT_ASSIGN = re.compile(r"(?<![\w.$-])([\w.$-]*\w)=(?!=|\d{1,3}(?![\w.]))"
+                          r"(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"'`,;)]+)")
+# `password: x`, `"secretKey": "x"` as JSON or JSON in a string, `token = "x"`, `Authorization: Bearer x`.
+_TEXT_LABEL = re.compile(
+    r"((?:" + _SECRET + r"|(?:access|account|private|signing|encryption)[_-]?key)"
+    r"(?:[_-]?(?:access[_-]?)?key)?(?:\\?[\"'])?\s*(?::=?|=(?!=)>?)\s*|\b(?:Bearer|Basic)\s+)"
+    r"(?:(?:Bearer|Basic|Digest|Token)\s+)?"
+    r"(?:(\\?[\"'])(?:(?!\2)(?:\\.|[^\\\n]))*(?:\2)?|[^\s\"'`,;)]+)", re.I)
+# A line of `Get-ChildItem Env:`.
+_TEXT_ROW = re.compile(r"^([A-Z0-9_]{0,60}(?:PASS|_PWD|SECRET|TOKEN|AUTH|CREDENTIAL|_?KEY)"
+                       r"[A-Z0-9_]{0,60}[ \t]{2,})\S[^\n]*", re.M)
+# `user:password@` in a URL or before a host, and not `npm:react@18` or `python:3.12@sha256:...`.
+_TEXT_USER = re.compile(
+    r"(://)[^\s/\"']*@|(?<![\w.%+/:-])(?!(?:npm|file|workspace|patch|git|github):)"
+    r"[\w.%+-]{1,64}:[^\s/@\"']{1,128}@(?!sha\d)")
 
 
 def text(value):
     """Prose or output with its assignments, credentials and key-like words masked."""
-    value = _TEXT_ASSIGN.sub(lambda m: m.group(1) + "=" + MASK, value or "")
-    value = _TEXT_LABEL.sub(lambda m: m.group(1) + MASK, value)
-    return _LONG.sub(_long, _KNOWN_KEY.sub(MASK, _USER.sub(
+    value = _TEXT_ASSIGN.sub(lambda m: m.group(1) + "=" + MASK, _TEXT_PEM.sub(MASK, value or ""))
+    for labelled in (_TEXT_LABEL, _TEXT_ROW):
+        value = labelled.sub(lambda m: m.group(1) + MASK, value)
+    return _LONG.sub(_long, _KNOWN_KEY.sub(MASK, _TEXT_USER.sub(
         lambda m: (m.group(1) or "") + MASK + "@", value)))

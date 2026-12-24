@@ -15,9 +15,12 @@ const OPEN =
 const SECRET = "(?:pass(?:w|wd|word|phrase)?|pwd|secret|token|api[_-]?key|auth|authorization|credential|cookie)s?";
 // A word that says the next one is a secret: `AUTH`, `user.password`, `API_KEY`, `login`.
 const NAMES_ONE = new RegExp(`^[A-Za-z0-9_./:$-]*(?:${SECRET}|login|(?:^|[_.:/-])key)$`, "i");
-const LABELLED = new RegExp(`^(-*[A-Za-z_-]*${SECRET}[A-Za-z_-]*):[\\s\\S]+$`, "i");
+// PowerShell's cmdlet that takes one, and the words another command can follow.
+const TAKES_ONE = /^ConvertTo-SecureString$/i;
+const LEADS = /^(?:then|do|else|if|elif|while|until|time|sudo|command|builtin|exec|nohup|env|[{!])$/;
+const LABELLED = new RegExp(`^([A-Za-z_-]*${SECRET}[A-Za-z_-]*):[\\s\\S]+$`, "i");
 const FILE = /^[A-Za-z0-9_./\\:@*-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|toml|yaml|yml|md|txt|go|rs|java|kt|rb|php|c|cc|cpp|h|hpp|cs|sh|ps1|sql|html|css|cfg|ini|lock|xml|proto)$/;
-const USER = /(:\/\/)[^ \t\r\n/@]*@|(?<![^/])[^ \t\r\n/@:]+:[^ \t\r\n/@]+@/g;
+const USER = /(:\/\/)[^ \t\r\n/]*@|(?<![^/])[^ \t\r\n/@:]+:[^ \t\r\n/]+@/g;
 const KNOWN_KEY = /(?<![A-Za-z0-9])(?:(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abeprs]|hf)[-_]|npm_|pypi-|AKIA|AIza)[A-Za-z0-9_-]{8,}/g;
 const LONG = /[A-Za-z0-9_+-]{20,}/g;
 const GAPS = new RegExp(`[${SPACE}]+`, "gu");
@@ -72,15 +75,15 @@ export function redact(command) {
       [head, prints, hide] = [!/[<>]/.test(op), false, op.startsWith("<<<")];
     } else if (prints) {
       if (out.at(-1) !== MASK && out.at(-2) !== MASK) out.push(MASK);
-    } else if (hide && !FLAG.test(word) && !FILE.test(word)) {
+    } else if (hide && ![FLAG, FILE, TAKES_ONE].some((kind) => kind.test(word))) {
       out.push(MASK);
       hide = false;
     } else {
       const shown = masked(word);
       out.push(shown);
       prints = head && PRINTS.test(word);
-      hide = shown === word && (/^[+:?]?=$/.test(word) || (FLAG.test(word) && !OPEN.test(word)) || (!head && NAMES_ONE.test(word)));
-      head = head && word.includes("=");
+      hide = TAKES_ONE.test(word) || (!head && NAMES_ONE.test(word)) || (shown === word && (/^[+:?]?=$/.test(word) || (FLAG.test(word) && !OPEN.test(word))));
+      head = head && (word.includes("=") || LEADS.test(word));
     }
   }
   return out.join("");
