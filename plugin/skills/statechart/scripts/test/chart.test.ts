@@ -4,7 +4,7 @@ import { inspect } from "node:util";
 import { checkView } from "../frontends/view.ts";
 import { compile } from "../pipeline.ts";
 import { random } from "./lean-facts.ts";
-import { checked, explore, type Model, type S } from "./models.ts";
+import { checked, explore, type Model, MODELS, type S } from "./models.ts";
 
 const draw = (model: Model, view: { [name: string]: unknown }) => {
   const { files, report } = compile(checked(model), checkView(view, inspect));
@@ -145,4 +145,16 @@ test("regions that would start where the model never starts become parent states
   const { chart, report } = draw(model, { state: (v: S) => ({ Door: v.door, Light: v.light }) });
   assert.match(report, /^The regions chart starts at Door open, Light off, where the model never starts\. So the chart draws parent states in place of regions\.$/m);
   assert.deepEqual([...readChart(chart).moves], ["Door open/Light on --Shut--> Door shut/Light off"]);
+});
+
+test("a condition the view writes in brackets stands beside the one the command adds", () => {
+  const state = (v: S) => ({ Player: v.phase, Network: v.net });
+  const label: { [action: string]: string } = { Play: "play [once loaded]", Load: "load track[1]" };
+  const { chart } = draw(
+    { ...MODELS.Player, next: { ...MODELS.Player.next, Load: (s) => s.phase === "idle" && s.net === "on" && { ...s, phase: "loaded" } } },
+    { state, step: (action: string) => label[action] ?? action },
+  );
+  assert.match(chart, / --> s\d+: play \[once loaded, when on\]$/m);
+  assert.match(chart, / --> s\d+: load track\[1\] \[when on\]$/m);
+  assert.match(chart, / --> s\d+: Stop$/m);
 });

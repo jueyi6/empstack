@@ -38,7 +38,7 @@ Label states with what the operator sees or cares about, such as "Paying" or "Le
 
 `step(action, from, to)` labels arrows from the TLC action name and the before and after `vars`. Write what the operator sees happen, such as "you press play" or "the connect fails", never code or action names. Give actions that make the same chart transition the same label, so they share one arrow.
 
-- A step that requires a condition → append it in brackets, such as `you press play [while the file loads]`. In a regions chart, leave out other regions' conditions: the command adds them, such as `[when Offline]`, and custom brackets overwrite them.
+- A step that requires a condition → append it in brackets, such as `you press play [while the file loads]`. In a regions chart, leave out other regions' conditions: the command adds them, such as `[when Offline]`, inside your brackets if the label ends in some.
 - An unlabeled value decides the target state → name the outcome, such as "the roster read fails".
 
 Optional exports: `group(vars)` returns a phase name, and a chart state whose model states span groups gets no color; `colors` maps each group to `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`; `title` sets the heading. `state()`, `group()` and `step()` depend only on their arguments.

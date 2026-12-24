@@ -257,13 +257,15 @@ export function drawRegions(
         });
     }
     const steps: ChartStep[] = [];
-    for (const [k, a] of arrows.entries())
+    for (const [k, a] of arrows.entries()) {
+      const own = a.when && / \[[^[\]]+\]$/.test(a.label);
       steps.push({
         from: objectOf[moves[k].f].path,
         to: objectOf[moves[k].t].path,
-        label: a.label,
-        when: a.label.endsWith("]") ? undefined : a.when,
+        label: own ? `${a.label.slice(0, -1)}, ${a.when}]` : a.label,
+        when: own ? undefined : a.when,
       });
+    }
     regions.push({ name, states: [...states.values()], steps, arrows });
     objects.push(objectOf);
   }
