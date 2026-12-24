@@ -51,8 +51,9 @@ A ticket body is one `## Question`, sized to one session, and records one type a
 This takes one session and resolves no ticket by hand. Stop when these steps are done.
 
 1. **Name the goal** with `../../grill/SKILL.md`.
-2. **Create the tickets you can state now** as sub-issues, including decisions the user settled while grilling, recorded as Work through the map says.
-3. **Start the research.** Only `research` tickets fan out: resolve each with its row's skill, spawning their agents together, none editing product code. An `Explore` agent cannot write, so save its findings yourself.
+2. **Show the map and the ticket titles.** On a tracker others can see, file them only on the operator's yes; unattended, `../references/unattended.md` decides.
+3. **Create the tickets you can state now** as sub-issues, including decisions the user settled while grilling, recorded as Work through the map says.
+4. **Start the research.** Only `research` tickets fan out: resolve each with its row's skill, spawning their agents together, none editing product code. An `Explore` agent cannot write, so save its findings yourself.
 
 #### Work through the map
 
