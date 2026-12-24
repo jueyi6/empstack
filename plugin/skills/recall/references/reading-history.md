@@ -4,6 +4,8 @@
 
 `~/.claude` in this file is the Claude config folder, `$CLAUDE_CONFIG_DIR` when that is set. Claude Code keeps a workspace's transcripts in `~/.claude/projects/<slug>/`, one `<session_id>.jsonl` per session, with a session's subagents under `<session_id>/subagents/`. `<slug>` is the path of the folder the session started in, with every character other than an ASCII letter or digit changed to `-`: `/Users/you/proj` becomes `-Users-you-proj`, and `C:\Users\you\my proj` becomes `C--Users-you-my-proj`. A session that moved into a worktree keeps its first folder, so when the current folder's slug has no transcript folder, try the main checkout's path, the first line of `git worktree list`.
 
+This session's own file is named by the `CLAUDE_CODE_SESSION_ID` environment variable. The newest file can be another session running in the same folder.
+
 Read only this workspace's folder. Never glob across `~/.claude/projects/*/`.
 
 ## Grep the digests first

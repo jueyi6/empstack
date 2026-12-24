@@ -27,7 +27,7 @@ Read both records. Chat history holds what you did and decided. The shared recor
 ## Search
 
 1. Read [references/reading-history.md](references/reading-history.md): where the transcripts are, grepping the compaction digests first, and how to weigh what history shows.
-2. Take the newest transcript's absolute path: it is the current session, and every brief below carries it.
+2. Take the current session's transcript path: every brief below carries it.
 3. Spawn parallel history readers with `Switch: history reader`, each on a slice of the corpus. Each brief says to order candidates by real modification time (`ls -t`), never by UUID name; grep the topic first, then read only the matching chats and only their relevant regions; and skip the current chat and noise (subagent, eval and test chats). Each returns one block per chat: topic, the user's goal, decisions, open threads, struggles and corrections, and the PRs, tickets and branches it touched, each citing the chat UUID.
    - One or two chats → search them yourself, with no fan-out.
 4. In parallel, spawn one record investigator per shared-record source, as `general-purpose` so it keeps the session's MCP servers, with `Switch: record investigator`. Ask each what the current state is, what has been tried and did not hold, and what users are still reporting. "My work on X" still gets this sweep.

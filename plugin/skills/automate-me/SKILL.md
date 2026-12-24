@@ -17,7 +17,7 @@ Look for the user's `.claude/skills/**/*-mode/SKILL.md` or `~/.claude/skills/*-m
 ## Mine
 
 1. Find this workspace's transcript folder as `../recall/references/reading-history.md` says, and read only that folder.
-2. Take the last 2-4 weeks, or when updating, the time since the skill was last edited (`git log -1 --format=%cI <path>`), and split it into 3 slices.
+2. Take the last 2-4 weeks, or when updating, the time since the skill's file was last modified, and split it into 3 slices.
 3. Spawn one subagent per slice in one message. Each brief carries `Switch: history reader`, the folder, its slice and these signals, and asks for a short list of patterns with evidence pointers: response preferences (length, tone, format, "dumb it down" corrections), delegation habits (subagents, models, parallelism), verification posture (what "done" means, unit tests vs live repro, reviewers), code and prose discipline (style, principles, lint tools), process conventions (worktrees, commits, PRs, review and merge tooling), and meta preferences (fixing skills mid-task, proposing new ones).
 4. Keep patterns seen in 2+ slices. A preference stated once, or contradicted later, is noise.
 

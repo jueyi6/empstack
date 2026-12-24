@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Three steps now work as written: `automate-me` dates a skill by its file, not by `git log` in a folder that is no repository; `recall` and the decision-log audit take this session's transcript by its id, not the newest file; review-thread ids come from the watcher's JSON.
 - The GitHub tracker notes now create the `wayfinder:*` labels first. A repository without them would refuse the first map issue.
 - Skills no longer point at things that are gone: an "Autonomy" section, a "Skipped in Claude Code" message, a "new task" phrase, and a lead who always typed `/empstack:empstack`.
 - `help` and `reflect` say "skill folder" again where a rename had left the made-up words "skill pruninger".
