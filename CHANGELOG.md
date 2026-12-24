@@ -10,6 +10,7 @@
 - `mcp idle`: a setting the Claude desktop app saves to its config file while empstack is changing it is no longer lost.
 - Agents that run tests at the same time each hear of their own run. When a filter such as `| tail` cut a test's output, the note with the real result could go to another agent, which was then told of failures that were not its own.
 - An autocompact size set for one session no longer reaches a `claude -p` that session starts in Bash. It was meant for that session alone.
+- For maintainers: `events.test.mjs` no longer fails now and then on a file TokenEconomizer makes for a moment to see whether it can write.
 
 ## 0.15.51.28 (2026-12-24)
 
