@@ -116,13 +116,25 @@ export async function stateRoot($: EngineInterface) {
   return found.path
 }
 
-export function report($: EngineInterface, where: string, error: unknown) {
+const LOG_CHARS = 64 * 1024
+// A check that fails is skipped and the work goes on, so the person is told, once a session.
+let isTold = false
+
+// Logs a swallowed failure; `isCheck` marks one that turned a check off.
+export function report($: EngineInterface, where: string, error: unknown, isCheck = false) {
   void (async () => {
-    if ((await $.env.get('EMPSTACK_DEBUG')) !== '1') return
     const file = paths.under(await stateRoot($), 'hook-errors.log')
     const before = await $.fs.read(file).catch(() => '')
-    await $.fs.write(file, `${before}${new Date().toISOString()} ${where}\n${(error as Error)?.stack ?? error}\n\n`)
-  })().catch(() => undefined)
+    await $.fs.write(file, `${before.slice(-LOG_CHARS)}${new Date().toISOString()} ${where}\n${(error as Error)?.stack ?? error}\n\n`)
+    return file
+  })()
+    .catch(() => (error as Error)?.message ?? String(error))
+    .then(why => {
+      if (!isCheck || isTold) return
+      isTold = true
+      $.ui.toast(`empstack skipped a check that failed (${where}). Why: ${why}`)
+    })
+    .catch(() => undefined)
 }
 
 // undefined when there is none, null when it is there and cannot be read, which is logged.

@@ -1,5 +1,6 @@
 import type { EngineInterface, Register, ToolCallInput, ToolCallResult } from 'claude-code'
 
+import { report } from './config'
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
 
@@ -28,7 +29,10 @@ export const register = (
   answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
 ) => {
   on('tool.call', async ($, e, next) => {
-    const result = await check($, e).catch(() => ({}) as Awaited<ReturnType<typeof preToolUse>>)
+    const result = await check($, e).catch(error => {
+      report($, 'PreToolUse', error, true)
+      return {} as Awaited<ReturnType<typeof preToolUse>>
+    })
     if (result.deny !== undefined) return { deny: result.deny }
     passed(e)
     const reserved = Object.entries(e).filter(([key]) => RESERVED.has(key))

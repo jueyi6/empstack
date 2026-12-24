@@ -1,6 +1,6 @@
-// Each check's answer. One that fails is reported and answers nothing.
+// Each check's answer. One that fails is reported, which tells the person once, and answers nothing.
 export const runChecks = (checks, where, input, io) =>
-  Promise.all(Object.entries(checks).map(([name, check]) => check(input, io).catch((error) => void io.report(`${where} ${name}`, error))));
+  Promise.all(Object.entries(checks).map(([name, check]) => check(input, io).catch((error) => void io.report(`${where} ${name}`, error, true))));
 
 export function merge(results) {
   const merged = {};

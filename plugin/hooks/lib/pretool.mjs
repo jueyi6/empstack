@@ -304,7 +304,7 @@ async function sameFile(input, io) {
 
 // A spawn is routed as the dialog left it: a model the person picked there is not one `route` finds missing, nor short of an effort.
 async function delegateAndRoute(input, io) {
-  const run = (name, check, call) => check(call, io).catch((error) => void io.report(`PreToolUse ${name}`, error));
+  const run = (name, check, call) => check(call, io).catch((error) => void io.report(`PreToolUse ${name}`, error, true));
   const delegated = await run("delegate", delegate, input);
   const picked = delegated?.updatedInput;
   const routed = await run("route", (call) => route(call, io, Boolean(picked)), picked ? { ...input, tool_input: picked } : input);

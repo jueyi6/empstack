@@ -224,7 +224,7 @@ export function io($: EngineInterface): Io {
       return home ? under(home, dir.slice(2)) : dir
     },
     wait: ms => new Promise(done => setTimeout(done, ms)),
-    report: (where, error) => report($, where, error),
+    report: (where, error, isCheck) => report($, where, error, isCheck),
     stateRoot: () => stateRoot($),
     claudeDir: () => configDir($),
     switchesFile: () => switchesFile($),

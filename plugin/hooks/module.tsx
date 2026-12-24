@@ -83,7 +83,7 @@ function freshArchives($: EngineInterface) {
     .catch(error => report($, 'archive setting', error))
 }
 
-// Each step stands alone: a failure is logged with EMPSTACK_DEBUG=1 and costs only itself.
+// Each step stands alone: a failure is logged and costs only itself.
 async function start($: EngineInterface, isInteractive: boolean) {
   keepSpent(isInteractive)
   const logged =

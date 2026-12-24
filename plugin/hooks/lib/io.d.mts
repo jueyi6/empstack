@@ -29,8 +29,8 @@ export type Io = {
   /** Runs git, for `ms` at most; undefined when it cannot run or takes longer. */
   git(args: string[], ms: number): Promise<{ status: number; stdout: string } | undefined>
   wait(ms: number): Promise<void>
-  /** Logs a swallowed failure with EMPSTACK_DEBUG=1. */
-  report(where: string, error: unknown): void
+  /** Logs a swallowed failure to hook-errors.log; `isCheck` marks one that turned a check off, told to the person once a session. */
+  report(where: string, error: unknown, isCheck?: boolean): void
   isWindows(): Promise<boolean>
   isMac(): Promise<boolean>
   /** The days Claude Code keeps transcripts (cleanupPeriodDays) when the settings name them; only the module has it. */

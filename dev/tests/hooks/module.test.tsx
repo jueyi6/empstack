@@ -6123,3 +6123,23 @@ test("each turn's end writes down what its calls used, a subagent's too, and sta
   ])
   expect(runs.length).toBe(before)
 })
+
+test('a check that fails is told once a session, with the file that says why, and every failure is written there', async ($, on) => {
+  const { toasts, logged } = engine(on, { env: { EMPSTACK_DEBUG: undefined }, unwritable: /[\\/]sessions[\\/]/, logs: [/^PostToolUseFailure repeat: /] })
+  await $.session.start(START)
+  const failed = (tool_use_id: string) => $.classic.PostToolUseFailure({ ...AT, tool_name: 'Bash', tool_input: { command: 'make' }, tool_use_id, error: 'exit 2' } as never)
+  await failed('t1')
+  await settled()
+  await failed('t2')
+  await settled()
+  expect(logged.filter(entry => entry.startsWith('PostToolUseFailure repeat: ')).length).toBeGreaterThan(0)
+  expect(toasts).toEqual([expect.stringMatching(/^empstack skipped a check that failed \(PostToolUseFailure repeat\)\. Why: .*hook-errors\.log$/)])
+})
+
+test('a failed check that cannot be written down either is told with its reason', async ($, on) => {
+  const { toasts } = engine(on, { env: { EMPSTACK_DEBUG: undefined }, unwritable: /^/ })
+  await $.session.start(START)
+  await $.classic.PostToolUseFailure({ ...AT, tool_name: 'Bash', tool_input: { command: 'make' }, tool_use_id: 't1', error: 'exit 2' } as never)
+  await settled()
+  expect(toasts).toEqual([expect.stringMatching(/^empstack skipped a check that failed \(PostToolUseFailure repeat\)\. Why: (?!.*hook-errors\.log)/)])
+})

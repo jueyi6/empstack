@@ -24,6 +24,7 @@
 - "Do only step 1 today" or "stop here" no longer pushes Claude past that point: the reminder about open plan steps now lets it say in one line that you asked it to stop, with the steps left open. In plan mode the reminder does not come.
 - The bug hunt and the `simplify` reminder now count code that Claude wrote with a shell heredoc (`cat > file <<EOF`), and edits anywhere in the checkout when the shell stands in a subfolder. A large change made that way ended with no review. Files changed by `sed` or a script still do not count.
 - A resumed or forked session no longer gets the session-start note a second time while the conversation still holds it. That saves about 300 tokens at each resume.
+- When one of empstack's checks fails, it is still skipped so your work goes on, but a short notice now says so once a session and names the file with the reason, `hook-errors.log`. Before, a failure was logged only with `EMPSTACK_DEBUG=1`, so checks could be off with everything looking well.
 
 ### Fixed
 
