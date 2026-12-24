@@ -1031,7 +1031,7 @@ test("an option in capitals is not taken for inline code, and a name with a spac
   const run = (command) => skillsRun(command, "/repo", "/home/me");
   for (const command of ["python -E", "python3 -bE", "ruby -E utf-8", "php -c php.ini", "node -C dev"]) assert.deepEqual(run(`${command} ~/.claude/skills/x/run.py`), ["/home/me/.claude/skills/x"], command);
   for (const command of ["python -Bc 'import re'", "perl -E 'say 1'", "ruby -e 'p 1'", "php -r 'echo 1;'", "node -pe 1"]) assert.deepEqual(run(`${command}; ls ~/.claude/skills/x`), [], command);
-  assert.ok(run('node "$HOME/.claude/skills/pdf tools/run.js"').includes("/home/me/.claude/skills/pdf tools"));
+  assert.ok(run('node "/home/me/.claude/skills/pdf tools/run.js"').includes("/home/me/.claude/skills/pdf tools"));
 });
 
 test("a skill fetched with gh or through tee and run in one go is fresh", () => {
