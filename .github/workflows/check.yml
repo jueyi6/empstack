@@ -33,6 +33,9 @@ jobs:
       # tsc, for the gate's type check of plugin/hooks, which fails here where it cannot run.
       - run: npm ci --ignore-scripts
         working-directory: plugin/skills/empstack/scripts
+      # The test-run recorder's zsh tests skip without it, and macOS, which has it, often finds no runner.
+      - if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update -q && sudo apt-get install -qy zsh
       # Each runner has Python 3.10 or newer; on a machine without it dozens of TokenEconomizer tests skip and the run stays green.
       - run: node dev/tools/check.mjs
         env:
