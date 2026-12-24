@@ -23,11 +23,14 @@ const FILE = /^[A-Za-z0-9_./\\:@*-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|toml|yaml
 const USER = /(:\/\/)[^ \t\r\n/]*@|(?<![^/])[^ \t\r\n/@:]+:[^ \t\r\n/]+@/g;
 const KNOWN_KEY = /(?<![A-Za-z0-9])(?:(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abeprs]|hf)[-_]|npm_|pypi-|AKIA|AIza)[A-Za-z0-9_-]{8,}/g;
 const LONG = /[A-Za-z0-9_+-]{20,}/g;
+// A name made of words, such as `test_parse_config_v2` or `issue-412-long-lines`, is no key.
+const PART = "(?:(?:[a-z]+|[A-Z]+|[A-Z][a-z]+)[0-9]{0,3}|[0-9]{1,4})";
+const NAME = new RegExp(`^[_-]*${PART}(?:[_-]+${PART})+[_-]*$`);
 const GAPS = new RegExp(`[${SPACE}]+`, "gu");
 
 function keys(word) {
   const shown = word.replace(USER, (_, scheme = "") => `${scheme}${MASK}@`).replace(KNOWN_KEY, MASK);
-  return FILE.test(shown) ? shown : shown.replace(LONG, (w) => (/[0-9]/.test(w) && /[A-Za-z]/.test(w) ? MASK : w));
+  return FILE.test(shown) ? shown : shown.replace(LONG, (w) => (/[0-9]/.test(w) && /[A-Za-z]/.test(w) && !NAME.test(w) ? MASK : w));
 }
 
 // A word with no quote in it.

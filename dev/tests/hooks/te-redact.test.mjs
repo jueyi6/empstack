@@ -19,6 +19,7 @@ const LEAKS = [
 const KEPT = [
   ["python -m pytest -q tests/test_a.py", "python -m pytest -q tests/test_a.py"], ["cd web && npm run test:unit", "cd web && npm run test:unit"], ["git diff --stat src/a.ts | head", "git diff --stat src/a.ts | head"],
   ["BLORP=1 npm test", "BLORP=… npm test"], ["C:\\repo\\.venv\\Scripts\\python.exe -m pytest", "C:\\repo\\.venv\\Scripts\\python.exe -m pytest"], ["cat > src/new.py", "cat > src/new.py"], ["cp a.py b.py; ls", "cp a.py b.py; ls"],
+  ["go test ./pkg/parse_config_v2_nested_keys", "go test ./pkg/parse_config_v2_nested_keys"], ["git switch fix/issue-412-long-branch-name", "git switch fix/issue-412-long-branch-name"], [`cat /x/${"a1b2-".repeat(5)}`, "cat /x/…"],
 ];
 
 test("no value typed into a command is left in it", () => {
@@ -36,7 +37,7 @@ const PRINTED = [
   [`> Authorization: Bearer ${V}`, "> Authorization: …"], [`authorization: Basic ${V}`, "authorization: …"], [`postgres://me:a@${V}@x.dev/a`, "postgres://…@x.dev/a"], [`dial me:${V}@tcp(db:3306)/x`, "dial …@tcp(db:3306)/x"],
   [`HOME       C:\\Users\\me\nBLORP_TOKEN                    ${V}`, "HOME       C:\\Users\\me\nBLORP_TOKEN                    …"],
   [`a\n-----BEGIN RSA ${"PRIVATE"} KEY-----\nab/${V}/cd\n-----END RSA ${"PRIVATE"} KEY-----\nb`, "a\n…\nb"], [`-----BEGIN ${"PRIVATE"} KEY-----\nab/${V}/cd`, "…"],
-  ["exit=1", "exit=1"], ["5 passed: 3 skipped", "5 passed: 3 skipped"], ["python:3.12@sha256:ab", "python:3.12@sha256:ab"], ["npm:react@18", "npm:react@18"], ["a.py:12: error: expected ')'", "a.py:12: error: expected ')'"],
+  ["FAILED tests/test_parse_config_v2_nested.py::TestLoad::test_round_trip_of_utf8_names", "FAILED tests/test_parse_config_v2_nested.py::TestLoad::test_round_trip_of_utf8_names"], ["exit=1", "exit=1"], ["5 passed: 3 skipped", "5 passed: 3 skipped"], ["python:3.12@sha256:ab", "python:3.12@sha256:ab"], ["npm:react@18", "npm:react@18"], ["a.py:12: error: expected ')'", "a.py:12: error: expected ')'"],
 ];
 
 test("no secret a tool printed is left in its output, and the rest stays", needsPython, () => {

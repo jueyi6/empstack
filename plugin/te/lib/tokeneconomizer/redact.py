@@ -35,11 +35,15 @@ _KNOWN_KEY = re.compile(
     r"(?<![A-Za-z0-9])(?:(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[abeprs]|hf)[-_]|npm_|pypi-|AKIA|AIza)"
     r"[A-Za-z0-9_-]{8,}")
 _LONG = re.compile(r"[A-Za-z0-9_+-]{20,}")
+# A name made of words, such as `test_parse_config_v2` or `issue-412-long-lines`, is no key.
+_PART = r"(?:(?:[a-z]+|[A-Z]+|[A-Z][a-z]+)[0-9]{0,3}|[0-9]{1,4})"
+_NAME = re.compile(r"[_-]*" + _PART + r"(?:[_-]+" + _PART + r")+[_-]*")
 
 
 def _long(m):
     w = m.group(0)
-    return MASK if re.search(r"[0-9]", w) and re.search(r"[A-Za-z]", w) else w
+    is_key = re.search(r"[0-9]", w) and re.search(r"[A-Za-z]", w) and not _NAME.fullmatch(w)
+    return MASK if is_key else w
 
 
 def _keys(word):
