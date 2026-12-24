@@ -79,7 +79,7 @@ test("a jar or a java that is not there is named, and the spec is not blamed", {
   });
   checkModel("Order", { config: "", env: { JAVA: "./no-java" } }, ({ status, stderr }) => {
     assert.equal(status, 2);
-    assert.match(stderr, /^Cannot start Java: spawn \S+no-java ENOENT\nSet JAVA to a java binary \(Java 11 or later\)\.$/m);
+    assert.match(stderr, /^Cannot start Java: spawn .+no-java ENOENT\nSet JAVA to a java binary \(Java 11 or later\)\.$/m);
     assert.doesNotMatch(stderr, /Order\.tla/);
   });
 });
