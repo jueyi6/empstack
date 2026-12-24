@@ -7,7 +7,7 @@ import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, 
 import type { Request } from './compaction'
 import { report, teEnv } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
-import { register as events } from './events'
+import { register as events, turnStarted } from './events'
 import { draw } from './images'
 import { followAll, named, offered, routed, spawnedOn, step as guestStep } from './guests'
 import { io } from './io'
@@ -330,6 +330,19 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // Messages typed over a turn. One that turn ends without starts its own, with no prompt.submit of its own.
+  const typedOver = new Set<string>()
+  on('turn.start', async ($, e, next) => {
+    if (isMain(e)) {
+      if (typedOver.delete(e.text)) {
+        newTurnCopies()
+        if (newTurn(seen)) $.ui.invalidate('ui.render')
+      }
+      await turnStarted($, e.text)
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   // The prompt whose skill passed, so a failure in the rest of the hook does not hold it back.
   let passed: string | undefined
   on('prompt.submit', async ($, submitted, next) => {
@@ -354,6 +367,8 @@ export const register: Register = (on, options) => {
     if (!Array.isArray(carried)) return carried
     // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
     const isMidTurn = e.turnId !== undefined
+    if (isMain(e) && !isMidTurn) typedOver.clear()
+    else if (isMain(e) && e.origin?.kind !== 'task-notification') typedOver.add(e.text)
     const wasActive = isMain(e) && !isMidTurn && e.origin?.kind !== 'task-notification' && newTurn(seen)
     const changed = await Promise.all([reread($).catch(() => false), readLanguages($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
     freshArchives($)

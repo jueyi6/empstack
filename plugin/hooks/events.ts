@@ -18,6 +18,12 @@ async function answer<Result extends object>($: EngineInterface, e: unknown, bel
   }
 }
 
+// A turn of the main conversation begins with `text`.
+export async function turnStarted($: EngineInterface, text: string) {
+  const [session_id, { promptId }] = await Promise.all([$.session.id(), $.session.info()])
+  await handle({ hook_event_name: 'TurnStart', session_id, prompt_id: promptId, prompt: text }, io($))
+}
+
 export const register = (on: Parameters<Register>[0]) => {
   on('classic.PostToolUse', ($, e, next) => answer($, e, next(e)))
   on('classic.PostToolUseFailure', ($, e, next) => answer($, e, next(e)))
@@ -26,13 +32,6 @@ export const register = (on: Parameters<Register>[0]) => {
   on('classic.PostCompact', ($, e, next) => answer($, e, next(e)))
   on('classic.Stop', ($, e, next) => answer($, e, next(e)))
   on('classic.UserPromptSubmit', ($, e, next) => answer($, e, next(e)))
-  on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) {
-      const [session_id, { promptId }] = await Promise.all([$.session.id(), $.session.info()])
-      await handle({ hook_event_name: 'TurnStart', session_id, prompt_id: promptId, prompt: e.text }, io($))
-    }
-    return next(e)
-  }).catch(($, e, next) => next(e))
   on('classic.SessionStart', ($, e, next) => answer($, e, next(e)))
   // Claude Code goes away after it, with whatever is not done by then.
   on('classic.SessionEnd', async ($, e, next) => { const result = await answer($, e, next(e)); await saved(); return result })

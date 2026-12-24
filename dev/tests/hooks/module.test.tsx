@@ -724,6 +724,27 @@ test('what the turn opened stays through a notice, a message into the running tu
   expect(await turn()).toBe('This turn  none yet')
 })
 
+test('a message the running turn ended without starts a turn of its own: what the turn opened goes, and a copy held back for a new turn is there', async ($, on) => {
+  const { root, types, edit } = engine(on, { language: '{"language":"English"}', switches: 'verifier: haiku\n' })
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.session.start(START)
+  await $.tool.call({ tool: 'Read', file_path: `${root()}/skills/grill/SKILL.md` })
+  edit('verifier: haiku 150k\n')
+  await $.prompt.submit({ ...typed('and then this'), turnId: 'T1' })
+  await $.turn.start({ text: 'look around', turnId: 'T2', agentId: 'a1' })
+  await spawnOf($, 'Switch: verifier')
+  const turn = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const text = (await ui.find({ type: 'Text', text: /^This turn/ }))?.text
+    await ui.unmount()
+    return text
+  }
+  expect(await turn()).toBe('This turn  grill')
+  await $.turn.start({ text: 'and then this', turnId: 'T3' })
+  await spawnOf($, 'Switch: verifier')
+  expect([await turn(), types]).toEqual(['This turn  none yet', ['empstack:worker', 'empstack:worker-150k']])
+})
+
 test('a subagent with no task list shows by its switch while it runs, and with a mark once it reports', async ($, on) => {
   engine(on, { language: '{"language":"English"}', agents: () => [{ id: 'a1', effort: 'xhigh' }] as unknown as AgentInfo[] })
   on('agent.report', (_, e) => ({ text: e.text }))
