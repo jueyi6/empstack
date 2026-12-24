@@ -45,6 +45,10 @@ test("the packages each package manager's command installs", () => {
     ["corepack pnpm add chalk", ["npm chalk"]],
     ["npm install --cpu x64 --os linux sharp", ["npm sharp"]],
     ["pip install --upgrade-strategy eager requests", ["PyPI requests"]],
+    ...["in", "ins", "inst", "insta", "it", "install-test"].map((verb) => [`npm ${verb} chalk`, ["npm chalk"]]),
+    ["pnpx cowsay hi", ["npm cowsay"]],
+    ["uvx --with rich ruff check", ["PyPI rich", "PyPI ruff"]],
+    ["uv add requests black", ["PyPI requests", "PyPI black"]],
     ["cmd /c npm i chalk", ["npm chalk"]],
     ['cmd.exe //c "cd web && npm i chalk"', ["npm chalk"]],
     ['powershell -NoProfile -Command "npm i chalk; pip install requests"', ["npm chalk", "PyPI requests"]],
@@ -54,6 +58,7 @@ test("the packages each package manager's command installs", () => {
   ])
     assert.deepEqual(named(command), want, command);
   assert.deepEqual(named("Set-Location web; npm.cmd install chalk", true), ["npm chalk"]);
+  assert.deepEqual(named("npm.ps1 install chalk", true), ["npm chalk"]);
   assert.deepEqual(named('iex "npm i chalk"; cmd /c "npm i debug"', true), ["npm chalk", "npm debug"]);
 });
 
@@ -72,6 +77,7 @@ test("a command that installs nothing from a registry names nothing", () => {
     "uv lock",
     "bun upgrade",
     "npm audit",
+    "pnpm exec tsc",
     "cmd /c dir npm",
     "python run.py pip install requests",
     "yarn build",
@@ -83,6 +89,8 @@ test("a command that installs nothing from a registry names nothing", () => {
 test("a bare install takes the project it runs in", () => {
   assert.deepEqual(named("npm install"), ["project /repo"]);
   assert.deepEqual(named("cd web && npm ci"), ["project /repo/web"]);
+  assert.deepEqual(named("cd web; cd api; npm ci"), ["project /repo/web/api"]);
+  for (const verb of ["clean-install", "ic", "cit"]) assert.deepEqual(named(`npm ${verb}`), ["project /repo"], verb);
   assert.deepEqual(named("npm install --prefix web"), ["project /repo/web"]);
   assert.deepEqual(named("pnpm -C /srv/app i --frozen-lockfile"), ["project /srv/app"]);
   assert.deepEqual(named("yarn"), ["project /repo"]);
@@ -247,7 +255,7 @@ test("a lock file that cannot be read is named, and no newest release stands in 
 
 test("a workspace member's install takes the lock file at the workspace's root", async () => {
   const member = { "/repo/packages/web/package.json": '{"dependencies":{"chalk":"^5","ui":"1.0.0"}}' };
-  const npm = { ...member, "/repo/package.json": '{"workspaces":["packages/*"]}', "/repo/package-lock.json": LOCKS["package-lock.json v1"] };
+  const npm = { ...member, "/repo/package.json": '{"workspaces":["./packages/*"]}', "/repo/package-lock.json": LOCKS["package-lock.json v1"] };
   assert.deepEqual(await found("cd packages/web && npm ci", world({ ...PINNED, files: npm })), ["chalk@5.6.1 MAL-1"]);
   const yaml = "catalog:\n  - nope/*\npackages:\n  # ours\n  - 'packages/**'\n  - '!packages/old'\nonlyBuiltDependencies:\n  - esbuild\n";
   const pnpm = { ...member, "/repo/package.json": "{}", "/repo/pnpm-workspace.yaml": yaml, "/repo/pnpm-lock.yaml": LOCKS["pnpm-lock.yaml v9"] };
@@ -291,10 +299,26 @@ test("a bare install in a folder only the shell knows is said to be unread, not 
   assert.deepEqual(w.asked, []);
 });
 
+test("a lock's alias is looked up as the package it stands for, a shrinkwrap counts as a lock, and so do optional packages", async () => {
+  const lock = JSON.stringify({ packages: { "node_modules/nice": { name: "evil-alias", version: "1.0.0" } } });
+  for (const file of ["package-lock.json", "npm-shrinkwrap.json"])
+    assert.deepEqual(await found("npm ci", world({ files: { "/repo/package.json": "{}", [`/repo/${file}`]: lock }, malware: { "evil-alias@1.0.0": "MAL-1" } })), ["evil-alias@1.0.0 MAL-1"], file);
+  assert.deepEqual(await found("npm i", world({ files: { "/repo/package.json": '{"optionalDependencies":{"evil-opt":"2.0.0"}}' }, malware: { "evil-opt@2.0.0": "MAL-1" } })), ["evil-opt@2.0.0 MAL-1"]);
+});
+
+test("every package of a project is looked up, not only the first few asked at once", async () => {
+  const dependencies = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`few-${i}`, "^1"]));
+  const ranges = Object.fromEntries(Object.keys(dependencies).map((name) => [`${name}@^1`, "1.2.0"]));
+  const w = world({ files: { "/repo/package.json": JSON.stringify({ dependencies }) }, ranges, malware: { "few-0@1.2.0": "MAL-1", "few-39@1.2.0": "MAL-2" } });
+  assert.deepEqual((await found("npm i", w)).sort(), ["few-0@1.2.0 MAL-1", "few-39@1.2.0 MAL-2"]);
+});
+
 test("npx of a program the project already has is not looked up", async () => {
   const w = world({ files: { "/repo/node_modules/.bin/tsc": "" }, latest: { tsc: "1.0.0" }, malware: { "tsc@1.0.0": "MAL-1" } });
   assert.deepEqual(await found("cd src && npx tsc -p .", w), []);
   assert.deepEqual(await found("npm i tsc", w), ["tsc@1.0.0 MAL-1"]);
+  assert.deepEqual(await found("npx tsc@1.0.0", w), ["tsc@1.0.0 MAL-1"], "a version asked for by name may not be the project's");
+  assert.deepEqual(await found("npx tool", world({ files: { "/repo/node_modules/tool/package.json": "{}" }, latest: { tool: "1.0.0" }, malware: { "tool@1.0.0": "MAL-1" } })), []);
 });
 
 test("a cleared release is not asked about again that day, and no answer is an error", async (t) => {
