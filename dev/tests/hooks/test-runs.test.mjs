@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -219,7 +219,8 @@ test("SessionStart pruning drops test-run folders two days old and keeps the cur
   assert.deepEqual(readdirSync(join(state, "test-runs")), [SESSION]);
 });
 
-test("timeout with a valued option still wraps the runner", () => {
+// macOS has no `timeout`.
+test("timeout with a valued option still wraps the runner", { skip: spawnSync("bash", ["-c", "command -v timeout"]).status !== 0 }, () => {
   const work = mkdtempSync(join(tmpdir(), "empstack-work-"));
   const file = join(work, "y.test.mjs").replaceAll("\\", "/");
   writeFileSync(file, 'import { test } from "node:test";\ntest("ok", () => {});\n');
@@ -294,7 +295,7 @@ for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
   });
 
   test(`agents that run the same command at once each hear of one run, from their own folder (${shell})`, async () => {
-    const [a, b] = ["a", "b"].map(() => ({ command: "pytest x | wc -l", cwd: mkdtempSync(join(tmpdir(), "empstack-tree-")) }));
+    const [a, b] = ["a", "b"].map(() => ({ command: "pytest x | wc -l", cwd: realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-tree-"))) }));
     writeFileSync(join(b.cwd, "result"), "2 passed in 0.1s\n");
     const ask = agents(shell, [a, b]);
     assert.equal(await ask(b), "[empstack] `pytest x` exit 0: 2 pass, 0 fail.");
