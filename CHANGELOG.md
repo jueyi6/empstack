@@ -62,6 +62,7 @@
 
 ### Fixed
 
+- `mcp idle` no longer loses a server the Claude desktop app, or another session, added to its config while empstack was rewriting it, and a full disk no longer leaves the config half written: it is replaced whole.
 - Totals failed with `ENOENT` when another session's count deleted an old file at the same moment. It now shows the totals.
 - The Agent tool's own text now asks Claude to name a subagent's model and effort. It used to tell Claude never to pick an effort, so empstack refused about one start in seven and Claude wrote the whole brief again.
 - The system prompt overlay no longer carries seven passages of the desktop app's own prompt. It now moves the lines it finds in the live prompt, as its other entries always did.

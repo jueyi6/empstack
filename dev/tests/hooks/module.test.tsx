@@ -429,10 +429,11 @@ const engine = (
     disk.delete(from)
     delete files[inConfig(e.from)]
     const name = inConfig(e.to)
-    if (/^(empstack\/(switches\.md|hub\.json)|settings\.json)$/.test(name)) writes.push(name)
+    const isDesktop = /claude_desktop_config\.json(\.empstack-backup)?$/.test(name)
+    if (isDesktop || /^(empstack\/(switches\.md|hub\.json)|settings\.json)$/.test(name)) writes.push(name)
     if (diskFiles) disk.set(to, text)
     if (name === 'empstack/switches.md') board = text
-    else if (!diskFiles || name === 'settings.json' || name === 'empstack/hub.json') files[name] = text
+    else if (!diskFiles || isDesktop || name === 'settings.json' || name === 'empstack/hub.json') files[name] = text
     changed.set(to, Date.now())
     return { value: undefined }
   })
@@ -3158,6 +3159,28 @@ test('mcp idle: a desktop config that cannot be written leaves the others routed
   expect(logged).toEqual([expect.stringMatching(/^mcp idle: /)])
   await $.prompt.submit(typed('hi'))
   expect(submitted[0]?.context).toEqual([RESTART])
+})
+
+test('mcp idle: a server the desktop app saves while the config is being rewritten stays, and the file is only ever replaced whole', async ($, on) => {
+  const saved = DESKTOP_TEXT.replace('"mcpServers": {', '"mcpServers": {\n    "added": { "command": "added-mcp" },')
+  let disk = new Map<string, string>()
+  let isSaved = false
+  const world = engine(on, {
+    ...desktop('adaptive autocompact: off\nmcp idle: 60m\n'),
+    writeHeld: path => {
+      if (isSaved || !path.includes('.empstack-backup')) return undefined
+      isSaved = true
+      disk.set(DESKTOP_CONFIG, saved)
+      return Promise.resolve()
+    },
+  })
+  disk = world.disk
+  await $.session.start(START)
+  const { mcpServers } = JSON.parse(disk.get(DESKTOP_CONFIG) ?? '')
+  expect(Object.keys(mcpServers)).toEqual(['added', 'files', 'web'])
+  expect(mcpServers.added.args).toContain('added-mcp')
+  expect(world.written).not.toContain(DESKTOP_CONFIG)
+  expect([...disk.keys()].filter(path => /\.(tmp|lock)$/.test(path))).toEqual([])
 })
 
 test('mcp idle: a desktop config that does not parse is left alone, and the log says so', async ($, on) => {

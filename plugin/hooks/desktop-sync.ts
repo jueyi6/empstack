@@ -17,6 +17,8 @@ import {
   wrappedNodes,
 } from './lib/mcp-idle.mjs'
 import type { Switchboard } from './lib/switchboard.mjs'
+import { put } from './shared-files'
+import { changeFiles } from './switches'
 
 // At session start, the note for the first prompt asking for a desktop app restart.
 let desktopNote = ''
@@ -81,20 +83,28 @@ export async function syncDesktop($: EngineInterface, read: Switchboard) {
     const source = await $.fs.read(`${$.plugin.root}/mcp-proxy/proxy.mjs`)
     if ((await readOr($, proxyPath)) !== source) await $.fs.write(proxyPath, source)
   }
+  const planOf = async (path: string) => {
+    const text = await readOr($, path)
+    if (text === undefined) return undefined
+    const liveNodes: string[] = []
+    if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
+    const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
+    if (!plan && parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
+    return plan && { ...plan, was: text }
+  }
   for (const path of paths) {
     try {
-      const text = await readOr($, path)
-      if (text === undefined) continue
-      const liveNodes: string[] = []
-      if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
-      const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
-      if (!plan) {
-        if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
-        continue
-      }
-      if (!(await $.fs.exists(`${path}${BACKUP_SUFFIX}`).catch(() => true))) await $.fs.write(`${path}${BACKUP_SUFFIX}`, text)
-      await $.fs.write(path, plan.text)
-      desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
+      if (!(await planOf(path))) continue
+      // The app saves this file too, and so can another session.
+      const plan = await changeFiles($, async () => {
+        const plan = await planOf(path)
+        if (!plan) return undefined
+        const backup = `${path}${BACKUP_SUFFIX}`
+        if (!(await $.fs.exists(backup).catch(() => true))) await put($, backup, undefined, plan.was)
+        await put($, path, plan.was, plan.text)
+        return plan
+      })
+      if (plan) desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
     } catch (error) {
       report($, 'mcp idle', error)
     }
