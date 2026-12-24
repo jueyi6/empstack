@@ -24,19 +24,31 @@ _SOURCE_FILE = re.compile(
     r"\.(?:py|pyi|pyx|pxd|js|jsx|mjs|cjs|ts|tsx|rs|go|java|kt|kts|scala|c|cc|cpp|cxx|h|hh|hpp|"
     r"rb|php|cs|swift|m|mm|sh|bash|zsh|lua|jl|ex|exs|erl|hs|ml|clj|sql|toml|ya?ml|json|cfg|ini|"
     r"conf|md|rst|html?|css|scss|vue|svelte|xml|gradle|properties|in)$", re.I)
-_PYTHON = re.compile(r"(?:^|[\s/;&|(])python\d?(?:\.\d+)?\b")
-_PY_OPEN_LIT = re.compile(r"open\(\s*(['\"])([^'\"\n]+)\1\s*,\s*(['\"])([^'\"]*)\3")
-_PY_OPEN_VAR = re.compile(r"open\(\s*([A-Za-z_]\w*)\s*,\s*(['\"])([^'\"]*)\2")
+_PYTHON = re.compile(r"(?:^|[\s/\\;&|(])(?:python\d?(?:\.\d+)?\b|py(?:\.exe)?\s)")  # empstack
+_PY_OPEN_LIT = re.compile(r"open\(\s*(['\"])([^'\"\n]+)\1\s*,\s*(?:mode\s*=\s*)?(['\"])([^'\"]*)\3")  # empstack
+_PY_OPEN_VAR = re.compile(r"open\(\s*([A-Za-z_]\w*)\s*,\s*(?:mode\s*=\s*)?(['\"])([^'\"]*)\2")  # empstack
 _PY_WRITE_PATH_LIT = re.compile(
     r"(?:pathlib\.)?Path\(\s*(['\"])([^'\"\n]+)\1\s*\)\.write_(?:text|bytes)\(")
 _PY_WRITE_PATH_VAR = re.compile(r"\b([A-Za-z_]\w*)\.write_(?:text|bytes)\(")
+_NODE = re.compile(r"(?:^|[\s/\\;&|(])node\b")  # empstack
+_NODE_WRITE_LIT = re.compile(r"(?:write|append)File(?:Sync)?\(\s*(['\"`])([^'\"`\n]+)\1")  # empstack
+_NODE_WRITE_VAR = re.compile(r"(?:write|append)File(?:Sync)?\(\s*([A-Za-z_]\w*)\s*,")  # empstack
+# PowerShell's `@'` ... `'@`, its way to give a command several lines.  # empstack
+_HERE_STRING = re.compile(r"@(['\"])[ \t\r]*\n(?:(.*?)\n)?\1@", re.S)  # empstack
+_PS_WRITERS = {"set-content", "add-content", "out-file"}  # empstack
+_PS_PATHS = {"-path", "-literalpath", "-filepath"}  # empstack
+_PS_SWITCHES = {"-nonewline", "-force", "-append", "-noclobber", "-passthru", "-asbytestream"}  # empstack
+_NET_WRITE = re.compile(r"\[(?:System\.)?IO\.File\]::(?:Write|Append)All(?:Text|Lines|Bytes)\("  # empstack
+                        r"\s*(?:(['\"])([^'\"\n]+)\1|(\$[A-Za-z_][A-Za-z0-9_]*))", re.I)  # empstack
+_SCRATCH = re.compile(r"^\$env:te?mp\b|[/\\]AppData[/\\]Local[/\\]Temp[/\\]", re.I)  # empstack
 # Codex's patch format, as `apply_patch <<'PATCH'` takes it on stdin (seen live on 0.163.0, the
 # edit and the test run in one command); `trace.codex` reads the same lines from a session log.
 _PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$", re.M)
 
 
 def _not_scratch(path):
-    return bool(path) and not path.startswith(("/dev/", "/proc/", "/tmp/"))
+    return (bool(path) and not path.startswith(("/dev/", "/proc/", "/tmp/"))
+            and not _SCRATCH.search(path))  # empstack
 
 
 def _unquote(t):
@@ -45,7 +57,9 @@ def _unquote(t):
 
 def _split_heredocs(cmd):
     """(the command's shell text without heredoc bodies, the bodies)."""
-    shell, bodies, tag, body = [], [], None, []
+    bodies = [m.group(2) or "" for m in _HERE_STRING.finditer(cmd)]  # empstack
+    cmd = _HERE_STRING.sub("''", cmd)  # empstack
+    shell, tag, body = [], None, []  # empstack
     for line in cmd.split("\n"):
         if tag is not None:
             if line.strip() == tag:
@@ -156,6 +170,10 @@ def _sed_script_flag(t):
 _SEDS = {"sed", "gsed"}
 
 
+def _sed_inplace_flag(t):  # empstack
+    return bool(re.match(r"^(?:-[a-zA-Z]*i|--in-place)", t))  # empstack
+
+
 # perl options whose value is the rest of the word: `-Ilib`, `-Mwarnings`, `-CSD`, `-F/,/` ...
 _PERL_VALUE_LETTERS = "IMmxdDCF"
 
@@ -188,15 +206,65 @@ def _py_writes(text):
     variables = [m.group(1) for m in _PY_OPEN_VAR.finditer(text) if set(m.group(3)) & set("wax+")]
     out += [m.group(2) for m in _PY_WRITE_PATH_LIT.finditer(text)]
     variables += [m.group(1) for m in _PY_WRITE_PATH_VAR.finditer(text)]
+    return out + _named(variables, text)  # empstack: `_named` was the rest of this function
+
+
+def _node_writes(text):  # empstack
+    """The same for an inline Node script."""  # empstack
+    return ([m.group(2) for m in _NODE_WRITE_LIT.finditer(text)]  # empstack
+            + _named([m.group(1) for m in _NODE_WRITE_VAR.finditer(text)], text))  # empstack
+
+
+def _named(variables, text):  # empstack
+    """The paths a script gives these variables; "(script)" for one it computes."""  # empstack
+    out = []  # empstack
     for var in dict.fromkeys(variables):
         found = re.findall(rf"\b{re.escape(var)}\s*=\s*(?:(?:pathlib\.)?Path\(\s*)?(['\"])"
                            rf"([^'\"\n]+)\1", text)
-        loop = re.search(rf"\bfor\s+{re.escape(var)}\s+in\s+[\[(]([^\])]*)[\])]", text)
+        loop = re.search(rf"\b(?:for\s+{re.escape(var)}\s+in|{re.escape(var)}\s+of)\s+"  # empstack: node's `of`
+                         r"[\[(]([^\])]*)[\])]", text)  # empstack
         paths = [p for _, p in found]
         if loop:
             paths += re.findall(r"['\"]([^'\"\n]+)['\"]", loop.group(1))
         out += paths or ["(script)"]
     return out
+
+
+def _powershell_writes(cmds, shell):  # empstack
+    """The source files PowerShell writes: `Set-Content`, `Add-Content`, `Out-File` and .NET's  # empstack
+    `[IO.File]::WriteAllText`. A path in a variable counts where the command sets it."""  # empstack
+    found = [m.group(2) or m.group(3) for m in _NET_WRITE.finditer(shell)]  # empstack
+    for tokens in cmds:  # empstack
+        if tokens[0].lower() not in _PS_WRITERS:  # empstack
+            continue  # empstack
+        path, words = None, iter(tokens[1:])  # empstack
+        for t in words:  # empstack
+            if t.lower() in _PS_PATHS:  # empstack
+                path = next(words, None)  # empstack
+                break  # empstack
+            if t.startswith("-"):  # empstack
+                if t.lower() not in _PS_SWITCHES:  # empstack
+                    next(words, None)  # empstack
+            elif path is None:  # empstack
+                path = t  # empstack
+        found.append(path or "")  # empstack
+    out = []  # empstack
+    for path in found:  # empstack
+        if re.fullmatch(r"\$[A-Za-z_][A-Za-z0-9_]*", path):  # empstack
+            m = re.search(re.escape(path) + r"\s*=\s*(['\"])([^'\"\n]+)\1", shell, re.I)  # empstack
+            path = m.group(2) if m else ""  # empstack
+        out.append(path)  # empstack
+    return [p for p in out if _SOURCE_FILE.search(p)]  # empstack
+
+
+def _run_on_found_files(tokens):  # empstack
+    """Whether `find -exec` or `xargs` runs an in-place `sed` or `perl`."""  # empstack
+    for i, t in enumerate(tokens):  # empstack
+        program = t.rsplit("/", 1)[-1]  # empstack
+        if program in _SEDS or program == "perl":  # empstack
+            in_place = _sed_inplace_flag if program in _SEDS else _perl_inplace_flag  # empstack
+            return any(in_place(a) for a in tokens[i + 1:])  # empstack
+    return False  # empstack
 
 
 # git's own options that take the next word as their value (`git -C repo apply x.diff`).
@@ -306,9 +374,7 @@ def shell_edit_targets(cmd):
     for tokens in _bare(cmds):
         head = tokens[0].rsplit("/", 1)[-1]
         if head in _SEDS:
-            found += _inplace_files(
-                tokens, lambda t: bool(re.match(r"^(?:-[a-zA-Z]*i|--in-place)", t)),
-                _sed_script_flag)
+            found += _inplace_files(tokens, _sed_inplace_flag, _sed_script_flag)  # empstack
         elif head == "perl":
             found += _inplace_files(tokens, _perl_inplace_flag, _perl_script_flag)
         elif head == "tee":
@@ -317,10 +383,15 @@ def shell_edit_targets(cmd):
             found += _PATCH_FILE.findall("\n".join(bodies + [" ".join(tokens[1:])])) or ["(patch)"]
         elif head == "patch" or _git_args(tokens)[:1] == ["apply"]:
             found.append("(patch)")
+        elif head in ("find", "xargs"):  # empstack
+            found += ["(script)"] if _run_on_found_files(tokens) else []  # empstack
         else:
             found += _restored(tokens)
     if _PYTHON.search(shell):
         found += _py_writes("\n".join([shell] + bodies))
+    if _NODE.search(shell):  # empstack
+        found += _node_writes("\n".join([shell] + bodies))  # empstack
+    found += _powershell_writes(_bare(cmds), shell)  # empstack
     names = [p if p.startswith("(") else basename(p)
              for p in found if p.startswith("(") or _not_scratch(p)]
     return list(dict.fromkeys(n for n in names if n))

@@ -42,6 +42,33 @@ const WORK = [
   "printf 'a\\nb'", "exit 0", "python -c \"open('gen.py','w').write('x')\"", "python -c \"import pathlib; p = pathlib.Path('k.py'); p.write_text('1')\"", "python - <<'PY'\nfor f in ['a.py', 'b.py']:\n  open(f, 'a')\nPY", "cat > src/d.py <<EOF\nprint(1)\nEOF", "apply_patch <<'P'\n*** Begin Patch\n*** Update File: src/e.py\n*** End Patch\nP",
   "patch -p1 < x.diff", "rm -rf build", "set -o pipefail", "npm run build", "echo 'unclosed", "echo a#b", "echo a # b", "echo \"a 'b' \\\" c\"", "echo $(cat f)", "mkdir -p x\\ y", "docker compose up -d", "  ", "echo 한글 > 파일.py", "cp a.py /tmp/b.py; echo x > /tmp/c.py",
 ];
+// Each with the files it writes.
+const WRITES = [
+  ["Set-Content -Path src\\a.py -Value 'x'", "a.py"],
+  ["(Get-Content a.py) -replace 'a','b' | Set-Content -Encoding utf8 -NoNewline a.py", "a.py"],
+  ["$p = 'src/b.ts'; (Get-Content $p -Raw).Replace('a', 'b') | Set-Content $p", "b.ts"],
+  ["@'\nimport os  # don't run pytest\nprint(\"x\")\n'@ | Out-File -FilePath \"C:\\repo\\c.py\" -Encoding utf8", "c.py"],
+  ["add-content -literalpath d.md 'more'", "d.md"],
+  ["[System.IO.File]::WriteAllText(\"e.cs\", $text)", "e.cs"],
+  ["$f = \"$PWD\\g.js\"; [IO.File]::WriteAllLines($f, $lines)", "g.js"],
+  ["py -3 -c \"open('h.py', 'w').write('x')\"", "h.py"],
+  ["& 'C:\\Python312\\python.exe' -c \"open('i.py', mode='w').write('x')\"", "i.py"],
+  ["@'\nopen('j.py', 'a').write('x')\n'@ | python -", "j.py"],
+  ["node -e \"require('fs').writeFileSync('k.js', 'x')\"", "k.js"],
+  ["node - <<'JS'\nconst p = 'l.ts';\nfs.appendFileSync(p, 'x');\nfor (const f of ['m.js', 'n.js']) fs.writeFileSync(f, s)\nJS", "l.ts", "m.js", "n.js"],
+  ["find src -name '*.py' -exec sed -i 's/a/b/' {} +", "(script)"],
+  ["grep -rl foo src | xargs -0 perl -pi -e 's/a/b/'", "(script)"],
+  ["Get-Content a.py | Out-File out.log"],
+  ["Set-Content $env:TEMP\\x.py 'x'"],
+  ["Set-Content 'C:\\Users\\u\\AppData\\Local\\Temp\\x.py' 'x'"],
+  ["Set-Content $unknown 'x'"],
+  ["Select-String -Path a.py -Pattern Set-Content"],
+  ["node -e \"console.log(require('fs').readFileSync('a.js', 'utf8'))\""],
+  ["py -3 -c \"print(open('a.py').read())\""],
+  ["find . -name '*.py' -exec sed -n 1p {} +"],
+  ["grep -rl foo src | xargs grep -i bar"],
+];
+WORK.push(...WRITES.map(([text]) => text));
 const JOINS = [" && ", " | ", " || ", "; ", "\n", " |& ", " & ", " 2>&1 | "];
 const TAILS = ["", "", "", " 2>&1 | tail -20", " | head", " || true", "; echo $?", " > out.txt", " && git diff", "\n"];
 
@@ -116,6 +143,10 @@ print(json.dumps({"commands": [[words(c, shlex.split), words(c, shell_edits._tok
     assert.deepEqual([attempt(() => [...shellWords(c)]), attempt(() => shellTokens(c)), shellEditTargets(c), shellRevertTargets(c), statusOfTests(c) ?? null, exitStatusCovers(c)], found.commands[i], JSON.stringify(c)),
   );
   outputs.forEach((t, i) => assert.equal(runnerVerdict(t) ?? null, found.outputs[i], JSON.stringify(t)));
+});
+
+test("the files that PowerShell, py, node, find and xargs write count as edits", () => {
+  assert.deepEqual(WRITES.map(([text]) => [text, ...shellEditTargets(text)]), WRITES);
 });
 
 test("a tool_roles glob matches the names Python's fnmatch matches", needsPython, () => {

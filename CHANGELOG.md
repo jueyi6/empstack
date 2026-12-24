@@ -184,6 +184,7 @@
 - TokenEconomizer: with `microskills=on`, a pattern the model writes that matches any text, such as `.`, no longer proves a fact, and one that would search for ever is stopped after 3 seconds and refused. It could keep a learning run busy without end.
 - Loop guard: with `loopguard_aggr=aggressive`, a judge call that failed or gave no verdict no longer interrupts Claude with a redirect. It counted as "could not tell".
 - `/empstack:te-toolprune measure`: the command's text now says that it sends two small paid requests.
+- Loop guard: files changed from PowerShell (`Set-Content`, `Add-Content`, `Out-File`, `[IO.File]::WriteAllText`), `py -3 -c`, `C:\...\python.exe -c`, `node -e`, `find -exec sed -i` or `xargs sed -i` now count as edits. A turn that edited this way looked as if it had changed nothing.
 
 ## 0.15.51.28 (2026-12-24)
 

@@ -1,21 +1,24 @@
 // loopguard/shell_edits.py: the files a shell command writes, which no edit tool reports.
-import { HEREDOC_START, PATCH_FILE, PYTHON, PY_OPEN_LIT, PY_OPEN_VAR, PY_WRITE_PATH_LIT, PY_WRITE_PATH_VAR, SOURCE_FILE, SPACE, WORD } from "./patterns.mjs";
+import {
+  HEREDOC_START, HERE_STRING, NET_WRITE, NODE, NODE_WRITE_LIT, NODE_WRITE_VAR, PATCH_FILE, PYTHON, PY_OPEN_LIT, PY_OPEN_VAR, PY_WRITE_PATH_LIT, PY_WRITE_PATH_VAR,
+  SCRATCH, SOURCE_FILE, SPACE, WORD,
+} from "./patterns.mjs";
 import { baseName, shellTokens, strip } from "./py.mjs";
 
 const OPERATORS = new Set(["&&", "||", ";", ";;", "|", "|&", "&", "\n", "(", ")"]);
 const WRITES = new Set([">", ">>", ">|", "&>", "&>>"]);
 const OTHER_REDIRECTS = new Set(["<", "<<", "<<<", "<&", ">&", "<>"]);
 const isDigits = (text) => /^\p{Nd}+$/u.test(text);
-const notScratch = (path) => Boolean(path) && !["/dev/", "/proc/", "/tmp/"].some((dir) => path.startsWith(dir));
+const notScratch = (path) => Boolean(path) && !["/dev/", "/proc/", "/tmp/"].some((dir) => path.startsWith(dir)) && !SCRATCH.test(path);
 const unquote = (t) => (t.length >= 2 && t[0] === t.at(-1) && (t[0] === "'" || t[0] === '"') ? t.slice(1, -1) : t);
 
 // The command's shell text without its heredoc bodies, and the bodies.
 export function splitHeredocs(command) {
   const shell = [];
-  const bodies = [];
+  const bodies = [...command.matchAll(HERE_STRING)].map((m) => m[2] ?? "");
   let tag;
   let body = [];
-  for (const line of command.split("\n")) {
+  for (const line of command.replace(HERE_STRING, "''").split("\n")) {
     if (tag === undefined) {
       shell.push(line);
       tag = HEREDOC_START.exec(line)?.[2];
@@ -115,15 +118,50 @@ function pythonWrites(text) {
   const variables = [...text.matchAll(PY_OPEN_VAR)].filter((m) => opensToWrite(m[3])).map((m) => m[1]);
   out.push(...[...text.matchAll(PY_WRITE_PATH_LIT)].map((m) => m[2]));
   variables.push(...[...text.matchAll(PY_WRITE_PATH_VAR)].map((m) => m[1]));
+  return [...out, ...named(variables, text)];
+}
+
+const nodeWrites = (text) => [...[...text.matchAll(NODE_WRITE_LIT)].map((m) => m[2]), ...named([...text.matchAll(NODE_WRITE_VAR)].map((m) => m[1]), text)];
+
+function named(variables, text) {
+  const out = [];
   for (const name of new Set(variables)) {
     const start = `(?<![${WORD}])`;
     const assigned = new RegExp(`${start}${name}[${SPACE}]*=[${SPACE}]*(?:(?:pathlib\\.)?Path\\([${SPACE}]*)?(['"])([^'"\\n]+)\\1`, "gu");
-    const loop = new RegExp(`${start}for[${SPACE}]+${name}[${SPACE}]+in[${SPACE}]+[\\[(]([^\\])]*)[\\])]`, "u").exec(text);
+    const loop = new RegExp(`${start}(?:for[${SPACE}]+${name}[${SPACE}]+in|${name}[${SPACE}]+of)[${SPACE}]+[\\[(]([^\\])]*)[\\])]`, "u").exec(text);
     const paths = [...text.matchAll(assigned)].map((m) => m[2]);
     if (loop) paths.push(...[...loop[1].matchAll(/['"]([^'"\n]+)['"]/g)].map((m) => m[1]));
     out.push(...(paths.length ? paths : ["(script)"]));
   }
   return out;
+}
+
+const PS_WRITERS = new Set(["set-content", "add-content", "out-file"]);
+const PS_PATHS = new Set(["-path", "-literalpath", "-filepath"]);
+const PS_SWITCHES = new Set(["-nonewline", "-force", "-append", "-noclobber", "-passthru", "-asbytestream"]);
+function cmdletPath([program, ...words]) {
+  if (!PS_WRITERS.has(program.toLowerCase())) return;
+  let path;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i].toLowerCase();
+    if (PS_PATHS.has(word)) return words[i + 1];
+    if (word.startsWith("-")) i += PS_SWITCHES.has(word) ? 0 : 1;
+    else path ??= words[i];
+  }
+  return path;
+}
+
+// The source files PowerShell writes. A path in a variable counts where the command sets it.
+function powershellWrites(simple, shell) {
+  const found = [...[...shell.matchAll(NET_WRITE)].map((m) => m[2] ?? m[3]), ...simple.map(cmdletPath)].filter(Boolean);
+  const valueOf = (path) => (/^\$[A-Za-z_][A-Za-z0-9_]*$/.test(path) ? new RegExp(`\\${path}[${SPACE}]*=[${SPACE}]*(['"])([^'"\\n]+)\\1`, "iu").exec(shell)?.[2] : path);
+  return found.map(valueOf).filter((path) => path && SOURCE_FILE.test(path));
+}
+
+// Whether `find -exec` or `xargs` runs an in-place `sed` or `perl`.
+function runsOnFoundFiles(tokens) {
+  const at = tokens.findIndex((t) => SEDS.has(programOf(t)) || programOf(t) === "perl");
+  return at >= 0 && tokens.slice(at + 1).some(programOf(tokens[at]) === "perl" ? perlInPlace : (t) => SED_IN_PLACE.test(t));
 }
 
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"]);
@@ -203,8 +241,11 @@ export function shellEditTargets(command) {
       const files = [...[...bodies, tokens.slice(1).join(" ")].join("\n").matchAll(PATCH_FILE)].map((m) => m[1]);
       found.push(...(files.length ? files : ["(patch)"]));
     } else if (program === "patch" || gitArgs(tokens)[0] === "apply") found.push("(patch)");
+    else if (program === "find" || program === "xargs") found.push(...(runsOnFoundFiles(tokens) ? ["(script)"] : []));
     else found.push(...restored(tokens));
   }
   if (PYTHON.test(shell)) found.push(...pythonWrites([shell, ...bodies].join("\n")));
+  if (NODE.test(shell)) found.push(...nodeWrites([shell, ...bodies].join("\n")));
+  found.push(...powershellWrites(bareCommands(simple), shell));
   return unique(found.filter((p) => p.startsWith("(") || notScratch(p)).map((p) => (p.startsWith("(") ? p : baseName(p))));
 }
