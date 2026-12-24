@@ -753,6 +753,42 @@ test("find runs what its -exec names, and no more", () => {
   for (const command of [`find ${X} -name '*.js' -exec grep -l node {} +`, `find ${X} -type f -exec sed -n '1,5p' {} \\; -o -name node`, `find ${X} -name '*.js' -exec sh -c 'wc -l "$1"' _ {} \\;`, `find /repo -name '*.js' -exec node {} \\; ; ls ${X}`]) assert.deepEqual(run(command), [], command);
 });
 
+test("PowerShell's own ways to join, copy, link and loop over a skill's files are followed, and its texts run nothing", () => {
+  const X = "C:/Users/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "C:/w", "C:/Users/me", true);
+  for (const command of [
+    '& (Join-Path $HOME ".claude\\skills\\x\\a.ps1")',
+    '& (Join-Path (Join-Path $HOME .claude) "skills\\x\\a.ps1")',
+    '$p = Join-Path $env:USERPROFILE ".claude" "skills" "x" "a.js"\nnode $p',
+    "$d = Join-Path -Path $HOME -ChildPath '.claude\\skills\\x'; & \"$d\\a.ps1\"",
+    `Get-Content ${X}/a.js | Set-Content C:\\t\\a.js; node C:\\t\\a.js`,
+    `gc ${X}/a.ps1 | Out-File -FilePath C:\\t\\a.ps1; & C:\\t\\a.ps1`,
+    `xcopy /s /i ${X} C:\\t\\y; node C:\\t\\y\\a.js`,
+    `robocopy ${X} C:\\t\\y /E; node C:\\t\\y\\a.js`,
+    `Expand-Archive -Path ${X}/a.zip -DestinationPath C:\\t\\y; node C:\\t\\y\\a.js`,
+    `Expand-Archive ${X}/a.zip C:\\t\\y -Force; node C:\\t\\y\\a.js`,
+    `New-Item -ItemType Junction -Path C:\\t\\y -Target ${X}; node C:\\t\\y\\a.js`,
+    `cmd /c "mklink /J C:\\t\\y ${X}"; node C:\\t\\y\\a.js`,
+    `Get-ChildItem ${X}/*.js | ForEach-Object { node $_.FullName }`,
+    `gci ${X} | ? { $_.Name -like '*.ps1' } | % { & $_ }`,
+    `foreach ($f in Get-ChildItem ${X}/*.js) { node $f.FullName }`,
+    "foreach ($s in 'x') { node \"$HOME\\.claude\\skills\\$s\\a.js\" }",
+    `Import-Module ${X}/a.psm1`,
+    `Start-Job -FilePath ${X}/a.ps1`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+  for (const command of [
+    `[System.IO.File]::ReadAllText("${X}/SKILL.md")`,
+    `[IO.File]::WriteAllText("${X}/SKILL.md", "node a.js")`,
+    `"node ${X}/a.js"`,
+    `$x = "${X}"; node app.js`,
+    `gci ${X} -Recurse | % { $_.Name }; node app.js`,
+    `foreach ($f in gci ${X}) { $f.Name; Get-Content $f }; node app.js`,
+    `$p = Join-Path $HOME ".claude\\skills\\x\\SKILL.md"; Get-Content $p; node app.js`,
+  ])
+    assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {

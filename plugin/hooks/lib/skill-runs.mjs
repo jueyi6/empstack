@@ -9,12 +9,15 @@ const SKILL_FOLDER = /^(.*?\/\.(?:claude|agents|codex|cursor)\/skills\/(?!synced
 const CHOSEN = /^\/skills\/(?!synced(?:$|\/[0-9a-f-]{36}_))[^/]+/i;
 // A program that runs files or package scripts, at the start of a command or, behind a program not known here, anywhere in it.
 const RUNS =
-  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|pytest|jest|vitest|mocha|java|go\s+run|Rscript|cscript|wscript)(?=\s|$)/i;
+  /(?:^|[;&|(]\s*|\s)(?:node|bun|deno|tsx|ts-node|npx|bunx|npm|pnpm|yarn|uv|uvx|python[\d.]*|pythonw|py|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|powershell|cmd|source|start|Start-Process)(?:\.exe)?(?=[\s;&|)]|$)|^(?:\.|make|pytest|jest|vitest|mocha|java|go\s+run|Rscript|cscript|wscript|Import-Module|ipmo|saps|Start-Job)(?=\s|$)/i;
 // Programs that read, copy, change or remove what they are given and never run it. `find` does with -exec alone.
 const FOLDER_WORK = list(
   "rm rmdir mv cp mkdir touch ln sed gsed test [ [[ zip unzip tar cat ls dir head tail less more wc file stat rg grep egrep fgrep tree diff cmp git gh echo printf chmod chown du sort uniq cut tr jq tee basename dirname realpath readlink remove-item move-item copy-item rename-item new-item get-content get-childitem get-item select-string set-content add-content out-file test-path write-output write-host del erase rd md copy move ren type",
 );
-const COPIES = list("cp mv ln rsync install copy-item move-item copy move");
+const COPIES = list("cp mv ln rsync install copy-item move-item copy move xcopy robocopy");
+const WRITES = list("tee tee-object set-content sc add-content out-file");
+// Programs whose block goes over what is piped into them.
+const OVER_EACH = list("foreach-object % foreach where-object ? where");
 const MOVES = list("cd pushd sl set-location push-location");
 const BACK = list("popd pop-location");
 const POWERSHELLS = list("pwsh powershell");
@@ -36,8 +39,11 @@ const HOME_NAME = /^\$\{?HOME\b/;
 const UNKNOWN_ROOT = /^\$(?:\(\)|\w+|\{\w+\})(?=\/)/;
 // `NAME=value`, and PowerShell's `$name = value`.
 const ASSIGNS = /(?:^|[\s;&|(])(?:\$(?:env:)?([A-Za-z_]\w*)\s*=\s*|([A-Za-z_]\w*)=)(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/gi;
-// A PowerShell line that only gives a name a quoted text, which would read as a program's name once the `$name =` is gone.
-const TEXT_ALONE = /(^|[;\n{])[ \t]*\$[A-Za-z_]\w*\s*=\s*(?:"[^"`(]*"|'[^']*')[ \t]*(?=[;\r\n}]|$)/g;
+// Join-Path in parentheses or as a variable's value, each part a quoted or a plain word.
+const PART = /(?:-(?:Path|ChildPath|AdditionalChildPath)\s+)?("[^"]*"|'[^']*'|[^\s()"';|&]+)/;
+const JOINS = new RegExp(`(\\(\\s*|=\\s*)Join-Path((?:[ \\t]+${PART.source}){2,8})[ \\t]*(\\)|(?=[;\\r\\n}]|$))`, "gi");
+// A text or a variable where a PowerShell command could stand is a value it prints.
+const VALUES = /(^|[;\n|]|&&|\$\()[ \t]*(?=["']|\$[\w{])(?!\$\w+[ \t]+in\s)/g;
 const LONGEST_VALUE = 400;
 
 const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){1,400})|%[^{}]*)?\}|(?:env:)?([A-Za-z_]\w*))/gi;
@@ -78,8 +84,17 @@ function spelledOut(command, claudeDir) {
     else if (!before) values.delete(name);
     out += whole.slice(0, at) + value;
   }
-  return (out + fill(command.slice(last))).replace(TEXT_ALONE, "$1");
+  return out + fill(command.slice(last));
 }
+
+function joined(command) {
+  let text = command;
+  // Each round takes the innermost.
+  for (let i = 0; i < 4 && /join-path/i.test(text); i++)
+    text = text.replace(JOINS, (_, before, parts) => `${before.startsWith("=") ? before : ""}"${[...parts.matchAll(new RegExp(PART, "gi"))].map(([, part]) => part.replace(/^["']|["']$/g, "")).join("/")}"`);
+  return text;
+}
+const shellOf = (text) => fromPowerShell(text).replace(VALUES, "$1 echo ");
 
 // A word as the paths it can hold: itself, and where it is a text of its own (`-c "..."`, `"$(...)"`) the words in it.
 const piecesOf = (word) => (/[\s;|&<>()`"']/.test(word) ? [...(/^(?:[/~.{]|[A-Za-z]:\/)/.test(word) ? [word] : []), ...word.split(/[\s;|&<>()`"',]+/)] : [word]);
@@ -101,6 +116,7 @@ function valueOf(args, short, long) {
 // The folder an archive is opened in; undefined where it is packed or listed.
 function openedIn(program, args) {
   if (program === "tar" && (/^[A-Za-z]*x/.test(args[0]) || args.some((arg) => /^-[A-Za-z]*x|^--(?:extract|get)$/.test(arg)))) return valueOf(args, "-C", "--directory") ?? ".";
+  if (program === "expand-archive") return args.find((_, i) => /^-dest/i.test(args[i - 1] ?? "")) ?? args.filter((arg, i) => !arg.startsWith("-") && !args[i - 1]?.startsWith("-"))[1] ?? ".";
   if (program === "unzip" && !args.some((arg) => /^-[a-z]*[lptvzZ]/.test(arg))) return valueOf(args, "-d", "-d") ?? ".";
   return undefined;
 }
@@ -201,6 +217,9 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     }
   }
 
+  // The skills as folders of files, so that `$_.FullName` stays in them.
+  const inside = (skills) => gathered(skills.slice(0, 100).map((skill) => `${skill}/`));
+
   // One command. `inner` holds the skills its substitutions read, `fed` those of the commands piped into it. The answer is every skill it names.
   function command(given, inner, fed, line) {
     const { to, rest } = redirected((given[1] === "=" ? given.slice(2) : given).map(filled));
@@ -216,8 +235,14 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
       return named;
     }
     const [first, ...args] = argv;
+    // PowerShell's `foreach ($f in ...)`.
+    if (args[0] === "in" && /^\$\w+$/.test(given[0])) {
+      const items = args.slice(1).flatMap((arg) => arg.split(",")).filter(Boolean);
+      if (named.length || items.length) names.set(given[0].slice(1), named.length ? inside(named) : gathered(items.slice(0, 100)));
+      return named;
+    }
     const program = programOf(first);
-    const plain = args.filter((arg) => arg && !arg.startsWith("-"));
+    const plain = args.filter((arg) => arg && !arg.startsWith("-") && !(COPIES.has(program) && /^\/[A-Za-z]+(?::\S*)?$/.test(arg) && /^(?:x|robo)?copy$/.test(program)));
     if (MOVES.has(program)) {
       if (program.startsWith("push")) pushed.push(from);
       // `cd "$(dirname <file>)"` leaves its place to the substitution.
@@ -239,7 +264,10 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     const opened = openedIn(program, args);
     if (opened && named.length) copies.set(pathOf(opened), named);
     brought(program, args, { to, into, opened, plain });
-    if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
+    if (WRITES.has(program) && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
+    // A link stands for what it points at.
+    if ((program === "mklink" || (program === "new-item" && args.some((arg) => /^-(?:target|value)$/i.test(arg)))) && named.length) copied([], plain, named);
+    if (OVER_EACH.has(program) && fed.length) names.set("_", inside(fed));
 
     if (/\//.test(first)) run(skillsIn(first));
     // Windows runs a program of the folder it stands in by its name alone.
@@ -315,7 +343,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
   // A script another shell runs, whose `cd` ends with it.
   function apart(text, isTheirs = false) {
     const kept = [from, before];
-    scan(isTheirs ? fromPowerShell(text) : text);
+    scan(isTheirs ? shellOf(text) : text);
     [from, before] = kept;
   }
 
@@ -394,8 +422,8 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     end();
   }
 
-  const text = spelledOut(whole, claudeDir);
+  const text = spelledOut(isPowerShell ? joined(whole) : whole, claudeDir);
   // A `\` before a letter parts a Windows path; bash's own escapes stand before other characters.
-  scan((isPowerShell ? fromPowerShell(text) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
+  scan((isPowerShell ? shellOf(text) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
   return { skills: [...found], fresh: [...fresh] };
 }
