@@ -2,8 +2,9 @@
 // null when the file has none. A block scalar (`key: >`) takes the indented
 // lines below it, joined by spaces. A quoted value loses its quotes, and a
 // double-quoted one its escapes, which YAML writes as JSON does for the \" and
-// \\ that descriptions use. Each other line goes to `badLine`, so no YAML form
-// gets past a check unread.
+// \\ that descriptions use. Each other line, and a value strict YAML refuses or
+// reads as something else, goes to `badLine`, so no YAML form gets past a check
+// unread.
 export function frontmatter(text, badLine = () => {}) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return null;
@@ -20,9 +21,15 @@ export function frontmatter(text, badLine = () => {}) {
   return fields;
 }
 
+// What an unquoted value cannot hold: a sign YAML reads at the start (a `[a, b]` list is one), `: ` or a colon at the end, and ` #`.
+const NEEDS_QUOTES = /^(?!\[[^[\]]*\]$)[[\]{}>|*&!%#`@,']|^[-?:](?:\s|$)|:(?:\s|$)|\s#/;
+
 function unquote(value, bad) {
-  if (/^'.*'$/.test(value)) return value.slice(1, -1).replace(/''/g, "'");
-  if (!value.startsWith('"')) return value;
+  if (/^'(?:[^']|'')*'$/.test(value)) return value.slice(1, -1).replace(/''/g, "'");
+  if (!value.startsWith('"')) {
+    if (NEEDS_QUOTES.test(value)) bad();
+    return value;
+  }
   try {
     return JSON.parse(value);
   } catch {

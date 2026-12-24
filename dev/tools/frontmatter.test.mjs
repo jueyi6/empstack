@@ -9,3 +9,15 @@ test("block scalars, quoted values and lines it cannot read", () => {
   assert.deepEqual(bad, ["stray"]);
   assert.equal(frontmatter("no frontmatter"), null);
 });
+
+test("a value that strict YAML refuses or reads as something else is a bad line", () => {
+  const badOf = (value) => {
+    const bad = [];
+    frontmatter(`---\ndescription: ${value}\n---\n`, (line) => bad.push(line));
+    return bad.length > 0;
+  };
+  const refused = ["Set it up: check Python", "Ends with a colon:", "Use it # often", "'it's here", "'a' b", '"a" b', "- x", "? x", "[a, b", "{a}", "*x", "&x", "!x", "%x", "@x", "`x`", "|x"];
+  assert.deepEqual(refused.filter((value) => !badOf(value)), []);
+  const plain = ["Read C# and a:b, at 10:30", "it's here - or not?", "-x", "'it''s: here'", '"Set it up: check"', "", "true", "[Glob, Grep]"];
+  assert.deepEqual(plain.filter(badOf), []);
+});

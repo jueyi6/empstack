@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up empstack: check Python and Node, choose how much goes to subagents and which models they run on, and offer empstack's short main agent.
+description: "Set up empstack: check Python and Node, choose how much goes to subagents and which models they run on, and offer empstack's short main agent."
 disable-model-invocation: true
 ---
 

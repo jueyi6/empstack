@@ -1,6 +1,6 @@
 ---
 name: prompt-overlay
-description: The person's system prompt overlay: what it is, its rules, or a line to change, cut or add in Claude's system prompt or a tool's description.
+description: "The person's system prompt overlay: what it is, its rules, or a line to change, cut or add in Claude's system prompt or a tool's description."
 ---
 
 Asked for: $ARGUMENTS

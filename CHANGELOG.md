@@ -170,6 +170,7 @@
 - Repo tooling: a test no longer writes Python bytecode into `plugin/te`, which made two others fail now and then in a fresh checkout.
 - Repo tooling: `shadow-replay.mjs` leaves a failed run out of every share, where two failed runs counted as agreeing, tries it again at the next `run`, and prints how many points stand behind the shares. It also starts Claude Code where npm installed it on Windows, and ends a run that hangs.
 - Repo tooling: `task-bench.mjs` calls no winner before 10 complete pairs of one setup; it named one from a single task. `--model` takes an exact id, each run and probe goes by the model that answered, and `run` refuses to start where the probe left fewer than 10 tasks, as it did 5 of node-semver's, and names the `--count` for `pick`.
+- `setup`, `sharpen`, `adaptive-autocompact` and `prompt-overlay` load in tools that read a skill's header as strict YAML: their descriptions held an unquoted colon, which such a reader refuses. `check.mjs` now reports such a line.
 
 ## 0.15.51.28 (2026-12-24)
 

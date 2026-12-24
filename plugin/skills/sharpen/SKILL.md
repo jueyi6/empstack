@@ -1,6 +1,6 @@
 ---
 name: sharpen
-description: Sharpen or deepen a prompt the user is about to send: rewrite it to ask for deeper work, not more, and return only the prompt.
+description: "Sharpen or deepen a prompt the user is about to send: rewrite it to ask for deeper work, not more, and return only the prompt."
 disable-model-invocation: true
 ---
 

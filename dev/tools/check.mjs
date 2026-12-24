@@ -94,7 +94,7 @@ function walk(dir, out = []) {
   return out;
 }
 
-const readFrontmatter = (text, file) => frontmatter(text, (line) => fail(file, `frontmatter line not read: ${line}`));
+const readFrontmatter = (text, file) => frontmatter(text, (line) => fail(file, `frontmatter line that YAML does not read as written, quote its value: ${line}`));
 
 const skillsDir = join(pluginRoot, "skills");
 const skills = readdirSync(skillsDir).filter((n) => statSync(join(skillsDir, n)).isDirectory());
