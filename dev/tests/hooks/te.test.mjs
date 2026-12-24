@@ -273,6 +273,20 @@ test("an MCP tool is pruned for the sessions that listed it and left it unused, 
   assert.deepEqual(pruned(box), ["mcp__srv__x"]);
 });
 
+test("the agents of a Workflow run count: their tools as used, their tokens as the session's", needsTe, () => {
+  const box = pruneLab();
+  const listed = ["mcp__srv__x"];
+  session(box, "s1", { listed });
+  const log = session(box, "s2", { listed, fold: false });
+  const run = join(log.replace(/\.jsonl$/, ""), "subagents", "workflows", "wf_1");
+  mkdirSync(run, { recursive: true });
+  writeTranscript(join(run, "agent-a1.jsonl"), useLines(listed, hourAgo()));
+  const r = spawnSync("sh", [te, "--cwd", box.repo, "fold", "--session", "s2"], { env: teEnv(box.env), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(pruned(box), []);
+  assert.deepEqual(readFileSync(stateFile(box, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).requests), [5, 6]);
+});
+
 test("a pruned tool a session used is in the next sessions again, and pruned again once it goes as long unused", needsTe, () => {
   const box = pruneLab();
   const listed = ["mcp__srv__x"];

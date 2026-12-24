@@ -176,6 +176,7 @@
 - The 0.15.51.17 entry said the prompt overlay rewrites the `model` and `effort` texts of `start_session`; it takes both out. The plan for a public bench that never ran left the repository.
 - Tool pruning: an MCP tool now counts as unused only in sessions that had it. A server you turn on for some sessions lost its tools after a few sessions without it.
 - TokenEconomizer: with `microskills=on`, the masked commands and outputs it keeps of your last sessions are deleted when you switch paid learning, or TokenEconomizer, off. They stayed on the disk for good.
+- TokenEconomizer: agents that a `Workflow` run starts are read too. A tool only they used was pruned as unused, and their tokens were missing from `te-status`.
 
 ## 0.15.51.28 (2026-12-24)
 
