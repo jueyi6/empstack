@@ -99,6 +99,23 @@ test("one failure that keeps coming back is still caught, whatever passes in bet
   }
 });
 
+// What each runner prints of one failing test, the time it took included.
+const RUNNERS = {
+  "npx jest": (name, ms) => `FAIL src/a.test.js\n  ✓ is there (1 ms)\n  ✕ ${name}${ms ? ` (${ms} ms)` : ""}\n\n  ● ${name}\n\n    expect(received).toBe(expected) // Object.is equality\n\n    Expected: ${ms}\n\nTest Suites: 1 failed, 1 total\nTests:       1 failed, 1 passed, 2 total`,
+  "npx vitest run": (name, ms) => ` ❯ src/a.test.ts (2 tests | 1 failed) ${ms}ms\n   × ${name} ${ms}ms\n\n⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯\n\n FAIL  src/a.test.ts > ${name}\nAssertionError: expected 1 to be 2 // Object.is equality\n Tests  1 failed | 1 passed (2)`,
+  "npx mocha": (name, ms) => `  a\n    ✔ is there\n    1) ${name}\n\n  1 passing (${ms}ms)\n  1 failing\n\n  1) a\n       ${name}:\n\n      AssertionError: expected 1 to equal 2`,
+  "vendor/bin/phpunit": (name, ms) => `F.   2 / 2 (100%)\n\nTime: 00:00.0${ms}\n\nThere was 1 failure:\n\n1) ATest::${name}\nFailed asserting that 1 matches expected 2.\n\nFAILURES!\nTests: 2, Assertions: 2, Failures: 1.`,
+};
+test("a suite whose failing tests are fixed one by one is not stuck, and one test that goes on failing is", needsPython, () => {
+  const read = "import json, sys\nfrom tokeneconomizer.loopguard.state import _failure_sig\nprint(json.dumps([len({_failure_sig(t) for t in texts}) for texts in json.load(sys.stdin)]))";
+  for (const [command, print] of Object.entries(RUNNERS)) {
+    const [moving, same] = [BUGS.map((bug, i) => print(bug, i)), BUGS.map((_, i) => print(BUGS[0], i))];
+    const turn = (texts) => decisions(texts.flatMap((text) => [edit("a.mjs"), failed(command, text)])).found[0]?.action;
+    assert.deepEqual([turn(moving), turn(same)], [undefined, "nudge"], command);
+    assert.deepEqual(inPython(read, [moving, same]), [BUGS.length, 1], command);
+  }
+});
+
 test("a test run sent to the background has not passed yet, so the failures before it still count", needsPython, () => {
   const run = { ...ran("npm test", ""), tool_response: { stdout: "", stderr: "", interrupted: false, backgroundTaskId: "b1" } };
   const calls = Array.from({ length: 9 }, () => [edit("b.mjs"), failed("npm test", "ValueError: bad value 12"), run]).flat();

@@ -35,6 +35,8 @@ PATTERNS = {
     "FAILED_SHAPE": (state._FAILED_SHAPE_RE, "search"),
     "PASSED_LINE": (state._PASSED_LINE_RE, "search"),
     "VAGUE_LINE": (state._VAGUE_LINE_RE, "search"),
+    "FAILED_TEST": (state._FAILED_TEST_RE, "search"),
+    "TOOK": (state._TOOK_RE, "search"),
     "HEREDOC_START": (shell_edits._HEREDOC_START, "search"),
     "SOURCE_FILE": (shell_edits._SOURCE_FILE, "search"),
     "PYTHON": (shell_edits._PYTHON, "search"),

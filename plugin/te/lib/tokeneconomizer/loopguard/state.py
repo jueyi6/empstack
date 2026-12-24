@@ -47,6 +47,10 @@ _VAGUE_LINE_RE = re.compile(  # empstack
     r"^\s*(?:Traceback \(most recent|(?:E\s+)?AssertionError(?: \[ERR_ASSERTION\])?:?\s*"  # empstack
     r"(?:Expected (?:values|\"actual\") .*|The expression evaluated .*)?$|"  # empstack
     r"[#\u2139] fail\b|FAILED \(|FAIL$|\d+ (?:failing|failures?)\b|Tests:)")  # empstack
+# empstack: the line on which jest, vitest, node, mocha, rspec or PHPUnit names a test that failed, and the time it took.
+_FAILED_TEST_RE = re.compile(  # empstack
+    r"^\s*(?:(?:[\u25cf\u2715\u2716\u2717\u00d7]|\d+\))\s+(?!failing tests:)\S|FAIL\s+\S+ > )")  # empstack
+_TOOK_RE = re.compile(r"\s\(?\d+(?:\.\d+)? ?m?s\)?\s*$")  # empstack
 _EDIT_TOOLS = ("edit", "str_replace", "create")
 # Tools whose output is the content of files, not the outcome of running anything: a test file
 # full of `assert` read back is not a failure, nor is reading it twice a repeated one.
@@ -157,6 +161,9 @@ def _failure_sig(text):
     named = next((said[i] for i in found if not _VAGUE_LINE_RE.search(said[i])), None)  # empstack
     if named is None:  # empstack
         named = "\n".join(said[max(0, found[0] - 1):found[0] + 5])  # empstack
+    # empstack: the rest is often the same whichever test failed: jest's `Test Suites: 1 failed`, vitest's `Failed Tests 1`
+    test = next((_TOOK_RE.sub("", ln) for ln in said if _FAILED_TEST_RE.search(ln)), "")  # empstack
+    named = test + "\n" + named  # empstack
     return _digest(re.sub(r"0x[0-9a-f]+|\d+|/[^\s:]+", "", named).strip())  # empstack: keeps pytest's `::test_name`
 
 

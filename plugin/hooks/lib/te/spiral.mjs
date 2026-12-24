@@ -1,6 +1,6 @@
 // loopguard/state.py and rules.py: the failure-loop signals of one run of tool calls, when they count as stuck, and the
 // redirect. A state is the plain object the session document stores.
-import { ERR, FAILED_SHAPE, PASSED_LINE, SPACE, TEST_RUN, VAGUE_LINE } from "./patterns.mjs";
+import { ERR, FAILED_SHAPE, FAILED_TEST, PASSED_LINE, SPACE, TEST_RUN, TOOK, VAGUE_LINE } from "./patterns.mjs";
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
 import { commandLine, keys } from "./redact.mjs";
 
@@ -31,12 +31,15 @@ const stagnation = (st) => (sum(st.fail_sigs) ? st.repeated_fail_sigs / sum(st.f
 const VARYING = new RegExp(`0x[0-9a-f]+|\\p{Nd}+|/[^${SPACE}:]+`, "gu");
 // Names a failure by the first line that says which one it is, without numbers, addresses and paths: two runs that fail the same way get one name.
 // With no such line, the lines around the first vague one name it: node prints the test's name above `Expected values to be strictly equal:`, and the values below.
+// The first test a runner names as failed goes with it: the rest is often the same whichever failed, as jest's `Test Suites: 1 failed`.
 function failureSignature(text) {
   const said = lines(text).filter((line) => strip(line));
   const found = said.flatMap((line, i) => (ERR.test(line) && !PASSED_LINE.test(line) ? [i] : []));
   if (!found.length) return;
   const named = found.find((i) => !VAGUE_LINE.test(said[i]));
-  return digestOf(strip((named === undefined ? said.slice(Math.max(0, found[0] - 1), found[0] + 5).join("\n") : said[named]).replace(VARYING, "")));
+  const failure = named === undefined ? said.slice(Math.max(0, found[0] - 1), found[0] + 5).join("\n") : said[named];
+  const test = said.find((line) => FAILED_TEST.test(line))?.replace(TOOK, "") ?? "";
+  return digestOf(strip(`${test}\n${failure}`.replace(VARYING, "")));
 }
 
 // The letter keeps the names in the order they came: an object lists keys that read as numbers first.
