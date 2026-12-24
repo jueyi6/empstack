@@ -25,6 +25,15 @@ test("the packages each package manager's command installs", () => {
     ["echo $(npm i chalk)", ["npm chalk"]],
     ["bash -c 'npm i chalk'", ["npm chalk"]],
     ["npm.cmd i chalk", ["npm chalk"]],
+    ["P=chalk; npm i $P", ["npm chalk"]],
+    ['PKGS="chalk debug@4.0.0"; npm i $PKGS', ["npm chalk", "npm debug 4.0.0"]],
+    ["for p in chalk debug; do npm i -g $p; done", ["npm chalk", "npm debug"]],
+    ["npm i @types/{node,react}", ["npm @types/node", "npm @types/react"]],
+    ['eval "npm i chalk"', ["npm chalk"]],
+    ["bun a chalk", ["npm chalk"]],
+    ["ksh -c 'npm i chalk'", ["npm chalk"]],
+    ["for d in web api; do (cd $d && npm ci); npm --prefix $d ci; done", ["project /repo/$d", "project /repo/$d"]],
+    ['cd "$DIR" && P=chalk && npm i "$P@5.6.1"', ["npm chalk 5.6.1"]],
     ["npm i chalk>log 2>&1", ["npm chalk"]],
     ["npm i chalk>>log", ["npm chalk"]],
     ["npm i chalk &>log", ["npm chalk"]],
@@ -63,6 +72,7 @@ test("the packages each package manager's command installs", () => {
     assert.deepEqual(named(command), want, command);
   assert.deepEqual(named("Set-Location web; npm.cmd install chalk", true), ["npm chalk"]);
   assert.deepEqual(named("npm.ps1 install chalk", true), ["npm chalk"]);
+  assert.deepEqual(named("$p = 'chalk'; npm i $p; foreach ($q in 'debug', 'ms') { npm i $q }", true), ["npm chalk", "npm debug", "npm ms"]);
   assert.deepEqual(named('iex "npm i chalk"; cmd /c "npm i debug"', true), ["npm chalk", "npm debug"]);
 });
 
@@ -75,6 +85,9 @@ test("a command that installs nothing from a registry names nothing", () => {
     'git commit -m "npm install chalk"',
     "npm i ./local ../up file:x git+https://x.example/a.git user/repo https://x.example/a.tgz a.tgz",
     "npm i $PKG",
+    "A=1; npm i $PKG",
+    "P=chalk; echo $P; npm --version",
+    "for f in a b; do echo $f; done; npm run build",
     "pip install . -e ./lib ./a.whl https://x.example/a.whl",
     "pip list",
     "uv run a.py",

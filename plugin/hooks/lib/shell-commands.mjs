@@ -192,7 +192,7 @@ export const WRAPPERS = new Map([
   ["bunx", list("-p --package")],
   ...["if", "then", "elif", "else", "do", "while", "until", "!", "{"].map((word) => [word, new Set()]),
 ]);
-const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 
 export function unwrapped(argv, wrappers = WRAPPERS) {
   let takeValues;

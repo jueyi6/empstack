@@ -74,13 +74,13 @@ const LONGEST_VALUE = 400;
 
 const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){1,400})|%[^{}]*)?\}|(?:env:)?([A-Za-z_]\w*))/gi;
 // A value that is a path or a name.
-const NAMES = /[\\/]|^[\w.@-]+$/;
+const NAMES = /[\\/]|^[\w.@^~ -]+$/;
 // What stands before an assignment that may not happen, so that the value before it counts too.
 const MAYBE = /(?:\|\||\)|\b(?:then|else|do))\s*$/;
 
 // Words with braces as the words they stand for: `{a,b}/c` is `a/c` and `b/c`.
 const BRACES = /\{([^{}\n"']*,[^{}\n"']*)\}/;
-function spread(word) {
+export function spread(word) {
   const all = [word];
   for (let i = 0; i < all.length && word.length <= 4000; ) {
     const braces = all.length < 100 && BRACES.exec(all[i]);
@@ -92,8 +92,8 @@ function spread(word) {
 const gathered = (words) => (words.length > 1 ? `{${words.join(",")}}` : words[0]);
 
 // The command with each variable it sets to a path or a name, or gives a path as its default, written out where it is used.
-function spelledOut(command, claudeDir) {
-  const values = new Map([["CLAUDE_CONFIG_DIR", claudeDir]]);
+export function spelledOut(command, claudeDir) {
+  const values = new Map(claudeDir ? [["CLAUDE_CONFIG_DIR", claudeDir]] : []);
   const fill = (text) => text.replace(USED, (as, braced, other, bare) => values.get(braced ?? bare) ?? (/[\\/]/.test(other) ? fill(other) : as));
   let out = "";
   let last = 0;

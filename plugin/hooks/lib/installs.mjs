@@ -4,6 +4,7 @@ import { eachOf, inBatches, reported } from "./osv.mjs";
 import { isOwn, isPublic, registriesFor } from "./registries.mjs";
 import { fromPowerShell, programOf, shellCommands, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
+import { spelledOut, spread } from "./skill-runs.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
@@ -126,7 +127,7 @@ function pipPackages(program, words, rest, values) {
 
 function installOf(argv) {
   const program = programOf(argv[0]).replace(/\.(cmd|ps1)$/, "");
-  if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, argv.slice(1));
+  if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1));
   if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program, argv.slice(1));
   const module = /^(python[\d.]*|py)$/.test(program) ? argv.indexOf("-m") + 1 : 0;
   return module && /^(pip|pipx|uv|poetry)$/.test(argv[module]) ? pipInstall(argv[module], argv.slice(module + 1)) : undefined;
@@ -137,14 +138,17 @@ export const mayInstall = (command) => MANAGERS.test(command);
 // The command text that another shell is given here, and whether it is PowerShell's. shellCommands itself opens what sh, bash and zsh get.
 function handedOn(argv) {
   const program = programOf(argv[0]);
-  const isPowerShell = program !== "cmd";
+  const isPowerShell = program !== "cmd" && program !== "eval";
   // Git Bash turns `/c` into a path, so it is written `//c` there.
   const flag = { cmd: /^\/{1,2}[ck]$/i, powershell: /^-co?m?m?a?n?d?$/i, pwsh: /^-co?m?m?a?n?d?$/i }[program];
-  const at = /^(iex|invoke-expression)$/.test(program) ? 0 : flag ? argv.findIndex((word) => flag.test(word)) : -1;
+  const at = /^(eval|iex|invoke-expression)$/.test(program) ? 0 : flag ? argv.findIndex((word) => flag.test(word)) : -1;
   if (at < 0) return undefined;
   const text = argv.slice(at + 1).join(" ");
-  return { text: isPowerShell ? text : text.replace(/\\/g, "/"), isPowerShell };
+  return { text: program !== "cmd" ? text : text.replace(/\\/g, "/"), isPowerShell };
 }
+
+const MOVES = /^(cd|pushd|sl|(set|push)-location)$/;
+const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 
 // Each install in the command: the packages it names, or the project whose own list it takes, and the folder it runs in.
 export function installsIn(command, cwd, home, isPowerShell = false) {
@@ -153,13 +157,20 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
   let dir = absolute(cwd, cwd, home);
   const outer = [];
   const pushed = [];
-  for (const words of shellCommands(isPowerShell ? fromPowerShell(command) : command, READING)) {
+  const text = spelledOut(command);
+  // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
+  const names = new Map();
+  const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  for (const given of shellCommands(isPowerShell ? fromPowerShell(text) : text, READING)) {
+    const [, name, from] = /^(?:for (\w+)|\$(\w+)) in /.exec(given.slice(0, 4).join(" ")) ?? [];
+    if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).join(",").slice(0, 2000)},}`);
+    const words = MOVES.test(programOf(given[0])) ? given : given.flatMap((word, i) => (FOLDERS.test(given[i - 1]) ? [word] : filled(word)));
     if (words[0] === "(") outer.push(dir);
     if (words[0] === ")") dir = outer.pop() ?? dir;
     const argv = withoutRedirections(words);
     if (!argv.length) continue;
     const moves = programOf(argv[0]);
-    if (/^(cd|pushd|sl|(set|push)-location)$/.test(moves)) {
+    if (MOVES.test(moves)) {
       if (moves.startsWith("push")) pushed.push(dir);
       // cmd's `cd /d` changes the drive too.
       const to = argv.slice(1).find((word, i, all) => !word.startsWith("-") && !(all.length > 1 && /^\/d$/i.test(word)));
