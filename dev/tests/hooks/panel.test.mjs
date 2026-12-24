@@ -446,6 +446,12 @@ test("a setting, seat or mcp idle value that does not read shows as written, wit
   assert.deepEqual(view.desktop.map(text), ["mcp idle: soon → 손대지 않음 (읽을 수 없음)", "cli update: [on] · off"]);
 });
 
+test("a model's size that does not read shows as written beside the size in force, marked unreadable, for GPT and Gemini too", () => {
+  const board = parseSwitches("opus autocompact: 80k\ngpt-two autocompact: 20만\n");
+  const { autocompact } = switchesOf(board, board, SESSION, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, GUESTS);
+  assert.deepEqual(autocompact.filter((row) => row.unreadable !== undefined).map(text), ["opus: 80k → 300k (unreadable)", "gpt-two: 20만 → default (unreadable)"]);
+});
+
 test("the mcp idle row: the value set, one outside the offered list among them, keep, and a restart hint once a config changed", () => {
   const rows = (line, changed) => switchesOf(parseSwitches(line), undefined, undefined, undefined, changed).desktop.map(text);
   assert.deepEqual(rows("mcp idle: 60m\n"), ["mcp idle: untouched · off · 30m · [60m] · 2h", "cli update: [on] · off"]);

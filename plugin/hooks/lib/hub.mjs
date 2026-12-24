@@ -267,7 +267,7 @@ export function withoutLine(text, name) {
 }
 
 // One sync. `board` is switches.md, `settings` settings.json, `hub` hub.json. Old-name lines are renamed first. Per model, s = switch, t = settings, last = record:
-// no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
+// a line that does not read is left as written, and s waits until it reads; no line takes t; s === t is in step; no record takes t; t === last: settings take s; s === last: line takes t; both moved: switch wins.
 // `rows` are the other companies' models for the /model list, and `gone` the companies whose rows leave it. For such a model no line and no record both mean auto.
 // `running` is the session's model. Without a switchboard only the rows are kept, and none is made.
 // Resolves new texts, undefined where a file stays. An unparseable settings.json is never overwritten; only legacy names are renamed.
@@ -286,7 +286,7 @@ export function syncHub({ board, settings, hub, rows = [], gone = [], running })
   let isSettingsChanged = syncPicker(parsed, listedOf(rows, parsed, switchboard), gone);
   const settingsText = () => (isSettingsChanged ? format(parsed, settings ?? "{}\n") : undefined);
   if (text === undefined) return { board: undefined, settings: settingsText(), hub: undefined };
-  const { autocompact: switches, agentAutocompact } = switchboard;
+  const { autocompact: switches, agentAutocompact, unreadable } = switchboard;
   const named = namedIn(hub);
   const ids = newestIds([...named, running]);
   if (carriedOver(parsed, named, ids)) isSettingsChanged = true;
@@ -295,6 +295,10 @@ export function syncHub({ board, settings, hub, rows = [], gone = [], running })
   const record = {};
   for (const model of MODELS) {
     const [s, t, l] = [switches[model], now[model], last[model]];
+    if (unreadable.has(`${model} autocompact`)) {
+      record[model] = l ?? t;
+      continue;
+    }
     const isSwitchKept = s !== undefined && s !== t && l !== undefined && (t === l || s !== l);
     if (isSwitchKept) {
       for (const id of versionsOf(model, ids)) setAutocompact(parsed, id, s);
@@ -304,6 +308,10 @@ export function syncHub({ board, settings, hub, rows = [], gone = [], running })
   }
   for (const id of new Set([...rows.map(({ model }) => model), ...Object.keys(last).filter(guestOf)])) {
     const [s, t, l] = [agentAutocompact.get(id) ?? "auto", sizeIn(parsed, id), last[id] ?? "auto"];
+    if (unreadable.has(`${id} autocompact`)) {
+      if (l !== "auto") record[id] = l;
+      continue;
+    }
     const isSwitchKept = s !== t && (t === l || s !== l);
     if (isSwitchKept) {
       setAutocompact(parsed, id, s);

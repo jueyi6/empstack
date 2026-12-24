@@ -157,7 +157,7 @@ test("a subagent's size: worker's seat's, else its type's line, whatever its cas
   assert.equal(agentSize(parseSwitches("verifier: haiku 300k\n"), "worker", brief("Switch: feature")), undefined);
 });
 
-test("a model's autocompact line reads a size or auto, never joins the model switches, and a bad value reads as no line", () => {
+test("a model's autocompact line reads a size or auto, never joins the model switches, and a bad value reads as no size", () => {
   const board = parseSwitches(
     [
       "mode: solo",
@@ -172,16 +172,19 @@ test("a model's autocompact line reads a size or auto, never joins the model swi
   assert.deepEqual(board.autocompact, { haiku: 200_000, sonnet: "auto", opus: 1_000_000 });
   assert.deepEqual([...board.models.keys()], ["verifier"], "no autocompact line joins the model switches");
   assert.deepEqual(board.agentAutocompact, new Map([["reviewer", 200_000]]), "a name other than a model's is an agent type's");
-  assert.deepEqual(parseSwitches("haiku autocompact: 200k\nhaiku autocompact: huge\n").autocompact, { haiku: 200_000 }, "an invalid later line is as if absent");
+  assert.deepEqual(parseSwitches("haiku autocompact: 200k\nhaiku autocompact: huge\n").autocompact, {}, "a later line decides even when it does not read, as for every switch");
   assert.deepEqual(parseSwitches("haiku autocompact: 200k\nhaiku autocompact: Default\n").autocompact, { haiku: "auto" }, "default, the sidebar's word, is auto");
   assert.deepEqual(parseSwitches("reviewer autocompact: 200k\nreviewer autocompact: default\n").agentAutocompact, new Map(), "default on an agent type is no size, as auto is");
   assert.deepEqual(valueFor(board.models, brief("Switch: haiku autocompact")), AUTO, "a brief cannot name an autocompact line as its switch");
   assert.deepEqual(MODEL_IDS, { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-6", opus: "claude-opus-5-6", fable: "claude-fable-5-2" });
 });
 
-test("a new autocompact line that does not read wins over a legacy line, as the rename has it", () => {
-  assert.deepEqual(parseSwitches("haiku window: 300k\nhaiku autocompact: 50k\n").autocompact, {});
-  assert.deepEqual(parseSwitches("haiku autocompact: 300k\nhaiku window: 200k\nhaiku autocompact: 50k\n").autocompact, { haiku: 300_000 });
+test("a model's autocompact line that does not read is no size, marked unreadable, over a legacy or an earlier line too", () => {
+  for (const before of ["", "haiku window: 300k\n", "haiku autocompact: 300k\nhaiku window: 200k\n"]) {
+    const board = parseSwitches(`${before}haiku autocompact: 20만\n`);
+    assert.deepEqual([board.autocompact, board.unreadable], [{}, new Map([["haiku autocompact", "20만"]])], before);
+  }
+  assert.equal(parseSwitches("haiku autocompact: 50k\nhaiku autocompact: 300k\n").unreadable.size, 0);
 });
 
 test("a line named like an Object property reads as a switch, not a crash", () => {

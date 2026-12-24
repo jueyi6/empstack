@@ -137,8 +137,7 @@ export function parseSwitches(text) {
     const name = switchName(line.slice(0, at));
     return { name: currentName(name) ?? name, isLegacy: currentName(name) !== undefined, raw: line.slice(at + 1) };
   });
-  const legacySized = new Set();
-  for (const { name, raw, isLegacy } of [...lines.filter((l) => l.isLegacy), ...lines.filter((l) => !l.isLegacy)]) {
+  for (const { name, raw } of [...lines.filter((l) => l.isLegacy), ...lines.filter((l) => !l.isLegacy)]) {
     const setting = Object.hasOwn(SETTINGS, name) ? SETTINGS[name] : undefined;
     const [, model] = AUTOCOMPACT_LINE.exec(name) ?? [];
     const [, agent] = model ? [] : (AGENT_AUTOCOMPACT_LINE.exec(name) ?? []);
@@ -153,13 +152,11 @@ export function parseSwitches(text) {
       out[setting.key] = setting.options.includes(value) ? value : setting.fallback;
       if (!setting.options.includes(value)) unreadable.set(name, raw.trim());
     } else if (model) {
-      // A line that does not read still wins over a legacy line.
       const value = autocompactValue(raw);
-      if (value !== undefined) {
-        autocompact[model] = value;
-        if (isLegacy) legacySized.add(model);
-        else legacySized.delete(model);
-      } else if (!isLegacy && legacySized.has(model)) delete autocompact[model];
+      if (value === undefined) {
+        delete autocompact[model];
+        unreadable.set(name, raw.trim());
+      } else autocompact[model] = value;
     } else if (GUEST_MODEL_LINE.test(name)) {
       const [company] = name.split(" ");
       const value = raw.trim().toLowerCase();

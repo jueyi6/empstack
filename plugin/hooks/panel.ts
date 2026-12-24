@@ -634,9 +634,10 @@ export function switchesOf(
       edit: { kind: 'autocompact', line: `${model} autocompact`, text: nameOf(size) },
       lists: sizeList(nameOf(size)),
       ...(isNextSession ? { hint: labels.nextSession } : {}),
+      ...unreadable(`${model} autocompact`),
     }
   }
-  const isSized = (id: string) => (board.agentAutocompact.get(id) ?? 'auto') !== 'auto' || (session?.autocompact[id] ?? 'auto') !== 'auto'
+  const isSized = (id: string) => board.unreadable.has(`${id} autocompact`) || (board.agentAutocompact.get(id) ?? 'auto') !== 'auto' || (session?.autocompact[id] ?? 'auto') !== 'auto'
   const guestSize = (id: string) => sizeRow(id, board.agentAutocompact.get(id) ?? 'auto')
   const autocompact = [
     ...MODELS.map(model => sizeRow(model, board.autocompact[model] ?? session?.autocompact[model] ?? 'auto')),

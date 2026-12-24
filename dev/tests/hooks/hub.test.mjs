@@ -74,6 +74,18 @@ test("a switchboard with no autocompact lines gets them, at settings.json's valu
   assert.equal(out.hub, undefined, "the record already says so");
 });
 
+test("a size that does not read stays as written and moves no settings, until it reads", () => {
+  const board = `${BOARD.replace("opus autocompact: auto ", "opus autocompact: 80k  ")}gpt-6-luna autocompact: 20만\n`;
+  const rows = [{ model: "gpt-6-luna", name: "GPT-6 Luna" }];
+  const settings = syncHub({ board: BOARD, settings: settingsOf({ "claude-opus-5-6": 200_000, "gpt-6-luna": 300_000 }), hub: undefined, rows }).settings;
+  for (const hub of [undefined, hubOf({ opus: 200_000, "gpt-6-luna": 300_000 }), hubOf({ opus: 400_000 })]) {
+    const out = syncHub({ board, settings, hub, rows });
+    assert.deepEqual([out.board, out.settings], [undefined, undefined], hub);
+  }
+  const fixed = syncHub({ board: board.replace("80k", "150k"), settings, hub: syncHub({ board, settings, hub: undefined, rows }).hub, rows });
+  assert.deepEqual(autocompactIn(JSON.parse(fixed.settings)).opus, 150_000);
+});
+
 test("in step, a sync writes nothing", () => {
   const board = boardWith("haiku", 200_000);
   assert.deepEqual(syncHub({ board, settings: settingsOf({ "claude-haiku-5-5": 200_000 }), hub: hubOf({ haiku: 200_000 }) }), { board: undefined, settings: undefined, hub: undefined });
