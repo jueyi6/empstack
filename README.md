@@ -203,6 +203,30 @@ claude plugin install empstack@empstack
 
 </details>
 
+## Removing empstack
+
+Some of what empstack set up stays after an uninstall, and part of it can only be undone while empstack is still installed. So before you uninstall:
+
+1. If you ever used `mcp idle`, set it to `off` in the sidebar, wait until its row says `(restart the desktop app)`, and restart the Claude desktop app. This points your desktop MCP servers at themselves again. `untouched` does not: it leaves them pointing at a file in `~/.claude/empstack`, and once that folder is deleted none of them starts.
+2. If GPT or Gemini is connected, go back to a Claude model with `/model sonnet`, then press `disconnect` beside each. This takes their rows out of the `/model` list and deletes a kept Gemini key.
+3. If you saved autocompact sizes, set those rows to `auto`, or they stay in `~/.claude/settings.json` under `modelSettings`.
+4. If setup made `empstack:slim` your main agent, remove the `"agent": "empstack:slim"` line from `~/.claude/settings.json`.
+
+Then run:
+
+```sh
+claude plugin uninstall empstack@empstack
+claude plugin marketplace remove empstack
+```
+
+After that you may delete:
+
+- `~/.claude/empstack`: your switches, your overlay rules and the MCP proxy. Only after step 1.
+- `~/.tokeneconomizer`: what TokenEconomizer learned about your repositories.
+- `.empstack/` in your projects: throwaway files. Look for a plan you still want first.
+
+A skill the security check turned off stays off until you rename its `SKILL.md.off` back to `SKILL.md`.
+
 ## Credits and license
 
 pstack is © Lauren Tan, Matt Pocock's skills are © Matt Pocock, and TokenEconomizer is © Microsoft, all MIT. Their license texts are in [`plugin/licenses/`](plugin/licenses/). The merge, the rewrites, the hooks and the tools are © jueyi6, [MIT](LICENSE).

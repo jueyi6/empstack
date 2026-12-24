@@ -203,6 +203,30 @@ claude plugin install empstack@empstack
 
 </details>
 
+## empstack 지우기
+
+empstack이 해 둔 설정 일부는 제거한 뒤에도 남고, 그중에는 empstack이 설치되어 있을 때만 되돌릴 수 있는 것이 있습니다. 그래서 제거하기 전에 먼저 이렇게 합니다.
+
+1. `mcp idle`을 한 번이라도 썼다면 사이드바에서 `off`로 바꾸고, 그 줄에 `(데스크톱 앱 재시작 필요)`가 나오면 Claude 데스크톱 앱을 다시 시작합니다. 그러면 데스크톱 앱의 MCP 서버가 원래대로 직접 실행됩니다. `손대지 않음`으로는 되돌아가지 않습니다. 서버가 계속 `~/.claude/empstack` 안의 파일을 거치므로, 그 폴더를 지우면 하나도 켜지지 않습니다.
+2. GPT나 Gemini를 연결했다면 `/model sonnet`으로 Claude 모델로 돌아간 뒤 각각 `연결 해제`를 누릅니다. `/model` 목록에서 그 모델들이 빠지고, 보관하던 Gemini 키도 지워집니다.
+3. 자동 압축 크기를 저장했다면 그 줄을 `auto`로 바꿉니다. 그러지 않으면 `~/.claude/settings.json`의 `modelSettings`에 남습니다.
+4. setup에서 `empstack:slim`을 메인 에이전트로 정했다면 `~/.claude/settings.json`에서 `"agent": "empstack:slim"` 줄을 지웁니다.
+
+그다음 실행합니다.
+
+```sh
+claude plugin uninstall empstack@empstack
+claude plugin marketplace remove empstack
+```
+
+이제 다음은 지워도 됩니다.
+
+- `~/.claude/empstack`: 스위치, 직접 쓴 오버레이 규칙, MCP 프록시. 1번을 마친 뒤에만 지우세요.
+- `~/.tokeneconomizer`: TokenEconomizer가 저장소마다 배운 내용.
+- 프로젝트의 `.empstack/`: 임시 파일. 아직 필요한 계획이 있는지 먼저 확인하세요.
+
+보안 검사에서 끈 스킬은 `SKILL.md.off`를 `SKILL.md`로 되돌려야 다시 켜집니다.
+
 ## 출처와 라이선스
 
 pstack은 © Lauren Tan, Matt Pocock의 skills는 © Matt Pocock, TokenEconomizer는 © Microsoft이며 모두 MIT입니다. 라이선스 원문은 [`plugin/licenses/`](plugin/licenses/)에 있습니다. 합친 작업과 다시 쓴 글, 훅, 도구는 © jueyi6, [MIT](LICENSE)입니다.
