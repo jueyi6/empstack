@@ -159,11 +159,12 @@ describe("a queued stack and who merges it", () => {
   it("goes on while a queue or auto-merge has the PR, and through the moment between the queue and the merge", async () => {
     const merged = { view: { state: "MERGED", mergedAt: "now" } };
     for (const landing of ["queue", "auto", "old"] as const) {
-      const { code, last } = await watch(QUEUED, (now, pr) =>
+      const { code, last, out } = await watch(QUEUED, (now, pr) =>
         now >= pr * 600 ? merged : { landing: landing !== "old" && now >= pr * 600 - 30 ? "none" : landing }
       );
       assert.equal(code, 0, `${landing}: ${last}`);
       assertMatches(JSON.parse(last), { kind: "COMPLETE" });
+      assert.ok(!out.some((line) => line.includes('"RETRY"')), landing);
     }
   });
 
@@ -187,6 +188,62 @@ it("writes a wait again only when it changes: fewer checks pending, or a new com
     changing.out.slice(0, -1).map((line) => JSON.parse(line)).map((v) => [v.headRefOid, v.reason.pending.length]),
     [["one", 2], ["one", 1], ["two", 1]]
   );
+});
+
+describe("what gh answers, and the verdict on it", () => {
+  const failed = (state: string): GhAnswer => ({ checks: [ghCheck("lint"), ghCheck("test", state)] });
+  const cases: readonly [string, readonly string[], GhAnswer, number, RegExp][] = [
+    ["all green", [], {}, 0, /^READY: no merge conflicts, no unresolved review threads, no failing or pending checks, no approval missing\nhead=head-1\nmergeStateStatus=CLEAN\nreviewDecision=APPROVED\nisDraft=false\n$/],
+    ["no review rule", [], { view: { reviewDecision: "" } }, 0, /^READY/],
+    ["threads that are all resolved", [], { threads: [ghThread(1, { isResolved: true })] }, 0, /^READY/],
+    ["a skipped check", [], failed("SKIPPED"), 0, /^READY/],
+    ["a failed check", [], failed("FAILURE"), 4, /^BLOCKER: failing-checks\npr=1\nhead=head-1\nfailed=1\ntest FAILURE  https:\/\/ci\.example\/test\n$/],
+    ["a cancelled check", [], failed("CANCELLED"), 4, /\ntest CANCELLED /],
+    ["a check that is still running", [], failed("IN_PROGRESS"), 5, /^TIMEOUT: checks still pending\nhead=head-1\n$/],
+    ["a red rollup that no listed check explains", [], { view: { mergeStateStatus: "BLOCKED" }, rollup: "FAILURE" }, 4, /\nfailed=0\nmergeStateStatus=BLOCKED\nheadRollupState=FAILURE\n$/],
+    ["a red rollup of an earlier commit while a reviewer is awaited", [], { view: { mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" }, previousRollup: "FAILURE" }, 5, /^TIMEOUT: a reviewer/],
+    ["DIRTY", [], { view: { mergeStateStatus: "DIRTY" } }, 2, /^BLOCKER: merge-conflicts\n/],
+    ["an unresolved thread", [], { threads: [ghThread(1)] }, 3, /^BLOCKER: review-threads\n/],
+    ["an unresolved thread after the first 100", [], { threads: [...Array.from({ length: 100 }, (_, i) => ghThread(i, { isResolved: true })), ghThread(100)] }, 3, /\nunresolved=1\nPRRT_100 /],
+    ["a conflict beside a thread and a red check", [], { ...failed("FAILURE"), threads: [ghThread(1)], view: { mergeable: "CONFLICTING" } }, 2, /^BLOCKER: merge-conflicts/],
+    ["a thread beside a red check", [], { ...failed("FAILURE"), threads: [ghThread(1)] }, 3, /^BLOCKER: review-threads/],
+    ["changes requested", [], { view: { reviewDecision: "CHANGES_REQUESTED" } }, 6, /^BLOCKER: changes-requested/],
+    ["closed", [], { view: { state: "CLOSED" } }, 6, /^BLOCKER: closed-without-merge/],
+    ["a draft", [], { view: { isDraft: true, mergeStateStatus: "DRAFT" } }, 6, /^BLOCKER: draft-pr/],
+    ["a draft with --allow-draft", ["--allow-draft"], { view: { isDraft: true, mergeStateStatus: "DRAFT" } }, 0, /^READY: [^]*\nisDraft=true\nnote=draft allowed/],
+    ["a missing approval", [], { view: { reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED" } }, 5, /^TIMEOUT: a reviewer's approval is still required\n/],
+    ["mergeability never computed", [], { view: { mergeable: "UNKNOWN" } }, 5, /^TIMEOUT: GitHub never finished computing mergeability\n/],
+  ];
+  for (const [name, argv, answer, code, first] of cases)
+    it(name, async () => {
+      const result = await watch([...PRETTY, ...argv], () => answer);
+      assert.match(result.last, first);
+      assert.equal(result.code, code);
+      // A stack of the one PR gives the same exit code.
+      assert.equal((await watch([...PR, "--stack", ...argv], () => answer)).code, code);
+    });
+
+  it("a stack that lands, and one that does not within the time", async () => {
+    const argv = ["--queued-stack", "--stack-prs", "1,2", "--pretty"];
+    const landed = await watch(argv, (now, pr) => (now >= pr * 300 ? { view: { state: "MERGED", mergedAt: "now" } } : { landing: "queue" }));
+    assert.equal(landed.code, 0);
+    assert.ok(landed.out.includes("ADVANCE: merged #1; next=#2; remaining=1\n"));
+    assert.equal(landed.last, "COMPLETE: queued stack merged (2 PRs)\n");
+    const stuck = await watch(argv, () => ({ landing: "queue" }));
+    assert.equal(stuck.code, 5);
+    assert.equal(stuck.last, "TIMEOUT: queued stack still has 2 PRs unmerged; frontier=#1\n");
+  });
+
+  it("gives up after five failed reads in a row, and counts anew after a good one", async () => {
+    const fails = "HTTP 502: Bad Gateway (https://api.github.com/graphql)";
+    const down = await watch(PRETTY, () => ({ fails }));
+    assert.equal(down.code, 7);
+    assert.equal(down.out.filter((line) => line.startsWith("RETRY")).length, 4);
+    assert.match(down.last, /^BLOCKER: status-query\nfailures=5\ndetail=HTTP 502/);
+    // Four failed reads take 60 + 120 + 240 + 300 s, a good one follows, and four more fail.
+    const flaky = await watch(PR, (now) => (now < 720 || (now >= 780 && now < 1500) ? { fails } : now < 780 ? { checks: [ghCheck("ci", "QUEUED")] } : {}));
+    assert.equal(flaky.code, 0, flaky.last);
+  });
 });
 
 describe("what a verdict names", () => {
@@ -266,7 +323,8 @@ describe("checks read through GraphQL, for a gh without `pr checks --json`", () 
     }
     assert.equal((await read([run("SUCCESS", early), run("FAILURE", late)])).code, 4);
     // A re-run still in the queue has no start time.
-    assertMatches(JSON.parse((await read([run(null, null), run("FAILURE", early)])).last), { kind: "TIMEOUT", reason: { kind: "pending-checks" } });
+    for (const nodes of [[run(null, null), run("FAILURE", early)], [run("FAILURE", early), run(null, null)]])
+      assertMatches(JSON.parse((await read(nodes)).last), { kind: "TIMEOUT", reason: { kind: "pending-checks" } });
   });
 
   it("keeps the failure of another trigger, job or status", async () => {

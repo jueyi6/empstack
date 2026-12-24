@@ -20,7 +20,7 @@ function findBash() {
 }
 const bash = findBash();
 
-const git = (cwd, ...args) => execFileSync("git", ["-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, encoding: "utf8" });
+const git = (cwd, ...args) => execFileSync("git", ["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, encoding: "utf8" });
 const slug = (path) => path.replace(/[^A-Za-z0-9]/g, "-");
 const script_ = (dir, name, body) => {
   writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
@@ -53,6 +53,20 @@ test("buckets and PR states come out without jq, and chats are read from CLAUDE_
       git(join(tmp, name), "commit", "-q", "-m", file);
       return git(join(tmp, name), "rev-parse", "HEAD").trim();
     };
+    // The plainest unpushed work: commits with no PR, a detached HEAD's own commit, an edit, a decision log.
+    commit("wt lonely", "o.txt");
+    commit("wt detached", "d.txt");
+    git(join(tmp, "wt detached"), "checkout", "-q", "--detach");
+    git(join(tmp, "wt detached"), "branch", "-D", "feat-detached");
+    add("wt edited", "feat-edited");
+    writeFileSync(join(tmp, "wt edited", "a.txt"), "edited\n");
+    add("wt log", "feat-log");
+    mkdirSync(join(tmp, "wt log", ".empstack"));
+    writeFileSync(join(tmp, "wt log", ".empstack", ".gitignore"), "*\n");
+    writeFileSync(join(tmp, "wt log", ".empstack", "log.md"), "decided\n");
+    // A chat of the main checkout names `wt named-2`, whose path begins like that of `wt named`.
+    add("wt named", "feat-named");
+    add("wt named-2", "feat-named-2");
     const squashed = commit("wt squashed", "s.txt");
     const closed = commit("wt closed", "c.txt");
     const merged = commit("wt later", "l1.txt");
@@ -70,6 +84,10 @@ test("buckets and PR states come out without jq, and chats are read from CLAUDE_
     const config = join(tmp, "claude 설정");
     mkdirSync(join(config, "projects", slug(paths["wt chat"])), { recursive: true });
     writeFileSync(join(config, "projects", slug(paths["wt chat"]), "s.jsonl"), "{}\n");
+
+    const mainChats = join(config, "projects", slug(paths["main 저장소"]));
+    mkdirSync(mainChats, { recursive: true });
+    writeFileSync(join(mainChats, "m.jsonl"), `${JSON.stringify({ cwd: paths["wt named-2"] })}\n`);
 
     const bin = join(tmp, "bin");
     mkdirSync(bin);
@@ -99,6 +117,12 @@ test("buckets and PR states come out without jq, and chats are read from CLAUDE_
     assert.deepEqual(rows["wt scratch"].slice(2, 8), ["YES", "scratch:1", "no-remote", "#8/merged", "-", "review"]);
     assert.deepEqual(rows["wt chat"].slice(2, 8), ["YES", "clean", "no-remote", "-", day, "verify-recent-chat"]);
     assert.deepEqual(rows["wt done"].slice(2, 8), ["YES", "clean", "no-remote", "#9/merged", "-", "safe"]);
+    assert.deepEqual(rows["wt lonely"].slice(2, 8), ["no", "clean", "no-remote", "-", "-", "review"]);
+    assert.deepEqual(rows["wt detached"].slice(2, 8), ["no", "clean", "detached", "-", "-", "review"]);
+    assert.deepEqual(rows["wt edited"].slice(2, 8), ["YES", "wip:1", "no-remote", "-", "-", "hold-wip"]);
+    assert.deepEqual(rows["wt log"].slice(2, 8), ["YES", "clean+empstack:1", "no-remote", "-", "-", "review"]);
+    assert.deepEqual(rows["wt named-2"].slice(2, 8), ["YES", "clean", "no-remote", "-", day, "verify-recent-chat"]);
+    assert.deepEqual(rows["wt named"].slice(2, 8), ["YES", "clean", "no-remote", "-", "-", "safe"]);
     // Deleting these loses commits nothing else holds, except the squash-merged PR's own head.
     assert.deepEqual(rows["wt squashed"].slice(2, 8), ["no", "clean", "no-remote", "#10/merged", "-", "safe"]);
     assert.deepEqual(rows["wt closed"].slice(2, 8), ["no", "clean", "no-remote", "#11/closed", "-", "review"]);
@@ -124,15 +148,15 @@ function fixture({ ghBody = "[]", gitignore = "node_modules/\n.env\n" } = {}) {
   const bin = join(tmp, "bin");
   mkdirSync(bin);
   script_(bin, "gh", ghBody === null ? "exit 1" : `echo '${ghBody}'`);
-  const rows = () => {
-    const run = spawnSync(bash, [script, "-b", "main", main], {
+  const rows = ({ base = "main" } = {}) => {
+    const run = spawnSync(bash, [script, ...(base ? ["-b", base] : []), main], {
       encoding: "utf8",
       env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: join(tmp, "config") },
     });
     assert.equal(run.status, 0, run.stderr);
     return Object.fromEntries(
       run.stdout.split("\n").map((l) => l.split("\t")).filter((c) => c.length === 10 && c[0] !== "SIZE")
-        .map((c) => [c[9].split("/").pop(), { dirty: c[3], pr: c[5], bucket: c[7], note: c[8] }]),
+        .map((c) => [c[9].split("/").pop(), { dirty: c[3], remote: c[4], pr: c[5], bucket: c[7], note: c[8] }]),
     );
   };
   return { tmp, main, wt, rows, done: () => rmSync(tmp, { recursive: true, force: true }) };
@@ -263,13 +287,42 @@ test("a path ending in a space is kept whole", { skip: (!bash && "no Git Bash") 
   } finally { f.done(); }
 });
 
-test("a PR lookup that fails shows ?, not the - of no PR", { skip: !bash && "no Git Bash" }, () => {
+test("a PR lookup that fails shows ?, not the - of no PR, and commits stay under review", { skip: !bash && "no Git Bash" }, () => {
   const ok = fixture({ ghBody: "[]" });
   const bad = fixture({ ghBody: null });
   try {
     assert.equal(ok.rows().wt.pr, "-");
-    assert.equal(bad.rows().wt.pr, "?");
+    git(bad.wt, "commit", "-q", "--allow-empty", "-m", "only here");
+    const r = bad.rows().wt;
+    assert.equal(r.pr, "?");
+    assert.equal(r.bucket, "review");
   } finally { ok.done(); bad.done(); }
+});
+
+test("without -b the base is the remote's default branch, fetched first", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    // The default branch is `trunk`; `main` is there too and holds less.
+    const remote = join(f.tmp, "remote.git");
+    git(f.main, "init", "-q", "--bare", "-b", "trunk", remote);
+    git(f.wt, "commit", "-q", "--allow-empty", "-m", "work");
+    git(f.main, "push", "-q", remote, "main", "main:trunk");
+    git(f.main, "remote", "add", "origin", remote);
+    git(f.main, "fetch", "-q", "origin");
+    git(f.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    assert.deepEqual([f.rows({ base: null }).wt.bucket, f.rows({ base: null }).wt.remote], ["review", "no-remote"]);
+    // Merged on the remote, which this clone has not fetched yet.
+    git(f.wt, "push", "-q", remote, "feat:trunk", "feat");
+    assert.equal(f.rows({ base: null }).wt.bucket, "safe");
+    assert.equal(git(f.main, "rev-parse", "origin/trunk"), git(f.wt, "rev-parse", "HEAD"));
+    // A push, and then one more commit, that only this folder holds.
+    git(f.main, "fetch", "-q", "origin", "feat:refs/remotes/origin/feat");
+    assert.equal(f.rows({ base: null }).wt.remote, "pushed");
+    git(f.wt, "commit", "-q", "--allow-empty", "-m", "more");
+    const r = f.rows({ base: null }).wt;
+    assert.equal(r.remote, "ahead1");
+    assert.equal(r.bucket, "review");
+  } finally { f.done(); }
 });
 
 test("PRs are read with gh alone, not with a program that happens to be named origin", { skip: !bash && "no Git Bash" }, () => {
