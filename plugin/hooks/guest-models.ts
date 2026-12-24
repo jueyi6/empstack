@@ -21,6 +21,8 @@ export const toldAt = new Map<Company, number>()
 export const lost = new Map<Company, string>()
 // Why the last try to connect one failed (connect.ts).
 export const failed = new Map<Company, string>()
+// What the person should know of one that works.
+export const notes = new Map<Company, string>()
 // When each was last connected by a press, in any session, which tells a new sign-in or key behind the same models.
 export const linked = new Map<Company, number>()
 

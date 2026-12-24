@@ -2,15 +2,14 @@
 import type { EngineInterface } from 'claude-code'
 
 import { stateRoot } from './config'
-import { failed, lost } from './guest-models'
-import { type Child, NO_NODE, codexHere, joined, messageOf, nodeHere, parted } from './guests'
+import { failed, lost, notes } from './guest-models'
+import { type Child, NO_NODE, codexHere, joined, messageOf, nodeHere, parted, stopBridge } from './guests'
+import { isOurs } from './lib/codex.mjs'
 import type { Company } from './lib/switchboard.mjs'
 import type { LinkStep } from './panel'
 
 // The companies being connected now.
 export const steps = new Map<Company, LinkStep>()
-// What the person should know of one that worked.
-export const notes = new Map<Company, string>()
 // The try under way of each company. A cancelled one is no longer here, and whatever still comes of it is dropped.
 type Try = { token?: Child }
 const tries = new Map<Company, Try>()
@@ -20,7 +19,10 @@ async function follow($: EngineInterface, company: Company, mine: Try): Promise<
   const node = await nodeHere($)
   if (node === undefined) return NO_NODE
   const program = company === 'gpt' ? ((await codexHere($)).program ?? '') : undefined
-  const { token } = await $.process.open({ argv: [node, `${$.plugin.root}/hooks/connect.mjs`, company, await stateRoot($), ...(program ? [program] : [])] })
+  const folder = await stateRoot($)
+  // connect.mjs renews this one, and Windows replaces no program that runs.
+  if (isOurs(program, folder)) await stopBridge($, 'gpt')
+  const { token } = await $.process.open({ argv: [node, `${$.plugin.root}/hooks/connect.mjs`, company, folder, ...(program ? [program] : [])] })
   mine.token = token
   // Cancelled while it started.
   if (tries.get(company) !== mine) return void (await $.process.close({ token }))

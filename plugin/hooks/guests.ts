@@ -5,10 +5,10 @@
 import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
 import { placesOf, report, stateRoot } from './config'
-import { failed, type Guest, guestFile, guests, keep, linked, lost, off, readGuest, toldAt, turnOff, usable } from './guest-models'
+import { failed, type Guest, guestFile, guests, keep, linked, lost, notes, off, readGuest, toldAt, turnOff, usable } from './guest-models'
 import { firstRequestSent, offerImages, promptSent } from './images'
 import { startDetached, takes } from './io'
-import { findCodex, findNode } from './lib/codex.mjs'
+import { findCodex, findNode, isOurs } from './lib/codex.mjs'
 import { guestTurns } from './lib/guest-turns.mjs'
 import { COMPANIES as NAMES, type Company, guestOf, valueFor } from './lib/switchboard.mjs'
 import type { GptLimit } from './panel'
@@ -52,15 +52,25 @@ async function placeOf($: EngineInterface) {
   return { windows, path, exists: (file: string) => $.fs.exists(file).catch(() => false) }
 }
 
-// A Codex of the person's own is theirs to update. The one empstack installed is renewed here once a week, beside the session.
+// A Codex of the person's own is theirs to update. The one empstack installed is renewed here once a week, beside the session, and the day after a try
+// that failed. The file holds what the last try said (connect.mjs).
 const RENEW_MS = 7 * 24 * 3_600_000
+const RETRY_MS = 24 * 3_600_000
 async function renewCodex($: EngineInterface) {
   const folder = await stateRoot($)
   const stamp = `${folder}/codex/renewed`
   const last = await $.fs.stat(stamp).catch(() => undefined)
-  if (last === undefined || (await $.clock.now()) - last.mtimeMs < RENEW_MS || (await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'))) return
+  if (last === undefined || (await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'))) return
+  const reason = /^\{"reason":.*\}$/m.exec(await $.fs.read(stamp).catch(() => ''))?.[0]
+  const isDue = (await $.clock.now()) - last.mtimeMs >= (reason ? RETRY_MS : RENEW_MS)
+  if (!reason && !isDue) return
   const [{ program }, node] = [await codexHere($), await nodeHere($)]
-  if (node === undefined || !program?.replace(/\\/g, '/').startsWith(`${folder.replace(/\\/g, '/')}/`)) return
+  if (node === undefined || !isOurs(program, folder)) return
+  if (reason) {
+    notes.set('gpt', JSON.parse(reason).reason)
+    $.ui.invalidate('ui.render')
+  }
+  if (!isDue) return
   if (!(await takes($, stamp, last))) return
   await startDetached($, `${folder}/codex/renewed`, [node, `${$.plugin.root}/hooks/connect.mjs`, 'update', folder])
 }
@@ -291,7 +301,7 @@ async function offerType($: EngineInterface, company: Company) {
   }))
 }
 
-async function stopBridge($: EngineInterface, company: Company) {
+export async function stopBridge($: EngineInterface, company: Company) {
   running.delete(company)
   const token = processes.get(company)
   processes.delete(company)

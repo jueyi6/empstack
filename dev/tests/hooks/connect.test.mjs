@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { clipboardReaders } from "../../../plugin/hooks/lib/browser.mjs";
@@ -197,6 +197,24 @@ test("Codex signs in on its own page, or with a code where the browser is on ano
   assert.deepEqual([await here.next(), await here.next()], [{ at: "browser", url: "https://auth" }, { done: true }]);
   const far = connecting(t, args, { cwd });
   assert.deepEqual([await far.next(), await far.next()], [{ at: "browser", url: "https://code", code: "AB-12" }, { done: true }]);
+});
+
+test("Connect renews the Codex empstack installed, and goes on with the old one where that fails", async (t) => {
+  const folder = await codex(t, { account: { type: "chatgpt" } });
+  const native = process.platform === "win32" ? join("@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe") : join(".bin", "codex");
+  const installed = join(folder, "codex", "node_modules", native);
+  await mkdir(dirname(installed), { recursive: true });
+  await writeFile(installed, "");
+  // This Node, under the folder Codex was installed in.
+  await symlink(dirname(process.execPath), join(folder, "codex", "node"), "junction");
+  const program = join(folder, "codex", "node", basename(process.execPath));
+  // A registry where nothing listens.
+  const env = { npm_config_registry: "http://127.0.0.1:9/", npm_config_fetch_retry_mintimeout: "1", npm_config_cache: join(folder, "cache") };
+  const { next } = connecting(t, ["gpt", folder, program], { cwd: folder, env });
+  assert.deepEqual(await next(), { at: "installing" });
+  const { done, note } = await next();
+  assert.equal(done, true);
+  assert.match(note, /^Codex could not be updated: npm error/);
 });
 
 test("a Codex that is signed in connects at once, and a sign-in that fails says why", async (t) => {

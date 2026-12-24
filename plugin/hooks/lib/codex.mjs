@@ -33,6 +33,10 @@ export async function codexIn({ windows, folder, exists }) {
   return (await exists(program)) ? program : undefined;
 }
 
+// Whether `program` is the one empstack installed in its data folder.
+const slashed = (path) => path.replace(/\\/g, "/");
+export const isOurs = (program, folder) => Boolean(program) && slashed(program).startsWith(`${slashed(folder)}/codex/`);
+
 // The first version that keeps the person's own MCP tools out of a thread when asked to (gpt-bridge.mjs).
 export const OLDEST_CODEX = "0.179.0";
 const isOld = (version) => version.localeCompare(OLDEST_CODEX.replace(/\.0$/, ""), "en", { numeric: true }) < 0;

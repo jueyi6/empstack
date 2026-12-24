@@ -5634,6 +5634,35 @@ for (const [name, path, times] of [['the Codex empstack installed is renewed bes
     }
   })
 
+test('a renewal of the Codex empstack installed that failed is told in its row and tried again the next day', async ($, on) => {
+  const reason = 'Codex could not be updated: npm error code EBUSY'
+  const { runs, clock } = gptWorld(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '', '/data/codex/node_modules/.bin/codex': '', '/data/codex/renewed': `${JSON.stringify({ reason })}\n` } })
+  const renewals = () => runs.filter(argv => argv.slice(-2).join() === 'update,/data').length
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await clock.advance(3_600_000)
+  await $.session.start(START)
+  await settled()
+  expect([renewals(), (await linkRows(ui))[0], await ui.find({ type: 'Text', text: reason })]).toMatchObject([0, 'gpt: [connected] · disconnect', {}])
+  await clock.advance(24 * 3_600_000)
+  await $.session.start(START)
+  await settled()
+  expect(renewals()).toBe(1)
+  await ui.unmount()
+})
+
+test('Connect ends this session\'s bridge first where empstack installed Codex, since Windows replaces no program that runs', async ($, on) => {
+  const world = gptWorld(on, { language: '{"language":"English"}', env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '', '/data/codex/node_modules/.bin/codex': '' } })
+  await $.session.start(START)
+  await settled()
+  world.says('{"lost":"Sign in again"}\n')
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'connect:gpt' })
+  await settled()
+  expect([world.closed, world.opened.at(-1)!.slice(2)]).toEqual([['gpt-bridge.mjs'], ['gpt', '/data', '/data/codex/node_modules/.bin/codex']])
+  await ui.unmount()
+})
+
 test('of two sessions that start at once, one renews the Codex empstack installed', async ($, on) => {
   const { runs, clock } = gptWorld(on, { env: { PATH: '/usr/bin' }, disk: { '/usr/bin/node': '', '/data/codex/node_modules/.bin/codex': '', '/data/codex/renewed': '' } })
   await clock.advance(8 * 24 * 3_600_000)
