@@ -174,6 +174,21 @@ describe("a queued stack and who merges it", () => {
   });
 });
 
+it("writes a wait again only when it changes: fewer checks pending, or a new commit", async () => {
+  const pending = (...names: string[]) => names.map((name) => ghCheck(name, "IN_PROGRESS"));
+  const same = await watch(PR, () => ({ checks: pending("a", "b") }));
+  assert.equal(same.now, 3600);
+  assert.deepEqual(same.out.map((line) => JSON.parse(line).kind), ["WAITING", "TIMEOUT"]);
+  const changing = await watch(PR, (now) => ({
+    view: { headRefOid: now < 1200 ? "one" : "two" },
+    checks: now < 600 ? pending("a", "b") : pending("b"),
+  }));
+  assert.deepEqual(
+    changing.out.slice(0, -1).map((line) => JSON.parse(line)).map((v) => [v.headRefOid, v.reason.pending.length]),
+    [["one", 2], ["one", 1], ["two", 1]]
+  );
+});
+
 describe("what a verdict names", () => {
   const cases: readonly [string, number, GhAnswer][] = [
     ["READY", 0, {}],

@@ -575,6 +575,20 @@ export async function readRetrying<V>(args: {
     step: async () => ({ kind: "terminal", verdict: { kind: "READ", value: await args.read() } as const }),
   });
 }
+/** A wait is printed when this changes, not on every poll. */
+function waitKey(
+  frontier: T.PrContext,
+  headRefOid: string | null,
+  reason: T.QueueWaitReason
+): string {
+  const count =
+    reason.kind === "pending-checks"
+      ? reason.pending.length
+      : reason.kind === "merge-queue"
+        ? reason.unmergedCount
+        : "";
+  return `${reason.kind}:${frontier.number}:${headRefOid}:${count}`;
+}
 export async function runSimple(args: {
   readonly dependencies: RunDependencies;
   readonly contexts: T.NonEmpty<T.PrContext>;
@@ -586,6 +600,7 @@ export async function runSimple(args: {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
   const firstReadSettled = settleTracker(args.dependencies.clock);
   let lastTable: string | null = null;
+  let lastWaitKey: string | null = null;
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
     for (const context of args.contexts)
@@ -660,15 +675,18 @@ export async function runSimple(args: {
           args.mode
         ),
       };
-    args.dependencies.emit(
-      stamp({
-        kind: "WAITING",
-        terminal: false,
-        frontier: decision.frontier,
-        headRefOid: decision.headRefOid,
-        reason: decision.reason,
-      })
-    );
+    const key = waitKey(decision.frontier, decision.headRefOid, decision.reason);
+    if (key !== lastWaitKey)
+      args.dependencies.emit(
+        stamp({
+          kind: "WAITING",
+          terminal: false,
+          frontier: decision.frontier,
+          headRefOid: decision.headRefOid,
+          reason: decision.reason,
+        })
+      );
+    lastWaitKey = key;
     return {
       kind: "sleep",
       seconds: args.options.interval,
@@ -880,16 +898,7 @@ export function evaluateQueue(
     landing !== "merge-queue" && held !== null
       ? held
       : { kind: "merge-queue" as const, unmergedCount: active.length };
-  const key =
-    reason.kind === "pending-checks"
-      ? `pending:${frontier.number}:${reason.pending.length}`
-      : reason.kind === "mergeability-unknown"
-        ? `unknown:${frontier.number}`
-        : reason.kind === "no-checks"
-          ? `no-checks:${frontier.number}`
-          : reason.kind === "merge-queue"
-            ? `queue:${frontier.number}:${reason.unmergedCount}`
-            : `${reason.kind}:${frontier.number}`;
+  const key = waitKey(frontier, row.facts.headRefOid, reason);
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: key, unqueuedSince },

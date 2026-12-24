@@ -472,7 +472,7 @@ it("waits out a GitHub rate limit instead of spending the query-error budget", a
     assertMatches(verdict, { kind: "RETRY", failure: { kind: "rate-limited" }, retryInSeconds: 300 });
 });
 
-it("prints the --stack status table only when it changes", async () => {
+it("prints the --stack status table and the wait only when they change", async () => {
   let now = 0;
   const pending = fakeReader({ fastPath: { kind: "checks", checks: [pendingCheck()] } });
   const passed = fakeReader();
@@ -488,7 +488,7 @@ it("prints the --stack status table only when it changes", async () => {
   assertMatches(result, { kind: "READY" });
   assert.deepEqual(
     emitted.map((verdict) => verdict.kind),
-    ["STATUS", "WAITING", "WAITING", "WAITING", "STATUS", "WAITING", "WAITING", "WAITING"]
+    ["STATUS", "WAITING", "STATUS", "WAITING"]
   );
 });
 
