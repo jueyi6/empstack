@@ -484,3 +484,28 @@ test("Stop: a turn that ends on a question, or on a linked session it started or
   assert.match(ends("Is the first step done? Yes. Step 3 is next."), /- step 3 \(pending\)/);
   assert.match(ends("Sent.", call("SendMessage", { to: "worker-1", message: "go" })), /- step 3 \(pending\)/);
 });
+
+test("Stop: work this request started holds the checks, however Claude Code words its start; an id first seen in an earlier request does not", () => {
+  const { prompt, stop } = lab();
+  prompt("Run the build.", "p1");
+  for (const [id, text] of [
+    ["bth3yvow3", "Command did not complete within its 120s timeout and was moved to the background (ID: bth3yvow3). Output is being written to: /t/bth3yvow3.output."],
+    ["bq2", "Command was manually backgrounded by user with ID: bq2. Output is being written to: /t/bq2.output."],
+    ["wf3", "Workflow launched in background. Task ID: wf3\nTranscript dir: /t/x"],
+    ["m4", "The call moved to the background as task m4."],
+  ])
+    assert.equal(stop([todos("pending"), started(text)], { background_tasks: [{ id, type: "shell", status: "running" }] }), undefined, text);
+  const server = started("Command did not complete within its 120s timeout and was moved to the background (ID: srv1).");
+  const tasks = [{ id: "srv1", type: "shell", status: "running" }];
+  prompt("Now fix the bug.", "p2");
+  assert.match(stop([server, kickoff("Now fix the bug."), todos("pending"), started("srv1 is still running")], { background_tasks: tasks }), /- step 1 \(pending\)/);
+  assert.match(stop([kickoff("Now fix the bug."), todos("pending"), started("asrv12 done")], { background_tasks: tasks }), /- step 1 \(pending\)/);
+});
+
+test("SubagentStop: a suite the time limit moved to the background holds a background agent's checks", () => {
+  const { prompt, subStop } = lab();
+  prompt("Do the thing.", "p1");
+  const self = { id: events.SubagentStop.agent_id, type: "subagent", status: "running" };
+  const lines = [kickoff(WORKER_KICKOFF), started("Command did not complete within its 120s timeout and was moved to the background (ID: bsh9).")];
+  assert.equal(subStop(lines, { last_assistant_message: "Waiting.", background_tasks: [self, { id: "bsh9", type: "shell", status: "running" }] }), undefined);
+});

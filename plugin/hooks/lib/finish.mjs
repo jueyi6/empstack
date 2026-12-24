@@ -123,25 +123,29 @@ async function budget(input, io) {
 const runningTasks = (input) => (Array.isArray(input.background_tasks) ? input.background_tasks : []).filter((t) => t?.status === "running");
 const running = (input) => runningTasks(input).map((t) => String(t.id));
 
-const LAUNCHED = /running in background with ID: (\w+)|\bagentId: (\w+)|Monitor started \(task (\w+)/g;
-
-// The ids of the background work these lines launched.
-function* launched(lines) {
-  for (const line of lines) {
+// Those of `ids` that a tool result in these lines names. Claude Code words a start in many ways (asked for, moved by the time limit, Ctrl+B, a workflow), each with the id.
+function named(lines, ids) {
+  const patterns = [...ids].map((id) => [id, new RegExp(`(?<![\\w-])${id.replace(/[^\w-]/g, "\\$&")}(?![\\w-])`)]);
+  const found = new Set();
+  for (const line of patterns.length ? lines : []) {
     const content = line?.type === "user" ? line.message?.content : undefined;
     if (!Array.isArray(content)) continue;
-    for (const block of content)
-      if (block?.type === "tool_result") for (const m of textOf(block.content).matchAll(LAUNCHED)) yield m[1] ?? m[2] ?? m[3];
+    for (const block of content) {
+      if (block?.type !== "tool_result") continue;
+      const text = textOf(block.content);
+      for (const [id, pattern] of patterns) if (text.includes(id) && pattern.test(text)) found.add(id);
+    }
   }
+  return found;
 }
 
 // The lead is woken when a running subagent, or work it launched in this request, ends, so its turn is not over.
 // A dev server or Monitor from an earlier request may run all session and holds nothing.
-function leadWaits(input, cycleLines) {
+function leadWaits(input, lines, start) {
   const tasks = runningTasks(input);
   if (tasks.some((t) => t.type === "subagent")) return true;
-  const ids = new Set(tasks.map((t) => String(t.id)));
-  return ids.size > 0 && [...launched(cycleLines)].some((id) => ids.has(id));
+  const earlier = named(lines.slice(0, start), running(input));
+  return named(lines.slice(start), running(input).filter((id) => !earlier.has(id))).size > 0;
 }
 
 const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
@@ -166,9 +170,7 @@ function waitsOnOthers(input, lines, cycleLines) {
 // session's list also holds other agents' work.
 function waitingOnOwn(input, lines) {
   const ids = new Set(running(input));
-  if (!ids.delete(String(input.agent_id)) || !ids.size) return false;
-  for (const id of launched(lines)) if (ids.has(id)) return true;
-  return false;
+  return ids.delete(String(input.agent_id)) && named(lines, ids).size > 0;
 }
 
 function kickoff(lines) {
@@ -216,8 +218,9 @@ export async function stop(input, io) {
   const bugReviewLeft = !reasons.includes("bugReview");
   if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
   const lines = await recentLines(input, io);
-  const cycleLines = lines.slice(cycleStart(lines, b.cycle));
-  if (leadWaits(input, cycleLines)) return;
+  const start = cycleStart(lines, b.cycle);
+  if (leadWaits(input, lines, start)) return;
+  const cycleLines = lines.slice(start);
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
   if (planLeft && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
@@ -257,7 +260,7 @@ export async function replyLanguage(input, io) {
   const cycle = (await readDoc(input, io, "cycle"))?.id ?? "none";
   if ((await facts(input, io, "language", cycle)).length) return;
   const lines = await recentLines(input, io);
-  if (leadWaits(input, lines.slice(cycleStart(lines, cycle)))) return;
+  if (leadWaits(input, lines, cycleStart(lines, cycle))) return;
   const { letters, ratio } = share(currentReply(input, lines), language);
   if (letters < REPLY_LETTERS || ratio >= MINIMUM) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
