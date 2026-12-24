@@ -104,7 +104,7 @@ async function gate($: EngineInterface, name: string, at: string, isRetry = fals
     return { color: 'gray', does: [], traces: [], harmful: [], unresolved: [{ file: '.', why: 'failed', detail: String((error as Error)?.message ?? error).slice(0, 200) }], isChecked: false, isAllowed: false }
   })
   if (verdict.color === 'none' || verdict.isAllowed) return
-  const stopped = (choice: Choice) => ({ denial: denial(name, verdict, choice), told: told(name, verdict, choice, words, skill.dir) })
+  const stopped = (choice: Choice, said?: string) => ({ denial: denial(name, verdict, choice, said), told: told(name, verdict, choice, words, skill.dir) })
   if (outside.has(skill.dir)) return stopped('sent')
   const goOn = !verdict.isChecked ? words.again : canRun(verdict) ? words.run : undefined
   const options: [string, string, ...string[]] = verdict.isChecked ? [words.stop, words.off, ...(canAskOutside(verdict) ? [words.outside] : []), ...(goOn ? [goOn] : [])] : [words.stop, words.again]
@@ -114,7 +114,7 @@ async function gate($: EngineInterface, name: string, at: string, isRetry = fals
     return stopped('sent')
   }
   if (answer === words.off) return stopped(await turnedOff($, skill.dir))
-  if (!goOn || answer !== goOn) return stopped(answer === undefined ? 'none' : 'stop')
+  if (!goOn || answer !== goOn) return stopped(answer === undefined ? 'none' : 'stop', answer !== undefined && !options.includes(answer) ? answer : undefined)
   if (!verdict.isChecked) return gate($, name, at, true)
   $.ui.toast(words.kept(name))
   await allowSkill(skill, verdict, files).catch(error => report($, 'skill security check', error))

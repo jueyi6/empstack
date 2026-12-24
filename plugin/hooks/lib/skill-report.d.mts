@@ -10,4 +10,4 @@ export type Choice = 'none' | 'stop' | 'off' | 'sent'
 export function told(name: string, verdict: Verdict, choice: Choice, words: Words, dir: string): string
 export function installDenial(malware: Malware[]): string
 export function unfinishedDenial(what: string, error: { kind: 'throw' | 'timeout'; message?: string }): string
-export function denial(name: string, verdict: Verdict, choice: Choice): string
+export function denial(name: string, verdict: Verdict, choice: Choice, said?: string): string

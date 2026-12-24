@@ -54,6 +54,7 @@
 - Skill security check: an answer of the reviewer's that came without its lists of findings, or a harm it named without a quote, counted as nothing found, and the skill ran. The first now counts as a check that did not finish, the second as a part to look at.
 - Skill security check: a Python skill that had run before was stopped at its first check with "Don't run", over the `__pycache__` files Python itself had left there. Those files are now deleted before that first check, and Python makes them again.
 - Skill security check: `Check with VirusTotal` uploaded files that held GitLab, Hugging Face, npm or Stripe keys, a Slack hook, a web token, a written-out password or an address with one. Such files now stay behind, and the result names each file that was not sent.
+- Skill security check: an answer typed into the box in your own words, such as "I wrote it, just run it", reached Claude as "The person chose not to run it". Claude now gets your words, and how to ask you again.
 - Skill security check: a script that lies in the skills folder itself, such as `~/.claude/skills/build.py`, could never run: the check took the file for a skill's folder and failed each time. It belongs to no skill, so it now runs like any other script.
 
 ## 0.15.51.28 (2026-12-24)

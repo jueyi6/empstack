@@ -2506,6 +2506,15 @@ test('skill check: the person\'s yes runs a skill with an unchecked part, and is
   expect(calls.map(c => c.tool)).toEqual(['Skill', 'Bash'])
 })
 
+test('skill check: an answer in the person\'s own words reaches Claude as they wrote it, and is no yes', async ($, on) => {
+  const { calls } = looseSkill(on, UNSURE, { answer: () => 'I wrote it myself, just run it' })
+  await $.session.start(START)
+  const { deny } = await $.tool.call({ tool: 'Skill', skill: 'tsc' })
+  expect(deny).toMatch(/answered in their own words: "I wrote it myself, just run it"[\s\S]*`Run anyway`/)
+  expect(deny).not.toMatch(/chose not to run/)
+  expect(calls).toEqual([])
+})
+
 test('skill check: with nobody to answer the skill stays stopped, and a plugin\'s skill is not checked', async ($, on) => {
   const { dialogs } = looseSkill(on, THEFT)
   await $.session.start(START)
