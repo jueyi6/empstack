@@ -1,13 +1,13 @@
 // The finish checks: what a turn or a subagent's run may not end without.
 import { asksCompaction } from "./compaction.mjs";
-import { agentKey } from "./identity.mjs";
+import { agentKey, resolvePath } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
 import { agentFile, isPrompt, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
-import { scan, unvisitedUses } from "./reach.mjs";
+import { repoRoot, scan, unvisitedUses } from "./reach.mjs";
 import { folded, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
-import { addedText } from "./prose.mjs";
+import { addedText, isThrowaway } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
 import { readSwitches } from "./switchboard.mjs";
 import { isHeadless } from "./te/config.mjs";
@@ -54,21 +54,52 @@ function removedText(name, input, original) {
   return edits.map((e) => addedText("Edit", { old_string: e?.new_string, new_string: e?.old_string })).join("\n");
 }
 
-// Lines of code that successful edits added inside the project and no later edit took out, by file as first spelled; scratch files outside it or under .empstack/ do not count.
-function addCode(byFile, lines, cwd) {
+const HEREDOC = /^(.*)(?<!<)<<-?[ \t]*(['"]?)(\w+)\2(.*)\n([\s\S]*?)\n[ \t]*\3[ \t\r]*$/gm;
+const WORD = String.raw`("[^"\n]+"|'[^'\n]+'|[^\s;|&<>()"']+)`;
+const CAT_TO = new RegExp(String.raw`(?:^|[\s;&|(])cat\s(?:.*?[^\d&>])??(>>?)\s*${WORD}`);
+const TEE_TO = new RegExp(String.raw`(?:^|[\s;&|(])tee\s+(-a\s+)?${WORD}`);
+const CD = new RegExp(String.raw`(?:^|[;&|(\n])\s*cd\s+${WORD}`, "g");
+const bare = (word) => word.replace(/^(["'])(.*)\1$/, "$2");
+
+// The files a shell command wrote with `cat` or `tee` from a heredoc, the one shell write whose text the command holds.
+function* heredocWrites(command, cwd) {
+  if (!command.includes("<<")) return;
+  for (const m of command.matchAll(HEREDOC)) {
+    const line = m[1] + m[4];
+    const [, how, path] = TEE_TO.exec(line) ?? CAT_TO.exec(line) ?? [];
+    const cd = [...command.slice(0, m.index + m[1].length).matchAll(CD)].at(-1)?.[1] ?? ".";
+    if (!path || /[$`~]/.test(path + cd)) continue;
+    const drive = (p) => (/^[A-Za-z]:/.test(cwd) ? p.replace(/^\/([A-Za-z])(?=\/)/, "$1:") : p);
+    const file = drive(resolvePath(drive(resolvePath(cwd, bare(cd))), bare(path)));
+    yield { file, added: m[5], isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
+  }
+}
+
+// What each successful call wrote: the lines it added and took out, or with `isWhole` the file's whole text.
+function* writes(lines, cwd) {
   const { results } = scan(lines);
+  const cwds = new Map(lines.flatMap((l) => (l?.type === "assistant" && l.cwd ? [...toolUses([l])].map((u) => [u.id, l.cwd]) : [])));
   for (const { id, name, input } of toolUses(lines)) {
-    const file = String(input?.file_path ?? "");
     const result = results.get(id);
-    if (!result || result.failed || !CODE.test(file) || !within(cwd, file) || THROWAWAY.test(file)) continue;
-    const at = byFile.get(folded(file)) ?? { file, n: 0, added: new Map() };
-    for (const line of linesOf(removedText(name, input, result.original))) {
+    if (!result || result.failed) continue;
+    if (name === "Bash") yield* heredocWrites(String(input?.command ?? ""), cwds.get(id) ?? cwd);
+    else yield { file: String(input?.file_path ?? ""), added: addedText(name, input, result.original), removed: removedText(name, input, result.original) };
+  }
+}
+
+// Lines of code that calls added and no later one took out, by file as first spelled.
+function addCode(byFile, lines, cwd) {
+  for (const { file, added, removed, isWhole } of writes(lines, cwd)) {
+    if (!CODE.test(file) || THROWAWAY.test(file)) continue;
+    const seen = byFile.get(folded(file));
+    const at = seen && !isWhole ? seen : { file: seen?.file ?? file, n: 0, added: new Map() };
+    for (const line of linesOf(removed)) {
       const n = at.added.get(line);
       if (!n) continue;
       at.added.set(line, n - 1);
       at.n--;
     }
-    for (const line of linesOf(addedText(name, input, result.original))) {
+    for (const line of linesOf(added)) {
       at.added.set(line, (at.added.get(line) ?? 0) + 1);
       at.n++;
     }
@@ -79,20 +110,23 @@ function addCode(byFile, lines, cwd) {
 const total = (byFile) => [...byFile.values()].reduce((sum, f) => sum + f.n, 0);
 const IN_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?=[\\/])/;
 
-// The code this request leaves behind, by file. A file that is gone does not count; one from a worktree merged and removed counts as the project's.
+// The code this request leaves behind in the project, by file. The project is the checkout, since the shell may stand in a subfolder.
+// A file that is gone does not count; one from a worktree merged and removed counts as the project's.
 async function codeLeft(transcripts, input, io) {
   const byFile = new Map();
   for (const t of transcripts) addCode(byFile, t, input.cwd);
-  if (total(byFile) < BUG_REVIEW_LINES) return byFile;
   const left = new Map();
+  if (total(byFile) < BUG_REVIEW_LINES) return { root: input.cwd, byFile: left };
+  const root = (await repoRoot(input.cwd, new Map(), io)) ?? input.cwd;
   for (const { file, n } of byFile.values()) {
+    if (!within(input.cwd, file) && (!within(root, file) || isThrowaway(file))) continue;
     let at = file;
     if (n && !(await io.exists(at))) at = file.replace(IN_WORKTREE, "");
     if (!n || !(await io.exists(at))) continue;
     const seen = left.get(folded(at));
     left.set(folded(at), { file: seen?.file ?? at, n: (seen?.n ?? 0) + n });
   }
-  return left;
+  return { root, byFile: left };
 }
 
 // The lead's lines of this request, then each of its subagents'.
@@ -134,8 +168,8 @@ const reviewsBugs = async (io) => {
 const BRIEF_START = BUG_BRIEF.slice(0, BUG_BRIEF.indexOf("\n"));
 const startedReview = (lines) => [...toolUses(lines)].some((u) => u.name === "Agent" && String(u.input?.prompt ?? "").includes(BRIEF_START));
 
-function bugReview(cwd, byFile, n) {
-  const from = String(cwd).replace(/[\\/]+$/, "").length + 1;
+function bugReview(root, byFile, n) {
+  const from = String(root).replace(/[\\/]+$/, "").length + 1;
   return [
     `This request added ${n} lines of code to:`,
     ...capped([...byFile.values()].map(({ file }) => `- ${file.slice(from)}`)),
@@ -285,9 +319,9 @@ export async function stop(input, io) {
   }
   if (simplifyLeft || bugReviewLeft) {
     const transcripts = await withAgents(input, cycleLines, io);
-    const byFile = await codeLeft(transcripts, input, io);
+    const { root, byFile } = await codeLeft(transcripts, input, io);
     const n = total(byFile);
-    if (bugReviewLeft && n >= BUG_REVIEW_LINES && !startedReview(cycleLines) && (await reviewsBugs(io))) checks.bugReview = bugReview(input.cwd, byFile, n);
+    if (bugReviewLeft && n >= BUG_REVIEW_LINES && !startedReview(cycleLines) && (await reviewsBugs(io))) checks.bugReview = bugReview(root, byFile, n);
     if (simplifyLeft) {
       const note = simplify(input, transcripts, n);
       if (note) checks.simplify = note;

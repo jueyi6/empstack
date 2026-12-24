@@ -109,7 +109,7 @@ function* edits(lines, results) {
   }
 }
 
-async function repoRoot(dir, cache, io) {
+export async function repoRoot(dir, cache, io) {
   if (!cache.has(dir)) {
     const up = parent(dir);
     cache.set(dir, (await io.exists(inside(dir, ".git"))) ? dir : up === dir ? null : await repoRoot(up, cache, io));

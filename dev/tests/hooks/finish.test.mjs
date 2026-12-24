@@ -606,3 +606,32 @@ test("SubagentStop: an agent whose answer is a StructuredOutput call has reporte
   const result = { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: answer.message.content[0].id, content: "Structured output provided successfully" }] } };
   for (const brief of ["Judge it.", WORKER_KICKOFF]) assert.equal(subStop([kickoff(brief), said("Checking."), answer, result], { last_assistant_message: "" }), undefined, brief);
 });
+
+const bash = (command, cwd, outcome) => {
+  const [use, result] = ran(call("Bash", { command }), outcome);
+  return [{ ...use, cwd }, result];
+};
+
+test("Stop: code a shell heredoc wrote counts, whichever way its path is given", () => {
+  const { prompt, stop } = codeLab();
+  for (const [i, [head, cwd]] of [
+    ["cat > src/a.ts <<'EOF'", "/home/u/lab"],
+    ["cat <<EOF > \"/home/u/lab/src/a.ts\"", "/home/u"],
+    ["cd /home/u/lab/src && cat >> a.ts << \"EOF\"", "/home/u/lab"],
+    ["mkdir -p src\ntee src/a.ts > /dev/null <<-EOF", "/home/u/lab"],
+  ].entries()) {
+    prompt("Build it.", `p${i}`);
+    assert.match(stop([bash(`${head}\n${code(30)}\nEOF\nnode --test`, cwd)]) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/, head);
+  }
+  prompt("Look.", "q1");
+  assert.equal(stop([bash(`cat > src/a.ts <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab", { error: "Permission denied" })]), undefined);
+  assert.equal(stop([bash(`cat > /tmp/probe.mjs <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab")]), undefined);
+  assert.equal(stop([bash(`node --input-type=module <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab")]), undefined);
+  assert.equal(stop([bash(`cat > src/a.ts <<'EOF'\n${code(15)}\nEOF`, "/home/u/lab"), bash(`cat > src/a.ts <<'EOF'\n${code(15)}\nEOF`, "/home/u/lab")]), undefined);
+});
+
+test("Stop: edits elsewhere in the checkout count when the shell moved into a subfolder", () => {
+  const { prompt, stop } = codeLab({ TEST_EXISTS: "^/home/u/lab(/src/.*|/.git)$" });
+  prompt("Build it.", "p1");
+  assert.match(stop([write("/home/u/lab/src/a.ts", 30)], { cwd: "/home/u/lab/plugin/hooks" }), /added 30 lines of code to:\n- src\/a\.ts\n/);
+});

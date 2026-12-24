@@ -22,6 +22,7 @@
 - The terminal's `/model` list takes only the newest GPT and Gemini model of each kind, as the sidebar does: 11 rows where both companies gave 27. The company's default, the model you use, the one a `gpt model` or `gemini model` line names and any with an autocompact size stay. `/model` and an older name still works.
 - For maintainers: the GPT bridge and Totals programs are now each run by a test. Every test passed with a syntax error in either.
 - "Do only step 1 today" or "stop here" no longer pushes Claude past that point: the reminder about open plan steps now lets it say in one line that you asked it to stop, with the steps left open. In plan mode the reminder does not come.
+- The bug hunt and the `simplify` reminder now count code that Claude wrote with a shell heredoc (`cat > file <<EOF`), and edits anywhere in the checkout when the shell stands in a subfolder. A large change made that way ended with no review. Files changed by `sed` or a script still do not count.
 
 ### Fixed
 
