@@ -193,6 +193,17 @@ test("a git command that names no URL counts for the host of its remote, and gh 
   }
 });
 
+test("what a model is shown of a session has the repository's own path taken out, whatever its folders are called, and no key", needsPython, () => {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-digest-"));
+  const repo = join(dir, "checkout-1234567890-abcdefghij");
+  mkdirSync(join(repo, ".git"), { recursive: true });
+  const calls = [[`cd ${repo} && npm run build`, `Exit code 2\n${repo}/src/a.ts: error TS2304: no name`, true], [`npm test --token ${SECRET} https://me:${SECRET}@example.com/x`, "ok"]];
+  const digest = inPython('import json, sys\nfrom tokeneconomizer.microskills import distiller\nq = json.load(sys.stdin)\nprint(json.dumps(distiller.build_generic_digest("r", q["log"], "s")))', { log: shellLog(join(dir, "s.jsonl"), repo, calls) });
+  assert.deepEqual(digest.failed_commands, [{ cmd: "npm run build", error: "src/a.ts: error TS2304: no name" }]);
+  assert.equal(digest.check_commands[0], "npm run build");
+  assert.ok(!JSON.stringify(digest).includes(SECRET), JSON.stringify(digest));
+});
+
 test("this machine and its own network are no host a fact tells of", needsPython, () => {
   const local = ["localhost:3000", "app.localhost", "127.0.0.1:8080", "0.0.0.0:80", "[::1]:5173", "10.1.2.3", "192.168.0.4", "172.20.0.2", "nas.local", "host.docker.internal", "db"];
   assert.deepEqual(learn(times(5, local.map(refused))).last.facts, []);

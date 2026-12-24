@@ -117,13 +117,15 @@ def load_calls(fp):
     return [(tool_kind(uses[t][0]), uses[t][1], res.get(t, "")) for t in order]
 
 
-def bash_cmds(calls):
+def bash_cmds(calls, roots=()):  # empstack: `roots`, whose paths are made relative
+    near = (lambda t: _relative(t or "", roots)) if roots else (lambda t: t)  # empstack
     out = []
     for tool, args, res in calls:
         if tool in SHELL_TOOLS:
             # empstack: the window of these is saved, and shown to a model.
-            out.append((redact.command(args.get("command") or args.get("cmd") or ""),
-                        redact.text(res)))
+            # empstack: relative first, as the masking can take a folder's name for a key
+            out.append((redact.command(near(args.get("command") or args.get("cmd") or "")),  # empstack
+                        redact.text(near(res))))  # empstack
     return out
 
 
@@ -229,12 +231,13 @@ def build_generic_digest(repo, transcript_path, iid, resolved=None):
     cmds = bash_cmds(calls)
     start = next((c for c in call_cwds(transcript_path) if c), None)
     roots = sorted({r for r in (start, repository_top(start)) if r}, key=len, reverse=True)
+    near = bash_cmds(calls, [r for r in roots if r != "/"])  # empstack: "/" would take URLs apart
     out_blob = "\n".join(o for _, o in cmds)
     failed, seen = [], set()
-    for c, o in cmds:
+    for c, o in near:  # empstack
         if not _command_failed(o):
             continue
-        row = (_templates([_relative(c, roots)], cap=1) or [""])[0], error_signature(o, roots)
+        row = (_templates([c], cap=1) or [""])[0], error_signature(o, roots)  # empstack
         if row not in seen:
             seen.add(row)
             failed.append({"cmd": row[0], "error": row[1]})
@@ -243,8 +246,8 @@ def build_generic_digest(repo, transcript_path, iid, resolved=None):
         "resolved": bool(resolved) if resolved is not None else None,
         "edited_files": sorted(edited_files(calls)),
         "n_cmds": len(cmds),
-        "cmd_templates": _templates(_relative(c, roots) for c, _ in cmds),
-        "check_commands": _templates(_relative(c, roots) for c, _ in cmds
+        "cmd_templates": _templates(c for c, _ in near),  # empstack
+        "check_commands": _templates(c for c, _ in near  # empstack
                                      if CHECK_RE.search(c))[:6],
         "failed_commands": failed[:6],
         "missing_command": bool(MISSING_CMD_RE.search(out_blob)),

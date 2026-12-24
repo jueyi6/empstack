@@ -186,6 +186,7 @@
 - `/empstack:te-toolprune measure`: the command's text now says that it sends two small paid requests.
 - Loop guard: files changed from PowerShell (`Set-Content`, `Add-Content`, `Out-File`, `[IO.File]::WriteAllText`), `py -3 -c`, `C:\...\python.exe -c`, `node -e`, `find -exec sed -i` or `xargs sed -i` now count as edits. A turn that edited this way looked as if it had changed nothing.
 - Loop guard: rspec's `5 examples, 2 failures` counts as a failed run where the exit status is unknown.
+- With `microskills=on`, the model that proposes facts is shown a session's commands without the repository's own path again. A folder with letters and digits in its long name was masked first, so `npm run build` read `cd /home/me/… && npm run build`.
 
 ## 0.15.51.28 (2026-12-24)
 
