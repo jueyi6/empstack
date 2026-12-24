@@ -32,7 +32,6 @@ const cleanCi = {
   hadPreviousPassingCi: false,
   github: {
     kind: "allowed",
-    basis: "merge-state",
     mergeStateStatus: "CLEAN",
     headRollupState: "SUCCESS",
   },
@@ -68,7 +67,6 @@ void ready;
 // reformat cannot drift the directive away from the line that actually errors.
 const refused = {
   kind: "allowed",
-  basis: "rollup",
   mergeStateStatus: "BLOCKED",
   headRollupState: "FAILURE",
 } as const;
@@ -78,6 +76,12 @@ const refusalIsNotAllowed: GitHubMergeAllowed = refused;
 
 // @ts-expect-error CI cannot be clean while GitHub refuses the merge.
 const refusalIsNotClean: CiClean = { ...cleanCi, github: refused };
+
+const held = { kind: "held", mergeStateStatus: "BLOCKED", headRollupState: null } as const;
+const heldPr = { ...readyPr, proof: { ...readyPr.proof, ci: { ...cleanCi, github: held } } };
+
+// @ts-expect-error READY cannot carry a merge that GitHub holds.
+const readyWhileHeld: ReadyPr = heldPr;
 
 // @ts-expect-error READY cannot carry the failing-checks exit code.
 const readyWithBlockerExit: ReadyVerdict = { ...ready, exitCode: 4 };
@@ -89,5 +93,6 @@ const readyWithoutProof: ReadyPr = unprovenPr;
 
 void refusalIsNotAllowed;
 void refusalIsNotClean;
+void readyWhileHeld;
 void readyWithBlockerExit;
 void readyWithoutProof;

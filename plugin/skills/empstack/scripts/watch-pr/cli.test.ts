@@ -3,7 +3,15 @@ import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type CliRuntime, main, parseArgs } from "./cli.ts";
-import { assertMatches, fakeReader, passingCheck, pendingCheck } from "./fakes.test-helper.ts";
+import {
+  type GhAnswer,
+  assertMatches,
+  fakeGh,
+  fakeReader,
+  ghCheck,
+  passingCheck,
+  pendingCheck,
+} from "./fakes.test-helper.ts";
 import { GhGitHubReader, WatcherQueryError, spawnCommand } from "./github.ts";
 import { renderJson, renderPretty } from "./render.ts";
 import type { GitHubReader, WatcherVerdict } from "./types.ts";
@@ -35,6 +43,97 @@ function testRuntime(reader: GitHubReader): {
     },
   };
 }
+
+// main() on a clock that only its own sleeps move, against a gh whose answers depend on that clock.
+async function watch(argv: readonly string[], answer: (now: number, pr: number) => GhAnswer) {
+  let now = 0;
+  const calls: string[] = [];
+  const harness = testRuntime(new GhGitHubReader(fakeGh((pr) => answer(now, pr), calls)));
+  const clock = {
+    ...harness.runtime.clock,
+    now: () => now,
+    async sleep(seconds: number) {
+      now += seconds;
+      if (now > 200_000) throw new Error("watch-pr never ends");
+    },
+  };
+  const code = await main(["--owner", "o", "--repo", "r", ...argv], { ...harness.runtime, clock });
+  const last = harness.stdout.at(-1) ?? "";
+  return { code, now, calls, out: harness.stdout, last };
+}
+const PR = ["--pr", "1"];
+const PRETTY = [...PR, "--pretty"];
+
+describe("READY only when GitHub's merge state allows it", () => {
+  it("waits, then times out naming the state, while GitHub reports BLOCKED with green checks", async () => {
+    const blocked = () => ({ view: { mergeStateStatus: "BLOCKED" } });
+    const { code, now, last } = await watch(PRETTY, blocked);
+    assert.equal(code, 5, last);
+    assert.equal(now, 3600);
+    assert.match(last, /^TIMEOUT: GitHub holds the merge \(mergeStateStatus=BLOCKED\)/);
+    assert.match((await watch([...PRETTY, "--status-only"], blocked)).last, /\| ✅ \| ✅ \| ⏳ blocked by a base branch rule \|\n$/);
+    assertMatches(JSON.parse((await watch([...PR, "--stack"], blocked)).last), { kind: "TIMEOUT", reason: { kind: "merge-blocked" } });
+  });
+
+  it("stays a wait when an owner's Code Review Gate is what blocks, and counts for nothing when it blocks nothing", async () => {
+    const gate = (mergeStateStatus: string) => () => ({
+      view: { mergeStateStatus },
+      checks: [ghCheck("ci"), ghCheck("Code Review Gate", "PENDING")],
+      rollup: "PENDING" as const,
+    });
+    assertMatches(JSON.parse((await watch(PR, gate("BLOCKED"))).last), { kind: "TIMEOUT", reason: { kind: "merge-blocked" } });
+    assert.equal((await watch(PR, gate("CLEAN"))).code, 0);
+  });
+
+  it("waits while mergeStateStatus is UNKNOWN beside MERGEABLE", async () => {
+    const { code, last } = await watch(PRETTY, (now) => ({ view: { mergeStateStatus: now < 90 ? "UNKNOWN" : "BEHIND" } }));
+    assert.equal(code, 6, last);
+    assert.match(last, /^BLOCKER: behind-base/);
+  });
+
+  it("waits while the commit's own rollup is not finished", async () => {
+    for (const state of ["PENDING", "EXPECTED"] as const) {
+      const { code, now } = await watch(PR, (now) => ({ rollup: now < 300 ? state : "SUCCESS" }));
+      assert.equal(code, 0);
+      assert.equal(now, 300);
+    }
+  });
+
+  it("does not trust one quick check in the first minute of a commit", async () => {
+    const quick = [ghCheck("cla-bot")];
+    const { code, last } = await watch(PRETTY, (now) => ({ checks: now < 20 ? quick : [...quick, ghCheck("test", "FAILURE")] }));
+    assert.equal(code, 4, last);
+    // A push while watching starts the minute over.
+    const pushed = await watch([...PR, "--interval", "30"], (now) =>
+      now < 60
+        ? { checks: [ghCheck("ci", "IN_PROGRESS")] }
+        : { view: { headRefOid: "pushed" }, checks: now < 90 ? quick : [...quick, ghCheck("test", "FAILURE")] }
+    );
+    assert.equal(pushed.code, 4, pushed.last);
+  });
+
+  it("says that no checks were reported instead of that none failed", async () => {
+    const none = await watch(PRETTY, () => ({ checks: [], rollup: null }));
+    assert.equal(none.code, 0);
+    assert.match(none.last, /^READY: .*, no checks were reported on this commit, no approval missing/);
+    assert.doesNotMatch(none.last, /no failing/);
+    assertMatches(JSON.parse((await watch(PR, () => ({ checks: [], rollup: null }))).last), { scope: { pr: { proof: { ci: { kind: "ci-none" } } } } });
+    const earlier = await watch(PRETTY, () => ({ checks: [], rollup: null, previousRollup: "SUCCESS" }));
+    assert.match(earlier.last, /no checks were reported on this commit \(an earlier commit of the PR had passing ones\)/);
+    const stack = await watch(["--pr", "1", "--stack", "--pretty"], (_, pr) => ({
+      open: [[1, "main"], [2, "feature-1"]],
+      ...(pr === 2 ? { checks: [], rollup: null } : {}),
+    }));
+    assert.match(stack.last, /^READY: .*no failing or pending checks \(none were reported on #2\)/);
+  });
+
+  it("shows a conflict in the table before a draft or a missing approval", async () => {
+    for (const view of [{ isDraft: true }, { reviewDecision: "REVIEW_REQUIRED" }]) {
+      const { last } = await watch([...PRETTY, "--status-only"], () => ({ view: { ...view, mergeable: "CONFLICTING" } }));
+      assert.match(last, /\| ⚠️ conflict \|\n$/);
+    }
+  });
+});
 
 describe("parseArgs", () => {
   it("uses the specified defaults", () => {
@@ -298,11 +397,11 @@ describe("main", () => {
       return reader.currentPr(pr);
     };
     const harness = testRuntime({ ...reader, currentPr });
-    const slept: number[] = [];
-    const runtime = { ...harness.runtime, clock: { ...harness.runtime.clock, sleep: async (seconds: number) => void slept.push(seconds) } };
+    let now = 0;
+    const runtime = { ...harness.runtime, clock: { ...harness.runtime.clock, now: () => now, sleep: async (seconds: number) => void (now += seconds) } };
     assert.equal(await main(["--pr", "1"], runtime), 0);
-    assert.deepEqual(harness.stdout.map((line) => JSON.parse(line).kind), ["RETRY", "READY"]);
-    assert.equal(slept.length, 1);
+    assert.deepEqual(harness.stdout.map((line) => JSON.parse(line).kind), ["RETRY", "WAITING", "READY"]);
+    assert.equal(now, 360);
   });
 
   it("ends at once with exit 7 when the folder has no remote or the branch no PR", async () => {

@@ -134,6 +134,7 @@
 - Sidebar: a `claude -p` run whose command changed to another folder first shows its tokens when it ends. It showed none, as Claude Code gives no time for the folder its transcript is in.
 - ChatGPT: where the only Codex is the one in an editor's extension or OpenAI's desktop app, the newest copy is used. An older one could be, when an update had left it behind.
 - Sidebar: a background `claude -p` run stays "running" while its command waits for input or a monitor reports something, and one Claude Code stopped reads "stopped". Any notice about it turned the row to "completed".
+- The PR watcher says `READY` only when GitHub would take the merge. It said so for a PR that GitHub reports as `BLOCKED`, for instance by a required check that never ran, and seconds after a push when only a quick bot had answered. It now waits, names `BLOCKED` when the time runs out, and watches a commit for a minute before it calls it ready, so a PR that is green already takes that minute too. A PR with no checks is still ready, and the text says that there were none. The status table shows the block, and a merge conflict that a draft or a missing approval used to hide.
 
 ## 0.15.51.28 (2026-12-24)
 

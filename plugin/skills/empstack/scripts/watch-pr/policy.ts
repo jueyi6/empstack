@@ -17,15 +17,13 @@ export function assessGitHubMerge(args: {
         headRollupState: args.headRollupState,
       };
     return {
-      kind: "allowed",
-      basis: "rollup",
+      kind: "held",
       mergeStateStatus: args.mergeStateStatus,
       headRollupState: args.headRollupState,
     };
   }
   return {
     kind: "allowed",
-    basis: "merge-state",
     mergeStateStatus: args.mergeStateStatus,
     headRollupState: args.headRollupState,
   };
@@ -56,21 +54,21 @@ const AUTOMATION_TOKENS = [
   "pr review automation",
   "review automation",
 ] as const;
-// A repository with no CI reports no checks for good. A push can also show
-// none for a few seconds before GitHub attaches its checks. A head commit
-// still without checks this long after the first read that saw none is clean.
-const NO_CHECKS_GRACE_SECONDS = 60;
-/** Answers whether a PR's head commit has had no checks for the grace. */
-export type NoChecksSettled = (facts: T.PullRequestFacts) => boolean;
-export function noChecksTracker(clock: WatchClock): NoChecksSettled {
+// GitHub attaches a push's checks one by one: a CLA bot answers in seconds,
+// before Actions has started. So what a commit shows counts only this long
+// after the first read of that commit, no checks at all included.
+const SETTLE_SECONDS = 60;
+/** Answers whether a PR's head commit was first read SETTLE_SECONDS ago. */
+export type Settled = (row: T.PrSnapshot) => boolean;
+export function settleTracker(clock: WatchClock): Settled {
   const firstSeen = new Map<string, number>();
-  return (facts) => {
-    const { owner, repo, number } = facts.context;
-    const key = `${owner}/${repo}#${number}@${facts.headRefOid}`;
+  return (row) => {
+    const { owner, repo, number } = row.context;
+    const key = `${owner}/${repo}#${number}@${row.facts.headRefOid}`;
     const now = clock.now();
     const first = firstSeen.get(key) ?? now;
     firstSeen.set(key, first);
-    return now - first >= NO_CHECKS_GRACE_SECONDS;
+    return now - first >= SETTLE_SECONDS;
   };
 }
 export async function readSnapshot(args: {
@@ -78,7 +76,6 @@ export async function readSnapshot(args: {
   readonly context: T.PrContext;
   readonly pendingHistory: "include" | "omit";
   readonly allowDraft: boolean;
-  readonly noChecksSettled?: NoChecksSettled;
 }): Promise<T.PrSnapshot> {
   const facts = await args.reader.pullRequest(args.context);
   if (facts.state === "MERGED" || facts.mergedAt !== null)
@@ -134,11 +131,15 @@ export async function readSnapshot(args: {
       };
     else if (pending !== null)
       ci = { ...base, kind: "ci-pending", failed: [], pending };
-    else if (
-      checks.checks.length === 0 &&
-      !(args.noChecksSettled?.(facts) ?? false)
-    )
-      ci = { ...base, kind: "ci-none", all: [], failed: [], pending: [] };
+    else if (checks.checks.length === 0)
+      ci = {
+        ...base,
+        kind: "ci-none",
+        all: [],
+        failed: [],
+        pending: [],
+        github: merge.github,
+      };
     else
       ci = {
         ...base,
@@ -167,14 +168,26 @@ const conflictBlocker = (row: T.PrSnapshot): T.MergeBlocker | null =>
   row.kind === "open" && mergeability(row.facts) === "conflicting"
     ? { kind: "merge-conflicts", pr: row.context, facts: row.facts }
     : null;
-function waitReason(row: T.PrSnapshot): T.WaitReason | null {
+// GitHub's own rollup of the commit still counts a check that it lists nowhere
+// yet. A Code Review Gate keeps the rollup pending until its owner approves.
+const rollupUnfinished = (ci: T.CiClean | T.CiNone): boolean =>
+  (ci.github.headRollupState === "PENDING" || ci.github.headRollupState === "EXPECTED") &&
+  !ci.all.some((check) => check.kind === "code-review-gate");
+function waitReason(row: T.PrSnapshot, settled: Settled): T.WaitReason | null {
   if (row.kind !== "open") return null;
   if (row.ci.kind === "ci-pending")
     return { kind: "pending-checks", pending: row.ci.pending };
-  if (row.ci.kind === "ci-none") return { kind: "no-checks" };
-  if (mergeability(row.facts) === "unknown") return { kind: "mergeability-unknown" };
+  if (row.ci.kind === "ci-none" && !settled(row)) return { kind: "no-checks" };
+  const merge = mergeability(row.facts);
+  if (merge === "unknown") return { kind: "mergeability-unknown" };
   // babysit.md: a human reviewer's approval is a wait. With no review rule the decision is null.
-  return row.facts.reviewDecision === "REVIEW_REQUIRED" ? { kind: "review-required" } : null;
+  if (row.facts.reviewDecision === "REVIEW_REQUIRED") return { kind: "review-required" };
+  if (
+    (row.ci.kind === "ci-clean" || row.ci.kind === "ci-none") &&
+    (!settled(row) || rollupUnfinished(row.ci))
+  )
+    return { kind: "checks-may-follow", headRollupState: row.ci.github.headRollupState };
+  return merge === "blocked" ? { kind: "merge-blocked", mergeStateStatus: "BLOCKED" } : null;
 }
 function threadBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
   if (row.kind !== "open") return null;
@@ -224,7 +237,8 @@ function readyContribution(
     };
   if (
     row.kind !== "open" ||
-    row.ci.kind !== "ci-clean" ||
+    (row.ci.kind !== "ci-clean" && row.ci.kind !== "ci-none") ||
+    row.ci.github.kind !== "allowed" ||
     row.threads.length !== 0 ||
     mergeability(row.facts) !== "clear" ||
     gateReason(row, allowDraft) !== null
@@ -238,7 +252,7 @@ function readyContribution(
     proof: {
       mergeability: "clear",
       threads: [],
-      ci: row.ci,
+      ci: { ...row.ci, github: row.ci.github },
       gate: {
         state: "OPEN",
         reviewDecision,
@@ -249,7 +263,8 @@ function readyContribution(
 }
 export function classifyPr(
   row: T.PrSnapshot,
-  allowDraft = false
+  allowDraft = false,
+  settled: Settled = () => true
 ): T.PrDecision {
   for (const blocker of [
     conflictBlocker(row),
@@ -258,7 +273,7 @@ export function classifyPr(
     gateBlocker(row, allowDraft),
   ])
     if (blocker !== null) return { kind: "blocker", blocker };
-  const reason = waitReason(row);
+  const reason = waitReason(row, settled);
   if (reason !== null) return { kind: "waiting", frontier: row.context, reason };
   const ready = readyContribution(row, allowDraft);
   if (ready === null) throw new Error("snapshot has no classified decision");
@@ -268,7 +283,8 @@ export function classifyPr(
 }
 export function selectTierMajorStackDecision(
   rows: T.NonEmpty<T.PrSnapshot>,
-  allowDraft = false
+  allowDraft = false,
+  settled: Settled = () => true
 ): T.StackDecision {
   for (const tier of [conflictBlocker, threadBlocker, ciBlocker])
     for (const row of rows) {
@@ -280,7 +296,7 @@ export function selectTierMajorStackDecision(
     if (blocker !== null) return { kind: "blocker", blocker };
   }
   for (const row of rows) {
-    const reason = waitReason(row);
+    const reason = waitReason(row, settled);
     if (reason !== null) return { kind: "waiting", frontier: row.context, reason };
   }
   const prs = nonEmpty(
@@ -520,7 +536,7 @@ export async function runSimple(args: {
   readonly started?: number;
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
-  const noChecksSettled = noChecksTracker(args.dependencies.clock);
+  const firstReadSettled = settleTracker(args.dependencies.clock);
   let lastTable: string | null = null;
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
@@ -531,11 +547,13 @@ export async function runSimple(args: {
           context,
           pendingHistory: "include",
           allowDraft: args.options.allowDraft,
-          noChecksSettled,
         })
       );
     const complete = nonEmpty(rows);
     if (complete === null) throw new Error("watch context cannot be empty");
+    // Every row, or a commit's minute would start only once the rows before it are done.
+    const settledRows = new Set(rows.filter(firstReadSettled));
+    const settled: Settled = (row) => settledRows.has(row);
     if (args.statusOnly)
       return {
         kind: "terminal",
@@ -561,8 +579,8 @@ export async function runSimple(args: {
     lastTable = table;
     const decision =
       args.mode === "single"
-        ? classifyPr(complete[0], args.options.allowDraft)
-        : selectTierMajorStackDecision(complete, args.options.allowDraft);
+        ? classifyPr(complete[0], args.options.allowDraft, settled)
+        : selectTierMajorStackDecision(complete, args.options.allowDraft, settled);
     if (decision.kind === "blocker")
       return {
         kind: "terminal",
@@ -744,7 +762,8 @@ export type QueueEvaluation =
 export function evaluateQueue(
   state: QueueState,
   now: number,
-  options: T.PollingOptions
+  options: T.PollingOptions,
+  settled: Settled = () => true
 ): QueueEvaluation {
   const active = activeRows(state);
   if (active.length === 0) {
@@ -766,7 +785,7 @@ export function evaluateQueue(
   }
   const rows = nonEmpty(active);
   if (rows === null) throw new Error("active queue cannot be empty");
-  const decision = selectTierMajorStackDecision(rows, options.allowDraft);
+  const decision = selectTierMajorStackDecision(rows, options.allowDraft, settled);
   if (decision.kind === "blocker")
     return { kind: "blocker", state, blocker: decision.blocker };
   const frontier = rows[0].context;
@@ -785,7 +804,7 @@ export function evaluateQueue(
       frontier,
       unmergedCount: active.length,
     };
-  const reason = waitReason(rows[0]) ?? {
+  const reason = waitReason(rows[0], settled) ?? {
     kind: "merge-queue" as const,
     unmergedCount: active.length,
   };
@@ -796,9 +815,9 @@ export function evaluateQueue(
         ? `unknown:${frontier.number}`
         : reason.kind === "no-checks"
           ? `no-checks:${frontier.number}`
-          : reason.kind === "review-required"
-            ? `review:${frontier.number}`
-            : `queue:${frontier.number}:${reason.unmergedCount}`;
+          : reason.kind === "merge-queue"
+            ? `queue:${frontier.number}:${reason.unmergedCount}`
+            : `${reason.kind}:${frontier.number}`;
   return {
     kind: "waiting",
     state: { ...state, frontier, lastWaitKey: key },
@@ -816,7 +835,7 @@ export async function runQueued(args: {
   const started = args.started ?? args.dependencies.clock.now();
   let state = createQueueState(args.contexts, started);
   const stamp = verdictFactory(args.dependencies.clock, "queued-stack");
-  const noChecksSettled = noChecksTracker(args.dependencies.clock);
+  const settled = settleTracker(args.dependencies.clock);
   args.dependencies.emit(
     stamp({ kind: "QUEUE", terminal: false, queue: args.contexts })
   );
@@ -850,8 +869,8 @@ export async function runQueued(args: {
       context,
       pendingHistory: "omit",
       allowDraft: args.options.allowDraft,
-      noChecksSettled,
     });
+    settled(snapshot);
     const applied = applyQueueSnapshot(
       state,
       snapshot,
@@ -872,7 +891,8 @@ export async function runQueued(args: {
     const evaluation = evaluateQueue(
       state,
       args.dependencies.clock.now(),
-      args.options
+      args.options,
+      settled
     );
     state = evaluation.state;
     switch (evaluation.kind) {

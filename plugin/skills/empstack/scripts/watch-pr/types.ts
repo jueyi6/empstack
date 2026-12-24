@@ -59,7 +59,7 @@ export interface PullRequestFacts {
  */
 export function mergeability(
   facts: Pick<PullRequestFacts, "mergeable" | "mergeStateStatus">
-): "conflicting" | "behind" | "unknown" | "clear" {
+): "conflicting" | "behind" | "unknown" | "blocked" | "clear" {
   if (
     facts.mergeable === "CONFLICTING" ||
     facts.mergeStateStatus === "DIRTY" ||
@@ -69,7 +69,8 @@ export function mergeability(
   // GitHub reports BEHIND only where the base requires an up-to-date branch,
   // and it holds the merge until someone updates it.
   if (facts.mergeStateStatus === "BEHIND") return "behind";
-  return facts.mergeable === "UNKNOWN" ? "unknown" : "clear";
+  if (facts.mergeable === "UNKNOWN" || facts.mergeStateStatus === "UNKNOWN") return "unknown";
+  return facts.mergeStateStatus === "BLOCKED" ? "blocked" : "clear";
 }
 export interface OpenPullRequest {
   readonly number: PrNumber;
@@ -122,20 +123,21 @@ export interface GitHubMergeRefusal {
   readonly mergeStateStatus: "BLOCKED";
   readonly headRollupState: "ERROR" | "FAILURE";
 }
-export type GitHubMergeAllowed =
-  | {
-      readonly kind: "allowed";
-      readonly basis: "merge-state";
-      readonly mergeStateStatus: Exclude<MergeStateStatus, "BLOCKED">;
-      readonly headRollupState: RollupState;
-    }
-  | {
-      readonly kind: "allowed";
-      readonly basis: "rollup";
-      readonly mergeStateStatus: "BLOCKED";
-      readonly headRollupState: Exclude<RollupState, "ERROR" | "FAILURE">;
-    };
-export type GitHubMergeAssessment = GitHubMergeAllowed | GitHubMergeRefusal;
+/** A rule of the base branch is unmet and no check is red: a required check never reported, say. */
+export interface GitHubMergeHeld {
+  readonly kind: "held";
+  readonly mergeStateStatus: "BLOCKED";
+  readonly headRollupState: Exclude<RollupState, "ERROR" | "FAILURE">;
+}
+export interface GitHubMergeAllowed {
+  readonly kind: "allowed";
+  readonly mergeStateStatus: Exclude<MergeStateStatus, "BLOCKED">;
+  readonly headRollupState: RollupState;
+}
+export type GitHubMergeAssessment =
+  | GitHubMergeAllowed
+  | GitHubMergeHeld
+  | GitHubMergeRefusal;
 interface CiBase {
   readonly source: CheckRead["source"];
   readonly all: readonly Check[];
@@ -162,17 +164,15 @@ export type CiClean = CiBase & {
   readonly kind: "ci-clean";
   readonly failed: readonly [];
   readonly pending: readonly [];
-  readonly github: GitHubMergeAllowed;
+  readonly github: GitHubMergeAllowed | GitHubMergeHeld;
 };
-/**
- * No checks reported yet. A push can show none for a few seconds before
- * GitHub attaches its checks, so a PR waits here until the grace ends.
- */
+/** GitHub reports no checks on the head commit. */
 export type CiNone = CiBase & {
   readonly kind: "ci-none";
   readonly all: readonly [];
   readonly failed: readonly [];
   readonly pending: readonly [];
+  readonly github: GitHubMergeAllowed | GitHubMergeHeld;
 };
 export type CiState =
   | CiFailing
@@ -200,7 +200,7 @@ export interface ReadyPr {
   readonly proof: {
     readonly mergeability: "clear";
     readonly threads: readonly [];
-    readonly ci: CiClean;
+    readonly ci: (CiClean | CiNone) & { readonly github: GitHubMergeAllowed };
     readonly gate: {
       readonly state: "OPEN";
       readonly reviewDecision: "APPROVED" | null;
@@ -285,7 +285,10 @@ export type WaitReason =
     }
   | { readonly kind: "mergeability-unknown" }
   | { readonly kind: "no-checks" }
-  | { readonly kind: "review-required" };
+  | { readonly kind: "review-required" }
+  /** Every reported check passed, and more can still attach to the commit. */
+  | { readonly kind: "checks-may-follow"; readonly headRollupState: RollupState }
+  | { readonly kind: "merge-blocked"; readonly mergeStateStatus: "BLOCKED" };
 /** A queued stack also waits on the merge queue itself. */
 export type QueueWaitReason =
   | WaitReason

@@ -36,17 +36,19 @@ function reviewCell(row: T.PrSnapshot): string {
 function mergeCell(row: T.PrSnapshot): string {
   if (row.kind === "merged") return "✅ merged";
   if (row.kind === "closed") return "❌ closed";
+  const merge = mergeability(row.facts);
+  if (merge === "conflicting") return "⚠️ conflict";
   if (row.facts.isDraft) return "⏸ draft";
   if (row.facts.reviewDecision === "CHANGES_REQUESTED")
     return "⚠️ changes requested";
   if (row.facts.reviewDecision === "REVIEW_REQUIRED") return "⏳ review required";
-  switch (mergeability(row.facts)) {
-    case "conflicting":
-      return "⚠️ conflict";
+  switch (merge) {
     case "behind":
       return "⚠️ behind base";
     case "unknown":
       return "⏳ mergeability unknown";
+    case "blocked":
+      return "⏳ blocked by a base branch rule";
     case "clear":
       return "✅";
   }
@@ -141,6 +143,18 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
     }
   }
 }
+const MERGE_BLOCKED =
+  "GitHub holds the merge (mergeStateStatus=BLOCKED): a rule of the base branch is unmet, such as a required check that never reported";
+function readyChecks(
+  scope: Extract<T.TerminalVerdict, { readonly kind: "READY" }>["scope"]
+): string {
+  if (scope.kind === "single")
+    return scope.pr.kind === "ready-pr" && scope.pr.proof.ci.kind === "ci-none"
+      ? `no checks were reported on this commit${scope.pr.proof.ci.hadPreviousPassingCi ? " (an earlier commit of the PR had passing ones)" : ""}`
+      : "no failing or pending checks";
+  const none = scope.prs.filter((pr) => pr.kind === "ready-pr" && pr.proof.ci.kind === "ci-none");
+  return `no failing or pending checks${none.length === 0 ? "" : ` (none were reported on ${none.map((pr) => `#${pr.context.number}`).join(",")})`}`;
+}
 export function renderPretty(verdict: T.WatcherVerdict): string {
   switch (verdict.kind) {
     case "QUEUE":
@@ -156,6 +170,10 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         return `WAITING: frontier=#${verdict.frontier.number}; no checks reported yet\n`;
       if (verdict.reason.kind === "review-required")
         return `WAITING: frontier=#${verdict.frontier.number}; a reviewer's approval is required\n`;
+      if (verdict.reason.kind === "checks-may-follow")
+        return `WAITING: frontier=#${verdict.frontier.number}; the reported checks passed, more may still attach\n`;
+      if (verdict.reason.kind === "merge-blocked")
+        return `WAITING: frontier=#${verdict.frontier.number}; ${MERGE_BLOCKED}\n`;
       return `WAITING: frontier=#${verdict.frontier.number} is blocker-free; waiting for merge queue (${verdict.reason.unmergedCount} PR${verdict.reason.unmergedCount === 1 ? "" : "s"} unmerged)\n`;
     case "ADVANCE":
       return `ADVANCE: merged #${verdict.merged.number}; next=#${verdict.frontier.number}; remaining=${verdict.remaining}\n`;
@@ -168,7 +186,7 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         verdict.scope.kind === "single" && verdict.scope.pr.kind === "ready-pr"
           ? `\nmergeStateStatus=${verdict.scope.pr.proof.ci.github.mergeStateStatus}\nreviewDecision=${verdict.scope.pr.proof.gate.reviewDecision}\nisDraft=${verdict.scope.pr.proof.gate.draft === "draft-allowed"}${verdict.scope.pr.proof.gate.draft === "draft-allowed" ? "\nnote=draft allowed (--allow-draft); leave draft \u2014 do not mark ready" : ""}`
           : "";
-      return `READY: no merge conflicts, no unresolved review threads, no failing or pending checks, no approval missing${detail}\n`;
+      return `READY: no merge conflicts, no unresolved review threads, ${readyChecks(verdict.scope)}, no approval missing${detail}\n`;
     }
     case "COMPLETE":
       return `COMPLETE: queued stack merged (${verdict.queue.length} PR${verdict.queue.length === 1 ? "" : "s"})\n`;
@@ -181,6 +199,10 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
         return "TIMEOUT: no checks were reported\n";
       if (verdict.reason.kind === "review-required")
         return "TIMEOUT: a reviewer's approval is still required\n";
+      if (verdict.reason.kind === "checks-may-follow")
+        return "TIMEOUT: the reported checks passed, but more could still attach\n";
+      if (verdict.reason.kind === "merge-blocked")
+        return `TIMEOUT: ${MERGE_BLOCKED}\n`;
       if (verdict.reason.kind === "status-unavailable")
         return "TIMEOUT: GitHub status remained unavailable\n";
       return `TIMEOUT: queued stack still has ${verdict.reason.unmergedCount} PR${verdict.reason.unmergedCount === 1 ? "" : "s"} unmerged; frontier=#${verdict.reason.frontier.number}\n`;

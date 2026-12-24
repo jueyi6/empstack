@@ -52,11 +52,13 @@ describe("readiness truth table", () => {
     const cases: readonly [
       PullRequestFacts["mergeStateStatus"],
       RollupState,
-      "allowed" | "refused",
+      "allowed" | "held" | "refused",
     ][] = [
       ["BLOCKED", "FAILURE", "refused"],
       ["BLOCKED", "ERROR", "refused"],
-      ["BLOCKED", "PENDING", "allowed"],
+      ["BLOCKED", "PENDING", "held"],
+      ["BLOCKED", "SUCCESS", "held"],
+      ["BLOCKED", null, "held"],
       ["UNSTABLE", "FAILURE", "allowed"],
       ["UNKNOWN", "ERROR", "allowed"],
       ["UNKNOWN", "EXPECTED", "allowed"],
@@ -260,6 +262,7 @@ describe("mergeability GitHub has not computed yet", () => {
     const base = fakeReader();
     const emitted: ProgressVerdict[] = [];
     const sleeps: number[] = [];
+    let now = 0;
     const result = await runSimple({
       dependencies: {
         reader: {
@@ -271,16 +274,16 @@ describe("mergeability GitHub has not computed yet", () => {
           },
         },
         clock: {
-          now: () => 0,
+          now: () => now,
           observedAt: () => "2026-07-26T00:00:00.000Z",
-          async sleep(seconds) { sleeps.push(seconds); },
+          async sleep(seconds) { sleeps.push(seconds); now += seconds; },
         },
         emit: (verdict) => emitted.push(verdict),
       },
-      contexts: [context(1)], mode: "single", statusOnly: false, options,
+      contexts: [context(1)], mode: "single", statusOnly: false, options: { ...options, interval: 60 },
     });
     assertMatches(emitted, [{ kind: "WAITING", reason: { kind: "mergeability-unknown" } }]);
-    assert.deepEqual(sleeps, [options.interval]);
+    assert.deepEqual(sleeps, [60]);
     assertMatches(result, { kind: "READY", scope: { pr: { proof: { mergeability: "clear" } } } });
   });
 
@@ -354,6 +357,7 @@ describe("a PR whose base requires an approving review", () => {
     let reads = 0;
     const base = fakeReader();
     const emitted: ProgressVerdict[] = [];
+    let now = 0;
     const result = await runSimple({
       dependencies: {
         reader: {
@@ -364,10 +368,10 @@ describe("a PR whose base requires an approving review", () => {
             return reads === 1 ? { ...facts, ...unapproved } : facts;
           },
         },
-        clock: { now: () => 0, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep() {} },
+        clock: { now: () => now, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep(seconds) { now += seconds; } },
         emit: (verdict) => emitted.push(verdict),
       },
-      contexts: [context(1)], mode: "single", statusOnly: false, options,
+      contexts: [context(1)], mode: "single", statusOnly: false, options: { ...options, interval: 60 },
     });
     assertMatches(emitted, [{ kind: "WAITING", reason: { kind: "review-required" } }]);
     assertMatches(result, { kind: "READY", scope: { pr: { proof: { gate: { reviewDecision: "APPROVED" } } } } });
@@ -453,11 +457,12 @@ it("waits out a GitHub rate limit instead of spending the query-error budget", a
       : { code: 0, stdout: facts, stderr: "" }
   );
   const emitted: ProgressVerdict[] = [];
+  let now = 0;
   const result = await runSimple({
     dependencies: {
       reader: { ...real, pullRequest: (pr) => gh.pullRequest(pr) },
-      clock: { now: () => 0, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep() {} },
-      emit: (verdict) => emitted.push(verdict),
+      clock: { now: () => now, observedAt: () => "2026-07-26T00:00:00.000Z", async sleep(seconds) { now += seconds; } },
+      emit: (verdict) => verdict.kind === "RETRY" && emitted.push(verdict),
     },
     contexts: [context(1)], mode: "single", statusOnly: false, options,
   });
@@ -483,7 +488,7 @@ it("prints the --stack status table only when it changes", async () => {
   assertMatches(result, { kind: "READY" });
   assert.deepEqual(
     emitted.map((verdict) => verdict.kind),
-    ["STATUS", "WAITING", "WAITING", "WAITING", "STATUS"]
+    ["STATUS", "WAITING", "WAITING", "WAITING", "STATUS", "WAITING", "WAITING", "WAITING"]
   );
 });
 

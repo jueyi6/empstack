@@ -11,6 +11,7 @@ import type {
   ReviewThread,
   ReviewThreadPage,
   RollupPage,
+  RollupState,
 } from "./types.ts";
 import { parsePrNumber } from "./types.ts";
 
@@ -135,5 +136,64 @@ export function fakeReader(
       calls.push("commitRollups");
       return options.commitRollups ?? [{ oid: "head", state: "SUCCESS" }];
     },
+  };
+}
+
+/** What GitHub holds of one PR; what is left out is a green, approved, mergeable one. */
+export interface GhAnswer {
+  readonly view?: Readonly<Record<string, unknown>>;
+  /** Empty as `gh pr checks` reports it: exit 1. "unsupported" is a gh too old for --json. */
+  readonly checks?: readonly object[] | "unsupported";
+  readonly rollup?: RollupState;
+  readonly previousRollup?: RollupState;
+  /** Open PRs as [number, base]; each head is `feature-<number>`. */
+  readonly open?: readonly (readonly [number, string])[];
+}
+
+export const ghCheck = (name: string, state = "SUCCESS") => ({
+  name,
+  state,
+  bucket: { SUCCESS: "pass", FAILURE: "fail", CANCELLED: "cancel", SKIPPED: "skipping" }[state] ?? "pending",
+  description: "",
+  link: `https://ci.example/${name}`,
+  workflow: "",
+});
+
+/** A gh program: it answers the calls watch-pr makes from what `answer` says of the PR. */
+export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
+  return async (argv: readonly string[]) => {
+    const line = argv.join(" ");
+    const ok = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: "" });
+    const pr = Number(/ pr=(\d+)/.exec(line)?.[1] ?? argv[3]) || 1;
+    const { view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [] } = answer(pr);
+    const head = view?.headRefOid ?? `head-${pr}`;
+    const pullRequest = (value: object) => ok({ data: { repository: { pullRequest: value } } });
+    const called = argv[1] === "api" ? (/query (\w+)/.exec(line)?.[1] ?? line) : argv.slice(1, 3).join(" ");
+    calls.push(called);
+    switch (called) {
+      case "pr view":
+        return ok({
+          mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", headRefOid: head,
+          headRefName: `feature-${pr}`, baseRefName: "main", state: "OPEN", mergedAt: null, isDraft: false, ...view,
+        });
+      case "pr list":
+        return ok(open.map(([number, baseRefName]) => ({ number, headRefName: `feature-${number}`, baseRefName, isCrossRepository: false })));
+      case "pr checks":
+        if (checks === "unsupported") return { code: 1, stdout: "", stderr: "unknown flag: --json\n" };
+        return checks.length === 0 ? { code: 1, stdout: "", stderr: "no checks reported on the 'feature' branch\n" } : ok(checks);
+      case "ReviewThreads":
+        return pullRequest({ reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } });
+      case "PrCommitStatuses":
+        return pullRequest({
+          commits: {
+            nodes: [["older", previousRollup], [head, rollup]].map(([oid, state]) => ({
+              commit: { oid, statusCheckRollup: state === null ? null : { state } },
+            })),
+          },
+        });
+      case "PrCheckRollup":
+        return pullRequest({ commits: { nodes: [{ commit: { statusCheckRollup: null } }] } });
+    }
+    return { code: 1, stdout: "", stderr: `the fake gh does not know: ${line}` };
   };
 }
