@@ -55,6 +55,13 @@ Next == Pay \\/ Refund
       Refund: (s) => s.phase === "paid" && { phase: "refunded" },
     },
   },
+  Korean: {
+    init: [{ phase: "대기" }],
+    next: {
+      Pay: (s) => s.phase === "대기" && { phase: "결제" },
+      Fail: (s) => s.phase === "대기" && { phase: "실패" },
+    },
+  },
 };
 
 type Node = { id: string; vars: S; start: boolean; depth: number; via?: { from: Node; action: string } };

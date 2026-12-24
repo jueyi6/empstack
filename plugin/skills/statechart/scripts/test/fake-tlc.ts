@@ -8,8 +8,14 @@ const after = (flag: string) => args[args.indexOf(flag) + 1];
 const name = process.env.FAKE_TLC_MODEL ?? "";
 const model = MODELS[name];
 const names = Object.keys(model.init[0]);
+// Java 11 to 17 writes in the system's code page unless file.encoding says otherwise. In Korean Windows'
+// page a letter is two bytes that UTF-8 cannot read.
+const codePage = process.env.FAKE_JAVA_17 && !args.includes("-Dfile.encoding=UTF-8");
+const bytes = (text: string) =>
+  codePage ? Buffer.from(text.replace(/[^\0-\x7f]/g, "\xb0\xa1"), "latin1") : Buffer.from(text);
+const print = (text: string) => fs.writeSync(1, bytes(text));
 const say = (code: number, level: number, text: string) =>
-  fs.writeSync(1, `@!@!@STARTMSG ${code}:${level} @!@!@\n${text}\n@!@!@ENDMSG ${code} @!@!@\n`);
+  print(`@!@!@STARTMSG ${code}:${level} @!@!@\n${text}\n@!@!@ENDMSG ${code} @!@!@\n`);
 const shown = (s: S) => names.map((n) => `/\\ ${n} = ${JSON.stringify(s[n])}`).join("\n");
 
 if (!fs.existsSync(after("-cp"))) {
@@ -22,7 +28,7 @@ if (args.includes("tla2sany.xml.XMLExporter")) {
     (n, i) => `<entry><UID>${i + 2}</UID><OpDeclNode><uniquename>${n}</uniquename><kind>3</kind></OpDeclNode></entry>`,
   );
   const module = `<entry><UID>1</UID><ModuleNode><uniquename>${name}</uniquename>${refs.join("")}</ModuleNode></entry>`;
-  fs.writeSync(1, `<modules><RootModule>${name}</RootModule><context>${module}${vars.join("")}</context></modules>`);
+  print(`<modules><RootModule>${name}</RootModule><context>${module}${vars.join("")}</context></modules>`);
   process.exit(0);
 }
 
@@ -38,13 +44,13 @@ if (invariants.includes("ChartMark")) {
   for (const { vars } of nodes) {
     const broken = marked.filter((n) => !model.rules?.[n](vars)).map((n) => `"${n}"`);
     if (broken.length)
-      fs.writeSync(1, `<<"${tag}", <<${names.map((n) => JSON.stringify(vars[n])).join(", ")}>>, {${broken.join(", ")}}>>\n`);
+      print(`<<"${tag}", <<${names.map((n) => JSON.stringify(vars[n])).join(", ")}>>, {${broken.join(", ")}}>>\n`);
   }
   const dot = ["strict digraph DiskGraph {"];
   for (const { id, vars, start } of nodes)
     dot.push(`${id} [label="${shown(vars).replace(/["\\]/g, "\\$&").replaceAll("\n", "\\n")}"${start ? ",style = filled" : ""}]`);
   for (const s of steps) dot.push(`${s.from} -> ${s.to} [label="${s.action}",color="black",fontcolor="black"];`);
-  fs.writeFileSync(`${after("dot,actionlabels")}.dot`, `${dot.join("\n")}\n}\n`);
+  fs.writeFileSync(`${after("dot,actionlabels")}.dot`, bytes(`${dot.join("\n")}\n}\n`));
 }
 
 let status = 0;

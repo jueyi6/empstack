@@ -83,3 +83,11 @@ test("a jar or a java that is not there is named, and the spec is not blamed", {
     assert.doesNotMatch(stderr, /Order\.tla/);
   });
 });
+
+// TLC 1.7.4 reads no Korean in a spec, so the real one has nothing to show here. TLC 1.8 does.
+test("Korean values stay readable, and states apart, on a Java that writes in the system's code page", { skip: skip || !!process.env.TLA2TOOLS }, () => {
+  checkModel("Korean", { config: "CHECK_DEADLOCK FALSE\n", env: { FAKE_JAVA_17: "1" } }, ({ status, stderr, file }) => {
+    assert.equal(status, 0, stderr);
+    assert.deepEqual((file("chart.mmd") ?? "").match(/s\d+: .*$/gm), ['s0: "대기"', 's1: "결제"', 's2: "실패"', "s1: Pay", "s2: Fail"]);
+  });
+});

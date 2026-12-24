@@ -22,6 +22,7 @@ Draw how a TLA+ system moves between states or how a Lean 4 proof works, in the 
 
 Work in a scratch folder outside the repo.
 
+- Keep names and strings in the spec ASCII, since the installed TLC 1.7.4 cannot read others such as Korean. The operator's words go in the view.
 - Write each rule the operator agrees to as an `INVARIANT`, adding any variable a rule needs. Never weaken a rule to make it hold.
 - Write `Next` as a disjunction of actions, such as `YouPressPlay \/ YouPressStop`.
 - A state with no step out breaks `NoDeadlock`, even a valid end state. If an `INVARIANT` or `PROPERTY` already uses `NoDeadlock`, the rule is named `CHECK_DEADLOCK`. Add a no-op end-state action to `Next`, such as `Done == phase \in {"paid", "failed"} /\ UNCHANGED vars`, and label it in `step()`.

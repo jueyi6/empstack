@@ -300,6 +300,8 @@ export async function check(specFile: string, configFile: string): Promise<Check
         [
           `-Djava.io.tmpdir=${tmp}`,
           `-DTLA-Library=${folder}`,
+          // Java 19 and later read the two below; Java 11 to 17 read only this one.
+          "-Dfile.encoding=UTF-8",
           "-Dstdout.encoding=UTF-8",
           "-Dstderr.encoding=UTF-8",
           ...jvm,
