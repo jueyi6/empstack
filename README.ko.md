@@ -177,6 +177,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 | 문서 | 내용 |
 | --- | --- |
 | [기능](docs/features.ko.md) | 알아서 돌아가는 모든 것과 스위치, 측정 결과 |
+| [참고](docs/reference.ko.md) | 모든 스위치, 컴퓨터 밖으로 나가는 것, 알아서 비용을 쓰는 것 |
 | [플레이북과 스킬](docs/playbooks-and-skills.ko.md) | 플레이북 17개와 스킬 55개, 각각 누가 시작하는지 |
 | [개발](docs/development.ko.md) | 만든 방식, 폴더 구성, 테스트, 원본 업데이트를 옮기는 절차 |
 | [변경 기록](CHANGELOG.md) | 릴리스마다 바뀐 점 |

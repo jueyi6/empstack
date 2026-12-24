@@ -177,6 +177,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 | Page | What is in it |
 | --- | --- |
 | [Features](docs/features.md) | Everything that runs on its own, its switches and its measurements. |
+| [Reference](docs/reference.md) | Every switch, what leaves your computer, and what spends money or plan use on its own. |
 | [Playbooks and skills](docs/playbooks-and-skills.md) | All 17 playbooks and 55 skills, and what starts each. |
 | [Development](docs/development.md) | How empstack is built, the repository layout, tests, and porting from upstream. |
 | [Changelog](CHANGELOG.md) | What each release changed. |

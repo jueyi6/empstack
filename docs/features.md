@@ -2,7 +2,7 @@
 
 [README](../README.md) · [한국어](features.ko.md)
 
-What empstack does on its own once it is installed, how each part works, and what was measured. Most parts have a switch in `~/.claude/empstack/switches.md`; [the sidebar](#empstack-sidebar) shows the switches and changes nearly all of them with a click.
+What empstack does on its own once it is installed, how each part works, and what was measured. Most parts have a switch in `~/.claude/empstack/switches.md`; [the sidebar](#empstack-sidebar) shows the switches and changes nearly all of them with a click. [Reference](reference.md) lists every switch, what leaves your computer and what spends money or plan use on its own.
 
 - [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check)
 - [Saving tokens](#saving-tokens): [Tool pruning](#tool-pruning), [Deferred tools](#deferred-tools), [Skill pruning](#skill-pruning), [Repository facts](#repository-facts), [System prompt overlay](#system-prompt-overlay), [Tool output fold](#tool-output-fold), [Repeat reads](#repeat-reads), [Serial reads](#serial-reads)
@@ -15,7 +15,7 @@ What empstack does on its own once it is installed, how each part works, and wha
 
 ### Loop guard
 
-Two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call and no message from you in between, is refused on the next try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
+Two stages. Stage 1: a call that failed 3 times with the same input, with no successful tool call and no message from you in between, is refused on the next try, at once and with no model call. Stage 2: after about 18 tool calls, TokenEconomizer's judge, a Haiku request, looks for a larger loop (the same edits and failures over and over) and redirects the turn once. It never stops a turn.
 
 ### Root scans
 
