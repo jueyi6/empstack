@@ -174,7 +174,7 @@ function bugReview(root, byFile, n) {
   return [
     `This request added ${n} lines of code to:`,
     ...capped([...byFile.values()].map(({ file }) => `- ${file.slice(from)}`)),
-    "Before you finish, have a subagent that did not write them hunt for bugs in this request's change to these files. Its brief carries `Switch: bug reviewer`, names the diff (uncommitted changes and this request's commits) and what the change must do, and gives it this text:",
+    "Before you finish, have a subagent that did not write them hunt for bugs in this request's change to these files. Its brief carries `Switch: bug reviewer`, names the diff (uncommitted changes and this request's commits) and what the change must do, and gives it this text; if you may start no subagents, hunt with it yourself:",
     "",
     BUG_BRIEF,
     "",

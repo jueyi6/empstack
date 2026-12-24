@@ -30,6 +30,7 @@
 - Sidebar: the `mcp idle` tip says that `off` puts the desktop app's MCP servers back, while `untouched` leaves them as they are now.
 - Sidebar: the lists you opened, the tab, its period and `Detail` come back with the conversation when the desktop app restarts it. They went back to their defaults each time.
 - When the work is done and only the plan was not ticked, the reminder about open plan steps has Claude update the plan alone. Claude wrote its whole answer a second time, or a line on housekeeping stood below it.
+- The bug hunt after 20 or more new lines says that Claude does it alone when it may start no subagents. Under instructions that forbid them it spent its last message on why no hunt had run.
 
 ### Fixed
 

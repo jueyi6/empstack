@@ -376,6 +376,7 @@ test("Stop: 20 or more lines of code get one bug review per cycle, naming the fi
   const note = stop(lines);
   assert.match(note, /^\[empstack finish check\]\n\nThis request added 25 lines of code to:\n- src\/a\.ts\n- src\/b\.mjs\nBefore you finish, have a subagent that did not write them hunt for bugs in this request's change to these files\./);
   assert.match(note, /`Switch: bug reviewer`/);
+  assert.match(note, /gives it this text; if you may start no subagents, hunt with it yourself:\n/);
   assert.match(note, /- every failure of each read, write, spawn or external call: missing, refused, unreadable, partial, timeout, no answer, an answer of an unexpected type;\n/);
   assert.match(note, /Report only bugs you believe are real; no style notes\. Do not edit any file\./);
   assert.match(note, /Fix each bug it reports that holds up, minor ones included, each with a test you see fail first\. Leave one unfixed only when fixing it costs more than the bug, and say why in your reply\.$/);
