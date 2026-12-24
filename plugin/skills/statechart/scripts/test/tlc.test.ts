@@ -101,7 +101,7 @@ test("a view that fails on a state costs the chart, not the finished check", { s
     const report = file("report.md") ?? "";
     assert.ok(stdout.startsWith(report), stdout);
     assert.match(report, /^TLC reached 6 states and 11 steps\. The view failed, so the command drew no chart and names each state by its variables: The view's state\(\) returned undefined/m);
-    assert.match(report, /## Quiet breaks\nThe shortest path has 3 steps:\n0\. phase="idle" net="off"\n[^]*\n3\. Play: phase="playing" net="on"\n/);
+    assert.match(report, /## Quiet breaks\nThe shortest path has 3 steps:\n0\. net="off" phase="idle"\n[^]*\n3\. Play: net="on" phase="playing"\n/);
     assert.match(report, /## Rules that hold\nKnownPhase, NoDeadlock/);
     assert.match(file("tlc.out") ?? "", /Invariant Quiet is violated/);
   });

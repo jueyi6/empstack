@@ -16,7 +16,8 @@ const bytes = (text: string) =>
 const print = (text: string) => fs.writeSync(1, bytes(text));
 const say = (code: number, level: number, text: string) =>
   print(`@!@!@STARTMSG ${code}:${level} @!@!@\n${text}\n@!@!@ENDMSG ${code} @!@!@\n`);
-const shown = (s: S) => names.map((n) => `/\\ ${n} = ${JSON.stringify(s[n])}`).join("\n");
+// TLC prints variables in an order of its own: for these models the reverse of the declaration.
+const shown = (s: S) => [...names].reverse().map((n) => `/\\ ${n} = ${JSON.stringify(s[n])}`).join("\n");
 
 if (!fs.existsSync(after("-cp"))) {
   fs.writeSync(2, "Error: Could not find or load main class tla2sany.xml.XMLExporter\n");
