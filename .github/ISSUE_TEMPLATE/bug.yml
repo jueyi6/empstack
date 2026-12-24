@@ -1,0 +1,27 @@
+name: Bug
+description: Something in empstack does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. Remove keys and private paths from anything you paste.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "`claude --version` and the empstack version in `claude plugin list`"
+      placeholder: Claude Code 2.1.358, empstack 0.15.51.28
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options: [Desktop app, Terminal, Windows, macOS, Linux]
+    validations:
+      required: true
