@@ -25,7 +25,17 @@ function age(dir, name, ago) {
   for (const f of [name, `${name}.cmd`, `${name}.rc`]) if (existsSync(join(dir, f))) utimesSync(join(dir, f), t, t);
 }
 
-function record(dir, name, cmd, out, rc) {
+// The two ways Claude Code has handed a shell its command: 2.1.358's, and the one before it.
+const quote = (command) => `'${command.replaceAll("'", `'"'"'`)}'`;
+const WRAPS = {
+  grouped: (command, before) => `${before} && { eval ${quote(command)} < /dev/null; } && { case \${PWD-} in //*) false;; esac && pwd -PW 2>/dev/null >| "$TMPDIR/cwd" || pwd -P >| "$TMPDIR/cwd"; }`,
+  plain: (command, before) => `${before} && eval ${quote(command)} < /dev/null && pwd -P >| "$TMPDIR/cwd"`,
+};
+
+// `call`: the command of the Bash call that ran it, which the shell keeps with its process and folder.
+let shells = 0;
+function record(dir, name, cmd, out, rc, call) {
+  if (call) writeFileSync(join(dir, `${name}.call`), `${++shells} /w\n${quote(call).slice(1)} < /dev/null; } && pwd -P`);
   writeFileSync(join(dir, name), out);
   writeFileSync(join(dir, `${name}.cmd`), `${cmd}\n`);
   if (rc !== undefined) writeFileSync(join(dir, `${name}.rc`), `${rc}\n`);
@@ -133,6 +143,26 @@ test("another call's record stays for that call", async () => {
   record(dir, "run-f", "npm test", "ok", 0);
   assert.equal(await testRuns(bash("ls", "x"), io), undefined);
   assert.ok(readdirSync(dir).includes("run-f.cmd"));
+});
+
+test("runs of two agents at once each go to the call that made them", async () => {
+  const { io, dir } = lab();
+  const [a, b] = ["npm test | grep -E 'fail|pass'", "cd ../wt && npm test | grep -E 'fail|pass' && npm run slow"];
+  record(dir, "run-b", "npm test", "✖ b broke\nℹ pass 1\nℹ fail 2", 1, b);
+  record(dir, "run-a", "npm test", "all of a\nℹ pass 3\nℹ fail 0", 0, a);
+  assert.equal((await testRuns(bash(a, "ℹ pass 3"), io)).context, "[empstack] `npm test` exit 0: 3 pass, 0 fail.");
+  assert.match((await testRuns(bash(b, "ℹ pass 1"), io)).context, /exit 1: 1 pass, 2 fail/);
+  assert.ok(!readdirSync(dir).some((name) => /\.(cmd|rc|call)$/.test(name)));
+});
+
+test("one command run by two agents at once is told apart by the output shown, and else left untold", async () => {
+  const { io, dir } = lab();
+  const command = "npm test | tail -1";
+  record(dir, "run-b", "npm test", "b broke\nℹ pass 1\nℹ fail 2", 1, command);
+  record(dir, "run-a", "npm test", "all of a\nℹ pass 3\nℹ fail 0", 0, command);
+  assert.equal(await testRuns(bash(command, ""), io), undefined);
+  assert.equal((await testRuns(bash(command, "ℹ fail 0"), io)).context, "[empstack] `npm test` exit 0: 3 pass, 0 fail.");
+  assert.match((await testRuns(bash(command, "ℹ fail 2"), io)).context, /exit 1: 1 pass, 2 fail/);
 });
 
 const HOOK = JSON.parse(readFileSync(new URL("../../../plugin/hooks/hooks.json", import.meta.url), "utf8")).hooks.SessionStart[0].hooks[0].command;
@@ -273,33 +303,32 @@ function withPath(path, cmd) {
 }
 
 // Runs each command in a shell of its own as Claude Code does, all in one session, and gives the check for one of them.
-function agents(shell, calls, files = { pytest: 'echo start; cat result 2>/dev/null || echo "1 passed in 0.1s"' }, extra = {}) {
+function agents(shell, calls, wrap = WRAPS.grouped, files = { pytest: 'echo start; cat result 2>/dev/null || echo "1 passed in 0.1s"' }, extra = {}) {
   const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
-  const env = { ...process.env, ...programs(files).env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", ...extra };
+  const env = { ...process.env, ...programs(files).env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data, ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
   for (const { command, cwd } of calls) {
-    const quoted = `'${command.replaceAll("'", `'"'"'`)}'`;
-    const r = spawnSync(shell, ["-c", `. "${data}/env.sh" && eval ${quoted} < /dev/null && pwd -P >/dev/null`], { cwd, encoding: "utf8", env });
+    const r = spawnSync(shell, ["-c", wrap(command, `. "${data}/env.sh"`)], { cwd, encoding: "utf8", env });
     assert.deepEqual([r.status, r.stderr], [0, ""], "Claude reads what the recorder itself prints");
   }
   const io = testIo({ EMPSTACK_STATE_DIR: data });
   return async ({ command, cwd, ...more }) => (await testRuns({ ...bash(command, ""), cwd, ...more }, io))?.context;
 }
 
-for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
-  test(`agents that test side by side each hear of their own run (${shell})`, async () => {
+for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for (const [form, wrap] of Object.entries(WRAPS)) {
+  test(`agents that test side by side each hear of their own run (${shell}, ${form})`, async () => {
     const calls = ["pytest mine | tail -1", "pytest other | tail -1 # it's longer", "pytest mine | tail -1 && echo more"].map((command) => ({ command }));
-    const ask = agents(shell, calls);
+    const ask = agents(shell, calls, wrap);
     assert.equal(await ask({ command: "pytest mine" }), undefined, "a call that no pipe cut has no record of its own");
     assert.equal(await ask(calls[1]), "[empstack] `pytest other` exit 0: 1 pass, 0 fail.");
     assert.equal(await ask(calls[0]), "[empstack] `pytest mine` exit 0: 1 pass, 0 fail.");
     assert.equal(await ask(calls[2]), "[empstack] `pytest mine` exit 0: 1 pass, 0 fail.");
   });
 
-  test(`agents that run the same command at once each hear of one run, from their own folder (${shell})`, async () => {
+  test(`agents that run the same command at once each hear of one run, from their own folder (${shell}, ${form})`, async () => {
     const [a, b] = ["a", "b"].map(() => ({ command: "pytest x | wc -l", cwd: realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-tree-"))) }));
     writeFileSync(join(b.cwd, "result"), "2 passed in 0.1s\n");
-    const ask = agents(shell, [a, b]);
+    const ask = agents(shell, [a, b], wrap);
     assert.equal(await ask(b), "[empstack] `pytest x` exit 0: 2 pass, 0 fail.");
     assert.equal(await ask({ ...a, cwd: "/left/for/another" }), "[empstack] `pytest x` exit 0: 1 pass, 0 fail.");
     assert.equal(await ask(a), undefined);
@@ -333,7 +362,7 @@ test("every runner it names has its failing run kept with stderr, counted, and i
     const OUT = join(work, `${i}.txt`).replaceAll("\\", "/");
     writeFileSync(OUT, `${output.join("\n")}\n`);
     const command = `${run} 2>&1 | tail -1`;
-    const note = await agents("bash", [{ command }], files, { OUT, CODE: code })({ command });
+    const note = await agents("bash", [{ command }], undefined, files, { OUT, CODE: code })({ command });
     assert.ok(note?.startsWith(`[empstack] \`${run}\` exit ${code}${counted ? `: ${counted}` : ""}. Your filter showed part of it; `), `${run}: ${note}`);
     assert.match(note, new RegExp(`<test-output>\n${failure}`), run);
     assert.equal(readFileSync(/output is in (.+)\.\n/.exec(note)[1], "utf8"), `${output.join("\n")}\n`, `${run}: the whole output, stderr too`);
@@ -361,7 +390,7 @@ test("a run its call's time limit cut is reported, and one in the background is 
 
 test("a shell that has no session id still has its runs found", async () => {
   const command = "pytest | tail -1";
-  assert.equal(await agents("bash", [{ command }], undefined, { CLAUDE_CODE_SESSION_ID: "" })({ command }), "[empstack] `pytest` exit 0: 1 pass, 0 fail.");
+  assert.equal(await agents("bash", [{ command }], undefined, undefined, { CLAUDE_CODE_SESSION_ID: "" })({ command }), "[empstack] `pytest` exit 0: 1 pass, 0 fail.");
 });
 
 test("a long failure is cut, and the note names the file with the rest", async () => {
@@ -457,17 +486,17 @@ for (const shell of ["powershell", "pwsh"])
     assert.deepEqual([r.status, r.stdout, r.stderr, readdirSync(data)], [0, "", "", []]);
   });
 
-for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
+for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for (const [form, wrap] of Object.entries(WRAPS)) {
   // What a command sees of the runners, as Claude Code runs it.
   const seen = (command) => {
     const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
-    const env = { ...process.env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "" };
+    const env = { ...process.env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
     spawnSync("bash", ["-c", HOOK], { env });
-    const r = spawnSync(shell, ["-c", `. "${data}/env.sh" && eval '${command.replaceAll("'", `'"'"'`)}' < /dev/null && pwd -P >/dev/null`], { cwd: data, encoding: "utf8", env });
+    const r = spawnSync(shell, ["-c", wrap(command, `. "${data}/env.sh"`)], { cwd: data, encoding: "utf8", env });
     return { out: r.stdout.trim(), data };
   };
 
-  test(`kill ends a server that a command started in the background (${shell})`, async () => {
+  test(`kill ends a server that a command started in the background (${shell}, ${form})`, async () => {
     const { data } = seen(`node -e "require('fs').writeFileSync('pid', String(process.pid)); setTimeout(() => {}, 30000)" >log 2>&1 & while [ ! -s pid ]; do sleep 0.1; done; kill $!; wait; echo test | cat`);
     const pid = Number(readFileSync(join(data, "pid"), "utf8"));
     const isAlive = () => { try { return process.kill(pid, 0); } catch { return false; } };
@@ -477,11 +506,22 @@ for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) {
     assert.equal(left, false, "the server still runs");
   });
 
-  test(`a piped test run is still recorded beside the word skill, and as npm t (${shell})`, () => {
+  test(`a piped test run is still recorded beside the word skill, and as npm t (${shell}, ${form})`, () => {
     for (const command of ["type node | cat # test the skill", "type npm | cat; : npm t | cat"]) assert.match(seen(command).out, /function/, command);
   });
 
-  test(`a command that pipes no test run finds the runners as they are (${shell})`, () => {
+  test(`a command that pipes no test run finds the runners as they are (${shell}, ${form})`, () => {
     for (const command of ["command -v node", "command -v node | cat", "echo test; command -v node"]) assert.match(seen(command).out, /[\\/]node(\.exe)?$/, command);
   });
 }
+
+test("a session's own autocompact size stays out of what its shell starts", () => {
+  const print = 'echo "[${CLAUDE_CODE_AUTO_COMPACT_WINDOW-none}|${EMPSTACK_AUTOCOMPACT_START-none}|${EMPSTACK_AUTOCOMPACT_BASE-none}]"';
+  const own = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "150000", EMPSTACK_AUTOCOMPACT_BASE: "150000" };
+  for (const shell of SHELLS) {
+    const shown = (extra) => sh(print, shell, extra).stdout.trim();
+    assert.equal(shown({ ...own, EMPSTACK_AUTOCOMPACT_START: "unset" }), "[none|none|none]");
+    assert.equal(shown({ ...own, EMPSTACK_AUTOCOMPACT_START: "400000" }), "[400000|none|none]");
+    assert.equal(shown({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" }), "[300000|none|none]", "the person's own variable stays");
+  }
+});

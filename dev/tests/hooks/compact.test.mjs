@@ -68,7 +68,6 @@ test("the summary shape the hooks module hands every compaction has the seven se
 
 test("after compaction: entry text first, then the notes and the empstack skills since two boundaries back", () => {
   const { transcript, run, afterCompact } = lab([
-    skill("empstack:empstack"),
     boundary,
     readSkill("grill"),
     call("Read", { file_path: "C:\\other\\skills\\grill\\SKILL.md" }),
@@ -80,11 +79,11 @@ test("after compaction: entry text first, then the notes and the empstack skills
   ]);
   run("PreCompact");
   const context = afterCompact();
-  assert.equal(context, [entryContext, outrank, reloadList("empstack", "grill", "research"), record(transcript)].join("\n\n"));
+  assert.equal(context, [entryContext, outrank, reloadList("grill", "empstack", "research"), record(transcript)].join("\n\n"));
   assert.equal(afterCompact(), context);
 });
 
-test("after compaction: a playbook read from this plugin is reloaded beside the entry skill", () => {
+test("after compaction: a playbook read from this plugin is on the reload list", () => {
   const { transcript, run, afterCompact } = lab([
     skill("empstack:empstack"),
     call("Read", { file_path: join(root, "skills", "empstack", "playbooks", "wayfinder.md") }),
@@ -92,23 +91,29 @@ test("after compaction: a playbook read from this plugin is reloaded beside the 
     call("Read", { file_path: join(root, "skills", "empstack", "references", "tickets.md") }),
   ]);
   run("PreCompact");
-  const list = `${reloadList("empstack")}\n- wayfinder playbook: ${rootSlash}/skills/empstack/playbooks/wayfinder.md`;
+  const list = `${reloadList()}\n- wayfinder playbook: ${rootSlash}/skills/empstack/playbooks/wayfinder.md`;
   assert.equal(afterCompact(), [entryContext, outrank, list, record(transcript)].join("\n\n"));
 });
 
 test("after compaction: a playbook the shell printed is reloaded as one the Read tool read, one it searched is not", () => {
   const { transcript, run, afterCompact } = lab([
-    skill("empstack:empstack"),
+    readSkill("grill"),
     call("Bash", { command: `cat "${rootSlash}/skills/empstack/playbooks/wayfinder.md" | head -60` }),
     call("Bash", { command: `grep -n Next "${rootSlash}/skills/empstack/playbooks/bug-fix.md"` }),
   ]);
   run("PreCompact");
-  const list = `${reloadList("empstack")}\n- wayfinder playbook: ${rootSlash}/skills/empstack/playbooks/wayfinder.md`;
+  const list = `${reloadList("grill")}\n- wayfinder playbook: ${rootSlash}/skills/empstack/playbooks/wayfinder.md`;
   assert.equal(afterCompact(), [entryContext, outrank, list, record(transcript)].join("\n\n"));
 });
 
+test("a skill the Skill tool loaded is not on the reload list, since Claude Code carries its text over", () => {
+  const { transcript, run, afterCompact } = lab([skill("empstack:empstack"), boundary, boundary, boundary, readSkill("empstack"), skill("empstack:help"), readSkill("grill")]);
+  run("PreCompact");
+  assert.equal(afterCompact(), [entryContext, outrank, reloadList("grill"), record(transcript)].join("\n\n"));
+});
+
 test("a skill unused for 3 compactions drops off the reload list", () => {
-  const history = [skill("empstack:grill"), boundary, readSkill("architect"), boundary];
+  const history = [readSkill("grill"), boundary, readSkill("architect"), boundary];
   const third = lab(history);
   third.run("PreCompact");
   assert.equal(third.afterCompact(), [entryContext, outrank, reloadList("grill", "architect"), record(third.transcript)].join("\n\n"));

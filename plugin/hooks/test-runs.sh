@@ -5,11 +5,18 @@
 # code is saved for the PostToolUse check (lib/test-runs.mjs) to report.
 # With no pipe nothing is cut, and the run prints as it goes.
 
+# The size the session set for itself (compaction.ts) stays its own: what this shell starts, such as `claude -p`, gets the one from before.
+if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
+  if [ "$EMPSTACK_AUTOCOMPACT_START" = unset ]; then unset CLAUDE_CODE_AUTO_COMPACT_WINDOW; else export CLAUDE_CODE_AUTO_COMPACT_WINDOW="$EMPSTACK_AUTOCOMPACT_START"; fi
+  unset EMPSTACK_AUTOCOMPACT_START EMPSTACK_AUTOCOMPACT_BASE
+fi
+
 # A function in place of a program changes more than its output: `kill $!` ends the shell around it and leaves the
 # server, and `command -v node` prints no path. So a command that pipes no test run, or that ends what it started, gets
 # none. A shell that does not tell its command (sh) gets them all.
 __es_c=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
-__es_c=${__es_c#*"&& eval "}
+__es_c=${__es_c#*"eval '"}
+__es_c=${__es_c%"' < /dev/null"*}
 case $__es_c in
   '') ;;
   *'$!'* | kill* | *[!s]kill*) return 0 ;;
@@ -21,9 +28,9 @@ __empstack_test() {
   [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   { [ -n "$EMPSTACK_TEST_RUNS" ] && (umask 077 && mkdir -p "$__es_d") && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
-  # The call this shell runs, which Claude Code gives it as `... && eval '<command>' ...`, for the check to tell parallel agents apart by.
+  # The call this shell runs, which Claude Code gives it as `... { eval '<command>' ...`, for the check to tell parallel agents apart by.
   __es_s=${BASH_EXECUTION_STRING-${ZSH_EXECUTION_STRING-}}
-  __es_q="&& eval '"
+  __es_q="eval '"
   case $__es_s in *"$__es_q"*)
     # Git Bash's own name for the folder (`/tmp/x`) is not the one the hook is given, which `pwd -W` prints.
     __es_w=$({ cd "$__es_cwd" && pwd -W; } 2>/dev/null) || __es_w=$__es_cwd

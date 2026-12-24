@@ -101,7 +101,6 @@
 - A switchboard line set to `inherit` no longer has `empstack:gpt` or `empstack:gemini` run on Claude without a word, so a GPT opinion you ask for is GPT's. These two types stay on their company's model; every other subagent under `inherit` runs on the main conversation's model as before.
 - `claude -p --help` and other calls that only print something are no longer refused for naming no model, nor is a call whose options stand in a shell variable, as in `claude -p $FLAGS "hi"`. The whole command was refused with a reason that was not true.
 - `claude -p` is also seen behind `cmd /c`, `winpty` and `Start-Process`: such a call has to name a model and effort too, and a big model gets the note on picking a smaller one. They ran on the big default model without a word.
-- Subagents that run tests side by side each hear of their own run. A note about another agent's tests could land on the wrong command, and the agent that ran them got none.
 - `/model GPT-6-Luna`, typed with capitals as empstack itself writes the name, reaches GPT. The request went to Anthropic, which does not know the model. The same holds for Gemini.
 - Gemini: a connection that drops in the middle of an answer no longer hands the rest of the turn, or a subagent's whole job, to Claude. The answer is asked for once more, and Claude takes over only when that fails too. The reason then says that the connection to Google dropped, where it said "aborted".
 - The Codex that empstack installed is renewed by `Connect` too, and the old one goes on where that fails. A weekly renewal that failed now says so under the `gpt` row and is tried again the next day; it was silent, and the next try came a week later. A Codex you installed yourself is left alone, as before.
@@ -109,7 +108,7 @@
 - Drawing with GPT no longer starts the MCP servers of your own Codex configuration. They slowed the start and could be called outside Claude Code's permissions.
 - The `image` tool saves to and reads from the right place when Claude names a file `~/Desktop/cat.png`, or `/c/Users/...` as Git Bash writes it on Windows. It said the picture was saved, into a folder named `~` inside the project or into `C:\c\Users`.
 - `Stop` while a picture is being drawn ends the drawing. It went on in the background, up to five minutes, and could still save the file and use up your plan or cost you money.
-- Switches are no longer lost when two sessions run at once. A session that read `switches.md` while another was writing it took it for empty and wrote it back with the size lines alone. `switches.md`, `settings.json` and `hub.json` are now replaced whole, one session at a time, an edit saved in between is kept, and a switchboard that suddenly reads as empty is left alone.
+- `switches.md`, `settings.json` and `hub.json` are now replaced whole, one session at a time, so a full disk or a crash leaves none of them half written. A switchboard that suddenly reads as empty is left alone.
 - Sidebar: a model size that does not read, such as `opus autocompact: 80k` or `20만`, stays in `switches.md` as you wrote it and shows red with the size in force. It was silently replaced by the size in `settings.json`.
 - Sidebar: a plan limit that starts over within a day shows the hour, also when that is after midnight. At 22:30 the 5-hour limit said only `resets Dec 25`; it now says `resets 02:00`. A limit for one model or budget, such as a 7-day Opus limit or a gateway's spend limit, says which it is.
 - Sidebar totals: a corrected price now reaches the days already counted. Costs of Opus and Sonnet 5.6 counted before 0.15.51.26 stayed at the older, higher prices for good. The next time you open Totals it counts the transcripts still on this computer again, once, which can take a few minutes; days whose transcripts are partly gone keep the amounts they had.
@@ -123,7 +122,7 @@
 - Sidebar: a `claude -p` run whose command changed to another folder first shows its tokens when it ends. It showed none, as Claude Code gives no time for the folder its transcript is in.
 - Sidebar: a background `claude -p` run stays "running" while its command waits for input or a monitor reports something, and one Claude Code stopped reads "stopped". Any notice about it turned the row to "completed".
 - `mcp idle`: a server that once failed to list its tools, for instance for want of a key, no longer stays without tools in every later session. The failure was kept as its list, and only a tool call would have started it again.
-- `mcp idle` no longer loses a server the Claude desktop app, or another session, added to its config while empstack was rewriting it, and a full disk no longer leaves the config half written: it is replaced whole.
+- `mcp idle`: a full disk no longer leaves the Claude desktop app's config half written: it is replaced whole.
 - `mcp idle`: a `claude -p` run no longer edits the desktop app's MCP configs, nor puts the line asking for a desktop app restart in its answer.
 - The system prompt overlay no longer carries seven passages of the desktop app's own prompt. It now moves the lines it finds in the live prompt, as its other entries always did.
 - `kill $!` ends a server that Claude started in the background with `node`, `npm`, `python` and the like. It ended only empstack's wrapper around the program, and the server went on holding its port. Those names are wrapped now only in a command that pipes a test run, so `command -v node` prints the path again.
@@ -206,6 +205,18 @@
 - Repo tooling: `task-bench.mjs` calls no winner before 10 complete pairs of one setup; it named one from a single task. `--model` takes an exact id, each run and probe goes by the model that answered, and `run` refuses to start where the probe left fewer than 10 tasks, as it did 5 of node-semver's, and names the `--count` for `pick`.
 - Repo tooling: `port-review.mjs` adds a file's tokens once, however many ledger blocks name it, and leaves code out of the sum. "Copy choices" of `request-report.mjs` keeps the choices of every capture, by its name, where a row two captures share kept the last one's. `live-check.mjs` fails when a file of the plugin folder is gone. `fold-recovery`, `engine-bench`, `shadow-replay` and `task-bench` refuse a number option written in letters, which ran nothing and exited 0.
 - For maintainers: `node dev/tools/te-drift.mjs --test` passes again. It knows the tests that empstack's own changes break on purpose, each with why.
+
+## 0.15.51.29 (2026-12-25)
+
+### Fixed
+
+- Switchboard and `settings.json`: a change made in one session no longer undoes one another session saves at the same moment, and a switchboard read while another session is writing it is no longer replaced with defaults. The sidebar and the autocompact sync now save only if the file is still as they read it, and otherwise read it again.
+- Worktree cleanup: on Windows, a worktree with paths over 260 characters, such as a deep `node_modules`, is now removed whole. Git stopped at `Filename too long`, leaving the folder behind but no longer listed as a worktree. A worktree a program still runs in, such as a dev server, is now left whole; its files were deleted in part.
+- After a compaction, Claude is no longer told to read again a skill whose text it still has. Claude Code puts back the skills loaded with the Skill tool, and empstack's note listed them as gone. Skills and playbooks opened as files are still listed.
+- `mcp idle`: a setting the Claude desktop app saves to its config file while empstack is changing it is no longer lost.
+- Agents that run tests at the same time each hear of their own run. When a filter such as `| tail` cut a test's output, the note with the real result could go to another agent, which was then told of failures that were not its own.
+- An autocompact size set for one session no longer reaches a `claude -p` that session starts in Bash. It was meant for that session alone.
+- For maintainers: `events.test.mjs` no longer fails now and then on a file TokenEconomizer makes for a moment to see whether it can write.
 
 ## 0.15.51.28 (2026-12-24)
 

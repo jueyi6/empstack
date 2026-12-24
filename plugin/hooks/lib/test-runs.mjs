@@ -107,12 +107,29 @@ function shellOf(text) {
   return id && { id, cwd, command };
 }
 const quoted = (command) => `${command.replaceAll("'", `'"'"'`)}'`;
+// Claude Code may give a pipe's first program no input, inside the command.
+const bare = (text) => text.replace(/\s*<\s*\/dev\/null/g, "");
 // Git Bash writes C:\x as /c/x.
 const place = (path) => folded(path).replace(/^\/([a-z])(?=\/|$)/, "$1:");
 
+// Agents that run the same command at once have a shell each: this call takes the one of its own folder, else the one whose
+// output it shows. Where that does not settle it, nobody is told: a wrong result is worse than none.
+async function ownOf(found, input, shown, io) {
+  const read = (runs) => Promise.all(runs.map(async (run) => ({ ...run, out: flat((await io.tail(run.path, 512 * 1024)) ?? "") })));
+  const shells = [...Map.groupBy(found.filter(({ shell }) => shell), ({ shell }) => shell.id).values()];
+  if (!shells.length) return read(found);
+  const here = shells.filter(([{ shell }]) => place(shell.cwd) === place(input.cwd));
+  const from = here.length ? here : shells;
+  if (from.length === 1) return read(from[0]);
+  const lines = shown.split("\n").map((line) => line.trim()).filter(Boolean);
+  const ranked = (await Promise.all(from.map(read)))
+    .map((runs) => ({ runs, share: lines.filter((line) => runs.some(({ out }) => out.includes(line))).length }))
+    .sort((a, b) => b.share - a.share);
+  return ranked[0].share > ranked[1].share ? ranked[0].runs : [];
+}
+
 // A record belongs to this call when it started while the call ran, names a program the command runs, and the shell that
-// made it ran this command. Agents that run the same command at once have a shell each: this call takes one, from its own
-// folder if there is one. A run still going belongs to another call unless this call was stopped. One that ended long
+// made it ran this command. A run still going belongs to another call unless this call was stopped. One that ended long
 // before is spent (a background run, or a call never asked about), so its markers go and its output stays.
 export async function testRuns(input, io) {
   const command = String(input.tool_input?.command ?? "");
@@ -132,13 +149,11 @@ export async function testRuns(input, io) {
     const cmd = (await io.read(`${path}.cmd`))?.trim() ?? "";
     if (!ranIn(cmd, `${command} `) || (ended === undefined && !stopped)) continue;
     const shell = shellOf(await io.read(`${path}.call`));
-    if (!shell || shell.command.startsWith(quoted(command))) found.push({ path, cmd, shell });
+    if (!shell || bare(shell.command).startsWith(bare(quoted(command)))) found.push({ path, cmd, shell });
   }
-  const mine = (found.find(({ shell }) => shell && place(shell.cwd) === place(input.cwd)) ?? found.find(({ shell }) => shell))?.shell.id;
   const notes = [];
-  for (const { path, cmd } of found.filter(({ shell }) => shell?.id === mine)) {
+  for (const { path, cmd, out } of await ownOf(found, input, shown, io)) {
     const rcText = await io.read(`${path}.rc`);
-    const out = flat((await io.tail(path, 512 * 1024)) ?? "");
     await forget(path, io);
     const text = note({ cmd, rc: rcText === undefined ? null : Number(rcText.trim()), out, shown, path, failed });
     if (text) notes.push(text);

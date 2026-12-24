@@ -335,6 +335,9 @@ const engine = (
   ]
   // What a path holds; undefined where nothing is, as on a disk.
   const held = (path: string): string | undefined => {
+    const link = links[slashed(path)]
+    const landed = link === undefined ? undefined : held(link)
+    if (landed !== undefined) return landed
     const stored = disk.get(slashed(path))
     if (stored !== undefined) return stored
     if (ERRORS_LOG.test(path)) return log || undefined
@@ -376,7 +379,7 @@ const engine = (
     const stored = held(e.path)
     if (stored === undefined && inside(e.path).length > 0) return { value: { kind: 'dir' as const, size: 0, mtimeMs: clock.now(), isLink: false, version: '' } }
     if (stored === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: false, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
+    return { value: { kind: 'file' as const, size: new TextEncoder().encode(stored).length, mtimeMs: changed.get(slashed(e.path)) ?? 0, isLink: slashed(e.path) in links, version: versionOf(e.path), ...(e.resolve && { realPath: links[slashed(e.path)] ?? e.path }) } }
   })
   on('session.id', () => ({ value: sessionId() }))
   on('session.cwd', () => {
@@ -415,6 +418,7 @@ const engine = (
       if (!logs.some(pattern => pattern.test(entry))) expect(`hook-errors.log: ${entry}`).toBe('no hook-errors.log entry')
       return { value: undefined }
     }
+    if (e.ifVersion !== undefined && slashed(e.path) in links) throw new Error(`ELOOP: ${e.path}`)
     if (e.ifVersion !== undefined && e.ifVersion !== versionOf(e.path)) return { value: { isSet: false, version: versionOf(e.path) } }
     changed.set(slashed(e.path), Date.now())
     versions.set(slashed(e.path), versionOf(e.path) + 1)
@@ -426,6 +430,13 @@ const engine = (
     if (name === 'empstack/switches.md') board = e.text
     else files[name] = e.text
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: versionOf(e.path) } }
+  }
+  // Another session's save, which this module sees only by reading again.
+  const elsewhere = (path: string, text: string) => {
+    versions.set(slashed(path), versionOf(path) + 1)
+    if (diskFiles) disk.set(slashed(path), text)
+    if (inConfig(path) === 'empstack/switches.md') board = text
+    else files[inConfig(path)] = text
   }
   on('fs.write', (_, e) => writeHeld?.(e.path)?.then(() => save(e)) ?? save(e))
   let refusals = busy
@@ -562,6 +573,7 @@ const engine = (
     edit: (text: string) => (board = text),
     changed: (path: string) => changed.set(path, Date.now()),
     board: () => board ?? '',
+    elsewhere,
     files,
     writes,
     settingsReads: () => settingsReads,
@@ -2694,16 +2706,12 @@ test('a worker subagent starts with the worker contract after what the hooks ben
 test('a subagent that stops, and a compaction, are checked in the module with no process started, beside the hooks beneath', async ($, on) => {
   const said = (message: object, type = 'assistant') => JSON.stringify({ type, message })
   const spoke = (text: string) => said({ content: [{ type: 'text', text }] })
-  const { disk, runs } = engine(on, {
-    disk: {
-      '/a1.jsonl': `${spoke('Working.')}\n`,
-      '/t.jsonl': `${said({ content: [{ type: 'tool_use', id: 's1', name: 'Skill', input: { skill: 'empstack:grill' } }] })}\n`,
-    },
-  })
+  const { disk, runs, root } = engine(on, { disk: { '/a1.jsonl': `${spoke('Working.')}\n` } })
   on('classic.SubagentStop', () => ({ additionalContext: ['beneath'] }))
   on('classic.PreCompact', () => ({}))
   on('classic.PostCompact', () => ({}))
   await $.session.start(START)
+  disk.set('/t.jsonl', `${said({ content: [{ type: 'tool_use', id: 's1', name: 'Read', input: { file_path: `${root()}/skills/grill/SKILL.md` } }] })}\n`)
   const stop = { ...AT, agent_id: 'a1', agent_type: 'Explore', agent_transcript_path: '/a1.jsonl', stop_hook_active: false }
   expect(await $.classic.SubagentStop({ ...stop, last_assistant_message: '' } as never)).toEqual({
     additionalContext: ['beneath', '[empstack finish check]\n\nYour final message is empty. Write your report now as your final message.'],
@@ -3334,6 +3342,26 @@ test('mcp idle: a session nobody attends (claude -p) edits no desktop config and
   expect(submitted.map(prompt => prompt.context ?? [])).toEqual([[]])
 })
 
+// The file a write is on its way to: a whole new copy is written beside it, then takes its place.
+const replacedBy = (path: string) => path.replace(/\.\d+\.\d+\.\w+\.tmp$/, '')
+
+test('mcp idle: what the desktop app saves to its config between the read and the write is kept', async ($, on) => {
+  const saved = JSON.stringify({ ...JSON.parse(DESKTOP_TEXT), globalShortcut: 'Alt+C' })
+  let isSaving = true
+  const world = engine(on, {
+    ...desktop('adaptive autocompact: off\nmcp idle: 60m\n'),
+    writeHeld: path => {
+      const config = replacedBy(path)
+      if (!isSaving || !config.endsWith('claude_desktop_config.json')) return undefined
+      isSaving = false
+      return Promise.resolve().then(() => world.elsewhere(config, saved))
+    },
+  })
+  await $.session.start(START)
+  const written = JSON.parse(at(world.files, DESKTOP_CONFIG) ?? '{}')
+  expect([isSaving, written.globalShortcut, written.mcpServers.files.command]).toEqual([false, 'Alt+C', '/usr/bin/node'])
+})
+
 test('mcp idle: a desktop config that cannot be written leaves the others routed, and the restart is still asked for', async ($, on) => {
   const roaming = '/Users/me/AppData/Roaming/Claude/claude_desktop_config.json'
   const packaged = '/Users/me/AppData/Local/Claude-Data/claude_pkg/claude_desktop_config.json'
@@ -3547,6 +3575,42 @@ test('two presses at once both land, in the switchboard and in settings.json', a
   expect(world.board().split('\n').filter(line => /^(mode|nested subagents):/.test(line)).map(line => line.split(' #')[0]?.trim())).toEqual(['mode: swarm', 'nested subagents: on'])
   expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ promptCacheTtl: '5m', autoCompactEnabled: false })
   await ui.unmount()
+})
+
+test('a press keeps what another session saves between its read and its write, in the switchboard and in settings.json', async ($, on) => {
+  const others: Record<string, () => string> = {}
+  const writeHeld = (path: string) => {
+    const file = replacedBy(path)
+    const name = file.replace(/^.*[\\/]/, '')
+    const text = others[name]
+    delete others[name]
+    return text && Promise.resolve().then(() => world.elsewhere(file, text()))
+  }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: '{}\n', writeHeld })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  others['switches.md'] = () => `${world.board()}nested subagents: on\n`
+  await ui.press({ key: 'set:mode:swarm' })
+  others['settings.json'] = () => '{ "theme": "dark" }\n'
+  await ui.press({ key: 'set:promptCacheTtl:5m' })
+  await settled()
+  expect(world.board().split('\n').filter(line => /^(mode|nested subagents):/.test(line)).map(line => line.split(' #')[0]?.trim())).toEqual(['mode: swarm', 'nested subagents: on'])
+  expect(JSON.parse(world.files['settings.json'] ?? '{}')).toEqual({ theme: 'dark', promptCacheTtl: '5m' })
+  await ui.unmount()
+})
+
+test('a press on a settings.json that is a link writes the file it leads to', async ($, on) => {
+  const { files } = engine(on, {
+    language: '{"language":"English"}',
+    links: { '/home/me/.claude/settings.json': '/home/me/.claude/dotfiles/settings.json' },
+  })
+  files['dotfiles/settings.json'] = '{\n  "theme": "dark"\n}\n'
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'set:autoCompactEnabled:off' })
+  await ui.unmount()
+  expect(JSON.parse(files['dotfiles/settings.json'] ?? '')).toEqual({ theme: 'dark', autoCompactEnabled: false })
+  expect(files['settings.json']).toBe(undefined)
 })
 
 test('a switchboard that cannot be read is not written: a press says so, and the sidebar keeps what it read last', async ($, on) => {
