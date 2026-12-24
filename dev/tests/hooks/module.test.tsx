@@ -220,8 +220,9 @@ const engine = (
   const calls: Record<string, unknown>[] = []
   const dialogs: { question: string; header: string; options: string[] }[] = []
   // A `disk` path as the module named it: the engine hands paths over resolved,
-  // with a drive letter on Windows.
-  const slashed = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:\//, '/')
+  // with a drive letter on Windows. Elsewhere a drive letter names no root, so
+  // the engine puts its working folder before a Windows path.
+  const slashed = (path: string) => path.replace(/\\/g, '/').replace(/^(?:\/.*\/)?[A-Za-z]:\//, '/')
   const changed = new Map<string, number>()
   const inside = (dir: string) => [...disk.keys()].filter(path => path.startsWith(`${slashed(dir)}/`))
   let root = ''
