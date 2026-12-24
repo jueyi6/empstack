@@ -145,6 +145,8 @@ export function fakeReader(
 
 /** What GitHub holds of one PR; what is left out is a green, approved, mergeable one. */
 export interface GhAnswer {
+  /** gh exits 1 with this on stderr. */
+  readonly fails?: string;
   readonly view?: Readonly<Record<string, unknown>>;
   /** Empty as `gh pr checks` reports it: exit 1. "unsupported" is a gh too old for --json. */
   readonly checks?: readonly object[] | "unsupported";
@@ -185,7 +187,7 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
     const line = argv.join(" ");
     const ok = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: "" });
     const pr = Number(/ pr=(\d+)/.exec(line)?.[1] ?? argv[3]) || 1;
-    const { view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [], nodes, threads = [], landing = "none" } = answer(pr);
+    const { fails, view, checks = [ghCheck("ci")], rollup = "SUCCESS", previousRollup = null, open = [], nodes, threads = [], landing = "none" } = answer(pr);
     const head = view?.headRefOid ?? `head-${pr}`;
     const pullRequest = (value: object) => ok({ data: { repository: { pullRequest: value } } });
     const from = Number(/ after=(\d+)/.exec(line)?.[1] ?? 0);
@@ -195,6 +197,7 @@ export function fakeGh(answer: (pr: number) => GhAnswer, calls: string[]) {
     });
     const called = argv[1] === "api" ? (/query (\w+)/.exec(line)?.[1] ?? line) : argv.slice(1, 3).join(" ");
     calls.push(called);
+    if (fails !== undefined) return { code: 1, stdout: "", stderr: `${fails}\n` };
     switch (called) {
       case "pr view":
         return ok({

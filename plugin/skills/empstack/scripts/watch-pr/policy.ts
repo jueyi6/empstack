@@ -527,7 +527,7 @@ async function pollUntilTerminal<V>(args: {
       const rateLimited = error.failure.kind === "rate-limited";
       if (!rateLimited) failures += 1;
       if (!retries(error.failure) || failures >= args.options.maxQueryErrors)
-        return statusQueryVerdict(args.stamp, failures, error.failure);
+        return statusQueryVerdict(args.stamp, Math.max(failures, 1), error.failure);
       const retryInSeconds = rateLimited
         ? MAX_BACKOFF_SECONDS
         : queryBackoffSeconds(args.options.interval, failures);
@@ -556,6 +556,8 @@ async function pollUntilTerminal<V>(args: {
     }
   }
 }
+// "How is my PR?" wants an answer now, also when that is "GitHub's limit is used up".
+const NO_RETRY = (): boolean => false;
 // The reads that find what to watch wait out only a rate limit or a hung call.
 // Any other failure there, such as no remote or no PR for the branch, is the
 // wrong folder or branch, and retrying it only delays the exit-7 verdict.
@@ -563,6 +565,7 @@ export async function readRetrying<V>(args: {
   readonly dependencies: RunDependencies;
   readonly options: T.PollingOptions;
   readonly mode: T.WatchMode;
+  readonly statusOnly: boolean;
   readonly started?: number;
   readonly read: () => Promise<V>;
 }): Promise<{ readonly kind: "READ"; readonly value: V } | T.BlockerVerdict | T.TimeoutVerdict> {
@@ -571,7 +574,9 @@ export async function readRetrying<V>(args: {
     options: args.options,
     stamp: verdictFactory(args.dependencies.clock, args.mode),
     started: args.started,
-    retries: (failure) => failure.kind === "rate-limited" || failure.kind === "command-timeout",
+    retries: args.statusOnly
+      ? NO_RETRY
+      : (failure) => failure.kind === "rate-limited" || failure.kind === "command-timeout",
     step: async () => ({ kind: "terminal", verdict: { kind: "READ", value: await args.read() } as const }),
   });
 }
@@ -707,6 +712,7 @@ export async function runSimple(args: {
     stamp,
     step,
     started: args.started,
+    ...(args.statusOnly ? { retries: NO_RETRY } : {}),
   });
 }
 export type QueueWork =

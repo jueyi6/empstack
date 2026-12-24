@@ -258,6 +258,7 @@ export async function main(
     dependencies,
     options: options.polling,
     mode: options.mode,
+    statusOnly: options.statusOnly,
     started,
     read: async (): Promise<T.NonEmpty<T.PrContext>> => {
       const seed = await resolveContext({

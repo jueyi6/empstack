@@ -634,6 +634,23 @@ describe("main", () => {
     }
   });
 
+  it("answers --status-only at once when GitHub's rate limit is hit or a read fails", async () => {
+    for (const [fails, action] of [
+      ["GraphQL: API rate limit exceeded for user ID 1.", /^action=GitHub's API limit is used up/m],
+      ["HTTP 502: Bad Gateway (https://api.github.com/graphql)", /^action=verify current PR context/m],
+    ] as const) {
+      // --stack lists the open PRs first, and that read must not wait either.
+      for (const argv of [PRETTY, [...PRETTY, "--stack"]]) {
+        const { code, now, out } = await watch([...argv, "--status-only"], () => ({ fails }));
+        assert.equal(now, 0, `answered after ${now} s`);
+        assert.equal(code, 7);
+        assert.equal(out.length, 1);
+        assert.match(out[0], /^BLOCKER: status-query\nfailures=1\n/);
+        assert.match(out[0], action);
+      }
+    }
+  });
+
   it("shows help without touching the reader", async () => {
     const reader = fakeReader();
     const harness = testRuntime(reader);

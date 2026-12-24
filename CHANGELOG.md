@@ -139,6 +139,7 @@
 - Watching a stack land ends within minutes when the next PR is in no merge queue and has no auto-merge, for instance after the queue threw it out, and says that nobody will merge it. It waited an hour for the queue, and then again. A PR that is already merged reads `MERGED` in the readable output instead of `READY`, and the advice for a closed or draft PR no longer speaks of a queue.
 - The PR watcher with an old `gh` that has no `gh pr checks --json`: a check that passed on its re-run is no longer reported as failed because of the run before it.
 - The PR watcher writes a `WAITING` line only when what it waits for changes. An hour of a long build put the same line in Claude's context 60 times.
+- Asking the PR watcher for the status once (`--status-only`) always answers at once. With GitHub's rate limit used up it waited up to an hour; it now says that the limit is used up and when to ask again.
 
 ## 0.15.51.28 (2026-12-24)
 

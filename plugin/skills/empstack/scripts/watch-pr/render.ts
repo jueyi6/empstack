@@ -80,7 +80,7 @@ function threadLine(thread: T.ReviewThread): string {
 type StatusQueryBlocker = {
   readonly kind: "status-query";
   readonly failures: number;
-  readonly failure: { readonly detail: string };
+  readonly failure: T.QueryFailure;
 };
 // Without branch protection no check is required, so a failed test is "optional" too.
 const OPTIONAL_RED =
@@ -146,7 +146,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
         "BLOCKER: status-query",
         `failures=${blocker.failures}`,
         `detail=${blocker.failure.detail}`,
-        "action=verify current PR context, GitHub authentication, and API availability, then rearm",
+        blocker.failure.kind === "rate-limited"
+          ? "action=GitHub's API limit is used up; it resets within the hour, so ask again then"
+          : "action=verify current PR context, GitHub authentication, and API availability, then rearm",
       ].join("\n");
     default: {
       const exhaustive: never = blocker;
