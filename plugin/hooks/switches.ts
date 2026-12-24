@@ -10,6 +10,8 @@ import { LABELS, labelsFor, switchesOf } from './panel'
 import { changing, put } from './shared-files'
 
 export let labels = LABELS.English
+let spoken: unknown
+let replyLanguage: string | undefined
 export let board = parseSwitches('')
 let boardPath: string | undefined
 let boardText: string | undefined
@@ -21,12 +23,12 @@ export let isSidebarOn = true
 export let isAdaptive = false
 
 export async function configs($: EngineInterface) {
-  const [dir, board, language] = await Promise.all([configDir($), switchesFile($), languageFile($)])
+  const [dir, board] = await Promise.all([configDir($), switchesFile($)])
   boardPath = board
   settingsPath = dir && `${dir}/settings.json`
   hubPath = dir && `${dir}/empstack/hub.json`
   lockPath = dir && `${dir}/empstack/edit.lock`
-  return Promise.all([readOr($, language), boardNow($)])
+  return boardNow($)
 }
 
 // The switchboard's text now; undefined where there is none, null where it cannot be read. A program that writes in place empties the file first, so one that
@@ -104,16 +106,24 @@ async function readAgain($: EngineInterface) {
 function seeBoard(read: Switchboard) {
   const isChanged = JSON.stringify(switchesOf(read)) !== JSON.stringify(switchesOf(board))
   board = read
+  labels = labelsFor(board.sidebarLanguage, spoken, replyLanguage)
   return isChanged
+}
+
+// The sidebar's language where its switch says auto. Resolves whether the sidebar's words changed.
+export async function readLanguages($: EngineInterface) {
+  const before = labels
+  ;[spoken, replyLanguage] = await Promise.all([$.settings.read({ key: 'language' }).catch(() => undefined), languageFile($).then(path => readOr($, path))])
+  labels = labelsFor(board.sidebarLanguage, spoken, replyLanguage)
+  return labels !== before
 }
 
 // Apart from the catalog, so a skill or playbook that fails to read costs only the list.
 export async function loadConfigs($: EngineInterface) {
-  const [settings, text] = await configs($)
-  labels = labelsFor(settings)
+  const [text] = await Promise.all([configs($), readLanguages($)])
   boardText = text ?? undefined
   isBoardRead = text !== null
-  board = parseSwitches(text ?? '')
+  seeBoard(parseSwitches(text ?? ''))
   started = board
   isSidebarOn = board.sidebar !== 'off'
   isAdaptive = board.adaptiveAutocompact === 'on'

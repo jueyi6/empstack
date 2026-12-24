@@ -1245,6 +1245,7 @@ const between = (rows: string[], first: string, last: string) => {
 
 const SETTINGS = [
   'sidebar: [start] · off',
+  'sidebar language: [auto] · english · korean',
   'subagent delegation',
   'mode: solo · focused · [balanced] · swarm',
   'subagent approval: on · [off]',
@@ -1328,9 +1329,10 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     '비대화형 모드 (claude -p)',
     'Claude 데스크톱 앱',
   ])
-  const names = ['sidebar', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '보관 일수, 데스크톱 앱', '스위치 없음', 'feature', 'arena runners', 'mcp idle', 'cli update']
+  const names = ['sidebar', 'sidebar language', 'mode', 'subagent approval', 'nested subagents', 'nested sessions start sessions', 'autonomous scope', '유휴 압축', 'adaptive autocompact', '이 세션', 'worker', '세션', '보관 일수', '보관 일수, 데스크톱 앱', '스위치 없음', 'feature', 'arena runners', 'mcp idle', 'cli update']
   expect(names.map(name => named(rows, name))).toEqual([
     'sidebar: [start] · off',
+    'sidebar language: [auto] · english · korean',
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: [on] · off',
     'nested subagents: [on] · autopilot · off',
@@ -1349,6 +1351,26 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'mcp idle: [손대지 않음] · off · 30m · 60m · 2h',
     'cli update: [on] · off',
   ])
+  await ui.unmount()
+})
+
+test("the sidebar's language follows its switch at once, else Claude Code's own language setting from the next prompt", async ($, on) => {
+  const settings: Record<string, unknown> = {}
+  const world = engine(on, { settings, switches: 'mode: balanced\n' })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const title = async () => (await switchRows(ui, 'Switches').catch(() => [])).length > 0 ? 'Switches' : (await switchRows(ui, '스위치'))[0]
+  expect(await title()).toBe('Switches')
+  await ui.press({ key: 'set:sidebar language:korean' })
+  expect(world.board()).toContain('sidebar language: korean')
+  expect(await title()).toBe('스위치')
+  await ui.press({ key: 'set:sidebar language:auto' })
+  expect(await title()).toBe('Switches')
+  Object.assign(settings, { language: '한국어' })
+  await $.prompt.submit(typed('hi'))
+  expect(await title()).toBe('스위치')
+  await ui.press({ key: 'set:sidebar language:english' })
+  expect(await title()).toBe('Switches')
   await ui.unmount()
 })
 
@@ -1389,10 +1411,9 @@ test('a switchboard edited mid-session shows after the next prompt, and an uncha
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await switchRows(ui, 'Switches')).toEqual([
     'Switches',
-    'sidebar: [start] · off',
-    'subagent delegation',
+    ...SETTINGS.slice(0, 3),
     'mode: [solo] · focused · balanced · swarm',
-    ...SETTINGS.slice(3),
+    ...SETTINGS.slice(4),
     ...AUTOCOMPACT,
     ...MODELS_HEAD,
     'no switch: [auto]',
@@ -1427,9 +1448,9 @@ test('a seat\'s size shows in the sidebar, and sidebar or adaptive autocompact e
   ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(between(await switchRows(ui, 'Switches'), 'sidebar:', 'adaptive autocompact:')).toEqual([
     'sidebar: start · [off] (next session)',
-    'subagent delegation',
+    ...SETTINGS.slice(1, 3),
     'mode: [solo] · focused · balanced · swarm',
-    ...SETTINGS.slice(3),
+    ...SETTINGS.slice(4),
     'autocompact',
     ...COMPACTION,
     'adaptive autocompact: [on] · off (next session)',
@@ -3229,7 +3250,7 @@ test('a press on an option writes that line, its comment kept, and the sidebar s
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: on · [off]',
     'nested subagents: [on] · autopilot · off',
-    ...SETTINGS.slice(5),
+    ...SETTINGS.slice(6),
     'autocompact',
     ...COMPACTION,
     'adaptive autocompact: [on] · off (next session)',

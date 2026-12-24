@@ -34,7 +34,7 @@ import { commandRun, commandUnfinished, skillCalled, skillRead, skillTyped, skil
 import { pruneSkills, recordSkill, recordsOf } from './skill-records'
 import { changedSpawn, findAgents, newTurnCopies, registerCopies, restartCopies } from './spawn'
 import { countCall, forgetSpent, keepSpent, turnEnded } from './spend'
-import { board, isAdaptive, labels, loadConfigs, reread, started, syncBoard } from './switches'
+import { board, isAdaptive, labels, loadConfigs, readLanguages, reread, started, syncBoard } from './switches'
 import { keepUsage, noteCall } from './totals'
 import { folded, saw, withNote } from './tool-output-fold'
 import { register as teCommands } from './te-commands'
@@ -340,7 +340,7 @@ export const register: Register = (on, options) => {
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     const wasActive = newTurn(seen)
-    const changed = await Promise.all([reread($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
+    const changed = await Promise.all([reread($).catch(() => false), readLanguages($).catch(() => false), readCacheTtl($).catch(() => false), readKeptDays($).catch(() => false), readCompaction($).catch(() => false), readSuggestions($).catch(() => false), readUpdate($, board.cliUpdate === 'on').catch(() => false), followAll($)])
     freshArchives($)
     if (changed.includes(true) || wasActive) $.ui.invalidate('ui.render')
     // A prompt delivered into the running turn (turnId) starts no turn, so its copies wait for one that does.

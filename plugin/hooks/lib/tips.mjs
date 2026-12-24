@@ -83,6 +83,7 @@ export const TIPS = {
     'skill/why': 'Explain why code is built this way, citing its history.',
 
     'switch/sidebar': 'start: opens at session start. off: opens only by /empstack-sidebar.',
+    'switch/sidebar language': 'The language of this sidebar. auto: the one set in Claude Code.',
     'switch/mode': 'solo: no subagents. focused: search and review. balanced: coding too. swarm: as much as possible.',
     'switch/subagent approval': 'Asks you before starting subagents.',
     'switch/nested subagents': 'Subagents may start their own. autopilot: only PR owners may.',
@@ -236,6 +237,7 @@ export const TIPS = {
     'skill/why': '코드가 왜 이렇게 됐는지 이력을 근거로 설명함',
 
     'switch/sidebar': 'start: 세션 시작 때 엶. off: /empstack-sidebar로만 엶',
+    'switch/sidebar language': '이 사이드바의 언어. auto: Claude Code에 설정한 언어를 따름',
     'switch/mode': 'solo: 안 맡김. focused: 검색·리뷰만. balanced: 코딩까지. swarm: 최대한 맡김',
     'switch/subagent approval': '서브에이전트를 띄우기 전에 승인받음',
     'switch/nested subagents': '서브에이전트가 또 서브에이전트를 띄울 수 있음. autopilot은 PR 담당만',

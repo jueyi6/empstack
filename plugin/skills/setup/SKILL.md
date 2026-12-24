@@ -130,6 +130,7 @@ tool output fold: on          # off: long tool outputs stay whole in every later
 claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead
 system prompt overlay: on     # off: requests carry Claude Code's own system prompt and tool descriptions, unpatched
 sidebar: start                # start: opens at session start; off: only by /empstack-sidebar
+sidebar language: auto        # auto: Claude Code's `language` setting, else English | english | korean
 adaptive autocompact: on      # off: Claude Code compacts only at the autocompact point
 haiku autocompact: auto       # where a Haiku session or subagent auto-compacts; kept in step with settings.json
 sonnet autocompact: auto      # where a Sonnet session or subagent auto-compacts; kept in step with settings.json

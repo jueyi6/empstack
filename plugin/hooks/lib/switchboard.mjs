@@ -58,6 +58,7 @@ const SETTINGS = {
   "sessions start on any turn": { key: "sessionStartsAnyTurn", fallback: "off", options: ["on", "off"] },
   "autonomous scope": { key: "autonomousScope", fallback: "goal", options: ["goal", "nearby"], legacy: { __proto__: null, all: "nearby" } },
   sidebar: { key: "sidebar", fallback: "start", options: ["start", "off"], legacy: { __proto__: null, on: "start", empstack: "start" } },
+  "sidebar language": { key: "sidebarLanguage", fallback: "auto", options: ["auto", "english", "korean"] },
   "adaptive autocompact": { key: "adaptiveAutocompact", fallback: "on", options: ["on", "off"] },
   "prose check": { key: "proseCheck", fallback: "on", options: ["on", "off"] },
   "serial reads": { key: "serialReads", fallback: "on", options: ["on", "off"] },

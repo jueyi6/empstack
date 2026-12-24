@@ -17,6 +17,7 @@ export type Switchboard = {
   sessionStartsAnyTurn: 'on' | 'off'
   autonomousScope: 'goal' | 'nearby'
   sidebar: 'start' | 'empstack' | 'off'
+  sidebarLanguage: 'auto' | 'english' | 'korean'
   adaptiveAutocompact: 'on' | 'off'
   proseCheck: 'on' | 'off'
   serialReads: 'on' | 'off'

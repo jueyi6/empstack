@@ -742,7 +742,7 @@ export function switchesOf(
     { ...setting('cliUpdate', 'cli update'), ...(updateFailure === undefined ? {} : { problem: `${labels.updateFailed}: ${updateFailure}` }) },
   ]
   return {
-    sidebar: [setting('sidebar', 'sidebar')],
+    sidebar: [setting('sidebar', 'sidebar'), setting('sidebarLanguage', 'sidebar language')],
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
@@ -895,6 +895,9 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   },
 }
 
-export function labelsFor(settings: string | undefined): Labels {
-  return languageOf(settings)?.name === 'Korean' ? LABELS.Korean : LABELS.English
+// `chosen` is the `sidebar language` switch, `spoken` Claude Code's own language setting, which takes any words, and `reply` the text of the reply check's language.json.
+export function labelsFor(chosen: Switchboard['sidebarLanguage'], spoken: unknown, reply: string | undefined): Labels {
+  const isKorean =
+    chosen !== 'auto' ? chosen === 'korean' : typeof spoken === 'string' && spoken.trim() ? /korean|한국|^ko(?:[-_]|$)/i.test(spoken.trim()) : languageOf(reply)?.name === 'Korean'
+  return isKorean ? LABELS.Korean : LABELS.English
 }

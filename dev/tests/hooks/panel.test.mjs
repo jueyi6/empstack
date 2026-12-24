@@ -321,7 +321,7 @@ test("the view shows the switchboard's settings with every value each takes, the
   const { sidebar, delegation, sessions, autonomous, checks, adaptive, autocompact, subagent, models, modelsNote, claudeCalls, claudeCallsNote, desktop } = viewOf(catalog, unseen(), board).switches;
   assert.deepEqual(claudeCalls.map(text), ["claude -p: auto"], "a shell claude has a group of its own, with nothing to inherit");
   assert.deepEqual(claudeCallsNote, ["auto: the AI picks per call", "custom: what you write, such as haiku low"]);
-  assert.deepEqual(sidebar.map(text), ["sidebar: start · [off]"], "the sidebar row shows with no change waiting, so start can be picked");
+  assert.deepEqual(sidebar.map(text), ["sidebar: start · [off]", "sidebar language: [auto] · english · korean"], "the sidebar row shows with no change waiting, so start can be picked");
   assert.deepEqual(delegation.map(text), ["mode: solo · [focused] · balanced · swarm", "subagent approval: on · [off]", "nested subagents: on · [autopilot] · off"]);
   assert.deepEqual(sessions.map(text), ["nested sessions start sessions: [allow] · forbid", "sessions start on any turn: on · [off]"]);
   assert.deepEqual(autonomous.map(text), ["autonomous scope: [goal] · nearby"]);
@@ -532,11 +532,14 @@ test("sidebar, adaptive autocompact, skill pruning and system prompt overlay, re
 });
 
 test("the sidebar speaks the language empstack's settings name", () => {
-  assert.equal(labelsFor('{"language":"Korean"}').Build, "구현");
-  assert.equal(labelsFor('{"language":"한국어"}'), LABELS.Korean);
-  assert.equal(labelsFor('{"language":"Japanese"}'), LABELS.English);
-  assert.equal(labelsFor("not json"), LABELS.English);
-  assert.equal(labelsFor(undefined), LABELS.English);
+  const reply = '{"language":"한국어"}';
+  assert.equal(labelsFor("auto", undefined, '{"language":"Korean"}').Build, "구현");
+  assert.equal(labelsFor("auto", undefined, reply), LABELS.Korean, "with no language set in Claude Code, the reply check's");
+  for (const other of ['{"language":"Japanese"}', "not json", undefined]) assert.equal(labelsFor("auto", undefined, other), LABELS.English);
+  for (const korean of ["korean", "Korean", "한국어", "ko", "ko-KR", "Korean (formal)"]) assert.equal(labelsFor("auto", korean, undefined), LABELS.Korean, korean);
+  for (const other of ["english", "kotlin", "日本語"]) assert.equal(labelsFor("auto", other, reply), LABELS.English, other);
+  assert.equal(labelsFor("korean", "english", undefined), LABELS.Korean);
+  assert.equal(labelsFor("english", "korean", reply), LABELS.English);
 });
 
 test("the prompt cache rows show Claude Code's time for sessions and for subagents, and none before it is read", () => {
