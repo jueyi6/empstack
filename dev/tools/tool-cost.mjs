@@ -7,7 +7,7 @@
 //   node dev/tools/tool-cost.mjs
 // Needs a signed-in claude CLI. About 30 sessions at $0.07 each with sonnet.
 // Only the CLI's tools are measured; the desktop app's are not reachable here.
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +33,13 @@ const plugin = (name, write) => {
 };
 const deferOnly = (tool) => (file) =>
   writeFileSync(file, `export const register = on => {\n  on('tool.describe', { tool: [${JSON.stringify(tool)}] }, async ($, e, next) => ({ ...(await next(e)), isDeferred: true }))\n}\n`);
+
+// Claude Code runs a session without a plugin's module that cannot load, so ask first whether it can.
+function loadable(dir) {
+  const run = claudeSync(["plugin", "validate", dir], { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`the copy of plugin/hooks/tools.ts does not load: ${run.error?.message ?? run.stdout + run.stderr}`);
+  return dir;
+}
 
 async function session(pluginDir) {
   const { out, err } = await claude(
@@ -67,10 +74,17 @@ async function pool(items, width, fn) {
 }
 
 try {
+  // The whole folder, since tools.ts imports from lib/.
+  const defer = loadable(
+    plugin("defer-tools", (file) => {
+      cpSync(join(pluginRoot, "hooks"), join(file, ".."), { recursive: true });
+      writeFileSync(join(file, "..", "hooks.json"), JSON.stringify({ modules: ["./tools.ts"] }));
+    }),
+  );
   const bare = await session();
   const tools = bare.tools.filter((t) => t !== "ToolSearch");
   const [withDefer, each] = await Promise.all([
-    session(plugin("defer-tools", (file) => copyFileSync(join(pluginRoot, "hooks", "tools.ts"), file))),
+    session(defer),
     pool(tools, 8, async (tool) => ({ tool, ...(await session(plugin(tool, deferOnly(tool)))) })),
   ]);
   const cost = [bare, withDefer, ...each].reduce((n, s) => n + s.cost, 0);

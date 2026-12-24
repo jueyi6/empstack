@@ -160,6 +160,7 @@
 - `statechart`: a Lean proof a little over the 40-box limit now folds just enough of its steps to fit. It folded its largest part whole, so a 41-box proof came out as 3 boxes.
 - `statechart`: a Lean that elan installed is found even when elan's default is another version or not set. On Windows the command said to install the right Lean with elan, and gave the same error again once you had.
 - `statechart`: the `.mmd` files of a Lean proof write Korean labels, ℕ, ℤ and ℝ as they are, not as number codes such as `#8469;`. The drawn chart looks the same.
+- Repo tooling: `tool-cost.mjs` measures `plugin/hooks/tools.ts` again. It said 0 tokens saved, because it copied the file without what it imports and Claude Code left it out in silence. It now stops when the copy cannot load.
 
 ## 0.15.51.28 (2026-12-24)
 
