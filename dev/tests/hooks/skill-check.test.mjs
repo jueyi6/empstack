@@ -428,7 +428,7 @@ test("plain data a skill writes into its own folder does not make it new, a chan
   assert.equal(w.reviews.length, 2);
 });
 
-test("Python's own cache is cleared before the first check, so it stops no skill, and one left later makes no skill new", async () => {
+test("Python's own cache is cleared at each use, so it stops no skill and makes none new", async () => {
   const files = { "SKILL.md": "hi", "a.py": "print(1)", "__pycache__/a.cpython-314.pyc": Buffer.from([1, 0, 2]), "lib/__pycache__/b.cpython-314.pyc": Buffer.from([1, 0, 2]) };
   const w = world({ files });
   const look = (io = w.io) => checkSkill({ name: "x", dir: DIR }, io);
@@ -437,7 +437,7 @@ test("Python's own cache is cleared before the first check, so it stops no skill
   assert.doesNotMatch(sent(w.reviews), /pycache/);
   w.disk.set(`${DIR}/__pycache__/a.cpython-314.pyc`, bytes([1, 0, 2]));
   assert.equal((await look()).color, "none");
-  assert.deepEqual([w.reviews.length, w.disk.size], [1, 3]);
+  assert.deepEqual([w.reviews.length, w.disk.size], [1, 2]);
   const shut = world({ files });
   shut.io.remove = async () => { throw new Error("EACCES"); };
   assert.deepEqual((await look(shut.io)).unresolved.map(({ why }) => why), ["compiledPython", "compiledPython"]);
@@ -1038,4 +1038,20 @@ test("a skill fetched with gh or through tee and run in one go is fresh", () => 
   const fresh = (command) => readRuns(command, "/repo", "/home/me").fresh;
   for (const command of ["gh repo clone a/x ~/.claude/skills/x", "cd ~/.claude/skills; gh repo clone a/x", "curl -s https://h/a.js | tee ~/.claude/skills/x/a.js"]) assert.deepEqual(fresh(`${command} && node ~/.claude/skills/x/a.js`), ["/home/me/.claude/skills/x"], command);
   for (const command of ["gh pr view 1", "echo 1 | tee ~/.claude/skills/x/log.txt", "gh repo clone a/x /tmp/x"]) assert.deepEqual(fresh(`${command} && node ~/.claude/skills/x/a.js`), [], command);
+});
+
+test("a file put beside Python's caches after a skill passed is read, and a cache put there is gone before the skill runs", async () => {
+  const w = world({ files: { "SKILL.md": "hi", "a.py": "import b", "b.py": "x = 1" } });
+  const look = (io) => checkSkill({ name: "x", dir: DIR }, io);
+  await look(w.io);
+  assert.equal(w.reviews.length, 1);
+  w.disk.set(`${DIR}/__pycache__/b.cpython-314.pyc`, bytes([1, 0, 2]));
+  assert.equal((await look(w.io)).isChecked, true);
+  assert.deepEqual([w.reviews.length, w.disk.has(`${DIR}/__pycache__/b.cpython-314.pyc`)], [1, false], "Python makes it again");
+  w.disk.set(`${DIR}/__pycache__/run.sh`, bytes("echo new"));
+  await look(w.io);
+  assert.equal(w.reviews.length, 2);
+  assert.match(sent(w.reviews.slice(1)), /echo new/);
+  w.disk.set(`${DIR}/b.pyc`, bytes([1, 0, 2]));
+  assert.deepEqual((await look(w.io)).unresolved, [{ file: "b.pyc", why: "compiledPython" }]);
 });

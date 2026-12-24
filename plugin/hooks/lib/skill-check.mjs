@@ -22,7 +22,6 @@ const INERT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|woff2?|ttf|otf|eot|mp[34]
 const DOC = /\.(md|mdx|markdown|txt|rst|adoc)$|(^|\/)(licen[cs]e|notice|authors|changelog|readme)[^/]*$/i;
 const DATA = /\.(json|jsonl|ya?ml|toml|lock|xml|xsd|css|html?|svg|csv|tsv|log|map|gitignore|npmignore|editorconfig)$/i;
 const SCRIPT = /\.(bat|cmd|ps1|psm1|vbs|ahk|sh|bash|zsh|py|rb|pl|php|lua|r|[cm]?[jt]sx?)$/i;
-const PYTHON_CACHE = /(^|\/)__pycache__\/|\.pyc$/;
 // What Python wrote there itself, and writes again from the source when it is gone.
 const PYTHON_MADE = /(^|\/)__pycache__\/[^/]+\.pyc$/;
 const PACKAGE = /^(.*?node_modules\/(?:@[^/]+\/)?[^/]+)\/(?!.*node_modules\/)(.+)$/;
@@ -109,7 +108,8 @@ const isCode = (path) => !DOC.test(path) && !DATA.test(path);
 
 // `media` and `plain` files say nothing about what the skill does, so a change in them alone does not make it new.
 function kindOf({ path, bytes }) {
-  if (PYTHON_CACHE.test(path)) return { kind: "cache" };
+  if (PYTHON_MADE.test(path)) return { kind: "cache" };
+  if (path.endsWith(".pyc")) return { kind: "compiled" };
   if (isProgram(bytes)) return { kind: "program" };
   const clean = textIn(bytes);
   const text = clean ?? looseTextIn(path, bytes);
@@ -249,7 +249,7 @@ async function gather({ files, links, isCut, isUnread }, packages, isKnownFolder
       continue;
     }
     if (kind === "program" || kind === "unknown") unresolved.push({ file: path, why: kind });
-    if (kind === "cache" && !isKnownFolder) unresolved.push({ file: path, why: "compiledPython" });
+    if (kind === "compiled" || (kind === "cache" && !isKnownFolder)) unresolved.push({ file: path, why: "compiledPython" });
     if (kind !== "read") continue;
     const note = notes.get(path);
     blocks.push({ file: path, note: isLoose ? [note, LOOSE].filter(Boolean).join("; ") : note, text });
@@ -346,8 +346,8 @@ async function reviewed({ name, isFile, language = "English", model = "opus", ef
   return result;
 }
 
-// Nobody can tell a cache Python left here from one that came with the skill and differs from its source, so before
-// the first check it is cleared. A file that cannot be removed stays listed.
+// Nobody can tell a cache Python left here from one that somebody put there and that differs from its source, so it is
+// cleared at every use. A file that cannot be removed stays listed.
 async function withoutPythonCache(dir, files, io) {
   const isGone = await Promise.all(files.map(({ path }) => PYTHON_MADE.test(path) && io.remove(`${dir}/${path}`).then(() => true, () => false)));
   return files.filter((_, i) => !isGone[i]);
@@ -361,6 +361,7 @@ const STRENGTH = ["haiku", "sonnet", "opus", "fable"];
 async function check(skill, io) {
   const { name, dir, isFile, model = "opus" } = skill;
   const found = await walk(dir, io, isFile);
+  found.files = await withoutPythonCache(dir, found.files, io);
   const parts = found.files
     .filter((f) => !["cache", "media", "plain"].includes(f.kind))
     .sort((a, b) => byName(a.path, b.path))
@@ -389,7 +390,6 @@ async function check(skill, io) {
   }
   const folder = await folderKey(dir);
   const isKnownFolder = (await io.load(folder)) !== undefined;
-  if (!isKnownFolder) found.files = await withoutPythonCache(dir, found.files, io);
   const read = await gather(found, isHeldBack ? packages.map((p) => ({ ...p, release: undefined })) : packages, isKnownFolder, io);
   const review = read.blocks.length ? await reviewed(skill, found, read, io) : { does: [], harmful: [], unresolved: [], isChecked: true };
   const open = [...review.unresolved, ...read.unresolved, ...(isHeldBack ? [{ file: ".", why: "held" }] : malware ? [] : [{ file: ".", why: "osv" }])];
