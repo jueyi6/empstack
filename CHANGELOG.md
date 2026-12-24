@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- The GitHub tracker notes now create the `wayfinder:*` labels first. A repository without them would refuse the first map issue.
 - Skills no longer point at things that are gone: an "Autonomy" section, a "Skipped in Claude Code" message, a "new task" phrase, and a lead who always typed `/empstack:empstack`.
 - `help` and `reflect` say "skill folder" again where a rename had left the made-up words "skill pruninger".
 - `/empstack:help` no longer says `prompt-overlay` starts only when you type it, and lists `recall` and `sharpen` among the skills that do.

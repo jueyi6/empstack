@@ -32,7 +32,7 @@ End the PR's `## Why` with `Closes #<n>`, so merging it closes the ticket.
 
 The **map** is a single issue with **sub-issues** as tickets.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Goal / Notes / Decisions-so-far / Not-yet-specified body. `gh issue create --label wayfinder:map`.
+- **Map**: a single issue labelled `wayfinder:map`, holding the Goal / Notes / Decisions-so-far / Not-yet-specified body. `gh issue create --label wayfinder:map`. A label the repo lacks fails the create, so before the first map run `for l in map research prototype grilling task; do gh label create "wayfinder:$l" --force; done`.
 - **Open maps**: **List issues** with `--label wayfinder:map`.
 - **Close the map**: **Close** it.
 - **Reopen the map**: `gh issue reopen <map>`.
