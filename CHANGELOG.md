@@ -99,6 +99,7 @@
 - TokenEconomizer: a `config.json` that is not valid JSON, such as one with a stray comma, no longer brings back what it had switched off. TokenEconomizer is off until the file reads again, and says so once. One non-UTF-8 character, as in a file saved in cp949, no longer costs the file's other settings.
 - TokenEconomizer: the notice about paused model calls, and `te doctor`, no longer suggest `microskills=on`, which turns on paid learning. They say how to sign in, and name a setting that is already on.
 - TokenEconomizer: the hooks and the Python part now hold off each other while they write what the loop guard learned about a repository's turns. Each used a lock the other did not see, so one write could undo the other.
+- TokenEconomizer: the import of earlier sessions no longer takes a deleted project's sessions for this one's when Claude Code files both under one folder name, as it does for two Korean names of the same length.
 
 ## 0.15.51.28 (2026-12-24)
 

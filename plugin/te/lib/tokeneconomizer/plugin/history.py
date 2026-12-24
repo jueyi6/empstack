@@ -155,14 +155,22 @@ def _identity(cwd, env, cache):
     return cache[cwd]
 
 
+def _within(path, root):
+    path, root = (os.path.normcase(os.path.realpath(p)) for p in (path, root))
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
 def is_this_repository(ctx, folder, cwd, cache=None):
     """Is a log filed under `folder` that names `cwd` a session of this repository? Its recorded
     directory decides, keyed as a live session's is; only where that directory is gone, the
     host's own folder rule decides (Claude Code's derived project folder, Droid's encoded
-    workspace name)."""
+    workspace name). empstack: and only for a directory within this one, as that rule writes
+    two Korean names of one length the same way."""
     cache = {} if cache is None else cache
     if cwd and os.path.isdir(cwd):
         return _identity(cwd, ctx.env, cache) == ctx.repo.key
+    if cwd and not _within(cwd, ctx.repo.root):         # empstack
+        return False
     return ctx.host.folder_matches(ctx.repo.root, folder)
 
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
 import { needsTe, pythonAt, te, teFailure } from "./python.mjs";
@@ -103,6 +103,8 @@ test("a config.json that does not parse stays as it is, and gets the defaults on
   const c = config(env);
   assert.deepEqual([c.toolprune, c.my_setting, c.microskills], ["on", 42, "envfacts"]);
 });
+
+const teRun = (box, ...args) => spawnSync("sh", [te, "--cwd", box.repo, "--host", "claude", ...args], { env: teEnv(box.env), encoding: "utf8" });
 
 // What the person is told at a session start.
 const told = async (env, repo, id = "s-told") => (await sessionStart({ ...events.SessionStart, source: "startup", session_id: id, cwd: repo, transcript_path: "" }, testIo(teEnv(env))))?.notice ?? "";
@@ -405,47 +407,17 @@ test("the first session start on a fresh machine imports the repository's earlie
   assert.deepEqual([history.state, history.imported], ["done", 1]);
 });
 
-function findDir(dir, name) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const path = join(dir, entry.name);
-    if (entry.name === name) return path;
-    const found = findDir(path, name);
-    if (found) return found;
-  }
-}
-
-// A git repository whose paid manual holds `facts` ([id, injection]), each ACTIVE and past its
-// firing gate, folded once more; returns what `te microskills` then shows.
-function foldManual(facts, history = () => {}) {
-  const box = lab();
-  const { env, repo } = box;
-  rmSync(join(repo, ".git"), { recursive: true });
-  const git = (...args) => {
-    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-  };
-  git("init", "-q");
-  history(git, repo);
-  mkdirSync(env.TOKENECONOMIZER_HOME, { recursive: true });
-  writeFileSync(join(env.TOKENECONOMIZER_HOME, "config.json"), JSON.stringify({ microskills: "envfacts+distiller", microskills_propose_every: 1000 }));
-  foldSession(box, "s-first", []);
-  const dir = findDir(env.TOKENECONOMIZER_HOME, "manual_state");
-  const file = join(dir, readdirSync(dir)[0]);
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  state.last_propose = state.now;
-  state.facts = Object.fromEntries(facts.map(([id, injection]) => [id, {
-    spec: { id, claim: injection, injection, high_stakes: false, detector: { scope: "never-run", confirm: "never-run" }, cite: [], rev: 1 },
-    life: { key: id, high: false, drift: true, state: "ACTIVE", confirms: [[0, []]], contradicts: [], fire_num: 4, fire_den: 4, promoted_at: 0, retired_at: null },
-  }]));
-  writeFileSync(file, JSON.stringify(state));
-  foldSession(box, "s-second", []);
-  const r = spawnSync("sh", [te, "--cwd", repo, "microskills"], { env: teEnv(env), encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  const [block, tracked = ""] = r.stdout.replace(/\r\n/g, "\n").split("\nfacts tracked:\n");
-  const rows = Object.fromEntries(tracked.trim().split("\n").map((row) => row.trim().split(/\s+/)).map((w) => [w.at(-1), { state: w[0], injected: w.includes("INJECTED") }]));
-  return { block, lines: block.split("\n").filter((l) => l.startsWith("- ")), rows };
-}
+test("another project whose folder name Claude Code writes the same way is not imported", needsTe, () => {
+  // Each character outside A-Z, a-z and 0-9 becomes `-`: two Korean names of one length share a log folder.
+  const box = pruneLab({ history_import: true });
+  const mine = { ...box, repo: join(box.dir, "가계부") };
+  const gone = { ...box, repo: join(box.dir, "메모장") };
+  mkdirSync(join(mine.repo, ".git"), { recursive: true });
+  earlier(mine, "h-mine", [], 3);
+  earlier(gone, "h-gone", [], 2);
+  const r = teRun(mine, "history", "import", "--dry-run");
+  assert.match(r.stdout, /^1 earlier session\(s\)/, r.stdout + r.stderr);
+});
 
 test("the model-proposed facts share the injected block's cap of 4 facts and 150 tokens", needsTe, () => {
   const short = [1, 2, 3, 4].map((n) => [`short-${n}`, `Short fact number ${n} holds in this repository, said in a line.`]);
