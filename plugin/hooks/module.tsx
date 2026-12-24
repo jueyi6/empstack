@@ -5,7 +5,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { updateCli } from './cli-update'
 import { act, autocompact, begin, carry, compacted, request, restarted, sizeOf, stepSize, summaryOf } from './compaction'
 import type { Request } from './compaction'
-import { report } from './config'
+import { report, teEnv } from './config'
 import { syncDesktop, takeDesktopNote } from './desktop-sync'
 import { register as events } from './events'
 import { draw } from './images'
@@ -18,6 +18,7 @@ import { holdBack } from './lib/mcp-instructions.mjs'
 import { readsOwnSkills } from './lib/own-files.mjs'
 import { PLAN_TOOLS, planItems } from './lib/plan.mjs'
 import { withShape } from './lib/summary.mjs'
+import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { calledTool, newTurn, planned, readKey, skillKey, spawned } from './panel'
 import { register as pretool } from './pretool'
@@ -133,6 +134,11 @@ async function start($: EngineInterface, isInteractive: boolean) {
   $.ui.invalidate('ui.render')
 }
 
+// A `claude -p` run is not the person at the desktop app: its answer is a program's to read, and a restart line would end up in it.
+async function syncAttended($: EngineInterface) {
+  if (!isHeadless({ mode: 'auto' }, await teEnv($))) await syncDesktop($, board)
+}
+
 const isMain = (e: object) => (e as { agentId?: string }).agentId === undefined
 
 function redrawn<T>($: EngineInterface, result: T): T {
@@ -177,7 +183,7 @@ export const register: Register = (on, options) => {
     ])
     await restartCopies($).catch(() => undefined)
     await offered($)
-    await syncDesktop($, board).catch(error => report($, 'mcp idle', error))
+    await syncAttended($).catch(error => report($, 'mcp idle', error))
     return next(e)
   })
 

@@ -2861,6 +2861,14 @@ test('mcp idle: at session start each stdio server is routed through the proxy, 
   expect(submitted.map(prompt => prompt.context ?? [])).toEqual([[RESTART], []])
 })
 
+test('mcp idle: a session nobody attends (claude -p) edits no desktop config and says nothing of a restart', async ($, on) => {
+  const { writes, submitted } = engine(on, { ...desktop('adaptive autocompact: off\nmcp idle: 60m\n'), hookEnv: { CLAUDE_CODE_SESSION_ATTENDED: '0' } })
+  await $.session.start({ ...START, isInteractive: false })
+  await $.prompt.submit(typed('hi'))
+  expect(writes.filter(name => name.includes('Claude') || name.includes('mcp-proxy'))).toEqual([])
+  expect(submitted.map(prompt => prompt.context ?? [])).toEqual([[]])
+})
+
 test('mcp idle: a desktop config that cannot be written leaves the others routed, and the restart is still asked for', async ($, on) => {
   const roaming = '/Users/me/AppData/Roaming/Claude/claude_desktop_config.json'
   const packaged = '/Users/me/AppData/Local/Claude-Data/claude_pkg/claude_desktop_config.json'

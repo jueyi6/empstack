@@ -81,6 +81,7 @@
 - A new session no longer waits up to 15 minutes before its first request because an earlier session with the same brief died while it was raising the model.
 - A `/clear` while empstack compacts no longer starts the old chat's task in the new one.
 - Asked to compact and wait, Claude no longer sets off the next task by itself.
+- `mcp idle`: a `claude -p` run no longer edits the desktop app's MCP configs, nor puts the line asking for a desktop app restart in its answer.
 
 ## 0.15.51.28 (2026-12-24)
 
