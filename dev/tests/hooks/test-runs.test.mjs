@@ -27,7 +27,7 @@ function age(dir, name, ago) {
 
 // The ways Claude Code starts a shell for a command: 2.1.358's, the one before it, and a bash it started ahead of time, which reads its command as it runs.
 const quote = (command) => `'${command.replaceAll("'", `'"'"'`)}'`;
-const grouped = (command, before) => `${before}\n: && \\builtin shopt -u extglob 2>/dev/null || true && { eval ${quote(command)} < /dev/null; } && { case \${PWD-} in //*) false;; esac && pwd -PW 2>/dev/null >| "$TMPDIR/cwd" || pwd -P >| "$TMPDIR/cwd"; }`;
+const grouped = (command, before) => `${before}\n: && { eval ${quote(command)} < /dev/null; } && { case \${PWD-} in //*) false;; esac && pwd -PW 2>/dev/null >| "$TMPDIR/cwd" || pwd -P >| "$TMPDIR/cwd"; }`;
 const AHEAD = `IFS= \\builtin read -r -d '' __claude_bytes && LC_ALL=C IFS= \\builtin read -r -N "$__claude_bytes" __claude_line || { \\builtin echo 'This command did not run. The shell stopped waiting. Run it again.'; \\builtin exit 126; }; SECONDS=0; eval "\\builtin unset -v __claude_bytes __claude_line; $__claude_line"`;
 const WRAPS = {
   grouped: (...line) => ({ script: grouped(...line) }),
