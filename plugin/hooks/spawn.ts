@@ -1,5 +1,5 @@
 // What a subagent's spawn is changed to: the model its switch pins, a copy of its type that auto-compacts at its size, and a worker's rules.
-import type { AgentSpawnInput, EngineInterface } from 'claude-code'
+import type { AgentSpawnInput, AgentSpawnResult, EngineInterface } from 'claude-code'
 
 import { configDir, readOr } from './config'
 import { io } from './io'
@@ -146,7 +146,7 @@ let spawning = 0
 const waiting: (() => void)[] = []
 
 // Every spawn is counted while it starts: Claude Code asks for the list of an agent it has just started before the spawn's hooks have its id.
-export async function settling<T extends { agentId?: string }>(run: () => Promise<T>, isBarred: boolean) {
+export async function settling(run: () => Promise<AgentSpawnResult>, isBarred: boolean): Promise<AgentSpawnResult> {
   spawning++
   try {
     const result = await run()
