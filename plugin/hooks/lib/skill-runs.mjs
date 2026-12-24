@@ -116,11 +116,17 @@ function redirected(argv) {
 
 // The folders of the skills, and the scripts that lie beside them, that a command runs a file of. The path and the program that runs it
 // stand in one command: `rm -r <skill> && npm test` runs nothing of the skill. A file copied out, piped on or named in a loop is followed.
-export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `${home}/.claude`) {
+export const skillsRun = (...given) => readRuns(...given).skills;
+
+// The same, with those of them whose files the command itself fetches or puts there before it runs them: no check could read these.
+export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${home}/.claude`) {
   // Most commands stop here, since every shell call comes this way.
-  if (![whole, cwd, home].some((text) => /skills/i.test(text))) return [];
+  if (![whole, cwd, home].some((text) => /skills/i.test(text))) return { skills: [], fresh: [] };
   const chosen = claudeDir.replace(/\\/g, "/");
   const found = new Set();
+  const fresh = new Set();
+  // Where files came to: `at` itself, and with `isAll` whatever lies under it.
+  const put = [];
   // The skills a loop's variable or a substitution's result stands for, and those a copy came from, by where it went.
   const names = new Map();
   const copies = new Map();
@@ -146,13 +152,49 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
           return path && !path.startsWith("-") ? skillsAt(pathOf(path)) : [];
         })
       : [];
-  const run = (skills) => skills.forEach((skill) => found.add(skill));
+  const run = (skills) => {
+    for (const skill of skills) {
+      if (put.some(({ at, isAll }) => `${at}/`.startsWith(`${skill}/`) || (isAll && skill.startsWith(`${at}/`)))) fresh.add(skill);
+      found.add(skill);
+    }
+  };
 
   function copied(sources, to, skills) {
     for (const path of to.flatMap((file) => spread(pathOf(file)))) {
       // A copy into the folder the command stands in is known by its own name alone.
       const isAround = `${absolute(".", from, home)}/`.startsWith(`${path}/`);
       for (const at of [...(isAround ? [] : [path]), ...sources.map((source) => `${path}/${source.replace(/\/+$/, "").split("/").at(-1)}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
+    }
+  }
+
+  // Notes the files a command fetches, or copies from outside the skill they go to.
+  function brought(program, args, { to, into, opened, plain }) {
+    const note = (path, sources = []) => {
+      for (const at of spread(pathOf(path))) {
+        const isAll = /\/skills$/i.test(at);
+        const [own] = skillsAt(at);
+        if (own ? !sources.some((source) => skillsIn(source).includes(own)) : isAll) put.push({ at, isAll });
+      }
+    };
+    const nameIn = (url) => url.replace(/[?#].*$/, "").replace(/\/+$/, "").split(/[/:]/).at(-1);
+    if (program === "git") {
+      const at = args.findIndex((arg, i) => !arg.startsWith("-") && !/^-[cC]$/.test(args[i - 1] ?? ""));
+      const dir = valueOf(args.slice(0, at), "-C", "-C") ?? ".";
+      const rest = args.slice(at + 1);
+      if (args[at] === "pull" || (args[at] === "submodule" && /^(?:add|update)$/.test(rest[0]))) put.push({ at: pathOf(dir), isAll: true });
+      if (args[at] === "clone") {
+        const [url = "", target] = rest.filter((arg, i) => !arg.startsWith("-") && !/^(?:-[bocju]|--(?:depth|branch|origin|config|jobs|reference|template|filter))$/.test(rest[i - 1] ?? ""));
+        note(target ?? `${dir}/${nameIn(url).replace(/\.git$/, "")}`);
+      }
+    } else if (COPIES.has(program) && plain.length > 1) {
+      const target = into ?? plain.at(-1);
+      note(target, plain.filter((arg) => arg !== target));
+    } else if (opened) note(opened, plain.filter((arg) => arg !== opened));
+    else if (/^(?:curl|wget|iwr|invoke-webrequest)$/.test(program)) {
+      const file = program === "curl" ? args.find((_, i) => /^(?:-[a-zA-Z]*o|--output)$/.test(args[i - 1] ?? "")) : program === "wget" ? valueOf(args, "-O", "--output-document") : args.find((_, i) => /^-outf/i.test(args[i - 1] ?? ""));
+      if (file) note(file);
+      else if (program === "wget" || args.some((arg) => /^-[a-zA-Z]*O/.test(arg))) note(valueOf(args, "-P", "--directory-prefix") ?? ".");
+      for (const path of to) note(path);
     }
   }
 
@@ -191,6 +233,7 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
     if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.filter((arg) => arg !== (into ?? plain.at(-1))), [into ?? plain.at(-1)], named);
     const opened = openedIn(program, args);
     if (opened && named.length) copies.set(pathOf(opened), named);
+    brought(program, args, { to, into, opened, plain });
     if (program === "tee" && (named.length || fed.length)) copied([], plain, [...named, ...fed]);
 
     if (/\//.test(first)) run(skillsIn(first));
@@ -297,5 +340,5 @@ export function skillsRun(whole, cwd, home, isPowerShell = false, claudeDir = `$
   const text = spelledOut(whole, claudeDir);
   // A `\` before a letter parts a Windows path; bash's own escapes stand before other characters.
   scan((isPowerShell ? fromPowerShell(text) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
-  return [...found];
+  return { skills: [...found], fresh: [...fresh] };
 }

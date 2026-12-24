@@ -293,6 +293,10 @@ export const unfinishedDenial = (what, { kind, message }) =>
 export const unnamedDenial = (name) =>
   `[empstack skill security check] The command was not run: it names a skill's folder by \`${flat(name, 100)}\`, so the check cannot tell which skill it runs. Write the name out and call it again.`;
 
+// Where the command itself puts the files there, so that no check can come between.
+export const freshDenial = (name) =>
+  `[empstack skill security check] The command was not run: it puts files into the skill "${flat(name, 100)}" and runs them in one go, so the check could not read them first. Do the first part alone, then run the skill's file in a call of its own.`;
+
 // Why a command that installs reported packages was stopped.
 export const installDenial = (malware) =>
   [

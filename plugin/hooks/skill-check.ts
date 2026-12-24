@@ -7,9 +7,9 @@ import { readLanguage } from './lib/language-names.mjs'
 import { under } from './lib/paths.mjs'
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from './lib/skill-check.mjs'
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
-import { canAskOutside, canRun, denial, question, told, unfinishedDenial, unnamedDenial, wordsIn } from './lib/skill-report.mjs'
+import { canAskOutside, canRun, denial, freshDenial, question, told, unfinishedDenial, unnamedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
-import { fits, skillsRun } from './lib/skill-runs.mjs'
+import { fits, readRuns } from './lib/skill-runs.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
 import { board } from './switches'
@@ -235,9 +235,11 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
   const [cwd, { home }, claudeDir] = await Promise.all([$.session.cwd(), placesOf($), configDir($)])
-  for (const named of skillsRun(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)) {
-    const skills = await skillsLike($, named)
+  const { skills: runs, fresh } = readRuns(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)
+  for (const named of runs) {
     const name = named.slice(named.lastIndexOf('/') + 1)
+    if (fresh.includes(named)) return freshDenial(name)
+    const skills = await skillsLike($, named)
     if (skills.length && !skills.includes(named) && name.includes('$')) return unnamedDenial(name)
     for (const dir of skills) {
       const denied = await refusal($, dir.slice(dir.lastIndexOf('/') + 1), dir)
