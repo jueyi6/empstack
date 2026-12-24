@@ -137,7 +137,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
   let before = cwd;
   const pushed = [];
 
-  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)(?:%[^{}]*)?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)(?:\[[^\]]*\]|%[^{}]*)?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
   const pathOf = (word) => gathered(spread(word).map((one) => absolute(HOME_NAME.test(one) ? one : one.replace(UNKNOWN_ROOT, "."), from, home)));
   const skillsAt = (path) => spread(path).flatMap(skillAt);
   const skillAt = (path) => {
@@ -233,7 +233,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
       const items = args.slice(2).filter((item) => /^[^\s,"'`]+$/.test(item));
       if (named.length || items.length) names.set(args[0], gathered((named.length ? named : items).slice(0, 100)));
     }
-    if (program === "read" && fed.length) for (const name of plain) names.set(name, gathered(fed.slice(0, 100)));
+    if (/^(?:read|mapfile|readarray)$/.test(program) && (fed.length || inner.length)) for (const name of plain) names.set(name, gathered([...fed, ...inner].slice(0, 100)));
     const into = program === "cp" ? valueOf(args, "-t", "--target-directory") : undefined;
     if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.filter((arg) => arg !== (into ?? plain.at(-1))), [into ?? plain.at(-1)], named);
     const opened = openedIn(program, args);
@@ -300,12 +300,40 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     [from, before] = kept;
   }
 
+  // The skills a loop reads from what its `done < <(...)` or `done <<< "$(...)"` prints, looked up from its `while`.
+  function inputOf(tokens, start) {
+    const ahead = tokens.slice(start, start + 2000);
+    let open = 0;
+    let at = 0;
+    for (; at < ahead.length; at++) if (ahead[at] === "do") open++;
+      else if (ahead[at] === "done" && --open <= 0) break;
+    let isInside = 0;
+    const skills = [];
+    for (const word of ahead.slice(at + 1)) {
+      if (typeof word === "string") isInside && skills.push(...skillsIn(word));
+      else if (word.op === "$(") isInside++;
+      else if (word.op === "$)") isInside--;
+      else if (!isInside) break;
+    }
+    return skills;
+  }
+
   function scan(text) {
+    const tokens = words(text);
+    let i = 0;
     const around = [];
     let at = { given: [], inner: [], fed: [], piped: [], line: [], seen: new Set() };
     const end = () => {
       if (!at.given.length && !at.inner.length) return;
-      const named = command(at.given, at.inner, at.fed, at.line);
+      // `NAME=(a b)` runs nothing: it is a list, kept as its words.
+      if (at.list) {
+        at.list.push(...at.given, ...at.inner);
+        at.given = [];
+        at.inner = [];
+        return;
+      }
+      const isLoop = /^(?:while|until)$/.test(at.given[0]) && at.given.includes("read") && !at.fed.length && !at.inner.length;
+      const named = command(at.given, at.inner, isLoop ? inputOf(tokens, i) : at.fed, at.line);
       for (const skill of named) at.seen.add(skill);
       at.piped = [...new Set([...at.fed, ...named])];
       at.given = [];
@@ -313,19 +341,24 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     };
     const close = () => {
       end();
-      const { seen } = at;
+      const { seen, list: items } = at;
       ({ at, from, before } = around.pop());
       at.inner.push(...seen);
+      if (!items?.length) return;
+      const [, name, more] = /^(\w+)(\+)?/.exec(at.given.pop());
+      const held = more && names.get(name);
+      names.set(name, gathered([...(held ? [held] : []), ...items.slice(0, 100)]));
     };
-    const tokens = words(text);
-    for (const [i, word] of tokens.entries()) {
+    for (; i < tokens.length; i++) {
+      const word = tokens[i];
       const next = tokens[i + 1];
       if (typeof word === "string") at.given.push(word);
       // `2>&1` and `&> file` are no operators.
       else if (word.op === "&" && (/[<>]$/.test(typeof tokens[i - 1] === "string" ? tokens[i - 1] : "") || (typeof next === "string" && next.startsWith(">")))) continue;
       else if (word.op === "(" || word.op === "$(") {
         around.push({ at, from, before, isSubstitution: word.op === "$(" });
-        at = { given: [], inner: [], fed: [], piped: [], line: [], seen: new Set() };
+        const isList = word.op === "(" && /^\w+\+?=$/.test(at.given.at(-1) ?? "");
+        at = { given: [], inner: [], fed: [], piped: [], line: [], seen: new Set(), list: isList ? [] : undefined };
       } else if (word.op === ")" || word.op === "$)") {
         if (around.length && around.at(-1).isSubstitution === (word.op === "$)")) close();
         else end();

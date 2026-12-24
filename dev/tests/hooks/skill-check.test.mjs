@@ -723,6 +723,29 @@ test("a skill's folder given to a program by an environment name is a run", () =
   for (const command of [`export SKILL=${X}; ls $SKILL`, `OUT=${X} && cat $OUT/SKILL.md; node app.js`, `echo "PATH=${X}"`, `grep -r PATH=${X} .`]) assert.deepEqual(run(command), [], command);
 });
 
+test("a skill's files named by a list, by a loop's input or by what a command prints are followed", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command) => skillsRun(command, "/repo", "/home/me");
+  for (const command of [
+    `F=(${X}/a.js); node "\${F[@]}"`,
+    `CMD=(node ${X}/a.js); "\${CMD[@]}"`,
+    `CMD=(node ${X}/a.js); CMD+=(--all); "\${CMD[@]}"`,
+    `read f < <(ls ${X}/a.js); node $f`,
+    `while read -r f; do node "$f"; done < <(find ${X} -name '*.js')`,
+    `while read -r f; do node "$f"; done <<< "$(ls ${X}/*.js)"`,
+    `mapfile -t F < <(ls ${X}/*.js); node "\${F[0]}"`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+  for (const command of [
+    `F=(${X}/a.js ${X}/b.js); wc -l "\${F[@]}"`,
+    `F=(${X}/SKILL.md ${X}/a.md)\nfor f in "\${F[@]}"; do cat "$f"; done; node app.js`,
+    `while read -r f; do wc -l "$f"; done < <(find ${X} -name '*.js'); npm test`,
+    `mapfile -t F < <(ls ${X}); echo "\${#F[@]}"; npm test`,
+    `while read -r l; do node a.js "$l"; done < ${X}/data.txt`,
+  ])
+    assert.deepEqual(run(command), [], command);
+});
+
 test("a long command is read in time that grows with its length, not its square", () => {
   const slow = [`echo${"\n".repeat(60_000)}ls skills`, `${"A=$A$A/skills\n".repeat(15_000)}node a.js`, `${"cd ~/.claude/skills/x;".repeat(10_000)}node a.js`, `${"sudo -u ".repeat(30_000)}~/.claude/skills/x/a.js`, `node ${"~/.claude/skills/x/a.js ".repeat(10_000)}`];
   for (const command of slow) {
