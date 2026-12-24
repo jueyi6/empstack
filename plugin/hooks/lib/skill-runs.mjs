@@ -28,6 +28,8 @@ const EVALS = list("eval iex invoke-expression");
 const inline = (program) => (SHELL.test(program) ? /^-[a-z]*c$/ : POWERSHELLS.has(program) ? /^-co?m?m?a?n?d?$/i : program === "cmd" ? /^\/{1,2}[ck]$/i : /^(?:-[a-z]*[ceE]|-p|--eval|--print)$/);
 // What an interpreter reads as data when it is not the file it was told to run.
 const TEXT = /\.(?:md|mdx|markdown|txt|rst|json|jsonl|ya?ml|toml|lock|xml|css|html?|svg|csv|tsv|log|png|jpe?g|gif|webp|pdf)$/i;
+// Programs told where a project is by its `Cargo.toml` or `pom.xml`.
+const TAKES_PROJECT = /^(?:cargo|mvnw?|docker|docker-compose)$/;
 // Inline code that only reads and writes files. It loads nothing but these modules and has no word that runs a text or another program.
 const NODE_READS = "(?:node:)?(?:fs|fs/promises|path|os|util|crypto|url|assert|zlib|readline)";
 const PYTHON_READS = "(?:json|re|os|sys|pathlib|glob|io|csv|collections|itertools|functools|textwrap|difflib|shutil|datetime|time|math|string|hashlib|base64|ast|html|tomllib|typing|zipfile|tarfile|yaml)(?:\\.\\w+)*";
@@ -72,7 +74,7 @@ const JOINS = new RegExp(`(\\(\\s*|=\\s*)Join-Path((?:[ \\t]+${PART.source}){2,8
 const VALUES = /(^|[;\n|]|&&|\$\()[ \t]*(?=["']|\$[\w{])(?!\$\w+[ \t]+in\s)/g;
 const LONGEST_VALUE = 400;
 
-const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){1,400})|%[^{}]*)?\}|(?:env:)?([A-Za-z_]\w*))/gi;
+const USED = /\$(?:\{([A-Za-z_]\w*)(?::?-((?:[^{}]|\$\{\w+\}){0,400})|%[^{}]*)?\}|(?:env:)?([A-Za-z_]\w*))/gi;
 // A value that is a path or a name.
 const NAMES = /[\\/]|^[\w.@^~ -]+$/;
 // What stands before an assignment that may not happen, so that the value before it counts too.
@@ -348,13 +350,14 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = `${
     if (isScript) apart(isShell ? (args[code] ?? "") : args.slice(code).join(" "), !isShell && program !== "cmd");
     if (isShell) args.forEach((arg, i) => arg === "<<<" && apart(args[i + 1] ?? ""));
     // A script's own commands and a heredoc's code are judged by what they say.
-    if (!isScript && !(isFed && !fed.length && !inner.length && (isShell || languageOf(program)))) run(here);
+    const isHeredoc = isFed && !fed.length && !inner.length && (isShell || (languageOf(program) && args.every((arg) => /^(?:-u?|--input-type.*)$/.test(arg))));
+    if (!isScript && !isHeredoc) run(here);
     for (const word of head) run(skillsIn(word));
     for (const [i, word] of args.entries()) {
       if (isScript && i >= code) continue;
       if (isShell && args[i - 1] === "<<<") continue;
       if (i === operand && (isInterpreter || isSourced) && !code) run(skillsIn(word));
-      else for (const piece of piecesOf(word)) if (!TEXT.test(piece)) run(skillsIn(piece));
+      else for (const piece of piecesOf(word)) if (!TEXT.test(piece) || TAKES_PROJECT.test(program)) run(skillsIn(piece));
     }
     return named;
   }
