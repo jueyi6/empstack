@@ -1,7 +1,7 @@
 // The `mcp idle` switch, carried into the desktop app's MCP config files.
 import type { EngineInterface } from 'claude-code'
 
-import { configDir, readOr, report } from './config'
+import { configDir, heldAt, readOr, report, save, untilSaved } from './config'
 import {
   BACKUP_SUFFIX,
   findDesktopConfigs,
@@ -83,18 +83,23 @@ export async function syncDesktop($: EngineInterface, read: Switchboard) {
   }
   for (const path of paths) {
     try {
-      const text = await readOr($, path)
-      if (text === undefined) continue
-      const liveNodes: string[] = []
-      if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
-      const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
-      if (!plan) {
-        if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
-        continue
-      }
-      if (!(await $.fs.exists(`${path}${BACKUP_SUFFIX}`).catch(() => true))) await $.fs.write(`${path}${BACKUP_SUFFIX}`, text)
-      await $.fs.write(path, plan.text)
-      desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
+      // The desktop app saves this file too.
+      await untilSaved(path, async () => {
+        const file = await heldAt($, path)
+        const text = file.text ?? undefined
+        if (text === undefined) return true
+        const liveNodes: string[] = []
+        if (!setting.off) for (const wrappedNode of wrappedNodes(text)) if (await isFileAt($, wrappedNode)) liveNodes.push(wrappedNode)
+        const plan = planMcpIdle(text, setting, { proxyPath, node, keep: read.mcpIdleKeep, liveNodes, tempDirs })
+        if (!plan) {
+          if (parseConfig(text) === undefined) report($, 'mcp idle', new Error(`${path} does not parse as JSON; left alone`))
+          return true
+        }
+        if (!(await $.fs.exists(`${path}${BACKUP_SUFFIX}`).catch(() => true))) await $.fs.write(`${path}${BACKUP_SUFFIX}`, text)
+        if (!(await save($, file, plan.text))) return false
+        desktopChanged.push({ path, wrapped: plan.wrapped, unwrapped: plan.unwrapped })
+        return true
+      })
     } catch (error) {
       report($, 'mcp idle', error)
     }

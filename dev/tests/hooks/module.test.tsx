@@ -405,6 +405,7 @@ const engine = (
   // Another session's save, which this module sees only by reading again.
   const elsewhere = (path: string, text: string) => {
     versions.set(slashed(path), versionOf(path) + 1)
+    if (diskFiles) disk.set(slashed(path), text)
     if (inConfig(path) === 'empstack/switches.md') board = text
     else files[inConfig(path)] = text
   }
@@ -2679,6 +2680,22 @@ test('mcp idle: at session start each stdio server is routed through the proxy, 
   await $.prompt.submit(typed('hi'))
   await $.prompt.submit(typed('again'))
   expect(submitted.map(prompt => prompt.context ?? [])).toEqual([[RESTART], []])
+})
+
+test('mcp idle: what the desktop app saves to its config between the read and the write is kept', async ($, on) => {
+  const saved = JSON.stringify({ ...JSON.parse(DESKTOP_TEXT), globalShortcut: 'Alt+C' })
+  let isSaving = true
+  const world = engine(on, {
+    ...desktop('adaptive autocompact: off\nmcp idle: 60m\n'),
+    writeHeld: path => {
+      if (!isSaving || !path.endsWith('claude_desktop_config.json')) return undefined
+      isSaving = false
+      return Promise.resolve().then(() => world.elsewhere(path, saved))
+    },
+  })
+  await $.session.start(START)
+  const written = JSON.parse(at(world.files, DESKTOP_CONFIG) ?? '{}')
+  expect([isSaving, written.globalShortcut, written.mcpServers.files.command]).toEqual([false, 'Alt+C', '/usr/bin/node'])
 })
 
 test('mcp idle: a desktop config that cannot be written leaves the others routed, and the restart is still asked for', async ($, on) => {
