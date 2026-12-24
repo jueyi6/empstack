@@ -2267,16 +2267,12 @@ test('a worker subagent starts with the worker contract after what the hooks ben
 test('a subagent that stops, and a compaction, are checked in the module with no process started, beside the hooks beneath', async ($, on) => {
   const said = (message: object, type = 'assistant') => JSON.stringify({ type, message })
   const spoke = (text: string) => said({ content: [{ type: 'text', text }] })
-  const { disk, runs } = engine(on, {
-    disk: {
-      '/a1.jsonl': `${spoke('Working.')}\n`,
-      '/t.jsonl': `${said({ content: [{ type: 'tool_use', id: 's1', name: 'Skill', input: { skill: 'empstack:grill' } }] })}\n`,
-    },
-  })
+  const { disk, runs, root } = engine(on, { disk: { '/a1.jsonl': `${spoke('Working.')}\n` } })
   on('classic.SubagentStop', () => ({ additionalContext: ['beneath'] }))
   on('classic.PreCompact', () => ({}))
   on('classic.PostCompact', () => ({}))
   await $.session.start(START)
+  disk.set('/t.jsonl', `${said({ content: [{ type: 'tool_use', id: 's1', name: 'Read', input: { file_path: `${root()}/skills/grill/SKILL.md` } }] })}\n`)
   const stop = { ...AT, agent_id: 'a1', agent_type: 'Explore', agent_transcript_path: '/a1.jsonl', stop_hook_active: false }
   expect(await $.classic.SubagentStop({ ...stop, last_assistant_message: '' } as never)).toEqual({
     additionalContext: ['beneath', '[empstack finish check]\n\nYour final message is empty. Write your report now as your final message.'],

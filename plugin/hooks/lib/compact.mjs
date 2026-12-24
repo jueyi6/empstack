@@ -25,10 +25,13 @@ function empstackFile(used, skills) {
   return /^(?:[^/]+\/SKILL|empstack\/playbooks\/[^/]+)\.md$/.test(file) ? file : undefined;
 }
 
+// Without the skills the Skill tool loaded, however long ago: Claude Code puts their text back after every compaction.
 function recentFiles(lines, skills) {
+  const filesOf = (used) => used.map((one) => empstackFile(one, skills)).filter(Boolean);
+  const carried = new Set(filesOf(skillsUsed(lines).filter((used) => used.startsWith("empstack:"))));
   const boundaries = boundaryIndexes(lines);
   const since = boundaries.length >= COMPACTIONS_KEPT_IDLE ? boundaries[boundaries.length - COMPACTIONS_KEPT_IDLE] : -1;
-  return [...new Set(skillsUsed(lines, since).map((used) => empstackFile(used, skills)).filter(Boolean))];
+  return [...new Set(filesOf(skillsUsed(lines, since)))].filter((file) => !carried.has(file));
 }
 
 const label = (file) => {
