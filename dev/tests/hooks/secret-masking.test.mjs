@@ -201,6 +201,17 @@ test("a folder a rule names is not told as a file that cannot be read", async ()
   assert.deepEqual(made.troubles(), []);
 });
 
+test("a key written on one line with \\n is hidden when a program prints its lines, indented or in a diff too", async () => {
+  const lines = ["-----BEGIN PRIVATE KEY-----", "MIIEpAIBAAKCAQEA1abcdEFGHijklMNOPqrstUVWX", "zz9ShortEnd=", "-----END PRIVATE KEY-----"];
+  for (const file of [`KEY="${lines.join("\\n")}\\n"\nZ=1`, `KEY=${lines.join("\\n")}`, JSON.stringify({ key: `${lines.join("\n")}\n` }), JSON.stringify({ key: `${lines.join("\r\n")}` })])
+    for (const mark of ["", "  ", "+"]) {
+      const got = JSON.stringify(await sent("hid*", { "/w/hid.x": file }, [result("t", lines.map((line) => mark + line).join("\n"))]));
+      for (const line of lines.slice(1, 3)) assert.ok(!got.includes(line), `${file} ${got}`);
+    }
+  // A Windows path is one value, not lines.
+  assert.ok(!valuesOf("HOME=C:\\nodejs\\npm-cache").values.has("pm-cache"));
+});
+
 test("a long unbroken word, in a listed file or in the conversation, takes no time to go through", async () => {
   const blob = Buffer.from(Array.from({ length: 150_000 }, (_, i) => (i * 7919 + (i >> 3) * 31) & 255)).toString("base64");
   const file = JSON.stringify({ name: "Kim Minsu", pin: "4821", photo: `data:image/png;base64,${blob}`, key: SECRET });

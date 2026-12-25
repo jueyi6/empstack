@@ -124,6 +124,8 @@ export function valuesOf(raw, path = "") {
     values.add(value);
     // As a program prints it inside JSON.
     values.add(JSON.stringify(value).slice(1, -1));
+    // A key kept on one line: a program prints its lines. One `\n` alone may be a Windows path's.
+    if (/\n|-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value)) for (const line of value.split(/\r?\n|(?:\\r)?\\n/)) add(line);
     for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part)) values.add(part);
   };
   const json = (part) => {
