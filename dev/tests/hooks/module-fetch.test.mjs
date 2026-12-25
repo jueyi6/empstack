@@ -44,8 +44,9 @@ function engine(world = {}) {
   for (const file of Object.keys(require.cache)) if (file.endsWith(".js")) delete require.cache[file];
   const hooks = [];
   const on = (event, ...rest) => {
-    hooks.push({ event, matcher: rest.length > 1 ? rest[0] : {}, hook: rest.at(-1) });
-    return { catch: () => undefined };
+    const hook = { event, matcher: rest.length > 1 ? rest[0] : {}, hook: rest.at(-1) };
+    hooks.push(hook);
+    return { catch: (caught) => void (hook.caught = caught) };
   };
   require("./module.js").register(on, {});
 
@@ -111,7 +112,14 @@ function engine(world = {}) {
     }, origin);
     return { e, got: got.value };
   };
-  return { $, disk, store, opened, bridges, raise, sent, send, require, errors: () => disk.get("/state/hook-errors.log") ?? "" };
+  // What the engine does with a request whose hook ran past its time: the `.catch`, in a worker that has loaded nothing, or else straight on.
+  const overrun = async (body, called = false) => {
+    const e = { url: ANTHROPIC, init: { method: "POST", headers: {}, body: JSON.stringify(body) } };
+    const next = Object.assign(async (out) => (sent.push(out), { value: { status: 200 } }), { called, error: { message: "over budget" }, origin: { plugin: "engine", tier: "core" } });
+    const caught = hooks.find(({ event }) => event === "http.fetch").caught ?? ((_, given, on) => on(given));
+    return (await caught($, e, next)).value;
+  };
+  return { overrun, $, disk, store, opened, bridges, raise, sent, send, require, errors: () => disk.get("/state/hook-errors.log") ?? "" };
 }
 
 const asks = (model, more) => ({ model, messages: [{ role: "user", content: "Hi" }], ...more });
@@ -181,6 +189,15 @@ it("an agent adds a rule without being asked about; taking one away, or another 
   assert.equal(await decided("Write", { file_path: RULES, content: "" }), "ask");
   assert.equal(await decided("Write", { file_path: "/elsewhere/secret-masking.txt", content: "*.conf\n" }), "ask");
   assert.equal(await decided("Write", { file_path: "/w/.claude/settings.json", content: "{}" }), "ask");
+});
+
+it("a request that masking ran out of time on is held back, unless nothing is to hide", async () => {
+  const held = engine({ files: HIDDEN });
+  assert.deepEqual([(await held.overrun({ messages: catIni })).status, held.sent.length], [400, 0]);
+  for (const [why, files, called] of [["no rules", {}], ["turned off", { ...HIDDEN, "/c/empstack/switches.md": "secret masking: off\n" }], ["already sent", HIDDEN, true]]) {
+    const free = engine({ files });
+    assert.deepEqual([(await free.overrun({ messages: catIni }, called)).status, free.sent.length], [200, 1], why);
+  }
 });
 
 it("a request masking cannot check is held back, and with no rules or no folder nothing is", async () => {

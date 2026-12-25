@@ -81,14 +81,17 @@ function matcher(files, where, top) {
   };
   const above = [];
   for (let dir = root; folded(dir) !== folded(top); ) above.push((dir = parent(dir)));
-  return { isHidden, above, places: [root, ...outside], isSkipped: (name) => SKIPPED.has(name) && !files.some((file) => file.split(/[\\/]/).includes(name)) };
+  // A path a rule matches has a part that the rule's last part matches.
+  const lasts = files.map((file) => globbed(file.replace(/\\/g, "/").replace(/\/+$/, "").split("/").at(-1)));
+  const last = new RegExp(`(?:^|[\\\\/])(?:${lasts.join("|")})(?:[\\\\/]|$)`, "i");
+  return { isHidden, mayHide: (path) => last.test(path), above, places: [root, ...outside], isSkipped: (name) => SKIPPED.has(name) && !files.some((file) => file.split(/[\\/]/).includes(name)) };
 }
 
 const SHORTEST = 5;
 const COMMON = new Set(["localhost", "127.0.0.1", "0.0.0.0", "utf-8"]);
 // Any code holds such a value: hidden wherever it stands, it would leave the model nothing to work with.
 const isPlain = (value) => (/[^\x00-\x7f]/.test(value) ? value.length < 3 : value.length < SHORTEST || COMMON.has(value.toLowerCase()) || /^(?:[a-z]{1,11}|[A-Z]{1,11}|[A-Z][a-z]{1,10})$/.test(value));
-const PAIR = /^(\s*(?:export\s+|set\s+|-\s+)?(["']?)[^"'=:\s][^"'=:]*\2\s*(?:=|:(?=\s|["'[{]|$))\s*)(.*)$/i;
+const PAIR = /^(\s*(?:export\s+|set\s+|-\s+)?(?:(["'])[^"'=:\s][^"'=:]*\2\s*|[^"'=:\s][^"'=:]*)(?:=|:(?=\s|["'[{]|$))\s*)(.*)$/i;
 const SECTION = /^\s*\[[^\]"'=,]*\]\s*$/;
 const isBare = (text) => /^[\s{}[\](),;|>]*$/.test(text);
 const unquoted = (text) => {
@@ -99,10 +102,11 @@ const unquoted = (text) => {
 const isBase64 = (line) => /^\s*(?:[\w+/]+==|[\w+/]{16,}=)\s*$/.test(line) || (/^\s*[\w+/]{7,}=\s*$/.test(line) && line.trim().length % 4 === 0 && /[a-z]/.test(line) && /[A-Z]/.test(line) && /\d/.test(line));
 const pairOf = (line) => (isBase64(line) ? null : PAIR.exec(line));
 
-// Any `name: value`, `name=value` or `"name" => "value"`, wherever it stands in a line.
-const NAMED = /([^\s"'`=:,;{}[\]()<>\\|&]+)(\\?["']?[ \t]*(?::=|=>|=|:)[ \t]*\\?["']?)/g;
+// Any `name: value`, `name=value` or `"name" => "value"`, wherever it stands in a line. A name is tried from its first letter alone: from each of a long word's, the time grows with the square.
+const NAMED = /(?<![^\s"'`=:,;{}[\]()<>\\|&])([^\s"'`=:,;{}[\]()<>\\|&]+)(\\?["']?[ \t]*(?::=|=>|=|:)[ \t]*\\?["']?)/g;
 const VALUE = /(?<=["'])[^"'\r\n]*(?=["'])|[^\s"',;{}[\]()<>#&]+/y;
-const nameOf = (written) => written.replace(/^(?:\S*?\d+-(?=\D))?[-+]?/, "").toLowerCase();
+const nameOf = (written) => written.replace(/^(?:\S*?(?<!\d)\d+-(?=\D))?[-+]?/, "").toLowerCase();
+const SEPARATED = /["']?\s*[=:]/y;
 const WORDS = /[^\s,;"'`<>{}[\]()|=]+/g;
 // A word out of a line whose form is not known: only one no prose would hold.
 const isKeyLike = (word) => !isPlain(word) && ((/\d/.test(word) && !/^\d+[.:)]$/.test(word)) || /[a-z][A-Z]/.test(word) || word.length >= 16);
@@ -136,11 +140,15 @@ export function valuesOf(raw, path = "") {
   const isTable = /\.(?:csv|tsv)$/i.test(path);
   for (const line of text.split(/\r?\n/)) {
     if (SECTION.test(line)) continue;
+    let long = 0;
     if (!isTable)
       for (const { 1: name, 2: separator, index } of line.matchAll(NAMED)) {
+        // What stands inside a long value goes with it.
+        if (index < long) continue;
         VALUE.lastIndex = index + name.length + separator.length;
         const value = VALUE.exec(line)?.[0];
         if (value === undefined || isBare(value) || value.startsWith("//")) continue;
+        if (value.length > 2000) long = index + name.length + separator.length + value.length;
         if (isPlain(value)) pairs.set(nameOf(name), (pairs.get(nameOf(name)) ?? new Set()).add(value));
         else add(value);
       }
@@ -150,7 +158,7 @@ export function valuesOf(raw, path = "") {
     if (pair) {
       add(rest);
       // A note after the value is not part of it.
-      add(rest.replace(/\s+[#;].*$/, ""));
+      add(rest.replace(/(?<!\s)\s+[#;].*$/, ""));
     } else {
       add(line);
       add(line.replace(/^\s*-\s+/, ""));
@@ -158,7 +166,8 @@ export function valuesOf(raw, path = "") {
     }
     for (const { 0: word, index } of rest.matchAll(WORDS)) {
       // One before a separator is a name.
-      if (/^["']?\s*[=:]/.test(rest.slice(index + word.length))) continue;
+      SEPARATED.lastIndex = index + word.length;
+      if (SEPARATED.test(rest)) continue;
       for (const part of [word, word.slice(word.lastIndexOf(":") + 1)]) if (isKeyLike(part)) add(part);
     }
   }
@@ -301,13 +310,18 @@ export function masker(fs, limits = LIMITS) {
   }
 
   // Notes the hidden files that a call or its output names, wherever they are.
-  async function find(text, isHidden, where) {
+  async function find(text, { isHidden, mayHide }, where) {
     for (const m of text.matchAll(/(?:^|[\s;&|("])(?:cd|pushd|Set-Location|git\s+-C)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|"']+))/gi)) if (bases.size < 50) bases.add(wholeOf(m[1] ?? m[2] ?? m[3], where));
-    const paths = new Set();
+    const words = new Set();
     for (const [, double, single, bare] of text.matchAll(WORD)) {
       const word = (double ?? single ?? bare.replace(/\\ /g, " ")).replace(/(?<=.{2}):\d.*$/, "").replace(/[.:]+$/, "");
-      if (word.length > 1 && !word.includes("://")) for (const base of [where.root, ...bases]) paths.add(wholeOf(word, where, base));
+      if (word.length > 1 && !word.includes("://")) words.add(word);
     }
+    // Resolved only where a rule may match: a long conversation holds many words, and its commands went to many folders.
+    const all = [where.root, ...bases];
+    const listed = all.filter(mayHide);
+    const paths = new Set();
+    for (const word of words) for (const base of word.includes("*") || mayHide(word) ? all : listed) paths.add(wholeOf(word, where, base));
     const note = (path) => named.size < KEPT && isHidden(path) && named.add(path);
     await Promise.all([...paths].map(async (path) => {
       if (!path.includes("*")) return note(path);
@@ -380,13 +394,13 @@ export function masker(fs, limits = LIMITS) {
   }
 
   async function look(rules, made, body, where) {
-    const { key, isHidden } = made;
+    const { key } = made;
     const texts = [...calls, ...(body.messages ?? []).flatMap(({ content }) => (typeof content === "string" ? [content] : content ?? []).flatMap(textsOf))];
     calls = [];
     if (!rules.files.length) return;
     for (const text of new Set(texts)) {
       if (searched.has(text)) continue;
-      await find(text, isHidden, where);
+      await find(text, made, where);
       searched.add(text);
     }
     const start = Date.now();

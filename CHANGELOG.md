@@ -5,6 +5,7 @@
 ### Fixed
 
 - Secret masking hides what files in subfolders hold. A rule such as `customers/`, `*.ini` or `.env` reached only the files directly in the folder the session started in, so a script that printed a value from `api/.env` showed it to the model. In a session that starts in a folder of a repository, listed files above it, up to the repository's own folder, count too.
+- A listed file with a long unbroken line, such as a picture written into JSON or SVG, no longer stops the session: 100 KB took over half a minute and grew with the square. A request that secret masking runs out of time on is held back with the reason. It went out unmasked before, as Claude Code skips a hook past its time.
 
 ## 0.15.51.31 (2026-12-25)
 

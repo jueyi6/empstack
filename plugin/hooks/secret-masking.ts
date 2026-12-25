@@ -5,6 +5,7 @@ import { placesOf, report, secretsFile, switchesFile, textOf } from './config'
 import { under } from './lib/paths.mjs'
 import { RULES_NAME, TEMPLATE, dropped, guard, masker, parseRules, wholeOf } from './lib/secret-masking.mjs'
 import type { Rules } from './lib/secret-masking.mjs'
+import { parseSwitches } from './lib/switchboard.mjs'
 import type { Fetch } from './tool-output-fold'
 
 let made: ReturnType<typeof masker> | undefined
@@ -72,6 +73,17 @@ export async function masked($: EngineInterface, e: Fetch): Promise<Fetch> {
     $.ui.toast(`empstack secret masking: ${trouble}`)
   }
   return body === undefined ? e : { ...e, init: { ...e.init, body: JSON.stringify(body) } as Fetch['init'] }
+}
+
+// Whether anything is to be hidden, read anew: a `.catch` runs in a worker that has loaded nothing.
+export async function hides($: EngineInterface): Promise<boolean> {
+  try {
+    const path = await switchesFile($)
+    const { secretMasking } = parseSwitches((path && (await textOf($, path))) || '')
+    return secretMasking !== 'off' && (await readRules($)).count > 0
+  } catch {
+    return true
+  }
 }
 
 export const refusal = (error: unknown) => ({

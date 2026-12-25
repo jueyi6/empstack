@@ -201,6 +201,27 @@ test("a folder a rule names is not told as a file that cannot be read", async ()
   assert.deepEqual(made.troubles(), []);
 });
 
+test("a long unbroken word, in a listed file or in the conversation, takes no time to go through", async () => {
+  const blob = Buffer.from(Array.from({ length: 150_000 }, (_, i) => (i * 7919 + (i >> 3) * 31) & 255)).toString("base64");
+  const file = JSON.stringify({ name: "Kim Minsu", pin: "4821", photo: `data:image/png;base64,${blob}`, key: SECRET });
+  const start = performance.now();
+  const got = JSON.stringify(await sent("hid*", { "/w/hid.json": file, "/w/hid.txt": "a=".repeat(50_000) }, [result("t", `${blob}x ${"b=".repeat(50_000)} ${SECRET} pin=4821`)]));
+  const ms = performance.now() - start;
+  assert.ok(!got.includes(SECRET) && !got.includes("4821"), "still hidden");
+  // Growing with the square, this took over a minute.
+  assert.ok(ms < 5000, `${Math.round(ms)} ms`);
+});
+
+test("a long conversation whose commands went to many folders is gone through once", async () => {
+  const messages = Array.from({ length: 50 }, (_, i) => call(`c${i}`, "Bash", { command: `cd /w/packages/p${i} && ls` }));
+  const line = (i) => `const value${i} = fn("abc${i}", { key: ${i}, path: "./src/a/b${i % 900}.ts" });\n`;
+  for (let n = 0; n < 40; n++) messages.push(result(`t${n}`, Array.from({ length: 400 }, (_, i) => line(n * 400 + i)).join("")));
+  const start = performance.now();
+  await sent(".env\npassword=", { "/w/.env": `KEY=${SECRET}` }, messages);
+  const ms = performance.now() - start;
+  assert.ok(ms < 3000, `${Math.round(ms)} ms`);
+});
+
 test("a changed, a late and a new hidden file are read again before the next request, also when requests overlap", async () => {
   const fs = disk({ "/w/a.txt": "" });
   const made = masker(fs);

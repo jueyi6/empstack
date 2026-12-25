@@ -25,7 +25,7 @@ import { limitNote } from './plan-limits'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
 import { isModelCall } from './lib/secret-masking.mjs'
-import { masked, onlyAdds, readsLists, readRules, refusal } from './secret-masking'
+import { hides, masked, onlyAdds, readsLists, readRules, refusal } from './secret-masking'
 import { installRun } from './install-check'
 import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart, startOnAnyTurn } from './raise'
@@ -324,7 +324,10 @@ export const register: Register = (on, options) => {
     if (isCount(e.url, e.init)) return routed($, e, next, next)
     if (!isMessages(e.url, e.init)) return next(e)
     return routed($, e, next, claudes => overlaid($, claudes, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
-  })
+  }).catch(async ($, e, next) =>
+    // Past its time a hook is skipped and the request goes out as it was.
+    !next.called && isModelCall(e.url, e.init) && (await hides($)) ? refusal(new Error('it ran out of time')) : next(e),
+  )
 
   on('tool.call', { tool: [START_SESSION] }, async ($, e, next) =>
     sessionStarted($, e, await raisedStart($, e, start => (board.sessionStartsAnyTurn === 'on' ? startOnAnyTurn($, start, next as never) : next(start as never)), started.promptOverlay === 'on')),
