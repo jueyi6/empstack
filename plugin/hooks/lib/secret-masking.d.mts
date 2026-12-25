@@ -1,8 +1,9 @@
 export type Rules = { files: string[]; items: string[]; count: number; lines: string[] }
+type Kind = 'file' | 'dir' | 'other'
 type Files = {
-  stat(path: string): Promise<{ mtimeMs?: number; size: number; kind?: string } | undefined>
+  stat(path: string): Promise<{ mtimeMs?: number; size: number; kind: Kind } | undefined>
   read(path: string): Promise<string>
-  list(path: string): Promise<{ name: string; kind: string }[]>
+  list(path: string): Promise<{ name: string; kind: Kind }[]>
 }
 export declare const MARK: string
 export declare const RULES_NAME: string

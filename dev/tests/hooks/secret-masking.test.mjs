@@ -5,19 +5,23 @@ import { MARK, TEMPLATE, guard, isModelCall, masker, parseRules, valuesOf, whole
 const SECRET = "hunter2-9fK3xQ";
 const INI = `[db]\nhost=db.example.com\nport=5432\npassword=${SECRET}\npin=4821\n`;
 
-// Files in memory, "/" paths. `reads` counts what was read.
+// Files in memory, "/" paths, with the kinds Claude Code's own files answer: "file", "dir" and "other". `reads` counts what was read.
 function disk(files) {
   const reads = [];
   return {
     reads,
     files,
     read: async (path) => (reads.push(path), files[path] ?? Promise.reject(new Error(`ENOENT ${path}`))),
-    stat: async (path) => (path in files ? { mtimeMs: files[path].length, size: files[path].length } : undefined),
+    stat: async (path) => {
+      if (path in files) return { kind: "file", mtimeMs: files[path].length, size: files[path].length };
+      if (Object.keys(files).some((file) => file.startsWith(`${path}/`))) return { kind: "dir", mtimeMs: 0, size: 0 };
+      throw new Error(`fs.stat of ${path} failed: ENOENT`);
+    },
     list: async (dir) => {
       const names = new Map();
       for (const path of Object.keys(files)) if (path.startsWith(`${dir}/`)) {
         const [name, ...rest] = path.slice(dir.length + 1).split("/");
-        names.set(name, rest.length ? "directory" : "file");
+        names.set(name, rest.length ? "dir" : "file");
       }
       return [...names].map(([name, kind]) => ({ name, kind }));
     },
@@ -177,6 +181,24 @@ test("a short value is hidden beside its name however the name and value are lai
 test("a listed file outside the project is known before anything names it, and one in a skipped folder when a rule names that folder", async () => {
   for (const [rule, path] of [["~/.aws/credentials", "/home/u/.aws/credentials"], ["/etc/app/*.key", "/etc/app/a.key"], ["/etc/app/", "/etc/app/deep/a"], [".git/config", "/w/.git/config"]])
     assert.ok(!JSON.stringify(await sent(rule, { [path]: `k=${SECRET}` }, [result("t", SECRET)])).includes(SECRET), rule);
+});
+
+test("a session in a folder of a repository knows the listed files above it, up to the repository's own folder", async () => {
+  const got = async (rule, path) => JSON.stringify(await (async () => {
+    const files = { "/r/.git/HEAD": "ref", "/r/packages/web/a.js": "", [path]: `k=${SECRET}` };
+    const messages = [result("t", SECRET)];
+    return (await masker(disk(files)).mask({ messages }, parseRules(rule), { ...OURS, root: "/r/packages/web" })) ?? messages;
+  })()).includes(SECRET);
+  for (const [rule, path, leaks] of [
+    [".env", "/r/.env", false], ["*.ini", "/r/packages/x.ini", false], ["customers/", "/r/customers/deep/a.txt", false],
+    [".env", "/.env", true], ["r/", "/r/a.txt", true], ["data/a.txt", "/r/data/a.txt", true],
+  ]) assert.equal(await got(rule, path), leaks, `${rule} ${path}`);
+});
+
+test("a folder a rule names is not told as a file that cannot be read", async () => {
+  const made = masker(disk({ "/w/customers/kim.csv": SECRET }));
+  await made.mask({ messages: [call("t", "Bash", { command: "ls customers" })] }, parseRules("customers"), OURS);
+  assert.deepEqual(made.troubles(), []);
 });
 
 test("a changed, a late and a new hidden file are read again before the next request, also when requests overlap", async () => {

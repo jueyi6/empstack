@@ -59,7 +59,7 @@ export function wholeOf(written, { root, home, isWindows }, cwd = root) {
 }
 
 // As .gitignore reads a line: a bare name matches at any depth, one with a slash inside from the project's folder. Case never counts.
-function matcher(files, where) {
+function matcher(files, where, top) {
   const root = wholeOf(where.root, where);
   const outside = [];
   const tests = files.map((file) => {
@@ -70,15 +70,18 @@ function matcher(files, where) {
     // The part before the first wildcard, to look in without being told.
     if (isWhole) outside.push(/[*?]/.test(glob) ? parent(glob.slice(0, glob.search(/[*?]/) + 1)) : glob);
     const start = isWhole || name.includes("/") ? "^" : "(?:^|/)";
-    return { isWhole, test: new RegExp(`${start}${globbed(glob)}${rule.endsWith("/") ? "/." : "(?:/.|$)"}`, "i") };
+    return { isWhole, isDeep: start !== "^", test: new RegExp(`${start}${globbed(glob)}${rule.endsWith("/") ? "/." : "(?:/.|$)"}`, "i") };
   });
-  const base = `${folded(root)}/`;
+  const from = (dir, path) => (path.toLowerCase().startsWith(`${folded(dir)}/`) ? path.slice(folded(dir).length + 1) : undefined);
   const isHidden = (path) => {
-    // A folder above the project is no part of what a bare name can match.
-    const inner = path.toLowerCase().startsWith(base) ? path.slice(base.length) : path;
-    return tests.some(({ isWhole, test }) => test.test(isWhole ? path : inner));
+    // A folder above the project is no part of what a bare name can match, nor one above its repository.
+    const inner = from(root, path) ?? path;
+    const deep = from(root, path) ?? from(top, path) ?? path;
+    return tests.some(({ isWhole, isDeep, test }) => test.test(isWhole ? path : isDeep ? deep : inner));
   };
-  return { isHidden, places: [root, ...outside], isSkipped: (name) => SKIPPED.has(name) && !files.some((file) => file.split(/[\\/]/).includes(name)) };
+  const above = [];
+  for (let dir = root; folded(dir) !== folded(top); ) above.push((dir = parent(dir)));
+  return { isHidden, above, places: [root, ...outside], isSkipped: (name) => SKIPPED.has(name) && !files.some((file) => file.split(/[\\/]/).includes(name)) };
 }
 
 const SHORTEST = 5;
@@ -256,7 +259,7 @@ export function masker(fs, limits = LIMITS) {
 
   async function load(path) {
     const stat = await fs.stat(path).catch(() => undefined);
-    if (!stat || stat.kind === "directory") return;
+    if (!stat || stat.kind === "dir") return;
     const stamp = `${stat.mtimeMs}:${stat.size}`;
     if (read.get(path) === stamp) return;
     if (stat.size > limits.bytes) return void troubles.set(path, `${path} is too large to hide: only a direct read of it is`);
@@ -279,17 +282,21 @@ export function masker(fs, limits = LIMITS) {
     index = undefined;
   }
 
-  async function walk({ places, isHidden, isSkipped }) {
-    let level = places;
+  const list = async (dir) => (await fs.list(dir).catch(() => [])).map((entry) => ({ ...entry, path: inside(dir, entry.name) }));
+
+  async function walk({ places, above, isHidden, isSkipped }) {
+    const over = (await Promise.all(above.map(list))).flat().filter(({ kind, path }) => isHidden(kind === "dir" ? `${path}/x` : path));
+    await Promise.all(over.map(({ kind, path }) => (kind === "dir" ? undefined : load(path))));
+    // Above the session's folder only what a rule names is gone into: the rest of the repository is not this session's.
+    let level = [...places, ...over.filter(({ kind }) => kind === "dir").map(({ path }) => path)];
     let left = limits.folders;
     // A place may be a file.
     await Promise.all(places.slice(1).map((path) => (isHidden(path) ? load(path) : undefined)));
     while (level.length) {
       if ((left -= level.length) < 0) return void troubles.set("", `${places[0]} holds too many folders to look through; a hidden file deeper in is found once a command names it`);
-      const listed = await Promise.all(level.map(async (dir) => (await fs.list(dir).catch(() => [])).map((entry) => ({ ...entry, path: inside(dir, entry.name) }))));
-      const entries = listed.flat();
-      await Promise.all(entries.filter(({ kind, path }) => kind !== "directory" && isHidden(path)).map(({ path }) => load(path)));
-      level = entries.filter(({ kind, name }) => kind === "directory" && !isSkipped(name)).map(({ path }) => path);
+      const entries = (await Promise.all(level.map(list))).flat();
+      await Promise.all(entries.filter(({ kind, path }) => kind !== "dir" && isHidden(path)).map(({ path }) => load(path)));
+      level = entries.filter(({ kind, name }) => kind === "dir" && !isSkipped(name)).map(({ path }) => path);
     }
   }
 
@@ -305,7 +312,7 @@ export function masker(fs, limits = LIMITS) {
     await Promise.all([...paths].map(async (path) => {
       if (!path.includes("*")) return note(path);
       const dir = parent(path);
-      if (!dir.includes("*")) for (const { name, kind } of await fs.list(dir).catch(() => [])) if (kind !== "directory") note(inside(dir, name));
+      if (!dir.includes("*")) for (const { name, kind } of await fs.list(dir).catch(() => [])) if (kind !== "dir") note(inside(dir, name));
     }));
   }
 
@@ -354,12 +361,21 @@ export function masker(fs, limits = LIMITS) {
     return out + text.slice(from);
   }
 
-  function compile(rules, where) {
+  // The folder of the repository a session's folder is in, or the session's own where there is none.
+  async function topOf(where) {
+    const root = wholeOf(where.root, where);
+    for (let dir = root; ; dir = parent(dir)) {
+      if (await fs.stat(inside(dir, ".git")).catch(() => undefined)) return dir;
+      if (parent(dir) === dir) return root;
+    }
+  }
+
+  async function compile(rules, where) {
     const key = JSON.stringify([where.root, rules.lines]);
     if (compiled.key === key) return compiled;
     shownAs = new Map();
     searched.clear();
-    compiled = { key, ...matcher(rules.files, where), items: itemMasker(rules.items) };
+    compiled = { key, ...matcher(rules.files, where, await topOf(where)), items: itemMasker(rules.items) };
     return compiled;
   }
 
@@ -383,7 +399,7 @@ export function masker(fs, limits = LIMITS) {
 
   async function mask(body, rules, where) {
     if (!rules.count) return void (calls = []);
-    const made = compile(rules, where);
+    const made = await compile(rules, where);
     for (const { content } of body.messages ?? []) for (const { type, id, name, input } of Array.isArray(content) ? content : []) if (type === "tool_use" && name === "Read" && typeof input?.file_path === "string") reads.set(id, input.file_path);
     await look(rules, made, body, where);
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Secret masking hides what files in subfolders hold. A rule such as `customers/`, `*.ini` or `.env` reached only the files directly in the folder the session started in, so a script that printed a value from `api/.env` showed it to the model. In a session that starts in a folder of a repository, listed files above it, up to the repository's own folder, count too.
+
 ## 0.15.51.31 (2026-12-25)
 
 ### Added

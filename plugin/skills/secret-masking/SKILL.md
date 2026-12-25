@@ -23,7 +23,7 @@ Two lists count together:
 
 | Line | Hides |
 |---|---|
-| `*.ini` | every value in files of that name, at any depth |
+| `*.ini` | every value in files of that name, at any depth, and above the session's folder up to the repository's own |
 | `customers/` | every value in the files of that folder |
 | `config/prod.yaml` | that file, from the project's folder; an absolute or `~/` path works too |
 | `password=` | the value of the item with exactly that name: `password=…`, `password: …`, `"password": …` |
