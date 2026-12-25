@@ -78,8 +78,11 @@ export type Agent = {
   out: number
   start: number | undefined
   calls: Record<string, number>
+  // The subagent that started it, or the workflow run.
+  parent?: string
+  workflow?: string
 }
-export type Spawn = { id: string; prompt: string; description: string; type: string; model: string }
+export type Spawn = { id: string; prompt: string; description: string; type: string; model: string; parent?: string; workflow?: string }
 // A Bash or PowerShell call that starts `claude`, by its tool_use_id. `task` is its background task once it has one; `end` comes with the call's answer or, for a task, its notification.
 // `session` is the session id the run writes its transcript under: the one its command names, else the transcript that starts with its `prompt`; `tokens` is read from that transcript.
 export type Run = {
@@ -169,6 +172,8 @@ export type View = {
   flow: Entry[]
   active: Entry[]
   agents: Agent[]
+  // How deep a subagent stands under the subagents above it.
+  depths: Map<string, number>
   runs: Run[]
   agentTally: Tally
   runTally: Tally
@@ -268,10 +273,10 @@ const planSteps = (seen: Seen): Step[] =>
   )
 
 export function spawned(seen: Seen, spawn: Spawn): void {
-  const { id, type } = spawn
+  const { id, type, parent, workflow } = spawn
   const label = switchLine(spawn.prompt) || spawn.description
   const step = planSteps(seen).find(step => step.status === 'in_progress')?.text
-  seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step, tokens: 0, out: 0, start: undefined, calls: {} })
+  seen.agents.set(id, { id, label, type, model: spawn.model.replace(/^claude-/, ''), effort: undefined, status: 'running', step, tokens: 0, out: 0, start: undefined, calls: {}, ...(parent !== undefined && { parent }), ...(workflow !== undefined && { workflow }) })
   capped(seen.agents, MAX_AGENTS, seen.gone.agents)
 }
 
@@ -300,10 +305,39 @@ const tally = (items: { status: AgentStatus; tokens?: number }[], gone: Gone): T
   running: items.filter(item => item.status === 'running').length,
 })
 
-// `agents` comes running first, then newest first.
 export function foldStep(agents: Agent[]): { shown: Agent[]; rest: Agent[] } {
-  const at = agents.filter(agent => agent.status === 'running').length + STEP_DONE
-  return { shown: agents.slice(0, at), rest: agents.slice(at) }
+  const done = new Set(agents.filter(agent => agent.status !== 'running').slice(STEP_DONE))
+  return { shown: agents.filter(agent => !done.has(agent)), rest: [...done] }
+}
+
+// Each subagent followed by those it started.
+function nested(agents: Agent[]): { agents: Agent[]; depths: Map<string, number> } {
+  const ids = new Set(agents.map(agent => agent.id))
+  const under = new Map<string, Agent[]>()
+  for (const agent of agents) {
+    const parent = agent.parent !== undefined && ids.has(agent.parent) ? agent.parent : ''
+    under.set(parent, [...(under.get(parent) ?? []), agent])
+  }
+  const depths = new Map<string, number>()
+  const walk = (parent: string, depth: number): Agent[] =>
+    (under.get(parent) ?? []).flatMap(agent => {
+      if (depths.has(agent.id)) return []
+      depths.set(agent.id, depth)
+      return [agent, ...walk(agent.id, depth + 1)]
+    })
+  return { agents: walk('', 0), depths }
+}
+
+// Puts back the subagents that `rows` told nothing of, oldest first by `times`.
+export function restored(seen: Seen, found: (Spawn & { status: AgentStatus; effort?: string })[], times: Map<string, number>): void {
+  for (const { status, effort, ...spawn } of found) {
+    if (seen.agents.has(spawn.id)) continue
+    spawned(seen, spawn)
+    Object.assign(seen.agents.get(spawn.id) ?? {}, { status, effort, step: undefined })
+  }
+  const sorted = [...seen.agents.values()].sort((a, b) => (times.get(a.id) ?? Infinity) - (times.get(b.id) ?? Infinity) || 0)
+  seen.agents.clear()
+  for (const agent of sorted) seen.agents.set(agent.id, agent)
 }
 
 export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'description' | 'start' | 'session' | 'prompt'>): void {
@@ -507,6 +541,12 @@ export function replay(seen: Seen, catalog: Catalog, rows: Row[], at: { root: st
         if (listed?.tokens !== undefined) listedUsage(seen, agentId, { tokens: listed.tokens, out: listed.out ?? 0 })
         const status = listed?.status ?? (use.isError ? 'failed' : 'completed')
         if (status !== 'running') reported(seen, agentId, status)
+      }
+      const fork = tool === 'Skill' ? (use.result as { agentId?: unknown } | undefined)?.agentId : undefined
+      if (typeof fork === 'string') {
+        const listed = at.listed.get(fork)
+        spawned(seen, { id: fork, prompt: '', description: `/${stringOf(input.skill)}`, type: 'general-purpose', model: listed?.model ?? '' })
+        reported(seen, fork, listed && listed.status !== 'running' ? listed.status : 'completed')
       }
     }
   }
@@ -789,7 +829,7 @@ export function viewOf(
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
   const stage = catalog.get(seen.flow.at(-1) ?? '')
   const runningFirst = <T extends { status: AgentStatus }>(items: Iterable<T>) => [...items].reverse().sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
-  const agents = runningFirst(seen.agents.values())
+  const { agents, depths } = nested(runningFirst(seen.agents.values()))
   const plan = planSteps(seen)
   const steps: StepView[] =
     plan.length > 0
@@ -805,6 +845,7 @@ export function viewOf(
     flow: entries(seen.flow),
     active: entries(seen.turn),
     agents: agents.filter(agent => !placed.has(agent)),
+    depths,
     runs,
     agentTally: tally(agents, seen.gone.agents),
     runTally: tally(runs, seen.gone.runs),

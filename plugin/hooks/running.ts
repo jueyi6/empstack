@@ -8,7 +8,7 @@ import type { ChildRecord } from './lib/child-runs.mjs'
 import { modelCalls, runPrompt, runSession } from './lib/model-calls.mjs'
 import { under } from './lib/paths.mjs'
 import { findRunTranscript, runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
-import { answered, childRan, childrenStopped, endedTasks, listedEffort, listedUsage, measuredStart, notified, ranClaude, replay, reported, unseen } from './panel'
+import { answered, childRan, childrenStopped, endedTasks, listedEffort, listedUsage, measuredStart, notified, ranClaude, replay, reported, restored, spawned, unseen } from './panel'
 import type { AgentStatus, Listed } from './panel'
 import { catalog, seen } from './seen'
 
@@ -24,10 +24,14 @@ const LISTED: Record<AgentInfo['status'], AgentStatus> = {
 
 const outOf = (agent: AgentInfo) => (agent.usage ?? []).reduce((n, u) => n + u.output_tokens, 0)
 
-export function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['session']['messages']>>, agents: AgentInfo[]) {
+export function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['session']['messages']>>, agents: AgentInfo[], isRewind = false) {
   try {
     const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString(), tokens: agent.tokenCount, out: outOf(agent) }]))
     replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
+    const uses = rows.flatMap(row => row.toolUses)
+    void restoreAgents($, listed, isRewind ? new Set(uses.flatMap(use => [use.tool_use_id, (use.result as { runId?: string } | undefined)?.runId ?? ''])) : undefined)
+      .then(() => $.ui.invalidate('ui.render'))
+      .catch(error => report($, 'subagents of before', error))
     childFiles.clear()
     turning($)
   } catch (error) {
@@ -44,6 +48,7 @@ let frame = 0
 let ticker: ReturnType<EngineInterface['clock']['every']> | undefined
 const startTries = new Map<string, number>()
 const listedOnce = new Set<string>()
+let forgottenAt = 0
 const isAgentRunning = () => [...seen.agents.values()].some(agent => agent.status === 'running')
 const isRunning = () => isAgentRunning() || [...seen.runs.values()].some(run => run.status === 'running')
 
@@ -56,12 +61,65 @@ async function firstRequestOf($: EngineInterface, id: string) {
   return usage ? Number(usage[1]) + Number(usage[2]) + Number(usage[3]) : undefined
 }
 
+// The conversation names only the subagents it started itself. Each one, a workflow's and a subagent's own too, left a record beside its transcript.
+// After a rewind those count whose call, workflow run or parent is still in the conversation.
+const MOST_TOKENS = 50
+async function restoreAgents($: EngineInterface, listed: Map<string, Listed>, kept: Set<string> | undefined) {
+  const { transcriptPath } = await $.session.info()
+  const folder = `${transcriptPath.replace(/\.jsonl$/, '')}/subagents`
+  const runs = await $.fs.list(`${folder}/workflows`).catch(() => [])
+  const files = (
+    await Promise.all([{ dir: folder, run: undefined }, ...runs.map(({ name }) => ({ dir: `${folder}/workflows/${name}`, run: name }))].map(async ({ dir, run }) =>
+      (await $.fs.list(dir).catch(() => [])).flatMap(({ name, mtimeMs }) => {
+        const id = /^agent-(.+)\.meta\.json$/.exec(name)?.[1]
+        return id === undefined ? [] : [{ id, run, at: mtimeMs, path: `${dir}/${name}` }]
+      }),
+    ))
+  ).flat()
+  const read = await Promise.all(files.map(async file => ({ ...file, meta: await $.fs.read(file.path).then(JSON.parse).catch(() => undefined) })))
+  const known = new Set(seen.agents.keys())
+  const isKept = ({ run, meta }: (typeof read)[number]) => kept === undefined || kept.has(run ?? meta.toolUseId) || known.has(meta.parentAgentId)
+  const found = read.filter(({ meta }) => meta !== undefined).sort((a, b) => (a.meta.spawnDepth ?? 1) - (b.meta.spawnDepth ?? 1)).filter(file => {
+    const isIn = known.has(file.id) || isKept(file)
+    if (isIn) known.add(file.id)
+    return isIn
+  })
+  for (const { id, meta } of found) {
+    const mine = seen.agents.get(id)
+    if (mine && meta.parentAgentId !== undefined) mine.parent = meta.parentAgentId
+  }
+  restored(
+    seen,
+    found.map(({ id, run, meta }) => ({
+      id, prompt: '', description: meta.description ?? meta.agentType ?? '', type: meta.agentType ?? '', model: listed.get(id)?.model ?? meta.pickedEffortModel ?? meta.model ?? '',
+      effort: meta.effort, status: listed.get(id)?.status ?? 'completed', parent: meta.parentAgentId, workflow: run,
+    })),
+    new Map(found.map(({ id, at }) => [id, at])),
+  )
+  const untold = found.filter(({ id }) => seen.agents.get(id)?.tokens === 0).sort((a, b) => b.at - a.at).slice(0, MOST_TOKENS)
+  await Promise.all(untold.map(({ id }) => tokensOf($, id)))
+  turning($)
+}
+
+// Tokens the engine's list does not tell, from the subagent's own transcript.
+async function tokensOf($: EngineInterface, id: string) {
+  const agent = seen.agents.get(id)
+  if (!agent || agent.tokens > 0) return
+  const { transcriptPath } = await $.session.info()
+  const run = agent.workflow === undefined ? '' : `workflows/${agent.workflow}/`
+  const tokens = await transcriptTokens(io($), `${transcriptPath.replace(/\.jsonl$/, '')}/subagents/${run}agent-${id}.jsonl`, true)
+  if (tokens !== undefined) listedUsage(seen, id, { tokens, out: 0 })
+}
+
 // An agent the list held once and no longer holds has ended, though no report came.
 export async function readAgents($: EngineInterface) {
   const list = await $.agent.list()
   const ids = new Set(list.map(agent => agent.id))
   for (const agent of seen.agents.values()) if (agent.status === 'running' && listedOnce.has(agent.id) && !ids.has(agent.id)) reported(seen, agent.id, 'completed')
   for (const agent of list) {
+    // A skill that runs in a subagent starts one with no spawn to hear. One that ended before a /clear or a rewind is not of this conversation.
+    if (!seen.agents.has(agent.id) && (LISTED[agent.status] === 'running' || agent.startTime >= forgottenAt))
+      spawned(seen, { id: agent.id, prompt: '', description: agent.description || agent.type, type: agent.type, model: agent.model ?? '', parent: agent.parentId })
     const mine = seen.agents.get(agent.id)
     if (!mine) continue
     listedOnce.add(agent.id)
@@ -71,6 +129,7 @@ export async function readAgents($: EngineInterface) {
     if (agent.effort !== undefined) listedEffort(seen, agent.id, String(agent.effort))
     const status = LISTED[agent.status]
     if (mine.status === 'running' && (status === 'completed' || status === 'failed' || status === 'stopped')) reported(seen, agent.id, status)
+    if (mine.status !== 'running' && tokens === 0) await tokensOf($, agent.id).catch(() => undefined)
     const tries = startTries.get(agent.id) ?? 0
     if (mine.start !== undefined || tokens === 0 || tries >= START_TRIES) continue
     startTries.set(agent.id, tries + 1)
@@ -100,6 +159,27 @@ async function readRuns($: EngineInterface) {
     const tokens = path === undefined ? undefined : await transcriptTokens(io($), path)
     if (tokens !== undefined) run.tokens = tokens
   }
+}
+
+// A subagent that makes a request with no row yet gets one.
+export function met($: EngineInterface, id: string) {
+  if (seen.agents.has(id)) return
+  void readAgents($)
+    .then(() => {
+      $.ui.invalidate('ui.render')
+      turning($)
+    })
+    .catch(() => undefined)
+}
+
+// The engine's agent list holds no workflow's agents, and no report comes of them: their turn's end is theirs.
+export function agentTurnEnded($: EngineInterface, id: string, reason: string) {
+  const agent = seen.agents.get(id)
+  if (agent?.workflow === undefined || agent.status !== 'running') return
+  reported(seen, id, reason === 'answer' ? 'completed' : reason === 'aborted' ? 'stopped' : 'failed')
+  void tokensOf($, id)
+    .catch(() => undefined)
+    .then(() => $.ui.invalidate('ui.render'))
 }
 
 export function turning($: EngineInterface) {
@@ -232,6 +312,7 @@ export const spinner = () => SPIN[frame % SPIN.length]
 
 // A /clear or a resume starts over with nothing seen.
 export function forgetRunning() {
+  forgottenAt = Date.now()
   Object.assign(seen, unseen())
   shellTasks.clear()
   childFiles.clear()

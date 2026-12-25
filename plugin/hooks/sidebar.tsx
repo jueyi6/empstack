@@ -543,7 +543,8 @@ export const register = (on: Parameters<Register>[0]) => {
       </Text>
     )
     const markOf = (status: AgentStatus): Marked => (status === 'running' ? { mark: `${spinner()} `, color: NOW } : STATUS[status])
-    const agentRow = (agent: Agent, indent: string) => {
+    const agentRow = (agent: Agent, base: string) => {
+      const indent = base + '  '.repeat(view.depths.get(agent.id) ?? 0)
       const { tokens, start, work, out, calls, tools } = agentNumbers(agent)
       const mark = markOf(agent.status)
       const numbers = [

@@ -2,7 +2,8 @@
 // end of its transcript, so a tail is read and not the whole file.
 const TAIL = 512 * 1024;
 
-export function lastRequestTokens(text) {
+// `isSubagent`: the text is a subagent's own transcript, every line of it marked a side conversation.
+export function lastRequestTokens(text, isSubagent = false) {
   const lines = text.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].includes('"usage"')) continue;
@@ -12,7 +13,7 @@ export function lastRequestTokens(text) {
     } catch {
       continue;
     }
-    const usage = line?.type === "assistant" && !line.isSidechain && line.message?.model !== "<synthetic>" ? line.message?.usage : undefined;
+    const usage = line?.type === "assistant" && (isSubagent || !line.isSidechain) && line.message?.model !== "<synthetic>" ? line.message?.usage : undefined;
     if (!usage) continue;
     return ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"].reduce((n, key) => n + (Number(usage[key]) || 0), 0);
   }
@@ -37,9 +38,9 @@ export async function runTranscript(io, projects, cwd, id, scan) {
   return (await changedSince(io, paths, 0)).sort((a, b) => b.at - a.at)[0]?.path;
 }
 
-export async function transcriptTokens(io, path) {
+export async function transcriptTokens(io, path, isSubagent) {
   const text = await io.tail(path, TAIL);
-  return text === undefined ? undefined : lastRequestTokens(text);
+  return text === undefined ? undefined : lastRequestTokens(text, isSubagent);
 }
 
 const HEAD = 64 * 1024;

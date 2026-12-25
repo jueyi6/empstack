@@ -762,6 +762,78 @@ test('a message the running turn ended without starts a turn of its own: what th
   expect([await turn(), types]).toEqual(['This turn  none yet', ['empstack:worker', 'empstack:worker-150k']])
 })
 
+const META = (more: object) => JSON.stringify({ agentType: 'general-purpose', spawnDepth: 1, model: 'haiku', pickedEffortModel: 'claude-haiku-5-5', effort: 'low', ...more })
+const subagentRows = async ($: Parameters<TestBody>[0]) => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+  await ui.unmount()
+  return texts.filter(text => /^. Subagents|^ +[◜◝◞◟✓✗■] (.* · |\/)/.test(text))
+}
+const FAMILY = {
+  rows: [
+    { role: 'assistant', text: '', toolUses: [
+      { tool_use_id: 'u1', tool: 'Agent', input: { prompt: 'x', description: 'Outer', subagent_type: 'general-purpose', model: 'haiku' }, agentId: 'a1' },
+      { tool_use_id: 'u3', tool: 'Skill', input: { skill: 'probe:forky' }, result: { status: 'forked', agentId: 'a3' } },
+      { tool_use_id: 'u4', tool: 'Workflow', input: {}, result: { taskId: 'w1', runId: 'wf_1' } },
+    ] },
+  ] as unknown as SessionMessage[],
+  disk: {
+    '/t/subagents/agent-a1.meta.json': META({ description: 'Outer', toolUseId: 'u1' }),
+    '/t/subagents/agent-a1.jsonl': `${JSON.stringify({ type: 'assistant', isSidechain: true, message: { model: 'claude-haiku-5-5', usage: { input_tokens: 1_000, cache_read_input_tokens: 8_000, cache_creation_input_tokens: 0, output_tokens: 1_000 } } })}\n`,
+    '/t/subagents/agent-a2.meta.json': META({ description: 'Inner', toolUseId: 'n1', parentAgentId: 'a1', spawnDepth: 2 }),
+    '/t/subagents/agent-a3.meta.json': META({}),
+    '/t/subagents/workflows/wf_1/agent-a4.meta.json': META({ agentType: 'workflow-subagent', description: 'Step one' }),
+    '/t/subagents/agent-a5.meta.json': META({ description: 'Undone', toolUseId: 'u9' }),
+  },
+}
+
+test('a session opened again shows every subagent it had, a nested one under its parent, a skill\'s and a workflow\'s, with their tokens', async ($, on) => {
+  const { clock } = engine(on, { language: '{"language":"English"}', history: () => FAMILY.rows, disk: { ...FAMILY.disk } })
+  await $.session.start(START)
+  await clock.advance(0)
+  const rows = await subagentRows($)
+  expect(rows[0]).toBe('∨ Subagents 5 · 10k')
+  expect([...rows.slice(1)].sort()).toEqual(['    ✓ Inner · haiku-5-5 low', '  ✓ Outer · haiku  10k', '  ✓ Step one · workflow-subagent · haiku-5-5 low', '  ✓ Undone · haiku-5-5 low', '  ✓ /probe:forky'].sort())
+  expect(rows.indexOf('    ✓ Inner · haiku-5-5 low')).toBe(rows.indexOf('  ✓ Outer · haiku  10k') + 1)
+})
+
+test('after a rewind the subagents of the turns taken back are gone, and those the conversation still holds stay with the ones they started', async ($, on) => {
+  let rows: SessionMessage[] = []
+  const { clock } = engine(on, { language: '{"language":"English"}', history: () => rows, disk: { ...FAMILY.disk } })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.session.start(START)
+  rows = [...FAMILY.rows, { uuid: 'm2', role: 'assistant', text: 'x', toolUses: [] } as unknown as SessionMessage]
+  await $.prompt.submit(typed('go on'))
+  await $.turn.complete(answered('Done.'))
+  rows = FAMILY.rows
+  await $.prompt.submit(typed('another way'))
+  await clock.advance(0)
+  expect((await subagentRows($)).filter(text => /Inner|Step one|Undone|Outer/.test(text)).map(text => text.trim().split(' · ')[0]).sort()).toEqual(['✓ Inner', '✓ Outer', '✓ Step one'])
+})
+
+test("a skill's subagent, which starts with no spawn, has a row from its first request; a workflow's agent ends with its turn", async ($, on) => {
+  let listed: unknown[] = []
+  const { clock } = engine(on, { language: '{"language":"English"}', agents: () => listed as AgentInfo[], disk: { '/t/subagents/workflows/wf_1/agent-a1.jsonl': FAMILY.disk['/t/subagents/agent-a1.jsonl'].replace('8000', '7000') } })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: 'claude-haiku-5-5', input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+  } as never)
+  await $.session.start(START)
+  listed = [{ id: 's1', status: 'running', type: 'general-purpose', description: 'forky', model: 'claude-haiku-5-5', startTime: 0, tokenCount: 0 }]
+  for await (const _ of $.turn.step({ turnId: 'T1', index: 0, model: 'claude-haiku-5-5', agentId: 's1' } as never)) void _
+  await clock.advance(0)
+  expect((await subagentRows($)).slice(1)).toEqual(['  ◜ forky · haiku-5-5'])
+  listed = [{ id: 's1', status: 'completed', type: 'general-purpose', description: 'forky', model: 'claude-haiku-5-5', startTime: 0, tokenCount: 5_000 }]
+  await clock.advance(2_000)
+  expect((await subagentRows($)).slice(1)).toEqual(['  ✓ forky · haiku-5-5  5k'])
+
+  await $.agent.spawn({ ...SPAWN, prompt: 'x', description: 'Step one', subagentType: 'workflow-subagent', workflow: { runId: 'wf_1', agentIndex: 1 } } as never)
+  expect((await subagentRows($))[0]).toBe('∨ Subagents 2 · 5k · running 1')
+  await $.turn.complete({ ...answered('Done.'), agentId: 'a1' } as never)
+  await clock.advance(0)
+  expect((await subagentRows($))[0]).toBe('∨ Subagents 2 · 14k')
+})
+
 test('a subagent with no task list shows by its switch while it runs, and with a mark once it reports', async ($, on) => {
   engine(on, { language: '{"language":"English"}', agents: () => [{ id: 'a1', effort: 'xhigh' }] as unknown as AgentInfo[] })
   on('agent.report', (_, e) => ({ text: e.text }))

@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Sidebar: every subagent the session started has a row. A skill that runs in a subagent had none, a workflow's agent stayed "running" after it ended, and opening a session again dropped nested subagents, workflow agents and all token counts. A nested subagent now stands indented under the one that started it.
 - For maintainers: a run of the MCP proxy's tests no longer leaves a `node` process behind.
 - For maintainers: the `/update-empstack` runbook describes the entry skill as it is now, and says that upstream ports, not empstack itself, stay Claude only.
 - **arena** picks a judge at least as strong as the main model. It used to suggest weaker ones, which a hook refuses.

@@ -27,7 +27,7 @@ import { register as pruning } from './pruning'
 import { installRun } from './install-check'
 import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart, startOnAnyTurn } from './raise'
-import { children, endRecord, forgetRunning, heard, link, readAgents, recordChild, register as running, replayed, turning } from './running'
+import { agentTurnEnded, children, endRecord, forgetRunning, heard, link, met, readAgents, recordChild, register as running, replayed, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
@@ -49,11 +49,11 @@ const LEGACY_AUTOCOMPACT = 'empstack-session-autocompact'
 // A /clear or a resume in the running process ends the conversation with no session.start; the next prompt replays the one that took its place.
 let isReplayDue = false
 
-async function replay($: EngineInterface) {
+async function replay($: EngineInterface, isRewind = false) {
   isReplayDue = false
   await ready
   const [rows, agents] = await Promise.all([$.session.messages().catch(() => []), $.agent.list().catch(() => [])])
-  replayed($, rows, agents)
+  replayed($, rows, agents, isRewind)
   $.ui.invalidate('ui.render')
 }
 
@@ -359,12 +359,13 @@ export const register: Register = (on, options) => {
     await children($).catch(() => undefined)
     const e = (isMain(submitted) && (await firstPrompt($, submitted, next.budget.ms).catch(() => undefined))) || submitted
     if (e.origin?.kind === 'task-notification') await heard($, e.text).catch(() => undefined)
-    if (isMain(e) && (await isRewound($).catch(() => false))) {
+    const isRewind = isMain(e) && (await isRewound($).catch(() => false))
+    if (isRewind) {
       forgetRunning()
       forgetReadings()
       isReplayDue = true
     }
-    if (isReplayDue) await replay($)
+    if (isReplayDue) await replay($, isRewind)
     const carried = isMain(e) ? carry($, e) : []
     if (!Array.isArray(carried)) return carried
     // A prompt delivered into the running turn (turnId) starts no turn, and a task's notice goes on with the request that started the task.
@@ -391,6 +392,7 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
+    if (e.agentId !== undefined) agentTurnEnded($, e.agentId, e.reason)
     await Promise.all([children($).catch(() => undefined), keepUsage($)])
     if (isMain(e)) {
       endedWith = await lastRow($).catch(() => undefined)
@@ -428,7 +430,7 @@ export const register: Register = (on, options) => {
     const id = result.agentId
     if (id === undefined) return result
     try {
-      if (!e.resume || !resumed(seen, id)) spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model })
+      if (!e.resume || !resumed(seen, id)) spawned(seen, { id, prompt: e.prompt, description: e.description, type: spawn.subagentType, model: result.model, parent: e.parentAgentId, workflow: e.workflow?.runId })
       $.ui.invalidate('ui.render')
       turning($)
       void readAgents($)
@@ -439,6 +441,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('turn.step', async function* ($, e, next) {
+    if (e.agentId !== undefined) met($, e.agentId)
     const result = yield* guestStep($, e, next)
     noteCall(e.agentId, result)
     countCall(result)
