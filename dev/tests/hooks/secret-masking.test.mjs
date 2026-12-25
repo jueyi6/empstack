@@ -168,6 +168,17 @@ test("values: JSON leaves, quoted and exported ones, whole lines, cells and a UR
   has("url=postgres://u:p4ssw0rd@h/db", "p4ssw0rd");
 });
 
+test("a rule taken away shows its values again, and keeps what the other rules hide, a changed key's old value too", async () => {
+  const fs = disk({ "/w/a.ini": "region=ap-northeast-2\nshared=Zx9-kQ7v", "/w/.env": `KEY=${SECRET}\nS=Zx9-kQ7v` });
+  const made = masker(fs);
+  const text = `ap-northeast-2 ${SECRET} Zx9-kQ7v`;
+  const ask = async (rules) => ((await made.mask({ messages: [result("t", text)] }, parseRules(rules), OURS))?.messages[0].content[0].content ?? text);
+  assert.equal(await ask("a.ini\n.env"), `${MARK} ${MARK} ${MARK}`);
+  fs.files["/w/.env"] = "KEY=another-Key-1\nS=Zx9-kQ7v";
+  assert.equal(await ask(".env"), `ap-northeast-2 ${MARK} ${MARK}`);
+  assert.equal(await ask("password="), text);
+});
+
 const itemMasked = async (text) => (await sent("password=", {}, [result("t", text)])).messages[0].content[0].content;
 test("an item is hidden in a diff, grep's context, escaped text and every way a file writes its value", async () => {
   for (const [text, wanted] of [
@@ -416,4 +427,12 @@ test("no spelling, line ending, shell or switch takes a rule away unasked", asyn
   const off = { tool_name: "Write", tool_input: { file_path: SWITCHES, content: "secret masking: off\n" } };
   assert.equal((await gate(off)).asked, 1, "the switch");
   assert.equal((await gate({ ...off, tool_input: { ...off.tool_input, content: "bug review: off\n" } })).asked, 0);
+  for (const [tool_name, tool_input] of [
+    ["Bash", { command: "echo 'secret masking: off' >> ~/.claude/empstack/switches.md" }],
+    ["Bash", { command: "sed -i 's/secret masking: on/secret masking: off/' ~/.claude/empstack/switches.md" }],
+    ["PowerShell", { command: "Set-Content $HOME\\.claude\\empstack\\switches.md 'secret masking: off'" }],
+    ["mcp__fs__write_file", { path: SWITCHES, content: "secret masking: off" }],
+    ["mcp__fs__write_file", { path: RULES, content: "" }],
+  ]) assert.match((await gate({ tool_name, tool_input })).deny ?? "", /Edit/, JSON.stringify(tool_input));
+  for (const command of ["grep 'secret masking' ~/.claude/empstack/switches.md", "echo 'bug review: off' >> ~/.claude/empstack/switches.md"]) assert.equal((await gate({ tool_name: "Bash", tool_input: { command } })).deny, undefined, command);
 });

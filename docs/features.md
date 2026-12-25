@@ -111,8 +111,8 @@ What it does not do:
 - A value under 5 characters, or a plain word such as `debug`, is hidden beside its name (`mode=debug`) and in a direct read of the file, not where it stands alone.
 - Text in UTF-8, UTF-16 and Korean Windows' CP949 is covered, and the cells of an `.xlsx`, except dates, which Excel keeps as numbers. PDFs, `.xls`, `.docx`, databases and images other than one Claude reads directly are not.
 - A multi-line value cut off before its closing quote is hidden by an item rule only to the end of its line.
-- Values are kept in memory only. Resume a session after a listed file was changed or deleted, and the old value in its history is not known.
-- The yes for taking a rule away covers Claude's edits and plain shell commands, not a program that deletes the list.
+- Values are kept in memory only. Resume a session after a listed file was changed or deleted, and the old value in its history is not known. Nor is an old value that only git still holds, as `git log -p` prints it.
+- Taking a rule away or turning masking off asks you where Claude edits the file; another tool or a shell command that names the list or the switch is refused. A program that hides the name is not stopped. A list that disappears in a session keeps hiding until that session ends.
 - Your screen and the transcript on your computer show the real values.
 
 ## Saving tokens

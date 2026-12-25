@@ -198,6 +198,20 @@ it("an agent adds a rule without being asked about; taking one away, or another 
   assert.equal(await decided("Write", { file_path: "/w/.claude/settings.json", content: "{}" }), "ask");
 });
 
+it("a list that is deleted or moved away in a session still hides, and says so; one the person empties does not", async () => {
+  const { $, raise, send, sent, disk } = engine({ files: HIDDEN });
+  const told = [];
+  $.ui.toast = (text) => told.push(text);
+  const leaks = async () => (await send({ model: "claude-opus-5-5", messages: catIni }), sent.at(-1).init.body.includes("hunter2"));
+  assert.equal(await leaks(), false);
+  disk.delete(RULES);
+  assert.deepEqual([await leaks(), await leaks(), told.length], [false, false, 1]);
+  assert.match(told[0], /secret-masking\.txt is gone/);
+  assert.equal((await raise("tool.check", { tool: "Write", input: { file_path: RULES, content: "" } }, async () => ({ decision: "ask" }))).decision, "ask", "an agent's empty new list still takes the rules away");
+  disk.set(RULES, "# none\n");
+  assert.equal(await leaks(), true);
+});
+
 it("a request that masking ran out of time on is held back, unless nothing is to hide", async () => {
   const held = engine({ files: HIDDEN });
   assert.deepEqual([(await held.overrun({ messages: catIni })).status, held.sent.length], [400, 0]);

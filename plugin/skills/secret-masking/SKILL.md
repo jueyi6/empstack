@@ -17,7 +17,7 @@ Two lists count together:
 - `~/.claude/empstack/secret-masking.txt`: every project (`EMPSTACK_SECRETS_FILE` overrides the path). The rule count in the sidebar opens it.
 - `.claude/secret-masking.txt` in the folder the session started in: that project.
 
-`secret masking: off` in `~/.claude/empstack/switches.md` turns it off; no such line means on.
+`secret masking: off` in `~/.claude/empstack/switches.md` turns it off; no such line means on. You may change that line only with Edit, which asks the person.
 
 ## Adding a rule
 
@@ -28,7 +28,7 @@ Two lists count together:
 | `config/prod.yaml` | that file, from the project's folder; an absolute or `~/` path works too |
 | `password=` | the value of the item with exactly that name: `password=…`, `password: …`, `"password": …` |
 
-- Add the line with Edit, or Write where there is no file yet; the shell is refused. Adding needs no yes, taking a rule away asks the person. It holds from the next request.
+- Add the line with Edit, or Write where there is no file yet; the shell is refused. Adding needs no yes, taking a rule away asks the person. Either holds from the next request. A list that is deleted or moved away in a session keeps hiding until that session ends.
 - A rule names a file or an item, never the secret itself. A secret that is only in the chat has nothing to name: once saved in a listed file, it is hidden in the chat too.
 - An item rule hides less than a file rule, which takes the harmless values with it.
 - Add the rule before you open the file. `grep -rli password .` finds the file and `cut -d= -f1 .env` the item names without showing a value.

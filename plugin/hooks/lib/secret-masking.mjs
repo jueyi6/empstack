@@ -251,10 +251,10 @@ const WALK_SHARE = 20;
 const WORD = /"([^"\n]{1,400})"|'([^'\n]{1,400})'|((?:\\ |[^\s"'`<>|;,()=]){2,400})/g;
 const KEPT = 500;
 
-// What one session has hidden. A value stays hidden for good: text already sent must go out the same again, or the prompt cache is lost.
+// What one session has hidden. A value stays hidden as long as a rule names its file, whatever becomes of the file: text already sent must go out the same again, or the prompt cache is lost.
 export function masker(fs, limits = LIMITS) {
-  const values = new Set();
-  const pairs = new Map();
+  const held = new Map();
+  let hidden = { values: new Set(), pairs: new Map() };
   const read = new Map();
   const reads = new Map();
   // Hidden files something named, and the folders commands went to: a file may come or change after it was named.
@@ -282,25 +282,42 @@ export function masker(fs, limits = LIMITS) {
     const kind = /\.[^./]+$/.exec(path)?.[0].toLowerCase() ?? "";
     if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
     const found = { values: new Set(), pairs: new Map() };
-    for (const each of texts.map((text) => valuesOf(text, path))) {
-      for (const value of each.values) found.values.add(value);
-      for (const [name, plain] of each.pairs) found.pairs.set(name, new Set([...(found.pairs.get(name) ?? []), ...plain]));
-    }
-    if (values.size + found.values.size > limits.values) return void troubles.set(path, `${path} holds more values than can be hidden`);
+    for (const text of texts) keep(found, valuesOf(text, path));
+    if (hidden.values.size + found.values.size > limits.values) return void troubles.set(path, `${path} holds more values than can be hidden`);
     if (isPartly) troubles.set(path, `${path} is in an encoding empstack does not know, so only its ASCII values are hidden`);
     else troubles.delete(path);
     read.set(path, stamp);
-    const before = values.size;
+    if (!held.has(path)) held.set(path, { values: new Set(), pairs: new Map() });
+    // A changed file's old values stay with the new.
+    keep(held.get(path), found);
+    if (keep(hidden, found)) renewed();
+  }
+
+  // Whether `found` held anything new for `known`.
+  function keep(known, found) {
+    const before = known.values.size;
     let isNew = false;
-    for (const value of found.values) values.add(value);
+    for (const value of found.values) known.values.add(value);
     for (const [name, plain] of found.pairs) {
-      const known = pairs.get(name) ?? new Set();
-      for (const value of plain) if (!known.has(value)) isNew = !!known.add(value);
-      pairs.set(name, known);
+      const ours = known.pairs.get(name) ?? new Set();
+      for (const value of plain) if (!ours.has(value)) isNew = !!ours.add(value);
+      known.pairs.set(name, ours);
     }
-    if (values.size === before && !isNew) return;
+    return isNew || known.values.size !== before;
+  }
+  function renewed() {
     shownAs = new Map();
     index = undefined;
+  }
+  // Forgets the files no rule names any more.
+  function release({ isHidden }) {
+    const gone = [...held.keys()].filter((path) => !isHidden(path));
+    for (const path of gone) for (const known of [held, read, troubles]) known.delete(path);
+    for (const path of named) if (!isHidden(path)) named.delete(path);
+    if (!gone.length) return;
+    hidden = { values: new Set(), pairs: new Map() };
+    for (const found of held.values()) keep(hidden, found);
+    renewed();
   }
 
   // One folder stands for them all: a home folder holds many that are closed.
@@ -335,10 +352,10 @@ export function masker(fs, limits = LIMITS) {
       if (word.length > 1 && !word.includes("://")) words.add(word);
     }
     // Resolved only where a rule may match: a long conversation holds many words, and its commands went to many folders.
-    const all = [where.root, ...bases];
-    const listed = all.filter(mayHide);
+    const folders = [where.root, ...bases];
+    const listed = folders.filter(mayHide);
     const paths = new Set();
-    for (const word of words) for (const base of word.includes("*") || mayHide(word) ? all : listed) paths.add(wholeOf(word, where, base));
+    for (const word of words) for (const base of word.includes("*") || mayHide(word) ? folders : listed) paths.add(wholeOf(word, where, base));
     const note = (path) => named.size < KEPT && isHidden(path) && named.add(path);
     await Promise.all([...paths].map(async (path) => {
       if (!path.includes("*")) return note(path);
@@ -350,7 +367,7 @@ export function masker(fs, limits = LIMITS) {
   // By its first three characters, so a text is gone through once however many values there are.
   function indexed() {
     const made = new Map();
-    for (const value of [...values].sort((a, b) => b.length - a.length)) {
+    for (const value of [...hidden.values].sort((a, b) => b.length - a.length)) {
       const start = value.slice(0, 3);
       if (made.has(start)) made.get(start).push(value);
       else made.set(start, [value]);
@@ -365,16 +382,16 @@ export function masker(fs, limits = LIMITS) {
   // Where a plain value stands beside its name.
   function plainIn(text) {
     const cuts = [];
-    if (pairs.size)
+    if (hidden.pairs.size)
       for (const { 0: whole, 1: name, index: at } of text.matchAll(NAMED)) {
         const start = at + whole.length;
-        const value = [...(pairs.get(nameOf(name)) ?? [])].find((one) => text.startsWith(one, start) && endsAt(text, start + one.length));
+        const value = [...(hidden.pairs.get(nameOf(name)) ?? [])].find((one) => text.startsWith(one, start) && endsAt(text, start + one.length));
         if (value !== undefined) cuts.push([start, start + value.length]);
       }
     return cuts;
   }
   function hide(text) {
-    if (!values.size && !pairs.size) return text;
+    if (!hidden.values.size && !hidden.pairs.size) return text;
     const cuts = plainIn(text);
     index ??= indexed();
     let out = "";
@@ -407,6 +424,7 @@ export function masker(fs, limits = LIMITS) {
     shownAs = new Map();
     searched.clear();
     compiled = { key, ...matcher(rules.files, where, await topOf(where)), items: itemMasker(rules.items) };
+    release(compiled);
     return compiled;
   }
 
@@ -544,9 +562,12 @@ export async function guard(input, { rulesFiles, switchesFile, rules, whole }, i
   const { tool_name, tool_input: i = {} } = input;
   if (isWriter(tool_name) && JSON.stringify(i).includes(MARK))
     return { deny: `[empstack] "${MARK}" stands for a real value the person hides from you ("secret masking"). Written to a file it would replace the real value. Change only the other lines, with Edit and an old_string that leaves the masked part out, or ask the person to make this change.` };
-  const command = SHELLS.has(tool_name) ? String(i.command ?? "") : "";
-  if (/secret-(?:masking\.txt|[\w-]*\*)/i.test(command) && (!isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command)))
-    return { deny: `[empstack] ${RULES_NAME} lists what the person hides from you. Change it with Edit or Write, not from the shell.` };
+  const command = SHELLS.has(tool_name) ? String(i.command ?? "") : isWriter(tool_name) && !isEdit(input) ? JSON.stringify(i) : "";
+  const isWrite = !isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command);
+  if (isWrite && /secret-(?:masking\.txt|[\w-]*\*)/i.test(command))
+    return { deny: `[empstack] ${RULES_NAME} lists what the person hides from you. Change it with Edit or Write, not from the shell or another tool.` };
+  if (isWrite && /switches\.md/i.test(command) && /secret\W{0,3}masking/i.test(command))
+    return { deny: "[empstack] Whether secret masking is on is the person's to say. Change its line in switches.md with Edit, which asks them." };
   const gone = await dropped(input, { rulesFiles, whole }, io.read);
   if (gone?.length && !(await io.ask(gone.join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
   if (!isEdit(input) || switchesFile === undefined || !isSame(whole(switchesFile), whole(String(i.file_path ?? "")))) return;

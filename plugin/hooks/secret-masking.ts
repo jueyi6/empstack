@@ -33,18 +33,34 @@ async function rulesFiles($: EngineInterface) {
   return [own, folder && under(folder, '.claude', RULES_NAME)].filter((path): path is string => Boolean(path))
 }
 
+const told = new Set<string>()
+function tell($: EngineInterface, trouble: string) {
+  if (told.has(trouble)) return
+  told.add(trouble)
+  $.ui.toast(`empstack secret masking: ${trouble}`)
+}
+
 let count = 0
 // For the sidebar.
 export const ruleCount = () => count
 let last: Rules | undefined
+// Each list as last read.
+const lists = new Map<string, string>()
 
-// The person's own rules and the project's. A file that cannot be read keeps the rules read last.
+// The person's own rules and the project's. A file that cannot be read keeps the rules read last. So does one that is gone: a `git stash` or an agent's `rm` takes it away as well as the person, who can empty it.
 export async function readRules($: EngineInterface): Promise<Rules> {
   try {
-    const texts = await Promise.all((await rulesFiles($)).map(path => textOf($, path)))
-    if (texts.includes(null)) throw new Error('a rules file cannot be read')
+    const texts = await Promise.all(
+      (await rulesFiles($)).map(async path => {
+        const text = await textOf($, path)
+        if (text === null) throw new Error(`${path} cannot be read`)
+        if (text !== undefined) lists.set(path, text)
+        else if (parseRules(lists.get(path)).count) tell($, `${path} is gone, so its rules hold until this session ends. To drop them now, make the file again, empty`)
+        return lists.get(path)
+      }),
+    )
     // Each file apart, as either may start with a byte order mark.
-    last = parseRules(texts.flatMap(text => parseRules(text ?? undefined).lines).join('\n'))
+    last = parseRules(texts.flatMap(text => parseRules(text).lines).join('\n'))
   } catch (error) {
     if (last === undefined) throw error
     report($, 'secret masking: rules', error, true)
@@ -56,11 +72,16 @@ export async function readRules($: EngineInterface): Promise<Rules> {
   return last
 }
 
+// A list as it holds now: one that is gone, as last read.
+async function listText($: EngineInterface, path: string) {
+  const text = await textOf($, path)
+  return text === undefined ? lists.get(path) : text
+}
+
 export function saw($: EngineInterface, e: ToolCallInput) {
   maskerOf($).saw(e)
 }
 
-const told = new Set<string>()
 
 // The request with every value the rules name hidden. One that cannot be checked goes nowhere: sent as it is, it could carry what the person hides.
 export async function masked($: EngineInterface, e: Fetch): Promise<Fetch> {
@@ -68,11 +89,7 @@ export async function masked($: EngineInterface, e: Fetch): Promise<Fetch> {
   if (!rules.count) return e
   const { home, isWindows } = await placesOf($)
   const body = await maskerOf($).mask(JSON.parse(e.init!.body as string), rules, { root: await rootOf($), home, isWindows })
-  for (const trouble of maskerOf($).troubles()) {
-    if (told.has(trouble)) continue
-    told.add(trouble)
-    $.ui.toast(`empstack secret masking: ${trouble}`)
-  }
+  for (const trouble of maskerOf($).troubles()) tell($, trouble)
   return body === undefined ? e : { ...e, init: { ...e.init, body: JSON.stringify(body) } as Fetch['init'] }
 }
 
@@ -110,7 +127,7 @@ export async function guarded($: EngineInterface, e: ToolCallInput) {
   }
   const { tool, ...tool_input } = e
   const [lists, switches] = await Promise.all([listsOf($), switchesFile($)])
-  return guard({ tool_name: tool, tool_input }, { ...lists, switchesFile: switches, rules }, { read: path => textOf($, path), ask })
+  return guard({ tool_name: tool, tool_input }, { ...lists, switchesFile: switches, rules }, { read: path => listText($, path), ask })
 }
 
 // Whether a call only adds rules to one of the two lists that count, which the agent may do without a yes. They are under .claude, where Claude Code asks for every edit.
@@ -118,7 +135,7 @@ export async function onlyAdds($: EngineInterface, tool: string, input: Record<s
   const lists = await listsOf($)
   const path = lists.whole(String(input.file_path ?? '')).toLowerCase()
   if (!lists.rulesFiles.some(file => lists.whole(file).toLowerCase() === path)) return false
-  return (await dropped({ tool_name: tool, tool_input: input }, lists, file => textOf($, file)))?.length === 0
+  return (await dropped({ tool_name: tool, tool_input: input }, lists, file => listText($, file)))?.length === 0
 }
 
 // Whether a read is of a list or the switchboard, which the skill sends the agent to before it adds a rule.
