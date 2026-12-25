@@ -2,7 +2,8 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, secretsFile, switchesFile, textOf } from './config'
-import { bytesFrom } from './io'
+import { bytesFrom, fromBase64 } from './io'
+import { textsIn } from './lib/file-text.mjs'
 import { under } from './lib/paths.mjs'
 import { RULES_NAME, TEMPLATE, dropped, guard, masker, parseRules, wholeOf } from './lib/secret-masking.mjs'
 import type { Rules } from './lib/secret-masking.mjs'
@@ -47,15 +48,46 @@ let last: Rules | undefined
 // Each list as last read.
 const lists = new Map<string, string>()
 
+// The lists known to be gone or not, kept by conversation: the desktop app ends an idle session's process, and a worker that failed is replaced, and neither successor has read the list.
+const lost = new Map<string, boolean>()
+async function lostKey($: EngineInterface, path: string) {
+  return `masking-list-gone/${await $.session.id()}/${path}`
+}
+
+// A list's text, as whatever program saved it: PowerShell 5.1 writes UTF-16. undefined and null as `textOf` has them.
+async function written($: EngineInterface, path: string) {
+  const text = await textOf($, path)
+  if (!text || !/[\0\uFFFD]/.test(text)) return text
+  try {
+    const { base64 } = await $.fs.read(path, { as: 'bytes' })
+    return textsIn(fromBase64(base64)).texts.at(-1) ?? null
+  } catch (error) {
+    report($, `read ${path}`, error)
+    return null
+  }
+}
+
 // The person's own rules and the project's. A file that cannot be read keeps the rules read last. So does one that is gone: a `git stash` or an agent's `rm` takes it away as well as the person, who can empty it.
 export async function readRules($: EngineInterface): Promise<Rules> {
   try {
     const texts = await Promise.all(
       (await rulesFiles($)).map(async path => {
-        const text = await textOf($, path)
+        const text = await written($, path)
         if (text === null) throw new Error(`${path} cannot be read`)
-        if (text !== undefined) lists.set(path, text)
-        else if (parseRules(lists.get(path)).count) tell($, `${path} is gone, so its rules hold until this session ends. To drop them now, make the file again, empty`)
+        const before = parseRules(lists.get(path)).lines
+        if (text !== undefined) {
+          const now = new Set(parseRules(text).lines)
+          const gone = before.filter(line => !now.has(line)).length
+          if (gone) $.ui.toast(`empstack secret masking: ${gone} ${gone > 1 ? 'rules are' : 'rule is'} no longer in ${path}, so what ${gone > 1 ? 'they' : 'it'} hid shows again`)
+          lists.set(path, text)
+          if (lost.delete(path)) await $.store.delete(await lostKey($, path)).catch(() => undefined)
+        } else if (before.length) {
+          tell($, `${path} is gone, so its rules hold until this session ends. To drop them now, make the file again, empty`)
+          if (!lost.has(path)) await $.store.set(await lostKey($, path), true).then(() => lost.set(path, true), error => report($, 'secret masking: list', error))
+        } else if (!lists.has(path)) {
+          if (!lost.has(path)) lost.set(path, (await $.store.get(await lostKey($, path)).catch(() => undefined)) === true)
+          if (lost.get(path)) throw new Error(`${path} is gone and what it hid is not known any more: make the file again, empty if nothing is to be hidden`)
+        }
         return lists.get(path)
       }),
     )
@@ -74,7 +106,7 @@ export async function readRules($: EngineInterface): Promise<Rules> {
 
 // A list as it holds now: one that is gone, as last read.
 async function listText($: EngineInterface, path: string) {
-  const text = await textOf($, path)
+  const text = await written($, path)
   return text === undefined ? lists.get(path) : text
 }
 

@@ -70,7 +70,7 @@ function engine(world = {}) {
       read: async (path, { as } = {}) => {
         const text = disk.get(path);
         if (text === undefined) throw new Error(`ENOENT ${path}`);
-        return as === "bytes" ? { base64: Buffer.from(text).toString("base64") } : text;
+        return as === "bytes" ? { base64: Buffer.from(text).toString("base64") } : text.toString();
       },
       write: async (path, text) => {
         if (unwritable(path)) throw new Error("no space left on device");
@@ -210,6 +210,42 @@ it("a list that is deleted or moved away in a session still hides, and says so; 
   assert.equal((await raise("tool.check", { tool: "Write", input: { file_path: RULES, content: "" } }, async () => ({ decision: "ask" }))).decision, "ask", "an agent's empty new list still takes the rules away");
   disk.set(RULES, "# none\n");
   assert.equal(await leaks(), true);
+});
+
+it("a list that is gone keeps its rules, or holds requests back once nothing knows them any more", async () => {
+  const first = engine({ files: HIDDEN });
+  await first.send({ messages: catIni });
+  first.disk.delete(RULES);
+  await first.send({ messages: catIni });
+  assert.ok(!first.sent.at(-1).init.body.includes("hunter2"));
+  // A worker, or a process of the same session, that never saw the list.
+  const next = () => {
+    const made = engine({ files: Object.fromEntries(first.disk) });
+    for (const [key, value] of first.store) made.store.set(key, value);
+    return made;
+  };
+  const [late, again] = [next(), next()];
+  assert.deepEqual([(await late.overrun({ messages: catIni })).status, late.sent.length], [400, 0]);
+  const { got } = await again.send({ messages: catIni });
+  assert.deepEqual([got.status, again.sent.length], [400, 0]);
+  assert.match(JSON.parse(got.text).error.message, /is gone.*make the file again/);
+  again.disk.set(RULES, "");
+  await again.send({ messages: catIni });
+  assert.equal(again.sent.length, 1);
+  again.disk.delete(RULES);
+  assert.equal((await again.send({ messages: catIni })).got.status, 200, "an empty list that goes leaves nothing to hold");
+});
+
+it("a list saved as UTF-16 counts, and rules that go are told", async () => {
+  const wide = (text) => Buffer.from(`\uFEFF${text}`, "utf16le");
+  const { send, sent, disk, $ } = engine({ files: { ...HIDDEN, [RULES]: wide("*.ini\r\npassword=\r\n") } });
+  const toasts = [];
+  $.ui.toast = (text) => void toasts.push(text);
+  await send({ messages: catIni });
+  assert.ok(!sent[0].init.body.includes("hunter2"));
+  disk.set(RULES, "password=\n");
+  await send({ messages: catIni });
+  assert.match(toasts.join(), /1 rule/);
 });
 
 it("a request that masking ran out of time on is held back, unless nothing is to hide", async () => {

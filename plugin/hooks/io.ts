@@ -12,7 +12,9 @@ import { leftOut } from './lib/te/events.mjs'
 
 const READ_MAX = 4 * 1024 * 1024
 
-const fromBase64 = (base64: string) => (Uint8Array as unknown as { fromBase64(text: string): Uint8Array }).fromBase64(base64)
+export function fromBase64(base64: string) {
+  return (Uint8Array as unknown as { fromBase64(text: string): Uint8Array }).fromBase64(base64)
+}
 
 export async function bytesFrom($: EngineInterface, path: string, start: number, size: number) {
   const parts: Uint8Array[] = []
