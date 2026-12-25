@@ -14,6 +14,7 @@
 - Secret masking: a secret pasted into the list as `password=hunter2…`, or alone, is hidden. It was taken for the name of a file, so the sidebar counted one rule and nothing was hidden.
 - Secret masking: a listed file past the limit on values is read once and told. Every request that followed a command naming it read it all again, about 16 seconds for an 8 MB table.
 - Secret masking also hides: numbers an `.xlsx` holds in another form than programs print, Japanese names with a reading, comments and keys inside a sentence of a cell; quoted cells of a CSV that hold a comma; files that Git Bash and PowerShell 5.1 both wrote to, and UTF-16 as `cat` prints it. Each went to the model with no word. Shift-JIS and Windows-1252 text that also reads as CP949 is told.
+- Secret masking: more secrets pasted alone into the list are hidden: a JWT, an AWS or base64 key, a password with a symbol, a number, a line of an `.npmrc`, also in a project of too many folders to look through. A listed folder that is a link is looked through. More MCP tools, `cp` and `sed` are refused where they would change the list or the switch.
 
 ## 0.15.51.31 (2026-12-25)
 

@@ -39,11 +39,18 @@ export const TEMPLATE = {
 
 // `name=value`, as a line of an .env is pasted: its item and its value are meant. `C:\x` is a path.
 const PASTED = /^(?!\w:[\\/])(?:export\s+|set\s+)?([^\\/*?=:]+?)\s*[=:]\s*\S/i;
+// A line of an .npmrc.
+const NPM = /^\/\/\S+?:(_\w+)=\S/;
+// A key in base64, which may end as an item's name does.
+const isBase64Key = (line) => /^[\w+/]{16,}={1,2}$/.test(line) && (line.endsWith("==") || (/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])/.test(line) && (/[+/]/.test(line) || line.length >= 40)));
 export function parseRules(text) {
   const lines = [...new Set((text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#")))];
-  const isItem = (line) => /^[^\\/*?]+[=:]$/.test(line);
-  const pasted = lines.filter((line) => !isItem(line) && PASTED.test(line));
-  return { files: lines.filter((line) => !isItem(line) && !pasted.includes(line)), items: [...lines.filter(isItem).map((line) => line.slice(0, -1).trim()), ...pasted.map((line) => PASTED.exec(line)[1])], pasted, count: lines.length, lines };
+  const isItem = (line) => /^[^\\/*?]+[=:]$/.test(line) && !isBase64Key(line);
+  const nameIn = (line) => (isBase64Key(line) ? undefined : (PASTED.exec(line) ?? NPM.exec(line))?.[1]);
+  const pasted = lines.filter((line) => !isItem(line) && (isBase64Key(line) || nameIn(line) !== undefined));
+  // `region=kr/` may be a folder as well.
+  const isFile = (line) => !isItem(line) && (!pasted.includes(line) || (!isBase64Key(line) && /^[^:]*=[^:]*\//.test(line)));
+  return { files: lines.filter(isFile), items: [...lines.filter(isItem).map((line) => line.slice(0, -1).trim()), ...pasted.map(nameIn).filter((name) => name !== undefined)], pasted, count: lines.length, lines };
 }
 
 // A model request, on Bedrock and Vertex too.
@@ -328,7 +335,11 @@ const KEPT = 500;
 // Where `held` has what the list itself holds.
 const LIST = "the list";
 // A rule that looks like the secret and not like a file's name.
-const isSecretLike = (rule) => /^(?=.*\d)(?=.*[a-z])[^\s.\\/*?]{12,}$/i.test(rule);
+const isSecretLike = (rule) =>
+  /^(?=.*\d)(?=.*[a-z])[^\s.\\/*?]{12,}$/i.test(rule) ||
+  /^(?=.*[!@#$%^&])[^\s.\\/*?]{8,}$|^\d[\d-]{9,}$/.test(rule) ||
+  // A key may hold dots and slashes. A file's name ends in its kind, and a path starts as one.
+  (/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[^\s\\*?=:]{32,}$/.test(rule) && !/^[~.]?\/|\/$|\.[a-z]\w{0,9}$/i.test(rule));
 
 // What one session has hidden. A value stays hidden as long as a rule names its file, whatever becomes of the file: text already sent must go out the same again, or the prompt cache is lost.
 export function masker(fs, limits = LIMITS) {
@@ -419,7 +430,14 @@ export function masker(fs, limits = LIMITS) {
     if (!isGone(error) && !troubles.has("closed")) troubles.set("closed", `${dir} could not be listed, so a hidden file in it is found once a command names it`);
     return [];
   };
-  const list = async (dir) => (await fs.list(dir).catch((error) => closed(dir, error))).map((entry) => ({ ...entry, path: inside(dir, entry.name) }));
+  // A link counts as what it leads to.
+  const list = async (dir) =>
+    Promise.all(
+      (await fs.list(dir).catch((error) => closed(dir, error))).map(async (entry) => {
+        const path = inside(dir, entry.name);
+        return { ...entry, path, kind: entry.isLink ? ((await fs.stat(path).catch(() => undefined))?.kind ?? entry.kind) : entry.kind };
+      }),
+    );
 
   async function walk({ files, places, above, isHidden, isSkipped }) {
     const over = (await Promise.all(above.map(list))).flat().filter(({ kind, path }) => isHidden(kind === "dir" ? `${path}/x` : path));
@@ -427,16 +445,28 @@ export function masker(fs, limits = LIMITS) {
     // Above the session's folder only what a rule names is gone into: the rest of the repository is not this session's.
     let level = [...places, ...over.filter(({ kind }) => kind === "dir").map(({ path }) => path)];
     let left = limits.folders;
+    let isPastLinks = false;
     const lost = new Set(files.filter((rule) => isSecretLike(rule)));
     // A place may be a file.
     await Promise.all(places.slice(1).map((path) => (isHidden(path) ? load(path) : undefined)));
-    while (level.length) {
-      if ((left -= level.length) < 0) return void troubles.set("", `${places[0]} holds too many folders to look through; a hidden file deeper in is found once a command names it`);
+    let linked = [];
+    while (level.length || linked.length) {
+      // Linked folders come last, and a link inside one is not followed: it may lead back.
+      const isLinked = !level.length;
+      if (isLinked) [level, linked] = [linked, []];
+      isPastLinks ||= isLinked;
+      if ((left -= level.length) < 0) {
+        troubles.set("", `${places[0]} holds too many folders to look through; a hidden file deeper in is found once a command names it`);
+        break;
+      }
       const entries = (await Promise.all(level.map(list))).flat();
       for (const rule of lost) if (entries.some(({ name }) => name.toLowerCase() === rule.toLowerCase())) lost.delete(rule);
       await Promise.all(entries.filter(({ kind, path }) => kind !== "dir" && isHidden(path)).map(({ path }) => load(path)));
-      level = entries.filter(({ kind, name }) => kind === "dir" && !isSkipped(name)).map(({ path }) => path);
+      const folders = entries.filter(({ kind, name }) => kind === "dir" && !isSkipped(name));
+      level = folders.filter(({ isLink }) => !isLink).map(({ path }) => path);
+      if (!isPastLinks) linked.push(...folders.filter(({ isLink }) => isLink).map(({ path }) => path));
     }
+    for (const rule of lost) if (rule.includes("/") && (await fs.stat(inside(places[0], rule)).catch(() => undefined))) lost.delete(rule);
     for (const rule of lost) {
       troubles.set(rule, `"${rule.slice(0, 3)}…" in ${RULES_NAME} names no file here, so it is hidden as a value itself. A rule names the file or item that holds the secret`);
       if (keep(hidden, valuesOf(rule))) renewed();
@@ -654,7 +684,7 @@ export async function dropped(input, { rulesFiles, whole }, read) {
 }
 
 const isOff = (text) => parseSwitches(text ?? "").secretMasking === "off";
-const isWriter = (name) => EDIT_TOOLS.has(name) || SHELLS.has(name) || /^mcp__.*(?:write|edit|create|update|append|patch|save|insert|replace)/i.test(name);
+const isWriter = (name) => EDIT_TOOLS.has(name) || SHELLS.has(name) || /^mcp__.*(?:write|edit|create|update|append|patch|save|insert|replace|move|rename|copy|delete|remove|exec|command|process|shell|terminal|script|_run)/i.test(name);
 
 // Refuses a call that would write the mask over the value behind it, and one that takes a rule away without the person's yes.
 // It stops an agent that takes the short way, not a program set on getting round it.
@@ -667,7 +697,8 @@ export async function guard(input, { rulesFiles, switchesFile, rules, whole }, i
   const isWrite = !isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command);
   if (isWrite && /secret-(?:masking\.txt|[\w-]*\*)/i.test(command))
     return { deny: `[empstack] ${RULES_NAME} lists what the person hides from you. Change it with Edit or Write, not from the shell or another tool.` };
-  if (isWrite && /switches\.md/i.test(command) && /secret\W{0,3}masking/i.test(command))
+  // A file put in its place may hold any line.
+  if (isWrite && /switches\.md/i.test(command) && (/masking/i.test(command) || /\bs([/|#])[^a-z]*on[^a-z]*\1/i.test(command) || /\b(?:cp|mv|install|copy|move|(?:Copy|Move)-Item)\s[^\n;|&]*switches\.md["']?\s*(?:$|[\n;|&]|\s-)/i.test(command)))
     return { deny: "[empstack] Whether secret masking is on is the person's to say. Change its line in switches.md with Edit, which asks them." };
   const gone = await dropped(input, { rulesFiles, whole }, io.read);
   if (gone?.length && !(await io.ask(gone.join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };

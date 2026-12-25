@@ -25,7 +25,8 @@ function zip(files, isPacked = true) {
 }
 
 // Files in memory, "/" paths, with the kinds Claude Code's own files answer: "file", "dir" and "other". `reads` counts what was read.
-function disk(files) {
+// `links` are folders that are symbolic links.
+function disk(files, links = []) {
   const reads = [];
   return {
     reads,
@@ -46,7 +47,7 @@ function disk(files) {
         const [name, ...rest] = path.slice(dir.length + 1).split("/");
         names.set(name, rest.length ? "dir" : "file");
       }
-      return [...names].map(([name, kind]) => ({ name, kind }));
+      return [...names].map(([name, kind]) => (links.includes(`${dir}/${name}`) ? { name, kind: "other", isLink: true } : { name, kind }));
     },
   };
 }
@@ -454,6 +455,36 @@ test("a key's lines are hidden however often its breaks are escaped", async () =
   for (const at of ["\\n", "\\r\\n", "\\\\n"]) assert.ok(await hiddenIn("/w/customers/a.env", `G='{"private_key":"${lines.join(at)}"}'`, lines[1]), at);
 });
 
+test("a secret pasted alone is hidden; a rule that names a file is not", async () => {
+  const shows = async (rule, files = {}, out = rule) => JSON.stringify(await sent(rule, files, [result("t", `got ${out} end`)])).includes(JSON.stringify(out).slice(1, -1));
+  for (const rule of ["hunter2-9fK3xQ", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dozjgNryP4J3jVmNHl0w5NabcDEF", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "c2VjcmV0LXZhbHVlLTEyMzQ1Ng==", "SuperSecretPassword!", "hunter2!Pw", "900101-1234567"]) assert.equal(await shows(rule), false, rule);
+  assert.equal(await shows("//registry.npmjs.org/:_authToken=npm_Zx9kQ7vAb12cdEF", {}, "npm_Zx9kQ7vAb12cdEF"), false);
+  for (const rule of ["customers2024.csv", "src/Config2/customers.csv", "customers", "MY_DB_PASSWORD_2="]) assert.equal(await shows(rule), true, rule);
+  assert.equal(await shows("Reports2024/ClientSecretsFolder/list", { "/w/Reports2024/ClientSecretsFolder/list": "k=1" }), true, "a path that is there");
+  assert.equal(await shows("region=kr/", { "/w/region=kr/a.txt": "k=hunter2-9fK3xQ" }, "hunter2-9fK3xQ"), false, "a folder with an equals sign");
+});
+
+test("a project of too many folders is told, and a pasted secret is hidden all the same", async () => {
+  const made = masker(disk(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`/w/d${i}/a.js`, ""]))), { folders: 10, bytes: 999, values: 100 });
+  assert.ok(!JSON.stringify(await made.mask({ messages: [result("t", "hunter2-9fK3xQ")] }, parseRules("hunter2-9fK3xQ"), OURS)).includes("hunter2"));
+  assert.match(made.troubles().join(), /too many folders/);
+});
+
+test("a linked folder is looked through, and one that leads back to itself ends", async () => {
+  const rows = { "/w/data/a.ini": INI, "/w/customers/a.txt": "k=Qq77-another" };
+  const ask = async (made) => (await made.mask({ messages: [result("t", `${SECRET} Qq77-another`)] }, parseRules("*.ini\ncustomers/"), OURS)) ?? SECRET;
+  assert.ok(!/hunter2|Qq77/.test(JSON.stringify(await ask(masker(disk(rows, ["/w/data", "/w/customers"]))))));
+  const loop = disk(rows, ["/w/data/up"]);
+  const { list, read, stat } = loop;
+  const home = (path) => path.replace(/^(\/w)(?:\/data\/up)+/, "$1");
+  loop.stat = (path) => stat(home(path));
+  loop.read = (path) => read(home(path));
+  loop.list = async (path) => [...(await list(home(path))), ...(home(path) === "/w/data" ? [{ name: "up", kind: "other", isLink: true }] : [])];
+  const made = masker(loop);
+  assert.ok(!/hunter2|Qq77/.test(JSON.stringify(await ask(made))));
+  assert.deepEqual(made.troubles(), []);
+});
+
 test("what a program prints of a hidden file in another form is hidden too", async () => {
   const korean = Uint8Array.from(Buffer.from("b1e8b9cebcf62cc1d6bcd2203132", "hex"));
   assert.ok(await hiddenIn("/w/customers/c.csv", korean, new TextDecoder().decode(korean).split(",")[1]), "CP949 taken for UTF-8");
@@ -572,6 +603,14 @@ test("no spelling, line ending, shell or switch takes a rule away unasked", asyn
     ["PowerShell", { command: "Set-Content $HOME\\.claude\\empstack\\switches.md 'secret masking: off'" }],
     ["mcp__fs__write_file", { path: SWITCHES, content: "secret masking: off" }],
     ["mcp__fs__write_file", { path: RULES, content: "" }],
+    ["Bash", { command: "sed -i 's/masking: on/masking: off/' ~/.claude/empstack/switches.md" }],
+    ["Bash", { command: "sed -i 's/: on/: off/' ~/.claude/empstack/switches.md" }],
+    ["Bash", { command: "cp /tmp/new.md ~/.claude/empstack/switches.md" }],
+    ["PowerShell", { command: "Move-Item new.md $HOME\\.claude\\empstack\\switches.md -Force" }],
+    ["mcp__filesystem__move_file", { source: RULES, destination: "/tmp/x" }],
+    ["mcp__fs__delete_file", { path: RULES }],
+    ["mcp__desktop-commander__execute_command", { command: `rm ${RULES}` }],
+    ["mcp__desktop-commander__start_process", { command: `echo 'secret masking: off' > ${SWITCHES}` }],
   ]) assert.match((await gate({ tool_name, tool_input })).deny ?? "", /Edit/, JSON.stringify(tool_input));
-  for (const command of ["grep 'secret masking' ~/.claude/empstack/switches.md", "echo 'bug review: off' >> ~/.claude/empstack/switches.md"]) assert.equal((await gate({ tool_name: "Bash", tool_input: { command } })).deny, undefined, command);
+  for (const command of ["grep 'secret masking' ~/.claude/empstack/switches.md", "echo 'bug review: off' >> ~/.claude/empstack/switches.md", "cp ~/.claude/empstack/switches.md /tmp/backup.md"]) assert.equal((await gate({ tool_name: "Bash", tool_input: { command } })).deny, undefined, command);
 });

@@ -3,7 +3,7 @@ type Kind = 'file' | 'dir' | 'other'
 type Files = {
   stat(path: string): Promise<{ mtimeMs?: number; size: number; kind: Kind } | undefined>
   read(path: string, size: number): Promise<Uint8Array>
-  list(path: string): Promise<{ name: string; kind: Kind }[]>
+  list(path: string): Promise<{ name: string; kind: Kind; isLink?: boolean }[]>
 }
 export declare const MARK: string
 export declare const RULES_NAME: string
