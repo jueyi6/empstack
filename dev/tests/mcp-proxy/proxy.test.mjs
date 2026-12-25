@@ -281,6 +281,9 @@ it("a call the server dies on is answered with an error, and the next call start
   const c = client(t.env, "0");
   await c.open();
   const dead = await Promise.race([c.request("tools/call", { name: "crash" }), sleep(8000)]);
+  // A server that ends by itself leaves its child, which the proxy can no longer reach.
+  const child = t.lastTree()[1];
+  if (alive(child)) process.kill(child, "SIGKILL");
   assert.match(dead?.error?.message ?? "no answer", /real server stopped \(exit code 3\)/);
   assert.match(text(await c.request("tools/call", { name: "echo" })), /^echo/);
   assert.equal(t.starts().length, 2);

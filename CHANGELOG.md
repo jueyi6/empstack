@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- For maintainers: a run of the MCP proxy's tests no longer leaves a `node` process behind.
+
 ## 0.15.51.30 (2026-12-25)
 
 ### Added
