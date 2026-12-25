@@ -1,0 +1,292 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MARK, TEMPLATE, guard, isModelCall, masker, parseRules, valuesOf, wholeOf } from "../../../plugin/hooks/lib/secret-masking.mjs";
+
+const SECRET = "hunter2-9fK3xQ";
+const INI = `[db]\nhost=db.example.com\nport=5432\npassword=${SECRET}\npin=4821\n`;
+
+// Files in memory, "/" paths. `reads` counts what was read.
+function disk(files) {
+  const reads = [];
+  return {
+    reads,
+    files,
+    read: async (path) => (reads.push(path), files[path] ?? Promise.reject(new Error(`ENOENT ${path}`))),
+    stat: async (path) => (path in files ? { mtimeMs: files[path].length, size: files[path].length } : undefined),
+    list: async (dir) => {
+      const names = new Map();
+      for (const path of Object.keys(files)) if (path.startsWith(`${dir}/`)) {
+        const [name, ...rest] = path.slice(dir.length + 1).split("/");
+        names.set(name, rest.length ? "directory" : "file");
+      }
+      return [...names].map(([name, kind]) => ({ name, kind }));
+    },
+  };
+}
+const call = (id, name, input) => ({ role: "assistant", content: [{ type: "tool_use", id, name, input }] });
+const result = (id, content, more) => ({ role: "user", content: [{ type: "tool_result", tool_use_id: id, content, ...more }] });
+const OURS = { root: "/w", home: "/home/u", isWindows: false };
+
+async function sent(rules, files, messages, more = {}) {
+  const made = masker(disk(files));
+  const body = { model: "m", messages, ...more };
+  return (await made.mask(body, parseRules(rules), OURS)) ?? body;
+}
+
+test("the template turns nothing on: what to hide is the person's to write", () => {
+  for (const text of Object.values(TEMPLATE)) assert.equal(parseRules(text).count, 0);
+});
+
+test("a rule is a file, a folder or an item name; notes and blank lines are none", () => {
+  const { files, items, count } = parseRules("\uFEFF# note\n\n*.ini\r\n  customers/  \npassword=\napi_key:\n");
+  assert.deepEqual([files, items, count], [["*.ini", "customers/"], ["password", "api_key"], 4]);
+});
+
+test("a hidden file's value never reaches the model, whichever way it was read, and its names do", async () => {
+  const ways = [
+    ["Read", { file_path: "/w/config.ini" }, INI.split("\n").map((l, i) => `${i + 1}\t${l}`).join("\n")],
+    ["Bash", { command: "cat config.ini" }, INI],
+    ["PowerShell", { command: "Get-Content config.ini" }, INI.replaceAll("\n", "\r\n")],
+    ["Bash", { command: "python show.py" }, SECRET],
+    ["Bash", { command: "python show.py" }, JSON.stringify({ password: SECRET })],
+  ];
+  for (const [name, input, out] of ways) {
+    const got = JSON.stringify(await sent("*.ini", { "/w/config.ini": INI }, [call("t", name, input), result("t", out)]));
+    assert.ok(!got.includes(SECRET), `${name} ${JSON.stringify(input)}: ${got}`);
+    assert.ok(got.includes(MARK));
+    if (out.includes("password=")) assert.ok(got.includes(`password=${MARK}`), got);
+  }
+});
+
+test("a failed command, a subagent's report, an attached file and the system prompt are hidden too", async () => {
+  const got = JSON.stringify(await sent("*.ini", { "/w/config.ini": INI }, [
+    { role: "user", content: `see ${SECRET}` },
+    { role: "assistant", content: [{ type: "text", text: `it is ${SECRET}` }] },
+    result("t", [{ type: "text", text: `Error: login with ${SECRET} failed` }], { is_error: true }),
+  ], { system: [{ type: "text", text: `key ${SECRET}` }] }));
+  assert.ok(!got.includes(SECRET), got);
+});
+
+test("a short value or a plain word is hidden beside its name and in a direct read, and stays elsewhere, so other text still reads", async () => {
+  const files = { "/w/a.ini": `${INI}mode=debug\non=true\nempty=\n; set for tests, please\n` };
+  for (const [name, input] of [["Read", { file_path: "/w/a.ini" }], ["Bash", { command: "cat a.ini" }]]) {
+    const got = (await sent("*.ini", files, [call("t", name, input), result("t", files["/w/a.ini"])])).messages[1].content[0].content;
+    assert.ok(!/4821|5432|debug|true/.test(got), got);
+    assert.match(got, /^\[db\]\nhost=\[MASKED/);
+  }
+  const plain = "please debug: return true; const n = 4821; mode=debugger; empty=";
+  assert.equal(JSON.stringify(await sent("*.ini", files, [result("t", plain)])).includes(plain), true);
+});
+
+test("a read whose call is not in the request is still known by its id", async () => {
+  const made = masker(disk({ "/w/a.ini": INI }));
+  made.saw({ tool: "Read", tool_use_id: "t", file_path: "/w/a.ini" });
+  const got = JSON.stringify(await made.mask({ messages: [result("t", "5\t4821")] }, parseRules("*.ini"), OURS));
+  assert.ok(!got.includes("4821"), got);
+});
+
+test("a hidden file outside the project is found by the path in the call or in the output", async () => {
+  const files = { "/other/x.ini": INI, "/w/a.js": "" };
+  for (const messages of [
+    [call("t", "Bash", { command: "cat /other/x.ini" }), result("t", INI)],
+    [call("t", "Bash", { command: "cd /other && cat x.ini" }), result("t", INI)],
+    [call("t", "Bash", { command: "cat /other/*.ini" }), result("t", INI)],
+    [result("t", `/other/x.ini:4:password=${SECRET}`)],
+  ]) assert.ok(!JSON.stringify(await sent("*.ini", files, messages)).includes(SECRET), JSON.stringify(messages));
+});
+
+test("rules match as .gitignore's do, and a folder above the project counts for nothing", async () => {
+  const hides = async (rule, path, root = "/w") => {
+    const made = masker(disk({ [path]: SECRET }));
+    return (await made.mask({ messages: [result("t", SECRET)] }, parseRules(rule), { ...OURS, root })) !== undefined;
+  };
+  for (const [rule, path, yes] of [
+    ["*.ini", "/w/deep/er/a.INI", true], ["*.ini", "/w/a.init", false],
+    ["customers/", "/w/data/customers/a/b.txt", true], ["customers/", "/w/customers", false],
+    ["data/*.csv", "/w/data/a.csv", true], ["data/*.csv", "/w/x/data/a.csv", false],
+    ["/w/one.txt", "/w/one.txt", true], [".env", "/w/api/.env", true],
+  ]) assert.equal(await hides(rule, path), yes, `${rule} ${path}`);
+  assert.equal(await hides("work/", "/work/p/a.txt", "/work/p"), false);
+});
+
+test("an item rule hides that item's value in any output and no other item's", async () => {
+  const text = 'user=bob\npassword=a b c\ndb_password=stays\n{"password": "xyz", "id": 7}\nif (password == other)\ncurl ?password=abc&x=1';
+  const got = (await sent("password=", {}, [result("t", text)])).messages[0].content[0].content;
+  assert.equal(got, `user=bob\npassword=${MARK}\ndb_password=stays\n{"password": "${MARK}", "id": 7}\nif (password == other)\ncurl ?password=${MARK}&x=1`);
+});
+
+test("signed thinking and ids go out as they came, and a request with nothing to hide is not rebuilt", async () => {
+  const thinking = { type: "thinking", thinking: SECRET, signature: SECRET };
+  const got = await sent("*.ini", { "/w/a.ini": INI }, [{ role: "assistant", content: [thinking, { type: "text", text: SECRET }] }]);
+  assert.deepEqual(got.messages[0].content, [thinking, { type: "text", text: MARK }]);
+  const made = masker(disk({ "/w/a.ini": INI }));
+  assert.equal(await made.mask({ messages: [result("t", "hello")] }, parseRules("*.ini"), OURS), undefined);
+});
+
+test("a value once hidden stays hidden after its file changes or goes, so sent text does not change back", async () => {
+  const fs = disk({ "/w/a.ini": INI });
+  const made = masker(fs);
+  const ask = () => made.mask({ messages: [result("t", SECRET)] }, parseRules("*.ini"), OURS);
+  const first = await ask();
+  delete fs.files["/w/a.ini"];
+  assert.deepEqual(await ask(), first);
+});
+
+test("values: JSON leaves, quoted and exported ones, whole lines, cells and a URL's password", () => {
+  const has = (text, ...wanted) => { const got = valuesOf(text, text.startsWith("Kim") ? "/w/a.csv" : "").values; for (const w of wanted) assert.ok(got.has(w), `${w} in ${[...got]}`); };
+  has('{"a":{"b":"secret-one"},"c":[123456]}', "secret-one", "123456");
+  has(`export K="secret two"\nK2: 'secret3'\n`, "secret two", "secret3");
+  has("MIIEabcd1234==\nplain secret line", "MIIEabcd1234==", "plain secret line");
+  has("Kim Minsu,010-1234-5678,김민수", "Kim Minsu", "010-1234-5678", "김민수");
+  has("url=postgres://u:p4ssw0rd@h/db", "p4ssw0rd");
+});
+
+const itemMasked = async (text) => (await sent("password=", {}, [result("t", text)])).messages[0].content[0].content;
+test("an item is hidden in a diff, grep's context, escaped text and every way a file writes its value", async () => {
+  for (const [text, wanted] of [
+    ["-password=x1\n+password=two words", `-password=${MARK}\n+password=${MARK}`],
+    ["12-password=x1\na.yml-12-password: x1", `12-password=${MARK}\na.yml-12-password: ${MARK}`],
+    ['"user=bob\\npassword=x1\\nz=1"', `"user=bob\\npassword=${MARK}\\nz=1"`],
+    ['password="cut off', `password="${MARK}`],
+    ['password="line one\nline two"\nz=1', `password="${MARK}"\nz=1`],
+    ['{"password": "ab\\"rest", "z": 1}', `{"password": "${MARK}", "z": 1}`],
+    ["password: |\n  one\n  two\nz: 1", `password: |\n  ${MARK}\nz: 1`],
+    ['{"password": ["x1", "x2"], "z": 1}', `{"password": ${MARK}, "z": 1}`],
+    ['password := "x1"', `password := "${MARK}"`],
+    ['"password" => "x1"', `"password" => "${MARK}"`],
+    ["db-password=stays password == x", "db-password=stays password == x"],
+  ]) assert.equal(await itemMasked(text), wanted);
+});
+
+test("a hidden file's value is hidden alone too, whatever the file's syntax", async () => {
+  const S = "s3cret-Val9";
+  for (const [file, out = S] of [
+    [`{"a":1}\n{"k":"${S}"}`], [`\uFEFF{"k":"${S}"}`], [`{"k":"${S}",}`], [`keys:\n  - ${S}`], [`db: {user: a, password: ${S}}`], [`k = ["${S}", "b"]`],
+    [`//registry.example/:_authToken=${S}`], [`machine h login bob password ${S}`], [`h:5432:db:bob:${S}`], [`$env:KEY = "${S}"`], [`<password>${S}</password>`],
+    [`url=https://${S}@host/x`], [`k=${S}`.split("").join("\0")], ["c2VjcmV0cHc=", "c2VjcmV0cHc="], ["k=ab12cd", '"aaa\\nab12cd"'],
+  ]) assert.ok(!JSON.stringify(await sent("hid*", { "/w/hid.x": file }, [result("t", `got ${out} end`)])).includes(out), JSON.stringify(file));
+});
+
+test("a short value is hidden beside its name however the name and value are laid out", async () => {
+  for (const [file, out] of [["pin = 4821", "pin=4821"], ["export PIN=4821", "PIN=4821"], ['{"pin": "4821"}', '{"pin":"4821"}'], ['{"a":{"pin":4821}}', '  "pin": 4821,'], ["pin=4821", "-pin=4821"]]) {
+    const got = JSON.stringify(await sent("hid*", { "/w/hid.x": file }, [result("t", out)]));
+    assert.ok(!got.includes("4821") && /pin/i.test(got), `${file} ${got}`);
+  }
+});
+
+test("a listed file outside the project is known before anything names it, and one in a skipped folder when a rule names that folder", async () => {
+  for (const [rule, path] of [["~/.aws/credentials", "/home/u/.aws/credentials"], ["/etc/app/*.key", "/etc/app/a.key"], ["/etc/app/", "/etc/app/deep/a"], [".git/config", "/w/.git/config"]])
+    assert.ok(!JSON.stringify(await sent(rule, { [path]: `k=${SECRET}` }, [result("t", SECRET)])).includes(SECRET), rule);
+});
+
+test("a changed, a late and a new hidden file are read again before the next request, also when requests overlap", async () => {
+  const fs = disk({ "/w/a.txt": "" });
+  const made = masker(fs);
+  const leaks = async (messages) => JSON.stringify((await made.mask({ messages }, parseRules("*.ini"), OURS)) ?? messages).includes("Zz9-");
+  const cat = call("t", "Bash", { command: "cat /other/x.ini" });
+  await leaks([cat]);
+  fs.files["/other/x.ini"] = "k=Zz9-one";
+  assert.equal(await leaks([cat, result("t", "Zz9-one")]), false, "missing at first");
+  fs.files["/other/x.ini"] = "k=Zz9-longer";
+  assert.equal(await leaks([cat, result("t", "Zz9-longer")]), false, "changed");
+  fs.files["/w/new.ini"] = "k=Zz9-brand-new";
+  assert.equal(await leaks([result("t", "Zz9-brand-new")]), false, "new, named nowhere");
+
+  const slow = disk({ "/other/x.ini": `k=${SECRET}` });
+  const { read } = slow;
+  slow.read = async (path) => (await new Promise((done) => setTimeout(done, 20)), read(path));
+  const both = masker(slow);
+  both.saw({ tool: "Bash", command: "cat /other/x.ini" });
+  const got = await Promise.all([1, 2].map(() => both.mask({ messages: [result("t", SECRET)] }, parseRules("*.ini"), OURS)));
+  assert.ok(!JSON.stringify(got).includes(SECRET) && got.every(Boolean));
+});
+
+test("a hidden file is known by any spelling of its path", async () => {
+  const at = { root: "C:\\w", home: "C:\\Users\\u", isWindows: true };
+  const windows = async (rule, path, input) => {
+    const files = { [path]: `k=${SECRET}` };
+    const made = masker(disk(files));
+    made.saw({ tool: "Bash", ...input });
+    return JSON.stringify((await made.mask({ messages: [result("t", SECRET)] }, parseRules(rule), at)) ?? SECRET).includes(SECRET);
+  };
+  for (const command of ["cat /c/other/x.ini", "cat /mnt/c/other/x.ini", 'type "C:\\other\\x.ini"', "type C:\\other\\x.ini", "cat ../other/x.ini"]) assert.equal(await windows("*.ini", "C:/other/x.ini", { command }), false, command);
+  for (const command of ["cat $HOME/k/x.ini", "gc $env:USERPROFILE\\k\\x.ini", "cat ~/k/x.ini"]) assert.equal(await windows("*.ini", "C:/Users/u/k/x.ini", { command }), false, command);
+  assert.equal(await windows("*.ini", "C:/my dir/x.ini", { command: "cat /c/my\\ dir/x.ini" }), false);
+  assert.equal(await windows("*.ini", "C:/other/x.ini", { tool: "mcp__fs__read", paths: ["C:\\other\\x.ini"] }), false);
+  const made = masker(disk({ "/other/x.ini": `k=${SECRET}` }));
+  await made.mask({ messages: [call("a", "Bash", { command: "cd /other" })] }, parseRules("*.ini"), OURS);
+  assert.ok(await made.mask({ messages: [call("b", "Bash", { command: "cat x.ini" }), result("b", SECRET)] }, parseRules("*.ini"), OURS), "a cd from an earlier call");
+});
+
+test("a document inside a result is hidden, an image of a hidden file too, and what Read says of a file stays", async () => {
+  const files = { "/w/a.ini": INI };
+  const read = call("t", "Read", { file_path: "/w/a.ini" });
+  const inner = async (...content) => (await sent("*.ini", files, [read, result("t", content)])).messages[1].content[0].content;
+  assert.ok(!JSON.stringify(await inner({ type: "document", source: { type: "text", media_type: "text/plain", data: SECRET } }, { type: "search_result", source: "s", title: "t", content: [{ type: "text", text: SECRET }] })).includes(SECRET));
+  assert.deepEqual(await inner({ type: "image", source: { type: "base64", data: "AAAA" } }), [{ type: "text", text: MARK }]);
+  assert.equal(await inner({ type: "text", text: "File unchanged since last read." }).then(([part]) => part.text), "File unchanged since last read.");
+});
+
+test("a hidden file that cannot be read or is too large is told", async () => {
+  const fs = disk({ "/w/a.ini": INI, "/w/b.ini": "x".repeat(50) });
+  fs.read = async () => Promise.reject(new Error("EBUSY"));
+  const made = masker(fs, { folders: 10, bytes: 49, values: 10 });
+  fs.files["/w/a.ini"] = "k=1";
+  await made.mask({ messages: [] }, parseRules("*.ini"), OURS);
+  assert.deepEqual(made.troubles().map((line) => line.split(" ")[0]).sort(), ["/w/a.ini", "/w/b.ini"]);
+});
+
+test("model requests are known by their address, on Bedrock and Vertex too", () => {
+  const post = { method: "POST", body: "{}" };
+  for (const url of ["https://api.anthropic.com/v1/messages?beta=true", "https://a/v1/messages/count_tokens", "https://bedrock-runtime.us-east-1.amazonaws.com/model/m/invoke-with-response-stream", "https://x-aiplatform.googleapis.com/v1/projects/p/models/m:streamRawPredict"]) assert.ok(isModelCall(url, post), url);
+  assert.ok(!isModelCall("https://example.com/upload", post) && !isModelCall("https://api.anthropic.com/v1/messages", { method: "GET" }));
+});
+
+// The guard on what the agent writes.
+const RULES = "/c/empstack/secret-masking.txt";
+const SWITCHES = "/c/empstack/switches.md";
+function gate(input, { text = "*.ini\npassword=\n", yes = false, isUnreadable = false } = {}) {
+  const asked = [];
+  const read = async (path) => (path.toLowerCase() !== RULES ? undefined : isUnreadable ? null : text);
+  const io = { read, ask: async (what) => (asked.push(what), yes) };
+  return guard(input, { rulesFiles: [RULES], switchesFile: SWITCHES, rules: parseRules(text), whole: (path) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }) }, io).then((out) => ({ ...out, asked: asked.length }));
+}
+
+test("the mask is not written over a real value", async () => {
+  for (const [tool_name, tool_input] of [
+    ["Write", { file_path: "/w/a.ini", content: `password=${MARK}` }],
+    ["Edit", { file_path: "/w/a.ini", old_string: "x", new_string: MARK }],
+    ["MultiEdit", { file_path: "/w/a.ini", edits: [{ old_string: "x", new_string: MARK }] }],
+    ["Bash", { command: `echo 'password=${MARK}' > a.ini` }],
+    ["NotebookEdit", { notebook_path: "/w/a.ipynb", new_source: MARK }],
+    ["PowerShell", { command: `Set-Content a.ini 'password=${MARK}'` }],
+    ["mcp__filesystem__write_file", { path: "/w/a.ini", content: `password=${MARK}` }],
+  ]) assert.match((await gate({ tool_name, tool_input })).deny ?? "", /real value/, tool_name);
+  assert.equal((await gate({ tool_name: "Agent", tool_input: { prompt: `it shows ${MARK}` } })).deny, undefined);
+  assert.equal((await gate({ tool_name: "Write", tool_input: { file_path: "/w/a", content: "ok" } })).deny, undefined);
+  assert.equal((await gate({ tool_name: "Write", tool_input: { file_path: "/w/a", content: MARK } }, { text: "" })).deny, undefined, "no rules, no guard");
+});
+
+test("the agent may add a rule; taking one away waits for the person", async () => {
+  const add = { tool_name: "Edit", tool_input: { file_path: RULES, old_string: "*.ini", new_string: "*.ini\n.env" } };
+  const cut = { tool_name: "Edit", tool_input: { file_path: RULES, old_string: "*.ini\n", new_string: "" } };
+  const wipe = { tool_name: "Write", tool_input: { file_path: RULES, content: "# none" } };
+  assert.deepEqual(await gate(add), { asked: 0 });
+  assert.match((await gate(cut)).deny, /person/);
+  assert.match((await gate(wipe)).deny, /person/);
+  assert.deepEqual(await gate(cut, { yes: true }), { asked: 1 });
+  assert.match((await gate({ tool_name: "Bash", tool_input: { command: "rm ~/.claude/empstack/secret-masking.txt" } })).deny, /Edit/);
+  assert.equal((await gate({ tool_name: "Bash", tool_input: { command: "cat ~/.claude/empstack/secret-masking.txt" } })).deny, undefined);
+});
+
+test("no spelling, line ending, shell or switch takes a rule away unasked", async () => {
+  const wipe = (file_path) => ({ tool_name: "Write", tool_input: { file_path, content: "" } });
+  for (const path of ["~/empstack/secret-masking.txt", "/c/empstack/./secret-masking.txt", "/c/empstack/Secret-Masking.txt"]) assert.equal((await gate(wipe(path))).asked, 1, path);
+  const cut = { tool_name: "Edit", tool_input: { file_path: RULES, old_string: "*.ini\npassword=", new_string: "password=" } };
+  assert.equal((await gate(cut, { text: "*.ini\r\npassword=\r\n" })).asked, 1, "CRLF");
+  assert.equal((await gate(wipe(RULES), { isUnreadable: true })).asked, 1, "a list that cannot be read");
+  for (const command of ["rm ~/x/Secret-Masking.txt", "rm ~/.claude/empstack/secret-*.txt", `awk 'BEGIN{print "" > "/x/secret-masking.txt"}'`]) assert.ok((await gate({ tool_name: "Bash", tool_input: { command } })).deny, command);
+  const off = { tool_name: "Write", tool_input: { file_path: SWITCHES, content: "secret masking: off\n" } };
+  assert.equal((await gate(off)).asked, 1, "the switch");
+  assert.equal((await gate({ ...off, tool_input: { ...off.tool_input, content: "bug review: off\n" } })).asked, 0);
+});

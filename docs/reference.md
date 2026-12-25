@@ -25,6 +25,7 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | `file collisions` | **`on`**, `off` | `off`: no warning when an agent edits a file another running subagent edited. |
 | `bug review` | **`on`**, `off` | `off`: a request that added 20 or more lines of code ends without a bug hunt by an agent that did not write them. |
 | `skill security check` | **`on opus medium`**, `off`; the model can be `opus`, `sonnet`, `haiku` or `fable`, the effort `low`, `medium` or `high` | `off`: a copied skill runs without being read first, and packages are installed without being looked up. |
+| `secret masking` | **`on`**, `off` | `off`: the rules in `secret-masking.txt` hide nothing. |
 | `skill pruning` | **`on`**, `off` | `off`: every skill is listed with its description, used or not. |
 | `skill pruning sessions` | 1 to 200, **`20`** | For how many sessions a skill must go uncalled before it loses its description. |
 | `tool output fold` | **`on`**, `off` | `off`: long command and search outputs stay whole in every later request. |

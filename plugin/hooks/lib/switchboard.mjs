@@ -66,6 +66,7 @@ const SETTINGS = {
   "bug review": { key: "bugReview", fallback: "on", options: ["on", "off"] },
   "skill pruning": { key: "skillPruning", fallback: "on", options: ["on", "off"] },
   "skill security check": { key: "skillCheck", fallback: "on", options: ["on", "off"] },
+  "secret masking": { key: "secretMasking", fallback: "on", options: ["on", "off"] },
   "tool output fold": { key: "toolOutputFold", fallback: "on", options: ["on", "off"] },
   "claude fallback": { key: "claudeFallback", fallback: "on", options: ["on", "off"] },
   "system prompt overlay": { key: "promptOverlay", fallback: "on", options: ["on", "off"] },

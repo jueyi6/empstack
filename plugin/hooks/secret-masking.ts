@@ -1,0 +1,128 @@
+// `secret masking`: what the person listed in secret-masking.txt goes out of no request.
+import type { EngineInterface, ToolCallInput } from 'claude-code'
+
+import { placesOf, report, secretsFile, switchesFile, textOf } from './config'
+import { under } from './lib/paths.mjs'
+import { RULES_NAME, TEMPLATE, dropped, guard, masker, parseRules, wholeOf } from './lib/secret-masking.mjs'
+import type { Rules } from './lib/secret-masking.mjs'
+import type { Fetch } from './tool-output-fold'
+
+let made: ReturnType<typeof masker> | undefined
+function maskerOf($: EngineInterface) {
+  made ??= masker({
+    stat: path => $.fs.stat(path),
+    read: path => $.fs.read(path),
+    list: path => $.fs.list(path),
+  })
+  return made
+}
+
+// The folder the session started in: a `cd` takes no rule away.
+let root: string | undefined
+async function rootOf($: EngineInterface): Promise<string> {
+  const folder = root ?? (await $.session.cwd())
+  root = folder
+  return folder
+}
+
+async function rulesFiles($: EngineInterface) {
+  // A session that cannot say its folder has no project rules, which stops nobody else's requests.
+  const [own, folder] = await Promise.all([secretsFile($), rootOf($).catch(() => undefined)])
+  return [own, folder && under(folder, '.claude', RULES_NAME)].filter((path): path is string => Boolean(path))
+}
+
+let count = 0
+// For the sidebar.
+export const ruleCount = () => count
+let last: Rules | undefined
+
+// The person's own rules and the project's. A file that cannot be read keeps the rules read last.
+export async function readRules($: EngineInterface): Promise<Rules> {
+  try {
+    const texts = await Promise.all((await rulesFiles($)).map(path => textOf($, path)))
+    if (texts.includes(null)) throw new Error('a rules file cannot be read')
+    // Each file apart, as either may start with a byte order mark.
+    last = parseRules(texts.flatMap(text => parseRules(text ?? undefined).lines).join('\n'))
+  } catch (error) {
+    if (last === undefined) throw error
+    report($, 'secret masking: rules', error, true)
+  }
+  if (last.count !== count) {
+    count = last.count
+    $.ui.invalidate('ui.render')
+  }
+  return last
+}
+
+export function saw($: EngineInterface, e: ToolCallInput) {
+  maskerOf($).saw(e)
+}
+
+const told = new Set<string>()
+
+// The request with every value the rules name hidden. One that cannot be checked goes nowhere: sent as it is, it could carry what the person hides.
+export async function masked($: EngineInterface, e: Fetch): Promise<Fetch> {
+  const rules = await readRules($)
+  if (!rules.count) return e
+  const { home, isWindows } = await placesOf($)
+  const body = await maskerOf($).mask(JSON.parse(e.init!.body as string), rules, { root: await rootOf($), home, isWindows })
+  for (const trouble of maskerOf($).troubles()) {
+    if (told.has(trouble)) continue
+    told.add(trouble)
+    $.ui.toast(`empstack secret masking: ${trouble}`)
+  }
+  return body === undefined ? e : { ...e, init: { ...e.init, body: JSON.stringify(body) } as Fetch['init'] }
+}
+
+export const refusal = (error: unknown) => ({
+  value: {
+    status: 400,
+    ok: false,
+    headers: { 'content-type': 'application/json' },
+    text: JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `empstack held this request back: secret masking failed (${(error as Error)?.message ?? error}). "secret masking: off" in the sidebar sends it as it is.` } }),
+  },
+})
+
+async function listsOf($: EngineInterface) {
+  const [{ home, isWindows }, files, root] = await Promise.all([placesOf($), rulesFiles($), rootOf($).catch(() => '/')])
+  return { rulesFiles: files, whole: (path: string) => wholeOf(path, { root, home, isWindows }) }
+}
+
+export async function guarded($: EngineInterface, e: ToolCallInput) {
+  const rules = await readRules($)
+  if (!rules.count) return undefined
+  const ask = async (what: string) => {
+    const [yes, no] = ['Stop hiding', 'Keep hiding']
+    return (await $.ui.ask(`Claude wants to stop hiding ${what} from itself. Allow it?`, { header: 'Masking', options: [no, yes] }).catch(() => undefined)) === yes
+  }
+  const { tool, ...tool_input } = e
+  const [lists, switches] = await Promise.all([listsOf($), switchesFile($)])
+  return guard({ tool_name: tool, tool_input }, { ...lists, switchesFile: switches, rules }, { read: path => textOf($, path), ask })
+}
+
+// Whether a call only adds rules to one of the two lists that count, which the agent may do without a yes. They are under .claude, where Claude Code asks for every edit.
+export async function onlyAdds($: EngineInterface, tool: string, input: Record<string, any>) {
+  const lists = await listsOf($)
+  const path = lists.whole(String(input.file_path ?? '')).toLowerCase()
+  if (!lists.rulesFiles.some(file => lists.whole(file).toLowerCase() === path)) return false
+  return (await dropped({ tool_name: tool, tool_input: input }, lists, file => textOf($, file)))?.length === 0
+}
+
+// Whether a read is of a list or the switchboard, which the skill sends the agent to before it adds a rule.
+export async function readsLists($: EngineInterface, tool: string, input: Record<string, any>) {
+  if (tool !== 'Read') return false
+  const [lists, switches] = await Promise.all([listsOf($), switchesFile($)])
+  const path = lists.whole(String(input.file_path ?? '')).toLowerCase()
+  return [...lists.rulesFiles, switches].some(file => file !== undefined && lists.whole(file).toLowerCase() === path)
+}
+
+// Opens the person's own list in their editor, made from the template the first time.
+export async function openRules($: EngineInterface, language: keyof typeof TEMPLATE) {
+  const path = await secretsFile($)
+  if (path === undefined) throw new Error('no config folder')
+  if (!(await $.fs.exists(path))) await $.fs.write(path, TEMPLATE[language])
+  const { platform } = await $.session.info()
+  const argv = platform === 'windows' ? ['explorer.exe', path.replace(/\//g, '\\')] : platform === 'macos' ? ['open', '-t', path] : ['xdg-open', path]
+  $.ui.toast(path)
+  await $.process.run(argv, { timeoutMs: 10_000 })
+}

@@ -32,7 +32,7 @@ const TOOL_BUDGET = 660; // the adaptive-autocompact tool's description, loaded 
 const LISTED = new Set([ENTRY, "help", "diagram", "adaptive-autocompact", "prompt-overlay"]);
 const MANUAL = new Set([
   // They change the person's setup or settings.
-  "setup", "language", "te-config", "te-toolprune", "te-repos",
+  "setup", "language", "secret-masking", "te-config", "te-toolprune", "te-repos",
   // They show state the person asked to see.
   "te-status", "te-microskills",
   // The person picks up earlier work: the model had no call to start it.

@@ -12,6 +12,7 @@ async function readPlaces($: EngineInterface) {
     ['EMPSTACK_SWITCHES_FILE', $.env.get('EMPSTACK_SWITCHES_FILE')],
     ['EMPSTACK_LANGUAGE_FILE', $.env.get('EMPSTACK_LANGUAGE_FILE')],
     ['EMPSTACK_OVERLAY_FILE', $.env.get('EMPSTACK_OVERLAY_FILE')],
+    ['EMPSTACK_SECRETS_FILE', $.env.get('EMPSTACK_SECRETS_FILE')],
     ['EMPSTACK_STATE_DIR', $.env.get('EMPSTACK_STATE_DIR')],
     ['TOKENECONOMIZER_HOME', $.env.get('TOKENECONOMIZER_HOME')],
     ['TE_DISABLE', $.env.get('TE_DISABLE')],
@@ -25,7 +26,7 @@ async function readPlaces($: EngineInterface) {
     ['windir', $.env.get('windir')],
   ])
   const isWindows = (await $.session.info()).platform === 'windows'
-  return { env, home: paths.homeOf(env, isWindows), temp: paths.tempOf(env, isWindows) }
+  return { env, isWindows, home: paths.homeOf(env, isWindows), temp: paths.tempOf(env, isWindows) }
 }
 
 // Read once per load: the variables hold for the process, and every event needs them.
@@ -54,6 +55,11 @@ export async function switchesFile($: EngineInterface) {
 export async function overlayRulesFile($: EngineInterface) {
   const { env, home } = await placesOf($)
   return paths.overlayRulesFile(env, home)
+}
+
+export async function secretsFile($: EngineInterface) {
+  const { env, home } = await placesOf($)
+  return paths.secretsFile(env, home)
 }
 
 export async function languageFile($: EngineInterface) {

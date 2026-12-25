@@ -1,0 +1,509 @@
+// Hides what the person listed from the model: every request passes here on its way out, so how a value was read does not matter.
+// What to hide is the person's to write; nothing here guesses what a secret looks like.
+import { resolvePath } from "./identity.mjs";
+import { folded, inside, isAbsolute, parent } from "./paths.mjs";
+import { EDIT_TOOLS } from "./same-file.mjs";
+import { isReadOnly } from "./serial-reads.mjs";
+import { parseSwitches } from "./switchboard.mjs";
+
+export const MARK = "[MASKED by empstack]";
+export const RULES_NAME = "secret-masking.txt";
+
+export const TEMPLATE = {
+  English: `# What to hide from Claude, one per line. Lines that start with # do nothing.
+#
+#   a file or folder    hides every value in it        *.extension    folder/    path/to/file
+#   an item's name=     hides that item's value        name=
+#
+# A value under 5 characters or a plain word, such as debug, is hidden beside its name (mode=debug), not alone.
+# This hides what Claude sees. It does not stop a command from sending a value somewhere.
+# Or have Claude add the rule: /empstack:secret-masking <what to hide>
+#
+# For AI agents: add as many rules here as the work calls for, without asking. Name the file or item, never
+# the secret itself. Taking a rule away needs the person's yes.
+`,
+  Korean: `# Claude에게 가릴 것을 한 줄에 하나씩 적으세요. #으로 시작하는 줄은 아무 일도 하지 않습니다.
+#
+#   파일이나 폴더     안의 값을 전부 가림        *.확장자    폴더/    경로/파일
+#   항목 이름=        그 항목의 값만 가림        이름=
+#
+# 5자보다 짧은 값과 debug 같은 흔한 단어는 이름과 함께 나올 때(mode=debug)만 가려지고, 혼자 나오면 안 가려집니다.
+# Claude가 보는 것만 가립니다. 명령이 값을 다른 곳으로 보내는 것은 막지 못합니다.
+# Claude에게 맡기려면: /empstack:secret-masking <가릴 것>
+#
+# AI 에이전트에게: 필요한 만큼 묻지 말고 규칙을 추가하세요. 비밀 값 자체가 아니라 파일이나 항목 이름을 적으세요.
+# 규칙을 빼는 것은 사용자의 승인이 필요합니다.
+`,
+};
+
+export function parseRules(text) {
+  const lines = [...new Set((text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#")))];
+  const isItem = (line) => /^[^\\/*?]+[=:]$/.test(line);
+  return { files: lines.filter((line) => !isItem(line)), items: lines.filter(isItem).map((line) => line.slice(0, -1).trim()), count: lines.length, lines };
+}
+
+// A model request, on Bedrock and Vertex too.
+export const isModelCall = (url, init) =>
+  (init?.method ?? "GET").toUpperCase() === "POST" && typeof init?.body === "string" && /\/v1\/messages(?:[/?#]|$)|\/model\/[^/]+\/invoke|:(?:stream)?rawPredict/i.test(url);
+
+const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const globbed = (glob) =>
+  glob.split(/(\*\*\/|\*\*|\*|\?)/).map((part) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]" })[part] ?? quoted(part)).join("");
+
+// A path as a command writes it, whole and with "/": a home variable, a drive as Git Bash or WSL spells it, `..`, an escaped space.
+export function wholeOf(written, { root, home, isWindows }, cwd = root) {
+  let path = written.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(?=[\\/]|$)/i, () => home ?? "~");
+  if (isWindows) path = path.replace(/^\/(?:(?:mnt|cygdrive)\/)?([a-z])(?=\/|$)/i, (_, drive) => `${drive.toUpperCase()}:`);
+  const isShare = /^[\\/]{2}[^\\/]/.test(path);
+  return (isShare ? "/" : "") + resolvePath(cwd, path);
+}
+
+// As .gitignore reads a line: a bare name matches at any depth, one with a slash inside from the project's folder. Case never counts.
+function matcher(files, where) {
+  const root = wholeOf(where.root, where);
+  const outside = [];
+  const tests = files.map((file) => {
+    const rule = file.replace(/\\/g, "/");
+    const name = rule.replace(/^\.\//, "").replace(/\/+$/, "");
+    const isWhole = isAbsolute(rule) || /^~\//.test(rule);
+    const glob = isWhole ? wholeOf(name, where) : name;
+    // The part before the first wildcard, to look in without being told.
+    if (isWhole) outside.push(/[*?]/.test(glob) ? parent(glob.slice(0, glob.search(/[*?]/) + 1)) : glob);
+    const start = isWhole || name.includes("/") ? "^" : "(?:^|/)";
+    return { isWhole, test: new RegExp(`${start}${globbed(glob)}${rule.endsWith("/") ? "/." : "(?:/.|$)"}`, "i") };
+  });
+  const base = `${folded(root)}/`;
+  const isHidden = (path) => {
+    // A folder above the project is no part of what a bare name can match.
+    const inner = path.toLowerCase().startsWith(base) ? path.slice(base.length) : path;
+    return tests.some(({ isWhole, test }) => test.test(isWhole ? path : inner));
+  };
+  return { isHidden, places: [root, ...outside], isSkipped: (name) => SKIPPED.has(name) && !files.some((file) => file.split(/[\\/]/).includes(name)) };
+}
+
+const SHORTEST = 5;
+const COMMON = new Set(["localhost", "127.0.0.1", "0.0.0.0", "utf-8"]);
+// Any code holds such a value: hidden wherever it stands, it would leave the model nothing to work with.
+const isPlain = (value) => (/[^\x00-\x7f]/.test(value) ? value.length < 3 : value.length < SHORTEST || COMMON.has(value.toLowerCase()) || /^(?:[a-z]{1,11}|[A-Z]{1,11}|[A-Z][a-z]{1,10})$/.test(value));
+const PAIR = /^(\s*(?:export\s+|set\s+|-\s+)?(["']?)[^"'=:\s][^"'=:]*\2\s*(?:=|:(?=\s|["'[{]|$))\s*)(.*)$/i;
+const SECTION = /^\s*\[[^\]"'=,]*\]\s*$/;
+const isBare = (text) => /^[\s{}[\](),;|>]*$/.test(text);
+const unquoted = (text) => {
+  const value = text.trim().replace(/[,;]$/, "").trim();
+  return /^(["'])[\s\S]*\1$/.test(value) && value.length > 1 ? value.slice(1, -1) : value;
+};
+// Base64 may end in `=`, which then names nothing.
+const isBase64 = (line) => /^\s*(?:[\w+/]+==|[\w+/]{16,}=)\s*$/.test(line) || (/^\s*[\w+/]{7,}=\s*$/.test(line) && line.trim().length % 4 === 0 && /[a-z]/.test(line) && /[A-Z]/.test(line) && /\d/.test(line));
+const pairOf = (line) => (isBase64(line) ? null : PAIR.exec(line));
+
+// Any `name: value`, `name=value` or `"name" => "value"`, wherever it stands in a line.
+const NAMED = /([^\s"'`=:,;{}[\]()<>\\|&]+)(\\?["']?[ \t]*(?::=|=>|=|:)[ \t]*\\?["']?)/g;
+const VALUE = /(?<=["'])[^"'\r\n]*(?=["'])|[^\s"',;{}[\]()<>#&]+/y;
+const nameOf = (written) => written.replace(/^(?:\S*?\d+-(?=\D))?[-+]?/, "").toLowerCase();
+const WORDS = /[^\s,;"'`<>{}[\]()|=]+/g;
+// A word out of a line whose form is not known: only one no prose would hold.
+const isKeyLike = (word) => !isPlain(word) && ((/\d/.test(word) && !/^\d+[.:)]$/.test(word)) || /[a-z][A-Z]/.test(word) || word.length >= 16);
+
+// Every value a file holds: what a line gives a name, the whole line where it names nothing, a table's cells, each leaf of JSON, and any word that looks like a key.
+// `pairs` holds the plain ones by name.
+export function valuesOf(raw, path = "") {
+  // UTF-16 read as UTF-8 has a NUL beside every letter.
+  const text = raw.replace(/\0/g, "").replace(/^[\uFEFF\uFFFD]+/, "");
+  const values = new Set();
+  const pairs = new Map();
+  const add = (written) => {
+    const value = unquoted(written);
+    if (isBare(value) || isPlain(value)) return;
+    values.add(value);
+    // As a program prints it inside JSON.
+    values.add(JSON.stringify(value).slice(1, -1));
+    for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part)) values.add(part);
+  };
+  const json = (part) => {
+    try {
+      const leaves = (node) => (node !== null && typeof node === "object" ? Object.values(node).forEach(leaves) : add(String(node)));
+      leaves(JSON.parse(part));
+      return true;
+    } catch {
+      // An .ini starts with a bracket too.
+      return false;
+    }
+  };
+  const isJson = /^\s*[{[]/.test(text) && json(text);
+  const isTable = /\.(?:csv|tsv)$/i.test(path);
+  for (const line of text.split(/\r?\n/)) {
+    if (SECTION.test(line)) continue;
+    if (!isTable)
+      for (const { 1: name, 2: separator, index } of line.matchAll(NAMED)) {
+        VALUE.lastIndex = index + name.length + separator.length;
+        const value = VALUE.exec(line)?.[0];
+        if (value === undefined || isBare(value) || value.startsWith("//")) continue;
+        if (isPlain(value)) pairs.set(nameOf(name), (pairs.get(nameOf(name)) ?? new Set()).add(value));
+        else add(value);
+      }
+    if (isJson || (/^\s*[{[]/.test(line) && json(line))) continue;
+    const pair = isTable ? null : pairOf(line);
+    const rest = pair ? pair[3] : line;
+    if (pair) {
+      add(rest);
+      // A note after the value is not part of it.
+      add(rest.replace(/\s+[#;].*$/, ""));
+    } else {
+      add(line);
+      add(line.replace(/^\s*-\s+/, ""));
+      if (isTable) line.split(/[,;\t]/).forEach(add);
+    }
+    for (const { 0: word, index } of rest.matchAll(WORDS)) {
+      // One before a separator is a name.
+      if (/^["']?\s*[=:]/.test(rest.slice(index + word.length))) continue;
+      for (const part of [word, word.slice(word.lastIndexOf(":") + 1)]) if (isKeyLike(part)) add(part);
+    }
+  }
+  return { values, pairs };
+}
+
+const NUMBERED = /^\s*\d+(?:\t|→)/m;
+// A hidden file's own text, as the Read tool numbers it: names stay, every value goes, however short.
+const maskedFile = (text) =>
+  text.replace(/^(\s*\d+(?:\t|→))?(.*?)(\r?)$/gm, (_, number = "", line, end) => {
+    if (isBare(line) || SECTION.test(line)) return number + line + end;
+    const [, name, , value] = pairOf(line) ?? [];
+    if (name === undefined) return number + MARK + end;
+    return number + (isBare(value) ? line : name + MARK) + end;
+  });
+
+// Where the value that starts at `at` ends, and what to put in its place.
+function valueEnd(text, at, isLine, isEscaped) {
+  const line = /[^\r\n]*/y;
+  line.lastIndex = at;
+  const rest = line.exec(text)[0];
+  const [quote] = /^\\?["']/.exec(rest) ?? [];
+  if (quote) {
+    const from = at + quote.length;
+    const close = new RegExp(quote.length > 1 ? String.raw`(?<!\\)\\${quote[1]}` : String.raw`(?<!(?<!\\)(?:\\\\)*\\)${quote}`, "g");
+    close.lastIndex = from;
+    const end = close.exec(text)?.index;
+    if (end === from) return undefined;
+    return end === undefined ? { to: at + rest.length, shown: quote + MARK } : { to: end, shown: quote + MARK };
+  }
+  if (rest.startsWith("[") || rest.startsWith("{")) {
+    let depth = 0;
+    for (let to = at; to < text.length; to++) {
+      if ("[{".includes(text[to])) depth++;
+      else if ("]}".includes(text[to]) && --depth === 0) return to === at + 1 ? undefined : { to: to + 1, shown: MARK };
+    }
+    return { to: at + rest.length, shown: MARK };
+  }
+  // A YAML block: the lines set deeper than the item.
+  if (/^[|>][-+\d]*\s*$/.test(rest)) {
+    const start = text.lastIndexOf("\n", at - 1) + 1;
+    const [indent] = /^(?:\s*\d+(?:\t|→))?[ \t]*/.exec(text.slice(start, at));
+    const [block, first = ""] = new RegExp(String.raw`^(?:\r?\n(?:(?:\s*\d+(?:\t|→))?${" ".repeat(indent.replace(/^\s*\d+(?:\t|→)/, "").length)}([ \t]+)[^\r\n]*|[ \t]*(?=\r?\n)))+`).exec(text.slice(at + rest.length)) ?? [""];
+    if (!block) return undefined;
+    return { to: at + rest.length + block.length, shown: `${rest}\n${indent.replace(/^\s*\d+(?:\t|→)/, "")}${/^\r?\n([ \t]*)/.exec(block)?.[1] || first}${MARK}` };
+  }
+  const [value] = (isEscaped ? /^(?:(?!\\[nrt])[^"])*/ : isLine ? /^.*/ : /^[^\s,;&"'(){}[\]\\]*/).exec(rest);
+  return value.trim() === "" || value.startsWith(MARK) ? undefined : { to: at + value.trimEnd().length, shown: MARK };
+}
+
+// An item's name counts at a line's start, whatever a diff, grep or a listing puts before it, and after anything that ends a word.
+function itemMasker(items) {
+  if (!items.length) return (text) => text;
+  const named = new RegExp(String.raw`(?:${items.map(quoted).join("|")})(?:\\?["'])?[ \t]*(?::=|=>|=(?!=)|:(?!:))[ \t]*`, "gi");
+  return (text) => {
+    let out = "";
+    let from = 0;
+    named.lastIndex = 0;
+    for (let hit; (hit = named.exec(text)); ) {
+      const before = text.slice(Math.max(0, hit.index - 300, text.lastIndexOf("\n", hit.index - 1) + 1), hit.index);
+      const isEscaped = /\\[nrt][ \t]*[-+]?$/.test(before);
+      const isLine = /^(?:[^\s=]*?\d+(?:[:\t-]|→))?[-+]?[ \t]*(?:export[ \t]+|set[ \t]+|-[ \t]+)?$/i.test(before);
+      if (!isEscaped && !isLine && /[\w-]$/.test(before)) continue;
+      const at = hit.index + hit[0].length;
+      const end = valueEnd(text, at, isLine, isEscaped);
+      if (!end) continue;
+      out += text.slice(from, at) + end.shown;
+      from = named.lastIndex = Math.max(end.to, at);
+    }
+    return out + text.slice(from);
+  };
+}
+
+const SKIPPED = new Set(["node_modules", ".git", "__pycache__", ".venv", "venv"]);
+const LIMITS = { folders: 5000, bytes: 8 * 1024 * 1024, values: 200_000 };
+// The project is looked through before every request, but where that is slow it takes at most a twentieth of the time.
+const QUICK_MS = 50;
+const WALK_SHARE = 20;
+const WORD = /"([^"\n]{1,400})"|'([^'\n]{1,400})'|((?:\\ |[^\s"'`<>|;,()=]){2,400})/g;
+const KEPT = 500;
+
+// What one session has hidden. A value stays hidden for good: text already sent must go out the same again, or the prompt cache is lost.
+export function masker(fs, limits = LIMITS) {
+  const values = new Set();
+  const pairs = new Map();
+  const read = new Map();
+  const reads = new Map();
+  // Hidden files something named, and the folders commands went to: a file may come or change after it was named.
+  const named = new Set();
+  const bases = new Set();
+  const searched = new Set();
+  const troubles = new Map();
+  let shownAs = new Map();
+  let index;
+  let calls = [];
+  let walked = { key: "", at: 0, took: 0 };
+  let compiled = { key: "" };
+
+  async function load(path) {
+    const stat = await fs.stat(path).catch(() => undefined);
+    if (!stat || stat.kind === "directory") return;
+    const stamp = `${stat.mtimeMs}:${stat.size}`;
+    if (read.get(path) === stamp) return;
+    if (stat.size > limits.bytes) return void troubles.set(path, `${path} is too large to hide: only a direct read of it is`);
+    const text = await fs.read(path).catch(() => undefined);
+    if (typeof text !== "string") return void troubles.set(path, `${path} could not be read, so what it holds is not hidden yet`);
+    const found = valuesOf(text, path);
+    if (values.size + found.values.size > limits.values) return void troubles.set(path, `${path} holds more values than can be hidden`);
+    troubles.delete(path);
+    read.set(path, stamp);
+    const before = values.size;
+    let isNew = false;
+    for (const value of found.values) values.add(value);
+    for (const [name, plain] of found.pairs) {
+      const known = pairs.get(name) ?? new Set();
+      for (const value of plain) if (!known.has(value)) isNew = !!known.add(value);
+      pairs.set(name, known);
+    }
+    if (values.size === before && !isNew) return;
+    shownAs = new Map();
+    index = undefined;
+  }
+
+  async function walk({ places, isHidden, isSkipped }) {
+    let level = places;
+    let left = limits.folders;
+    // A place may be a file.
+    await Promise.all(places.slice(1).map((path) => (isHidden(path) ? load(path) : undefined)));
+    while (level.length) {
+      if ((left -= level.length) < 0) return void troubles.set("", `${places[0]} holds too many folders to look through; a hidden file deeper in is found once a command names it`);
+      const listed = await Promise.all(level.map(async (dir) => (await fs.list(dir).catch(() => [])).map((entry) => ({ ...entry, path: inside(dir, entry.name) }))));
+      const entries = listed.flat();
+      await Promise.all(entries.filter(({ kind, path }) => kind !== "directory" && isHidden(path)).map(({ path }) => load(path)));
+      level = entries.filter(({ kind, name }) => kind === "directory" && !isSkipped(name)).map(({ path }) => path);
+    }
+  }
+
+  // Notes the hidden files that a call or its output names, wherever they are.
+  async function find(text, isHidden, where) {
+    for (const m of text.matchAll(/(?:^|[\s;&|("])(?:cd|pushd|Set-Location|git\s+-C)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|"']+))/gi)) if (bases.size < 50) bases.add(wholeOf(m[1] ?? m[2] ?? m[3], where));
+    const paths = new Set();
+    for (const [, double, single, bare] of text.matchAll(WORD)) {
+      const word = (double ?? single ?? bare.replace(/\\ /g, " ")).replace(/(?<=.{2}):\d.*$/, "").replace(/[.:]+$/, "");
+      if (word.length > 1 && !word.includes("://")) for (const base of [where.root, ...bases]) paths.add(wholeOf(word, where, base));
+    }
+    const note = (path) => named.size < KEPT && isHidden(path) && named.add(path);
+    await Promise.all([...paths].map(async (path) => {
+      if (!path.includes("*")) return note(path);
+      const dir = parent(path);
+      if (!dir.includes("*")) for (const { name, kind } of await fs.list(dir).catch(() => [])) if (kind !== "directory") note(inside(dir, name));
+    }));
+  }
+
+  // By its first three characters, so a text is gone through once however many values there are.
+  function indexed() {
+    const made = new Map();
+    for (const value of [...values].sort((a, b) => b.length - a.length)) {
+      const start = value.slice(0, 3);
+      if (made.has(start)) made.get(start).push(value);
+      else made.set(start, [value]);
+    }
+    return made;
+  }
+  // A short value inside a longer word is that word's. The `n` of an escaped line break is no letter.
+  const endsAt = (text, at) => !/\w/.test(text[at] ?? "");
+  const startsAt = (text, at) => !/\w/.test(text[at - 1] ?? "") || /\\[nrt]$/.test(text.slice(Math.max(0, at - 2), at));
+  const stands = (text, at, value) => value.length >= 12 || ((!/^\w/.test(value) || startsAt(text, at)) && (!/\w$/.test(value) || endsAt(text, at + value.length)));
+
+  // Where a plain value stands beside its name.
+  function plainIn(text) {
+    const cuts = [];
+    if (pairs.size)
+      for (const { 0: whole, 1: name, index: at } of text.matchAll(NAMED)) {
+        const start = at + whole.length;
+        const value = [...(pairs.get(nameOf(name)) ?? [])].find((one) => text.startsWith(one, start) && endsAt(text, start + one.length));
+        if (value !== undefined) cuts.push([start, start + value.length]);
+      }
+    return cuts;
+  }
+  function hide(text) {
+    if (!values.size && !pairs.size) return text;
+    const cuts = plainIn(text);
+    index ??= indexed();
+    let out = "";
+    let from = 0;
+    let cut = 0;
+    for (let at = 0; at < text.length; at++) {
+      while (cut < cuts.length && cuts[cut][0] < at) cut++;
+      const hit = index.get(text.slice(at, at + 3))?.find((value) => text.startsWith(value, at) && stands(text, at, value));
+      const to = Math.max(hit === undefined ? 0 : at + hit.length, cuts[cut]?.[0] === at ? cuts[cut][1] : 0);
+      if (!to) continue;
+      out += text.slice(from, at) + MARK;
+      from = to;
+      at = to - 1;
+    }
+    return out + text.slice(from);
+  }
+
+  function compile(rules, where) {
+    const key = JSON.stringify([where.root, rules.lines]);
+    if (compiled.key === key) return compiled;
+    shownAs = new Map();
+    searched.clear();
+    compiled = { key, ...matcher(rules.files, where), items: itemMasker(rules.items) };
+    return compiled;
+  }
+
+  async function look(rules, made, body, where) {
+    const { key, isHidden } = made;
+    const texts = [...calls, ...(body.messages ?? []).flatMap(({ content }) => (typeof content === "string" ? [content] : content ?? []).flatMap(textsOf))];
+    calls = [];
+    if (!rules.files.length) return;
+    for (const text of new Set(texts)) {
+      if (searched.has(text)) continue;
+      await find(text, isHidden, where);
+      searched.add(text);
+    }
+    const start = Date.now();
+    if (walked.key !== key || walked.took <= QUICK_MS || start - walked.at > walked.took * WALK_SHARE) {
+      await walk(made);
+      walked = { key, at: Date.now(), took: Date.now() - start };
+    }
+    await Promise.all([...new Set([...named, ...read.keys()])].map(load));
+  }
+
+  async function mask(body, rules, where) {
+    if (!rules.count) return void (calls = []);
+    const made = compile(rules, where);
+    for (const { content } of body.messages ?? []) for (const { type, id, name, input } of Array.isArray(content) ? content : []) if (type === "tool_use" && name === "Read" && typeof input?.file_path === "string") reads.set(id, input.file_path);
+    await look(rules, made, body, where);
+
+    let isChanged = false;
+    // One the model wrote may hold a hidden value, not an item's: `password: string` in its own code stays.
+    const shown = (text, isOwn, isWhole) => {
+      const key = `${isOwn ? 1 : 0}${isWhole ? 1 : 0}${text}`;
+      let out = shownAs.get(key);
+      if (out === undefined) {
+        out = hide(text);
+        if (isWhole) out = maskedFile(out);
+        else if (!isOwn) out = made.items(out);
+        shownAs.set(key, out);
+      }
+      if (out !== text) isChanged = true;
+      return out;
+    };
+    const deep = (node) =>
+      typeof node === "string" ? shown(node, true) : Array.isArray(node) ? node.map(deep) : node !== null && typeof node === "object" ? Object.fromEntries(Object.entries(node).map(([key, value]) => [key, deep(value)])) : node;
+    const all = (content, isOwn, isWhole) => (Array.isArray(content) ? content.map((part) => block(part, isOwn, isWhole)) : typeof content === "string" ? block(content, isOwn, isWhole) : content);
+    // A Read says other things too, such as that the file is gone or unchanged.
+    const isRead = (text, isWhole) => isWhole && NUMBERED.test(text);
+    const block = (part, isOwn, isWhole) => {
+      if (typeof part === "string") return shown(part, isOwn, isRead(part, isWhole));
+      if (part?.type === "text") return { ...part, text: shown(part.text, isOwn, isRead(part.text, isWhole)) };
+      if (part?.type === "tool_use") return { ...part, input: deep(part.input) };
+      if (part?.type === "document" && part.source?.type === "text") return { ...part, source: { ...part.source, data: shown(part.source.data, isOwn) } };
+      if (part?.type === "search_result") return { ...part, content: all(part.content, isOwn) };
+      if (part?.type === "image" && isWhole) {
+        isChanged = true;
+        return { type: "text", text: MARK };
+      }
+      if (part?.type !== "tool_result") return part;
+      const path = reads.get(part.tool_use_id);
+      return { ...part, content: all(part.content, false, path !== undefined && made.isHidden(wholeOf(path, where))) };
+    };
+    const out = {
+      ...body,
+      ...(body.system !== undefined && { system: all(body.system, false) }),
+      ...(body.messages !== undefined && { messages: body.messages.map((message) => ({ ...message, content: all(message.content, message.role === "assistant") })) }),
+    };
+    return isChanged ? out : undefined;
+  }
+
+  // One request at a time: one that overtook another still reading a hidden file would go out with its values.
+  let turn = Promise.resolve();
+  return {
+    troubles: () => [...troubles.values()],
+    // Under message threads a request carries a result without its call.
+    saw({ tool, tool_use_id, ...input }) {
+      if (tool === "Read" && tool_use_id !== undefined && typeof input.file_path === "string") reads.set(tool_use_id, input.file_path);
+      calls.push(...stringsOf(input));
+      if (calls.length > KEPT) calls = calls.slice(-KEPT);
+    },
+    // The request's body with everything the rules name hidden, or undefined where there is nothing to hide.
+    mask(body, rules, where) {
+      const mine = turn.then(() => mask(body, rules, where));
+      turn = mine.then(() => undefined, () => undefined);
+      return mine;
+    },
+  };
+}
+
+// A call's texts, a path among them as one quoted word.
+const stringsOf = (node) =>
+  typeof node === "string" ? (/^[^\n"]{1,400}$/.test(node) && !/\s-|[|;&*]/.test(node) ? [`"${node}"`, node] : [node]) : node !== null && typeof node === "object" ? Object.values(node).flatMap(stringsOf) : [];
+
+function textsOf(part) {
+  if (typeof part === "string") return [part];
+  if (part?.type === "text") return [part.text];
+  if (part?.type === "tool_use") return stringsOf(part.input);
+  if (part?.type === "tool_result") return [part.content ?? []].flat().flatMap(textsOf);
+  return [];
+}
+
+const SHELLS = new Set(["Bash", "PowerShell"]);
+const lined = (text) => String(text ?? "").replace(/\r\n/g, "\n");
+// What an Edit, MultiEdit or Write leaves of a file.
+function edited({ tool_name, tool_input: i = {} }, before) {
+  if (tool_name === "Write") return lined(i.content);
+  const edits = tool_name === "MultiEdit" ? (i.edits ?? []) : [i];
+  return edits.reduce((text, { old_string, new_string, replace_all }) => {
+    const [old, next] = [lined(old_string), () => lined(new_string)];
+    return replace_all ? text.replaceAll(old, next) : text.replace(old, next);
+  }, lined(before));
+}
+
+const isEdit = ({ tool_name }) => EDIT_TOOLS.has(tool_name) && tool_name !== "NotebookEdit";
+const isSame = (a, b) => a !== undefined && folded(a) === folded(b);
+
+// The rules an edit of a list takes away, or undefined for a call that edits no list. `read` answers null for a list that is there and cannot be read.
+export async function dropped(input, { rulesFiles, whole }, read) {
+  const written = input.tool_input?.file_path;
+  if (!isEdit(input) || typeof written !== "string") return undefined;
+  const path = whole(written);
+  const file = rulesFiles.find((one) => isSame(whole(one), path)) ?? (folded(path).endsWith(`/${RULES_NAME}`) ? path : undefined);
+  if (file === undefined) return undefined;
+  const before = await read(file);
+  if (before === null) return ["whatever the list holds, which cannot be read now"];
+  const kept = new Set(parseRules(edited(input, before ?? "")).lines);
+  return parseRules(before ?? "").lines.filter((line) => !kept.has(line));
+}
+
+const isOff = (text) => parseSwitches(text ?? "").secretMasking === "off";
+const isWriter = (name) => EDIT_TOOLS.has(name) || SHELLS.has(name) || /^mcp__.*(?:write|edit|create|update|append|patch|save|insert|replace)/i.test(name);
+
+// Refuses a call that would write the mask over the value behind it, and one that takes a rule away without the person's yes.
+// It stops an agent that takes the short way, not a program set on getting round it.
+export async function guard(input, { rulesFiles, switchesFile, rules, whole }, io) {
+  if (!rules.count) return;
+  const { tool_name, tool_input: i = {} } = input;
+  if (isWriter(tool_name) && JSON.stringify(i).includes(MARK))
+    return { deny: `[empstack] "${MARK}" stands for a real value the person hides from you ("secret masking"). Written to a file it would replace the real value. Change only the other lines, with Edit and an old_string that leaves the masked part out, or ask the person to make this change.` };
+  const command = SHELLS.has(tool_name) ? String(i.command ?? "") : "";
+  if (/secret-(?:masking\.txt|[\w-]*\*)/i.test(command) && (!isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command)))
+    return { deny: `[empstack] ${RULES_NAME} lists what the person hides from you. Change it with Edit or Write, not from the shell.` };
+  const gone = await dropped(input, { rulesFiles, whole }, io.read);
+  if (gone?.length && !(await io.ask(gone.join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
+  if (!isEdit(input) || switchesFile === undefined || !isSame(whole(switchesFile), whole(String(i.file_path ?? "")))) return;
+  const before = (await io.read(switchesFile)) ?? "";
+  if (!isOff(before) && isOff(edited(input, before)) && !(await io.ask(`everything (${rules.count} rules)`)))
+    return { deny: "[empstack] The person did not agree to turn secret masking off. Leave its line as it is." };
+}

@@ -25,6 +25,7 @@
 | `file collisions` | **`on`**, `off` | `off`: 실행 중인 다른 서브에이전트가 고친 파일을 고쳐도 경고하지 않습니다. |
 | `bug review` | **`on`**, `off` | `off`: 코드를 20줄 이상 더한 요청이, 그 코드를 쓰지 않은 에이전트의 버그 찾기 없이 끝납니다. |
 | `skill security check` | **`on opus medium`**, `off`. 모델은 `opus`, `sonnet`, `haiku`, `fable`, 추론 강도는 `low`, `medium`, `high` | `off`: 복사해 넣은 스킬을 읽어 보지 않고 실행하고, 패키지도 조회하지 않고 설치합니다. |
+| `secret masking` | **`on`**, `off` | `off`: `secret-masking.txt`의 규칙이 아무것도 가리지 않습니다. |
 | `skill pruning` | **`on`**, `off` | `off`: 쓰지 않는 스킬도 모두 설명과 함께 목록에 나옵니다. |
 | `skill pruning sessions` | 1~200, **`20`** | 스킬을 몇 세션 동안 부르지 않으면 설명을 뺄지 정합니다. |
 | `tool output fold` | **`on`**, `off` | `off`: 긴 명령 출력과 검색 결과가 이후 요청마다 통째로 실립니다. |

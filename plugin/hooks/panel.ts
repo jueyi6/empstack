@@ -132,7 +132,7 @@ export type SwitchRow = {
   // Claude Code applies it from settings.json; the rest are the switchboard's.
   isClaudeCode?: true
   link?: { company: Company; now: Link }
-  extra?: { value: string; isWarning?: boolean; edit?: { kind: 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string } }
+  extra?: { value: string; isWarning?: boolean; opens?: true; edit?: { kind: 'idleMin' | 'pruningSessions' | 'reader'; line: string; text: string } }
   // What a press on the value opens: a list for each part of it. isFree also takes a typed one.
   lists?: { parts: readonly Part[]; isFree?: true }
 }
@@ -679,6 +679,7 @@ export function switchesOf(
   suggestions?: Suggestions,
   archives?: boolean,
   updateFailure?: string,
+  maskRules = 0,
 ): SwitchesView {
   const unreadable = (name: string) => {
     const raw = board.unreadable.get(name)
@@ -720,6 +721,7 @@ export function switchesOf(
       lists: { parts: [{ value: board.skillCheckModel, options: READERS }, { value: board.skillCheckEffort, options: READER_EFFORTS }] },
     }
   }
+  const masking = (): SwitchRow => ({ ...setting('secretMasking', 'secret masking'), extra: { value: maskRules ? `${labels.rules}: ${maskRules}` : labels.noRules, opens: true } })
   const overlayRow = (): SwitchRow => ({
     ...setting('promptOverlay', 'system prompt overlay'),
     ...(overlay && started.promptOverlay === 'on'
@@ -858,7 +860,7 @@ export function switchesOf(
     delegation: [setting('mode', 'mode'), setting('approval', 'subagent approval'), setting('nestedSubagents', 'nested subagents')],
     sessions: [setting('nestedSessionStarts', 'nested sessions start sessions'), setting('sessionStartsAnyTurn', 'sessions start on any turn')],
     autonomous: [setting('autonomousScope', 'autonomous scope')],
-    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
+    checks: [setting('proseCheck', 'prose check'), setting('serialReads', 'serial reads'), setting('fileCollisions', 'file collisions'), setting('bugReview', 'bug review'), skillCheck(), masking(), skillPruning(), setting('toolOutputFold', 'tool output fold'), overlayRow()],
     guests: [...COMPANIES.flatMap(linkRow), ...modelRows, ...imageRow, ...(modelRows.length > 0 ? [setting('claudeFallback', 'claude fallback')] : [])],
     compaction: compactionRows,
     adaptive: setting('adaptiveAutocompact', 'adaptive autocompact'),
@@ -904,6 +906,7 @@ export function viewOf(
   suggestions?: Suggestions,
   archives?: boolean,
   updateFailure?: string,
+  maskRules?: number,
 ): View {
   const entries = (keys: Iterable<string>) => [...keys].flatMap(key => catalog.get(key) ?? [])
   const mark = (key: string): Mark => (seen.turn.has(key) ? 'active' : seen.session.has(key) ? 'used' : 'idle')
@@ -936,14 +939,14 @@ export function viewOf(
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
     })).filter(g => g.entries.length > 0),
-    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests, suggestions, archives, updateFailure),
+    switches: switchesOf(board, started, session, labels, isDesktopChanged, agentTypes, uncopied, ttl, keptDays, compaction, overlay, guests, suggestions, archives, updateFailure, maskRules),
   }
 }
 
 export type Labels = Record<
   | Group
   | 'jobs' | 'jobMonitor' | 'jobWorkflow' | 'jobSession'
-  | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'agentCalls' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
+  | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'agentCalls' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'rules' | 'noRules' | 'overlayWeak' | 'opened'
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop' | 'updateFailed'
   | 'cacheName' | 'cacheMain' | 'cacheSub' | 'badCache' | 'transcriptsName' | 'keptDays' | 'keptAppDays' | 'noLimit' | 'badDays' | 'badAppDays' | 'inputName' | 'suggestions' | 'archives'
@@ -962,7 +965,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
     jobs: 'Background', jobMonitor: 'monitor', jobWorkflow: 'workflow', jobSession: 'session',
     agentStart: 'start', agentWork: 'read', agentOut: 'wrote', agentTools: 'tools', agentCalls: 'tool calls', earlier: 'earlier',
-    all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
+    all: 'All playbooks and skills', none: 'none yet', rules: 'rules', noRules: 'no rules', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     model: 'Model', switches: 'Switches', modelsAuto: 'auto: the AI picks per call', modelsInherit: "inherit: the caller's model and effort", modelsCustom: 'custom: what you write, such as haiku low', callsName: 'non-interactive mode (claude -p)', claudeCodeLegend: "Claude Code's own settings (settings.json)", nextSession: '(next session)',
     thisSession: 'this session',
     delegationName: 'subagent delegation', sessionsName: 'nested sessions', autonomousName: 'autonomous runs', checksName: 'empstack specials', guestsName: 'GPT and Gemini', autocompactName: 'autocompact', builtinSizes: 'sessions · built-in subagents', agentSizes: 'by subagent type', modelsName: 'model · effort',
@@ -989,7 +992,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
     jobs: '백그라운드', jobMonitor: '감시', jobWorkflow: 'workflow', jobSession: '중첩 세션',
     agentStart: '시작', agentWork: '읽음', agentOut: '씀', agentTools: '도구', agentCalls: '도구 내역', earlier: '이전',
-    all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
+    all: '전체 목록', none: '아직 없음', rules: '규칙', noRules: '규칙 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     model: '모델', switches: '스위치', modelsAuto: 'auto: 호출마다 AI가 고름', modelsInherit: 'inherit: 띄운 쪽과 같은 모델·추론 강도', modelsCustom: 'custom: 직접 적은 값 (예: haiku low)', callsName: '비대화형 모드 (claude -p)', claudeCodeLegend: 'Claude Code 자체 설정 (settings.json)', nextSession: '(다음 세션)',
     thisSession: '이 세션',
     delegationName: '서브에이전트 위임', sessionsName: '중첩 세션', autonomousName: '무인 실행', checksName: 'empstack specials', guestsName: 'GPT · Gemini', autocompactName: 'autocompact', builtinSizes: '세션 · 기본 서브에이전트', agentSizes: '서브에이전트 종류별', modelsName: '모델 · 추론 강도',

@@ -5,6 +5,7 @@ import type { AgentInfo, PromptSubmitInput, SessionMessage } from 'claude-code'
 import { act, begin, carry, compacted, request, sizeOf } from '../../../plugin/hooks/compaction'
 import { CHECKPOINT_NOTE, CONTEXT_TOOL_DESCRIPTION } from '../../../plugin/hooks/lib/compaction.mjs'
 import { failKey } from '../../../plugin/hooks/lib/identity.mjs'
+import { TEMPLATE } from '../../../plugin/hooks/lib/secret-masking.mjs'
 import { SUMMARY_SHAPE } from '../../../plugin/hooks/lib/summary.mjs'
 import { TIPS } from '../../../plugin/hooks/lib/tips.mjs'
 import { NODE_FLAGS, applyMcpIdle } from '../../../plugin/hooks/lib/mcp-idle.mjs'
@@ -627,6 +628,19 @@ test("a read of empstack's own skill files needs no yes; every other answer stan
   expect(await check('Edit', { file_path: own })).toBe('ask')
   verdict = { decision: 'deny', reason: 'a deny rule' }
   expect(await check('Read', { file_path: own })).toBe('deny')
+})
+
+test('a read of the secret masking lists and the switchboard needs no yes, so Claude can add a rule in any project', async ($, on) => {
+  engine(on, { env: { HOME: '/home/me' } })
+  let decision = 'ask'
+  on('tool.check', () => ({ decision, reason: 'outside the working folder' }) as never)
+  await $.session.start(START)
+  const check = async (file_path: string) => ((await $.tool.check({ tool: 'Read', input: { file_path } } as never)) as { decision: string }).decision
+  const files = ['/home/me/.claude/empstack/secret-masking.txt', '/home/me/.claude/empstack/switches.md', '/repo/src/.claude/secret-masking.txt']
+  for (const file of files) expect([file, await check(file)]).toEqual([file, 'allow'])
+  expect(await check('/home/me/.claude/settings.json')).toBe('ask')
+  decision = 'deny'
+  expect(await check(files[0]!)).toBe('deny')
 })
 
 test('a playbook the session reads is its stage, with its steps and what comes next, on every surface', async ($, on) => {
@@ -1566,6 +1580,7 @@ const SETTINGS = [
   'file collisions: [on] · off',
   'bug review: [on] · off',
   'skill security check: [on] · off [opus medium]',
+  'secret masking: [on] · off [no rules]',
   'skill pruning: [on] · off [20]',
   'tool output fold: [on] · off',
   'system prompt overlay: [on] · off',
@@ -4239,6 +4254,33 @@ test('mcp idle pressed in the sidebar brings back the commented line, routes the
   expect(world.submitted[0]?.context ?? []).toEqual([])
 })
 
+test('the secret masking rule count opens the list, made with its guide the first time, and shows the rules once there are some', async ($, on) => {
+  const ran: (readonly string[])[] = []
+  const list = '/lists/secret-masking.txt'
+  const files = new Map<string, string>()
+  engine(on, { language: '{"language":"Korean"}', switches: '', disk: {}, env: { EMPSTACK_SECRETS_FILE: list }, run: (argv, disk) => {
+    ran.push(argv)
+    files.set(list, disk.get(list) ?? '')
+  } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(named(await switchRows(ui, '스위치'), 'secret masking')).toBe('secret masking: [on] · off [규칙 없음]')
+  await ui.press({ key: 'open:rules' })
+  await settled()
+  expect(ran.filter(argv => argv[0] === 'xdg-open')).toEqual([['xdg-open', list]])
+  expect(files.get(list)).toBe(TEMPLATE.Korean)
+  await ui.unmount()
+})
+
+test('the secret masking row counts the rules', async ($, on) => {
+  const list = '/lists/secret-masking.txt'
+  engine(on, { language: '{"language":"English"}', switches: '', disk: { [list]: '# note\n*.ini\npassword=\n' }, env: { EMPSTACK_SECRETS_FILE: list } })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(named(await switchRows(ui, 'Switches'), 'secret masking')).toBe('secret masking: [on] · off [rules: 2]')
+  await ui.unmount()
+})
+
 test('under the pointer, a sidebar item reveals what it does, and a value it can change underlines', async ($, on) => {
   const { root } = engine(on, { language: '{"language":"Korean"}', switches: EDIT_BOARD })
   await $.session.start(START)
@@ -4275,7 +4317,7 @@ test('under the pointer, a sidebar item reveals what it does, and a value it can
   expect(cardFor(nodes.find(node => node.type === 'Text' && textOf(node) === ' › 구현'))).toBe(TIPS.Korean['stage/Build'])
   // Every card is a tip, by the key the module drew it under; a key with no tip draws no card.
   const keyOf = new Map(Object.entries(TIPS.Korean).map(([key, text]) => [text, key]))
-  const pressable = nodes.filter(node => node.type === 'Button' && /^(set|edit|connect):/.test(String(node.props?.key ?? '')))
+  const pressable = nodes.filter(node => node.type === 'Button' && /^(set|edit|connect|open):/.test(String(node.props?.key ?? '')))
   expect(nodes.filter(isCard).map(card => textOf(card)).filter(text => !keyOf.has(text))).toEqual([])
   const switches = nodes.filter(node => String(node.props?.key ?? '').startsWith('switch:'))
   expect(switches.filter(node => !keyOf.has(cardFor(node) ?? '')).map(node => node.props?.key)).toEqual([])

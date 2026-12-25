@@ -24,6 +24,8 @@ import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './pane
 import { limitNote } from './plan-limits'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
+import { isModelCall } from './lib/secret-masking.mjs'
+import { masked, onlyAdds, readsLists, readRules, refusal } from './secret-masking'
 import { installRun } from './install-check'
 import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart, startOnAnyTurn } from './raise'
@@ -112,6 +114,7 @@ async function start($: EngineInterface, isInteractive: boolean) {
     readKeptDays($).catch(logged('days kept', false)),
     readCompaction($).catch(logged('compaction settings', false)),
     readSuggestions($).catch(logged('prompt suggestions', false)),
+    readRules($).catch(logged('secret masking', undefined)),
     begin($, isInteractive).catch(logged('compaction', undefined)),
     isAttended($).then(keepSpent).catch(logged('turn cost', undefined)),
     $.command.register({ name: COMMAND, description: 'Open the empstack sidebar: the workflow this session is in, and every skill and playbook' }).catch(logged(COMMAND, undefined)),
@@ -278,7 +281,13 @@ export const register: Register = (on, options) => {
   // The session-start note sends the model to these files, so reading them asks for no yes. A deny stays a deny.
   on('tool.check', { tool: ['Read', 'Bash'] }, async ($, e, next) => {
     const verdict = await next(e)
-    return verdict.decision === 'ask' && readsOwnSkills(e.tool, e.input, $.plugin.root) ? { decision: 'allow', reason: "a read of empstack's own skill files" } : verdict
+    if (verdict.decision !== 'ask') return verdict
+    if (readsOwnSkills(e.tool, e.input, $.plugin.root)) return { decision: 'allow', reason: "a read of empstack's own skill files" }
+    return (await readsLists($, e.tool, e.input as Record<string, any>).catch(() => false)) ? { decision: 'allow', reason: 'a read of the secret masking lists or the switchboard' } : verdict
+  })
+  on('tool.check', { tool: ['Edit', 'Write'] }, async ($, e, next) => {
+    const verdict = await next(e)
+    return verdict.decision === 'ask' && (await onlyAdds($, e.tool, e.input as Record<string, any>).catch(() => false)) ? { decision: 'allow', reason: 'adds a secret masking rule' } : verdict
   })
   on('tool.call', { tool: PLAN_TOOLS }, async ($, e, next) => {
     const result = await next(e)
@@ -300,8 +309,17 @@ export const register: Register = (on, options) => {
     },
     (e, out) => withNote(e, out, board.toolOutputFold !== 'off'),
   )
-  // The engine takes one http.fetch hook without a matcher, so the system prompt overlay and tool output fold share it.
-  on('http.fetch', async ($, e, next) => {
+  // The engine takes one http.fetch hook without a matcher, so secret masking, the system prompt overlay and tool output fold share it.
+  on('http.fetch', async ($, sent, next) => {
+    let e = sent
+    // Before all else, so no plugin's request, bridge or saved copy gets what the person hides.
+    if (board.secretMasking !== 'off' && isModelCall(e.url, e.init))
+      try {
+        e = await masked($, e)
+      } catch (error) {
+        report($, 'secret masking', error)
+        return refusal(error)
+      }
     if (next.origin?.plugin !== 'engine') return next(e)
     if (isCount(e.url, e.init)) return routed($, e, next, next)
     if (!isMessages(e.url, e.init)) return next(e)

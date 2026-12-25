@@ -119,6 +119,7 @@ Every skill runs as `/empstack:<name>`. The **Starts** column says who starts it
 | [`setup`](../plugin/skills/setup/SKILL.md) | Checks Node and Python, writes the switchboard where you pin each subagent's model and effort, choose how much gets delegated, and set autocompact sizes, and offers the short main agent. | You |
 | [`language`](../plugin/skills/language/SKILL.md) | `/empstack:language <language>` sends replies that come back in English to be rewritten in your language, or `off` stops it. | You |
 | [`prompt-overlay`](../plugin/skills/prompt-overlay/SKILL.md) | `/empstack:prompt-overlay <what to change>` writes your own find-and-replace rule over the system prompt or a tool description into `~/.claude/empstack/prompt-overlay.md`; it applies from the next session while `system prompt overlay` is on. | Claude |
+| [`secret-masking`](../plugin/skills/secret-masking/SKILL.md) | Adds or lists the rules that [hide files and values from Claude](features.md#secret-masking). | You |
 
 ### TokenEconomizer
 

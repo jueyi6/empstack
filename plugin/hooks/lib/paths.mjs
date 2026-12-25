@@ -40,6 +40,7 @@ const inClaudeDir = (env, home, ...parts) => {
 };
 export const switchesFile = (env, home) => env.EMPSTACK_SWITCHES_FILE || inClaudeDir(env, home, "empstack", "switches.md");
 export const overlayRulesFile = (env, home) => env.EMPSTACK_OVERLAY_FILE || inClaudeDir(env, home, "empstack", "prompt-overlay.md");
+export const secretsFile = (env, home) => env.EMPSTACK_SECRETS_FILE || inClaudeDir(env, home, "empstack", "secret-masking.txt");
 export const languageFile = (env, home) => env.EMPSTACK_LANGUAGE_FILE || inClaudeDir(env, home, "empstack", "language.json");
 
 // TokenEconomizer's state folder, as its paths.py finds it.

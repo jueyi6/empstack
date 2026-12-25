@@ -122,3 +122,5 @@
 {"id":"r156","lang":"en","expected":"skill:prompt-overlay","text":"Make your system prompt say that every commit message must be in Korean, for all my future sessions."}
 {"id":"r157","lang":"ko","expected":"skill:prompt-overlay","text":"오버레이가 뭐임? 한번 보여줘"}
 {"id":"r158","lang":"en","expected":"skill:prompt-overlay","text":"What rules do I have in my system prompt overlay right now?"}
+{"id":"r159","lang":"ko","expected":"skill:secret-masking","text":"이 프로젝트 ini 파일들은 너한테 안 보이게 가려줘."}
+{"id":"r160","lang":"en","expected":"skill:secret-masking","text":"Don't let yourself see anything inside the customers folder from now on."}

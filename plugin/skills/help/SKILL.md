@@ -13,7 +13,7 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 - That skill names the task's stage and its playbook: **Wayfind** (Wayfinder) when the work is too big for one session and the way is unclear, **Decide** (Prototype, Investigation, or `grill`) when what to build is still open, **Decompose** (Decomposition) when settled work is to be split into tickets, **Build** for a change to make, and **Ship** for a change to land. Each playbook ends by naming the next. The Playbooks section of [`empstack`](../empstack/SKILL.md) lists every playbook, each at `../empstack/playbooks/<title in kebab case>.md`; [`build.md`](../empstack/references/build.md) lists the principles and when each applies, each at `../principle-<title>/SKILL.md`.
 - empstack has no planning mode. Asking for a plan runs [`grill`](../grill/SKILL.md); Decomposition then splits the settled work into tickets and publishes them without building them.
 - The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help` and `diagram` for questions outside a task, `prompt-overlay` for the person's own find-and-replace rules over the system prompt and tool descriptions, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
-- These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `recall`, `sharpen` and `no-prose`.
+- These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `recall`, `sharpen`, `no-prose` and `secret-masking`, which hides the files and values the person names from Claude.
 - Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` the first spawn of each request opens a dialog: run as planned, move every spawn to Sonnet or Haiku, or refuse.
 
 ## Setup
@@ -47,6 +47,7 @@ The default answer is `/empstack:empstack`. Name another skill only when the use
 | Know why code is shaped this way, or where a number came from | [`/empstack:why`](../why/SKILL.md) |
 | Understand a change or subsystem, explained plainly | [`/empstack:teach`](../teach/SKILL.md) |
 | Draw a flow, structure or plan as a color picture | [`/empstack:diagram`](../diagram/SKILL.md) |
+| Keep a file, password or key out of Claude's sight | [`/empstack:secret-masking`](../secret-masking/SKILL.md) `<what to hide>` |
 | Catch up on their own recent work on a topic | [`/empstack:recall`](../recall/SKILL.md) |
 | Prove a change safe for readers no test covers: stored data, another process or language, a library's behavior, timing | [`/empstack:blast-radius`](../blast-radius/SKILL.md) |
 | Settle types and module shape before code that crosses a function boundary | [`/empstack:architect`](../architect/SKILL.md) |

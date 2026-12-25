@@ -3,6 +3,8 @@ import type { EngineInterface, Register, ToolCallInput, ToolCallResult } from 'c
 import { report } from './config'
 import { io } from './io'
 import { preToolUse } from './lib/pretool.mjs'
+import { guarded, saw } from './secret-masking'
+import { board } from './switches'
 
 
 const RESERVED = new Set(['tool', 'tool_use_id', 'agentId', 'requestMeta', 'consent'])
@@ -29,6 +31,11 @@ export const register = (
   answered: (e: ToolCallInput, out: ToolCallResult) => ToolCallResult = (e, out) => out,
 ) => {
   on('tool.call', async ($, e, next) => {
+    if (board.secretMasking !== 'off') {
+      saw($, e)
+      const refused = await guarded($, e).catch(error => void report($, 'secret masking', error, true))
+      if (refused) return refused
+    }
     const result = await check($, e).catch(error => {
       report($, 'PreToolUse', error, true)
       return {} as Awaited<ReturnType<typeof preToolUse>>

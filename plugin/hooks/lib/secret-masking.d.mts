@@ -1,0 +1,28 @@
+export type Rules = { files: string[]; items: string[]; count: number; lines: string[] }
+type Files = {
+  stat(path: string): Promise<{ mtimeMs?: number; size: number; kind?: string } | undefined>
+  read(path: string): Promise<string>
+  list(path: string): Promise<{ name: string; kind: string }[]>
+}
+export declare const MARK: string
+export declare const RULES_NAME: string
+export declare const TEMPLATE: Record<'English' | 'Korean', string>
+type Where = { root: string; home?: string; isWindows: boolean }
+type Call = { tool_name: string; tool_input?: Record<string, any> }
+type Lists = { rulesFiles: string[]; whole: (path: string) => string }
+export declare function wholeOf(path: string, where: Where): string
+export declare function isModelCall(url: string, init: unknown): boolean
+export declare function parseRules(text: string | undefined): Rules
+export declare function valuesOf(text: string, path?: string): { values: Set<string>; pairs: Map<string, string> }
+export declare function masker(fs: Files): {
+  troubles(): string[]
+  saw(call: { tool: string; tool_use_id?: string; [input: string]: unknown }): void
+  mask(body: any, rules: Rules, where: Where): Promise<any>
+}
+type Read = (path: string) => Promise<string | null | undefined>
+export declare function dropped(input: Call, at: Lists, read: Read): Promise<string[] | undefined>
+export declare function guard(
+  input: Call,
+  at: Lists & { switchesFile: string | undefined; rules: Rules },
+  io: { read: Read; ask(what: string): Promise<boolean> },
+): Promise<{ deny: string } | undefined>

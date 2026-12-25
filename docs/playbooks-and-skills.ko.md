@@ -119,6 +119,7 @@
 | [`setup`](../plugin/skills/setup/SKILL.md) | Node와 Python을 확인하고 스위치보드를 씁니다. 서브에이전트마다 모델과 추론 강도를 고정하고, 위임 정도와 자동 압축 크기를 정하는 곳입니다. 짧은 메인 에이전트도 권합니다. | 사용자 |
 | [`language`](../plugin/skills/language/SKILL.md) | `/empstack:language <언어>`로 영어로 나온 답을 그 언어로 다시 쓰게 하고, `off`로 끕니다. | 사용자 |
 | [`prompt-overlay`](../plugin/skills/prompt-overlay/SKILL.md) | `/empstack:prompt-overlay <바꿀 내용>`으로 시스템 프롬프트나 도구 설명에 씌울 내 찾아 바꾸기 규칙을 `~/.claude/empstack/prompt-overlay.md`에 씁니다. `system prompt overlay`가 켜져 있으면 다음 세션부터 적용됩니다. | Claude |
+| [`secret-masking`](../plugin/skills/secret-masking/SKILL.md) | [파일과 값을 Claude에게 가리는](features.ko.md#비밀-가리기) 규칙을 추가하거나 보여 줍니다. | 사용자 |
 
 ### TokenEconomizer
 

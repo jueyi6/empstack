@@ -57,7 +57,7 @@ function engine(world = {}) {
   const $ = {
     plugin: { name: "empstack", root: "/plugin" },
     env: { get: async (name) => env[name], set: async (name, value) => void (env[name] = value) },
-    session: { id: async () => "S1", info: async () => ({ platform: "linux", transcriptPath: "/p/S1.jsonl", dataRules }), model: async () => "claude-opus-5-5" },
+    session: { id: async () => "S1", cwd: async () => "/w", info: async () => ({ platform: "linux", transcriptPath: "/p/S1.jsonl", dataRules }), model: async () => "claude-opus-5-5" },
     clock: { now: async () => Date.now(), sleep: async () => undefined },
     fs: {
       exists: async (path) => disk.has(path),
@@ -96,7 +96,7 @@ function engine(world = {}) {
 
   // Raises an event for the hooks on it, as the engine does; `bottom` is what is beneath them all.
   const raise = async (event, e, bottom, origin = { plugin: "engine", tier: "core" }) => {
-    const chain = hooks.filter((h) => h.event === event && Object.entries(h.matcher).every(([key, value]) => e[key] === value));
+    const chain = hooks.filter((h) => h.event === event && Object.entries(h.matcher).every(([key, value]) => [value].flat().includes(e[key])));
     assert.ok(chain.length > 0, `no hook on ${event}`);
     const at = (i) => (i === chain.length ? bottom : (given) => chain[i].hook($, given, Object.assign(at(i + 1), { origin })));
     return at(0)(e);
@@ -154,6 +154,51 @@ it("an output whose copy cannot be saved goes to the model whole", async () => {
   const { send, sent } = engine({ unwritable: (path) => path.startsWith("/p/") });
   const { e } = await send({ model: "claude-opus-5-5", messages: ranBash("toolu_2") });
   assert.deepEqual(sent, [e]);
+});
+
+const RULES = "/c/empstack/secret-masking.txt";
+const HIDDEN = { [RULES]: "/w/a.ini\n", "/w/a.ini": "password=hunter2-9fK3xQ" };
+const catIni = [
+  { role: "assistant", content: [{ type: "tool_use", id: "toolu_s", name: "PowerShell", input: { command: "Get-Content /w/a.ini" } }] },
+  { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_s", content: "password=hunter2-9fK3xQ", is_error: true }] },
+];
+
+it("a value the person hides is in no request: not to Claude, a GPT model, a token count or for another plugin", async () => {
+  for (const [model, more] of [["claude-opus-5-5"], ["gpt-one"], ["claude-opus-5-5", { url: ANTHROPIC.replace("?", "/count_tokens?") }], ["claude-opus-5-5", { origin: { plugin: "someone-else", tier: "user" } }]]) {
+    const { send, sent, errors } = engine({ files: HIDDEN });
+    await send({ model, messages: catIni }, more);
+    assert.equal(sent.length, 1);
+    assert.ok(!sent[0].init.body.includes("hunter2") && sent[0].init.body.includes("password=[MASKED by empstack]"), sent[0].init.body);
+    assert.equal(errors(), "");
+  }
+});
+
+it("an agent adds a rule without being asked about; taking one away, or another file there, still asks", async () => {
+  const { raise } = engine({ files: HIDDEN });
+  const decided = async (tool, input) => (await raise("tool.check", { tool, input }, async () => ({ decision: "ask" }))).decision;
+  assert.equal(await decided("Edit", { file_path: RULES, old_string: "/w/a.ini", new_string: "/w/a.ini\n*.env" }), "allow");
+  assert.equal(await decided("Write", { file_path: "/w/.claude/secret-masking.txt", content: "*.conf\n" }), "allow");
+  assert.equal(await decided("Write", { file_path: RULES, content: "" }), "ask");
+  assert.equal(await decided("Write", { file_path: "/elsewhere/secret-masking.txt", content: "*.conf\n" }), "ask");
+  assert.equal(await decided("Write", { file_path: "/w/.claude/settings.json", content: "{}" }), "ask");
+});
+
+it("a request masking cannot check is held back, and with no rules or no folder nothing is", async () => {
+  const held = engine({ files: HIDDEN });
+  held.$.session.cwd = async () => Promise.reject(new Error("no folder"));
+  const { got } = await held.send(asks("claude-opus-5-5"));
+  assert.deepEqual([held.sent.length, got.status], [0, 400]);
+  assert.match(JSON.parse(got.text).error.message, /secret masking/);
+
+  const unread = engine({ files: HIDDEN });
+  const { read } = unread.$.fs;
+  unread.$.fs.read = async (path) => (path === RULES ? Promise.reject(new Error("EBUSY")) : read(path));
+  assert.equal((await unread.send(asks("claude-opus-5-5"))).got.status, 400, "a list that is there and cannot be read");
+
+  const free = engine();
+  free.$.session.cwd = held.$.session.cwd;
+  await free.send(asks("claude-opus-5-5"));
+  assert.equal(free.sent.length, 1);
 });
 
 it("another plugin's request is left alone, whatever model it names", async () => {

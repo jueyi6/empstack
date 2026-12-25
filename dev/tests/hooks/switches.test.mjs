@@ -39,13 +39,13 @@ const BOARD = [
 
 const AUTO = { model: "auto" };
 
-const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "forbid", sessionStartsAnyTurn: "off", autonomousScope: "goal", sidebar: "start", sidebarLanguage: "auto", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillPruning: "on", skillCheck: "on", skillCheckModel: "opus", skillCheckEffort: "medium", toolOutputFold: "on", claudeFallback: "on", promptOverlay: "on", cliUpdate: "on" };
+const DEFAULTS = { mode: "balanced", approval: "off", nestedSubagents: "autopilot", nestedSessionStarts: "forbid", sessionStartsAnyTurn: "off", autonomousScope: "goal", sidebar: "start", sidebarLanguage: "auto", adaptiveAutocompact: "on", proseCheck: "on", serialReads: "on", fileCollisions: "on", bugReview: "on", skillPruning: "on", skillCheck: "on", skillCheckModel: "opus", skillCheckEffort: "medium", secretMasking: "on", toolOutputFold: "on", claudeFallback: "on", promptOverlay: "on", cliUpdate: "on" };
 
 const brief = (line) => `Read /x/worker.md before anything else.\n\nGoal: fix it.\n${line}\nTask: the rest.`;
 
 test("the delegation settings read from the board, and a missing board gives the defaults", () => {
   const { models, autocompact, agentAutocompact, guestModel, mcpIdle, mcpIdleKeep, skillPruningSessions, unreadable, ...settings } = parseSwitches(BOARD);
-  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "forbid", sessionStartsAnyTurn: "off", autonomousScope: "nearby", sidebar: "off", sidebarLanguage: "auto", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillPruning: "off", skillCheck: "on", skillCheckModel: "opus", skillCheckEffort: "medium", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", cliUpdate: "on" });
+  assert.deepEqual(settings, { mode: "balanced", approval: "on", nestedSubagents: "off", nestedSessionStarts: "forbid", sessionStartsAnyTurn: "off", autonomousScope: "nearby", sidebar: "off", sidebarLanguage: "auto", adaptiveAutocompact: "on", proseCheck: "off", serialReads: "off", fileCollisions: "off", bugReview: "off", skillPruning: "off", skillCheck: "on", skillCheckModel: "opus", skillCheckEffort: "medium", secretMasking: "on", toolOutputFold: "off", claudeFallback: "off", promptOverlay: "on", cliUpdate: "on" });
   const { models: none, autocompact: noAutocompact, agentAutocompact: noSub, guestModel: noGuest, mcpIdle: noIdle, mcpIdleKeep: noKeep, skillPruningSessions: noFold, unreadable: none2, ...defaults } = parseSwitches("");
   assert.deepEqual([noIdle, noKeep, none2.size], [undefined, [], 0]);
   assert.deepEqual([noAutocompact, noSub, noGuest], [{}, new Map(), {}]);
@@ -272,6 +272,7 @@ test("each setting lists every value it takes, its fallback among them", () => {
     proseCheck: ["on", "off"],
     serialReads: ["on", "off"],
     fileCollisions: ["on", "off"],
+    secretMasking: ["on", "off"],
     bugReview: ["on", "off"],
     skillPruning: ["on", "off"],
     skillCheck: ["on", "off"],

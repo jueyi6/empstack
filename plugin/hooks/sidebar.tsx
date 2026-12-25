@@ -14,6 +14,7 @@ import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
+import { openRules, ruleCount } from './secret-masking'
 import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, jobLine, limitRows, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
@@ -395,7 +396,7 @@ export const register = (on: Parameters<Register>[0]) => {
         ? []
         : [
             <Text key="extra-gap" dimColor> </Text>,
-            extra.edit ? field(extra.edit, false, lists) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
+            extra.edit ? field(extra.edit, false, lists) : extra.opens ? pressLink('open:rules', `[${extra.value}]`, () => openRules($, labels === LABELS.Korean ? 'Korean' : 'English')) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
           ]
     // Under the row, so a narrow pane still holds the row on one line.
     const lists = (row: SwitchRow, indent: number) => {
@@ -524,7 +525,7 @@ export const register = (on: Parameters<Register>[0]) => {
         return [company, { link, ...(guest && { id: guest.id, models: guest.models.map(model => model.id), images: guest.images?.map(model => model.id) }) }]
       }),
     )
-    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives, updateFailure)
+    const view = viewOf(catalog, seen, board, started, session, labels, isRestartDue, agentTypes(), uncopied(), cacheTtl, keptDays, compaction, overlayHealth(), guestsHere, suggestions, archives, updateFailure, ruleCount())
     const fullWidth = switchNameWidth(view.switches)
     // Half of a terminal's pane at most, so the values keep room beside the names.
     const nameWidth = isTerminal ? Math.min(fullWidth, Math.max(20, Math.floor(e.props.bodyColumns / 2) - 2)) : fullWidth

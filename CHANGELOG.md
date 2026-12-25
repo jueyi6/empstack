@@ -4,6 +4,7 @@
 
 ### Added
 
+- `secret masking`: files, folders and items you list in `secret-masking.txt` reach the model as `[MASKED by empstack]`, however they were read: the Read tool, a shell command, a script, a failed command, a subagent. The rule count in the sidebar opens the list. `/empstack:secret-masking <what to hide>` has Claude add the rule; taking one away asks you.
 - Sidebar: a Background group lists what else the session has running: background commands, monitors, workflows, nested sessions, and any other task Claude Code names as a turn ends, each with its start, time taken and how it ended. It stays when the session is opened again.
 
 ### Changed

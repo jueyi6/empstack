@@ -27,6 +27,7 @@ export type Switchboard = {
   skillCheck: 'on' | 'off'
   skillCheckModel: 'opus' | 'sonnet' | 'haiku' | 'fable'
   skillCheckEffort: 'low' | 'medium' | 'high'
+  secretMasking: 'on' | 'off'
   toolOutputFold: 'on' | 'off'
   claudeFallback: 'on' | 'off'
   promptOverlay: 'on' | 'off'

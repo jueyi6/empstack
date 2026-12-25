@@ -4,7 +4,7 @@
 
 What empstack does on its own once it is installed, how each part works, and what was measured. Most parts have a switch in `~/.claude/empstack/switches.md`; [the sidebar](#empstack-sidebar) shows the switches and changes nearly all of them with a click. [Reference](reference.md) lists every switch, what leaves your computer and what spends money or plan use on its own.
 
-- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Test runs](#test-runs), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check)
+- [Keeping the work on track](#keeping-the-work-on-track): [Loop guard](#loop-guard), [Root scans](#root-scans), [Finish checks](#finish-checks), [Test runs](#test-runs), [Prose check](#prose-check), [Autonomous scope](#autonomous-scope), [Reply-language check](#reply-language-check), [Skill security check](#skill-security-check), [Secret masking](#secret-masking)
 - [Saving tokens](#saving-tokens): [At a glance](#at-a-glance), [Tool pruning](#tool-pruning), [Deferred tools](#deferred-tools), [Skill pruning](#skill-pruning), [Repository facts](#repository-facts), [System prompt overlay](#system-prompt-overlay), [Tool output fold](#tool-output-fold), [Repeat reads](#repeat-reads), [Serial reads](#serial-reads)
 - [Context and compaction](#context-and-compaction): [Adaptive autocompact](#adaptive-autocompact), [Autocompact size per model](#autocompact-size-per-model), [Compaction](#compaction)
 - [Subagents and sessions](#subagents-and-sessions): [Model routing](#model-routing), [GPT and Gemini models](#gpt-and-gemini-models), [Delegation approval](#delegation-approval), [Spawn guard](#spawn-guard), [File collisions](#file-collisions), [Model calls in the shell](#model-calls-in-the-shell), [Sessions the agent starts](#sessions-the-agent-starts), [Nested sessions](#nested-sessions)
@@ -98,6 +98,22 @@ The same switch covers install commands, whether or not a skill is involved. Bef
 The names and versions go to `api.osv.dev`. A name without an exact version, an `@scope/name` and any PyPI name go first to `registry.npmjs.org`, `data.jsdelivr.com` or `pypi.org`, and a name they do not have is not sent on. Packages from a registry of your own, set by an option, `.npmrc`, `.yarnrc.yml` or pip's settings, are not looked up, and a note says so. A lock file's names go to `api.osv.dev` directly, except those it or your settings place at another registry. Under the data rules above, nothing is sent.
 
 Nothing runs in the background: the check looks at a shell command only when Claude calls one. Over 8,532 real commands of one computer that took about 0.002 ms at the median and about 5 ms at most, and 14 of them (0.16%) were installs that waited for a list, 0.2 to 2 seconds the first time.
+
+### Secret masking
+
+On by default, and it hides nothing until there is a rule; `secret masking: off` turns it off. You list files, folders and item names in `~/.claude/empstack/secret-masking.txt` (every project) or `.claude/secret-masking.txt` (one project), one per line, such as `*.ini`, `customers/` or `password=`. The rule count in the sidebar opens the first list, which starts with a short guide and no rules. `/empstack:secret-masking <what to hide>` has Claude add the rule for you; an edit that takes one away asks you.
+
+A `deny` rule for file reads covers the Read tool and the shell commands Claude Code recognizes, so a script still reads the file. Masking works on the request instead: whatever way a value was read, it leaves for the model as `[MASKED by empstack]`, in failed commands, attached files, subagents and requests to GPT and Gemini models too. Files stay as they are, and programs that Claude runs get the real values. A call that would write the mask into a file is refused. When the list itself cannot be read, requests are held back with the reason; a listed file that cannot be read, or is over 8 MB, is told in a message and the work goes on.
+
+What it does not do:
+
+- It hides what the model sees. A command can still send a value elsewhere, and encoded or split values are not recognized.
+- A value under 5 characters, or a plain word such as `debug`, is hidden beside its name (`mode=debug`) and in a direct read of the file, not where it stands alone.
+- PDFs, and images other than one Claude reads directly, are not covered.
+- A multi-line value cut off before its closing quote is hidden by an item rule only to the end of its line.
+- Values are kept in memory only. Resume a session after a listed file was changed or deleted, and the old value in its history is not known.
+- The yes for taking a rule away covers Claude's edits and plain shell commands, not a program that deletes the list.
+- Your screen and the transcript on your computer show the real values.
 
 ## Saving tokens
 
@@ -383,7 +399,7 @@ The idea comes from [Freehand](https://arxiv.org/abs/2612.02442): give a capable
 
 [`empstack:slim`](../plugin/agents/slim.md) is a main agent of about 1.4k characters that keeps Claude Code's safety and reporting rules, in place of the default system prompt of about 11k. On Opus 5.6 and Sonnet 5.6 the system prompt overlay takes out its rule to ask before hard-to-undo actions, which Claude Code gives every model but those two. `/empstack:setup` offers it and, on yes, writes `"agent": "empstack:slim"` to `~/.claude/settings.json`; take the line out to get the default prompt back. What other plugins add to the system prompt is dropped with the default prompt. It leaves out Glob and Grep, which `rg` in the shell covers. Every other tool stays, and a deferred one is a ToolSearch away. With auto memory on, the session-start note adds the memory rules the agent leaves out. With empstack turned off or removed, Claude Code passes over the line and starts with its default prompt. A session in the desktop app itself was not measured. The app adds guidance of its own to the prompt, and no plugin setting removes it.
 
-The model's skill listing shows 5 skills: the entry skill, plus `help`, `diagram`, `adaptive-autocompact` and `prompt-overlay` for requests made outside a task. The other 50 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup`, `recall`, `sharpen` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (4,000 characters), each listed skill's description (150), each agent description (250), the session-start note (1,305, the plugin folder path aside) and the `adaptive-autocompact` tool's description (660).
+The model's skill listing shows 5 skills: the entry skill, plus `help`, `diagram`, `adaptive-autocompact` and `prompt-overlay` for requests made outside a task. The other 51 skills and commands cost nothing until a step opens one. A few of them start only when you type them, such as `setup`, `recall`, `sharpen`, `secret-masking` and the TokenEconomizer commands, and `dev/tools/check.mjs` fails on a skill that nothing starts. It also holds every always-loaded text to a size budget: the entry skill (4,000 characters), each listed skill's description (150), each agent description (250), the session-start note (1,305, the plugin folder path aside) and the `adaptive-autocompact` tool's description (660).
 
 The session-start note sends the model to files in the plugin's own `skills` folder, and in the default and `acceptEdits` modes Claude Code would ask you before each one. empstack answers yes for those alone: a Read inside that folder, or a shell command that is only a `cat` or `head` of `.md` files in it. Your deny rules, writes and every other folder stay as Claude Code decides.
 

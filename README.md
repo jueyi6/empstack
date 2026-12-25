@@ -49,7 +49,7 @@
 - **A playbook for each kind of task.** Claude names the stage a task is at and opens the one of 17 playbooks that fits. A bug fix starts from a reproduction, and a UI or CLI change is proved by driving the real app.
 - **Unfinished work goes back.** A turn that ends with open plan items is sent back to finish. A request that added 20 or more lines of code gets a bug hunt by an agent that did not write them.
 - **Loops stop early.** A call that failed three times with the same input is refused on the next try.
-- **Prompts stay small.** The skill listing shows 5 of 55 skills, and the other 50 cost nothing until a step opens one. `/empstack:setup` also offers a short system prompt in place of the default one.
+- **Prompts stay small.** The skill listing shows 5 of 56 skills, and the other 51 cost nothing until a step opens one. `/empstack:setup` also offers a short system prompt in place of the default one.
 - **Each repository learns from its own sessions.** Tools it leaves unused are no longer loaded, and one comes back in the same session when the model searches for it. A failure that keeps repeating is told at session start.
 - **Each subagent runs on the model its job needs.** The agent that starts it picks the model and effort for that job, unless you pinned them.
 - **GPT and Gemini too.** Connect ChatGPT or a Gemini key once in the sidebar, and their models run the conversation or any subagent inside Claude Code, with its tools and permissions. When one cannot answer, Claude takes over and says why.
@@ -178,7 +178,7 @@ echo "Reply with the single word OK." | claude -p --model haiku --effort low --m
 | --- | --- |
 | [Features](docs/features.md) | Everything that runs on its own, its switches and its measurements. |
 | [Reference](docs/reference.md) | Every switch, what leaves your computer, and what spends money or plan use on its own. |
-| [Playbooks and skills](docs/playbooks-and-skills.md) | All 17 playbooks and 55 skills, and what starts each. |
+| [Playbooks and skills](docs/playbooks-and-skills.md) | All 17 playbooks and 56 skills, and what starts each. |
 | [Development](docs/development.md) | How empstack is built, the repository layout, tests, and porting from upstream. |
 | [Changelog](CHANGELOG.md) | What each release changed. |
 
