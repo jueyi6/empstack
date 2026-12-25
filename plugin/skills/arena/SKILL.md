@@ -24,7 +24,7 @@ Spawn all runners in one message as `general-purpose`. Each brief has the task, 
 
 ## Judge
 
-1. Prefer a model family other than yours and the runners' (`fable`, `opus`, `sonnet` or `haiku`), with a lens no runner had. It scores each candidate, by path label, on each criterion and recommends a base.
+1. Pick a model at least as strong as yours, since a hook refuses a weaker judge, and from a family other than yours and the runners' when one qualifies. Give it a lens no runner had. It scores each candidate, by path label, on each criterion and recommends a base.
 2. Spawn it as soon as every runner has reported, and go straight to Synthesize without waiting. Its brief says not to edit files and carries `Switch: arena cross-judge`.
    - The judge fails → go on without it.
 
