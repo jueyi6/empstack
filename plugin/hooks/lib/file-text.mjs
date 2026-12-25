@@ -19,12 +19,24 @@ function cp949() {
   return syllables;
 }
 
-// What is no syllable, such as a Hanja, comes out as U+FFFD.
+// What is no syllable, such as a Hanja, comes out as U+FFFD. `isPartly`: some did, or most syllables are the uncommon ones, as Shift-JIS and Windows-1252 read.
 function fromCp949(bytes) {
   const letters = cp949();
   const parts = [];
-  for (let i = 0; i < bytes.length; i++) parts.push(bytes[i] < 0x80 ? String.fromCharCode(bytes[i]) : (letters.get((bytes[i] << 8) | bytes[++i]) ?? "\uFFFD"));
-  return parts.join("");
+  let [common, uncommon, lost] = [0, 0, 0];
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] < 0x80) {
+      parts.push(String.fromCharCode(bytes[i]));
+      continue;
+    }
+    const [lead, trail] = [bytes[i], bytes[++i]];
+    const letter = letters.get((lead << 8) | trail);
+    if (letter === undefined) lost++;
+    else if (lead >= 0xb0 && trail >= 0xa1) common++;
+    else uncommon++;
+    parts.push(letter ?? "\uFFFD");
+  }
+  return { text: parts.join(""), isPartly: lost > 0 || uncommon > common };
 }
 
 function fromUtf16(bytes, isBig) {
@@ -34,6 +46,46 @@ function fromUtf16(bytes, isBig) {
 }
 
 const utf8 = (bytes) => new TextDecoder().decode(bytes);
+
+const isAscii = (byte) => (byte >= 32 && byte < 127) || byte === 9 || byte === 10 || byte === 13;
+// Four ASCII bytes in a row: no UTF-16 of a language that writes with spaces.
+const isRun = (bytes, at) => isAscii(bytes[at]) && isAscii(bytes[at + 1]) && isAscii(bytes[at + 2]) && isAscii(bytes[at + 3]);
+
+// UTF-16 that another program appended bytes to, or the other way round: PowerShell 5.1 writes UTF-16 and Git Bash does not.
+function fromMixed(bytes, isBig, isWide) {
+  const parts = [];
+  const narrow = (from, to) => {
+    const text = utf8(bytes.subarray(from, to));
+    parts.push(text.includes("\uFFFD") ? fromCp949(bytes.subarray(from, to)).text : text);
+  };
+  for (let at = 0; at < bytes.length; ) {
+    if (isWide && !isRun(bytes, at)) {
+      if (at + 1 < bytes.length) parts.push(String.fromCharCode(isBig ? (bytes[at] << 8) | bytes[at + 1] : bytes[at] | (bytes[at + 1] << 8)));
+      at += 2;
+      continue;
+    }
+    const nul = bytes.indexOf(0, at);
+    // One NUL alone stands between two texts, as in /proc/<pid>/environ.
+    const isAlone = nul >= 0 && nul + 2 < bytes.length && bytes[nul + 2] !== 0;
+    const end = nul < 0 ? bytes.length : isBig || isAlone ? nul : Math.max(at, nul - 1);
+    narrow(at, end);
+    if (isAlone) parts.push("\n");
+    at = isAlone ? nul + 1 : end;
+    isWide = nul >= 0 && !isAlone;
+  }
+  return parts.join("");
+}
+
+// The texts of bytes that hold a NUL, none where they are no text.
+function withNuls(bytes) {
+  const first = bytes.indexOf(0);
+  const head = bytes.subarray(0, Math.max(0, first - 1));
+  // Korean UTF-16 may start with letters that hold no NUL.
+  const isWide = first < 2 || (!head.every(isAscii) && !head.some((_, at) => isRun(head, at)));
+  const isBig = isWide && first % 2 === 0;
+  const mixed = fromMixed(bytes, isBig, isWide);
+  return /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(mixed) ? [] : [mixed];
+}
 
 // The unpacked files of a zip whose name `isWanted`.
 function* unzipped(bytes, isWanted) {
@@ -56,16 +108,23 @@ function* unzipped(bytes, isWanted) {
 }
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const unescaped = (xml) => xml.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (whole, hex, number, name) => (name ? (ENTITIES[name] ?? whole) : String.fromCodePoint(parseInt(hex ?? number, hex ? 16 : 10))));
+const unescaped = (xml) =>
+  xml
+    .replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (whole, hex, number, name) => (name ? (ENTITIES[name] ?? whole) : String.fromCodePoint(parseInt(hex ?? number, hex ? 16 : 10))))
+    .replace(/_x([\da-f]{4})_/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+const plainOf = (xml) => (xml.includes("<![CDATA[") ? xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;")) : xml);
 
-// Every cell's text or number. A cell of the kind "s" holds a place in the shared strings instead.
+// Every cell's text or number, and every comment. A cell of the kind "s" holds a place in the shared strings instead.
 function cellsOf(bytes) {
   const cells = new Set();
-  for (const xml of unzipped(bytes, (name) => /^xl\/(?:sharedStrings|worksheets\/[^/]+)\.xml$/i.test(name)))
-    for (const [, tag, attributes, inner] of xml.matchAll(/<(?:\w+:)?(si|c)((?:\s[^>]*)?)(?<!\/)>([\s\S]*?)<\/(?:\w+:)?\1>/g)) {
-      const text = [...inner.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)</g)].map(([, part]) => part).join("");
+  for (const xml of unzipped(bytes, (name) => /^xl\/(?:sharedStrings|worksheets\/[^/]+|comments[^/]*|comments\/[^/]+)\.xml$/i.test(name)))
+    for (const [, tag, attributes, inner] of plainOf(xml).matchAll(/<(?:\w+:)?(si|c|comment)((?:\s[^>]*)?)(?<!\/)>([\s\S]*?)<\/(?:\w+:)?\1>/g)) {
+      // A Japanese name's reading stands beside it and is not in the cell.
+      const text = [...inner.replace(/<(?:\w+:)?rPh[\s>][\s\S]*?<\/(?:\w+:)?rPh>/g, "").matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)</g)].map(([, part]) => part).join("");
       const value = tag === "c" && !/\st="s"/.test(attributes) ? /<(?:\w+:)?v>([^<]*)</.exec(inner)?.[1] : "";
       for (const part of [text, value]) if (part) cells.add(unescaped(part));
+      // 1.012345678E9 and 1234567.8899999999 are how a file may hold what programs print as 1012345678 and 1234567.89.
+      if (value && /^-?[\d.]+(?:E[-+]?\d+)?$/i.test(value)) cells.add(String(Number(value)));
     }
   return [...cells];
 }
@@ -80,14 +139,16 @@ export function textsIn(bytes) {
       return { texts: [], isPartly: false };
     }
   }
-  if (starts(0xff, 0xfe) || starts(0xfe, 0xff)) return { texts: [fromUtf16(bytes.subarray(2), bytes[0] === 0xfe)], isPartly: false };
+  if (starts(0xff, 0xfe) || starts(0xfe, 0xff)) {
+    const isBig = bytes[0] === 0xfe;
+    const [whole, mixed] = [fromUtf16(bytes.subarray(2), isBig), fromMixed(bytes.subarray(2), isBig, true)];
+    // Two Hanja may look like four ASCII letters.
+    return { texts: mixed === whole ? [whole] : [whole, mixed], isPartly: false };
+  }
+  if (bytes.includes(0)) return { texts: withNuls(bytes), isPartly: false };
   const text = utf8(bytes);
-  const nuls = text.split("\0").length - 1;
-  // UTF-16 without its mark has a NUL beside every ASCII letter.
-  if (nuls > bytes.length / 4) return { texts: [fromUtf16(bytes, bytes[0] === 0)], isPartly: false };
-  if (nuls > 0) return { texts: [], isPartly: false };
   if (!text.includes("\uFFFD")) return { texts: [text], isPartly: false };
   const korean = fromCp949(bytes);
   // As a program that takes it for UTF-8 prints it, and as it is meant.
-  return { texts: [text, korean], isPartly: korean.includes("\uFFFD") };
+  return { texts: [text, korean.text], isPartly: korean.isPartly };
 }

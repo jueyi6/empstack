@@ -134,12 +134,16 @@ export function valuesOf(raw, path = "") {
     // As a program prints it inside JSON.
     if (/["\\\x00-\x1f]/.test(value)) values.add(JSON.stringify(value).slice(1, -1));
     // A key kept on one line: a program prints its lines. One `\n` alone may be a Windows path's.
-    if (value.includes("\n") || (value.includes("\\n") && /-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value))) for (const line of value.split(/\r?\n|(?:\\r)?\\n/)) add(line);
+    if (value.includes("\n") || (value.includes("\\n") && /-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value))) for (const line of value.split(/\r?\n|(?:\\+r)?\\+n/)) add(line);
     if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part)) values.add(part);
   };
   const json = (part) => {
     try {
-      const leaves = (node) => (node !== null && typeof node === "object" ? Object.values(node).forEach(leaves) : add(String(node)));
+      const leaves = (node) => {
+        if (node !== null && typeof node === "object") return Object.values(node).forEach(leaves);
+        add(String(node));
+        if (typeof node === "string" && /\s/.test(node)) addKeys(node);
+      };
       leaves(JSON.parse(part));
       return true;
     } catch {
@@ -184,10 +188,34 @@ export function valuesOf(raw, path = "") {
     }
     const cells = isTable ? line.split(/[,;\t]/) : [];
     cells.forEach(add);
+    if (isTable && line.includes('"')) quotedIn(line, cells).forEach(add);
+    if (!isTable && !pair && line.includes("\t")) line.split("\t").forEach(add);
     // A cell of one word is added already.
     for (const part of isTable ? cells.filter((cell) => /[\s"'`<>{}[\]()|=:]/.test(cell)) : [rest]) addKeys(part);
   }
   return { values, pairs };
+}
+
+// What a table's quoted cells hold: one may hold a separator, a quote written twice, or a line break, which leaves this line one quote.
+function quotedIn(line, pieces) {
+  const found = [];
+  let from = -1;
+  let at = 0;
+  for (const piece of pieces) {
+    if (piece.includes('"')) {
+      found.push(piece.replace(/^\s*"|"\s*$/g, ""));
+      const isOdd = piece.split('"').length % 2 === 0;
+      const isStart = from < 0;
+      if (isStart) from = at;
+      // An odd count opens a cell or closes one; an even one is a cell of its own, or inside another.
+      if (isOdd !== isStart) {
+        found.push(line.slice(from, at + piece.length).trim().slice(1, -1).replaceAll('""', '"'));
+        from = -1;
+      }
+    }
+    at += piece.length + 1;
+  }
+  return found;
 }
 
 const NUMBERED = /^\s*\d+(?:\t|→)/m;
@@ -257,8 +285,41 @@ function itemMasker(items) {
   };
 }
 
+// UTF-16 that a program printed as it stands comes with a NUL beside every letter, or the space the Bash tool puts there. Such a stretch is masked by its letters.
+function unspread(text, masked) {
+  let out = "";
+  let from = 0;
+  for (let at = text.indexOf(" ", 1); at > 0; at = text.indexOf(" ", at + 1)) {
+    if (text[at + 2] !== " " || text[at + 4] !== " " || text[at + 6] !== " " || /\s/.test(text[at - 1])) continue;
+    const letters = [text[at - 1]];
+    let to = at;
+    for (; text[to] === " " && to + 1 < text.length && text[to + 1] !== "\r" && text[to + 1] !== "\n"; to += 2) letters.push(text[to + 1]);
+    const word = letters.join("");
+    const shown = masked(word);
+    if (shown !== word) {
+      out += text.slice(from, at - 1) + shown;
+      from = to;
+    }
+    at = Math.max(at, to - 1);
+  }
+  return out + text.slice(from);
+}
+
+// A long text in parts that end with a line, but JSON, which reads only whole.
+const PIECE = 1024 * 1024;
+function piecesOf(text) {
+  if (text.length <= PIECE || /^[\s\uFEFF]*[{[]/.test(text)) return [text];
+  const pieces = [];
+  for (let from = 0; from < text.length; ) {
+    const end = from + PIECE < text.length ? text.indexOf("\n", from + PIECE) + 1 || text.length : text.length;
+    pieces.push(text.slice(from, end));
+    from = end;
+  }
+  return pieces;
+}
+
 const SKIPPED = new Set(["node_modules", ".git", "__pycache__", ".venv", "venv"]);
-const LIMITS = { folders: 5000, bytes: 8 * 1024 * 1024, values: 1_000_000 };
+const LIMITS = { folders: 5000, bytes: 8 * 1024 * 1024, values: 3_000_000 };
 // The project is looked through before every request, but where that is slow it takes at most a twentieth of the time.
 const QUICK_MS = 50;
 const WALK_SHARE = 20;
@@ -302,9 +363,15 @@ export function masker(fs, limits = LIMITS) {
     const kind = /\.[^./]+$/.exec(path)?.[0].toLowerCase() ?? "";
     if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
     const found = { values: new Set(), pairs: new Map() };
-    for (const text of texts) keep(found, valuesOf(text, path));
+    for (const piece of texts.flatMap(piecesOf)) {
+      keep(found, valuesOf(piece, path));
+      // The engine cuts a hook that runs 40 s with nothing asked of it.
+      await fs.stat(path).catch(() => undefined);
+    }
     read.set(path, stamp);
-    if (hidden.values.size + found.values.size > limits.values) {
+    let count = hidden.values.size;
+    for (const value of found.values) if (!hidden.values.has(value)) count++;
+    if (count > limits.values) {
       refused.add(path);
       return void troubles.set(path, `${path} holds more values than can be hidden`);
     }
@@ -491,9 +558,10 @@ export function masker(fs, limits = LIMITS) {
       const key = `${isOwn ? 1 : 0}${isWhole ? 1 : 0}${text}`;
       let out = shownAs.get(key);
       if (out === undefined) {
-        out = hide(text);
-        if (isWhole) out = maskedFile(out);
-        else if (!isOwn) out = made.items(out);
+        const masked = (part) => (isWhole ? maskedFile(hide(part)) : isOwn ? hide(part) : made.items(hide(part)));
+        const spaced = text.replaceAll("\0", " ");
+        out = unspread(masked(spaced), masked);
+        if (out === spaced) out = text;
         shownAs.set(key, out);
       }
       if (out !== text) isChanged = true;

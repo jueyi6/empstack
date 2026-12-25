@@ -405,6 +405,114 @@ test("a hidden file with more values than fit is read once, and again when a rul
   assert.deepEqual(made.troubles(), []);
 });
 
+test("an Excel cell is hidden as a program prints it", async () => {
+  const book = (shared, sheet = "", more) => zip({ "xl/sharedStrings.xml": `<sst>${shared}</sst>`, "xl/worksheets/sheet1.xml": `<sheetData><row>${sheet}</row></sheetData>`, ...more });
+  for (const [why, bytes, out] of [
+    ["a number in Java's form", book("", '<c r="A1" t="n"><v>1.012345678E9</v></c>'), "1012345678"],
+    ["a number of 17 digits", book("", '<c r="A1"><v>1234567.8899999999</v></c>'), "1234567.89"],
+    ["a Japanese name with its reading", book('<si><t>山田太郎</t><rPh sb="0" eb="2"><t>ヤマダ</t></rPh></si>'), "山田太郎"],
+    ["a line break Excel escapes", book("<si><t>Teheran-ro 152_x000D_\nFloor 12</t></si>"), "Teheran-ro 152"],
+    ["a CDATA text", book("<si><t><![CDATA[Zx9<kQ7v]]></t></si>"), "Zx9<kQ7v"],
+    ["a comment", book("", "", { "xl/comments1.xml": "<comments><comment ref=\"A1\"><text><r><t>Qq77-secret</t></r></text></comment></comments>" }), "Qq77-secret"],
+    ["a key inside a sentence", book("<si><t>rotate sk-test-Zx9kQ7vAb12 monthly</t></si>"), "sk-test-Zx9kQ7vAb12"],
+  ]) assert.ok(await hiddenIn("/w/customers/c.xlsx", bytes, out), why);
+});
+
+test("a file part UTF-16 and part not is hidden in both parts", async () => {
+  const wide = (text) => Buffer.from(text, "utf16le");
+  const joined = (...parts) => new Uint8Array(Buffer.concat(parts.map((part) => (typeof part === "string" ? Buffer.from(part) : part))));
+  for (const [why, bytes, ...outs] of [
+    ["UTF-16, then appended by Git Bash", joined(wide("\uFEFFUSER=park-Admin1\r\n주소=서울시 강남구\r\n"), "API_KEY=hunter2-9fK3xQ\n이름=김민수\n"), "park-Admin1", "서울시 강남구", "hunter2-9fK3xQ", "김민수"],
+    ["then appended by PowerShell 5.1", joined("API_KEY=hunter2-9fK3xQ\r\n", wide("DB_PASSWORD=Qq77-another\r\n주소=서울시 강남구\r\n")), "hunter2-9fK3xQ", "Qq77-another", "서울시 강남구"],
+    ["the same, at an odd place", joined("API_KEY=hunter2-9fK3x\r\n", wide("DB_PASSWORD=Qq77-another\r\n")), "hunter2-9fK3x", "Qq77-another"],
+    ["a short UTF-16 part", joined(`LONG=${"a".repeat(80)}1\r\nAPI_KEY=hunter2-9fK3xQ\r\n`, wide("K=Qq77-another\r\n")), "hunter2-9fK3xQ", "Qq77-another"],
+    ["Korean UTF-16 with no mark", joined(wide("이름,주소\n김민수,서울시 강남구\n")), "김민수,서울시 강남구"],
+    ["NUL between", joined("K=hunter2-9fK3xQ\0DB=Qq77-another\0"), "hunter2-9fK3xQ", "Qq77-another"],
+  ]) for (const out of outs) assert.ok(await hiddenIn("/w/customers/a.env", bytes, out), `${why}: ${out}`);
+});
+
+test("text in another encoding that also reads as CP949 is told", async () => {
+  for (const hex of ["82b382ad82e782e482ab82b1", "5365616e204f92427269656e2c3132", "c467797074656e7374722031322c78"]) {
+    const made = masker(disk({ "/w/customers/c.csv": new Uint8Array(Buffer.from(hex, "hex")) }));
+    await made.mask({ messages: [] }, parseRules("customers/"), OURS);
+    assert.match(made.troubles().join(), /encoding/, hex);
+  }
+});
+
+test("a table's quoted cell is hidden whole, and so is a tabbed text's", async () => {
+  for (const [name, text, out] of [
+    ["c.csv", 'name,address\nx,"서울시 강남구 테헤란로 152, 101동 202호"\n', "서울시 강남구 테헤란로 152, 101동 202호"],
+    ["c.csv", '"Park, Minsu Jr",x\n', "Park, Minsu Jr"],
+    ["c.csv", '"Kim ""MJ"" Minju",x\n', 'Kim "MJ" Minju'],
+    ["c.csv", 'x,"서울시 강남구\n101동 202호",y\n', "서울시 강남구"],
+    ["c.txt", "이름\t주소\r\n김민수\t서울시 강남구\r\n", "서울시 강남구"],
+  ]) assert.ok(await hiddenIn(`/w/customers/${name}`, text, out), out);
+});
+
+test("a key's lines are hidden however often its breaks are escaped", async () => {
+  const lines = ["-----BEGIN PRIVATE KEY-----", "MIIEpAIBAAKCAQEA1abcdEFGHijkl", "zz9ShortEnd1234", "-----END PRIVATE KEY-----"];
+  for (const at of ["\\n", "\\r\\n", "\\\\n"]) assert.ok(await hiddenIn("/w/customers/a.env", `G='{"private_key":"${lines.join(at)}"}'`, lines[1]), at);
+});
+
+test("what a program prints of a hidden file in another form is hidden too", async () => {
+  const korean = Uint8Array.from(Buffer.from("b1e8b9cebcf62cc1d6bcd2203132", "hex"));
+  assert.ok(await hiddenIn("/w/customers/c.csv", korean, new TextDecoder().decode(korean).split(",")[1]), "CP949 taken for UTF-8");
+  const { messages } = await sent("customers/", { "/w/customers/a.env": 'K=kim "MJ" minju' }, [result("t", JSON.stringify({ k: 'kim "MJ" minju' }))]);
+  assert.equal(messages[0].content[0].content, `{"k":"${MARK}"}`);
+  // UTF-16 as cat prints it. The Bash tool puts a space where the NUL was.
+  for (const gap of ["\0", " "]) {
+    const wide = (text) => text.replace(/./g, `$&${gap}`);
+    const shown = async (text) => (await sent("customers/\npin=", { "/w/customers/a.env": Uint8Array.from(Buffer.from("K=kim minju-77\r\n", "utf16le")) }, [result("t", text)])).messages[0].content[0].content;
+    assert.equal((await shown(`TOKEN=x\r\n${wide("K=kim minju-77")}\r\n${wide("pin=4821")}\n`)).replace(/[\0 ](?=[\r\n])/g, ""), `TOKEN=x\r\nK=${MARK}\r\npin=${MARK}\n`);
+    const other = `a b c d e f g\n        x = 1\na \n \n \n \n b\n${wide("nothing here")}`;
+    assert.equal(await shown(other), other);
+  }
+});
+
+test("a file of nearly 8 MB is hidden", async () => {
+  assert.ok(await hiddenIn("/w/customers/a.env", `${"# a note\n".repeat(880_000)}K=hunter2-9fK3xQ`, "hunter2-9fK3xQ"));
+});
+
+test("a broken workbook is told, and the other files are hidden all the same", async () => {
+  const book = zip({ "xl/sharedStrings.xml": "<sst><si><t>Zx9-kQ7v</t></si></sst>" });
+  const lying = book.slice();
+  // The size it says it unpacks to.
+  new DataView(lying.buffer).setUint32(lying.length - 22 - "xl/sharedStrings.xml".length - 46 + 24, 0xfffffff0, true);
+  for (const bytes of [book.slice(0, -40), lying]) {
+    const made = masker(disk({ "/w/customers/a.xlsx": bytes, "/w/customers/b.txt": "k=Qq77-another" }));
+    assert.ok(!JSON.stringify(await made.mask({ messages: [result("t", "Qq77-another")] }, parseRules("customers/"), OURS)).includes("Qq77"));
+    assert.match(made.troubles().join(), /a\.xlsx is not text/);
+  }
+});
+
+test("a file with more values than fit is read again when it changes", async () => {
+  const fs = disk({ "/w/a.csv": "alpha-0001\nalpha-0002\nalpha-0003" });
+  const made = masker(fs, { folders: 10, bytes: 999, values: 2 });
+  const shows = async () => (await made.mask({ messages: [result("t", "alpha-0001")] }, parseRules("*.csv"), OURS)) === undefined;
+  assert.equal(await shows(), true);
+  fs.files["/w/a.csv"] = "alpha-0001";
+  assert.equal(await shows(), false);
+});
+
+test("a changed file's kept values are not counted twice", async () => {
+  const rows = (n) => Array.from({ length: n }, (_, i) => `row-number-${i}`).join("\n");
+  const fs = disk({ "/w/a.csv": rows(6) });
+  const made = masker(fs, { folders: 10, bytes: 999, values: 10 });
+  const shows = async (out) => ((await made.mask({ messages: [result("t", out)] }, parseRules("*.csv"), OURS)) ?? out) === out;
+  assert.equal(await shows("row-number-2"), false);
+  fs.files["/w/a.csv"] = `${rows(6)}\nnew-secret-77`;
+  assert.equal(await shows("new-secret-77"), false);
+});
+
+test("a large text is gone through in pieces, with the engine asked in between", async () => {
+  const fs = disk({ "/w/a.csv": Array.from({ length: 90_000 }, (_, i) => `name ${i} of the table,${i * 7919}`).join("\n") });
+  let asked = 0;
+  const { stat } = fs;
+  fs.stat = (path) => (asked += path === "/w/a.csv", stat(path));
+  const got = await masker(fs).mask({ messages: [result("t", "name 89999 of the table")] }, parseRules("*.csv"), OURS);
+  assert.ok(got && asked > 2, `asked ${asked} times`);
+});
+
 test("model requests are known by their address, on Bedrock and Vertex too", () => {
   const post = { method: "POST", body: "{}" };
   for (const url of ["https://api.anthropic.com/v1/messages?beta=true", "https://a/v1/messages/count_tokens", "https://bedrock-runtime.us-east-1.amazonaws.com/model/m/invoke-with-response-stream", "https://x-aiplatform.googleapis.com/v1/projects/p/models/m:streamRawPredict"]) assert.ok(isModelCall(url, post), url);

@@ -8,11 +8,12 @@
 - A listed file with a long unbroken line, such as a picture written into JSON or SVG, no longer stops the session: 100 KB took over half a minute and grew with the square. A request that secret masking runs out of time on is held back with the reason. It went out unmasked before, as Claude Code skips a hook past its time.
 - Secret masking hides a private key that a listed file keeps on one line with `\n`, as `.env` files and service-account JSON do, when a program prints it line by line. Each line went to the model.
 - Secret masking hides the cells of an `.xlsx`, and Korean text in a CSV that Excel saved on Korean Windows (CP949) or in a UTF-16 file. Names and addresses in them went to the model with no word. A listed file that cannot be hidden, such as `.xls` or `.docx`, is now told in a message, once for each kind, and so is one whose folder cannot be opened.
-- Secret masking covers listed files up to 8 MB, as the docs say. Files over 4 MB, and tables that held more than 200,000 values, were not hidden at all. An 8 MB table of 150,000 rows took 17 to 19 seconds on the first request of a session, and one of 60,000 rows 7 to 8 seconds.
+- Secret masking covers listed files up to 8 MB, as the docs say. Files over 4 MB, and tables that held more than 200,000 values, were not hidden at all. Together they may hold three million values. On the first request of a session an 8 MB table took between 6 and 39 seconds, a CP949 one the longest, and one of 60,000 rows about 8.
 - Secret masking: a shell command or another tool can no longer turn it off in `switches.md` unasked, and a list that is deleted, moved or stashed away in a session keeps hiding until that session ends, with a message.
 - Secret masking: values of a rule you take away show again from the next request. They stayed hidden until Claude Code was restarted.
 - Secret masking: a secret pasted into the list as `password=hunter2…`, or alone, is hidden. It was taken for the name of a file, so the sidebar counted one rule and nothing was hidden.
 - Secret masking: a listed file past the limit on values is read once and told. Every request that followed a command naming it read it all again, about 16 seconds for an 8 MB table.
+- Secret masking also hides: numbers an `.xlsx` holds in another form than programs print, Japanese names with a reading, comments and keys inside a sentence of a cell; quoted cells of a CSV that hold a comma; files that Git Bash and PowerShell 5.1 both wrote to, and UTF-16 as `cat` prints it. Each went to the model with no word. Shift-JIS and Windows-1252 text that also reads as CP949 is told.
 
 ## 0.15.51.31 (2026-12-25)
 
