@@ -732,3 +732,44 @@ test("Stop: edits elsewhere in the checkout count when the shell moved into a su
   prompt("Build it.", "p1");
   assert.match(stop([write("/home/u/lab/src/a.ts", 30)], { cwd: "/home/u/lab/plugin/hooks" }), /added 30 lines of code to:\n- src\/a\.ts\n/);
 });
+
+test("Stop: code in a file that a shell command then moved counts where it is now", () => {
+  const { prompt, stop } = codeLab();
+  const gone = "/home/u/lab/gone/a.ts";
+  for (const [i, [command, now, cwd = "/home/u/lab"]] of [
+    ["mv gone/a.ts src/b.ts", "src/b.ts"],
+    ["git mv -f gone/a.ts src/lib/", "src/lib/a.ts"],
+    ["git -C /home/u/lab mv gone/a.ts src/b.ts", "src/b.ts", "/home/u"],
+    ["cd gone && mv 'a.ts' \"../src/b.ts\" && cd ..", "src/b.ts"],
+    ["mkdir -p src/lib; mv gone/*.ts gone/x.md src/lib", "src/lib/a.ts"],
+    ["mv gone src/moved", "src/moved/a.ts"],
+    ["mv gone/a.ts tmp.ts\nmv tmp.ts src/b.ts", "src/b.ts"],
+  ].entries()) {
+    prompt("Build it.", `p${i}`);
+    assert.match(stop([write(gone, 30), bash(command, cwd)]) ?? "", new RegExp(`added 30 lines of code to:\n- ${now}\n`), command);
+  }
+  prompt("Build it.", "q1");
+  const failing = bash("mv gone/a.ts src/b.ts && npm test", "/home/u/lab", { error: "Exit code 1\n2 failing" });
+  assert.match(stop([write(gone, 30), failing]) ?? "", /added 30 lines of code to:\n- src\/b\.ts\n/);
+  prompt("Build it.", "q2");
+  const powershell = (command) => ran(call("PowerShell", { command })).map((l, i) => (i ? l : { ...l, cwd: "C:\\u\\lab" }));
+  assert.match(stop([write("C:\\u\\lab\\gone\\a.ts", 30), powershell("Move-Item -Path .\\gone\\a.ts -Destination .\\src\\b.ts -Force")], { cwd: "C:\\u\\lab" }) ?? "", /added 30 lines of code to:\n- src\/b\.ts\n/);
+  prompt("Build it.", "q4");
+  // The move did not go through, or was taken back.
+  assert.match(stop([write("/home/u/lab/src/a.ts", 30), bash("mv src/a.ts gone/b.ts || true", "/home/u/lab")]) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/);
+  prompt("Look.", "q3");
+  assert.equal(stop([write(gone, 30), bash("mv gone/a.ts /tmp/a.ts", "/home/u/lab")]), undefined);
+  assert.equal(stop([write("/home/u/lab/src/a.ts", 30), bash("mv src/a.ts src/a.ts.bak", "/home/u/lab")]), undefined);
+});
+
+test("Stop: the lead's and its subagents' changes to one file count in the order they were made", () => {
+  const { prompt, stop } = codeLab();
+  const file = "/home/u/lab/src/a.ts";
+  const at = (minute, lines) => lines.map((l) => ({ ...l, timestamp: `2026-12-26T00:${minute}:00.000Z` }));
+  const edit = (old_string, new_string) => ran(call("Edit", { file_path: file, old_string, new_string }));
+  const more = Array.from({ length: 40 }, (_, i) => `const z${i} = ${i};`).join("\n");
+  prompt("Build it.", "p1");
+  assert.match(stop([launched("w1"), at("20", edit("const v0 = 0;", `const v0 = 0;\n${more}`))], {}, { w1: [kickoff("Go."), at("10", write(file, 15))] }) ?? "", /added 55 lines of code/);
+  prompt("Build it.", "p2");
+  assert.equal(stop([launched("w1"), at("20", edit(code(50), ""))], {}, { w1: [kickoff("Go."), at("10", write(file, 60))] }), undefined);
+});

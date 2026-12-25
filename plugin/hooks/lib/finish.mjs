@@ -60,7 +60,16 @@ const WORD = String.raw`("[^"\n]+"|'[^'\n]+'|[^\s;|&<>()"']+)`;
 const CAT_TO = new RegExp(String.raw`(?:^|[\s;&|(])cat\s(?:.*?[^\d&>])??(>>?)\s*${WORD}`);
 const TEE_TO = new RegExp(String.raw`(?:^|[\s;&|(])tee\s+(-a\s+)?${WORD}`);
 const CD = new RegExp(String.raw`(?:^|[;&|(\n])\s*cd\s+${WORD}`, "g");
+const MOVE = new RegExp(String.raw`(?:^|[;&|({\n])[ \t]*(?:(?:sudo|command)[ \t]+)?(?:git[ \t]+(?:-C[ \t]+${WORD}[ \t]+)?mv|mv|move|Move-Item)((?:[ \t]+${WORD})+)`, "gi");
 const bare = (word) => word.replace(/^(["'])(.*)\1$/, "$2");
+
+// A path as a shell command spells it, seen from the folder of the last `cd` before `at`. Undefined where the shell fills part of it in.
+function shellPath(command, at, path, cwd) {
+  const cd = [...command.slice(0, at).matchAll(CD)].at(-1)?.[1] ?? ".";
+  if (/[$`~]/.test(path + cd)) return undefined;
+  const drive = (p) => (/^[A-Za-z]:/.test(cwd) ? p.replace(/^\/([A-Za-z])(?=\/)/, "$1:") : p);
+  return drive(resolvePath(drive(resolvePath(cwd, bare(cd))), bare(path)));
+}
 
 // The files a shell command wrote with `cat` or `tee` from a heredoc, the one shell write whose text the command holds.
 function* heredocWrites(command, cwd) {
@@ -68,29 +77,79 @@ function* heredocWrites(command, cwd) {
   for (const m of command.matchAll(HEREDOC)) {
     const line = m[1] + m[4];
     const [, how, path] = TEE_TO.exec(line) ?? CAT_TO.exec(line) ?? [];
-    const cd = [...command.slice(0, m.index + m[1].length).matchAll(CD)].at(-1)?.[1] ?? ".";
-    if (!path || /[$`~]/.test(path + cd)) continue;
-    const drive = (p) => (/^[A-Za-z]:/.test(cwd) ? p.replace(/^\/([A-Za-z])(?=\/)/, "$1:") : p);
-    const file = drive(resolvePath(drive(resolvePath(cwd, bare(cd))), bare(path)));
-    yield { file, added: m[5], isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
+    const file = path && shellPath(command, m.index + m[1].length, path, cwd);
+    if (file) yield { index: m.index, file, added: m[5], isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
   }
 }
 
-// What each successful call wrote: the lines it added and took out, or with `isWhole` the file's whole text.
-function* writes(lines, cwd) {
+// The files and folders a shell command moved, each with where to. `isInto`: `to` is the folder that takes it.
+function* moves(command, cwd) {
+  const text = command.replace(HEREDOC, (all, before, quote, word, after) => (before + after).padEnd(all.length));
+  for (const m of text.matchAll(MOVE)) {
+    const paths = [...m[2].matchAll(new RegExp(WORD, "g"))].map(([w]) => w).filter((w) => !w.startsWith("-"));
+    const to = paths.pop();
+    const from = m[1] ? shellPath(text, m.index, m[1], cwd) : cwd;
+    for (const path of to && from ? paths : []) {
+      const [source, target] = [path, to].map((p) => (m[1] ? shellPath("", 0, p, from) : shellPath(text, m.index, p, cwd)));
+      if (source && target) yield { index: m.index, move: source, to: target, isInto: paths.length > 1 || path.includes("*") || /[\\/]["']?$/.test(to) || (CODE.test(source) && !CODE.test(target) && !/\.\w+$/.test(target)) };
+    }
+  }
+}
+
+// What each call wrote or moved, in order: the lines it added and took out, or with `isWhole` the file's whole text. Of a call that failed, only its moves, as `mv a b && npm test` may have moved.
+function* changes(lines, cwd) {
   const { results } = scan(lines);
-  const cwds = new Map(lines.flatMap((l) => (l?.type === "assistant" && l.cwd ? [...toolUses([l])].map((u) => [u.id, l.cwd]) : [])));
+  const cwds = new Map();
+  const times = new Map();
+  let at = 0;
+  for (const line of lines) {
+    at = Date.parse(line?.timestamp) || at;
+    if (line?.type === "assistant" && line.cwd) for (const u of toolUses([line])) cwds.set(u.id, line.cwd);
+    if (line?.type === "user" && Array.isArray(line.message?.content)) for (const b of line.message.content) if (b?.type === "tool_result") times.set(b.tool_use_id, at);
+  }
   for (const { id, name, input } of toolUses(lines)) {
     const result = results.get(id);
-    if (!result || result.failed) continue;
-    if (name === "Bash") yield* heredocWrites(String(input?.command ?? ""), cwds.get(id) ?? cwd);
-    else yield { file: String(input?.file_path ?? ""), added: addedText(name, input, result.original), removed: removedText(name, input, result.original), isWhole: name === "Write" && typeof result.original !== "string" };
+    if (!result) continue;
+    const { failed, original } = result;
+    if (name === "Bash" || name === "PowerShell") {
+      const command = String(input?.command ?? "");
+      const from = cwds.get(id) ?? cwd;
+      const found = [...(failed || name !== "Bash" ? [] : heredocWrites(command, from)), ...moves(command, from)];
+      for (const change of found.sort((a, b) => a.index - b.index)) yield { ...change, at: times.get(id), failed };
+    } else if (!failed) yield { at: times.get(id), file: String(input?.file_path ?? ""), added: addedText(name, input, original), removed: removedText(name, input, original), isWhole: name === "Write" && typeof original !== "string" };
   }
 }
 
-// Lines of code that calls added and no later one took out, by file as first spelled.
-function addCode(byFile, lines, cwd) {
-  for (const { file, added, removed, isWhole } of writes(lines, cwd)) {
+const escaped = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+
+// Counts a moved file, or each file of a moved folder, under its new path.
+async function applyMove(byFile, { move: from, to, isInto, failed }, io) {
+  const under = new RegExp(`^${escaped(folded(from)).replaceAll("*", "[^/]*")}(?=/|$)`);
+  for (const [key, entry] of [...byFile]) {
+    const taken = under.exec(key)?.[0];
+    if (taken === undefined) continue;
+    const path = entry.file.replace(/\\/g, "/");
+    const rest = path.slice(taken.length);
+    const inFolder = `${to}/${path.slice(taken.lastIndexOf("/") + 1)}`;
+    const file = isInto || (rest && !(await io.exists(to + rest)) && (await io.exists(inFolder))) ? inFolder : to + rest;
+    const [stayed, arrived] = [await io.exists(entry.file), await io.exists(file)];
+    if (failed ? stayed || !arrived : stayed && !arrived) continue;
+    byFile.delete(key);
+    byFile.set(folded(file), { ...entry, file });
+  }
+}
+
+// Lines of code that calls added and no later one took out, by file as first spelled. The transcripts' calls count in the order they ran:
+// a file that a subagent created and the lead added to was not made anew by the subagent.
+async function countCode(transcripts, cwd, io) {
+  const byFile = new Map();
+  const all = transcripts.flatMap((lines) => [...changes(lines, cwd)]).sort((a, b) => a.at - b.at);
+  for (const change of all) {
+    if (change.move) {
+      await applyMove(byFile, change, io);
+      continue;
+    }
+    const { file, added, removed, isWhole } = change;
     if (!CODE.test(file) || THROWAWAY.test(file)) continue;
     const seen = byFile.get(folded(file));
     const at = seen && !isWhole ? seen : { file: seen?.file ?? file, n: 0, added: new Map() };
@@ -106,6 +165,8 @@ function addCode(byFile, lines, cwd) {
     }
     byFile.set(folded(file), at);
   }
+  for (const [key, { file }] of byFile) if (!CODE.test(file) || THROWAWAY.test(file)) byFile.delete(key);
+  return byFile;
 }
 
 const total = (byFile) => [...byFile.values()].reduce((sum, f) => sum + f.n, 0);
@@ -114,8 +175,7 @@ const IN_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?=[\\/])/;
 // The code this request leaves behind in the project, by file. The project is the checkout, since the shell may stand in a subfolder.
 // A file that is gone does not count; one from a worktree merged and removed counts as the project's.
 async function codeLeft(transcripts, input, io) {
-  const byFile = new Map();
-  for (const t of transcripts) addCode(byFile, t, input.cwd);
+  const byFile = await countCode(transcripts, input.cwd, io);
   const left = new Map();
   if (total(byFile) < BUG_REVIEW_LINES) return { root: input.cwd, byFile: left };
   const root = (await repoRoot(input.cwd, new Map(), io)) ?? input.cwd;
