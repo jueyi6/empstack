@@ -219,17 +219,22 @@ async function codeLeft(transcripts, input, io) {
   return { root, byFile: left };
 }
 
-// The subagents that worked for this request, those it launched and those whose report came in, each with its lines. Of one from an earlier request, only those since it was last heard of there.
+// The subagents that worked for this request, those it launched and those whose report came in, each with its lines. Of one from an earlier request, only those since it was last heard of there. `launched`: when it was first named, no later than its first call.
 async function readAgents(input, lines, start, io) {
   const before = new Map();
+  const named = new Map();
   const ids = new Set();
   for (const [i, l] of lines.entries()) {
     const id = l?.type === "user" ? (l.toolUseResult?.agentId ?? (l.origin?.kind === "peer" ? l.origin.senderTaskId : undefined)) : undefined;
     if (typeof id !== "string") continue;
+    if (!named.has(id)) named.set(id, l.timestamp);
     if (i < start) before.set(id, l.timestamp);
     else ids.add(id);
   }
-  const read = async (id) => since(await readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use')), before.get(id));
+  const read = async (id) => {
+    const all = await readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
+    return { launched: Math.min(...[named.get(id), all[0]?.timestamp].map((time) => Date.parse(time) || Infinity)), lines: since(all, before.get(id)) };
+  };
   return Promise.all([...ids].map(read));
 }
 
@@ -432,7 +437,7 @@ function sinceAdaptive(lines) {
 }
 
 // Subagents' reports and the app's notes open cycles of their own within a request, so its checks look at the whole request, but for what
-// an earlier cycle was already sent back for. Returns where in the request's lines each check starts.
+// an earlier cycle was already sent back for. Returns where in the request's lines each check starts. `reviewed`: when the review of the code before that began, as a subagent at work then may have written more.
 async function uncovered(input, io, { cycle, request }, lines) {
   const sent = (await facts(input, io, "sent", request)).filter((f) => f.cycle !== cycle);
   const cycles = [];
@@ -441,13 +446,14 @@ async function uncovered(input, io, { cycle, request }, lines) {
     cycles.push({ id: l.promptId, start: i });
     if (l.promptId === cycle) break;
   }
-  const isCovered = (check, i) =>
-    sent.some((f) => f.cycle === cycles[i].id && f.reasons.includes(check)) || (check === "bugReview" && startedReview(lines.slice(cycles[i].start, cycles[i + 1].start)));
   return (check) => {
     // A plan that went on after its reminder is open again.
-    if (check === "plan") return lines.findLastIndex((l) => [...toolUses([l])].some((u) => sent.some((f) => f.reasons.includes("plan") && f.last === u.id))) + 1;
-    for (let i = cycles.length - 2; i >= 0; i--) if (isCovered(check, i)) return cycles[i + 1].start;
-    return 0;
+    if (check === "plan") return { start: lines.findLastIndex((l) => [...toolUses([l])].some((u) => sent.some((f) => f.reasons.includes("plan") && f.last === u.id))) + 1 };
+    for (let i = cycles.length - 2; i >= 0; i--) {
+      const review = check === "bugReview" ? lines.slice(cycles[i].start, cycles[i + 1].start).findLast((l) => startedReview([l])) : undefined;
+      if (review || sent.some((f) => f.cycle === cycles[i].id && f.reasons.includes(check))) return { start: cycles[i + 1].start, reviewed: review?.timestamp };
+    }
+    return { start: 0 };
   };
 }
 
@@ -469,19 +475,20 @@ export async function stop(input, io) {
   const from = await uncovered(input, io, b, own);
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
-  if (planLeft && input.permission_mode !== "plan" && [...toolUses(own.slice(from("plan")))].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, own)) {
+  if (planLeft && input.permission_mode !== "plan" && [...toolUses(own.slice(from("plan").start))].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, own)) {
     const open = planState(sinceAdaptive(lines), own);
     if (open.length) checks.plan = openItems(open);
   }
   if (reachLeft) {
-    const note = await reach(own.slice(from("reach")), io);
+    const note = await reach(own.slice(from("reach").start), io);
     if (note) checks.reach = note;
   }
   if (simplifyLeft || bugReviewLeft) {
     const agents = await readAgents(input, lines, start, io);
     const code = async (check) => {
-      const lead = own.slice(from(check));
-      const transcripts = [lead, ...agents.map((a) => (from(check) ? since(a, lead[0]?.timestamp) : a))];
+      const { start, reviewed } = from(check);
+      const lead = own.slice(start);
+      const transcripts = [lead, ...agents.map((a) => (start ? since(a.lines, a.launched < Date.parse(reviewed) ? reviewed : lead[0]?.timestamp) : a.lines))];
       const { root, byFile } = await codeLeft(transcripts, input, io);
       return { transcripts, root, byFile, n: total(byFile) };
     };

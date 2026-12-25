@@ -882,6 +882,25 @@ test("Stop: a reviewer the lead started itself, and a reply that names simplify,
   assert.equal(ends(), undefined);
 });
 
+test("Stop: code a worker wrote while the reviewer ran is reviewed too, and that of a worker started to fix its finds is not", () => {
+  const { adds, says, works, ends } = reportLab(switches("mode: standard\n"));
+  const review = () => adds(call("Agent", { prompt: "Switch: bug reviewer\n\nThe tests in a change usually cover the inputs its author thought of. Look for the ones they did not:" }), launched("rev"));
+  says("Build it.", "p1");
+  adds(launched("w1"), launched("w2"));
+  works("w1", write("/home/u/lab/src/b.ts", 60));
+  works("w2", write("/home/u/lab/src/a.ts", 5));
+  says(HANDED_BACK, "n1", from("w1"));
+  review();
+  works("w2", write("/home/u/lab/src/c.ts", 70));
+  adds(launched("fix"));
+  works("fix", write("/home/u/lab/src/d.ts", 40));
+  assert.equal(ends("w2", "rev", "fix"), undefined);
+  says(HANDED_BACK, "n2", from("w2"));
+  assert.equal(ends("rev"), undefined);
+  says(HANDED_BACK, "n3", from("rev"));
+  assert.match(ends() ?? "", /added 70 lines of code to:\n- src\/c\.ts\n(?!- )/);
+});
+
 test("Stop: the code of a subagent from an earlier request counts once, in the request its report comes into", () => {
   const { adds, says, works, ends } = reportLab(switches("mode: standard\n"));
   says("Build it.", "p1");
