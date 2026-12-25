@@ -301,18 +301,28 @@ const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__ha
 const SESSION_ENDED = /^<side-sessions-event[\s>]/m;
 const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 // A question, with at most one sentence after it: "Go on? With no answer I take A."
-const QUESTION = /(?:[?؟][)\]*_"'”’]*(?=\s|$)|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/;
-// "Why did it fail? The path was wrong." asks nobody.
-const RHETORICAL = /(?:\bwhy\b|\bwhat'?s next\b|왜)[^.!?？\n]*[?？]\s+[^?？\s][^?？]*$/i;
-// Words that ask for an answer. A bare "…해 주세요" asks for one only where the reply ends on it: "Restart the app. I go on with step 3" waits for nothing.
+const QUESTION = /(?:[?؟][)\]*_"'”’!~…]*(?:<\/\w+>)*(?=\s|$|\p{Extended_Pictographic})|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/u;
+// "Why did it fail? The path was wrong." asks nobody. A question about the person, or about what to do, does.
+const RHETORICAL = /(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|should|shall|can i|may i)\b|(?:볼|할|드릴|갈|고칠|찾을)까|셨|시나|시는|세요))[^.!?？\n]*(?:\bwhy\b|\bwhat(?:'?s next| was| caused| went| remains)\b|왜|원인|남은)[^.!?？\n]*[?？]\s+(?![^?？]*(?:\bi need\b|알아야|필요))[^?？\s][^?？]*$/i;
+// Words that ask for an answer. A bare "…해 주세요" asks for one only where the reply ends on it, or where what comes next waits
+// for it: "Restart the app. I go on with step 3" waits for nothing.
+const DO = String.raw`(?<!(?:기다려|참고해?|양해해?|이해해?|유의해?|주의해?)\s?)(?:주세요|주십시오|주시기 바랍니다|부탁(?:드려요|드립니다|해요))`;
+const GO_ON = String.raw`[^.\n]*(?:이어|진행|계속|단계|넘어|배포)`;
 const REQUEST = new RegExp(
   [
-    String.raw`(?:알려|골라|정해|말해|말씀해|선택해|결정해|확인해|답해|답변해|승인해|허락해)\s?(?:주[세시십면]|(?:줘|달라)(?![가-힣]))`,
+    String.raw`(?:알려|골라|정해|말해|말씀해|선택해|결정해|확인해|답해|답변해|승인해|허락해)\s?(?:주[세시셔십면]|(?:줘|달라)(?![가-힣]))`,
+    String.raw`[할갈볼쓸을]지\s?(?:알려|골라|정해|말해)\s?줘요`,
     String.raw`(?:붙여|보내|보여|적어|공유해)\s?주[세시십]`,
-    String.raw`(?:답|답변|회신|선택|결정|확인|승인|말씀|의견)[을만]?\s?(?:좀\s?)?(?:주[세시십면]|부탁)`,
-    String.raw`(?<!(?:기다려|참고해?|양해해?|이해해?|유의해?|주의해?)\s?)(?:주세요|주십시오|주시기 바랍니다|부탁(?:드려요|드립니다|해요))[\s.!~…)*_]*$`,
-    String.raw`\b(?:let me know|tell me (?:which|whether|what|where|when|if|how)|please (?:choose|pick|confirm|decide|tell|reply|send|provide))\b`,
-    String.raw`\byour (?:call|choice|decision)(?=\s*(?:[.,:;!–—-]|$)|\s+(?:whether|which)\b)`,
+    String.raw`(?:답|답변|회신|선택|결정|확인|승인|말씀|의견)[을만]?\s?(?:좀\s?)?(?:주[세시십면]|부탁|바람|바랍니다)`,
+    String.raw`(?:답|답변|회신)[을만]?\s?기다|(?:할|볼|갈|드릴)까요?[\s.!~)*_]*$|教えて(?:ください|下さい)|请(?:告诉|选择|确认|回复)`,
+    String.raw`${DO}[\s.!~…)*_]*$`,
+    String.raw`${DO}[.!)*_\s]+[^.\n]*(?:(?:면|야|[^이\s]\s?[후뒤]에?)\s${GO_ON}|면\s?(?:됩니다|돼요|된다|됨))`,
+    String.raw`주(?:시면|셔야)\s${GO_ON}`,
+    String.raw`\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide|approve|allow|grant)|waiting (?:for|on) you(?:r answer| to)?|it'?s up to you|please [^.\n]*\bthen i(?:'ll)?)\b`,
+    String.raw`(?:^|[.!?:;,\n*_(—–-]\s*|\b(?:please|and|just|then|or|so|you|you to)\s+)tell me (?:which|whether|what|where|when|if|how)\b`,
+    String.raw`(?:^|[.!?\n*_]\s*)(?:(?:reply|answer|respond) with|(?:pick|choose) (?:one|either|between)|(?:which|what) (?:should|do you|would you)\b[^.\n]*:\s*$)`,
+    String.raw`\bi (?:still )?need your (?:approval|answer|decision|choice|confirmation|permission|go-ahead|input)\b`,
+    String.raw`\byour (?:call|choice|decision)(?=\s*(?:[.,:;!–—-]|$)|\s+(?:whether|which|to make)\b)`,
   ].join("|"),
   "i",
 );
@@ -321,7 +331,7 @@ const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|(?<![\
 const NOT_SAID = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
 // The sources a reply ends on: their line or heading, and the list or links under it.
 const SOURCES = /(?:^|\n)[ \t#>*_-]*(?:sources|출처)[*_]*(?:[ \t]*[:：].*|[ \t]*)(?:\n[ \t]*(?:(?:[-*•]|\d+[.)])[ \t].*|(?:\[|<?https?:).*)?)*$/i;
-const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s)/;
+const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s|[*_]*(?:(?:option|옵션)\s*[A-Z\d]|[A-Z\d]안)[*_]*\s*[:：(—–-])/i;
 
 // Whether a reply asks the person in its last two paragraphs, its sources and the options it lists aside.
 function asksPerson(text) {
