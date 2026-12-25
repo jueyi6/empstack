@@ -38,7 +38,7 @@ const RUNS = [
 ];
 const WORK = [
   "python repro.py", "git status", "git diff --stat", "git checkout -- src/a.py", "git restore src/b.ts", "git -C sub restore c.py", "git apply fix.patch", "sed -i 's/a/b/' src/a.py", "sed -i.bak -e s/a/b/ x.js y.js", "sed -n 1,5p a.py", "gsed -i s/a/b/ src/g.py", "gsed -n 1,5p a.py", "gsed -i.bak -e s/a/b/ g.js h.js", "perl -pi -e 's/a/b/' lib/m.rb",
-  "perl -i.bak -pe 1 z.go", "cat > src/new.py", "echo hi >> notes.md", "echo hi > src/b.ts", "echo 2>&1 > out.rs", "tee src/c.py", "sudo tee -a conf.json", "cat a.py", "find . -name '*.py' -delete", "find . -name x", "grep -rn Error src", "cd web", "ls -la", "true", "echo \"exit=$?\"",
+  "perl -i.bak -pe 1 z.go", "cat > src/new.py", "echo hi >> notes.md", "echo hi > src/b.ts", "echo 2>&1 > out.rs", "tee src/c.py", "sudo tee -a conf.json", "cat a.py", "find . -name '*.py' -delete", "find . -name x", "grep -rn Error src", "cd web", "cd ../api/", "cd 'C:\\a b'", "pushd /srv/app", "ls -la", "true", "echo \"exit=$?\"",
   "printf 'a\\nb'", "exit 0", "python -c \"open('gen.py','w').write('x')\"", "python -c \"import pathlib; p = pathlib.Path('k.py'); p.write_text('1')\"", "python - <<'PY'\nfor f in ['a.py', 'b.py']:\n  open(f, 'a')\nPY", "cat > src/d.py <<EOF\nprint(1)\nEOF", "apply_patch <<'P'\n*** Begin Patch\n*** Update File: src/e.py\n*** End Patch\nP",
   "patch -p1 < x.diff", "rm -rf build", "set -o pipefail", "npm run build", "echo 'unclosed", "echo a#b", "echo a # b", "echo \"a 'b' \\\" c\"", "echo $(cat f)", "mkdir -p x\\ y", "docker compose up -d", "  ", "echo 한글 > 파일.py", "cp a.py /tmp/b.py; echo x > /tmp/c.py",
 ];
@@ -84,6 +84,8 @@ const LINES = [
   "=== 3 failed, 2 passed in 1.20s ===", "=== 5 passed in 0.31s ===", "FAILED (failures=2)", "OK", "OK (skipped=1)", "# fail 2", "# fail 0", "not ok 3 - thing", "Tests:       1 failed, 3 passed, 4 total", "Tests:       4 passed, 4 total", " Tests  2 failed | 5 passed (7)", " Tests  7 passed (7)", "FAIL", "FAIL\tpkg/a\t0.01s", "--- FAIL: TestX (0.00s)",
   "ok  \tpkg/b\t0.02s", "ok  \tpkg/c\t(cached)", "test result: FAILED. 1 passed; 1 failed", "test result: ok. 4 passed", "Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3", "Passed!  - Failed:     0, Passed:     0, Skipped:     0, Total:     0", "Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5", "No test matches the given testcase filter `x`",
   "5 examples, 1 failure", "5 examples, 0 failures", "FAILURES!", "67% tests passed, 1 tests failed out of 3", "100% tests passed, 0 tests failed out of 3", "8 runs, 9 assertions, 1 failures, 0 errors, 0 skips", "8 tests, 9 assertions, 0 failures, 0 errors, 0 skips", "Tests run: 3, Failures: 1, Errors: 0", "BUILD FAILURE", "BUILD SUCCESS", "BUILD FAILED in 3s",
+  "ERROR: failed to solve: exit code: 127", "psql:a.sql:3: ERROR:  relation \"users\" does not exist", "ERROR in ./src/a.js 3:0-25", "error during build:", "[ERROR] COMPILATION ERROR : ", "FAILURE: Build failed with an exception.", "CMake Error at CMakeLists.txt:7 (find_package):", "npm error code ERESOLVE", "npm ERR! code E404",
+  "curl: (7) Failed to connect to localhost port 3000", "  3:5  error  'x' is not defined  no-undef", "✖ 20 problems (20 errors, 0 warnings)", "✖ 3 problems (0 errors, 3 warnings)", "Exception in thread \"main\" java.lang.NullPointerException", "PHP Fatal error:  Uncaught Error: x", "a.rb:3:in 'foo': undefined method 'bar' for nil (NoMethodError)", "Found 19 errors in 19 files (checked 30 source files)", "20 tests completed, 19 failed", "Failed:     12, Passed:     2",
   "Exit code 2", "Process exited with code 1", "errors during collection", "0 failures", "12 errors in 3.2s", "1 error in 0.10s", "compiling…", "hello world", "", "\n\n", "  \n\t\r\n\n ", "\tindented", "warning: unused\r", "١٢ failures", "line separator Exception", "Uncaught Exception", "assertion", "1 FAILED", "3 failed",
   "Test run summary: Passed!\n  total: 5\n  failed: 0\n  succeeded: 5\n  skipped: 0", "Test run summary: Failed! - bin/a.dll\n  total: 5\n  failed: 1\n  succeeded: 4\n  skipped: 0", "Test run summary: Zero tests ran",
   "Executed 2 out of 2 tests: 2 tests pass.", "Executed 3 out of 3 tests: 1 fails locally.", "Executed 1 out of 4 tests: 2 tests pass, 1 fails to build and 1 was skipped.", "Executed 0 out of 2 tests: 2 tests pass.", "Executed 3 out of 3 tests: 2 tests pass and 1 fails remotely.",
@@ -260,7 +262,7 @@ print(json.dumps([play(s) for s in json.load(sys.stdin)]))`;
 // Both name a failure by a short hash, each its own: what must agree is which failures share one.
 function named(value) {
   const names = new Map();
-  const text = JSON.stringify(value).replace(/(?<=err#|")[0-9a-f]{10}(?=\]|":)/g, (name) => names.get(name) ?? names.set(name, `sig${names.size}`).get(name));
+  const text = JSON.stringify(value).replace(/(?<=err#|"|\/)[0-9a-f]{10}(?=\]|":|\/)/g, (name) => names.get(name) ?? names.set(name, `sig${names.size}`).get(name));
   return JSON.parse(text);
 }
 

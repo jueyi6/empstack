@@ -30,6 +30,7 @@ ERR_RE = re.compile(
     r"\uc624\ub958(?!\s*0)|\uc608\uc678|\uc2e4\ud328(?!:\s*0)|"  # empstack: Korean error, exception, failure
     # empstack: Korean "cannot be found", "is not recognized", cmd's "not a batch file"; the Store's python stub
     r"\ucc3e\uc744 \uc218 \uc5c6|\uc778\uc2dd\ub418\uc9c0 \uc54a|\ubc30\uce58 \ud30c\uc77c\uc774 \uc544\ub2d9|"  # empstack
+    r"^curl: \(\d+\) |^npm ERR!|"  # empstack
     r"was not found; run without arguments)", re.IGNORECASE | re.MULTILINE)  # empstack
 # empstack: a line that has the shape of a failure. Where the exit status is unknown the word alone is not enough:
 # printed source, a passing test's name and a commit subject have it too.
@@ -38,6 +39,10 @@ _FAILED_SHAPE_RE = re.compile(  # empstack
     r"(?: \[\w+\])?(?::|$)|FAILED\b|FAIL(?:\t|$)|--- FAIL: |not ok \d|[#\u2139] fail [1-9]|"  # empstack
     r"(?:\d+ examples?, )?[1-9]\d* (?:failing|failures?)\b)|"  # empstack: rspec's `5 examples, 2 failures`
     r"^(?:\S+ )?(?:fatal )?(?:error|\uc624\ub958)(?:\[\w+\]| \w+)?:|Failures: [1-9]|"  # empstack
+    # empstack: docker, pip and psql, webpack, vite, maven, gradle, cmake, npm, curl, eslint, java, php, ruby
+    r"^(?:\S+ )?ERROR(?::| in )|^error during build:|^\[ERROR\] |^(?:FAILURE: )?(?:Build failed with|BUILD FAILED)|"  # empstack
+    r"^CMake Error\b|^npm (?:error|ERR!) |^curl: \(\d+\) |^\s*\d+:\d+\s+error\s|^\u2716 \d+ problems? \([1-9]|"  # empstack
+    r"^Exception in thread |^(?:PHP )?(?:Fatal|Parse) error: |^\S+\.rb:\d+:in .*\(\w+\)$|"  # empstack
     r"\ucc3e\uc744 \uc218 \uc5c6|\uc778\uc2dd\ub418\uc9c0 \uc54a|\ubc30\uce58 \ud30c\uc77c\uc774 \uc544\ub2d9|"  # empstack
     r"was not found; run without arguments", re.MULTILINE)  # empstack
 # empstack: a line of a failed run that is about a test that passed.

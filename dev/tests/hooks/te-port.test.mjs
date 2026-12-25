@@ -99,6 +99,32 @@ test("one failure that keeps coming back is still caught, whatever passes in bet
   }
 });
 
+// What each tool prints of a failure, on lines that name no error the way Python and Node do.
+const TOOLS = {
+  "docker build .": "#9 ERROR: process \"/bin/sh -c pythn setup.py\" did not complete successfully: exit code: 127\n------\nERROR: failed to solve: process \"/bin/sh -c pythn setup.py\" did not complete",
+  "npm run build": "✗ Build failed in 201ms\nerror during build:\n[vite]: Rollup failed to resolve import \"./b\"",
+  "npx webpack": "ERROR in ./src/a.js 3:0-25\nModule not found: Error: Can't resolve './b'",
+  "npx eslint src": "/x/src/a.js\n  3:5  error  'x' is assigned a value but never used  no-unused-vars\n\n✖ 1 problem (1 error, 0 warnings)",
+  "mvn compile": "[ERROR] COMPILATION ERROR : \n[ERROR] /x/src/A.java:[3,9] cannot find symbol",
+  "./gradlew assemble": "FAILURE: Build failed with an exception.\n\nBUILD FAILED in 2s",
+  "cmake -B build": "CMake Error at CMakeLists.txt:7 (find_package):\n  Could not find a package",
+  "psql -f a.sql": "psql:a.sql:3: ERROR:  relation \"users\" does not exist",
+  "pip install -r r.txt": "ERROR: No matching distribution found for foo==9",
+  "npm install": "npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree",
+  "java -jar a.jar": "Exception in thread \"main\" java.lang.NullPointerException: x\n\tat A.main(A.java:3)",
+  "php a.php": "PHP Fatal error:  Uncaught Error: Call to undefined function foo()",
+  "ruby a.rb": "a.rb:3:in 'foo': undefined method 'bar' for nil (NoMethodError)",
+  "curl -sS localhost:3000": "curl: (7) Failed to connect to localhost port 3000",
+};
+test("one failure that keeps coming back is caught behind a filter, whatever tool it is of", () => {
+  for (const [command, text] of Object.entries(TOOLS)) {
+    const calls = Array.from({ length: 9 }, () => [edit("a.x"), ran(`${command} 2>&1 | tail -20`, text)]).flat();
+    assert.equal(decisions(calls).found[0]?.action, "nudge", command);
+  }
+  const healthy = ["npm warn deprecated error-ex@1.3.2\n✓ built in 2s", "✖ 3 problems (0 errors, 3 warnings)", "warning: Error handling is deprecated", "BUILD SUCCESSFUL in 1s"];
+  for (const text of healthy) assert.equal(decisions([ran("npm run build | tail", text)]).g.st.error_outputs, 0, text);
+});
+
 // What each runner prints of one failing test, the time it took included.
 const RUNNERS = {
   "npx jest": (name, ms) => `FAIL src/a.test.js\n  ✓ is there (1 ms)\n  ✕ ${name}${ms ? ` (${ms} ms)` : ""}\n\n  ● ${name}\n\n    expect(received).toBe(expected) // Object.is equality\n\n    Expected: ${ms}\n\nTest Suites: 1 failed, 1 total\nTests:       1 failed, 1 passed, 2 total`,
