@@ -136,4 +136,4 @@ export function rootScan(command, { powershell = false } = {}) {
 }
 
 export const rootScanDenial = (root) =>
-  `[empstack root-scan guard] This command walks the whole filesystem root (\`${root}\`), so it was not run. In Git Bash on Windows \`/\` includes /proc/registry: the walk never ends, and a stopped call leaves the process running and leaking registry handles until RAM fills. Search the folder you mean (a project, \`~/.claude\`, \`C:/Program Files/<app>\`), or use Glob or Grep with a path.`;
+  `[empstack root-scan guard] This command walks the whole filesystem root (\`${root}\`), so it was not run. In Git Bash on Windows \`/\` includes /proc/registry: the walk never ends, and a stopped call leaves the process running and leaking registry handles until RAM fills. Search only the folder you mean (a project, \`~/.claude\`, \`C:/Program Files/<app>\`).`;
