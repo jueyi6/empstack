@@ -528,7 +528,7 @@ export async function replyLanguage(input, io) {
   // The notes before the answer were in the other language, but a rewrite would only say the answer again.
   const answer = share(input.last_assistant_message ?? "", language);
   if (answer.letters >= REPLY_LETTERS && answer.ratio >= MINIMUM) return;
-  if (lines.slice(cycleStart(lines, cycle)).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content), language))) return;
+  if (lines.slice(cycleStart(lines, request)).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content), language))) return;
   if (await isPrinted(io)) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
   return {

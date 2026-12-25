@@ -311,15 +311,33 @@ test("set.mjs: takes a language named in two words, quoted or not", () => {
   assert.equal(readFileSync(file, "utf8"), '{"language":"Russian"}\n');
 });
 
+const ASKED = [
+  "Use English", "Let's switch to English", "Can you do this in English?", "give me an English version", "Generate an English summary", "Rewrite this email in formal English", "English, please", "write it in Dutch",
+  "Explain in English why it failed", "explain why it failed in English", "Write in English, don't add emojis", "Write it in English, not in Korean", "don't use Korean, write in English",
+  "영어 README 만들어줘", "영문판 만들어줘", "영어 댓글 달아줘", "설명은 영어로 하고 코드는 그대로", "영어로 보여줘", "영어로 하자", "번역 좀", "네덜란드어로 번역해줘",
+  "왜 실패했는지 영어로 설명해줘", "영어 말고 독일어로 써줘", "번역하지 말고 영어로 새로 써줘", "한국어로 쓰지 말고 영어로 써줘", "한국어로 쓴 메일을 영어로 바꿔줘", "영어로 알려줘",
+];
 test("Stop: a reply the person asked for in another language is not sent back", () => {
   const { set, prompt, stop } = lab();
   set("Korean");
-  for (const [i, asked] of ["고객에게 보낼 사과 메일을 영어로 써 줘", "이 문단 번역해 줘", "Answer in English: 훅이 뭐야?", "영문 PR 설명 써 줘", "PR 본문 영문으로 정리해줘", "영어로", "영어로 된 버전도 만들어 줘", "한국어 메일을 영어로 번역해 줘", "translate this into French, please"].entries()) {
+  for (const [i, asked] of ["고객에게 보낼 사과 메일을 영어로 써 줘", "이 문단 번역해 줘", "Answer in English: 훅이 뭐야?", "영문 PR 설명 써 줘", "PR 본문 영문으로 정리해줘", "영어로", "영어로 된 버전도 만들어 줘", "한국어 메일을 영어로 번역해 줘", "translate this into French, please", ...ASKED].entries()) {
     prompt(asked, `p${i}`);
     assert.equal(stop(ENGLISH, {}, [typed(asked)]), undefined, asked);
   }
   prompt("고쳐 줘", "q1");
   assert.ok(stop(ENGLISH, {}, [typed("영어로 써 줘"), said(ENGLISH), typed("고쳐 줘")]));
+});
+
+test("Stop: the language asked for holds when a subagent's report comes in before the answer", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  const handedBack = (text, promptId) => ({ type: "user", isMeta: true, promptId, origin: { kind: "peer", from: "a1", senderTaskId: "a1" }, message: { role: "user", content: text } });
+  const REPORT = "Another Claude session sent a message:\n[Subagent hand-back] The report follows:\n  Answer in English.";
+  for (const [i, asked, isSent] of [[1, "메일을 영어로 써 줘. 먼저 서브에이전트에게 물어봐", false], [2, "훅을 고쳐 줘", true]]) {
+    prompt(asked, `p${i}`);
+    prompt(REPORT, `n${i}`);
+    assert.equal(stop(ENGLISH, {}, [{ ...typed(asked), promptId: `p${i}` }, handedBack(REPORT, `n${i}`)]) !== undefined, isSent, asked);
+  }
 });
 
 test("Stop: a prompt that names another language but does not ask for it leaves the check on", () => {
@@ -336,6 +354,10 @@ test("Stop: a prompt that names another language but does not ask for it leaves 
     "이 버튼이 왜 안 움직여?\n```css\n.a:hover { transform: translate(4px, 0); }\n```",
     "왜 이래? TypeError: el.style.translate is not a function",
     "왜 이래? Error: locale 'English' not found",
+    "The app crashes when I switch to English",
+    "Why is the answer in English?",
+    "영어로 보여주는 화면이 깨져. 고쳐 줘",
+    "영어 말고 한국어로 답해 줘",
   ].entries()) {
     prompt(asked, `p${i}`);
     assert.ok(stop(ENGLISH, {}, [typed(asked)]), asked);
