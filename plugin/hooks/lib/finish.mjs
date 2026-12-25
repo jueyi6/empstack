@@ -231,7 +231,22 @@ const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__ha
 const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 // A question, with at most one sentence after it: "Go on? With no answer I take A."
 const QUESTION = /(?:[?؟][)\]*_"'”’]*(?=\s|$)|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/;
-const REQUEST = /주세요|주십시오|(?:알려|골라|정해|말해|선택해|확인해)\s?(?:줘|주면)|\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide)|your (?:call|choice|decision))\b/i;
+// "Why did it fail? The path was wrong." asks nobody.
+const RHETORICAL = /(?:\bwhy\b|\bwhat'?s next\b|왜)[^.!?？\n]*[?？]\s+[^?？\s][^?？]*$/i;
+// Words that ask for an answer. A bare "…해 주세요" asks for one only where the reply ends on it: "Restart the app. I go on with step 3" waits for nothing.
+const REQUEST = new RegExp(
+  [
+    String.raw`(?:알려|골라|정해|말해|말씀해|선택해|결정해|확인해|답해|답변해|승인해|허락해)\s?(?:주[세시십면]|(?:줘|달라)(?![가-힣]))`,
+    String.raw`(?:붙여|보내|보여|적어|공유해)\s?주[세시십]`,
+    String.raw`(?:답|답변|회신|선택|결정|확인|승인|말씀|의견)[을만]?\s?(?:좀\s?)?(?:주[세시십면]|부탁)`,
+    String.raw`(?<!(?:기다려|참고해?|양해해?|이해해?|유의해?|주의해?)\s?)(?:주세요|주십시오|주시기 바랍니다|부탁(?:드려요|드립니다|해요))[\s.!~…)*_]*$`,
+    String.raw`\b(?:let me know|tell me (?:which|whether|what|where|when|if|how)|please (?:choose|pick|confirm|decide|tell|reply|send|provide))\b`,
+    String.raw`\byour (?:call|choice|decision)(?=\s*(?:[.,:;!–—-]|$)|\s+(?:whether|which)\b)`,
+  ].join("|"),
+  "i",
+);
+// Text a reply quotes, such as a label it changed.
+const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|(?<![\p{L}\p{N}])['‘][^'’\n]*['’]/gu;
 const NOT_SAID = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
 // The sources a reply ends on: their line or heading, and the list or links under it.
 const SOURCES = /(?:^|\n)[ \t#>*_-]*(?:sources|출처)[*_]*(?:[ \t]*[:：].*|[ \t]*)(?:\n[ \t]*(?:(?:[-*•]|\d+[.)])[ \t].*|(?:\[|<?https?:).*)?)*$/i;
@@ -241,7 +256,9 @@ const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s)/;
 function asksPerson(text) {
   const isSaid = (line) => !OPTION.test(line) || QUESTION.test(line.trimEnd());
   const paragraphs = text.replace(NOT_SAID, " ").trimEnd().replace(SOURCES, "").split(/\n\s*\n/).map((p) => p.split("\n").filter(isSaid).join("\n").trim());
-  return paragraphs.filter(Boolean).slice(-2).some((p) => QUESTION.test(p) || REQUEST.test(p));
+  const last = paragraphs.filter(Boolean).slice(-2);
+  const isAsked = (p) => QUESTION.test(p) && !RHETORICAL.test(p);
+  return last.some(isAsked) || REQUEST.test(last.join("\n\n").replace(QUOTED, " "));
 }
 
 // A turn that ends on a question waits for the person's answer. One that started or messaged a nested session waits

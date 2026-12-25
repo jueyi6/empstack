@@ -25,7 +25,7 @@ A shell command that walks a whole filesystem root (`find /`, `grep -r … /`, `
 
 The lead is the agent you talk to; the subagents it starts report to it. When the lead ends a turn with open items in a plan its request wrote or advanced, the turn is sent back to finish. It is not when the turn
 
-- ends on a question (one more sentence or a list of sources may follow it);
+- ends on a question or asks you for an answer (one more sentence or a list of sources may follow it);
 - started or messaged a nested session, or set its own wake-up;
 - waits for a command or subagent it started, also when a report or a note of the desktop app comes in meanwhile;
 - runs in plan mode.
