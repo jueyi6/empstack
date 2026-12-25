@@ -2,7 +2,7 @@
 
 Build nothing that rests on an open decision until that decision is closed.
 
-Put a user ticket to the user and wait, however reversible it looks; never answer it for them.
+Put a user ticket to the user and wait, however reversible it looks; never answer it for them. In an unattended run, leave the ticket open and list it in the final report as waiting on the person.
 
 #### The map
 

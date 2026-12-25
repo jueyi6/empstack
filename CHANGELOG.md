@@ -10,6 +10,7 @@
 - With `subagent approval: off`, the subagent rules no longer also tell Claude to stop and ask before it raises a model or adds a step. That holds for `on` alone, as `/empstack:setup` says.
 - The note on a refused search of the whole disk no longer points at Glob and Grep, which `empstack:slim` does not have.
 - `/empstack:te-toolprune` says once, not twice, that `measure` sends two paid requests.
+- An unattended Wayfinder run leaves a ticket that is the user's to decide open and lists it in the final report. Two rules disagreed on this.
 
 ## 0.15.51.30 (2026-12-25)
 
