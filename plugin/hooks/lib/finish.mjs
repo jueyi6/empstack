@@ -341,7 +341,7 @@ const RHETORICAL = /(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|should|shall
 // Words that ask for an answer. A bare "…해 주세요" asks for one only where the reply ends on it, or where what comes next waits
 // for it: "Restart the app. I go on with step 3" waits for nothing.
 const DO = String.raw`(?<!(?:기다려|참고해?|양해해?|이해해?|유의해?|주의해?)\s?)(?:주세요|주십시오|주시기 바랍니다|부탁(?:드려요|드립니다|해요))`;
-const GO_ON = String.raw`[^.\n]*(?:이어|진행|계속|단계|넘어|배포)`;
+const GO_ON = String.raw`[^.\n]{0,80}(?:이어|진행|계속|단계|넘어|배포)`;
 const REQUEST = new RegExp(
   [
     String.raw`(?:알려|골라|정해|말해|말씀해|선택해|결정해|확인해|답해|답변해|승인해|허락해)\s?(?:주[세시셔십면]|(?:줘|달라)(?![가-힣]))`,
@@ -349,8 +349,8 @@ const REQUEST = new RegExp(
     String.raw`(?:붙여|보내|보여|적어|공유해)\s?주[세시십]`,
     String.raw`(?:답|답변|회신|선택|결정|확인|승인|말씀|의견)[을만]?\s?(?:좀\s?)?(?:주[세시십면]|부탁|바람|바랍니다)`,
     String.raw`(?:답|답변|회신)[을만]?\s?기다|(?:할|볼|갈|드릴)까요?[\s.!~)*_]*$|教えて(?:ください|下さい)|请(?:告诉|选择|确认|回复)`,
-    String.raw`${DO}[\s.!~…)*_]*$`,
-    String.raw`${DO}[.!)*_\s]+[^.\n]*(?:(?:면|야|[^이\s]\s?[후뒤]에?)\s${GO_ON}|면\s?(?:됩니다|돼요|된다|됨))`,
+    String.raw`${DO}[\s.!~…)*_]{0,40}$`,
+    String.raw`${DO}[.!)*_\s]{1,40}[^.\n]{0,80}(?:(?:면|야|[^이\s]\s?[후뒤]에?)\s${GO_ON}|면\s?(?:됩니다|돼요|된다|됨))`,
     String.raw`주(?:시면|셔야)\s${GO_ON}`,
     String.raw`\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide|approve|allow|grant)|waiting (?:for|on) you(?:r answer| to)?|it'?s up to you|please [^.\n]*\bthen i(?:'ll)?)\b`,
     String.raw`(?:^|[.!?:;,\n*_(—–-]\s*|\b(?:please|and|just|then|or|so|you|you to)\s+)tell me (?:which|whether|what|where|when|if|how)\b`,
