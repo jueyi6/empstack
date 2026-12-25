@@ -5,6 +5,7 @@
 ### Fixed
 
 - For maintainers: a run of the MCP proxy's tests no longer leaves a `node` process behind.
+- For maintainers: the `/update-empstack` runbook describes the entry skill as it is now, and says that upstream ports, not empstack itself, stay Claude only.
 
 ## 0.15.51.30 (2026-12-25)
 

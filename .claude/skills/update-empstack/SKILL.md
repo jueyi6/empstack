@@ -33,7 +33,7 @@ empstack is a hand-merged and reshaped copy of three upstreams, pinned in `dev/U
    - It fits empstack as upstream put it → `apply`.
    - It fits once reshaped for empstack → `apply adapted`, with the reason.
    - A Matt change to an idea a pstack skill or playbook owns → `do not take`, because pstack wins.
-   - It needs another vendor's model or a Cursor-only tool → `do not take`, because empstack is Claude only.
+   - It needs another vendor's model or a Cursor-only tool → `do not take`, because upstream ports stay Claude only.
    - empstack already says it → `do not take`, because it is already covered.
    - A new upstream skill from pstack → `apply`. From Matt → `apply` when it does a job no pstack skill does, with that job as the reason.
    - A removed or renamed upstream skill → `apply`, with every empstack document that names it as a destination.
@@ -55,7 +55,7 @@ empstack is a hand-merged and reshaped copy of three upstreams, pinned in `dev/U
 2. Write each group's brief. It holds the group's ledger blocks and says to edit each destination by meaning: the note says what changes, and the upstream text shows how upstream put it. It also carries these rules:
    - Claude only. No other vendor's model, no Cursor-only tool. A step with no Claude Code equivalent becomes `Skipped in Claude Code: <step>. <reason>.`
    - Only the `LISTED` skills in `dev/tools/check.mjs` are model-invocable. Every other skill carries `disable-model-invocation: true` and is reached by path. A new skill gets a line in the entry skill or a playbook that names it, or a place in `MANUAL` when only the person can want what it does. The check fails until it has one.
-   - In `plugin/skills/empstack/SKILL.md` the stage sentence comes before any tool call, and the Interview playbook does not apply the Build rules first. Every playbook sits under one stage and ends with a **Next:** line, and the check fails until a new one has both.
+   - In `plugin/skills/empstack/SKILL.md` the line that has the model name its playbook, or why it takes none, comes before any tool call. Every playbook sits under one stage and ends with a **Next:** line, and the check fails until a new one has both.
    - Cut filler. A sentence that repeats another file becomes a pointer to it.
 3. Add to each brief what its files need:
    - watch-pr (`plugin/skills/empstack/scripts/watch-pr/`) → it runs on Node, so upstream's Bun parts arrive by meaning. A `commander` option becomes an entry in `OPTIONS` in `cli.ts`, and a `bun:test` `expect()` becomes `node:assert` (`assertMatches` for `toMatchObject`). When `package.json` changes, run `npm install --package-lock-only` in `plugin/skills/empstack/scripts/` so CI's `npm ci` still matches it.
