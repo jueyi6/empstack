@@ -7,6 +7,7 @@
 - For maintainers: a run of the MCP proxy's tests no longer leaves a `node` process behind.
 - For maintainers: the `/update-empstack` runbook describes the entry skill as it is now, and says that upstream ports, not empstack itself, stay Claude only.
 - **arena** picks a judge at least as strong as the main model. It used to suggest weaker ones, which a hook refuses.
+- With `subagent approval: off`, the subagent rules no longer also tell Claude to stop and ask before it raises a model or adds a step. That holds for `on` alone, as `/empstack:setup` says.
 
 ## 0.15.51.30 (2026-12-25)
 
