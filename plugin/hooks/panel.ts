@@ -594,7 +594,7 @@ export function agentNumbers(agent: Agent) {
 export const agentLine = (agent: Agent): string =>
   [agent.label, agent.type !== 'general-purpose' && agent.type, agent.effort ? `${agent.model} ${agent.effort}` : agent.model].filter(Boolean).join(' · ')
 
-export type Use = { tool: string; input: Record<string, unknown>; result?: unknown; isError?: true; agentId?: string }
+export type Use = { tool: string; input: Record<string, unknown>; tool_use_id?: string; result?: unknown; isError?: true; agentId?: string }
 export type Listed = { status: AgentStatus; model?: string; effort?: string; tokens?: number; out?: number }
 
 const stringOf = (value: unknown): string => (typeof value === 'string' ? value : '')

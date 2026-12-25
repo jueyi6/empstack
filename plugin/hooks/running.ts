@@ -10,7 +10,7 @@ import { modelCalls, runPrompt, runSession } from './lib/model-calls.mjs'
 import { under } from './lib/paths.mjs'
 import { HEAD, findRunTranscript, projectFolder, runTranscript, startedBy, transcriptTokens } from './lib/run-tokens.mjs'
 import { answered, childRan, childrenStopped, endedTasks, keptJobs, listedEffort, listedJobs, listedUsage, measuredStart, notified, ranClaude, replay, reported, restored, sessionJobs, spawned, startedJob, unseen } from './panel'
-import type { AgentStatus, Job, Listed, ListedTask } from './panel'
+import type { AgentStatus, Job, Listed, ListedTask, Row } from './panel'
 import { catalog, seen } from './seen'
 
 const LISTED: Record<AgentInfo['status'], AgentStatus> = {
@@ -25,8 +25,10 @@ const LISTED: Record<AgentInfo['status'], AgentStatus> = {
 
 const outOf = (agent: AgentInfo) => (agent.usage ?? []).reduce((n, u) => n + u.output_tokens, 0)
 
-export function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInterface['session']['messages']>>, agents: AgentInfo[], isRewind = false) {
+export function replayed($: EngineInterface, messages: Awaited<ReturnType<EngineInterface['session']['messages']>>, agents: AgentInfo[], isRewind = false) {
   try {
+    // Another plugin may refuse the read.
+    const rows = (Array.isArray(messages) ? messages : []) as Row[]
     const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString(), tokens: agent.tokenCount, out: outOf(agent) }]))
     replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
     if (!isRewind)
@@ -38,7 +40,7 @@ export function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInte
         })
         .catch(() => undefined)
     const uses = rows.flatMap(row => row.toolUses)
-    void restoreAgents($, listed, isRewind ? new Set(uses.flatMap(use => [use.tool_use_id, (use.result as { runId?: string } | undefined)?.runId ?? ''])) : undefined)
+    void restoreAgents($, listed, isRewind ? new Set(uses.flatMap(use => [use.tool_use_id ?? '', (use.result as { runId?: string } | undefined)?.runId ?? ''])) : undefined)
       .then(() => $.ui.invalidate('ui.render'))
       .catch(error => report($, 'subagents of before', error))
     childFiles.clear()
@@ -260,7 +262,7 @@ async function readChildren($: EngineInterface) {
     const record = parseRecord(await $.fs.read(under(dir, name)).catch(() => ''))
     if (record === undefined) continue
     childFiles.set(name, mtimeMs)
-    if (record.end === undefined && record.start < linkedAt && !live.has(record.session)) record.end = record.transcript && (await $.fs.stat(record.transcript).then(({ mtimeMs }) => mtimeMs, () => undefined))
+    if (record.end === undefined && record.start < linkedAt && !live.has(record.session)) record.end = record.transcript ? await $.fs.stat(record.transcript).then(({ mtimeMs }) => mtimeMs, () => undefined) : undefined
     isChanged = childRan(seen, record) || isChanged
   }
   return isChanged
