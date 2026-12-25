@@ -7,6 +7,8 @@
 - Secret masking hides what files in subfolders hold. A rule such as `customers/`, `*.ini` or `.env` reached only the files directly in the folder the session started in, so a script that printed a value from `api/.env` showed it to the model. In a session that starts in a folder of a repository, listed files above it, up to the repository's own folder, count too.
 - A listed file with a long unbroken line, such as a picture written into JSON or SVG, no longer stops the session: 100 KB took over half a minute and grew with the square. A request that secret masking runs out of time on is held back with the reason. It went out unmasked before, as Claude Code skips a hook past its time.
 - Secret masking hides a private key that a listed file keeps on one line with `\n`, as `.env` files and service-account JSON do, when a program prints it line by line. Each line went to the model.
+- Secret masking hides the cells of an `.xlsx`, and Korean text in a CSV that Excel saved on Korean Windows (CP949) or in a UTF-16 file. Names and addresses in them went to the model with no word. A listed file that cannot be hidden, such as `.xls` or `.docx`, is now told in a message, once for each kind, and so is one whose folder cannot be opened.
+- Secret masking covers listed files up to 8 MB, as the docs say, and tables of up to about 200,000 rows. Files over 4 MB and tables from about 40,000 rows were not hidden at all.
 
 ## 0.15.51.31 (2026-12-25)
 

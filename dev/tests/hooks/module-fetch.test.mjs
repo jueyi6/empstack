@@ -9,6 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TSC } from "../../tools/hooks-typecheck.mjs";
 
+// The engine has it; the Node that CI runs may not.
+Uint8Array.fromBase64 ??= (text) => new Uint8Array(Buffer.from(text, "base64"));
+
 const HOOKS = join(import.meta.dirname, "..", "..", "..", "plugin", "hooks");
 const it = (name, body) => test(name, { skip: !existsSync(TSC) && "tsc is not installed (npm ci --ignore-scripts in plugin/skills/empstack/scripts)" }, body);
 
@@ -64,7 +67,11 @@ function engine(world = {}) {
       exists: async (path) => disk.has(path),
       stat: async (path) => (disk.has(path) ? { mtimeMs: 0, size: disk.get(path).length, version: 1 } : Promise.reject(new Error(`ENOENT ${path}`))),
       list: async () => [],
-      read: async (path) => disk.get(path) ?? Promise.reject(new Error(`ENOENT ${path}`)),
+      read: async (path, { as } = {}) => {
+        const text = disk.get(path);
+        if (text === undefined) throw new Error(`ENOENT ${path}`);
+        return as === "bytes" ? { base64: Buffer.from(text).toString("base64") } : text;
+      },
       write: async (path, text) => {
         if (unwritable(path)) throw new Error("no space left on device");
         disk.set(path, text);

@@ -103,13 +103,13 @@ Nothing runs in the background: the check looks at a shell command only when Cla
 
 On by default, and it hides nothing until there is a rule; `secret masking: off` turns it off. You list files, folders and item names in `~/.claude/empstack/secret-masking.txt` (every project) or `.claude/secret-masking.txt` (one project), one per line, such as `*.ini`, `customers/` or `password=`. The rule count in the sidebar opens the first list, which starts with a short guide and no rules. `/empstack:secret-masking <what to hide>` has Claude add the rule for you; an edit that takes one away asks you.
 
-A `deny` rule for file reads covers the Read tool and the shell commands Claude Code recognizes, so a script still reads the file. Masking works on the request instead: whatever way a value was read, it leaves for the model as `[MASKED by empstack]`, in failed commands, attached files, subagents and requests to GPT and Gemini models too. Files stay as they are, and programs that Claude runs get the real values. A call that would write the mask into a file is refused. When the list itself cannot be read, requests are held back with the reason; a listed file that cannot be read, or is over 8 MB, is told in a message and the work goes on.
+A `deny` rule for file reads covers the Read tool and the shell commands Claude Code recognizes, so a script still reads the file. Masking works on the request instead: whatever way a value was read, it leaves for the model as `[MASKED by empstack]`, in failed commands, attached files, subagents and requests to GPT and Gemini models too. Files stay as they are, and programs that Claude runs get the real values. A call that would write the mask into a file is refused. When the list itself cannot be read, requests are held back with the reason; a listed file that cannot be read, is no text or is over 8 MB is told in a message and the work goes on.
 
 What it does not do:
 
 - It hides what the model sees. A command can still send a value elsewhere, and encoded or split values are not recognized.
 - A value under 5 characters, or a plain word such as `debug`, is hidden beside its name (`mode=debug`) and in a direct read of the file, not where it stands alone.
-- PDFs, and images other than one Claude reads directly, are not covered.
+- Text in UTF-8, UTF-16 and Korean Windows' CP949 is covered, and the cells of an `.xlsx`, except dates, which Excel keeps as numbers. PDFs, `.xls`, `.docx`, databases and images other than one Claude reads directly are not.
 - A multi-line value cut off before its closing quote is hidden by an item rule only to the end of its line.
 - Values are kept in memory only. Resume a session after a listed file was changed or deleted, and the old value in its history is not known.
 - The yes for taking a rule away covers Claude's edits and plain shell commands, not a program that deletes the list.

@@ -1,5 +1,6 @@
 // Hides what the person listed from the model: every request passes here on its way out, so how a value was read does not matter.
 // What to hide is the person's to write; nothing here guesses what a secret looks like.
+import { textsIn } from "./file-text.mjs";
 import { resolvePath } from "./identity.mjs";
 import { folded, inside, isAbsolute, parent } from "./paths.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
@@ -114,8 +115,7 @@ const isKeyLike = (word) => !isPlain(word) && ((/\d/.test(word) && !/^\d+[.:)]$/
 // Every value a file holds: what a line gives a name, the whole line where it names nothing, a table's cells, each leaf of JSON, and any word that looks like a key.
 // `pairs` holds the plain ones by name.
 export function valuesOf(raw, path = "") {
-  // UTF-16 read as UTF-8 has a NUL beside every letter.
-  const text = raw.replace(/\0/g, "").replace(/^[\uFEFF\uFFFD]+/, "");
+  const text = raw.replace(/^\uFEFF+/, "");
   const values = new Set();
   const pairs = new Map();
   const add = (written) => {
@@ -244,7 +244,7 @@ function itemMasker(items) {
 }
 
 const SKIPPED = new Set(["node_modules", ".git", "__pycache__", ".venv", "venv"]);
-const LIMITS = { folders: 5000, bytes: 8 * 1024 * 1024, values: 200_000 };
+const LIMITS = { folders: 5000, bytes: 8 * 1024 * 1024, values: 1_000_000 };
 // The project is looked through before every request, but where that is slow it takes at most a twentieth of the time.
 const QUICK_MS = 50;
 const WALK_SHARE = 20;
@@ -268,17 +268,27 @@ export function masker(fs, limits = LIMITS) {
   let walked = { key: "", at: 0, took: 0 };
   let compiled = { key: "" };
 
+  const isGone = (error) => /\b(?:ENOENT|ENOTDIR)\b/.test(error?.message);
   async function load(path) {
-    const stat = await fs.stat(path).catch(() => undefined);
+    const unread = `${path} could not be read, so what it holds is not hidden yet`;
+    const stat = await fs.stat(path).catch((error) => void (isGone(error) || troubles.set(path, unread)));
     if (!stat || stat.kind === "dir") return;
     const stamp = `${stat.mtimeMs}:${stat.size}`;
     if (read.get(path) === stamp) return;
     if (stat.size > limits.bytes) return void troubles.set(path, `${path} is too large to hide: only a direct read of it is`);
-    const text = await fs.read(path).catch(() => undefined);
-    if (typeof text !== "string") return void troubles.set(path, `${path} could not be read, so what it holds is not hidden yet`);
-    const found = valuesOf(text, path);
+    const bytes = await fs.read(path, stat.size).catch(() => undefined);
+    if (bytes === undefined) return void troubles.set(path, unread);
+    const { texts, isPartly } = textsIn(bytes);
+    const kind = /\.[^./]+$/.exec(path)?.[0].toLowerCase() ?? "";
+    if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
+    const found = { values: new Set(), pairs: new Map() };
+    for (const each of texts.map((text) => valuesOf(text, path))) {
+      for (const value of each.values) found.values.add(value);
+      for (const [name, plain] of each.pairs) found.pairs.set(name, new Set([...(found.pairs.get(name) ?? []), ...plain]));
+    }
     if (values.size + found.values.size > limits.values) return void troubles.set(path, `${path} holds more values than can be hidden`);
-    troubles.delete(path);
+    if (isPartly) troubles.set(path, `${path} is in an encoding empstack does not know, so only its ASCII values are hidden`);
+    else troubles.delete(path);
     read.set(path, stamp);
     const before = values.size;
     let isNew = false;
@@ -293,7 +303,12 @@ export function masker(fs, limits = LIMITS) {
     index = undefined;
   }
 
-  const list = async (dir) => (await fs.list(dir).catch(() => [])).map((entry) => ({ ...entry, path: inside(dir, entry.name) }));
+  // One folder stands for them all: a home folder holds many that are closed.
+  const closed = (dir, error) => {
+    if (!isGone(error) && !troubles.has("closed")) troubles.set("closed", `${dir} could not be listed, so a hidden file in it is found once a command names it`);
+    return [];
+  };
+  const list = async (dir) => (await fs.list(dir).catch((error) => closed(dir, error))).map((entry) => ({ ...entry, path: inside(dir, entry.name) }));
 
   async function walk({ places, above, isHidden, isSkipped }) {
     const over = (await Promise.all(above.map(list))).flat().filter(({ kind, path }) => isHidden(kind === "dir" ? `${path}/x` : path));

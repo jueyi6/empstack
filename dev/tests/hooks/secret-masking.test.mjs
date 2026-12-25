@@ -1,9 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { deflateRawSync } from "node:zlib";
 import { MARK, TEMPLATE, guard, isModelCall, masker, parseRules, valuesOf, wholeOf } from "../../../plugin/hooks/lib/secret-masking.mjs";
 
 const SECRET = "hunter2-9fK3xQ";
 const INI = `[db]\nhost=db.example.com\nport=5432\npassword=${SECRET}\npin=4821\n`;
+
+// A zip whose entries are stored or deflated, as an .xlsx is.
+function zip(files, isPacked = true) {
+  const [body, list] = [[], []];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const [title, raw] = [Buffer.from(name), Buffer.from(text)];
+    const data = isPacked ? deflateRawSync(raw) : raw;
+    const [local, entry] = [Buffer.alloc(30), Buffer.alloc(46)];
+    local.writeUInt32LE(0x04034b50, 0), local.writeUInt16LE(title.length, 26);
+    entry.writeUInt32LE(0x02014b50, 0), entry.writeUInt16LE(isPacked ? 8 : 0, 10), entry.writeUInt32LE(data.length, 20), entry.writeUInt32LE(raw.length, 24), entry.writeUInt16LE(title.length, 28), entry.writeUInt32LE(at, 42);
+    body.push(local, title, data), list.push(entry, title);
+    at += 30 + title.length + data.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0), end.writeUInt16LE(Object.keys(files).length, 10), end.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...body, ...list, end]));
+}
 
 // Files in memory, "/" paths, with the kinds Claude Code's own files answer: "file", "dir" and "other". `reads` counts what was read.
 function disk(files) {
@@ -11,7 +30,11 @@ function disk(files) {
   return {
     reads,
     files,
-    read: async (path) => (reads.push(path), files[path] ?? Promise.reject(new Error(`ENOENT ${path}`))),
+    read: async (path) => {
+      reads.push(path);
+      if (!(path in files)) throw new Error(`fs.read of ${path} failed: ENOENT`);
+      return typeof files[path] === "string" ? new TextEncoder().encode(files[path]) : files[path];
+    },
     stat: async (path) => {
       if (path in files) return { kind: "file", mtimeMs: files[path].length, size: files[path].length };
       if (Object.keys(files).some((file) => file.startsWith(`${path}/`))) return { kind: "dir", mtimeMs: 0, size: 0 };
@@ -167,7 +190,7 @@ test("a hidden file's value is hidden alone too, whatever the file's syntax", as
   for (const [file, out = S] of [
     [`{"a":1}\n{"k":"${S}"}`], [`\uFEFF{"k":"${S}"}`], [`{"k":"${S}",}`], [`keys:\n  - ${S}`], [`db: {user: a, password: ${S}}`], [`k = ["${S}", "b"]`],
     [`//registry.example/:_authToken=${S}`], [`machine h login bob password ${S}`], [`h:5432:db:bob:${S}`], [`$env:KEY = "${S}"`], [`<password>${S}</password>`],
-    [`url=https://${S}@host/x`], [`k=${S}`.split("").join("\0")], ["c2VjcmV0cHc=", "c2VjcmV0cHc="], ["k=ab12cd", '"aaa\\nab12cd"'],
+    [`url=https://${S}@host/x`], ["c2VjcmV0cHc=", "c2VjcmV0cHc="], ["k=ab12cd", '"aaa\\nab12cd"'],
   ]) assert.ok(!JSON.stringify(await sent("hid*", { "/w/hid.x": file }, [result("t", `got ${out} end`)])).includes(out), JSON.stringify(file));
 });
 
@@ -279,6 +302,56 @@ test("a document inside a result is hidden, an image of a hidden file too, and w
   assert.ok(!JSON.stringify(await inner({ type: "document", source: { type: "text", media_type: "text/plain", data: SECRET } }, { type: "search_result", source: "s", title: "t", content: [{ type: "text", text: SECRET }] })).includes(SECRET));
   assert.deepEqual(await inner({ type: "image", source: { type: "base64", data: "AAAA" } }), [{ type: "text", text: MARK }]);
   assert.equal(await inner({ type: "text", text: "File unchanged since last read." }).then(([part]) => part.text), "File unchanged since last read.");
+});
+
+const hiddenIn = async (path, bytes, out) => !JSON.stringify(await sent("customers/", { [path]: bytes }, [result("t", out)])).includes(out);
+test("a Korean Windows CSV and a UTF-16 file are hidden by their letters", async () => {
+  // "이름,주소\n김민수,똠방각하 힣" in CP949; the last three words hold syllables outside KS X 1001.
+  const cp949 = Uint8Array.from(Buffer.from("c0ccb8a72cc1d6bcd20ab1e8b9cebcf62c8c63b9e6b0a2c7cf20c652", "hex"));
+  for (const out of ["김민수", "똠방각하 힣"]) assert.ok(await hiddenIn("/w/customers/c.csv", cp949, out), out);
+  const text = "이름=김민수\r\n주소=서울시 강남구\r\n";
+  const little = Buffer.from(`\uFEFF${text}`, "utf16le");
+  for (const [form, bytes] of [["little", little], ["big", Buffer.from(little).swap16()], ["no mark", Buffer.from(`key=abc, name=x${text}`, "utf16le")]])
+    assert.ok(await hiddenIn("/w/customers/c.txt", new Uint8Array(bytes), "서울시 강남구"), form);
+});
+
+test("an Excel file's cells are hidden: shared, inline, rich and numbers", async () => {
+  const xlsx = {
+    "[Content_Types].xml": "<Types/>",
+    "xl/sharedStrings.xml": '<sst><si><t>김민수</t></si><si><r><t>서울시 </t></r><r><t xml:space="preserve">강남구 &amp; 옆</t></r></si></sst>',
+    "xl/worksheets/sheet1.xml": '<sheetData><row><c r="A1" t="s"><v>777777</v></c><c r="B1" s="2"/><c r="C1"><v>1012345678</v></c><c r="D1" t="inlineStr"><is><t>Zx9-kQ7v</t></is></c></row></sheetData>',
+  };
+  for (const isPacked of [true, false]) for (const out of ["김민수", "서울시 강남구 & 옆", "1012345678", "Zx9-kQ7v"]) assert.ok(await hiddenIn("/w/customers/c.xlsx", zip(xlsx, isPacked), out), out);
+  assert.ok(!(await hiddenIn("/w/customers/c.xlsx", zip(xlsx), "777777")), "a place in the shared strings is no value");
+});
+
+test("a listed file that is no text, or in an encoding not known, is told once for each kind", async () => {
+  const troubles = async (files) => {
+    const made = masker(disk(files));
+    await made.mask({ messages: [] }, parseRules("customers/"), OURS);
+    return made.troubles();
+  };
+  const binary = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0, 1, 2, 3, 4, 5, 6, 7]);
+  const got = await troubles({ "/w/customers/a.xls": binary, "/w/customers/b.xls": binary, "/w/customers/c.zip": zip({ "a.txt": "x" }) });
+  assert.equal(got.length, 2);
+  assert.match(got.join(), /\.xls files.*\.zip files/);
+  assert.match((await troubles({ "/w/customers/a.txt": Uint8Array.from(Buffer.from("name=日本語", "utf8").map((byte, i) => (i > 4 ? 0xff : byte))) })).join(), /encoding/);
+  assert.deepEqual(await troubles({ "/w/customers/a.txt": "ok" }), []);
+});
+
+test("a file or folder that cannot be looked at is told, and one that is not there is not", async () => {
+  const fs = disk({ "/w/a.ini": INI, "/w/sub/b.ini": INI });
+  const { stat, list } = fs;
+  fs.stat = async (path) => (path === "/w/a.ini" ? Promise.reject(new Error("fs.stat failed: EACCES")) : stat(path));
+  fs.list = async (path) => (path === "/w/sub" ? Promise.reject(new Error("fs.list failed: EPERM")) : list(path));
+  const made = masker(fs);
+  await made.mask({ messages: [call("t", "Bash", { command: "cat /gone/x.ini" })] }, parseRules("*.ini\n~/.aws/"), OURS);
+  assert.deepEqual(made.troubles().map((line) => line.split(" ")[0]).sort(), ["/w/a.ini", "/w/sub"]);
+});
+
+test("a table of 60,000 rows is hidden", async () => {
+  const row = (i) => `Name${i} Kim,010-${1000 + (i % 9000)}-${i},addr ${i} street,${i * 7919}`;
+  assert.ok(await hiddenIn("/w/customers/c.csv", Array.from({ length: 60_000 }, (_, i) => row(i)).join("\n"), "addr 59999 street"));
 });
 
 test("a hidden file that cannot be read or is too large is told", async () => {

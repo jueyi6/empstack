@@ -2,6 +2,7 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
 
 import { placesOf, report, secretsFile, switchesFile, textOf } from './config'
+import { bytesFrom } from './io'
 import { under } from './lib/paths.mjs'
 import { RULES_NAME, TEMPLATE, dropped, guard, masker, parseRules, wholeOf } from './lib/secret-masking.mjs'
 import type { Rules } from './lib/secret-masking.mjs'
@@ -12,7 +13,7 @@ let made: ReturnType<typeof masker> | undefined
 function maskerOf($: EngineInterface) {
   made ??= masker({
     stat: path => $.fs.stat(path),
-    read: path => $.fs.read(path),
+    read: (path, size) => bytesFrom($, path, 0, size),
     list: path => $.fs.list(path),
   })
   return made
