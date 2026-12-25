@@ -17,6 +17,7 @@
 - Secret masking: more secrets pasted alone into the list are hidden: a JWT, an AWS or base64 key, a password with a symbol, a number, a line of an `.npmrc`, also in a project of too many folders to look through. A listed folder that is a link is looked through. More MCP tools, `cp` and `sed` are refused where they would change the list or the switch.
 - Secret masking: once a list is gone, a session that the desktop app restarted holds its requests back until the list is there again. They went out unmasked. A list saved as UTF-16, as PowerShell 5.1 does, counts, and a message says when rules leave a list.
 - - The plan reminder comes again when a reply only holds "…주세요" ("Restart the app. I go on with step 3") or quotes one from a label, and when it asks and answers its own "why". Such a turn ended with steps open. "알려 주시면", "정해 주시면" and "선택 부탁드려요" count as asking you.
+- - The reply-language check stays on when a prompt only contains "영어", "번역", "English" or "translate": a complaint about English answers, "영어로 쓰지 마", an English course, a `ko.json`, pasted CSS. A prompt that asks for a text in another language still turns it off.
 
 ## 0.15.51.31 (2026-12-25)
 

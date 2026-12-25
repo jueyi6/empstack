@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runGuardAsync, testIo, writeTranscript } from "./run.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
-import { detect, findLanguage, share } from "../../../plugin/hooks/lib/language.mjs";
+import { asksOtherLanguage, detect, findLanguage, share } from "../../../plugin/hooks/lib/language.mjs";
 
 const SET = fileURLToPath(new URL("../../../plugin/skills/language/set.mjs", import.meta.url));
 const SKILL = fileURLToPath(new URL("../../../plugin/skills/language/SKILL.md", import.meta.url));
@@ -314,12 +314,49 @@ test("set.mjs: takes a language named in two words, quoted or not", () => {
 test("Stop: a reply the person asked for in another language is not sent back", () => {
   const { set, prompt, stop } = lab();
   set("Korean");
-  for (const [i, asked] of ["고객에게 보낼 사과 메일을 영어로 써 줘", "이 문단 번역해 줘", "Answer in English: 훅이 뭐야?", "영문 PR 설명 써 줘"].entries()) {
+  for (const [i, asked] of ["고객에게 보낼 사과 메일을 영어로 써 줘", "이 문단 번역해 줘", "Answer in English: 훅이 뭐야?", "영문 PR 설명 써 줘", "PR 본문 영문으로 정리해줘", "영어로", "영어로 된 버전도 만들어 줘", "한국어 메일을 영어로 번역해 줘", "translate this into French, please"].entries()) {
     prompt(asked, `p${i}`);
     assert.equal(stop(ENGLISH, {}, [typed(asked)]), undefined, asked);
   }
   prompt("고쳐 줘", "q1");
   assert.ok(stop(ENGLISH, {}, [typed("영어로 써 줘"), said(ENGLISH), typed("고쳐 줘")]));
+});
+
+test("Stop: a prompt that names another language but does not ask for it leaves the check on", () => {
+  const { set, prompt, stop } = lab();
+  set("Korean");
+  for (const [i, asked] of [
+    "왜 자꾸 영어로 답해? 한국어로 답해 줘",
+    "영어로 쓰지 말고 설명해 줘",
+    "Explain the failure. Do not answer in English.",
+    "영어 학습 앱에서 단어장이 안 열려. 고쳐 줘",
+    "번역 파일(ko.json)을 읽다가 앱이 죽어. 고쳐 줘",
+    "로그인 화면이 영어로 나오는 이유를 설명해 줘",
+    "이 영문 메일을 한국어로 번역해 줘",
+    "이 버튼이 왜 안 움직여?\n```css\n.a:hover { transform: translate(4px, 0); }\n```",
+    "왜 이래? TypeError: el.style.translate is not a function",
+    "왜 이래? Error: locale 'English' not found",
+  ].entries()) {
+    prompt(asked, `p${i}`);
+    assert.ok(stop(ENGLISH, {}, [typed(asked)]), asked);
+  }
+});
+
+test("asksOtherLanguage: each script's way to ask for a text in another language, and prompts that only name one", () => {
+  for (const [language, asks, not] of [
+    ["Chinese", ["请用英文写一封邮件", "把这段翻译成英语"], ["为什么用英文回答？", "不要用英文回答", "英语学习应用打不开", "翻译文件坏了，修一下", "把这封英文邮件翻译成中文"]],
+    ["Japanese", ["英語でメールを書いて", "この段落を翻訳して"], ["なぜ英語で答えるの？", "英語で答えないで", "英語学習アプリが開かない", "翻訳ファイルが壊れた。直して", "この英文メールを日本語に翻訳して"]],
+    ["Russian", ["Напиши письмо на английском", "Переведи этот абзац"], ["Почему ты отвечаешь на английском?", "Не отвечай на английском", "Файл перевода сломан, исправь", "Переведи это английское письмо на русский"]],
+    ["Ukrainian", ["Напиши лист англійською", "Переклади цей абзац"], ["Чому ти відповідаєш англійською?", "Не відповідай англійською", "Файл перекладу зламаний"]],
+    ["Greek", ["Γράψε το μήνυμα στα αγγλικά", "Μετάφρασε αυτό"], ["Γιατί απαντάς στα αγγλικά;", "Μην απαντάς στα αγγλικά"]],
+    ["Arabic", ["اكتب الرسالة بالإنجليزية", "ترجم هذه الفقرة"], ["لماذا تجيب بالإنجليزية؟", "لا تجب بالإنجليزية", "ملف الترجمة معطل"]],
+    ["Hebrew", ["כתוב את המייל באנגלית", "תרגם את הפסקה"], ["למה אתה עונה באנגלית?", "אל תענה באנגלית"]],
+    ["Thai", ["เขียนอีเมลเป็นภาษาอังกฤษ", "ช่วยแปลย่อหน้านี้"], ["ทำไมตอบเป็นภาษาอังกฤษ", "อย่าตอบเป็นภาษาอังกฤษ"]],
+    ["Hindi", ["ईमेल अंग्रेज़ी में लिखो", "इसका अनुवाद करो"], ["अंग्रेज़ी में जवाब मत दो", "अनुवाद फ़ाइल टूट गई है"]],
+  ]) {
+    for (const text of asks) assert.equal(asksOtherLanguage(text, findLanguage(language)), true, text);
+    for (const text of not) assert.equal(asksOtherLanguage(text, findLanguage(language)), false, text);
+  }
 });
 
 test("Stop: `claude -p` prints only the last message, so its reply is not sent back for its language", () => {
