@@ -19,6 +19,7 @@
 - - The plan reminder comes again when a reply only holds "…주세요" ("Restart the app. I go on with step 3") or quotes one from a label, and when it asks and answers its own "why". Such a turn ended with steps open. "알려 주시면", "정해 주시면" and "선택 부탁드려요" count as asking you.
 - - The reply-language check stays on when a prompt only contains "영어", "번역", "English" or "translate": a complaint about English answers, "영어로 쓰지 마", an English course, a `ko.json`, pasted CSS. A prompt that asks for a text in another language still turns it off.
 - - The bug review and `simplify` count code in a file that `mv`, `git mv` or `Move-Item` then moved, and in one a subagent created and the lead added to. Both counted as no code, so the request ended without a review.
+- - Code written before a subagent's report came in, the subagents' and the lead's own, gets the bug review and `simplify`, and a plan with open steps its reminder. A report opened a request of its own, so work split among background subagents ended with no check. What an earlier check of the same request already covered is not asked for again.
 
 ## 0.15.51.31 (2026-12-25)
 

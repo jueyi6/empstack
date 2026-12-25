@@ -2,14 +2,13 @@
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
 import { agentKey } from "./identity.mjs";
 import { okDoc } from "./layout.mjs";
-import { isAppEvent, readLines } from "./lines.mjs";
+import { isAppEvent, isNotification, readLines } from "./lines.mjs";
 import { under } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { hasFacts, readDoc, saveDoc } from "./session.mjs";
 import { settingLines } from "./switchboard.mjs";
 import { replies } from "./transcript.mjs";
 
-const isNotification = (prompt) => prompt.trimStart().startsWith("<task-notification>");
 // Claude Code opens a subagent's report with this mark, at the start of a line or after its own words, and indents the report.
 const HAND_BACK = /^(?:Another Claude session sent a message[^\n]*:\s*)?(?:<[^<>\n]*>\s*)*\[Subagent hand-back\]/m;
 

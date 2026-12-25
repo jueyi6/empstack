@@ -53,6 +53,8 @@ const REMINDERS = String.raw`^(?:\s*<system-reminder>(?:(?!</system-reminder>)[\
 const APP_EVENT = new RegExp(`${REMINDERS}<[a-z-]+-event[\\s>]`);
 export const isAppEvent = (text) => APP_EVENT.test(text);
 
+export const isNotification = (text) => text.trimStart().startsWith("<task-notification>");
+
 // The app opens a session another one started with one of these headers.
 const STARTED_BY_SESSION = new RegExp(`${REMINDERS}(?:Background|Task) \\(from the session that started this one\\):`);
 export async function startedBySession(io, transcriptPath) {

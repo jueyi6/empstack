@@ -773,3 +773,113 @@ test("Stop: the lead's and its subagents' changes to one file count in the order
   prompt("Build it.", "p2");
   assert.equal(stop([launched("w1"), at("20", edit(code(50), ""))], {}, { w1: [kickoff("Go."), at("10", write(file, 60))] }), undefined);
 });
+
+// A request whose workers' reports come in as messages of their own, each line with the time it was written.
+const reportLab = (env) => {
+  const { prompt, stop } = codeLab(env);
+  const lines = [];
+  const agents = {};
+  let minute = 0;
+  const timed = (more) => more.flat().map((l) => ({ ...l, timestamp: new Date(Date.UTC(2026, 11, 26, 0, minute++)).toISOString() }));
+  return {
+    adds: (...more) => lines.push(...timed(more)),
+    says(text, id, more) {
+      prompt(text, id);
+      lines.push(...timed([{ ...kickoff(text), promptId: id, ...more }]));
+    },
+    works: (id, ...more) => (agents[id] = [...(agents[id] ?? []), ...timed(more)]),
+    ends(...running) {
+      const last_assistant_message = lines.at(-1).message.content[0].text ?? "Done.";
+      return stop(lines, { last_assistant_message, background_tasks: running.map((id) => ({ id, type: "subagent", status: "running" })) }, agents);
+    },
+  };
+};
+const from = (id) => ({ isMeta: true, origin: { kind: "peer", from: id, senderTaskId: id } });
+
+test("Stop: code and an open plan from before the subagents reported back get their checks", () => {
+  const { adds, says, works, ends } = reportLab();
+  says("Build it.", "p1");
+  adds(plan("completed", "in_progress", "pending"), write("/home/u/lab/src/a.ts", 10), launched("w1"), launched("w2"));
+  works("w1", write("/home/u/lab/src/b.ts", 60));
+  works("w2", write("/home/u/lab/src/c.ts", 50));
+  assert.equal(ends("w1", "w2"), undefined);
+  says(HANDED_BACK, "n1", from("w1"));
+  assert.equal(ends("w2"), undefined);
+  says(HANDED_BACK, "n2", from("w2"));
+  const note = ends();
+  assert.match(note, /- step 3 \(pending\)/);
+  assert.match(note, /added 120 lines of code to:\n- src\/a\.ts\n- src\/b\.ts\n- src\/c\.ts\n/);
+  assert.match(note, /never ran the `simplify` skill/);
+});
+
+test("Stop: what a send-back of the same request already covered is not asked for again when a note comes in", () => {
+  const { adds, says, works, ends } = reportLab();
+  says("Build it.", "p1");
+  adds(plan("in_progress", "pending"), write("/home/u/lab/src/a.ts", 150));
+  assert.match(ends(), /step 2[\s\S]*added 150 lines/);
+  adds(launched("rev"));
+  says(HANDED_BACK, "n1", from("rev"));
+  assert.equal(ends(), undefined);
+  says(APP_NOTE, "n2");
+  adds(write("/home/u/lab/src/b.ts", 25));
+  assert.match(ends(), /added 25 lines of code to:\n- src\/b\.ts\n(?![\s\S]*(?:simplify|step 2))/);
+  // The plan went on after its reminder.
+  adds(plan("completed", "in_progress", "pending"));
+  says(APP_NOTE, "n3");
+  assert.match(ends(), /- step 3 \(pending\)/);
+});
+
+test("Stop: a reviewer the lead started itself, and a reply that names simplify, cover the request's code once their reports come in", () => {
+  const { adds, says, ends } = reportLab();
+  says("Build it.", "p1");
+  adds(write("/home/u/lab/src/a.ts", 150), call("Agent", { prompt: "Switch: bug reviewer\n\nThe tests in a change usually cover the inputs its author thought of. Look for the ones they did not:" }), launched("rev"), said("No simplify needed; the reviewer runs."));
+  assert.equal(ends("rev"), undefined);
+  says(HANDED_BACK, "n1", from("rev"));
+  adds(said("It found nothing."));
+  assert.equal(ends(), undefined);
+});
+
+test("Stop: the code of a subagent from an earlier request counts once, in the request its report comes into", () => {
+  const { adds, says, works, ends } = reportLab(switches("mode: standard\n"));
+  says("Build it.", "p1");
+  adds(launched("w1"));
+  works("w1", write("/home/u/lab/src/b.ts", 30));
+  assert.equal(ends("w1"), undefined);
+  says("ok", "p2");
+  assert.equal(ends("w1"), undefined);
+  says(HANDED_BACK, "n1", from("w1"));
+  assert.match(ends() ?? "", /added 30 lines of code to:\n- src\/b\.ts\n/);
+  // It is asked something more, in a later request.
+  says("Ask it why.", "p3");
+  works("w1", write("/home/u/lab/src/c.ts", 5));
+  says(HANDED_BACK, "n2", from("w1"));
+  assert.equal(ends(), undefined);
+});
+
+test("Stop: a plan waits for a nested session through a subagent's report, until the app says the session ended its turn", () => {
+  const { adds, says, ends } = reportLab();
+  says("Build it.", "p1");
+  const start = ran(call("mcp__ccd_session__start_session", { title: "x" }));
+  adds(plan("in_progress", "pending"), start);
+  assert.equal(ends(), undefined);
+  // A pull request's note says nothing about the session.
+  for (const [i, text] of [HANDED_BACK, "<ci-monitor-event>\nchecks: passed\n</ci-monitor-event>"].entries()) {
+    says(text, `n${i}`, from("w1"));
+    assert.equal(ends(), undefined);
+  }
+  says(APP_NOTE, "n2");
+  assert.match(ends() ?? "", /- step 2 \(pending\)/);
+});
+
+test("Stop: a question the person has not answered yet holds the plan when a report comes in after it", () => {
+  const { adds, says, ends } = reportLab();
+  says("Build it.", "p1");
+  adds(plan("in_progress", "pending"), said("Which one should I build?"));
+  assert.equal(ends(), undefined);
+  says(HANDED_BACK, "n1", from("w1"));
+  adds(said("The report changes nothing."));
+  assert.equal(ends(), undefined);
+  // Work went on without the answer.
+  adds(plan("completed", "in_progress", "pending"), said("Step 1 is done."));
+  assert.match(ends() ?? "", /- step 3 \(pending\)/);
+});

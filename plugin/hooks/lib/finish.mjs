@@ -3,7 +3,7 @@ import { asksCompaction } from "./compaction.mjs";
 import { agentKey, resolvePath } from "./identity.mjs";
 import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share } from "./language.mjs";
 import { readLanguage } from "./language-names.mjs";
-import { agentFile, isPrompt, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
+import { agentFile, isNotification, isPrompt, opensTurn, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { repoRoot, scan, unvisitedUses } from "./reach.mjs";
 import { folded, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
@@ -190,19 +190,29 @@ async function codeLeft(transcripts, input, io) {
   return { root, byFile: left };
 }
 
-// The lead's lines of this request, then each of its subagents'.
-async function withAgents(input, lines, io) {
-  const agents = new Set(lines.map((l) => (l?.type === "user" ? l.toolUseResult?.agentId : undefined)).filter((id) => typeof id === "string"));
-  const read = (id) => readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use'));
-  return [lines, ...(await Promise.all([...agents].map(read)))];
+// The subagents that worked for this request, those it launched and those whose report came in, each with its lines. Of one from an earlier request, only those since it was last heard of there.
+async function readAgents(input, lines, start, io) {
+  const before = new Map();
+  const ids = new Set();
+  for (const [i, l] of lines.entries()) {
+    const id = l?.type === "user" ? (l.toolUseResult?.agentId ?? (l.origin?.kind === "peer" ? l.origin.senderTaskId : undefined)) : undefined;
+    if (typeof id !== "string") continue;
+    if (i < start) before.set(id, l.timestamp);
+    else ids.add(id);
+  }
+  const read = async (id) => since(await readLines(agentFile(input.transcript_path, id), io, (raw) => raw.includes('"tool_use')), before.get(id));
+  return Promise.all([...ids].map(read));
 }
+
+const since = (lines, time) => (time ? lines.filter((l) => !(Date.parse(l?.timestamp) < Date.parse(time))) : lines);
 
 const ranSimplify = (lines) =>
   skillsUsed(lines).some((s) => /\bsimplify\b/.test(s)) ||
   lines.some((l) => l?.type === "user" && textOf(l.message?.content).includes("<command-name>/simplify</command-name>"));
 
 function simplify(input, transcripts, n) {
-  if (n < SIMPLIFY_LINES || /\bsimplify\b/i.test(String(input.last_assistant_message ?? "")) || transcripts.some(ranSimplify)) return undefined;
+  const said = [...replies(transcripts[0]).slice(0, -1), String(input.last_assistant_message ?? "")];
+  if (n < SIMPLIFY_LINES || said.some((text) => /\bsimplify\b/i.test(text)) || transcripts.some(ranSimplify)) return undefined;
   return `This request added ${n} lines of code and never ran the \`simplify\` skill. Run it on the diff now with one subagent that covers all its angles, in place of one per angle, its brief carrying \`Switch: verifier\`; or say in one line why it is not needed.`;
 }
 
@@ -288,6 +298,7 @@ function leadWaits(input, lines, start) {
 }
 
 const LINKED = new Set(["mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"]);
+const SESSION_ENDED = /^<side-sessions-event[\s>]/m;
 const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 // A question, with at most one sentence after it: "Go on? With no answer I take A."
 const QUESTION = /(?:[?؟][)\]*_"'”’]*(?=\s|$)|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/;
@@ -324,14 +335,17 @@ function asksPerson(text) {
 // A turn that ends on a question waits for the person's answer. One that started or messaged a nested session waits
 // for that session, and the app wakes the lead when the session ends its turn. One that scheduled its own wake-up waits
 // for that; a schedule of an earlier request may repeat all session and holds nothing.
-function waitsOnOthers(input, lines, cycleLines) {
-  const { results } = scan(cycleLines);
+function waitsOnOthers(input, lines, own) {
+  const sinceNote = own.slice(own.findLastIndex((l) => opensTurn(l) && SESSION_ENDED.test(textOf(l.message?.content))) + 1);
+  const { results } = scan(sinceNote);
   const isWakeSet = Array.isArray(input.session_crons) && input.session_crons.length > 0;
-  for (const { id, name, input: args } of toolUses(cycleLines)) {
+  for (const { id, name, input: args } of toolUses(sinceNote)) {
     const waits = LINKED.has(name) || (name === "SendMessage" && String(args?.to).startsWith("local_")) || (isWakeSet && WAKES.has(name));
     if (waits && results.has(id) && !results.get(id).failed) return true;
   }
-  return asksPerson(String(input.last_assistant_message ?? "").trim() || currentReply(input, lines));
+  // A question from before a report or a note came in is still open, unless the plan went on after it.
+  const sincePlan = own.slice(own.findLastIndex((l) => [...toolUses([l])].some((u) => PLAN_TOOLS.includes(u.name))) + 1);
+  return replies(sincePlan).slice(0, -1).some(asksPerson) || asksPerson(String(input.last_assistant_message ?? "").trim() || currentReply(input, lines));
 }
 
 // A background subagent, which lists itself as running, is woken again when work it
@@ -361,8 +375,9 @@ function report(input, lines) {
   return typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";
 }
 
-async function sendBack(input, io, { cycle, done }, agent, checks) {
+async function sendBack(input, io, { cycle, request, done }, agent, checks, last) {
   const n = done.filter((c) => c.agent === agent).length;
+  if (agent === "main") await saveFact(input, io, "sent", request, `${cycle}-${n}`, { cycle, reasons: Object.keys(checks), last });
   await saveFact(input, io, "continue", cycle, `${agent}-${n}`, { agent, reasons: Object.keys(checks) });
   return { context: [HEAD, ...Object.values(checks)].join("\n\n") };
 }
@@ -377,6 +392,26 @@ function sinceAdaptive(lines) {
   return lines;
 }
 
+// Subagents' reports and the app's notes open cycles of their own within a request, so its checks look at the whole request, but for what
+// an earlier cycle was already sent back for. Returns where in the request's lines each check starts.
+async function uncovered(input, io, { cycle, request }, lines) {
+  const sent = (await facts(input, io, "sent", request)).filter((f) => f.cycle !== cycle);
+  const cycles = [];
+  for (const [i, l] of lines.entries()) {
+    if (!l?.promptId || !opensTurn(l) || isNotification(textOf(l.message?.content)) || cycles.some((c) => c.id === l.promptId)) continue;
+    cycles.push({ id: l.promptId, start: i });
+    if (l.promptId === cycle) break;
+  }
+  const isCovered = (check, i) =>
+    sent.some((f) => f.cycle === cycles[i].id && f.reasons.includes(check)) || (check === "bugReview" && startedReview(lines.slice(cycles[i].start, cycles[i + 1].start)));
+  return (check) => {
+    // A plan that went on after its reminder is open again.
+    if (check === "plan") return lines.findLastIndex((l) => [...toolUses([l])].some((u) => sent.some((f) => f.reasons.includes("plan") && f.last === u.id))) + 1;
+    for (let i = cycles.length - 2; i >= 0; i--) if (isCovered(check, i)) return cycles[i + 1].start;
+    return 0;
+  };
+}
+
 export async function stop(input, io) {
   if (input.stop_hook_active) return;
   const b = await budget(input, io);
@@ -389,24 +424,34 @@ export async function stop(input, io) {
   const bugReviewLeft = !printed && !reasons.includes("bugReview");
   if (!planLeft && !reachLeft && !simplifyLeft && !bugReviewLeft) return;
   const lines = await recentLines(input, io);
-  if (leadWaits(input, lines, cycleStart(lines, b.request))) return;
-  const cycleLines = lines.slice(cycleStart(lines, b.cycle));
+  const start = cycleStart(lines, b.request);
+  if (leadWaits(input, lines, start)) return;
+  const own = lines.slice(start);
+  const from = await uncovered(input, io, b, own);
   const checks = {};
   // A plan this request never touched was left by the user, who may have interrupted it; it is not this turn's to finish.
-  if (planLeft && input.permission_mode !== "plan" && [...toolUses(cycleLines)].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, cycleLines)) {
-    const open = planState(sinceAdaptive(lines), cycleLines);
+  if (planLeft && input.permission_mode !== "plan" && [...toolUses(own.slice(from("plan")))].some((u) => PLAN_TOOLS.includes(u.name)) && !waitsOnOthers(input, lines, own)) {
+    const open = planState(sinceAdaptive(lines), own);
     if (open.length) checks.plan = openItems(open);
   }
   if (reachLeft) {
-    const note = await reach(cycleLines, io);
+    const note = await reach(own.slice(from("reach")), io);
     if (note) checks.reach = note;
   }
   if (simplifyLeft || bugReviewLeft) {
-    const transcripts = await withAgents(input, cycleLines, io);
-    const { root, byFile } = await codeLeft(transcripts, input, io);
-    const n = total(byFile);
-    if (bugReviewLeft && n >= BUG_REVIEW_LINES && !startedReview(cycleLines) && (await reviewsBugs(io))) checks.bugReview = bugReview(root, byFile, n);
+    const agents = await readAgents(input, lines, start, io);
+    const code = async (check) => {
+      const lead = own.slice(from(check));
+      const transcripts = [lead, ...agents.map((a) => (from(check) ? since(a, lead[0]?.timestamp) : a))];
+      const { root, byFile } = await codeLeft(transcripts, input, io);
+      return { transcripts, root, byFile, n: total(byFile) };
+    };
+    if (bugReviewLeft) {
+      const { transcripts, root, byFile, n } = await code("bugReview");
+      if (n >= BUG_REVIEW_LINES && !startedReview(transcripts[0]) && (await reviewsBugs(io))) checks.bugReview = bugReview(root, byFile, n);
+    }
     if (simplifyLeft) {
+      const { transcripts, n } = await code("simplify");
       const note = simplify(input, transcripts, n);
       if (note) checks.simplify = note;
     }
@@ -414,7 +459,7 @@ export async function stop(input, io) {
   if (!Object.keys(checks).length) return;
   const last = printed ? PRINTED : (await startedBySession(io, input.transcript_path)) && TO_STARTER;
   if (checks.plan && !last) checks.plan += DONE;
-  const sent = await sendBack(input, io, b, "main", checks);
+  const sent = await sendBack(input, io, b, "main", checks, [...toolUses(own)].at(-1)?.id);
   return last ? { context: `${sent.context}\n\n${last}` } : sent;
 }
 
