@@ -59,8 +59,12 @@ const HEREDOC = /^(.*)(?<!<)<<-?[ \t]*(['"]?)(\w+)\2(.*)\n([\s\S]*?)\n[ \t]*\3[ 
 const WORD = String.raw`("[^"\n]+"|'[^'\n]+'|[^\s;|&<>()"']+)`;
 const CAT_TO = new RegExp(String.raw`(?:^|[\s;&|(])cat\s(?:.*?[^\d&>])??(>>?)\s*${WORD}`);
 const TEE_TO = new RegExp(String.raw`(?:^|[\s;&|(])tee\s+(-a\s+)?${WORD}`);
-const CD = new RegExp(String.raw`(?:^|[;&|(\n])\s*cd\s+${WORD}`, "g");
-const MOVE = new RegExp(String.raw`(?:^|[;&|({\n])[ \t]*(?:(?:sudo|command)[ \t]+)?(?:git[ \t]+(?:-C[ \t]+${WORD}[ \t]+)?mv|mv|move|Move-Item)((?:[ \t]+${WORD})+)`, "gi");
+const CD = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)[ \t]*(?:cd|pushd|Set-Location)[ \t]+(?:--[ \t]+)?${WORD}`, "gi");
+const MOVE = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)[ \t]*(?:(?:sudo|command)[ \t]+)?(?:git[ \t]+(?:-C[ \t]+${WORD}[ \t]+)?mv|mv|move|Move-Item)(?=[ \t])`, "gi");
+// What follows a command's name: a comment, a redirect, or a word.
+const ARGUMENT = new RegExp(String.raw`[ \t]+(?:#.*|(?:\d*|&)>>?(?:&\d|[ \t]*${WORD})|${WORD})`, "gy");
+// Move-Item's parameters that take a value which is no path.
+const VALUED = /^-(?:ErrorAction|EA|WarningAction|WA|Filter|Include|Exclude|Credential)$/i;
 const bare = (word) => word.replace(/^(["'])(.*)\1$/, "$2");
 
 // A path as a shell command spells it, seen from the folder of the last `cd` before `at`. Undefined where the shell fills part of it in.
@@ -82,16 +86,39 @@ function* heredocWrites(command, cwd) {
   }
 }
 
+// The paths that `{a,b}` stands for.
+const unbraced = (word) => {
+  const [all, before, inner, after] = /^([^"']*?)\{([^{}]*,[^{}]*)\}(.*)$/.exec(word) ?? [];
+  return all === undefined ? [word] : inner.split(",").flatMap((part) => unbraced(before + part + after));
+};
+
+// What a move's words say: the paths it takes, and where to.
+function moveArguments(text, at) {
+  const paths = [];
+  let to;
+  let flag = "";
+  ARGUMENT.lastIndex = at;
+  for (let m = ARGUMENT.exec(text); m; m = ARGUMENT.exec(text)) {
+    const word = m[2];
+    if (!word) continue;
+    if (/^-(?:t|-target-directory|Destination)$/i.test(flag)) to = { path: word, isFolder: !/^-D/i.test(flag) };
+    else if (word.startsWith("--target-directory=")) to = { path: word.slice(19), isFolder: true };
+    else if (!word.startsWith("-") && !VALUED.test(flag)) paths.push(...unbraced(word));
+    flag = word;
+  }
+  return { paths, to: to ?? { path: paths.pop(), isFolder: false } };
+}
+
 // The files and folders a shell command moved, each with where to. `isInto`: `to` is the folder that takes it.
 function* moves(command, cwd) {
-  const text = command.replace(HEREDOC, (all, before, quote, word, after) => (before + after).padEnd(all.length));
+  const text = command.replace(HEREDOC, (all, before, quote, word, after) => (before + after).padEnd(all.length)).replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
   for (const m of text.matchAll(MOVE)) {
-    const paths = [...m[2].matchAll(new RegExp(WORD, "g"))].map(([w]) => w).filter((w) => !w.startsWith("-"));
-    const to = paths.pop();
+    const { paths, to } = moveArguments(text, m.index + m[0].length);
     const from = m[1] ? shellPath(text, m.index, m[1], cwd) : cwd;
-    for (const path of to && from ? paths : []) {
-      const [source, target] = [path, to].map((p) => (m[1] ? shellPath("", 0, p, from) : shellPath(text, m.index, p, cwd)));
-      if (source && target) yield { index: m.index, move: source, to: target, isInto: paths.length > 1 || path.includes("*") || /[\\/]["']?$/.test(to) || (CODE.test(source) && !CODE.test(target) && !/\.\w+$/.test(target)) };
+    for (const path of to.path && from ? paths : []) {
+      const [source, target] = [path, to.path].map((p) => (m[1] ? shellPath("", 0, p, from) : shellPath(text, m.index, p, cwd)));
+      const isInto = to.isFolder || paths.length > 1 || path.includes("*") || /[\\/]["']?$/.test(to.path) || (CODE.test(source) && !CODE.test(target) && !/\.\w+$/.test(target));
+      if (source && target) yield { index: m.index, move: source, to: target, isInto };
     }
   }
 }
@@ -131,7 +158,9 @@ async function applyMove(byFile, { move: from, to, isInto, failed }, io) {
     const path = entry.file.replace(/\\/g, "/");
     const rest = path.slice(taken.length);
     const inFolder = `${to}/${path.slice(taken.lastIndexOf("/") + 1)}`;
-    const file = isInto || (rest && !(await io.exists(to + rest)) && (await io.exists(inFolder))) ? inFolder : to + rest;
+    // The folder a move names takes what is moved when it is there already, else it is the new name.
+    const [first, second] = isInto || !rest ? [inFolder, isInto && !rest ? inFolder : to + rest] : [to + rest, inFolder];
+    const file = (await io.exists(first)) || !(await io.exists(second)) ? (isInto || (await io.exists(first)) ? first : to + rest) : second;
     const [stayed, arrived] = [await io.exists(entry.file), await io.exists(file)];
     if (failed ? stayed || !arrived : stayed && !arrived) continue;
     byFile.delete(key);

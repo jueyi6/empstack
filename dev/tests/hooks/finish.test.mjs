@@ -765,7 +765,7 @@ test("Stop: edits elsewhere in the checkout count when the shell moved into a su
 });
 
 test("Stop: code in a file that a shell command then moved counts where it is now", () => {
-  const { prompt, stop } = codeLab();
+  const { prompt, stop } = codeLab({ TEST_EXISTS: PROJECT.replace("(src[\\\\/]", "(src[\\\\/](?!moved/gone|.*\\.(ts|bak)/)") });
   const gone = "/home/u/lab/gone/a.ts";
   for (const [i, [command, now, cwd = "/home/u/lab"]] of [
     ["mv gone/a.ts src/b.ts", "src/b.ts"],
@@ -775,6 +775,15 @@ test("Stop: code in a file that a shell command then moved counts where it is no
     ["mkdir -p src/lib; mv gone/*.ts gone/x.md src/lib", "src/lib/a.ts"],
     ["mv gone src/moved", "src/moved/a.ts"],
     ["mv gone/a.ts tmp.ts\nmv tmp.ts src/b.ts", "src/b.ts"],
+    ["mv gone/a.ts src/b.ts 2>/dev/null", "src/b.ts"],
+    ["git mv gone/a.ts src/b.ts 2>&1 | tail -1", "src/b.ts"],
+    ["mv gone/a.ts src/lib/ > log # as agreed", "src/lib/a.ts"],
+    ["if true; then mv gone/a.ts \\\n  src/b.ts; fi", "src/b.ts"],
+    ["pushd gone && mv a.ts ../src/b.ts", "src/b.ts"],
+    ["mv -t src/lib gone/a.ts", "src/lib/a.ts"],
+    ["mv gone/{a,x}.ts src/lib", "src/lib/a.ts"],
+    ["mv gone/ src/moved/", "src/moved/a.ts"],
+    ["mv gone/a.ts src/v1.2", "src/v1.2/a.ts"],
   ].entries()) {
     prompt("Build it.", `p${i}`);
     assert.match(stop([write(gone, 30), bash(command, cwd)]) ?? "", new RegExp(`added 30 lines of code to:\n- ${now}\n`), command);
@@ -784,7 +793,10 @@ test("Stop: code in a file that a shell command then moved counts where it is no
   assert.match(stop([write(gone, 30), failing]) ?? "", /added 30 lines of code to:\n- src\/b\.ts\n/);
   prompt("Build it.", "q2");
   const powershell = (command) => ran(call("PowerShell", { command })).map((l, i) => (i ? l : { ...l, cwd: "C:\\u\\lab" }));
-  assert.match(stop([write("C:\\u\\lab\\gone\\a.ts", 30), powershell("Move-Item -Path .\\gone\\a.ts -Destination .\\src\\b.ts -Force")], { cwd: "C:\\u\\lab" }) ?? "", /added 30 lines of code to:\n- src\/b\.ts\n/);
+  for (const [i, command] of ["Move-Item -Path .\\gone\\a.ts -Destination .\\src\\b.ts -Force", "Move-Item gone\\a.ts src\\b.ts -ErrorAction Stop", "Move-Item -Destination src\\b.ts -Path gone\\a.ts", "Set-Location gone; Move-Item a.ts ..\\src\\b.ts"].entries()) {
+    prompt("Build it.", `w${i}`);
+    assert.match(stop([write("C:\\u\\lab\\gone\\a.ts", 30), powershell(command)], { cwd: "C:\\u\\lab" }) ?? "", /added 30 lines of code to:\n- src\/b\.ts\n/, command);
+  }
   prompt("Build it.", "q4");
   // The move did not go through, or was taken back.
   assert.match(stop([write("/home/u/lab/src/a.ts", 30), bash("mv src/a.ts gone/b.ts || true", "/home/u/lab")]) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/);
