@@ -1119,6 +1119,61 @@ test('a background command TaskStop ends, which sends no notification, stops its
   expect(await header()).toBe('∨ claude -p 2')
 })
 
+const backgroundRows = async ($: Parameters<TestBody>[0]) => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+  await ui.unmount()
+  const at = texts.findIndex(text => /^. Background \d/.test(text))
+  return at < 0 ? [] : [texts[at], ...texts.slice(at + 1).filter(text => /^  .* · \d\d:\d\d/.test(text)).map(text => text.replace(/ · \d\d:\d\d/, ''))]
+}
+
+test('whatever the session has running in the background has a row: a command, a monitor, a workflow, a nested session, and any task only the list at a turn\'s end names', async ($, on) => {
+  const started = 'Started session "Port it" (session_id: local_0a-1). It runs on its own.'
+  on('tool.call', { tool: 'mcp__ccd_session__start_session' }, () => ({ result: [{ type: 'text', text: started }] }) as never)
+  const { disk, clock } = engine(on, { language: '{"language":"English"}', disk: {}, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' } })
+  on('tool.run', { tool: ['Bash', 'Monitor', 'Workflow'] }, (_, e) => {
+    if (e.tool === 'Bash') return { result: { stdout: '', ...(e.run_in_background && { backgroundTaskId: 'b1' }) } } as never
+    return { result: e.tool === 'Monitor' ? { taskId: 'm1' } : { taskId: 'w1', workflowName: 'sweep' } } as never
+  })
+  const nested = (status: string) => disk.set('/home/me/.claude/sessions/41.json', JSON.stringify({ pid: 41, sessionId: 'N1', cwd: '/repo', startedAt: clock.now(), hostSessionId: 'local_0a-1', status }))
+  const list = (...background_tasks: object[]) => $.classic.Stop({ stop_hook_active: false, background_tasks } as never)
+  await $.session.start(START)
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'u0', command: 'ls', description: 'List' } as never)
+  expect(await backgroundRows($)).toEqual([])
+  await $.tool.run({ tool: 'Bash', tool_use_id: 'u1', command: 'npm run dev', description: 'Dev server', run_in_background: true } as never)
+  await clock.advance(1_000)
+  await $.tool.run({ tool: 'Monitor', tool_use_id: 'u2', command: 'tail -f x', description: 'Watch the log' } as never)
+  await $.tool.run({ tool: 'Workflow', tool_use_id: 'u3', script: 'x' } as never)
+  nested('busy')
+  await $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Port it', initiation: 'user_asked', model: 'claude-haiku-5-5', effort: 'low', prompt: 'Port it.' } as never)
+  await clock.advance(1_000)
+  const [shell, monitor, workflow] = [{ id: 'b1', type: 'shell', status: 'running', description: 'Dev server' }, { id: 'm1', type: 'monitor', status: 'running', description: 'Watch the log' }, { id: 'w1', type: 'workflow', status: 'running', description: '' }]
+  await list(shell, monitor, workflow, { id: 'k1', type: 'MCP task', status: 'running', description: 'render' }, { id: 'a9', type: 'subagent', status: 'running', description: 'x' })
+  await clock.advance(0)
+  expect(await backgroundRows($)).toEqual(['∨ Background 5 · running 5', '  ◜ MCP task · render · 0s', '  ◜ session · Port it · 1s', '  ◜ workflow · sweep · 1s', '  ◜ monitor · Watch the log · 1s', '  ◜ Dev server · 2s'])
+
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'text', text: '<task-notification>\n<task-id>w1</task-id>\n<status>failed</status>\n</task-notification>' }] }, door: 'queue', origin: { kind: 'task-notification' }, uuid: 'q1' } as never)
+  nested('idle')
+  await clock.advance(60_000)
+  // A monitor that expired is told by its absence alone.
+  await list(shell)
+  await clock.advance(0)
+  const rows = await backgroundRows($)
+  expect(rows[0]).toBe('∨ Background 5 · running 1')
+  expect(rows.map(text => text?.replace(/ · [^·]+$/, ''))).toEqual(['∨ Background 5', '  ◜ Dev server', '  ✓ MCP task · render', '  ✓ session · Port it', '  ✗ workflow · sweep', '  ✓ monitor · Watch the log'])
+})
+
+test('a session opened again shows the background work it had, what still ran then as stopped, until the list names it', async ($, on) => {
+  const job = (id: string, label: string, more: object) => ({ id, kind: 'command', label, start: 0, ...more })
+  const { clock } = engine(on, { language: '{"language":"English"}', hookEnv: { CLAUDE_PLUGIN_DATA: '/data' }, disk: { '/data/children/S1/background': JSON.stringify([job('b1', 'Build', { status: 'completed', end: 5_000 }), job('b2', 'Dev server', { status: 'running' })]) } })
+  await $.session.start(START)
+  await clock.advance(0)
+  expect(await backgroundRows($)).toEqual(['∨ Background 2', '  ✗ Dev server', '  ✓ Build · 5s'])
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [{ id: 'b2', type: 'shell', status: 'running', description: 'Dev server' }] } as never)
+  await clock.advance(0)
+  expect((await backgroundRows($))[0]).toBe('∨ Background 2 · running 1')
+})
+
 test('a shell call answers before the sidebar has read what its script started, and the sidebar still gets it', async ($, on) => {
   let release = () => {}
   const until = new Promise<void>(done => (release = done))

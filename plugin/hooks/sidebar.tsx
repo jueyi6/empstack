@@ -14,7 +14,7 @@ import type { GroupName, Hidden, Light, Line, SystemNames } from './lib/context-
 import { STAGES } from './lib/stages.mjs'
 import { CLAUDE_CALLS, COMPANIES } from './lib/switchboard.mjs'
 import { TIPS } from './lib/tips.mjs'
-import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, limitRows, note, picked, runLine, viewOf } from './panel'
+import { LABELS, agentLine, agentNumbers, cacheText, claudeLimits, foldStep, isFolded, jobLine, limitRows, note, picked, runLine, viewOf } from './panel'
 import type { Agent, AgentStatus, Entry, Group, Guests, Link, List, Mark, StepStatus, SwitchEdit, SwitchRow, SwitchesView, Tally } from './panel'
 import { overlayHealth, overlayShrink } from './prompt-overlay'
 import { spinner } from './running'
@@ -837,6 +837,12 @@ export const register = (on: Parameters<Register>[0]) => {
                 {run.description !== '' && <Text wrap="truncate" dimColor>{`     ${run.description}`}</Text>}
               </Box>
             ))}
+          </Box>
+        )}
+        {view.jobs.length > 0 && (
+          <Box flexDirection="column" marginTop={1}>
+            {tipped('ui/jobs', 2, header('jobs', view.jobs.length, `${labels.jobs} ${tallyText(view.jobTally)}`))}
+            {view.jobs.filter(job => !folded('jobs', view.jobs.length) || job.status === 'running').map(job => row('  ', markOf(job.status), jobLine(job, clockNow, labels), job.status !== 'running'))}
           </Box>
         )}
         <Box flexDirection="column" marginTop={1}>

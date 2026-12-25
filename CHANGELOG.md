@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Sidebar: a Background group lists what else the session has running: background commands, monitors, workflows, nested sessions, and any other task Claude Code names as a turn ends, each with its start, time taken and how it ended. It stays when the session is opened again.
+
 ### Fixed
 
 - Sidebar: every subagent the session started has a row. A skill that runs in a subagent had none, a workflow's agent stayed "running" after it ended, and opening a session again dropped nested subagents, workflow agents and all token counts. A nested subagent now stands indented under the one that started it.

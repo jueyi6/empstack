@@ -1,15 +1,16 @@
 // What runs under this session: its subagents, the `claude -p` sessions its shell calls start, and the sessions those start.
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
-import { report, stateRoot } from './config'
+import { configDir, report, stateRoot } from './config'
 import { io } from './io'
 import { parentDir, parseRecord, recordFile, recordText, recordsDir } from './lib/child-runs.mjs'
 import type { ChildRecord } from './lib/child-runs.mjs'
+import { HAND_OFF, runningSessions, startedSession } from './lib/live-sessions.mjs'
 import { modelCalls, runPrompt, runSession } from './lib/model-calls.mjs'
 import { under } from './lib/paths.mjs'
 import { findRunTranscript, runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
-import { answered, childRan, childrenStopped, endedTasks, listedEffort, listedUsage, measuredStart, notified, ranClaude, replay, reported, restored, spawned, unseen } from './panel'
-import type { AgentStatus, Listed } from './panel'
+import { answered, childRan, childrenStopped, endedTasks, keptJobs, listedEffort, listedJobs, listedUsage, measuredStart, notified, ranClaude, replay, reported, restored, sessionJobs, spawned, startedJob, unseen } from './panel'
+import type { AgentStatus, Job, Listed, ListedTask } from './panel'
 import { catalog, seen } from './seen'
 
 const LISTED: Record<AgentInfo['status'], AgentStatus> = {
@@ -28,6 +29,14 @@ export function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInte
   try {
     const listed = new Map<string, Listed>(agents.map(agent => [agent.id, { status: LISTED[agent.status], model: agent.model, effort: agent.effort?.toString(), tokens: agent.tokenCount, out: outOf(agent) }]))
     replay(seen, catalog, rows, { root: $.plugin.root, plugin: $.plugin.name, listed })
+    if (!isRewind)
+      void jobsFile($)
+        .then(path => $.fs.read(path))
+        .then(text => {
+          keptJobs(seen, text)
+          $.ui.invalidate('ui.render')
+        })
+        .catch(() => undefined)
     const uses = rows.flatMap(row => row.toolUses)
     void restoreAgents($, listed, isRewind ? new Set(uses.flatMap(use => [use.tool_use_id, (use.result as { runId?: string } | undefined)?.runId ?? ''])) : undefined)
       .then(() => $.ui.invalidate('ui.render'))
@@ -253,9 +262,56 @@ async function readChildren($: EngineInterface) {
   return isChanged
 }
 
+// What else runs beside the session. Kept in a file, for a session opened again.
+async function jobsFile($: EngineInterface) {
+  return under(recordsDir(await stateRoot($), await $.session.id()), 'background')
+}
+let saving = Promise.resolve()
+function changedJobs($: EngineInterface) {
+  $.ui.invalidate('ui.render')
+  watching($)
+  saving = saving
+    .then(async () => $.fs.write(await jobsFile($), JSON.stringify([...seen.jobs.values()])))
+    .catch(error => report($, 'background work', error))
+}
+
+function jobStarted($: EngineInterface, job: Omit<Job, 'start' | 'status'>) {
+  void nowOf($)
+    .then(start => {
+      // Its end may have been told already.
+      if (seen.jobs.has(job.id)) return
+      startedJob(seen, { ...job, start })
+      changedJobs($)
+    })
+    .catch(() => undefined)
+}
+
+// `out` as it came: the answer of a call that starts a session.
+export function sessionStarted<T extends object>($: EngineInterface, e: object, out: T): T {
+  const session = startedSession(out)
+  if (session) jobStarted($, { id: session.id, kind: 'session', label: (e as { title?: string }).title || session.title })
+  return out
+}
+
+export async function turnTasks($: EngineInterface, tasks: readonly ListedTask[] | undefined) {
+  if (tasks === undefined) return
+  for (const task of shellTasks) if (!tasks.some(({ id }) => id === task)) shellTasks.delete(task)
+  if (listedJobs(seen, tasks, await nowOf($))) changedJobs($)
+}
+
+const sessionFiles = new Map<string, { at: number; text: string }>()
+async function readSessions($: EngineInterface) {
+  if (![...seen.jobs.values()].some(job => job.kind === 'session')) return
+  const live = await runningSessions(io($), await configDir($), sessionFiles)
+  if (live !== undefined && sessionJobs(seen, new Set(live.filter(({ isBusy }) => isBusy).flatMap(({ host }) => host ?? [])), await nowOf($))) changedJobs($)
+}
+
 // While a shell call or a shell task runs, the folder is read every 2 s; once none does, a child with no end has stopped.
 const isShellRunning = () => shellsRunning > 0 || shellTasks.size > 0
+const isJobRunning = () => [...seen.jobs.values()].some(job => job.status === 'running')
+const isWatching = () => isShellRunning() || isJobRunning()
 export async function children($: EngineInterface) {
+  await readSessions($).catch(() => undefined)
   const isRead = await readChildren($).catch(() => false)
   const isStopped = !isShellRunning() && childrenStopped(seen, await nowOf($))
   if (isRead || isStopped) {
@@ -263,16 +319,21 @@ export async function children($: EngineInterface) {
     $.ui.invalidate('ui.render')
     turning($)
   }
-  if (!isShellRunning()) {
+  if (!isWatching()) {
     watcher?.cancel()
     watcher = undefined
   }
 }
 
 function watching($: EngineInterface) {
-  if (watcher || !isShellRunning()) return
+  if (watcher || !isWatching()) return
   try {
-    watcher = $.clock.every(2000, () => void children($).catch(() => undefined))
+    let ticks = 0
+    watcher = $.clock.every(2000, () => {
+      // A command can run for hours, so its time taken is redrawn every 10 s.
+      if (++ticks % 5 === 0 && isJobRunning()) $.ui.invalidate('ui.render')
+      void children($).catch(() => undefined)
+    })
   } catch {}
 }
 
@@ -281,7 +342,10 @@ export async function heard($: EngineInterface, text: string) {
   if (!text.includes('<task-notification>')) return
   for (const { task } of endedTasks(text)) if (task !== undefined) shellTasks.delete(task)
   await children($)
-  if (!notified(seen, text, await $.clock.now().catch(() => Date.now()))) return
+  const jobs = JSON.stringify([...seen.jobs.values()])
+  const at = await $.clock.now().catch(() => Date.now())
+  if (!notified(seen, text, at)) return
+  if (jobs !== JSON.stringify([...seen.jobs.values()])) changedJobs($)
   await readRuns($).catch(() => undefined)
   $.ui.invalidate('ui.render')
 }
@@ -311,9 +375,10 @@ const sessionOf = (tool: string, command: unknown) => {
 export const spinner = () => SPIN[frame % SPIN.length]
 
 // A /clear or a resume starts over with nothing seen.
-export function forgetRunning() {
+export function forgetRunning(isRewind = false) {
   forgottenAt = Date.now()
-  Object.assign(seen, unseen())
+  // A rewind takes back no work that runs.
+  Object.assign(seen, unseen(), isRewind && { jobs: seen.jobs })
   shellTasks.clear()
   childFiles.clear()
 }
@@ -335,6 +400,18 @@ export const register = (on: Parameters<Register>[0]) => {
       await heard($, `<task-notification><task-id>${task}</task-id><status>killed</status></task-notification>`).catch(() => undefined)
     return out
   })
+
+  on('tool.run', { tool: ['Monitor', 'Workflow'] }, async ($, e, next) => {
+    const out = await next(e)
+    const { taskId, workflowName, summary } = (out.result ?? {}) as Record<string, unknown>
+    if (typeof taskId === 'string') {
+      const { description } = e as { description?: string }
+      jobStarted($, { id: taskId, kind: e.tool === 'Monitor' ? 'monitor' : 'workflow', label: String(description || workflowName || summary || ''), toolUse: e.tool_use_id })
+    }
+    return out
+  })
+
+  on('tool.call', { tool: [HAND_OFF] }, async ($, e, next) => sessionStarted($, e, await next(e)))
 
   // A shell call that starts `claude` is a row from when it runs to its answer or, sent to the background, to its task's notification.
   // Any shell call or task may start a session that runs no `claude` its command names, as a script does: its record makes it a row.
@@ -374,7 +451,10 @@ export const register = (on: Parameters<Register>[0]) => {
       throw error
     }
     const task = (out.result as { backgroundTaskId?: unknown } | undefined)?.backgroundTaskId
-    if (typeof task === 'string') shellTasks.add(task)
+    if (typeof task === 'string') {
+      shellTasks.add(task)
+      if (!isClaude) jobStarted($, { id: task, kind: 'command', label: e.description || e.command, toolUse: id })
+    }
     void ended(out)
     return out
   })

@@ -101,13 +101,17 @@ export type Run = {
   isGuessed?: boolean
 }
 
+// Anything else the session has running beside it: a background command, a monitor, a workflow, a session it started, or a task of a kind only
+// Claude Code's own list names. `isGuessed`: it was gone from that list, or its session closed, with no word of how it ended.
+export type Job = { id: string; kind: string; label: string; start: number; end?: number; status: AgentStatus; toolUse?: string; isGuessed?: boolean }
+
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
 export type Step = { text: string; status: StepStatus }
 
 // `gone`: what the caps let go, kept in the totals.
 export type Gone = { count: number; tokens: number }
 export type Tally = Gone & { running: number }
-export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent>; runs: Map<string, Run>; gone: { agents: Gone; runs: Gone } }
+export type Seen = { session: Set<string>; turn: Set<string>; flow: string[]; plan: Plan; agents: Map<string, Agent>; runs: Map<string, Run>; jobs: Map<string, Job>; gone: { agents: Gone; runs: Gone; jobs: Gone } }
 
 export type Mark = 'active' | 'used' | 'idle'
 // `status` is undefined for a playbook step, which no task list tracks.
@@ -175,8 +179,10 @@ export type View = {
   // How deep a subagent stands under the subagents above it.
   depths: Map<string, number>
   runs: Run[]
+  jobs: Job[]
   agentTally: Tally
   runTally: Tally
+  jobTally: Tally
   groups: { group: Group; entries: { entry: Entry; mark: Mark }[] }[]
   switches: SwitchesView
 }
@@ -235,11 +241,11 @@ function nextEntry(catalog: Catalog, name: string): Entry | undefined {
 export const skillKey = (skill: string, plugin: string): string | undefined =>
   skill.startsWith(`${plugin}:`) ? `skill/${skill.slice(plugin.length + 1)}` : undefined
 
-export type List = 'steps' | 'agents' | 'runs'
+export type List = 'steps' | 'agents' | 'runs' | 'jobs'
 // Until pressed, a list folds once it grows past FOLD_AT.
 export const isFolded = (choice: boolean | undefined, count: number) => choice ?? count > FOLD_AT
 
-export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map(), runs: new Map(), gone: { agents: { count: 0, tokens: 0 }, runs: { count: 0, tokens: 0 } } })
+export const unseen = (): Seen => ({ session: new Set(), turn: new Set(), flow: [], plan: emptyPlan(), agents: new Map(), runs: new Map(), jobs: new Map(), gone: { agents: { count: 0, tokens: 0 }, runs: { count: 0, tokens: 0 }, jobs: { count: 0, tokens: 0 } } })
 
 // A subagent's read counts as opened, but only the main session moves the stage and the flow.
 export function note(seen: Seen, key: string, isMain: boolean): boolean {
@@ -345,6 +351,74 @@ export function ranClaude(seen: Seen, run: Pick<Run, 'id' | 'calls' | 'descripti
   capped(seen.runs, MAX_RUNS, seen.gone.runs)
 }
 
+export function startedJob(seen: Seen, job: Pick<Job, 'id' | 'kind' | 'label' | 'start' | 'toolUse'>): void {
+  seen.jobs.set(job.id, { ...job, label: job.label.trim().split('\n')[0] ?? '', status: 'running' })
+  capped(seen.jobs, MAX_RUNS, seen.gone.jobs)
+}
+
+function endJob(job: Job, status: Exclude<AgentStatus, 'running'>, end: number | undefined, isGuessed?: boolean) {
+  Object.assign(job, { status, end, isGuessed })
+}
+
+// Claude Code's list of what runs in the background as a turn ends. It is whole, so what it lacks has ended, a monitor that expired for one.
+// Subagents and `claude -p` runs have rows of their own; a nested session is the desktop app's and never in it.
+const LISTED_KIND: Record<string, string> = { shell: 'command' }
+export type ListedTask = { id: string; type: string; description?: string; command?: string }
+export function listedJobs(seen: Seen, tasks: readonly ListedTask[], at: number): boolean {
+  const before = JSON.stringify([...seen.jobs.values()])
+  const ids = new Set(tasks.map(({ id }) => id))
+  const runTasks = new Set([...seen.runs.values()].map(run => run.task))
+  for (const { id, type, description, command } of tasks) {
+    const job = seen.jobs.get(id)
+    if (job) Object.assign(job, { status: 'running', end: undefined, isGuessed: undefined })
+    else if (type !== 'subagent' && !seen.agents.has(id) && !runTasks.has(id)) startedJob(seen, { id, kind: LISTED_KIND[type] ?? type, label: description || command || '', start: at })
+  }
+  for (const job of seen.jobs.values()) if (job.status === 'running' && job.kind !== 'session' && !ids.has(job.id)) endJob(job, 'completed', at, true)
+  return JSON.stringify([...seen.jobs.values()]) !== before
+}
+
+// Sessions this one started, by the desktop app's id, that are at work now. One that waits for its next message has done what it was asked,
+// but for a new one, which takes a while to begin.
+const BEGINS_MS = 30_000
+export function sessionJobs(seen: Seen, working: ReadonlySet<string>, at: number): boolean {
+  let isChanged = false
+  for (const job of seen.jobs.values()) {
+    if (job.kind !== 'session' || working.has(job.id) === (job.status === 'running')) continue
+    if (working.has(job.id)) Object.assign(job, { status: 'running', end: undefined })
+    else if (at - job.start < BEGINS_MS) continue
+    else endJob(job, 'completed', at)
+    isChanged = true
+  }
+  return isChanged
+}
+
+// The jobs an earlier process of this session wrote down. Those still running then died with it.
+export function keptJobs(seen: Seen, text: string): void {
+  let jobs: Job[]
+  try {
+    jobs = JSON.parse(text)
+  } catch {
+    return
+  }
+  const now = [...seen.jobs.values()]
+  seen.jobs.clear()
+  for (const job of jobs) seen.jobs.set(job.id, job.status === 'running' ? { ...job, status: 'stopped', isGuessed: true } : job)
+  for (const job of now) seen.jobs.set(job.id, job)
+}
+
+const KINDS: Record<string, 'jobMonitor' | 'jobWorkflow' | 'jobSession'> = { monitor: 'jobMonitor', workflow: 'jobWorkflow', session: 'jobSession' }
+export function jobLine(job: Job, now: number, labels: Labels = LABELS.English): string {
+  const kind = KINDS[job.kind]
+  const start = new Date(job.start)
+  const end = job.status === 'running' ? now : job.end
+  return [
+    job.kind !== 'command' && (kind ? labels[kind] : job.kind),
+    job.label,
+    `${two(start.getHours())}:${two(start.getMinutes())}`,
+    end !== undefined && elapsedText(end - job.start),
+  ].filter(Boolean).join(' · ')
+}
+
 const SLACK = 5000
 const CHILD = 'child:'
 const covers = (run: Run, at: number) => run.start <= at + SLACK && (run.end === undefined || run.end >= at - SLACK)
@@ -419,6 +493,11 @@ export const endedTasks = (text: string) =>
 export function notified(seen: Seen, text: string, at: number): boolean {
   let isChanged = false
   for (const { status, task, toolUse } of endedTasks(text)) {
+    const job = [...seen.jobs.values()].find(job => (job.status === 'running' || job.isGuessed) && (job.id === task || (job.toolUse !== undefined && job.toolUse === toolUse)))
+    if (job && status !== 'running') {
+      endJob(job, status, job.end ?? at)
+      isChanged = true
+    }
     const run = [...seen.runs.values()].find(run => run.status === 'running' && (run.id === toolUse || (run.task !== undefined && run.task === task)))
     if (!run) continue
     Object.assign(run, { status, end: at })
@@ -837,6 +916,7 @@ export function viewOf(
       : (stage?.outline?.steps ?? []).map(text => ({ text, status: undefined, agents: [] }))
   const placed = new Set(steps.flatMap(step => step.agents))
   const runs = runningFirst(seen.runs.values())
+  const jobs = runningFirst(seen.jobs.values())
   const all = [...catalog.values()]
   return {
     stage,
@@ -847,8 +927,10 @@ export function viewOf(
     agents: agents.filter(agent => !placed.has(agent)),
     depths,
     runs,
+    jobs,
     agentTally: tally(agents, seen.gone.agents),
     runTally: tally(runs, seen.gone.runs),
+    jobTally: tally(jobs, seen.gone.jobs),
     groups: GROUPS.map(group => ({
       group,
       entries: all.filter(entry => entry.group === group).map(entry => ({ entry, mark: mark(entry.key) })),
@@ -859,6 +941,7 @@ export function viewOf(
 
 export type Labels = Record<
   | Group
+  | 'jobs' | 'jobMonitor' | 'jobWorkflow' | 'jobSession'
   | 'noStage' | 'turn' | 'flow' | 'steps' | 'agents' | 'running' | 'agentStart' | 'agentWork' | 'agentOut' | 'agentTools' | 'agentCalls' | 'earlier' | 'all' | 'none' | 'overlayRefused' | 'overlayWeak' | 'opened'
   | 'switches' | 'modelsAuto' | 'modelsInherit' | 'modelsCustom' | 'callsName' | 'claudeCodeLegend' | 'nextSession' | 'thisSession' | 'delegationName' | 'sessionsName' | 'autonomousName' | 'checksName' | 'guestsName' | 'autocompactName' | 'builtinSizes' | 'agentSizes' | 'modelsName'
   | 'noSwitch' | 'model' | 'unreadable' | 'notCopied' | 'refused' | 'noAgentFile' | 'sameName' | 'desktopName' | 'untouched' | 'restartDesktop' | 'updateFailed'
@@ -876,6 +959,7 @@ export type Labels = Record<
 export const LABELS: Record<'English' | 'Korean', Labels> = {
   English: {
     noStage: 'No playbook yet', turn: 'This turn', flow: 'Flow', steps: 'Steps', agents: 'Subagents', running: 'running',
+    jobs: 'Background', jobMonitor: 'monitor', jobWorkflow: 'workflow', jobSession: 'session',
     agentStart: 'start', agentWork: 'read', agentOut: 'wrote', agentTools: 'tools', agentCalls: 'tool calls', earlier: 'earlier',
     all: 'All playbooks and skills', none: 'none yet', overlayRefused: 'stopped: request refused', overlayWeak: 'barely applies here', opened: 'empstack sidebar opened.',
     model: 'Model', switches: 'Switches', modelsAuto: 'auto: the AI picks per call', modelsInherit: "inherit: the caller's model and effort", modelsCustom: 'custom: what you write, such as haiku low', callsName: 'non-interactive mode (claude -p)', claudeCodeLegend: "Claude Code's own settings (settings.json)", nextSession: '(next session)',
@@ -902,6 +986,7 @@ export const LABELS: Record<'English' | 'Korean', Labels> = {
   },
   Korean: {
     noStage: '아직 playbook 없음', turn: '이번 턴', flow: '흐름', steps: '단계', agents: '서브에이전트', running: '실행 중',
+    jobs: '백그라운드', jobMonitor: '감시', jobWorkflow: 'workflow', jobSession: '중첩 세션',
     agentStart: '시작', agentWork: '읽음', agentOut: '씀', agentTools: '도구', agentCalls: '도구 내역', earlier: '이전',
     all: '전체 목록', none: '아직 없음', overlayRefused: '멈춤(요청 거부됨)', overlayWeak: '여기선 거의 안 먹힘', opened: 'empstack 사이드바를 열었음.',
     model: '모델', switches: '스위치', modelsAuto: 'auto: 호출마다 AI가 고름', modelsInherit: 'inherit: 띄운 쪽과 같은 모델·추론 강도', modelsCustom: 'custom: 직접 적은 값 (예: haiku low)', callsName: '비대화형 모드 (claude -p)', claudeCodeLegend: 'Claude Code 자체 설정 (settings.json)', nextSession: '(다음 세션)',

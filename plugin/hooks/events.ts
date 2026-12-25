@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { io, saved } from './io'
 import { handle } from './lib/events.mjs'
+import { turnTasks } from './running'
 
 // `below` runs meanwhile: the hooks beneath, which wait on nothing here.
 async function answer<Result extends object>($: EngineInterface, e: unknown, below: Promise<Result>) {
@@ -30,7 +31,10 @@ export const register = (on: Parameters<Register>[0]) => {
   on('classic.SubagentStop', ($, e, next) => answer($, e, next(e)))
   on('classic.PreCompact', ($, e, next) => answer($, e, next(e)))
   on('classic.PostCompact', ($, e, next) => answer($, e, next(e)))
-  on('classic.Stop', ($, e, next) => answer($, e, next(e)))
+  on('classic.Stop', ($, e, next) => {
+    void turnTasks($, e.background_tasks).catch(() => undefined)
+    return answer($, e, next(e))
+  })
   on('classic.UserPromptSubmit', ($, e, next) => answer($, e, next(e)))
   on('classic.SessionStart', ($, e, next) => answer($, e, next(e)))
   // Claude Code goes away after it, with whatever is not done by then.

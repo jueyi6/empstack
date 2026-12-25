@@ -27,7 +27,7 @@ import { register as pruning } from './pruning'
 import { installRun } from './install-check'
 import { forgetRules, overlaid } from './prompt-overlay'
 import { START as START_SESSION, firstPrompt, lateNotes, raisedStart, startOnAnyTurn } from './raise'
-import { agentTurnEnded, children, endRecord, forgetRunning, heard, link, met, readAgents, recordChild, register as running, replayed, turning } from './running'
+import { agentTurnEnded, children, endRecord, forgetRunning, heard, link, met, readAgents, recordChild, register as running, replayed, sessionStarted, turning } from './running'
 import { loadCatalog, ready, readyAfter, seen } from './seen'
 import { readArchives, readCacheTtl, readCompaction, readKeptDays, readSuggestions } from './settings'
 import { PANE, forgetReadings, glanced, open, openAtStart, readVersion, reopen, register as sidebar, remeasured, show } from './sidebar'
@@ -308,8 +308,8 @@ export const register: Register = (on, options) => {
     return routed($, e, next, claudes => overlaid($, claudes, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
   })
 
-  on('tool.call', { tool: [START_SESSION] }, ($, e, next) =>
-    raisedStart($, e, start => (board.sessionStartsAnyTurn === 'on' ? startOnAnyTurn($, start, next as never) : next(start as never)), started.promptOverlay === 'on'),
+  on('tool.call', { tool: [START_SESSION] }, async ($, e, next) =>
+    sessionStarted($, e, await raisedStart($, e, start => (board.sessionStartsAnyTurn === 'on' ? startOnAnyTurn($, start, next as never) : next(start as never)), started.promptOverlay === 'on')),
   )
 
   teCommands(on)
@@ -361,7 +361,7 @@ export const register: Register = (on, options) => {
     if (e.origin?.kind === 'task-notification') await heard($, e.text).catch(() => undefined)
     const isRewind = isMain(e) && (await isRewound($).catch(() => false))
     if (isRewind) {
-      forgetRunning()
+      forgetRunning(true)
       forgetReadings()
       isReplayDue = true
     }
