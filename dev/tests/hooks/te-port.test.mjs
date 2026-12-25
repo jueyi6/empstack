@@ -114,6 +114,14 @@ const TOOLS = {
   "java -jar a.jar": "Exception in thread \"main\" java.lang.NullPointerException: x\n\tat A.main(A.java:3)",
   "php a.php": "PHP Fatal error:  Uncaught Error: Call to undefined function foo()",
   "ruby a.rb": "a.rb:3:in 'foo': undefined method 'bar' for nil (NoMethodError)",
+  "make all": "make[1]: *** [Makefile:3: all] Error 1",
+  "docker run x": "docker: Error response from daemon: Conflict. The container name \"/x\" is already in use.",
+  "docker ps": "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+  "npx eslint lib": "\n✖ 3 problems (3 errors, 0 warnings)",
+  "mvn package": "[INFO] BUILD FAILURE\n[INFO] ------\n[INFO] Total time:  2.1 s",
+  "cmake -S .": "-- Configuring incomplete, errors occurred!",
+  "npx webpack --mode production": "webpack 5.90.0 compiled with 1 error in 300 ms",
+  "ruby 'my dir/b.rb'": "/my dir/b.rb:1:in `<main>': boom (ActiveRecord::RecordNotFound)\r\n",
   "curl -sS localhost:3000": "curl: (7) Failed to connect to localhost port 3000",
 };
 test("one failure that keeps coming back is caught behind a filter, whatever tool it is of", () => {
@@ -121,7 +129,7 @@ test("one failure that keeps coming back is caught behind a filter, whatever too
     const calls = Array.from({ length: 9 }, () => [edit("a.x"), ran(`${command} 2>&1 | tail -20`, text)]).flat();
     assert.equal(decisions(calls).found[0]?.action, "nudge", command);
   }
-  const healthy = ["npm warn deprecated error-ex@1.3.2\n✓ built in 2s", "✖ 3 problems (0 errors, 3 warnings)", "warning: Error handling is deprecated", "BUILD SUCCESSFUL in 1s"];
+  const healthy = ["npm warn deprecated error-ex@1.3.2\n✓ built in 2s", "✖ 3 problems (0 errors, 3 warnings)", "warning: Error handling is deprecated", "BUILD SUCCESSFUL in 1s", "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed.\nSuccessfully installed foo-1.0", "✔ ERROR: shows the message (3ms)\nℹ fail 0", "12:30 ERROR: retry 1 ok\nstarted", "webpack 5.9 compiled with 1 warning"];
   for (const text of healthy) assert.equal(decisions([ran("npm run build | tail", text)]).g.st.error_outputs, 0, text);
 });
 
@@ -132,6 +140,13 @@ test("tests that pass in one folder say nothing of those that fail in another", 
   assert.equal(turn("cd packages/b && npm test", "cd 'packages/b/' && npm test | tail -5"), undefined);
   // The shell may still stand in the folder of the last `cd`.
   assert.equal(turn("cd packages/b && npm test", "npm test"), undefined);
+});
+
+test("an output of blank lines is read in one go", () => {
+  const start = process.cpuUsage();
+  decisions([ran("npm run build | tail -99999", `a${"\n".repeat(60_000)}b`)]);
+  const { user, system } = process.cpuUsage(start);
+  assert.ok(user + system < 200_000, `${Math.round((user + system) / 1000)} ms`);
 });
 
 test("a run with fewer failures left than ever is no loop, though what is left reads the same", () => {
