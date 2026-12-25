@@ -94,13 +94,15 @@ function matcher(files, where, top) {
 const SHORTEST = 5;
 const COMMON = new Set(["localhost", "127.0.0.1", "0.0.0.0", "utf-8"]);
 // Any code holds such a value: hidden wherever it stands, it would leave the model nothing to work with.
-const isPlain = (value) => (/[^\x00-\x7f]/.test(value) ? value.length < 3 : value.length < SHORTEST || COMMON.has(value.toLowerCase()) || /^(?:[a-z]{1,11}|[A-Z]{1,11}|[A-Z][a-z]{1,10})$/.test(value));
+const isPlain = (value) => value.length <= 11 && (/[^\x00-\x7f]/.test(value) ? value.length < 3 : value.length < SHORTEST || COMMON.has(value.toLowerCase()) || /^(?:[a-z]{1,11}|[A-Z]{1,11}|[A-Z][a-z]{1,10})$/.test(value));
 const PAIR = /^(\s*(?:export\s+|set\s+|-\s+)?(?:(["'])[^"'=:\s][^"'=:]*\2\s*|[^"'=:\s][^"'=:]*)(?:=|:(?=\s|["'[{]|$))\s*)(.*)$/i;
 const SECTION = /^\s*\[[^\]"'=,]*\]\s*$/;
 const isBare = (text) => /^[\s{}[\](),;|>]*$/.test(text);
 const unquoted = (text) => {
-  const value = text.trim().replace(/[,;]$/, "").trim();
-  return /^(["'])[\s\S]*\1$/.test(value) && value.length > 1 ? value.slice(1, -1) : value;
+  let value = text.trim();
+  if (value.endsWith(",") || value.endsWith(";")) value = value.slice(0, -1).trim();
+  const [first] = value;
+  return (first === '"' || first === "'") && value.length > 1 && value.endsWith(first) ? value.slice(1, -1) : value;
 };
 // Base64 may end in `=`, which then names nothing.
 const isBase64 = (line) => /^\s*(?:[\w+/]+==|[\w+/]{16,}=)\s*$/.test(line) || (/^\s*[\w+/]{7,}=\s*$/.test(line) && line.trim().length % 4 === 0 && /[a-z]/.test(line) && /[A-Z]/.test(line) && /\d/.test(line));
@@ -121,15 +123,19 @@ export function valuesOf(raw, path = "") {
   const text = raw.replace(/^\uFEFF+/, "");
   const values = new Set();
   const pairs = new Map();
+  // The engine runs this without a JIT, so what a big table repeats takes the short way out.
+  const seen = new Set();
   const add = (written) => {
+    if (seen.has(written)) return;
+    seen.add(written);
     const value = unquoted(written);
     if (isBare(value) || isPlain(value)) return;
     values.add(value);
     // As a program prints it inside JSON.
-    values.add(JSON.stringify(value).slice(1, -1));
+    if (/["\\\x00-\x1f]/.test(value)) values.add(JSON.stringify(value).slice(1, -1));
     // A key kept on one line: a program prints its lines. One `\n` alone may be a Windows path's.
-    if (/\n|-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value)) for (const line of value.split(/\r?\n|(?:\\r)?\\n/)) add(line);
-    for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part)) values.add(part);
+    if (value.includes("\n") || (value.includes("\\n") && /-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value))) for (const line of value.split(/\r?\n|(?:\\r)?\\n/)) add(line);
+    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part)) values.add(part);
   };
   const json = (part) => {
     try {
@@ -139,6 +145,14 @@ export function valuesOf(raw, path = "") {
     } catch {
       // An .ini starts with a bracket too.
       return false;
+    }
+  };
+  const addKeys = (part) => {
+    for (const { 0: word, index } of part.matchAll(WORDS)) {
+      // One before a separator is a name.
+      SEPARATED.lastIndex = index + word.length;
+      if (SEPARATED.test(part)) continue;
+      for (const key of [word, word.slice(word.lastIndexOf(":") + 1)]) if (isKeyLike(key)) add(key);
     }
   };
   const isJson = /^\s*[{[]/.test(text) && json(text);
@@ -166,15 +180,12 @@ export function valuesOf(raw, path = "") {
       add(rest.replace(/(?<!\s)\s+[#;].*$/, ""));
     } else {
       add(line);
-      add(line.replace(/^\s*-\s+/, ""));
-      if (isTable) line.split(/[,;\t]/).forEach(add);
+      if (line.trimStart().startsWith("-")) add(line.replace(/^\s*-\s+/, ""));
     }
-    for (const { 0: word, index } of rest.matchAll(WORDS)) {
-      // One before a separator is a name.
-      SEPARATED.lastIndex = index + word.length;
-      if (SEPARATED.test(rest)) continue;
-      for (const part of [word, word.slice(word.lastIndexOf(":") + 1)]) if (isKeyLike(part)) add(part);
-    }
+    const cells = isTable ? line.split(/[,;\t]/) : [];
+    cells.forEach(add);
+    // A cell of one word is added already.
+    for (const part of isTable ? cells.filter((cell) => /[\s"'`<>{}[\]()|=:]/.test(cell)) : [rest]) addKeys(part);
   }
   return { values, pairs };
 }

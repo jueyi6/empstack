@@ -326,7 +326,7 @@ export const register: Register = (on, options) => {
     return routed($, e, next, claudes => overlaid($, claudes, started.promptOverlay === 'on', request => folded($, request, board.toolOutputFold !== 'off', next)))
   }).catch(async ($, e, next) =>
     // Past its time a hook is skipped and the request goes out as it was.
-    !next.called && isModelCall(e.url, e.init) && (await hides($)) ? refusal(new Error('it ran out of time')) : next(e),
+    !next.called && isModelCall(e.url, e.init) && (await hides($)) ? refusal(new Error('it ran out of time, which a very large listed file can cause')) : next(e),
   )
 
   on('tool.call', { tool: [START_SESSION] }, async ($, e, next) =>
