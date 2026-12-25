@@ -274,6 +274,8 @@ export function masker(fs, limits = LIMITS) {
   const held = new Map();
   let hidden = { values: new Set(), pairs: new Map() };
   const read = new Map();
+  // Read, with more values than there was room for.
+  const refused = new Set();
   const reads = new Map();
   // Hidden files something named, and the folders commands went to: a file may come or change after it was named.
   const named = new Set();
@@ -301,10 +303,14 @@ export function masker(fs, limits = LIMITS) {
     if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
     const found = { values: new Set(), pairs: new Map() };
     for (const text of texts) keep(found, valuesOf(text, path));
-    if (hidden.values.size + found.values.size > limits.values) return void troubles.set(path, `${path} holds more values than can be hidden`);
+    read.set(path, stamp);
+    if (hidden.values.size + found.values.size > limits.values) {
+      refused.add(path);
+      return void troubles.set(path, `${path} holds more values than can be hidden`);
+    }
+    refused.delete(path);
     if (isPartly) troubles.set(path, `${path} is in an encoding empstack does not know, so only its ASCII values are hidden`);
     else troubles.delete(path);
-    read.set(path, stamp);
     if (!held.has(path)) held.set(path, { values: new Set(), pairs: new Map() });
     // A changed file's old values stay with the new.
     keep(held.get(path), found);
@@ -332,6 +338,9 @@ export function masker(fs, limits = LIMITS) {
     held.delete(LIST);
     for (const path of [...held.keys()].filter((path) => !isHidden(path))) for (const known of [held, read, troubles]) known.delete(path);
     for (const path of named) if (!isHidden(path)) named.delete(path);
+    // There may be room for them now.
+    for (const path of refused) for (const known of [read, troubles]) known.delete(path);
+    refused.clear();
     if (pasted.length) held.set(LIST, valuesOf(pasted.join("\n")));
     hidden = { values: new Set(), pairs: new Map() };
     for (const found of held.values()) keep(hidden, found);

@@ -394,6 +394,17 @@ test("a hidden file that cannot be read or is too large is told", async () => {
   assert.deepEqual(made.troubles().map((line) => line.split(" ")[0]).sort(), ["/w/a.ini", "/w/b.ini"]);
 });
 
+test("a hidden file with more values than fit is read once, and again when a rule taken away makes room", async () => {
+  const fs = disk({ "/w/a.csv": "alpha-0001\nalpha-0002", "/w/b.csv": "bravo-0001\nbravo-0002" });
+  const made = masker(fs, { folders: 10, bytes: 999, values: 3 });
+  const shows = async (rules) => JSON.stringify((await made.mask({ messages: [call("t", "Bash", { command: "cat /w/a.csv /w/b.csv" }), result("t", "bravo-0002")] }, parseRules(rules), OURS)) ?? "bravo-0002").includes("bravo-0002");
+  for (let i = 0; i < 3; i++) assert.equal(await shows("a.csv\nb.csv"), true);
+  assert.deepEqual(fs.reads, ["/w/a.csv", "/w/b.csv"]);
+  assert.match(made.troubles().join(), /b\.csv holds more values/);
+  assert.equal(await shows("b.csv"), false);
+  assert.deepEqual(made.troubles(), []);
+});
+
 test("model requests are known by their address, on Bedrock and Vertex too", () => {
   const post = { method: "POST", body: "{}" };
   for (const url of ["https://api.anthropic.com/v1/messages?beta=true", "https://a/v1/messages/count_tokens", "https://bedrock-runtime.us-east-1.amazonaws.com/model/m/invoke-with-response-stream", "https://x-aiplatform.googleapis.com/v1/projects/p/models/m:streamRawPredict"]) assert.ok(isModelCall(url, post), url);
