@@ -12,6 +12,7 @@
 - `/empstack:te-toolprune` says once, not twice, that `measure` sends two paid requests.
 - An unattended Wayfinder run leaves a ticket that is the user's to decide open and lists it in the final report. Two rules disagreed on this.
 - The Shipping playbook merges by the method the repo's docs name or its settings allow, and squashes when they leave it open. It always squashed before, which fails where squash merging is off.
+- **correct** keeps only the rules nothing enforces yet in the agent instruction file, in line with **technical-writing**.
 
 ## 0.15.51.30 (2026-12-25)
 

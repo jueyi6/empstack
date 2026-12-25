@@ -29,11 +29,11 @@ Assume every contributor is an agent that sees only the files it opened, copies 
 3. Run the same command locally and in CI.
    - A line needs an exception → put it on that line with a reason, an expiry date, and a human's approval.
 
-## Keep the rule table
+## Keep the rule list
 
-1. Keep a table in the agent instruction file that pairs each rule with what enforces it.
+1. Keep a list in the agent instruction file of the rules nothing enforces yet.
 2. When the operator corrects you, fix the mistake and add the rule.
-   - The rule was already there and nothing enforces it → it is a repeat. Fix it at the highest level in the same change.
-3. Drop a rule once its mistake can't happen.
+   - The rule was already there → it is a repeat. Fix it at the highest level in the same change.
+3. Drop a rule once a type, lint or test enforces it, or its mistake can't happen.
 
 **Reply:** each class with its evidence, the level you picked, and why a higher level didn't work.
