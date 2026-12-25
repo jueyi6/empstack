@@ -8,7 +8,7 @@ import type { ChildRecord } from './lib/child-runs.mjs'
 import { HAND_OFF, runningSessions, startedSession } from './lib/live-sessions.mjs'
 import { modelCalls, runPrompt, runSession } from './lib/model-calls.mjs'
 import { under } from './lib/paths.mjs'
-import { findRunTranscript, runTranscript, transcriptTokens } from './lib/run-tokens.mjs'
+import { HEAD, findRunTranscript, projectFolder, runTranscript, startedBy, transcriptTokens } from './lib/run-tokens.mjs'
 import { answered, childRan, childrenStopped, endedTasks, keptJobs, listedEffort, listedJobs, listedUsage, measuredStart, notified, ranClaude, replay, reported, restored, sessionJobs, spawned, startedJob, unseen } from './panel'
 import type { AgentStatus, Job, Listed, ListedTask } from './panel'
 import { catalog, seen } from './seen'
@@ -42,6 +42,9 @@ export function replayed($: EngineInterface, rows: Awaited<ReturnType<EngineInte
       .then(() => $.ui.invalidate('ui.render'))
       .catch(error => report($, 'subagents of before', error))
     childFiles.clear()
+    void link($)
+      .then(() => children($))
+      .catch(error => report($, 'started runs', error))
     turning($)
   } catch (error) {
     report($, 'replay', error)
@@ -210,8 +213,8 @@ export function turning($: EngineInterface) {
 }
 
 // Sessions this session's shells start, from the records they write: see lib/child-runs.mjs. `inherited` is the folder this session's
-// own parent named, read once before this session names its own. Records older than `linkedAt` are of an earlier run of a resumed session.
-const CHILD_SLACK = 5000
+// own parent named, read once before this session names its own. A record older than `linkedAt` with no end is of a run that an earlier process of
+// this session started and that ended unseen.
 let inherited: Promise<string | undefined> | undefined
 let linked: string | undefined
 let linkedAt = 0
@@ -257,7 +260,8 @@ async function readChildren($: EngineInterface) {
     const record = parseRecord(await $.fs.read(under(dir, name)).catch(() => ''))
     if (record === undefined) continue
     childFiles.set(name, mtimeMs)
-    if (record.start >= linkedAt - CHILD_SLACK) isChanged = childRan(seen, record) || isChanged
+    if (record.end === undefined && record.start < linkedAt && !live.has(record.session)) record.end = record.transcript && (await $.fs.stat(record.transcript).then(({ mtimeMs }) => mtimeMs, () => undefined))
+    isChanged = childRan(seen, record) || isChanged
   }
   return isChanged
 }
@@ -300,10 +304,59 @@ export async function turnTasks($: EngineInterface, tasks: readonly ListedTask[]
 }
 
 const sessionFiles = new Map<string, { at: number; text: string }>()
+let live = new Set<string>()
 async function readSessions($: EngineInterface) {
-  if (![...seen.jobs.values()].some(job => job.kind === 'session')) return
-  const live = await runningSessions(io($), await configDir($), sessionFiles)
-  if (live !== undefined && sessionJobs(seen, new Set(live.filter(({ isBusy }) => isBusy).flatMap(({ host }) => host ?? [])), await nowOf($))) changedJobs($)
+  const hasNested = [...seen.jobs.values()].some(job => job.kind === 'session')
+  if (!hasNested && !isShellRunning() && recorded.size === 0) return
+  const sessions = await runningSessions(io($), await configDir($), sessionFiles)
+  if (sessions === undefined) return
+  live = new Set(sessions.map(({ session }) => session))
+  if (hasNested && sessionJobs(seen, new Set(sessions.filter(({ isBusy }) => isBusy).flatMap(({ host }) => host ?? [])), await nowOf($))) changedJobs($)
+  if (linked === undefined) return
+  const projects = await projectsOf($)
+  for (const { session, cwd } of sessions) if (cwd !== undefined) await recordOther($, session, `${projects}/${projectFolder(cwd)}/${session}.jsonl`)
+  await endOthers($)
+}
+
+// A session this one's shell started without empstack (its plugins off, another setup) writes no record, so this session writes it. Claude Code names
+// the session a transcript was started from in its first lines.
+const looked = new Set<string>()
+const recorded = new Map<string, ChildRecord & { prompt: string; transcript: string }>()
+async function projectsOf($: EngineInterface) {
+  const { transcriptPath } = await $.session.info()
+  return transcriptPath.split(/[\\/]/).slice(0, -2).join('/')
+}
+async function recordOther($: EngineInterface, session: string, transcript: string) {
+  if (linked === undefined || session === linked || looked.has(session)) return
+  const head = await $.fs.read(transcript, { offset: 0, length: HEAD }).catch(() => undefined)
+  const started = head === undefined ? undefined : startedBy(head)
+  // Not written yet: looked at again next time.
+  if (started === undefined) return
+  looked.add(session)
+  if (!started.parents.includes(linked)) return
+  const path = recordFile(recordsDir(await stateRoot($), linked), session)
+  if (await $.fs.exists(path)) return
+  const record = { session, transcript, prompt: started.prompt, start: started.at, model: started.model }
+  recorded.set(session, record)
+  await $.fs.write(path, recordText(record))
+}
+async function endOthers($: EngineInterface) {
+  for (const [session, record] of recorded) {
+    if (live.has(session) || linked === undefined) continue
+    recorded.delete(session)
+    const head = await $.fs.read(record.transcript, { offset: 0, length: HEAD }).catch(() => '')
+    const end = await $.fs.stat(record.transcript).then(({ mtimeMs }) => mtimeMs, () => nowOf($))
+    await $.fs.write(recordFile(recordsDir(await stateRoot($), linked), session), recordText({ ...record, model: startedBy(head)?.model, end }))
+  }
+}
+// A run that came and went between two looks at the running sessions left its transcript, in the folder of this session's own.
+const QUICKEST_RUN = 1500
+async function recordMissed($: EngineInterface, since: number) {
+  if (linked === undefined || (await nowOf($)) - since < QUICKEST_RUN) return
+  const folder = `${await projectsOf($)}/${projectFolder(await $.session.cwd())}`
+  for (const { name, mtimeMs } of await $.fs.list(folder).catch(() => []))
+    if (name.endsWith('.jsonl') && mtimeMs >= since) await recordOther($, name.slice(0, -'.jsonl'.length), `${folder}/${name}`)
+  await endOthers($)
 }
 
 // While a shell call or a shell task runs, the folder is read every 2 s; once none does, a child with no end has stopped.
@@ -433,11 +486,13 @@ export const register = (on: Parameters<Register>[0]) => {
       turning($)
     }
     shellsRunning += 1
+    const shellStart = await now()
     watching($)
     // Only the sidebar shows this, so the call does not wait for it.
     const ended = async (out: Parameters<typeof answered>[2]) => {
       shellsRunning -= 1
       const at = isClaude ? await now() : 0
+      await recordMissed($, shellStart).catch(() => undefined)
       await children($).catch(() => undefined)
       if (!isClaude) return
       noted(() => answered(seen, id, out, at))

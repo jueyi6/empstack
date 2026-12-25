@@ -43,9 +43,21 @@ export async function transcriptTokens(io, path, isSubagent) {
   return text === undefined ? undefined : lastRequestTokens(text, isSubagent);
 }
 
-const HEAD = 64 * 1024;
+export const HEAD = 64 * 1024;
 // A transcript is written once the child has its prompt, and a clock a little behind is no reason to miss it.
 const SLACK = 5000;
+
+// What a transcript's head says of a session some session's shell started: that session, its first prompt and when it was written. Undefined until the prompt is there.
+export function startedBy(text) {
+  const first = firstPrompt(text);
+  if (first === undefined) return;
+  const line = text.split("\n").find((line) => line.includes('"derived-from"'));
+  let parents = [];
+  try {
+    parents = JSON.parse(line).sessions.map(({ id }) => id);
+  } catch {}
+  return { ...first, parents, model: /"model":"(claude-[^"]+)"/.exec(text)?.[1] };
+}
 
 // The first user line of a transcript's head: its prompt and when it was written.
 function firstPrompt(text) {

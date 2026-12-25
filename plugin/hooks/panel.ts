@@ -453,6 +453,7 @@ export function childRan(seen: Seen, record: ChildRecord): boolean {
   }
   const before = JSON.stringify(run)
   run.session = record.session
+  if (run.id.startsWith(CHILD) && run.calls[0]?.model === undefined) run.calls = [{ model: record.model }]
   if (record.transcript !== undefined) run.transcript = record.transcript
   if (record.end !== undefined && run.calls.length === 1 && (run.status === 'running' || run.isGuessed)) Object.assign(run, { status: 'completed', end: record.end, isGuessed: undefined })
   return JSON.stringify(run) !== before

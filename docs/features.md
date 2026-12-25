@@ -323,7 +323,9 @@ Under the card it shows how much of your Claude plan's 5-hour and 7-day limits i
 
 Next come the stage and the playbook, with the playbook's steps or the session's task list and the step in progress. Each subagent stands under the step it started in, with its switch, model, effort and tokens and a mark that turns while it runs. Its numbers are `start` (its first request's input), `read`, `wrote` and `tools`. Press `> tool calls` to see which tools the subagents called and how often.
 
-Then come the playbooks passed through and the next one, and what this turn opened (it stays until your next request). A `Subagents` line totals the subagents. Last, folded, is every playbook and skill by group.
+Then come the playbooks passed through and the next one, and what this turn opened (it stays until your next request). A `Subagents` line totals the subagents, a skill's and a workflow's included, each nested one under the one that started it.
+
+`claude -p` lists the Claude Code sessions this session's shell started, also through a script and with empstack off in them. One that keeps no transcript (`--no-session-persistence`) shows only when its command names `claude`. `Background` lists what else the session has running: background commands, monitors, workflows, nested sessions and any other task Claude Code names as a turn ends. These rows stay when the session is opened again. Last, folded, is every playbook and skill by group.
 
 A press on a subagent's row opens its transcript. One on a skill under `All playbooks and skills` puts its command in the prompt box before what you typed. Minimized, the sidebar draws the context, the stage, the step in progress and the subagents that run. On a terminal too narrow for it, the context and the step stand in the status line until `/empstack-sidebar` opens it.
 

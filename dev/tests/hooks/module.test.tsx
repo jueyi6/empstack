@@ -1064,30 +1064,80 @@ test('a session a script starts is a claude -p run from the record it writes, on
     await ui.unmount()
     return [texts.find(text => /claude -p \d/.test(text)), ...texts.filter(text => /^  . .* · \d\d:\d\d · |^ {5}\S/.test(text)).map(text => text.replace(/ · \d\d:\d\d · \S+/, ''))]
   }
-  // An older run of this session left a record, which is not this run's.
-  record('C0', 'old', clock.now() - 3_600_000, clock.now() - 3_000_000)
+  // What this session started before it was opened again.
+  record('C0', 'old', clock.now() - 3_600_000, clock.now() - 3_595_000)
   await $.session.start(START)
+  await clock.advance(0)
+  expect(await rows()).toEqual(['∨ claude -p 1', '  ✓ haiku-4-5', '     old'])
   expect(variable('EMPSTACK_CHILD_RECORDS')).toBe('/data/children/S1')
   await $.prompt.submit(typed('Run the drive'))
   expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}')).toMatchObject({ session: 'S1', transcript: '/t.jsonl', cwd: '/repo/src', prompt: 'Run the drive' })
 
   await $.tool.run({ tool: 'Bash', tool_use_id: 'b1', command: 'node drive.cjs', description: 'Drive' } as never)
-  expect(await rows()).toEqual(['∨ claude -p 1 · 7k', '  ✓ haiku-4-5  7k', '     Review the diff'])
+  expect(await rows()).toEqual(['∨ claude -p 2 · 7k', '  ✓ haiku-4-5  7k', '     Review the diff', '  ✓ haiku-4-5', '     old'])
 
   await $.tool.run({ tool: 'Bash', tool_use_id: 'b2', command: 'claude -p "Reply OK" --model haiku --effort low', description: 'Probe' } as never)
-  expect((await rows())[0]).toBe('∨ claude -p 2 · 7k')
+  expect((await rows())[0]).toBe('∨ claude -p 3 · 7k')
 
   await $.tool.run({ tool: 'Bash', tool_use_id: 'b3', command: 'node fork.cjs', description: 'Fork', run_in_background: true } as never)
   await clock.advance(1_000)
   record('C3', 'Fork it', clock.now())
   await clock.advance(2_000)
-  expect((await rows())[0]).toBe('∨ claude -p 3 · 7k · running 1')
+  expect((await rows())[0]).toBe('∨ claude -p 4 · 7k · running 1')
   record('C3', 'Fork it', clock.now() - 3_000, clock.now())
   await clock.advance(2_000)
-  expect((await rows())[0]).toBe('∨ claude -p 3 · 7k')
+  expect((await rows())[0]).toBe('∨ claude -p 4 · 7k')
 
   await $.session.end({ reason: 'other', sessionId: 'S1', resume: { id: 'S1' } } as never)
   expect(JSON.parse(disk.get('/data/children/P0/S1.json') ?? '{}').end).toBeGreaterThan(0)
+})
+
+test('a session a script starts with empstack off has a row too, while it runs and once it ends, one too quick to be seen running included; another session\'s has none', async ($, on) => {
+  const { disk, clock } = engine(on, { language: '{"language":"English"}', disk: {}, hookEnv: { CLAUDE_PLUGIN_DATA: '/data' } })
+  let release = () => {}
+  on('tool.run', { tool: ['Bash'] }, async () => {
+    await new Promise<void>(done => (release = done))
+    return { result: { stdout: '' } } as never
+  })
+  const live = (id: string) => disk.set('/home/me/.claude/sessions/7.json', JSON.stringify({ pid: 7, sessionId: id, cwd: '/repo/src', startedAt: clock.now(), status: 'busy' }))
+  const transcript = (id: string, parent: string, prompt: string) =>
+    disk.set(`/-repo-src/${id}.jsonl`, [
+      { type: 'derived-from', v: 1, sessionId: id, sessions: [{ type: 'claude_code_session', id: parent, via: 'subprocess' }] },
+      { type: 'user', message: { role: 'user', content: prompt }, timestamp: new Date(clock.now()).toISOString() },
+      { type: 'assistant', message: { model: 'claude-haiku-4-5', usage: { input_tokens: 0, cache_read_input_tokens: 7_000, cache_creation_input_tokens: 0, output_tokens: 0 } } },
+    ].map(row => JSON.stringify(row)).join('\n') + '\n')
+  const rows = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text ?? '')
+    await ui.unmount()
+    return [texts.find(text => /claude -p \d/.test(text)), ...texts.filter(text => /^ {5}\S/.test(text))]
+  }
+  const shell = async (id: string, meanwhile: () => Promise<void>) => {
+    const running = $.tool.run({ tool: 'Bash', tool_use_id: id, command: 'node hidden.cjs', description: 'Drive' } as never)
+    await clock.advance(0)
+    await meanwhile()
+    release()
+    await running
+    await clock.advance(0)
+  }
+  await $.session.start(START)
+  await $.prompt.submit(typed('Run it'))
+  await shell('b1', async () => {
+    live('H1')
+    transcript('H1', 'S1', 'Hidden one')
+    await clock.advance(2_000)
+    expect(await rows()).toEqual(['∨ claude -p 1 · 7k · running 1', '     Hidden one'])
+    disk.delete('/home/me/.claude/sessions/7.json')
+    live('S1')
+    await clock.advance(2_000)
+    expect((await rows())[0]).toBe('∨ claude -p 1 · 7k')
+  })
+  await shell('b2', async () => {
+    await clock.advance(1_700)
+    transcript('H2', 'S1', 'Quick one')
+    transcript('H3', 'S9', 'Not of this session')
+  })
+  expect(await rows()).toEqual(['∨ claude -p 2 · 14k', '     Quick one', '     Hidden one'])
 })
 
 test('a background command TaskStop ends, which sends no notification, stops its run and any its script left without an end', async ($, on) => {
