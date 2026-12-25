@@ -37,10 +37,13 @@ export const TEMPLATE = {
 `,
 };
 
+// `name=value`, as a line of an .env is pasted: its item and its value are meant. `C:\x` is a path.
+const PASTED = /^(?!\w:[\\/])(?:export\s+|set\s+)?([^\\/*?=:]+?)\s*[=:]\s*\S/i;
 export function parseRules(text) {
   const lines = [...new Set((text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#")))];
   const isItem = (line) => /^[^\\/*?]+[=:]$/.test(line);
-  return { files: lines.filter((line) => !isItem(line)), items: lines.filter(isItem).map((line) => line.slice(0, -1).trim()), count: lines.length, lines };
+  const pasted = lines.filter((line) => !isItem(line) && PASTED.test(line));
+  return { files: lines.filter((line) => !isItem(line) && !pasted.includes(line)), items: [...lines.filter(isItem).map((line) => line.slice(0, -1).trim()), ...pasted.map((line) => PASTED.exec(line)[1])], pasted, count: lines.length, lines };
 }
 
 // A model request, on Bedrock and Vertex too.
@@ -250,6 +253,10 @@ const QUICK_MS = 50;
 const WALK_SHARE = 20;
 const WORD = /"([^"\n]{1,400})"|'([^'\n]{1,400})'|((?:\\ |[^\s"'`<>|;,()=]){2,400})/g;
 const KEPT = 500;
+// Where `held` has what the list itself holds.
+const LIST = "the list";
+// A rule that looks like the secret and not like a file's name.
+const isSecretLike = (rule) => /^(?=.*\d)(?=.*[a-z])[^\s.\\/*?]{12,}$/i.test(rule);
 
 // What one session has hidden. A value stays hidden as long as a rule names its file, whatever becomes of the file: text already sent must go out the same again, or the prompt cache is lost.
 export function masker(fs, limits = LIMITS) {
@@ -310,11 +317,11 @@ export function masker(fs, limits = LIMITS) {
     index = undefined;
   }
   // Forgets the files no rule names any more.
-  function release({ isHidden }) {
-    const gone = [...held.keys()].filter((path) => !isHidden(path));
-    for (const path of gone) for (const known of [held, read, troubles]) known.delete(path);
+  function release({ isHidden }, { pasted }) {
+    held.delete(LIST);
+    for (const path of [...held.keys()].filter((path) => !isHidden(path))) for (const known of [held, read, troubles]) known.delete(path);
     for (const path of named) if (!isHidden(path)) named.delete(path);
-    if (!gone.length) return;
+    if (pasted.length) held.set(LIST, valuesOf(pasted.join("\n")));
     hidden = { values: new Set(), pairs: new Map() };
     for (const found of held.values()) keep(hidden, found);
     renewed();
@@ -327,19 +334,25 @@ export function masker(fs, limits = LIMITS) {
   };
   const list = async (dir) => (await fs.list(dir).catch((error) => closed(dir, error))).map((entry) => ({ ...entry, path: inside(dir, entry.name) }));
 
-  async function walk({ places, above, isHidden, isSkipped }) {
+  async function walk({ files, places, above, isHidden, isSkipped }) {
     const over = (await Promise.all(above.map(list))).flat().filter(({ kind, path }) => isHidden(kind === "dir" ? `${path}/x` : path));
     await Promise.all(over.map(({ kind, path }) => (kind === "dir" ? undefined : load(path))));
     // Above the session's folder only what a rule names is gone into: the rest of the repository is not this session's.
     let level = [...places, ...over.filter(({ kind }) => kind === "dir").map(({ path }) => path)];
     let left = limits.folders;
+    const lost = new Set(files.filter((rule) => isSecretLike(rule)));
     // A place may be a file.
     await Promise.all(places.slice(1).map((path) => (isHidden(path) ? load(path) : undefined)));
     while (level.length) {
       if ((left -= level.length) < 0) return void troubles.set("", `${places[0]} holds too many folders to look through; a hidden file deeper in is found once a command names it`);
       const entries = (await Promise.all(level.map(list))).flat();
+      for (const rule of lost) if (entries.some(({ name }) => name.toLowerCase() === rule.toLowerCase())) lost.delete(rule);
       await Promise.all(entries.filter(({ kind, path }) => kind !== "dir" && isHidden(path)).map(({ path }) => load(path)));
       level = entries.filter(({ kind, name }) => kind === "dir" && !isSkipped(name)).map(({ path }) => path);
+    }
+    for (const rule of lost) {
+      troubles.set(rule, `"${rule.slice(0, 3)}…" in ${RULES_NAME} names no file here, so it is hidden as a value itself. A rule names the file or item that holds the secret`);
+      if (keep(hidden, valuesOf(rule))) renewed();
     }
   }
 
@@ -423,8 +436,8 @@ export function masker(fs, limits = LIMITS) {
     if (compiled.key === key) return compiled;
     shownAs = new Map();
     searched.clear();
-    compiled = { key, ...matcher(rules.files, where, await topOf(where)), items: itemMasker(rules.items) };
-    release(compiled);
+    compiled = { key, files: rules.files, ...matcher(rules.files, where, await topOf(where)), items: itemMasker(rules.items) };
+    release(compiled, rules);
     return compiled;
   }
 

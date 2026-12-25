@@ -179,6 +179,26 @@ test("a rule taken away shows its values again, and keeps what the other rules h
   assert.equal(await ask("password="), text);
 });
 
+test("a pasted `name=value` line hides that item and the value itself", async () => {
+  for (const line of [`password=${SECRET}`, `password: "${SECRET}"`, `export DB_URL=${SECRET}`]) {
+    const got = (await sent(line, {}, [result("t", `password=zz1 DB_URL=zz1 and ${SECRET} alone`)])).messages[0].content[0].content;
+    assert.ok(!got.includes(SECRET) && got.includes(MARK), `${line} ${got}`);
+  }
+  assert.deepEqual(parseRules("C:/keys/a.txt\n~/a=b/c.txt\nC:\\keys").items, []);
+});
+
+test("a pasted secret alone names no file, which is told without showing it", async () => {
+  const troubles = async (rules, files = {}) => {
+    const made = masker(disk(files));
+    await made.mask({ messages: [] }, parseRules(rules), OURS);
+    return made.troubles();
+  };
+  const [line, ...more] = await troubles(`${SECRET}\n*.ini\nDockerfile\ncustomers/\nbackup-2024/`);
+  assert.equal(more.length, 0);
+  assert.ok(/hun/.test(line) && !line.includes(SECRET) && /names no file/.test(line), line);
+  assert.deepEqual(await troubles("release-Notes2024", { "/w/docs/release-Notes2024": "x" }), []);
+});
+
 const itemMasked = async (text) => (await sent("password=", {}, [result("t", text)])).messages[0].content[0].content;
 test("an item is hidden in a diff, grep's context, escaped text and every way a file writes its value", async () => {
   for (const [text, wanted] of [

@@ -11,6 +11,7 @@
 - Secret masking covers listed files up to 8 MB, as the docs say, and tables of up to about 200,000 rows. Files over 4 MB and tables from about 40,000 rows were not hidden at all.
 - Secret masking: a shell command or another tool can no longer turn it off in `switches.md` unasked, and a list that is deleted, moved or stashed away in a session keeps hiding until that session ends, with a message.
 - Secret masking: values of a rule you take away show again from the next request. They stayed hidden until Claude Code was restarted.
+- Secret masking: a secret pasted into the list as `password=hunter2…`, or alone, is hidden. It was taken for the name of a file, so the sidebar counted one rule and nothing was hidden.
 
 ## 0.15.51.31 (2026-12-25)
 

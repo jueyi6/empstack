@@ -125,7 +125,7 @@ serial reads: on              # off: no note when an agent's last 3 messages eac
 file collisions: on           # off: no warning when an agent edits a file another running subagent edited
 bug review: on                # off: no bug hunt by a fresh subagent before a request that added 20+ lines of code ends
 skill security check: on opus medium   # off: a skill copied into a skills folder runs without being read first. Then who reads it (opus | sonnet | haiku | fable) and how hard (low | medium | high)
-secret masking: on            # off: values the person listed in ~/.claude/empstack/secret-masking.txt reach the model
+secret masking: on            # off: values of the files and items the person listed in ~/.claude/empstack/secret-masking.txt reach the model
 skill pruning: on                # off: list every skill's description, even ones this repository's last 20 sessions never called
 tool output fold: on          # off: long tool outputs stay whole in every later request
 claude fallback: on           # off: when a GPT or Gemini model cannot answer, the error shows and no Claude model answers instead

@@ -1,4 +1,4 @@
-export type Rules = { files: string[]; items: string[]; count: number; lines: string[] }
+export type Rules = { files: string[]; items: string[]; pasted: string[]; count: number; lines: string[] }
 type Kind = 'file' | 'dir' | 'other'
 type Files = {
   stat(path: string): Promise<{ mtimeMs?: number; size: number; kind: Kind } | undefined>
