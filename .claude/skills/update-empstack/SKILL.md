@@ -17,6 +17,7 @@ empstack is a hand-merged and reshaped copy of three upstreams, pinned in `dev/U
    - "Up to date" for all → report that and stop.
    - "new upstream skill, not taken" → a Matt skill outside `take` in `dev/UPSTREAM.json`. Read it like the other changes.
    - Claude Code is an upstream too. When `claude --version` differs from `version` in `dev/ENGINE.json`, run `node dev/tools/engine-drift.mjs`. Port each finding (`← empstack` marks text empstack's hooks touch) and fix each type error, then record the engine with `--write`.
+   - A new Claude model is out since the last audit (Claude Opus 5.6, 2026-12-25) → run `/claude-api prompt-audit plugin/skills plugin/agents plugin/hooks` on that model, in `plugin/hooks` only for text that reaches a model. Check each finding against the hook code before you fix it, then update the model and date in this line.
 3. Save a token baseline before touching anything: `node dev/tools/token-report.mjs --save before`.
 
 ## Summarize each change
