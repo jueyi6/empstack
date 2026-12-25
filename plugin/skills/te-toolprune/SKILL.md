@@ -7,10 +7,8 @@ disable-model-invocation: true
 
 The arguments I typed after the command are: "$ARGUMENTS". Run this with the Bash tool and show its output verbatim in a code block.
 
-`measure` is the one action that costs: it sends two small paid requests, one with every tool and one without those pruned.
+`measure` is the one action that costs: it sends two small paid requests to Haiku, one with every tool and one without those pruned.
 
 ```
 te="${CLAUDE_PLUGIN_ROOT}/te/scripts/te"; [ -x "$te" ] || te="${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}/bin/te"; "$te" --cwd "$(pwd -W 2>/dev/null || pwd)" toolprune $ARGUMENTS
 ```
-
-`measure` sends two paid requests to Haiku, one with every tool and one without the pruned ones.
