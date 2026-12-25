@@ -16,7 +16,7 @@ No learned pattern settles a finding in an `ask` category, or one about migratio
 
 Two kinds of finding have a rule of their own:
 
-- A finding on code that rebuilds native browser behavior by hand (JS-positioned clones for native sticky, forwarded wheel or touch events for native scroll, masks or clip-path for paint order) is a `fix` by default. Such findings on event-forwarding gaps, mask hit-testing, and observer-versus-React state timing have been real every time.
+- A finding on code that rebuilds native browser behavior by hand (JS-positioned clones for native sticky, forwarded wheel or touch events for native scroll, masks or clip-path for paint order) is a `fix` by default. Check event-forwarding gaps, mask hit-testing, and observer-versus-React state timing first.
 - A claim that a contract test pinning doc prose no longer matches its doc, or the reverse: run that test at the PR tip before classifying. Red confirms the claim. Green is the proof the dismissal cites.
 
 ## Learned patterns
