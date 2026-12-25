@@ -245,14 +245,14 @@ class SpiralState:
         it did not say -- and decides whether its output can be a failing one: a call known to
         have succeeded is not, a content tool only when the tool itself failed, and otherwise
         the output's own markers decide. empstack: `work` names what a command ran and `folder`
-        where, if its `cd` says; once it passes, or fewer failures are left than ever before,
+        where, if its `cd` says, from the innermost folder out; once it passes, or fewer failures are left than ever before,
         the failures it had are over and count no more."""
         self.turns += 1
         ran = _digest(work) if work else ""  # empstack
-        place = ran + "/" + _digest(folder) if ran and folder else ran  # empstack
-        if ran and failed is False:  # empstack: a pass without a `cd` may stand in any of its folders
+        place = "/".join([ran] + [_digest(part) for part in folder.split("/")]) if ran and folder else ran  # empstack
+        if ran and failed is False:  # empstack: `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any
             for key in list(self.fail_runs):  # empstack
-                if key in (ran, place) or (not folder and key.startswith(ran + "/")):  # empstack
+                if (key + "/").startswith(place + "/") or (place + "/").startswith(key + "/"):  # empstack
                     self._settle(key)  # empstack
         args = args if isinstance(args, dict) else {}
         tool_name = canon_tool(tool_name)   # accept Copilot- or Claude-named tools

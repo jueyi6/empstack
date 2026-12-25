@@ -71,7 +71,7 @@ function editedBy(args) {
 }
 
 // What one finished call adds to a state. `failed` is undefined when the agent did not say, and then only a line with the shape of a failure counts:
-// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran, `folder` where, if its `cd` says.
+// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran, `folder` where, if its `cd` says, from the innermost folder out.
 export function reading({ tool, args, command, text }, failed, { work, folder } = {}) {
   const files = EDITS.has(tool) ? editedBy(args) : [];
   let action = tool;
@@ -82,7 +82,7 @@ export function reading({ tool, args, command, text }, failed, { work, folder } 
   const canFail = CONTENT.has(tool) ? failed === true : (failed ?? FAILED_SHAPE.test(text));
   const isError = Boolean(text) && canFail && ERR.test(text);
   const ran = work && digestOf(work);
-  const place = ran && folder ? `${ran}/${digestOf(folder)}` : ran;
+  const place = ran && folder ? [ran, ...folder.split("/").map(digestOf)].join("/") : ran;
   return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false };
 }
 
@@ -112,8 +112,8 @@ export function count(st, { files, action, isTest, isError, failure, left, ran, 
   // A turn left open by a version that kept none.
   st.fail_runs ??= {};
   st.fails_left ??= {};
-  // A pass without a `cd` may stand in any of the work's folders.
-  if (ran && isPass) for (const key of Object.keys(st.fail_runs)) if (key === ran || key === place || (place === ran && key.startsWith(`${ran}/`))) settle(st, key);
+  // `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any.
+  if (ran && isPass) for (const key of Object.keys(st.fail_runs)) if (`${key}/`.startsWith(`${place}/`) || `${place}/`.startsWith(`${key}/`)) settle(st, key);
   for (const file of [...files, ...wrote]) {
     st.edit_order.push(file);
     add(st.edit_counts, file);

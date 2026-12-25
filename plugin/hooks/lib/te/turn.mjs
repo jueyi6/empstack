@@ -54,6 +54,19 @@ export function exitStatusCovers(command) {
 // The command a stage runs, past its prefix and in its POSIX spelling.
 const asRun = (stage) => stage.replaceAll("\\", "/").replace(DRIVE, "/").replace(EXE, "").replace(PREFIX, "").replace(PY_LAUNCHER, "$1python");
 
+// A folder's parts from the innermost out, joined by `/`, so that one spelling of it starts another: `pkg/a`, `./pkg/a`, `/c/r/pkg/a` and
+// `C:\r\pkg\a`. What a `~` or a variable stands for is left out.
+function insideOut(folder) {
+  const parts = [];
+  for (const [i, part] of folder.toLowerCase().replace(/^\/(?:mnt\/)?([a-z])(?=\/|$)/, "$1:").split("/").entries()) {
+    if (part === "..") {
+      if (parts.at(-1) && !parts.at(-1).endsWith(":")) parts.pop();
+    } else if ((part && part !== ".") || (i === 0 && folder && !part)) parts.push(part);
+  }
+  if (/^(?:[~$]|-$)/.test(parts[0] ?? "")) parts.shift();
+  return parts.reverse().join("/");
+}
+
 // What a command ran, so that a pass is known for the same work that failed: its test runs, else its commands that do work, without what filters or
 // sends their output. And the folder a `cd` before each took it to.
 function workOf(command) {
@@ -66,16 +79,17 @@ function workOf(command) {
   const folders = new Map();
   let folder = "";
   for (const i of at) {
-    const found = CD.exec(named[i]);
+    const found = CD.exec(named[i].replace(REDIRECT, ""));
     if (found) {
       const to = strip(found[1].replace(/["']/g, "")).replaceAll("\\", "/").replace(/\/+$/, "");
-      folder = !folder || /^(?:[A-Za-z]:)?\/|^[~$]|^$/.test(to) ? to : `${folder}/${to}`;
+      folder = !folder || /^(?:[A-Za-z]:)?\/|^[~$]|^-?$/.test(to) ? to : `${folder}/${to}`;
     }
-    folders.set(i, folder);
+    folders.set(i, insideOut(folder));
   }
+  const where = [...new Set(work.map((i) => folders.get(i)).filter(Boolean))];
   return {
     work: work.map((i) => words(asRun(named[i]).replace(REDIRECT, "")).join(" ")).join("\n"),
-    folder: work.map((i) => folders.get(i)).join("\n").replace(/^\n+|\n+$/g, ""),
+    folder: where.length === 1 ? where[0] : where.join("\n").replaceAll("/", "|"),
   };
 }
 

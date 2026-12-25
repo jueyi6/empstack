@@ -138,6 +138,8 @@ test("tests that pass in one folder say nothing of those that fail in another", 
   assert.equal(turn("cd packages/b && npm test", "cd packages/a && npm test"), "nudge");
   assert.equal(turn("cd /repo/packages && cd b && npm test", "cd '/repo/packages/a/' && npm test"), "nudge");
   assert.equal(turn("cd packages/b && npm test", "cd 'packages/b/' && npm test | tail -5"), undefined);
+  for (const [red, green] of [["packages/b", "/repo/packages/b"], ["/repo/packages/b", "./packages/b"], ["/c/repo/b", "C:/repo/b"], ["C:\\repo\\b", "c:/repo/b"], ["b 2>/dev/null", "-- b"], ["b/../c", "c"]]) assert.equal(turn(`cd ${red} && npm test`, `cd ${green} && npm test`), undefined, `${red}, ${green}`);
+  assert.equal(turn("cd /repo/b && npm test", "cd /other/b && npm test"), "nudge");
   // The shell may still stand in the folder of the last `cd`.
   assert.equal(turn("cd packages/b && npm test", "npm test"), undefined);
 });

@@ -199,8 +199,23 @@ _PREFIX_RE = re.compile(r"^\s*(?:(?:\w+=\S*|nohup|command(?:\s+-p)?(?:\s+--)?|"
 _REPORT_RE = re.compile(r"^\s*(?:echo|printf|true|:|exit)(?:\s|$)")
 # empstack: `work_of` and its patterns.
 _CUTS_RE = re.compile(r"[;|&\n(){}]")  # empstack
-_CD_RE = re.compile(r"^\s*(?:cd|pushd)\s+(\S.*)$")  # empstack
+_CD_RE = re.compile(r"^\s*(?:cd|pushd)\s+(?:--\s+)?(\S.*)$")  # empstack
 _REDIRECT_RE = re.compile(r"\s*[\d&]?>{1,2}(?:&\d|\s*[^\s>]+)")  # empstack
+
+
+def _inside_out(folder):  # empstack: the function
+    """A folder's parts from the innermost out, joined by `/`, so that one spelling of it starts another: `pkg/a`,
+    `./pkg/a`, `/c/r/pkg/a` and `C:\\r\\pkg\\a`. What a `~` or a variable stands for is left out."""
+    parts = []
+    for i, part in enumerate(re.sub(r"^/(?:mnt/)?([a-z])(?=/|$)", r"\1:", folder.lower()).split("/")):
+        if part == "..":
+            if parts and parts[-1] and not parts[-1].endswith(":"):
+                parts.pop()
+        elif part not in ("", ".") or (i == 0 and folder and not part):
+            parts.append(part)
+    if parts and re.match(r"[~$]|-$", parts[0]):
+        parts.pop(0)
+    return "/".join(reversed(parts))
 
 
 def work_of(cmd):  # empstack: the function
@@ -212,13 +227,14 @@ def work_of(cmd):  # empstack: the function
     work = tests or [i for i in at if not _quiet(stages[i])]
     folders, folder = {}, ""
     for i in at:
-        found = _CD_RE.match(named[i])
+        found = _CD_RE.match(_REDIRECT_RE.sub("", named[i]))
         if found:
             to = re.sub(r"[\"']", "", found.group(1)).strip().replace("\\", "/").rstrip("/")
-            folder = to if re.match(r"(?:[A-Za-z]:)?/|~|\$|$", to) or not folder else folder + "/" + to
-        folders[i] = folder
+            folder = to if re.match(r"(?:[A-Za-z]:)?/|~|\$|-?$", to) or not folder else folder + "/" + to
+        folders[i] = _inside_out(folder)
+    where = list(dict.fromkeys(folders[i] for i in work if folders[i]))
     return ("\n".join(" ".join(_REDIRECT_RE.sub("", _as_run(named[i])).split()) for i in work),
-            "\n".join(folders[i] for i in work).strip("\n"))
+            where[0] if len(where) == 1 else "\n".join(where).replace("/", "|"))
 
 
 _RANK = {"own": 0, "hidden": 1, "mixed": 2}
