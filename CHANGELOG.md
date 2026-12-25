@@ -20,6 +20,7 @@
 - - The reply-language check stays on when a prompt only contains "영어", "번역", "English" or "translate": a complaint about English answers, "영어로 쓰지 마", an English course, a `ko.json`, pasted CSS. A prompt that asks for a text in another language still turns it off.
 - - The bug review and `simplify` count code in a file that `mv`, `git mv` or `Move-Item` then moved, and in one a subagent created and the lead added to. Both counted as no code, so the request ended without a review.
 - - Code written before a subagent's report came in, the subagents' and the lead's own, gets the bug review and `simplify`, and a plan with open steps its reminder. A report opened a request of its own, so work split among background subagents ended with no check. What an earlier check of the same request already covered is not asked for again.
+- - Claude hears again that a test run failed when the command itself ends well: with a runner that only a virtual environment has (`source .venv/bin/activate && pytest | tail`), with the output in a file (`npm test > out.log; tail out.log`), and with "kill" inside a word, such as `Skill.test.ts` or `--kill-after=5`.
 
 ## 0.15.51.31 (2026-12-25)
 

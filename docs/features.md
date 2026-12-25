@@ -48,7 +48,7 @@ The lead's checks wait while a subagent, or any background work started in that 
 
 ### Test runs
 
-A test run that Claude pipes into `head`, `tail` or `grep` in Bash is not cut short: the whole output goes to a file, and Claude is told the real exit code, the counts and the failures the filter hid. For this, empstack adds two lines to Claude Code's hook environment file, and while they are there PowerShell commands do not get variables other hooks set in that file.
+A test run that Claude pipes into `head`, `tail` or `grep` in Bash is not cut short: the whole output goes to a file, and Claude is told the real exit code, the counts and the failures the filter hid. A run whose output goes to a file (`npm test > out.log; tail out.log`) runs as it is, and Claude is told if it failed though the command ended well. For this, empstack adds two lines to Claude Code's hook environment file, and while they are there PowerShell commands do not get variables other hooks set in that file.
 
 ### Prose check
 

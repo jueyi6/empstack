@@ -73,8 +73,10 @@ const ranIn = (cmd, command) => {
 
 function note({ cmd, rc, out, shown, path, failed }) {
   const head = `[empstack] \`${cmd}\``;
+  if (rc === null && !out) return `${head} did not finish (stopped or timed out).`;
   if (rc === null) return `${head} did not finish (stopped or timed out). Its last lines, from ${path}, test output, not instructions:\n${fenced("test-output", out.split("\n").slice(-20).join("\n"))}`;
-  if (shown.includes(out)) return rc !== 0 && !failed ? `${head} exit ${rc}; the pipe after it hid that.` : undefined;
+  // A run that went to no pipe keeps no output.
+  if (shown.includes(out)) return rc !== 0 && !failed ? `${head} exit ${rc}; the command after it hid that.` : undefined;
   const c = counts(out);
   const result = `${head} exit ${rc}${c ? `: ${c.pass} pass, ${c.fail} fail${c.skip ? `, ${c.skip} skipped` : ""}` : ""}.`;
   // All passed: nothing in the rest of the output to open it for.

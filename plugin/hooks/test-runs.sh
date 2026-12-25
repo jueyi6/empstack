@@ -3,7 +3,7 @@
 # a `| head`, `| tail` or `| grep` after it cuts only what is shown: the run is
 # not killed by the closed pipe, the file keeps everything, and the real exit
 # code is saved for the PostToolUse check (lib/test-runs.mjs) to report.
-# With no pipe nothing is cut, and the run prints as it goes.
+# With no pipe nothing is cut, and the run prints as it goes: only its exit code is kept, which `npm test > log; tail log` hides.
 
 # The size the session set for itself (compaction.ts) stays its own: what this shell starts, such as `claude -p`, gets the one from before.
 if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
@@ -12,7 +12,6 @@ if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
 fi
 
 __empstack_test() {
-  [ -p /dev/stdout ] || { command "$@"; return; }
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
   { [ -n "$EMPSTACK_TEST_RUNS" ] && (umask 077 && mkdir -p "$__es_d") && __es_f=$(mktemp "$__es_d/run-XXXXXX"); } 2>/dev/null || { command "$@"; return; }
   # The command this shell runs, for the check to tell parallel agents apart by.
@@ -24,9 +23,10 @@ __empstack_test() {
   printf '%s\n' "$*" >"$__es_f.cmd"
   # Under `set -e` a bare failing line would end the shell before the output is printed; `>|` writes under noclobber too.
   __es_rc=0
-  if [ /dev/stdout -ef /dev/stderr ]; then command "$@" >|"$__es_f" 2>&1 || __es_rc=$?; else command "$@" >|"$__es_f" || __es_rc=$?; fi
+  if [ ! -p /dev/stdout ]; then command "$@" || __es_rc=$?
+  elif [ /dev/stdout -ef /dev/stderr ]; then command "$@" >|"$__es_f" 2>&1 || __es_rc=$?; else command "$@" >|"$__es_f" || __es_rc=$?; fi
   printf '%s\n' "$__es_rc" >"$__es_f.rc"
-  cat "$__es_f" 2>/dev/null || :
+  [ ! -p /dev/stdout ] || cat "$__es_f" 2>/dev/null || :
   return "$__es_rc"
 }
 
@@ -94,13 +94,17 @@ __empstack_timeout() {
 __es_cwd=$PWD
 
 # A function in place of a program changes more than its output: `kill $!` ends the shell around it and leaves the
-# server, and `command -v node` prints no path. So a command that pipes no test run, or that ends what it started, gets
-# none. A shell that does not tell its command (sh) gets them all.
+# server, and `command -v node` prints no path. So a command that sends no test run to a pipe or a file, or that ends what
+# it started, gets none. A shell that does not tell its command (sh) gets them all.
 __empstack_begin() {
   case $1 in
+    *'$!'*) return 0 ;;
+    # A `kill` as a word ends what the command started only where it started something: an `&` that is no `&&`, `>&` or `&>`.
+    *[!\&\>]\&[!\&\>]* | *[!\&\>]\&) case " $1 " in *[!A-Za-z0-9_./-]kill[!A-Za-z0-9_./=-]* | *[!A-Za-z0-9_./-]pkill[!A-Za-z0-9_./=-]* | *killall* | *taskkill*) return 0 ;; esac ;;
+  esac
+  case $1 in
     '') ;;
-    *'$!'* | kill* | *[!s]kill*) return 0 ;;
-    *'|'* | *'$('* | *'`'*) case $1 in *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac ;;
+    *'|'* | *'>'* | *'$('* | *'`'*) case $1 in *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac ;;
     *) return 0 ;;
   esac
 
@@ -119,10 +123,15 @@ __empstack_begin() {
     { [ -d "$EMPSTACK_TEST_RUNS" ] || mkdir -p "$EMPSTACK_TEST_RUNS"; printf '%s\n' "$PATH" "$__es_have" >"$__es_file"; } 2>/dev/null
   fi
 
-  # A name that is not installed gets no function, or `command -v` would find it. One the person's profile made a
-  # function or an alias stays theirs.
+  # A name that is not installed gets no function, or `command -v` would find it. A command that sets up an environment, such
+  # as a venv, may bring the runners it names. One the person's profile made a function or an alias stays theirs.
+  __es_env=
+  case $1 in
+    *'command -v'*) ;;
+    *activate* | *PATH=* | *'source '* | *'. '* | *nvm* | *fnm* | *mise* | *asdf* | *conda* | *direnv*) __es_env=" $1 " ;;
+  esac
   for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
-    case $__es_have in *" $__es_p "*) ;; *) continue ;; esac
+    case $__es_have in *" $__es_p "*) ;; *) case $__es_env in *[!A-Za-z0-9_./-]"$__es_p"[!A-Za-z0-9_./=-]*) ;; *) continue ;; esac ;; esac
     if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
     case $__es_p in
       timeout) eval 'timeout() { __empstack_timeout "$@"; }' ;;

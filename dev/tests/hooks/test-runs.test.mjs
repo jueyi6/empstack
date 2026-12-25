@@ -378,6 +378,38 @@ test("every runner it names has its failing run kept with stderr, counted, and i
   }
 });
 
+test("a failing run behind a venv, a redirect or a word with kill in it is reported when the command ends with 0", async () => {
+  const work = realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-work-")));
+  mkdirSync(join(work, "venv"));
+  const fails = 'echo "ℹ pass 3"; echo "ℹ fail 2"; echo last; exit 1';
+  for (const name of ["go", "cargo"]) {
+    writeFileSync(join(work, "venv", name), `#!/bin/sh\n${fails}\n`);
+    chmodSync(join(work, "venv", name), 0o755);
+  }
+  writeFileSync(join(work, "venv", "activate"), "PATH=$PWD/venv:$PATH\nhash -r\n");
+  // go and cargo stand for a runner that only the environment has: PATH here must not hold them.
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const { env } = programs({ npm: fails, timeout: 'shift 2; exec "$@"' });
+  const without = env[key].split(delimiter).filter((dir) => !["go", "go.exe", "cargo", "cargo.exe"].some((name) => existsSync(join(dir, name)))).join(delimiter);
+  const COUNTED = "exit 1: 3 pass, 2 fail.";
+  const HIDDEN = "exit 1; the command after it hid that.";
+  for (const [command, run, says] of [
+    ["source venv/activate && go test ./... 2>&1 | tail -1", "go test ./...", COUNTED],
+    [". venv/activate; cargo test | tail -1", "cargo test", COUNTED],
+    ["export PATH=$PWD/venv:$PATH && go test | tail -1", "go test", COUNTED],
+    ["PATH=$PWD/venv:$PATH go test | tail -1", "go test", COUNTED],
+    ["npm test > out.log 2>&1; tail -1 out.log", "npm test", HIDDEN],
+    ["npm test &> out.log || true; grep -c pass out.log", "npm test", HIDDEN],
+    ["npm test -- Skill.test.ts | tail -1", "npm test -- Skill.test.ts", COUNTED],
+    ["timeout --kill-after=5 60 npm test | tail -1", "timeout --kill-after=5 60 npm test", COUNTED],
+    ["kill 999999 2>/dev/null; npm test | tail -1", "npm test", COUNTED],
+  ]) {
+    const note = await agents("bash", [{ command, cwd: work }], undefined, {}, { [key]: without })({ command, cwd: work });
+    assert.ok(note?.startsWith(`[empstack] \`${run}\` ${says}`), `${command}: ${note}`);
+  }
+  assert.match(readFileSync(join(work, "out.log"), "utf8"), /pass 3[\s\S]*last/);
+});
+
 test("a command of the same programs that runs no tests is left alone", () => {
   const names = ["pytest", "python", "npm", "pnpm", "yarn", "npx", "bun", "go", "cargo"];
   const { env } = programs(Object.fromEntries(names.map((name) => [name, "echo ran"])));
@@ -434,7 +466,6 @@ test("a test run that no filter reads prints as it goes", () => {
   const { env } = programs({ pytest: "echo first; sleep 3; echo last" });
   const r = sh(`f=$(mktemp); pytest >"$f" & n=0; while [ ! -s "$f" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done; cat "$f"; wait`, "bash", env);
   assert.equal(r.stdout, "first\n", r.stderr);
-  assert.deepEqual(list(r.runs), []);
 });
 
 test("a watch run under a filter is not held back for its end", () => {
