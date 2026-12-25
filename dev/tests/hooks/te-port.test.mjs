@@ -125,6 +125,26 @@ test("one failure that keeps coming back is caught behind a filter, whatever too
   for (const text of healthy) assert.equal(decisions([ran("npm run build | tail", text)]).g.st.error_outputs, 0, text);
 });
 
+test("tests that pass in one folder say nothing of those that fail in another", () => {
+  const turn = (red, green) => decisions(Array.from({ length: 9 }, () => [edit("b.js"), failed(red, "ValueError: bad value 12"), ran(green, "1 passed in 0.1s")]).flat()).found[0]?.action;
+  assert.equal(turn("cd packages/b && npm test", "cd packages/a && npm test"), "nudge");
+  assert.equal(turn("cd /repo/packages && cd b && npm test", "cd '/repo/packages/a/' && npm test"), "nudge");
+  assert.equal(turn("cd packages/b && npm test", "cd 'packages/b/' && npm test | tail -5"), undefined);
+  // The shell may still stand in the folder of the last `cd`.
+  assert.equal(turn("cd packages/b && npm test", "npm test"), undefined);
+});
+
+test("a run with fewer failures left than ever is no loop, though what is left reads the same", () => {
+  const left = (n) => `E   assert 1 == 2\n${n} failed, ${20 - n} passed in 0.02s`;
+  const errors = (n) => Array.from({ length: n }, (_, i) => `src/f${i}.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.`).join("\n");
+  for (const [command, print] of [["pytest | tail -5", left], ["npx tsc --noEmit", errors]]) {
+    const turn = (count) => decisions(Array.from({ length: 9 }, (_, i) => [edit("a.py"), failed(command, print(count(i)))]).flat()).found[0]?.action;
+    assert.equal(turn((i) => 19 - i), undefined, command);
+    assert.equal(turn(() => 3), "nudge", command);
+    assert.equal(turn((i) => 3 + (i % 2)), "nudge", `${command}, back and forth`);
+  }
+});
+
 // What each runner prints of one failing test, the time it took included.
 const RUNNERS = {
   "npx jest": (name, ms) => `FAIL src/a.test.js\n  ✓ is there (1 ms)\n  ✕ ${name}${ms ? ` (${ms} ms)` : ""}\n\n  ● ${name}\n\n    expect(received).toBe(expected) // Object.is equality\n\n    Expected: ${ms}\n\nTest Suites: 1 failed, 1 total\nTests:       1 failed, 1 passed, 2 total`,

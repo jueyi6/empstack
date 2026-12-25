@@ -56,6 +56,10 @@ _VAGUE_LINE_RE = re.compile(  # empstack
 _FAILED_TEST_RE = re.compile(  # empstack
     r"^\s*(?:(?:[\u25cf\u2715\u2716\u2717\u00d7]|\d+\))\s+(?!failing tests:)\S|FAIL\s+\S+ > )")  # empstack
 _TOOK_RE = re.compile(r"\s\(?\d+(?:\.\d+)? ?m?s\)?\s*$")  # empstack
+# empstack: how many failures a runner, compiler or linker says are left; its last count is the whole run's.
+_FAILS_LEFT_RE = re.compile(  # empstack
+    r"\b[1-9][0-9]* (?:tests? )?(?:failed|failing|failures?|fail)\b|[#\u2139] fail [1-9][0-9]*|"  # empstack
+    r"\b[Ff]ailures[:=] ?[1-9][0-9]*|\bFailed:\s+[1-9][0-9]*|\bFound [1-9][0-9]* errors?\b|\u2716 [1-9][0-9]* problems?")  # empstack
 _EDIT_TOOLS = ("edit", "str_replace", "create")
 # Tools whose output is the content of files, not the outcome of running anything: a test file
 # full of `assert` read back is not a failure, nor is reading it twice a repeated one.
@@ -172,6 +176,14 @@ def _failure_sig(text):
     return _digest(re.sub(r"0x[0-9a-f]+|\d+|/[^\s:]+", "", named).strip())  # empstack: keeps pytest's `::test_name`
 
 
+def _fails_left(text):  # empstack: the function
+    """How many failures are left: the runner's own count ("said"), else the lines that name one ("lines")."""
+    said = _FAILS_LEFT_RE.findall(text)
+    if said:
+        return "said", int(re.search(r"[0-9]+", said[-1]).group(0))
+    return "lines", sum(1 for ln in text.splitlines() if ERR_RE.search(ln) and not _PASSED_LINE_RE.search(ln))
+
+
 def _digest(text):  # empstack: split from _failure_sig
     # empstack: the letter first, as in spiral.mjs, where a key that reads as a number would be listed before the others
     return "e" + hashlib.md5(text.encode("utf-8", "replace")).hexdigest()[:9]  # empstack
@@ -181,7 +193,7 @@ class SpiralState:
     """Compact, incremental fold of one trajectory's spiral signals. Cheap to update
     per event so it can run live."""
     __slots__ = ("turns", "edit_counts", "edit_order", "error_outputs",
-                 "test_runs", "fail_sigs", "repeated_fail_sigs", "recent", "fail_runs")  # empstack: fail_runs
+                 "test_runs", "fail_sigs", "repeated_fail_sigs", "recent", "fail_runs", "fails_left")  # empstack: the last two
 
     def __init__(self):
         self.turns = 0
@@ -194,6 +206,7 @@ class SpiralState:
         self.recent = []             # leakage-safe rolling log of recent actions (for the
                                      # LLM trace-judge); process-only, never fix content
         self.fail_runs = {}          # empstack: what ran, hashed -> {failure signature: count}
+        self.fails_left = {}         # empstack: what ran, hashed -> the fewest failures it had, by how they were counted
 
     # ---- derived signals ----
     @property
@@ -211,24 +224,33 @@ class SpiralState:
         total = sum(self.fail_sigs.values())
         return (self.repeated_fail_sigs / total) if total else 0.0
 
-    def update(self, tool_name, args, result_text, failed=None, work=""):  # empstack: work
+    def _settle(self, ran):  # empstack: the function
+        """The failures that `ran` had are over and count no more."""
+        self.fails_left.pop(ran, None)
+        for sig, n in self.fail_runs.pop(ran, {}).items():
+            left = self.fail_sigs[sig] - n
+            self.repeated_fail_sigs -= min(n, self.fail_sigs[sig] - 1)
+            self.error_outputs -= n
+            if left:
+                self.fail_sigs[sig] = left
+            else:
+                del self.fail_sigs[sig]
+
+    def update(self, tool_name, args, result_text, failed=None, work="", folder=""):  # empstack: work, folder
         """Fold one completed tool call into the state. `failed` is what the agent reported
         about the call -- True for a non-zero exit or a tool error, False for success, None when
         it did not say -- and decides whether its output can be a failing one: a call known to
         have succeeded is not, a content tool only when the tool itself failed, and otherwise
-        the output's own markers decide. empstack: `work` names what a command ran; once it
-        passes, the failures it had are over and count no more."""
+        the output's own markers decide. empstack: `work` names what a command ran and `folder`
+        where, if its `cd` says; once it passes, or fewer failures are left than ever before,
+        the failures it had are over and count no more."""
         self.turns += 1
         ran = _digest(work) if work else ""  # empstack
-        if ran and failed is False:  # empstack: the block
-            for sig, n in self.fail_runs.pop(ran, {}).items():
-                left = self.fail_sigs[sig] - n
-                self.repeated_fail_sigs -= min(n, self.fail_sigs[sig] - 1)
-                self.error_outputs -= n
-                if left:
-                    self.fail_sigs[sig] = left
-                else:
-                    del self.fail_sigs[sig]
+        place = ran + "/" + _digest(folder) if ran and folder else ran  # empstack
+        if ran and failed is False:  # empstack: a pass without a `cd` may stand in any of its folders
+            for key in list(self.fail_runs):  # empstack
+                if key in (ran, place) or (not folder and key.startswith(ran + "/")):  # empstack
+                    self._settle(key)  # empstack
         args = args if isinstance(args, dict) else {}
         tool_name = canon_tool(tool_name)   # accept Copilot- or Claude-named tools
         action = tool_name or "?"
@@ -259,6 +281,12 @@ class SpiralState:
         if failed is None and not _FAILED_SHAPE_RE.search(result_text or ""):  # empstack
             can_fail = False  # empstack
         if result_text and can_fail and ERR_RE.search(result_text):
+            if ran:  # empstack: the block
+                how, n = _fails_left(result_text)
+                fewest = self.fails_left.get(place, {})
+                if n < fewest.get(how, 0):
+                    self._settle(place)
+                self.fails_left[place] = {**fewest, how: min(n, fewest.get(how, n))}
             self.error_outputs += 1
             sig = _failure_sig(result_text)
             if sig:
@@ -267,7 +295,7 @@ class SpiralState:
                     self.repeated_fail_sigs += 1
                 self.fail_sigs[sig] = self.fail_sigs.get(sig, 0) + 1
                 if ran:  # empstack
-                    runs = self.fail_runs.setdefault(ran, {})  # empstack
+                    runs = self.fail_runs.setdefault(place, {})  # empstack
                     runs[sig] = runs.get(sig, 0) + 1  # empstack
         # rolling leakage-safe action log (tool name / command / search / error-SIGNATURE
         # only — no file contents, edit bodies, or view output), capped to recent window.

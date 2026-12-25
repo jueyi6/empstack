@@ -199,17 +199,26 @@ _PREFIX_RE = re.compile(r"^\s*(?:(?:\w+=\S*|nohup|command(?:\s+-p)?(?:\s+--)?|"
 _REPORT_RE = re.compile(r"^\s*(?:echo|printf|true|:|exit)(?:\s|$)")
 # empstack: `work_of` and its patterns.
 _CUTS_RE = re.compile(r"[;|&\n(){}]")  # empstack
+_CD_RE = re.compile(r"^\s*(?:cd|pushd)\s+(\S.*)$")  # empstack
 _REDIRECT_RE = re.compile(r"\s*[\d&]?>{1,2}(?:&\d|\s*[^\s>]+)")  # empstack
 
 
 def work_of(cmd):  # empstack: the function
     """What `cmd` ran, so that a pass is known for the same work that failed: its test runs, else its commands that do
-    work, without what filters or sends their output."""
+    work, without what filters or sends their output. And the folder a `cd` before each took it to."""
     stages, named = _pieces(cmd)[0], _pieces(cmd, lambda m: _CUTS_RE.sub("_", m.group(0)))[0]
     at = range(0, min(len(stages), len(named)), 2)
     tests = [i for i in at if VERIFY_RE.match(_as_run(stages[i])) and not _NOT_A_RUN_RE.search(stages[i])]
     work = tests or [i for i in at if not _quiet(stages[i])]
-    return "\n".join(" ".join(_REDIRECT_RE.sub("", _as_run(named[i])).split()) for i in work)
+    folders, folder = {}, ""
+    for i in at:
+        found = _CD_RE.match(named[i])
+        if found:
+            to = re.sub(r"[\"']", "", found.group(1)).strip().replace("\\", "/").rstrip("/")
+            folder = to if re.match(r"(?:[A-Za-z]:)?/|~|\$|$", to) or not folder else folder + "/" + to
+        folders[i] = folder
+    return ("\n".join(" ".join(_REDIRECT_RE.sub("", _as_run(named[i])).split()) for i in work),
+            "\n".join(folders[i] for i in work).strip("\n"))
 
 
 _RANK = {"own": 0, "hidden": 1, "mixed": 2}
@@ -601,9 +610,9 @@ class TurnGuard:
             elif status == "hidden":
                 exit_code = None
         failed = None if exit_code is None else exit_code != 0
-        work = work_of(cmd) if cmd else ""  # empstack
-        self.st.update(name, args or {}, result or "", failed, work)  # empstack: work
-        self.whole.update(name, args or {}, result or "", failed, work)  # empstack: work
+        work = work_of(cmd) if cmd else ("", "")  # empstack
+        self.st.update(name, args or {}, result or "", failed, *work)  # empstack: work
+        self.whole.update(name, args or {}, result or "", failed, *work)  # empstack: work
         if verifies and not TEST_RUN_RE.search(cmd):
             # `SpiralState` counts the Python runners its thresholds were tuned on; the turn's
             # other test runs (`npx vitest`, `go test`) are verifications too, in what the
