@@ -102,11 +102,16 @@ __empstack_begin() {
     # A `kill` as a word ends what the command started only where it started something: an `&` that is no `&&`, `>&` or `&>`.
     *[!\&\>]\&[!\&\>]* | *[!\&\>]\&) case " $1 " in *[!A-Za-z0-9_./-]kill[!A-Za-z0-9_./=-]* | *[!A-Za-z0-9_./-]pkill[!A-Za-z0-9_./=-]* | *killall* | *taskkill*) return 0 ;; esac ;;
   esac
+  __es_look=
+  case " $1" in *'command -'[vV]* | *[!A-Za-z0-9_./-]type\ * | *[!A-Za-z0-9_./-]hash\ [!-]* | *[!A-Za-z0-9_./-]which\ * | *[!A-Za-z0-9_./-]whence\ *) __es_look=1 ;; esac
   case $1 in
     '') ;;
-    *'|'* | *'>'* | *'$('* | *'`'*) case $1 in *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac ;;
+    *'|'* | *'$('* | *'`'*) ;;
+    # With a file alone, a command that looks a name up finds the real program, and one that reads `$?` tells the result itself.
+    *'>'[!\&]*) case $__es_look$1 in 1* | *'$?'*) return 0 ;; esac ;;
     *) return 0 ;;
   esac
+  case $1 in '' | *test* | *spec* | *jest* | *' t '*) ;; *) return 0 ;; esac
 
   # Which of the names are installed, kept for this PATH: looking for one that is not took 90 ms of each command
   # on Windows. The SessionStart command drops the list, so a session sees what was installed before it.
@@ -124,10 +129,10 @@ __empstack_begin() {
   fi
 
   # A name that is not installed gets no function, or `command -v` would find it. A command that sets up an environment, such
-  # as a venv, may bring the runners it names. One the person's profile made a function or an alias stays theirs.
+  # as a venv, may bring the runners it names, unless it looks for them first. One the person's profile made a function or an alias stays theirs.
   __es_env=
-  case $1 in
-    *'command -v'*) ;;
+  case $__es_look$1 in
+    1*) ;;
     *activate* | *PATH=* | *'source '* | *'. '* | *nvm* | *fnm* | *mise* | *asdf* | *conda* | *direnv*) __es_env=" $1 " ;;
   esac
   for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do

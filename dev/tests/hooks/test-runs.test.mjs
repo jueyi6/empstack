@@ -410,6 +410,27 @@ test("a failing run behind a venv, a redirect or a word with kill in it is repor
   assert.match(readFileSync(join(work, "out.log"), "utf8"), /pass 3[\s\S]*last/);
 });
 
+test("a command that looks a runner up, or prints its status itself, runs as without the functions", () => {
+  const work = realpathSync.native(mkdtempSync(join(tmpdir(), "empstack-work-")));
+  writeFileSync(join(work, "x"), "");
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  const without = process.env[key].split(delimiter).filter((dir) => !["cargo", "cargo.exe"].some((name) => existsSync(join(dir, name)))).join(delimiter);
+  const { dir } = programs({ pytest: "echo ran; exit 1" });
+  const run = (command) => {
+    const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+    const env = { ...process.env, [key]: [dir, without].join(delimiter), CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
+    spawnSync("bash", ["-c", HOOK], { env });
+    const out = started("bash", WRAPS.grouped, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd: work, env }).stdout;
+    return { out: out.trim(), kept: list(join(data, "test-runs", SESSION)) };
+  };
+  for (const probe of ["type cargo", "hash cargo", "command -v cargo", "command -V cargo"]) {
+    assert.equal(run(`source ./x; if ${probe} >/dev/null 2>&1; then cargo test | tail; else echo none; fi`).out, "none", probe);
+  }
+  for (const look of ["command -v pytest", "type -p pytest", "type pytest"]) assert.match(run(`${look} 2>/dev/null; ls tests 2>/dev/null`).out, /[\\/]pytest\)?$/, look);
+  assert.deepEqual(run('pytest 2>&1; echo "exit $?"'), { out: "ran\nexit 1", kept: [] });
+  assert.deepEqual(run('pytest > test.log; echo "exit $?"'), { out: "exit 1", kept: [] });
+});
+
 test("a command of the same programs that runs no tests is left alone", () => {
   const names = ["pytest", "python", "npm", "pnpm", "yarn", "npx", "bun", "go", "cargo"];
   const { env } = programs(Object.fromEntries(names.map((name) => [name, "echo ran"])));
