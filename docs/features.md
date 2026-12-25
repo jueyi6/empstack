@@ -301,6 +301,8 @@ A desktop-app session started with `start_session` and no `model` is refused at 
 
 In the desktop app, a hook opens the brief of a session the lead starts with one line: nobody may be watching, so it decides what can be undone and stops only before a step that cannot. It does not stop on a question nobody sees.
 
+A nested session may start sessions of its own once you press `allow` beside `nested sessions start sessions` in the sidebar. The press also adds an entry to `autoMode.allow` in `~/.claude/settings.json`, because auto mode judges each start itself and may refuse it. The entry covers every project, and what the new session does is still checked. `forbid`, the default, takes the entry out again.
+
 The app refuses Claude's `start_session` on a turn you did not type, such as one a finished background task began. With `sessions start on any turn: on`, empstack sends that start again as it was, so a session you left running can go on to the next one. Only a start that already passed the permission check goes out again, and the app's own limits stay. It is `off` by default, because Claude then starts sessions with nobody there.
 
 ## The sidebar and the tools around it

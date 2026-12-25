@@ -339,7 +339,7 @@ async function nestedStart(input, io) {
   if (input.tool_name !== START_SESSION || i.proposal_id !== undefined || (await readSwitches(io)).nestedSessionStarts !== "forbid") return;
   if (!(await startedBySession(io, input.transcript_path))) return;
   return {
-    deny: `[empstack] A session another session started may not start sessions ("nested sessions start sessions: forbid" in ${await io.switchesFile()}). For a one-off answer from another model, run \`claude -p\`. For work that needs its own session, ask the session that started you, in your report or with \`SendMessage\`; do not start it yourself.`,
+    deny: `[empstack] A session another session started may not start sessions ("nested sessions start sessions: forbid" in ${await io.switchesFile()}). The user can change that by pressing \`allow\` in the sidebar. For a one-off answer from another model, run \`claude -p\`. For work that needs its own session, ask the session that started you, in your report or with \`SendMessage\`; do not start it yourself.`,
   };
 }
 async function sessionModel(input, io) {

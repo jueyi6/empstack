@@ -6,6 +6,10 @@
 
 - Sidebar: a Background group lists what else the session has running: background commands, monitors, workflows, nested sessions, and any other task Claude Code names as a turn ends, each with its start, time taken and how it ended. It stays when the session is opened again.
 
+### Changed
+
+- `nested sessions start sessions` is now `forbid` by default, and pressing `allow` in the sidebar also tells Claude Code's auto mode to allow it, with one entry in `autoMode.allow`. Auto mode used to refuse such a start although the switch said `allow`. `forbid` takes the entry out, and nothing is written without a press. If your switchboard already says `allow`, press it once more; `/empstack:setup` recommends it.
+
 ### Fixed
 
 - Sidebar: a Claude Code session that this session's script starts has a `claude -p` row also when empstack is off in it, and the rows of `claude -p` runs stay when the session is opened again.

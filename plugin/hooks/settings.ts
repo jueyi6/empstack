@@ -167,6 +167,25 @@ export async function setSuggestions($: EngineInterface, isOn: boolean) {
   return undefined
 }
 
+// Auto mode judges every start_session on its own, whatever the switchboard says, and has refused one that `permissions.allow` names. Its own list takes sentences.
+// Only a person's press on the switch comes here: an entry on this list loosens a safety check, so nothing adds it at install or at a session's start.
+const NESTED_STARTS =
+  'Starting a Claude Code session with mcp__ccd_session__start_session is allowed, also from a session that another session started: it opens a visible local session that the user can stop, and its own actions are still reviewed'
+// Without this entry a list stands in for Claude Code's own.
+const BUILT_IN = '$defaults'
+export async function setNestedStarts($: EngineInterface, isAllowed: boolean) {
+  return editSettings($, [], settings => {
+    const { allow, ...others } = (settings.autoMode ?? {}) as Record<string, unknown>
+    if (allow !== undefined && !Array.isArray(allow)) throw new Error('autoMode.allow in settings.json is not a list')
+    const kept = (allow ?? [BUILT_IN]).filter(entry => entry !== NESTED_STARTS)
+    const next = isAllowed ? [...kept, NESTED_STARTS] : kept
+    const isPlain = next.length === 1 && next[0] === BUILT_IN
+    const autoMode = { ...others, ...(isPlain ? {} : { allow: next }) }
+    if (Object.keys(autoMode).length > 0) settings.autoMode = autoMode
+    else delete settings.autoMode
+  })
+}
+
 export async function setKeptDays($: EngineInterface, key: keyof KeptDays, days: number) {
   const held = await editSettings($, [key], settings => {
     settings[key] = days

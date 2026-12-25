@@ -297,6 +297,8 @@ test("nested sessions start sessions: forbid refuses start_session in a session 
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : undefined;
   };
   const child = [prompt("Background (from the session that started this one):\nA.\n\nTask:\nB.")];
+  // forbid is the default, so with no switchboard too.
+  assert.equal((await start(child))?.permissionDecision, "deny");
   const denied = await start(child, "forbid");
   assert.equal(denied?.permissionDecision, "deny");
   assert.match(denied.permissionDecisionReason, /claude -p/);

@@ -17,7 +17,7 @@
 | `mode` | `solo`, `focused`, **`balanced`**, `swarm` | Claude가 서브에이전트에게 맡기는 양입니다. `solo`: 부탁할 때만 맡기고, 버그 리뷰처럼 독립된 검토자가 필요한 단계는 건너뜁니다. `focused`: 큰 검색, 리뷰, 독립 점검만 맡깁니다. `balanced`: 범위가 분명한 코딩도 맡기고, Claude는 계획과 검토를 합니다. `swarm`: 나눌 수 있는 만큼 나눠 맡깁니다. 따로 할 수 있는 큰 작업에서 가장 빠르고, 토큰을 가장 많이 씁니다. |
 | `subagent approval` | `on`, **`off`** | `on`: 요청마다 첫 서브에이전트를 띄우기 전에 창으로 묻습니다. `off`: 무엇을 띄울지 한 문장으로 말하고 바로 띄웁니다. |
 | `nested subagents` | **`autopilot`**, `on`, `off` | 서브에이전트를 더 띄울 수 있는 서브에이전트입니다. autopilot의 PR 담당만, 지시문이 허락한 모두, 아무도 없음 순입니다. |
-| `nested sessions start sessions` | **`allow`**, `forbid` | `forbid`: 다른 세션이 띄운 세션은 세션을 띄울 수 없습니다. |
+| `nested sessions start sessions` | `allow`, **`forbid`** | `allow`: 다른 세션이 띄운 세션도 세션을 띄울 수 있습니다. 사이드바에서 누르면 자동 모드에도 허용해 둡니다. `forbid`: 띄울 수 없습니다. |
 | `sessions start on any turn` | `on`, **`off`** | `on`: 사용자가 직접 입력하지 않은 턴에도 Claude가 세션을 띄울 수 있습니다(데스크톱 앱). `off`: 앱이 거부합니다. |
 | `autonomous scope` | **`goal`**, `nearby` | `nearby`: 무인 실행이 작업하는 코드에서 찾은 다른 문제도 각각 따로 PR로 고칩니다. `goal`: 목록에만 적습니다. |
 | `prose check` | **`on`**, `off` | `off`: 에이전트가 주석이나 에이전트용 글을 처음 쓸 때 알리지 않습니다. |

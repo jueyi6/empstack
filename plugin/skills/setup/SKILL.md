@@ -59,7 +59,7 @@ Ask all four in one `AskUserQuestion` call, one question each.
 - `off`: Claude says in one sentence which subagents it will start and on which model, then starts them. The user can stop it at any time.
 - `on`: Claude shows that plan and waits for a yes before the first subagent, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions.
 
-**`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one. **`nested sessions start sessions`** (`allow` or `forbid`) does the same for sessions: `forbid` refuses `start_session` in a session another session started. **`sessions start on any turn`** (`off` or `on`): the desktop app refuses Claude's `start_session` on a turn the user did not type, such as one a finished background task began. `on` has empstack send that start again, so an unattended session can go on to the next one. It is off because Claude then starts sessions, and spends usage, with nobody there.
+**`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one. **`nested sessions start sessions`** (`allow` or `forbid`) does the same for sessions: `forbid`, the default, refuses `start_session` in a session another session started; `allow` is [turned on in the sidebar](#recommend-nested-sessions). **`sessions start on any turn`** (`off` or `on`): the desktop app refuses Claude's `start_session` on a turn the user did not type, such as one a finished background task began. `on` has empstack send that start again, so an unattended session can go on to the next one. It is off because Claude then starts sessions, and spends usage, with nobody there.
 
 - `autopilot`: only inside Autopilot, empstack's hands-off mode that takes a set of pull requests all the way to merge, where one owner subagent per pull request starts its own builders and checkers. Everywhere else a subagent does its work itself.
 - `on`: any subagent may, when its brief says it may.
@@ -117,7 +117,7 @@ With empstack turned off or removed, Claude Code passes over the line and starts
 mode: balanced                # solo | focused | balanced | swarm
 subagent approval: off        # on: a dialog asks before each request's first subagent
 nested subagents: autopilot   # which subagents may start their own: on | autopilot (Autopilot's PR owners) | off
-nested sessions start sessions: allow   # forbid: a session another session started may not start sessions
+nested sessions start sessions: forbid   # allow: a session another session started may start sessions; press it in the sidebar, which also tells auto mode
 sessions start on any turn: off   # on: Claude may start sessions on turns you did not type (desktop app)
 autonomous scope: goal        # nearby: an autonomous run also fixes what it finds in the code it works on
 prose check: on               # off: no reminder when an agent first writes comments or agent-facing prose
@@ -178,6 +178,15 @@ upstream port: auto           # carries an upstream change into empstack's own f
    - `mcp idle` and `mcp idle keep`. If the user asks about them, [`mcp-proxy/README.md`](../../mcp-proxy/README.md) explains them.
 3. Drop only a switch empstack retired, and tell the user: `adaptive prune`, `arena cross-judge pool`, `archive fork`, `auto prune`, `bulk reads`, `gpt fallback`, `grandchildren`, `judgment and prose`, `skill security model`, `transcript reader` and `workflow`. Keep every other line, such as the switch of an agent type the user made.
 4. If an old models file exists, ask whether to delete it, and delete it only on yes. While it stays, every session still loads its lines.
+
+## Recommend nested sessions
+
+In the desktop app, when the switchboard says `nested sessions start sessions: forbid` or has no such line, recommend turning it on: a long job can then hand its next part to a new session by itself. Say what comes with it:
+
+- Sessions, and the usage they spend, can start with nobody there.
+- Pressing `allow` beside `nested sessions start sessions` in the sidebar also adds one entry to `autoMode.allow` in Claude Code's `settings.json`, for every project. Without it, auto mode may still refuse the start. What the new session does is still checked. `forbid` takes the entry out again.
+
+The user presses it. Never write `allow` or the entry for them: it loosens a safety check on you, and `allow` written by hand leaves auto mode refusing. An `allow` that an older setup wrote has no entry either; pressing `allow` once more adds it.
 
 ## Offer the autocompact tour
 

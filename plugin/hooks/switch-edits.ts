@@ -12,9 +12,11 @@ import { MODELS } from './lib/switchboard.mjs'
 import type { Company, Model } from './lib/switchboard.mjs'
 import { LABELS } from './panel'
 import type { SwitchEdit } from './panel'
-import { setArchives, setCacheTtl, setCompaction, setIdleMin, setKeptDays, setSuggestions } from './settings'
+import { setArchives, setCacheTtl, setCompaction, setIdleMin, setKeptDays, setNestedStarts, setSuggestions } from './settings'
 import { registerCopies } from './spawn'
 import { board, labels, writeBoard } from './switches'
+
+const NESTED_STARTS_LINE = 'nested sessions start sessions'
 
 async function editBoard($: EngineInterface, change: (text: string) => string) {
   await writeBoard($, change)
@@ -94,6 +96,8 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
     await editBoard($, text => withLine(text, edit.line, `${value} ${board.skillCheckModel} ${board.skillCheckEffort}`))
     return undefined
   }
+  // Auto mode first: a switch that says allow while auto mode still refuses is what the press is there to end.
+  if (edit.line === NESTED_STARTS_LINE) await setNestedStarts($, value === 'allow')
   const isIdle = edit.line === 'mcp idle'
   await editBoard($, text => (isIdle && value === labels.untouched ? withoutLine(text, edit.line) : withLine(text, edit.line, value)))
   if (isIdle) {

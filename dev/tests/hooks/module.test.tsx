@@ -1556,7 +1556,7 @@ const SETTINGS = [
   'subagent approval: on · [off]',
   'nested subagents: on · [autopilot] · off',
   'nested sessions',
-  'nested sessions start sessions: [allow] · forbid',
+  'nested sessions start sessions: allow · [forbid]',
   'sessions start on any turn: on · [off]',
   'autonomous runs',
   'autonomous scope: [goal] · nearby',
@@ -1641,7 +1641,7 @@ test('the sidebar ends with the switchboard\'s settings and their choices, autoc
     'mode: solo · focused · balanced · [swarm]',
     'subagent approval: [on] · off',
     'nested subagents: [on] · autopilot · off',
-    'nested sessions start sessions: [allow] · forbid',
+    'nested sessions start sessions: allow · [forbid]',
     'autonomous scope: goal · [nearby]',
     '유휴 압축: [on] · off [200k]',
     'adaptive autocompact: on · [off]',
@@ -4992,6 +4992,42 @@ test('days kept set in settings.json by hand show at the next prompt', async ($,
   Object.assign(settings, { cleanupPeriodDays: 90 })
   await $.prompt.submit(typed('go'))
   expect((await switchRows(ui, 'Switches')).find(row => row.startsWith('days kept:'))).toBe('days kept: [90]')
+  await ui.unmount()
+})
+
+test("a press on allow for nested sessions also tells auto mode, forbid takes only that back, and nothing is written without a press", async ($, on) => {
+  const mine = { theme: 'dark', autoMode: { environment: ['$defaults', 'Source control: github.com/me'] } }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: JSON.stringify(mine) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const row = async () => (await switchRows(ui, 'Switches')).find(line => line.startsWith('nested sessions start sessions:'))
+  const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
+  expect(await row()).toBe('nested sessions start sessions: allow · [forbid]')
+  expect(file()).toEqual(mine)
+  await ui.press({ key: 'set:nested sessions start sessions:allow' })
+  expect(await row()).toBe('nested sessions start sessions: [allow] · forbid')
+  const { allow, ...others } = file().autoMode
+  expect(others).toEqual(mine.autoMode)
+  expect([allow.length, allow[0], allow[1].includes('mcp__ccd_session__start_session')]).toEqual([2, '$defaults', true])
+  // An allow chosen before the press did this is pressed again, and adds the entry once.
+  await ui.press({ key: 'set:nested sessions start sessions:allow' })
+  expect(file().autoMode.allow).toEqual(allow)
+  await ui.press({ key: 'set:nested sessions start sessions:forbid' })
+  expect(await row()).toBe('nested sessions start sessions: allow · [forbid]')
+  expect(file()).toEqual(mine)
+  await ui.unmount()
+})
+
+test("auto mode entries of the person's own stay through allow and forbid", async ($, on) => {
+  const mine = { autoMode: { allow: ['Deploying to staging is allowed'] } }
+  const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: JSON.stringify(mine) })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const file = () => JSON.parse(world.files['settings.json'] ?? '{}')
+  await ui.press({ key: 'set:nested sessions start sessions:allow' })
+  expect([file().autoMode.allow.length, file().autoMode.allow[0]]).toEqual([2, 'Deploying to staging is allowed'])
+  await ui.press({ key: 'set:nested sessions start sessions:forbid' })
+  expect(file()).toEqual(mine)
   await ui.unmount()
 })
 

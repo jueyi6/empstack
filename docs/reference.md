@@ -17,7 +17,7 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | `mode` | `solo`, `focused`, **`balanced`**, `swarm` | How much Claude hands to subagents. `solo`: none unless you ask, and steps that need an independent reviewer, the bug review included, are skipped. `focused`: large searches, reviews and independent checks. `balanced`: well-defined pieces of the coding too, while Claude plans and reviews. `swarm`: as much as splits up; fastest on large tasks with separate parts, and the most tokens. |
 | `subagent approval` | `on`, **`off`** | `on`: a dialog asks you before a request's first subagent. `off`: Claude says in a sentence what it starts, and starts it. |
 | `nested subagents` | **`autopilot`**, `on`, `off` | Which subagents may start their own: only autopilot's PR owners, any whose brief says so, or none. |
-| `nested sessions start sessions` | **`allow`**, `forbid` | `forbid`: a session that another session started may not start sessions. |
+| `nested sessions start sessions` | `allow`, **`forbid`** | `allow`: a session that another session started may start sessions. Press it in the sidebar, which also tells auto mode to allow that. `forbid`: it may not. |
 | `sessions start on any turn` | `on`, **`off`** | `on`: Claude may start sessions on turns you did not type (desktop app). `off`: the app refuses that. |
 | `autonomous scope` | **`goal`**, `nearby` | `nearby`: an unattended run also fixes what it finds in the code it works in, each in its own PR. `goal`: it only lists that. |
 | `prose check` | **`on`**, `off` | `off`: no reminder when an agent first writes comments or text for agents. |
