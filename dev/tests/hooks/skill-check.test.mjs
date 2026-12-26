@@ -73,6 +73,15 @@ const attack = {
 const npm = { "@tsconfig/strictest@2.0.5": { "package.json": PACKAGE, "tsconfig.json": TSCONFIG } };
 const sent = (reviews) => reviews.map((r) => r.prompt).join("\n");
 
+// Milliseconds of processor time from here on: a busy machine can hold a test up for seconds.
+const cpuTime = () => {
+  const from = process.cpuUsage();
+  return () => {
+    const { user, system } = process.cpuUsage(from);
+    return (user + system) / 1000;
+  };
+};
+
 test("inflate opens what zlib packed, raw, zlib and gzip, and refuses noise", () => {
   for (const text of ["", "a", "abcabcabc".repeat(5000), randomBytes(70_000).toString("hex")]) {
     const input = Buffer.from(text);
@@ -814,10 +823,10 @@ test("a command made to be slow to read is read in little time", () => {
     recursion: 'f() { f "$@" "$@"; f "$@" "$@"; }; f skills a',
     calls: `f() {\n${body}}\n${"f skills\n".repeat(190)}`,
   })) {
-    const start = performance.now();
+    const spent = cpuTime();
     skillsRun(`ls skills; ${command}`, "/repo", "/home/me");
     [...shellCommands(command)];
-    assert.ok(performance.now() - start < 2000, `${name}: ${Math.round(performance.now() - start)} ms`);
+    assert.ok(spent() < 2000, `${name}: ${Math.round(spent())} ms`);
   }
   // What stands in a nested heredoc is still seen.
   assert.deepEqual(skillsRun(`bash <<A\necho $(bash <<B\nnode ${X}/a.js\nB\n)\nA`, "/repo", "/home/me"), [X]);

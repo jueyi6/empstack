@@ -7,6 +7,15 @@ import { installsIn, malwareInstalled } from "../../../plugin/hooks/lib/installs
 const named = (command, isPowerShell = false) =>
   installsIn(command, "/repo", "/home/me", isPowerShell).flatMap(({ dir, isProject, packages }) => (isProject ? [`project ${dir}`] : packages.map(({ ecosystem, name, spec }) => `${ecosystem} ${name}${spec ? ` ${spec}` : ""}`)));
 
+// Milliseconds of processor time from here on: a busy machine can hold a test up for seconds.
+const cpuTime = () => {
+  const from = process.cpuUsage();
+  return () => {
+    const { user, system } = process.cpuUsage(from);
+    return (user + system) / 1000;
+  };
+};
+
 test("the packages each package manager's command installs", () => {
   for (const [command, want] of [
     ["npm install chalk", ["npm chalk"]],
@@ -516,9 +525,9 @@ test("a workspace of 400 members and a lock of 2 MB are read in little time, and
   const w = world({ files: { "/repo/package.json": '{"workspaces":["packages/*"]}', "/repo/yarn.lock": lock } });
   const folder = Object.keys(members).map((path) => ({ name: path.split("/")[3], kind: "dir" }));
   const io = { ...w.io, entries: async (at) => (at === "/repo/packages" ? folder : []), bytes: async (path) => (members[path] ? Buffer.from(members[path]) : w.io.bytes(path)) };
-  const start = performance.now();
+  const spent = cpuTime();
   await malwareInstalled(installsIn("yarn", "/repo", "/home/me"), io, "/home/me");
-  assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`);
+  assert.ok(spent() < 1500, `${spent()} ms`);
   assert.equal(w.asked.flat().length, 2000, "each once, at the locked version");
   const deep = { ...w.io, bytes: async (path) => (path === "/repo/package.json" ? Buffer.from('{"workspaces":["**"]}') : undefined), entries: async () => ["a", "b", "c"].map((name) => ({ name, kind: "dir" })) };
   assert.deepEqual((await malwareInstalled(installsIn("npm i", "/repo", "/home/me"), deep, "/home/me")).unread, ["/repo/package.json"]);
@@ -604,7 +613,7 @@ test("a workspace's walk passes by installed packages and hidden folders, and en
 
 test("a repository made to be slow to read is read in little time", async () => {
   const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/a": { version: "1.0.0" } } });
-  const start = performance.now();
+  const spent = cpuTime();
   for (const [command, files] of [
     ["npm i", { "/repo/package.json": JSON.stringify({ dependencies: { a: `${"1".repeat(50_000)} x` } }), "/repo/package-lock.json": lock }],
     ["npm i", { "/repo/package.json": JSON.stringify({ workspaces: [`packages/${"*a".repeat(12)}b`] }), [`/repo/packages/${"a".repeat(40)}/x`]: "" }],
@@ -617,7 +626,7 @@ test("a repository made to be slow to read is read in little time", async () => 
     ["pnpm i", { "/repo/package.json": JSON.stringify({ dependencies: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`n${i}`, "a"])) }), "/repo/pnpm-lock.yaml": `lockfileVersion: '9.0'\n\npackages:\n\n${Array.from({ length: 30 }, (_, i) => `  n${i}@1.0.0:\n    resolution: {integrity: x}\n`).join("")}#${"a".repeat(2_000_000)}` }],
   ])
     await looked(command, world({ files }));
-  assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`);
+  assert.ok(spent() < 1500, `${spent()} ms`);
 });
 
 test("a package the lock takes from the person's own registry is told to nobody at a new version", async () => {
