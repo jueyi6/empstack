@@ -108,7 +108,6 @@ const isCode = (path) => !DOC.test(path) && !DATA.test(path);
 
 // `media` and `plain` files say nothing about what the skill does, so a change in them alone does not make it new.
 function kindOf({ path, bytes }) {
-  if (PYTHON_MADE.test(path)) return { kind: "cache" };
   if (path.endsWith(".pyc")) return { kind: "compiled" };
   if (isProgram(bytes)) return { kind: "program" };
   const clean = textIn(bytes);
@@ -128,6 +127,7 @@ async function walk(path, io, isFile = false) {
   const dir = isFile ? path.slice(0, path.lastIndexOf("/")) : path;
   const only = isFile ? path.slice(dir.length + 1) : undefined;
   const files = [];
+  const caches = [];
   const links = [];
   let total = 0;
   const cut = [];
@@ -146,7 +146,8 @@ async function walk(path, io, isFile = false) {
       if (entry.kind === "dir") {
         const isIn = isLast || LAST.test(entry.name);
         (isIn ? last : folders).push({ at: `${at}/${entry.name}`, prefix: `${path}/`, isLast: isIn });
-      } else if (entry.kind === "file") {
+      } else if (entry.kind === "file" && PYTHON_MADE.test(path)) caches.push(path);
+      else if (entry.kind === "file") {
         if (files.length >= MAX_FILES || total + entry.size > MAX_BYTES) {
           cut.push(path);
           continue;
@@ -161,7 +162,7 @@ async function walk(path, io, isFile = false) {
       }
     }
   }
-  return { files, links, isCut: cut.length > 0, isUnread: cut.includes("SKILL.md"), hasGit };
+  return { files, caches, links, isCut: cut.length > 0, isUnread: cut.includes("SKILL.md"), hasGit };
 }
 
 // Folder by folder in the order of names, in which kept verdicts were filed.
@@ -235,9 +236,10 @@ async function compared(packages, io) {
 }
 
 // What there is to read, and what could not be read.
-async function gather({ files, links, isCut, isUnread }, packages, isKnownFolder, io) {
+async function gather({ files, caches, links, isCut, isUnread }, packages, isKnownFolder, io) {
   const { same, notes } = await compared(packages, io);
   const unresolved = links.map((file) => ({ file, why: "link" }));
+  if (!isKnownFolder) unresolved.push(...caches.map((file) => ({ file, why: "compiledPython" })));
   if (isUnread) unresolved.push({ file: "SKILL.md", why: "tooLarge" });
   if (isCut) unresolved.push({ file: ".", why: "large" });
   const blocks = [];
@@ -249,7 +251,7 @@ async function gather({ files, links, isCut, isUnread }, packages, isKnownFolder
       continue;
     }
     if (kind === "program" || kind === "unknown") unresolved.push({ file: path, why: kind });
-    if (kind === "compiled" || (kind === "cache" && !isKnownFolder)) unresolved.push({ file: path, why: "compiledPython" });
+    if (kind === "compiled") unresolved.push({ file: path, why: "compiledPython" });
     if (kind !== "read") continue;
     const note = notes.get(path);
     blocks.push({ file: path, note: isLoose ? [note, LOOSE].filter(Boolean).join("; ") : note, text });
@@ -347,10 +349,10 @@ async function reviewed({ name, isFile, language = "English", model = "opus", ef
 }
 
 // Nobody can tell a cache Python left here from one that somebody put there and that differs from its source, so it is
-// cleared at every use. A file that cannot be removed stays listed.
-async function withoutPythonCache(dir, files, io) {
-  const isGone = await Promise.all(files.map(({ path }) => PYTHON_MADE.test(path) && io.remove(`${dir}/${path}`).then(() => true, () => false)));
-  return files.filter((_, i) => !isGone[i]);
+// cleared at every use. What cannot be removed is given back.
+async function clearPythonCache(dir, caches, io) {
+  const isGone = await Promise.all(caches.map((path) => io.remove(`${dir}/${path}`).then(() => true, () => false)));
+  return caches.filter((_, i) => !isGone[i]);
 }
 
 const folderKey = async (dir) => `folder-${hex(await sha256(utf8.encode(dir)))}`;
@@ -361,9 +363,9 @@ const STRENGTH = ["haiku", "sonnet", "opus", "fable"];
 async function check(skill, io) {
   const { name, dir, isFile, model = "opus" } = skill;
   const found = await walk(dir, io, isFile);
-  found.files = await withoutPythonCache(dir, found.files, io);
+  found.caches = await clearPythonCache(dir, found.caches, io);
   const parts = found.files
-    .filter((f) => !["cache", "media", "plain"].includes(f.kind))
+    .filter((f) => !["media", "plain"].includes(f.kind))
     .sort((a, b) => byName(a.path, b.path))
     .map((f) => `${f.path}\0${hex(f.hash)}`);
   const id = hex(await sha256(utf8.encode([VERSION, ...(isFile ? ["file"] : []), ...parts, ...found.links.sort(byName), found.isCut].join("\n"))));

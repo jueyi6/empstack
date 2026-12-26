@@ -25,6 +25,7 @@
 - The loop guard counts fixing a red suite, or one kind of compiler error, step by step as progress: fewer failures left than ever before clears the ones before. And tests that pass in one folder no longer clear the failures of the same command in another (`cd packages/a && npm test`).
 - Learned facts keep only the host of an address in a command. A package index that takes its token as a part of the path left the token in every new session.
 - Skill security check: `python -mpip install` and `python -Impip install` are looked up when no other package manager stands on the line. They ran unread.
+- Skill security check: a skill with a `.venv` or many Python caches in its folder runs without asking again after "Run anyway". Python's own cache counted towards the limit of 3,000 files and was then deleted, so the next use read other files, took the skill for a new one and paid for its review again.
 
 ## 0.15.51.31 (2026-12-25)
 
