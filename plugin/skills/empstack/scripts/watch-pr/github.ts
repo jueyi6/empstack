@@ -88,11 +88,12 @@ export function spawnCommand(
   });
 }
 // gh exits 4 when it needs `gh auth login`, and GraphQL answers "Could not
-// resolve to a ..." for a PR or repository that does not exist. Retrying
-// either only delays the exit-7 verdict.
+// resolve to a ..." for a PR or repository that does not exist. A 401 or 403
+// is no passing trouble either: a rate limit, which may be a 403, is told apart
+// before. Retrying any only delays the exit-7 verdict.
 const permanentGhFailure = (result: CommandResult): boolean =>
   result.code === 4 ||
-  firstLine(result.stderr).startsWith("GraphQL: Could not resolve to a");
+  /^(?:GraphQL: Could not resolve to a|HTTP 40[13]\b)/.test(firstLine(result.stderr));
 function parseJson(text: string, label: string): unknown {
   try {
     return JSON.parse(text);

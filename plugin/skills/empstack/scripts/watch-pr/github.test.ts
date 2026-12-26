@@ -546,6 +546,8 @@ describe("context and stack discovery", () => {
       [4, "To get started with GitHub CLI, please run:  gh auth login", false],
       [1, "GraphQL: Could not resolve to a PullRequest with the number of 999. (repository.pullRequest)", false],
       [1, "GraphQL: Could not resolve to a Repository with the name 'owner/nope'. (repository)", false],
+      [1, "HTTP 403: GitHub GraphQL is not available from Claude Code sessions (https://api.github.com/graphql)", false],
+      [1, "HTTP 401: Bad credentials (https://api.github.com/graphql)", false],
       [1, "HTTP 502: Bad Gateway (https://api.github.com/graphql)", true],
     ] as const;
     for (const [code, stderr, retryable] of cases) {
