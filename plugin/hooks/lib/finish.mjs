@@ -278,12 +278,12 @@ const IN_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?=[\\/])/;
 
 const wordsOf = (text) => text.replace(/[^\p{L}\p{N}_]+/gu, "");
 
-// How many of the lines a request added to a file are in `text`, what the file holds now, and were not in `before`. Compared by their words
+// How many of the lines a request added to a file are in `text`, what the file holds now, and were not in `before`. Without `text` they are all taken to be there. Compared by their words
 // alone, wherever a formatter broke the lines; those without any, such as `}`, count in proportion,
 // and so do those past the first thousand or so, each of which may take a search through the whole file.
 function linesLeft(added, text, before = []) {
   const old = Map.groupBy(before, (line) => line);
-  const now = wordsOf(text);
+  const now = text === undefined ? undefined : wordsOf(text);
   const step = Math.ceil(added.size / 1000);
   let [all, worded, kept] = [0, 0, 0];
   let i = 0;
@@ -293,16 +293,21 @@ function linesLeft(added, text, before = []) {
     const words = i++ % step ? "" : wordsOf(line);
     if (!words) continue;
     worded += n;
-    if (now.includes(words)) kept += n;
+    if (now === undefined || now.includes(words)) kept += n;
   }
   return worded ? Math.round((all * kept) / worded) : all;
 }
 
+const GIT = String.raw`\bgit(?:[ \t]+(?:-[Cc][ \t]+${WORD}|(?!-[Cc]\s)-[^\s;|&]+))*[ \t]+`;
+const COMMIT = new RegExp(String.raw`${GIT}commit\b`);
+const CHECKOUT = new RegExp(String.raw`${GIT}(?:switch|checkout)\b([^\n;&|]*)`, "g");
+// `git checkout a.ts`, `git checkout .` and `git checkout main -- src` take files back and stay on the branch.
+const namesFile = (words) => words.split(/[\s"']+/).some((word) => word === "--" || word.startsWith(".") || CODE.test(word));
 // Whether a commit was made and another branch checked out after it, which takes the lines out of the files but not out of the work.
 function wentToBranch(transcripts) {
   const commands = transcripts.flatMap((lines) => [...toolUses(lines)].filter((u) => u.name === "Bash" || u.name === "PowerShell").map((u) => String(u.input?.command ?? ""))).join("\n");
-  const commit = /\bgit\b[^\n;&|]{0,200}?\scommit\b/.exec(commands);
-  return Boolean(commit) && /\bgit\b[^\n;&|]{0,200}?\s(?:checkout|switch)\s+(?!--\s)/.test(commands.slice(commit.index));
+  const commit = COMMIT.exec(commands);
+  return Boolean(commit) && [...commands.slice(commit.index).matchAll(CHECKOUT)].some((m) => !namesFile(m.at(-1)));
 }
 
 // For all the calls of one count together. A file git gives no answer about in time counts as new.
@@ -375,13 +380,13 @@ async function codeLeft(transcripts, input, began, io) {
       const at = (await io.exists(file)) ? file : file.replace(IN_WORKTREE, "");
       if (!(await io.exists(at))) return undefined;
       const text = at === file && !isOnBranch ? await io.read(file) : undefined;
-      return { at, n, added, text, isBlind: isBlind && text !== undefined };
+      return { at, added, text, isBlind };
     }),
   );
   const there = found.filter(Boolean);
   const before = await linesBefore(there.filter((f) => f.isBlind).map((f) => f.at), transcripts[0][0]?.timestamp, rootOf, io);
-  for (const { at, n: written, added, text, isBlind } of there) {
-    const n = text === undefined ? written : linesLeft(added, text, isBlind ? before.get(folded(at)) : undefined);
+  for (const { at, added, text, isBlind } of there) {
+    const n = linesLeft(added, text, isBlind ? before.get(folded(at)) : undefined);
     if (!n) continue;
     const seen = left.get(folded(at));
     left.set(folded(at), { file: seen?.file ?? at, n: (seen?.n ?? 0) + n });

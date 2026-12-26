@@ -896,6 +896,10 @@ test("Stop: lines that a formatter wrote anew, or that went to a commit on anoth
   assert.equal(reviewed([...lines, sh("git switch -c feat && git commit -qam feat && gh pr create --fill && git switch main")], dir), "32");
   assert.equal(reviewed([...lines, sh("git commit -qam feat"), sh("git checkout main")], dir), "32");
   assert.equal(reviewed([...lines, sh("git checkout -- src/a.ts; git commit -qam docs")], dir), undefined);
+  for (const command of ["git commit -qam 'Fix checkout flow'", "git commit -qam 'Add a switch for x'", "git commit -qam docs; git checkout src/a.ts", "git commit -qam docs; git checkout .", "git commit -qam docs; git checkout HEAD~1 -- src"])
+    assert.equal(reviewed([...lines, sh(command)], dir), undefined, command);
+  for (const command of ["git commit -qam x; git checkout -b feat/a.b", "git -C . -c user.name=t commit -qam x && git -C \"$PWD\" switch -", "git --no-pager commit -qam x\ngit checkout main"])
+    assert.equal(reviewed([...lines, sh(command)], dir), "32", command);
 });
 
 test("Stop: a heredoc whose call then failed counts by what it left in the file", () => {
@@ -919,6 +923,7 @@ test("Stop: a heredoc over a file that was there counts the lines it changed", (
   assert.equal(reviewed(more, dir), "25");
   git("commit", "-qam", "more");
   assert.equal(reviewed(more, dir), "25", "committed in the request");
+  assert.equal(reviewed([...more, sh("git commit -qam more && git switch -c feat")], dir), "25", "with a branch after it");
 });
 
 test("Stop: a heredoc in a request that made the first commit, or checked another branch out, counts by the commit from before the request", async () => {
