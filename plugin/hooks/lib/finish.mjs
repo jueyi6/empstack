@@ -5,7 +5,7 @@ import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share
 import { readLanguage } from "./language-names.mjs";
 import { agentFile, isNotification, isPrompt, opensTurn, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { repoRoot, scan, unvisitedUses } from "./reach.mjs";
-import { folded, parent, within } from "./paths.mjs";
+import { folded, inside, parent, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
 import { addedText, isThrowaway } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
@@ -314,17 +314,40 @@ async function textBefore(file, since, io) {
   return shown?.status === 0 ? shown.stdout : "";
 }
 
-// The code this request leaves behind in the project, by file. The project is the checkout, since the shell may stand in a subfolder.
+// The repository a checkout belongs to: its own `.git`, or for a worktree, whose `.git` is a file, the one it was made from.
+async function repositoryOf(root, io) {
+  const own = inside(root, ".git");
+  const linked = /^gitdir:\s*(.+?)[\\/]worktrees[\\/][^\\/\n]+\s*$/.exec((await io.read(own)) ?? "")?.[1];
+  return folded(linked ? resolvePath(root, linked) : own);
+}
+
+// What this request works on: the checkouts that its shell stands in now, maybe in a subfolder, and that the session began in, with their other
+// worktrees. `root`: the folder its files are named from.
+async function projectOf(input, began, io) {
+  const roots = new Map();
+  const [here, first] = [await repoRoot(input.cwd, roots, io), began ? await repoRoot(began, roots, io) : null];
+  const isMovedAway = began && !here && !within(began, input.cwd);
+  const folders = [...new Set([here, first, isMovedAway ? began : undefined].filter(Boolean))];
+  const repositories = new Set(await Promise.all([here, first].filter(Boolean).map((root) => repositoryOf(root, io))));
+  const holds = async (file) => {
+    if (within(input.cwd, file) || folders.some((dir) => within(dir, file) && (isThrowaway(dir) || !isThrowaway(file)))) return true;
+    const root = repositories.size ? await repoRoot(parent(file), roots, io) : null;
+    return Boolean(root) && !folders.includes(root) && repositories.has(await repositoryOf(root, io));
+  };
+  return { root: folders[0] ?? input.cwd, holds };
+}
+
+// The code this request leaves behind in the project, by file.
 // A file that is gone does not count; one from a worktree merged and removed counts as the project's.
-async function codeLeft(transcripts, input, io) {
+async function codeLeft(transcripts, input, began, io) {
   const byFile = await countCode(transcripts, input.cwd, io);
   const left = new Map();
   if (total(byFile) < BUG_REVIEW_LINES) return { root: input.cwd, byFile: left };
-  const root = (await repoRoot(input.cwd, new Map(), io)) ?? input.cwd;
+  const { root, holds } = await projectOf(input, began, io);
   const isOnBranch = wentToBranch(transcripts);
   const found = await Promise.all(
     [...byFile.values()].map(async ({ file, n, added, isBlind }) => {
-      if (!n || (!within(input.cwd, file) && (!within(root, file) || isThrowaway(file)))) return undefined;
+      if (!n || !(await holds(file))) return undefined;
       const at = (await io.exists(file)) ? file : file.replace(IN_WORKTREE, "");
       if (!(await io.exists(at))) return undefined;
       const text = at === file && !isOnBranch ? await io.read(file) : undefined;
@@ -396,7 +419,7 @@ function bugReview(root, byFile, n) {
   const from = String(root).replace(/[\\/]+$/, "").length + 1;
   return [
     `This request added ${n} lines of code to:`,
-    ...capped([...byFile.values()].map(({ file }) => `- ${file.slice(from)}`)),
+    ...capped([...byFile.values()].map(({ file }) => `- ${within(root, file) ? file.slice(from) : file}`)),
     "Before you finish, have a subagent that did not write them hunt for bugs in this request's change to these files. Its brief carries `Switch: bug reviewer`, names the diff (uncommitted changes and this request's commits) and what the change must do, and gives it this text; if you may start no subagents, hunt with it yourself:",
     "",
     BUG_BRIEF,
@@ -622,7 +645,7 @@ export async function stop(input, io) {
     const count = async (start, reviewed) => {
       const lead = own.slice(start);
       const transcripts = [lead, ...agents.map((a) => (start ? since(a.lines, a.launched < Date.parse(reviewed) ? reviewed : lead[0]?.timestamp) : a.lines))];
-      const { root, byFile } = await codeLeft(transcripts, input, io);
+      const { root, byFile } = await codeLeft(transcripts, input, lines.find((l) => l?.cwd)?.cwd, io);
       return { transcripts, root, byFile, n: total(byFile) };
     };
     if (bugReviewLeft) {

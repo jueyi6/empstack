@@ -865,6 +865,35 @@ test("Stop: a heredoc over a file that was there counts the lines it changed", (
   assert.equal(reviewed(more, dir), "25", "committed in the request");
 });
 
+test("Stop: a request whose shell ended outside the checkout still has its code reviewed", () => {
+  const { prompt, stop } = codeLab();
+  const began = { ...kickoff("Build it."), promptId: "p1", cwd: "/home/u/lab" };
+  const review = (file, extra) => stop([began, write(file, 30)], extra);
+  prompt("Build it.", "p1");
+  assert.match(review("/home/u/lab/src/a.ts", { cwd: "/tmp/probe" }) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/);
+  prompt("Build it.", "p2");
+  assert.equal(review("/home/u/other/src/a.ts", { cwd: "/tmp/probe" }), undefined);
+  // A session that began in the home folder does not make all of it the project.
+  assert.equal(stop([{ ...began, cwd: "/home/u" }, write("/home/u/tools/src/a.ts", 30)], { cwd: "/home/u/lab" }), undefined);
+});
+
+test("Stop: code in another worktree of the checkout is reviewed, and that of another repository is not", () => {
+  const { dir, git } = checkout();
+  const tree = `${dir}-wt`;
+  git("worktree", "add", "-q", tree);
+  const other = checkout().dir;
+  const added = (into, cwd) => {
+    writeFileSync(join(into, "src/b.ts"), `${code(30)}\n`);
+    const { prompt, stop } = lab();
+    prompt("Build it.", "p1");
+    return stop([write(`${into}/src/b.ts`, 30)], { cwd }) ?? "";
+  };
+  assert.ok(added(tree, dir).includes(`added 30 lines of code to:\n- ${tree}/src/b.ts\n`));
+  assert.ok(added(dir, tree).includes(`added 30 lines of code to:\n- ${dir}/src/b.ts\n`));
+  assert.match(added(tree, join(tree, "src")), /added 30 lines of code to:\n- src\/b\.ts\n/);
+  assert.equal(added(other, dir), "");
+});
+
 test("Stop: a prompt typed over the end of a turn is a request of its own, with checks of its own", () => {
   const { prompt, stop, context } = codeLab();
   const starts = (text, prompt_id) => context({ ...events.UserPromptSubmit, hook_event_name: "TurnStart", prompt: text, prompt_id });
