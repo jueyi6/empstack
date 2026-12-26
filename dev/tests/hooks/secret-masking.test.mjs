@@ -870,6 +870,30 @@ test("a cleanup goes on behind a filter, whose words are no files", async () => 
     assert.match((await inProject(command, tool)) ?? "", /\[empstack\]/, command);
 });
 
+test("PowerShell's -Include, -Filter and -Exclude tell what is taken", async () => {
+  for (const command of [
+    "Remove-Item * -Exclude .claude -Recurse",
+    "Remove-Item ./* -Recurse -Force -Exclude *.md,.claude",
+    "Get-ChildItem -Force -Exclude .claude,.git | Remove-Item -Recurse -Force",
+    "Get-ChildItem . -Exclude .claude | Move-Item -Destination ../old",
+    "Remove-Item .claude/* -Exclude secret*",
+    "Remove-Item .claude/* -Include *.bak,*.log",
+    "Remove-Item * -Include *.bak -Recurse",
+    "Get-ChildItem .claude -Filter *.bak | Remove-Item",
+  ])
+    assert.equal(await inProject(command, "PowerShell"), undefined, command);
+  for (const command of [
+    "Remove-Item * -Exclude *.md -Recurse",
+    "Get-ChildItem -Force -Exclude .git | Remove-Item -Recurse -Force",
+    "Remove-Item .claude/* -Include *.bak,*.txt",
+    "Remove-Item * -Include *.txt -Recurse",
+    "Get-ChildItem .claude\\* -Include *.txt | Remove-Item",
+    "Get-ChildItem -File .claude | Remove-Item",
+    "Get-ChildItem -Recurse -Filter *.TXT | Remove-Item",
+  ])
+    assert.match((await inProject(command, "PowerShell")) ?? "", /\[empstack\]/, command);
+});
+
 test("the list is not taken away through a loop, a pipe or a filter that fits it", async () => {
   const files = { [SWITCHES]: "secret masking: on\n" };
   const run = async (command, tool_name = "Bash") => (await gate({ tool_name, tool_input: { command } }, { files })).deny;
