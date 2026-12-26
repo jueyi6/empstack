@@ -29,7 +29,7 @@ const FIND_PLAIN = /^-(?:type|maxdepth|mindepth|i?name|depth|print0?|delete|exec
 // Whether a pattern stands for a path or a folder above it, both as parts, and what it stands for has a name that the options let through. `*`
 // passes hidden names by, except in PowerShell and in find, whose own `**` is any number of parts.
 function covers(pattern, path, how, name = "") {
-  if (!pattern.length) return (!how.isFile || !path.length) && (!how.only?.length || fits(name, how.only)) && !fits(name, how.except ?? []);
+  if (!pattern.length) return (path.length ? !how.isFile : !how.isFolder) && (!how.only?.length || fits(name, how.only)) && !fits(name, how.except ?? []);
   if (pattern[0] === "**" && how.isFound) return covers(pattern.slice(1), path, how, name) || (path.length > 0 && covers(pattern, path.slice(1), how, path[0]));
   const [next] = path;
   return next !== undefined && (how.isFound || pattern[0].startsWith(".") || !next.startsWith(".")) && matchesGlob(next, pattern[0]) && covers(pattern.slice(1), path.slice(1), how, next);
@@ -43,11 +43,13 @@ function foundBy(args) {
   const run = tests.findIndex((test) => /^-exec/.test(test));
   if (tests.slice(0, run >>> 0).some((test) => /^-|^[!(]$/.test(test) && !FIND_PLAIN.test(test)) || valueOf(/^-type$/)?.match(/^[^fd]/)) return [];
   const depth = Number(valueOf(/^-maxdepth$/) ?? NaN);
-  const levels = Number.isInteger(depth) && depth < 20 ? Array.from({ length: depth + 1 }, (_, i) => "/*".repeat(i)) : ["/**"];
+  const least = Number(valueOf(/^-mindepth$/) ?? 0);
+  const levels = Number.isInteger(depth) && depth < 20 ? Array.from({ length: depth + 1 }, (_, i) => "/*".repeat(i)).slice(least) : [`${"/*".repeat(least < 20 ? least : 0)}/**`];
   const only = [valueOf(/^-i?name$/) ?? []].flat();
   // -delete takes no folder that still holds something.
   const isFile = valueOf(/^-type$/) === "f" || tests.includes("-delete");
-  return (starts.length ? starts : ["."]).flatMap((start) => levels.map((level) => ({ word: start + level, only, isFound: true, isFile })));
+  const isFolder = valueOf(/^-type$/) === "d";
+  return (starts.length ? starts : ["."]).flatMap((start) => levels.map((level) => ({ word: start + level, only, isFound: true, isFile, isFolder })));
 }
 
 // PowerShell's words that are no option and no option's value, and its options that say which files go by their names.
@@ -65,7 +67,8 @@ function chosenBy(argv) {
 // What Get-ChildItem hands on: a file it is given, and what lies in a folder.
 function listedBy(argv) {
   const { plain: [folders = ".", filter = []], only, except, isDeep } = chosenBy(argv);
-  const how = { only: only.concat(filter), except, isFound: true };
+  const has = (option) => argv.some((word) => option.test(word));
+  const how = { only: only.concat(filter), except, isFound: true, isFile: has(/^-file$/i), isFolder: has(/^-(?:directory|ad)$/i) };
   return folders.split(",").flatMap((folder) => [{ ...how, word: folder, isFile: true }, { ...how, word: `${folder}/*${isDeep ? "/**" : ""}` }]);
 }
 
@@ -127,7 +130,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
       const named = isMove && plain.length > 1 && !args.some((arg) => DESTINATION.test(arg)) ? plain.slice(0, -1) : plain;
       const isHanded = named.length ? named.every((word) => HANDED.test(word)) : isPiped(words);
       const isFile = !isMove && program !== "trash" && !args.some((arg) => TAKES_FOLDERS[isPowerShell ? "PowerShell" : "sh"].test(arg) || CMD_SWITCH.test(arg));
-      targets = (isHanded ? before : named.map((word) => ({ word: only.length && isDeep ? `${word}/**` : word, only, except, isFound: isPowerShell }))).map((one) => ({ ...one, isFile: isFile || one.isFile }));
+      targets = (isHanded ? before : named.map((word) => ({ word: only.length && isDeep ? `${word}/**` : word, only, except, isFound: isPowerShell }))).map((one) => ({ ...one, isFile: isFile || one.isFile, isFolder: one.isFolder || (!isPowerShell && /^(?:rd|rmdir)$/.test(program)) }));
     }
     for (const { word, ...how } of targets)
       for (const one of spread(word)) {

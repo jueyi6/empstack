@@ -908,6 +908,26 @@ test("a loop that asks which of its files to remove goes on", async () => {
     assert.match((await inProject(command)) ?? "", /\[empstack\]/, command);
 });
 
+test("a cleanup that takes folders alone goes on where the list is a file in the folder", async () => {
+  for (const [command, tool] of [
+    ["find .claude -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +"],
+    ["find .claude -mindepth 1 -type d | xargs rm -rf"],
+    ["find . -type d -exec rmdir {} +"],
+    ["rmdir .claude/*"],
+    ["Get-ChildItem .claude -Directory | Remove-Item -Recurse -Force", "PowerShell"],
+  ])
+    assert.equal(await inProject(command, tool), undefined, command);
+  for (const [command, tool] of [
+    ["find . -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +"],
+    ["find .claude -type d -exec rm -rf {} +"],
+    ["find .claude -mindepth 1 -delete"],
+    ["cmd //c rd //s //q .claude"],
+    ["Get-ChildItem -Directory | Remove-Item -Recurse", "PowerShell"],
+    ["Get-ChildItem .claude -File | Remove-Item", "PowerShell"],
+  ])
+    assert.match((await inProject(command, tool)) ?? "", /\[empstack\]/, command);
+});
+
 test("the list is not taken away through a loop, a pipe or a filter that fits it", async () => {
   const files = { [SWITCHES]: "secret masking: on\n" };
   const run = async (command, tool_name = "Bash") => (await gate({ tool_name, tool_input: { command } }, { files })).deny;
