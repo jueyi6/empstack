@@ -223,13 +223,14 @@ function startedBy(argv) {
 
 // Each command with where it runs, inside WSL or in the project's virtual environment, and after it the one it starts, which a subshell holds where
 // that runs in a folder of its own.
-function* withStarted(commands, isInWsl = false, isInVenv = false) {
+const MAX_STARTED = 10;
+function* withStarted(commands, isInWsl = false, isInVenv = false, depth = 0) {
   for (const argv of commands) {
     yield { given: argv, isInWsl, isInVenv };
     const { words = [], dir } = startedBy(argv);
-    if (!words.length) continue;
+    if (!words.length || depth === MAX_STARTED) continue;
     if (dir) for (const given of [["("], ["cd", dir]]) yield { given, isInWsl, isInVenv };
-    yield* withStarted(commandsOf(words, [], READING), isInWsl || programOf(argv[0]) === "wsl", isInVenv || /^(?:uv|poetry|pipenv|pdm)$/.test(toolOf(argv[0])));
+    yield* withStarted(commandsOf(words, [], READING), isInWsl || programOf(argv[0]) === "wsl", isInVenv || /^(?:uv|poetry|pipenv|pdm)$/.test(toolOf(argv[0])), depth + 1);
     if (dir) yield { given: [")"], isInWsl, isInVenv };
   }
 }
@@ -296,7 +297,8 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
       if (moves.startsWith("push")) pushed.push(dir);
       // cmd's `cd /d` changes the drive too.
       const to = argv.slice(1).find((word, i, all) => !word.startsWith("-") && !(all.length > 1 && /^\/d$/i.test(word)));
-      if (to !== undefined) dir = absolute(to || "$()", dir, home);
+      if (to) dir = absolute(to, dir, home);
+      else if (to === "" && !dir.endsWith("/$()")) dir += "/$()";
       continue;
     }
     if (/^pop(d|-location)$/.test(moves)) {

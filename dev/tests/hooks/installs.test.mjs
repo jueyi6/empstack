@@ -878,3 +878,11 @@ test("a folder that a substitution names is found, or said to be unread", async 
   ])
     assert.deepEqual(await at(command, cwd), [want], command);
 });
+
+test("a long chain of programs that start one another, or of folders nobody can tell, is read in little time", () => {
+  for (const command of ["uv run ".repeat(8000), "cd $(".repeat(8000), 'X="$(a)/b" '.repeat(8000)]) {
+    const cpu = cpuTime();
+    installsIn(`npm i x; ${command}`, "/repo", "/home/me");
+    assert.ok(cpu() < 2000, command.slice(0, 20));
+  }
+});
