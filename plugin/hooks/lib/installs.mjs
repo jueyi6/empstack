@@ -9,7 +9,7 @@ import { spelledOut } from "./skill-runs.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
-const MANAGERS = /(?:\b|-\w*m)(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
+const MANAGERS = /(?:\b|-\w*m)(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|pipenv|uvx?|poetry|pdm|deno)\b/;
 // npx and bunx install what follows them, so here they are commands of their own.
 const KEPT = new Map([...[...WRAPPERS].filter(([word]) => !/^(?:npx|bunx|wsl)$/.test(word)), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
@@ -18,7 +18,7 @@ const READING = { wrappers: KEPT, hasSubshells: true };
 const NPM_VALUES = list("--prefix -C --dir --cwd --registry --tag -w --workspace -F --filter --omit --include --only --loglevel --cache --userconfig --globalconfig --install-strategy --location --depth --before --min-release-age --otp --script-shell --node-options -c --call --backend --linker --reporter --cpu --os --libc --store-dir --virtual-store-dir --network-concurrency --modules-folder --cache-folder --mutex");
 // In pnpm `-w` is a flag, the workspace root.
 const PNPM_VALUES = new Set([...NPM_VALUES].filter((option) => option !== "-w"));
-const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --pypi-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
+const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --pypi-url --pypi-mirror --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --categories --lockfile -L --venv --skip -k -dG --branch --tag --rev --marker -m --package --source");
 const NPM_ADD = list("install i in ins inst insta add install-test it");
 const NPM_CLEAN = list("ci clean-install ic install-clean install-ci-test cit");
 const UPDATES = { npm: list("update up upgrade udpate"), pnpm: list("update up upgrade"), yarn: list("upgrade up"), bun: list("update") };
@@ -117,10 +117,10 @@ function npmPackages(program, words, rest, { extra, isRunner, isGlobal }) {
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --pypi-url --extra-index-url --default-index --index --source --config-file`), isDone);
-  const at = values.find(({ option }) => /^(-C|--(directory|project))$/.test(option))?.value;
+  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${{ poetry: "-C", pdm: "-p" }[program] ?? ""} -i --index-url --pypi-url --pypi-mirror --extra-index-url --default-index --index --source --config-file`), isDone);
+  const at = values.find(({ option }) => /^(-C|-p|--(directory|project))$/.test(option))?.value;
   // pip asks PyPI itself for what it asks an extra index for. uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
-  const isIndex = ({ option }) => /^(-i|--source|--pypi-url|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
+  const isIndex = ({ option }) => /^(-i|--source|--pypi-(url|mirror)|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
   const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : addressIn(value)]).reverse();
   return { program, registries, variables: named(values, "--config-file", "uv_config_file"), at, ...pipPackages(program, words, rest, values) };
 }
@@ -133,6 +133,8 @@ function pipPackages(program, words, rest, values) {
   const run = (word) => [...asked, ...(isFrom || !word ? [] : pipPackage(word))];
   if (program === "uv" ? verb === "sync" : program === "poetry" && /^(install|sync|update)$/.test(verb))
     return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")) };
+  if ((program === "pdm" && /^(install|sync|update)$/.test(verb) && !next) || (program === "pipenv" && /^(install|sync|update)$/.test(verb) && !next && !words.some((word) => /^(-r|-e|--requirements|--editable)/.test(word))))
+    return { packages: [], isProject: true, isUpdate: verb === "update" };
   if (program === "uvx") return { packages: run(verb) };
   if (program === "uv") {
     if (verb === "tool" && next === "run") return { packages: run(others[0]) };
@@ -143,7 +145,16 @@ function pipPackages(program, words, rest, values) {
   if (program === "pipx" && verb === "run") return { packages: run(next) };
   if (program === "pipx" && verb === "inject") return { packages: others.flatMap(pipPackage) };
   if (program === "pipx" && verb === "upgrade" && next) return { packages: pipPackage(next) };
-  return { packages: verb === (program === "poetry" ? "add" : "install") && next ? [next, ...others].flatMap(pipPackage) : [] };
+  const adds = { poetry: /^add$/, pdm: /^(add|update)$/, pipenv: /^(install|update|upgrade)$/ }[program] ?? /^install$/;
+  return { packages: adds.test(verb) && next ? [next, ...others].flatMap(pipPackage) : [] };
+}
+
+// Deno marks a package of npm's as `npm:chalk@5/path`, and takes any of them for a script to run.
+function denoInstall(program, words) {
+  const { rest } = split(words, NPM_VALUES, new Set(), ([verb, name]) => /^npm:/.test(verb) || (/^(run|x)$/.test(verb) && name !== undefined));
+  const isAdd = /^(add|install|i)$/.test(rest[0]);
+  const packages = rest.flatMap((word) => npmPackage(/^npm:\/?((?:@[^/]+\/)?[^/]+)/.exec(word)?.[1] ?? ""));
+  return { program, packages, isRun: !isAdd };
 }
 
 // A program's name, for `npx pnpm@9` too.
@@ -153,7 +164,7 @@ const toolOf = (word) => programOf(word).replace(/\.(cmd|ps1|bat)$/, "").replace
 function managerIn(argv) {
   const program = toolOf(argv[0]);
   if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return [program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1)];
-  if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return [program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1)];
+  if (/^(pip[\d.]*|pipx|pipenv|uv|uvx|poetry|pdm|deno)$/.test(program)) return [program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1)];
   if (!/^(python[\d.]*|py)$/.test(program)) return undefined;
   // `-m pip`, `-mpip` and `-Impip`.
   const words = argv.flatMap((word) => {
@@ -161,7 +172,7 @@ function managerIn(argv) {
     return module === undefined ? [word] : ["-m", ...(module ? [module] : [])];
   });
   const module = words.indexOf("-m") + 1;
-  return module && /^(pip|pipx|uv|poetry)$/.test(words[module]) ? [words[module], words.slice(module + 1)] : undefined;
+  return module && /^(pip|pipx|pipenv|uv|poetry|pdm)$/.test(words[module]) ? [words[module], words.slice(module + 1)] : undefined;
 }
 
 export const mayInstall = (command) => MANAGERS.test(command);
@@ -283,7 +294,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     const [program, rest] = managerIn(argv) ?? [];
     if (!program) continue;
     made.push(...settingsOf(program, rest));
-    const { packages, isProject = false, isRun = false, at, ...how } = (/^pip|^uv|^poetry$/.test(program) ? pipInstall : npmInstall)(program, rest);
+    const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
     if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at ? absolute(at, dir, home) : dir, venv: venv || isInVenv ? absolute(venv || ".venv", dir, home) : undefined, isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
@@ -349,7 +360,7 @@ async function projectPackages({ dir, program, isUpdate, isNewest, packages: nam
   if (dir.includes("$")) return { packages: named, unread: dir };
   const { file, manifests, isCut, lock, lockText, releases, members } = (await projectAt(dir, program, io)) ?? {};
   if (!file) return { packages: named };
-  const isPython = file.endsWith(".toml");
+  const isPython = !file.endsWith(".json");
   if (isPython && (isUpdate || !releases)) return { packages: [], unread: lock ?? file };
   const pinned = new Map();
   for (const { name, version } of releases ?? []) pinned.set(name, [...(pinned.get(name) ?? []), String(version)]);

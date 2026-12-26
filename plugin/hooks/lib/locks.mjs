@@ -72,6 +72,15 @@ function tomlLock(text) {
   });
 }
 
+// What PDM takes from no registry has its path, repository or address among its own lines.
+const pdmLock = (text) => tomlLock(text.split(/^(?=\[\[package\]\])/m).filter((block) => !/^(?:path|git|url) = /m.test(block)).join(""));
+
+function pipenvLock(text) {
+  const { _meta, ...groups } = JSON.parse(text);
+  const urls = new Map((_meta?.sources ?? []).map(({ name, url }) => [name, url]));
+  return Object.values(groups).flatMap((group) => Object.entries(group).flatMap(([name, { version, index }]) => (/^==\d/.test(version) ? [{ name, version: version.slice(2), url: urls.get(index) }] : [])));
+}
+
 const LOCKS = {
   "npm-shrinkwrap.json": npmLock,
   "package-lock.json": npmLock,
@@ -82,6 +91,8 @@ const LOCKS = {
   "bun.lockb": () => undefined,
   "uv.lock": tomlLock,
   "poetry.lock": tomlLock,
+  "pdm.lock": pdmLock,
+  "Pipfile.lock": pipenvLock,
 };
 // The locks a manager takes, first the one it prefers. Without a lock of its own Bun takes over another's.
 const TAKEN = {
@@ -91,6 +102,8 @@ const TAKEN = {
   bun: ["bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"],
   uv: ["uv.lock"],
   poetry: ["poetry.lock"],
+  pdm: ["pdm.lock"],
+  pipenv: ["Pipfile.lock"],
 };
 
 function releasesIn(file, text) {
@@ -197,7 +210,7 @@ async function membersOf(root, program, read) {
   if (program === "pnpm") return tidied(listedIn((await read(`${root}/pnpm-workspace.yaml`)) ?? ""));
   // A uv project below a workspace is a member unless the workspace says otherwise.
   if (program === "uv") return (await read(`${root}/pyproject.toml`))?.includes("[tool.uv.workspace]") ? ["**"] : undefined;
-  const patterns = program === "poetry" ? undefined : workspacesOf(await read(`${root}/package.json`));
+  const patterns = isPython(program) ? undefined : workspacesOf(await read(`${root}/package.json`));
   return Array.isArray(patterns) ? tidied(patterns) : undefined;
 }
 
@@ -205,12 +218,13 @@ const readerOf = (io) => async (path) => {
   const bytes = await io.bytes(path);
   return bytes && new TextDecoder().decode(bytes);
 };
-const isPython = (program) => program === "uv" || program === "poetry";
+const PYTHON_FILES = { uv: "pyproject.toml", poetry: "pyproject.toml", pdm: "pyproject.toml", pipenv: "Pipfile" };
+const isPython = (program) => program in PYTHON_FILES;
 
 // The nearest project above `dir`: the text of its manifest, its folders from the root of its workspace down, and the workspace's patterns.
 async function projectNear(dir, program, read) {
   for (const at of upward(dir)) {
-    const file = `${at}/${isPython(program) ? "pyproject.toml" : "package.json"}`;
+    const file = `${at}/${PYTHON_FILES[program] ?? "package.json"}`;
     const manifest = await read(file);
     if (manifest === undefined) continue;
     const folders = [at];

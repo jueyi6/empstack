@@ -12,6 +12,7 @@
 - The loop guard notices the loop of trying a change, seeing the same test fail, taking the change back with `git checkout -- <file>` or `git restore`, seeing green and trying again. Each green run wiped the count, so twenty rounds passed unseen.
 - The install check, the `claude -p` check and the root-scan guard see the command behind a variable set from a substitution (`PATH="$(pwd)/bin:$PATH" npm install x`), and behind `watch`, `flock`, `tmux`, `screen`, `xvfb-run` and `env -S`. It ran as if it were not there.
 - The install check looks up packages that another program installs: `uv run`, `poetry run`, `pipenv run` or `conda run` with `pip install x`, `npx npm i x`, `npx pnpm add x`, `npx yarn add x` and `Start-Process npm.cmd -ArgumentList 'i','x'`. Nobody looked them up, and nothing said so. An install through `wsl` is looked up by the project's lock; for packages named on the command a note says that they were not, since a private registry set inside WSL cannot be read.
+- The install check knows Pipenv, PDM and Deno's npm packages: `pipenv install x`, `pdm add x`, `deno add npm:x`, and a bare `pipenv install` or `pdm install` by its lock file. None of these was looked up. A registry of your own in a `Pipfile`, PDM's settings or an `.npmrc` keeps its names in, as with the others.
 
 ## 0.15.51.32 (2026-12-26)
 

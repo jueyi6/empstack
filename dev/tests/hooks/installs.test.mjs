@@ -250,6 +250,20 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
     ["pip3 install pay", { "/etc/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
     [". .venv/bin/activate && pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
     ["uv run pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["pipenv install pay", { "/repo/Pipfile": `[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    ["pipenv install pay --index acme", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    [`pipenv install pay --pypi-mirror ${PYPI_URL}`],
+    ["pipenv install pay", {}, { PIPENV_PYPI_MIRROR: PYPI_URL }],
+    ["pipenv upgrade pay", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n\n[packages]\npay = { version = "*", index = "acme" }\n` }],
+    ["pipenv install pay", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n\n[pipenv]\ninstall_search_all_sources = true\n` }],
+    ["pipenv install pay", { "/etc/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["pdm add pay", { "/repo/pyproject.toml": `[[tool.pdm.source]]\nname = "acme"\nurl = "${PYPI_URL}"\n` }],
+    ["pdm add pay", {}, { PDM_PYPI_URL: PYPI_URL }],
+    ["pdm add pay", { "/repo/pdm.toml": `[pypi]\nurl = "https://pypi.org/simple"\n\n[pypi.acme]\nurl = "${PYPI_URL}"\n` }],
+    ["pdm add pay", { "/home/me/.config/pdm/config.toml": `[pypi]\nurl = "${PYPI_URL}"\n` }],
+    [`pdm config pypi.url ${PYPI_URL} && pdm add pay`],
+    ["deno add npm:@acme/pay@1.0.0", { "/repo/.npmrc": `@acme:registry=${NPM_URL}\n` }],
+    ["deno run npm:pay@1.0.0", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
     ["pip install pay", { "/envs/a/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }, { VIRTUAL_ENV: "/envs/a" }],
     [`UV_INDEX_URL=${PYPI_URL} uv pip install pay`],
     ["uv add pay", {}, { UV_INDEX: `pypi=https://pypi.org/simple acme=${PYPI_URL}` }],
@@ -341,7 +355,7 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
 test("the hook reads every variable the registries are looked for in", async () => {
   const asked = new Set();
   const io = { ...world().io, env: async (name) => void asked.add(name) };
-  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
+  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay", "pipenv install pay", "pdm add pay", "deno add npm:pay@1.0.0"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
   const hook = readFileSync(new URL("../../../plugin/hooks/install-check.ts", import.meta.url), "utf8");
   assert.deepEqual([...asked].filter((name) => !hook.includes(`${name}: $.env.get('${name}')`)), []);
 });
@@ -352,6 +366,8 @@ test("a registry that serves other packages, or another program, does not keep a
     ["yarn add ansis@5.6.1", { "/repo/.yarnrc.yml": `npmScopes:\n  acme:\n    npmRegistryServer: ${NPM_URL}\n` }],
     ["uv add kleur", { "/repo/pyproject.toml": `[tool.uv.sources]\npay = { index = "acme" }\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
     ["poetry add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\npriority = "supplemental"\n` }],
+    ["pipenv install kleur", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    ["pdm add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\n` }],
     ["npm i colors@5.6.1 --registry https://registry.npmjs.org", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
     ["pip install kleur", {}, { NPM_CONFIG_REGISTRY: NPM_URL, UV_INDEX_URL: PYPI_URL }],
     ["pip install kleur", { "/repo/.venv/pip.conf": `index-url = ${PYPI_URL}` }],
@@ -798,4 +814,34 @@ test("a package installed inside WSL is told to nobody, unless the project's loc
   assert.deepEqual(await found("wsl npm ci", locked), ["evil-wsl@1.0.0 MAL-1"]);
   assert.deepEqual(locked.asked, [["npm evil-wsl@1.0.0"]]);
   assert.equal((await looked("npm i chalk", world())).isWslUnread, false);
+});
+
+test("what Pipenv, PDM and Deno install is seen", async () => {
+  for (const [command, want] of [
+    ["pipenv install requests==2.0.0 --dev", ["PyPI requests 2.0.0"]],
+    ["pipenv install --python 3.12 --categories docs requests", ["PyPI requests"]],
+    ["python -m pipenv install requests", ["PyPI requests"]],
+    ["pdm add -dG test 'requests>=2'", ["PyPI requests"]],
+    ["pdm add -p api -G web requests", ["PyPI requests"]],
+    ["deno add npm:chalk@5.6.1 jsr:@std/path", ["npm chalk 5.6.1"]],
+    ["deno install -g -A npm:@acme/x@^1/bin", ["npm @acme/x ^1"]],
+    ["deno run -A npm:cowsay hi npm:x", ["npm cowsay"]],
+    ["pipenv install", ["project /repo"]],
+    ["pipenv sync --dev", ["project /repo"]],
+    ["pdm install -p api", ["project /repo/api"]],
+    ["pipenv install -r requirements.txt", []],
+    ["pipenv install -e .", []],
+    ["pipenv run pytest", []],
+    ["pdm run install requests", []],
+    ["deno run -A main.ts npm:chalk", []],
+    ["deno task install", []],
+  ])
+    assert.deepEqual(named(command), want, command);
+  const pipfile = JSON.stringify({ _meta: { sources: [{ name: "pypi", url: "https://pypi.org/simple" }, { name: "acme", url: PYPI_URL }] }, default: { "evil-py": { index: "pypi", version: "==1.0.0" }, own: { index: "acme", version: "==2.0.0" }, local: { path: "." } }, develop: {} });
+  const pdm = '[metadata]\nlock_version = "4.5.0"\n\n[[package]]\nname = "evil-py"\nversion = "1.0.0"\nfiles = [\n    {file = "x.whl", hash = "sha256:x"},\n]\n\n[[package]]\nname = "own"\nversion = "2.0.0"\npath = "./own"\n';
+  for (const [command, files] of [["pipenv sync", { "/repo/Pipfile": "", "/repo/Pipfile.lock": pipfile }], ["pdm install", { "/repo/pyproject.toml": "[project]", "/repo/pdm.lock": pdm }]]) {
+    const w = world({ files, malware: { "evil-py@1.0.0": "MAL-1" } });
+    assert.deepEqual(await found(command, w), ["evil-py@1.0.0 MAL-1"], command);
+    assert.equal(w.asked.flat().some((q) => /own|local/.test(q)), false, command);
+  }
 });
