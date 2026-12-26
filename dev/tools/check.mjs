@@ -450,9 +450,11 @@ for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]
   });
 const testRun = process.argv.includes("--skip-node-tests") ? { status: 0 } : await quietRun("node --test", process.execPath, ["--test", ...tests], { env: box.env, signal: stop.signal }, undefined, true);
 if (testRun.verdict && !stopped) console.log(testRun.verdict);
+const left = box.left();
 box.remove();
 if (stopped) process.exit(stopped);
 if (testRun.status !== 0) problems.push("node --test failed");
+else if (left.length) problems.push(`tests left ${left.length} in the temp folder: ${left.slice(0, 10).join(", ")}. Import dev/tests/temp.mjs in the test that makes them, or delete them there`);
 
 // A check that could not run is named on the last line, and fails where the environment says it must run.
 const mustRun = (name, why, required) => (required ? problems.push(`${name} did not run (${why}) and ${required} is set`) : skipped.push(`${name}: ${why}`));

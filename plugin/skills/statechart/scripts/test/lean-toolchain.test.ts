@@ -9,9 +9,10 @@ import { extractFactsBatch, resolveToolchain } from "../lean/run.ts";
 const ok = (stdout: string) => ({ status: 0, stdout, stderr: "", error: undefined });
 const leanSays = (version: string) => ok(`Lean (version ${version.slice(1)}, x86_64-unknown-linux-gnu)\n`);
 
-test("a Lean of another version on PATH is passed over for the pinned mise install", async () => {
+test("a Lean of another version on PATH is passed over for the pinned mise install", async (t) => {
   delete process.env.LEAN_SYSROOT;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lean-mise-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
   for (const name of ["lean", "lake", "lean.exe", "lake.exe"]) fs.writeFileSync(path.join(bin, name), "");

@@ -19,6 +19,7 @@
 - The hint about reading one file at a time no longer counts `git diff --output=`, `yq -i`, `tree -o` and `fd -x` as reading.
 - TokenEconomizer: model calls paused because `claude -p` was not signed in resume by themselves. The pause ends an hour after the last refused call, so signing in is enough; `/empstack:te-config set` is no longer needed, and the notice no longer asks for it.
 - `Connect` for GPT no longer says that npm's registry did not answer, and leaves Codex as it is, when npm itself takes over 10 seconds to start on a busy computer. The 10 seconds now count from npm's request.
+- Repo tooling: a test file run by hand (`node --test <file>`) deletes the temporary folders it made, and `check.mjs` fails when a test leaves any. One file left up to 198, and a developer's temp folder held 41,000 of them, 16.7 GB.
 
 ## 0.15.51.32 (2026-12-26)
 
