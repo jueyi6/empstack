@@ -12,9 +12,11 @@ import { CLAUDE_CALLS, parseSwitches } from "../../plugin/hooks/lib/switchboard.
 import { CONTEXT_TOOL_DESCRIPTION } from "../../plugin/hooks/lib/compaction.mjs";
 import { frontmatter } from "./frontmatter.mjs";
 import { ENTRY, readRouting, routingProblems } from "./playbook-graph.mjs";
-import { hooksTypecheck } from "./hooks-typecheck.mjs";
+import { hooksTypecheck, knownErrors } from "./hooks-typecheck.mjs";
 import { scriptsTypecheck } from "./scripts-typecheck.mjs";
 import { pictures } from "../readme-art/tokens.mjs";
+import { typeProblems } from "./install-smoke.mjs";
+import { claudeSync } from "./routing/lib.mjs";
 import { moduleTest } from "./module-test.mjs";
 import { removeLeftovers, sandbox } from "./sandbox.mjs";
 import { quietRun } from "./quiet-run.mjs";
@@ -458,6 +460,12 @@ const mustRun = (name, why, required) => (required ? problems.push(`${name} did 
 const types = hooksTypecheck();
 if (types.skipped) mustRun("hooks typecheck", types.skipped, process.env.CI && "CI");
 else for (const e of types.errors) problems.push(`plugin/hooks/${e.file}: ${e.code} ${e.message}`);
+
+// Claude Code checks against its own declarations, which the stub does not hold all of; an install refuses what it finds.
+const engine = claudeSync(["--version"], { timeout: 30_000 }).status === 0 && claudeSync(["plugin", "validate", pluginRoot], { encoding: "utf8", timeout: 120_000 });
+if (!engine) mustRun("Claude Code's type check", "claude is not on PATH");
+else if (/hooks modules are turned off here/.test(`${engine.stdout}${engine.stderr}`)) mustRun("Claude Code's type check", "hooks modules are turned off here");
+else problems.push(...typeProblems(engine, knownErrors(join(root, "dev", "types", "engine-known-errors.txt"))));
 
 const scriptTypes = scriptsTypecheck();
 if (scriptTypes.skipped) mustRun("scripts typecheck", scriptTypes.skipped, process.env.CI && "CI");

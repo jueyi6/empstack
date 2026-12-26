@@ -36,8 +36,16 @@ function connecting(t, args, { env = {}, cwd } = {}) {
     lines.push(...all.map((line) => JSON.parse(line)));
     wake?.();
   });
+  let isClosed = false;
+  child.on("close", () => {
+    isClosed = true;
+    wake?.();
+  });
   const next = async () => {
-    while (!lines.length) await new Promise((resolve) => (wake = resolve));
+    while (!lines.length) {
+      if (isClosed) throw new Error("connect.mjs ended");
+      await new Promise((resolve) => (wake = resolve));
+    }
     return lines.shift();
   };
   return { child, ends: new Promise((resolve) => child.on("close", resolve)), next, type: (text) => child.stdin.write(`${text}\n`) };

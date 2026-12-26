@@ -11,7 +11,6 @@ io.ts TS2322 Type 'string | undefined' is not assignable to type 'string'.
 pretool.ts TS2345 Argument of type '…' is not assignable to parameter of type '…'.
 raise.ts TS2352 Conversion of type '{ context: string[]; }' to type 'ToolCallResult' may be a mistake because neither type sufficiently overlaps with the other.
 raise.ts TS2339 Property 'length' does not exist on type 'SessionMessagesResult | undefined[]'.
-running.ts TS18048 'task' is possibly 'undefined'.
 shared-files.ts TS2304 Cannot find name 'setTimeout'.
 sidebar.tsx TS7053 Element implicitly has an 'any' type because expression of type '…' can't be used to index type '…'.
 spawn.ts TS2345 Argument of type 'number | ""' is not assignable to parameter of type 'number'.

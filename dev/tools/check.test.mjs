@@ -135,13 +135,13 @@ test("a workflow that drops Node 24 or EMPSTACK_REQUIRE_TE is reported", () => {
   }
 });
 
-// A claude on PATH that answers `--version` with FAKE_VERSION and `plugin test` with FAKE_CODE and FAKE_STDERR.
+// A claude on PATH that answers `--version` with FAKE_VERSION, `plugin test` with FAKE_CODE and FAKE_STDERR, and `plugin validate` so with no type error.
 function fakeClaude(dir) {
   mkdirSync(dir, { recursive: true });
   if (process.platform === "win32") {
-    writeFileSync(join(dir, "claude.cmd"), '@echo off\r\nif "%~1"=="--version" exit /b %FAKE_VERSION%\r\necho %FAKE_STDERR% 1>&2\r\nexit /b %FAKE_CODE%\r\n');
+    writeFileSync(join(dir, "claude.cmd"), '@echo off\r\nif "%~1"=="--version" exit /b %FAKE_VERSION%\r\necho Validating hooks: x\r\necho %FAKE_STDERR% 1>&2\r\nexit /b %FAKE_CODE%\r\n');
   } else {
-    writeFileSync(join(dir, "claude"), '#!/bin/sh\n[ "$1" = --version ] && exit "$FAKE_VERSION"\necho "$FAKE_STDERR" >&2\nexit "$FAKE_CODE"\n', { mode: 0o755 });
+    writeFileSync(join(dir, "claude"), '#!/bin/sh\n[ "$1" = --version ] && exit "$FAKE_VERSION"\necho "Validating hooks: x"\necho "$FAKE_STDERR" >&2\nexit "$FAKE_CODE"\n', { mode: 0o755 });
   }
   return dir;
 }
@@ -162,7 +162,7 @@ test("a check that could not run is named on the last line, and EMPSTACK_REQUIRE
 
     const off = gate(dir, bin, { FAKE_CODE: "1", FAKE_STDERR: "hooks modules are turned off here" });
     assert.equal(off.status, 0, off.stdout + off.stderr);
-    assert.match(off.stdout.trim().split("\n").at(-1), /^ok: .*module test: hooks modules are turned off here/);
+    assert.match(off.stdout.trim().split("\n").at(-1), /^ok: .*Claude Code's type check: hooks modules are turned off here.*module test: hooks modules are turned off here/);
 
     const required = gate(dir, bin, { FAKE_VERSION: "1", EMPSTACK_REQUIRE_MODULE_TEST: "1" });
     assert.equal(required.status, 1, required.stdout + required.stderr);

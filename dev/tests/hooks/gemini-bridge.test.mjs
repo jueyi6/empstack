@@ -211,7 +211,10 @@ test("the process asks Google's address with the person's key and streams the an
   const start = async (key) => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("../../../plugin/hooks/gemini-bridge.mjs", import.meta.url))], { env: { ...process.env, GEMINI_API_KEY: key, GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:${google.address().port}` }, stdio: ["pipe", "pipe", "inherit"] });
     t.after(() => child.kill());
-    const next = async () => JSON.parse(await new Promise((resolve) => child.stdout.once("data", resolve)));
+    const next = async () => JSON.parse(await new Promise((resolve, reject) => {
+      child.stdout.once("data", resolve);
+      child.once("exit", (code) => reject(new Error(`gemini-bridge.mjs ended with ${code}`)));
+    }));
     return { next, ...(await next()) };
   };
   const { reason, isSignIn } = await start("bad");

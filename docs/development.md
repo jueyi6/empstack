@@ -11,7 +11,7 @@
 
 ## Testing
 
-`dev/tools/check.mjs` holds every always-loaded text to a size budget, and every pull request and every push to `main` runs the tests on Ubuntu, Windows and macOS. The one test that loads the hooks module needs the `claude` binary, which CI lacks, so CI type-checks `plugin/hooks` and a maintainer runs that test by hand (`EMPSTACK_REQUIRE_MODULE_TEST=1` fails the gate where it cannot run).
+`dev/tools/check.mjs` holds every always-loaded text to a size budget, and every pull request and every push to `main` runs the tests on Ubuntu, Windows and macOS. The test that runs the hooks module inside Claude Code needs the `claude` program, which the test job in CI lacks, so there `plugin/hooks` is type-checked and a maintainer runs that test by hand (`EMPSTACK_REQUIRE_MODULE_TEST=1` fails the gate where it cannot run).
 
 ## Layout
 

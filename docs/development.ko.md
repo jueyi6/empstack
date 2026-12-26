@@ -11,7 +11,7 @@
 
 ## 테스트
 
-`dev/tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다. 훅 모듈을 실제로 불러오는 테스트 하나는 `claude` 실행 파일이 있어야 하는데 CI에는 없으므로, CI는 `plugin/hooks`를 타입 검사하고 그 테스트는 관리자가 직접 돌립니다(`EMPSTACK_REQUIRE_MODULE_TEST=1`이면 돌릴 수 없는 곳에서 검사가 실패합니다).
+`dev/tools/check.mjs`가 항상 실리는 글마다 크기 상한을 지키고, 풀 리퀘스트마다 그리고 `main` 푸시마다 Ubuntu, Windows, macOS에서 테스트를 돌립니다. 훅 모듈을 Claude Code 안에서 돌리는 테스트는 `claude` 실행 파일이 있어야 하는데 CI의 테스트 작업에는 없으므로, CI는 `plugin/hooks`를 타입 검사하고 그 테스트는 관리자가 직접 돌립니다(`EMPSTACK_REQUIRE_MODULE_TEST=1`이면 돌릴 수 없는 곳에서 검사가 실패합니다).
 
 ## 폴더 구성
 
