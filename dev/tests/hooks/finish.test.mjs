@@ -593,6 +593,17 @@ test("Stop: tasks an interrupted request left are not sent back, unless this req
   assert.match(stop([...before, moved("1", "completed"), said("Wrote it.")]), /open items:\n- Run it \(pending\)\n/);
 });
 
+test("Stop: a long line without a break takes no time to read for a question", () => {
+  const { prompt, stop } = lab();
+  for (const [i, word] of ["should `a` ", "please run ", "which one ", "ますか。", "# a\n\n"].entries()) {
+    prompt("Do the thing.", `p${i}`);
+    const text = word.repeat(15000);
+    const start = Date.now();
+    stop([plan("completed", "in_progress", "pending"), said(text)], { last_assistant_message: text });
+    assert.ok(Date.now() - start < 3000, `${word}: ${Date.now() - start} ms`);
+  }
+});
+
 test("Stop: a turn that ends by asking the person waits with its plan open, wherever the question stands in its closing lines", () => {
   const { prompt, stop } = lab();
   const ends = (text) => stop([plan("completed", "in_progress", "pending"), said(text)], { last_assistant_message: text });
@@ -646,6 +657,25 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     "진행할까요?~",
     "请选择 A 或 B。",
     "진행할까요?😊",
+    "Which one do you want:\n\n- A\n- B",
+    "Which database do you want me to use:\n- Postgres\n- SQLite\n\nI would take SQLite.",
+    "Should I:\n\n1. drop the table\n2. keep it",
+    "어느 쪽으로 할까요:\n\n- A\n- B",
+    "어느 쪽으로 할까요?\n\n**A안** 빠르지만 위험해요. 되돌리기 어려워요.\n\n**B안** 느리지만 안전해요.\n\n추천은 B안이에요.",
+    "어느 쪽으로 할까요?\n\n### A안\n빠름. 위험.\n\n### B안\n느림. 안전.",
+    "Which way should I go?\n\n## Keep the queue\n\nIt works today. It is slow.\n\n## Drop the queue\n\nIt is fast. It needs a week.\n\nI would keep it.",
+    "이 명령을 직접 실행해 주세요.\n\n```\nsudo systemctl restart x\n```\n\n끝나면 이어서 할게요.\n\n그동안 2단계는 열어 둘게요.",
+    "Please run this:\n\n```\nsudo systemctl restart x\n```\n\nI'll continue once it is done.\n\nStep 2 stays open until then.",
+    "Should I run this for you?\n\n```\nrm -r build\n```\n\nIt takes the old files away.\n\nThey come back with the next build.",
+    "どちらにしますか。\n\n1. A\n2. B",
+    "どちらにしますか。\n\n- A\n- B\n\nおすすめはAです。",
+    "このまま進めてもよろしいでしょうか。",
+    "どちらか選んでください。",
+    "決まりましたらお知らせください。",
+    "このコマンドを実行してください。",
+    "Should I use `foo?`",
+    "Two names fit. Do you want `foo` or **`bar?`**",
+    "Is the cache on in your setup? Let me check the rest meanwhile.",
     "어느 걸로 할까요?\n\n**A안**: 빨라요.\n\n**B안**: 안전해요.\n\n**C안**: 싸요.",
   ];
   const goesOn = [
@@ -674,6 +704,18 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     "Step 3 is next.\n\nSources: https://a.test/what?",
     "Why did it fail? The path was wrong. Step 3 is next.\n\nSources: https://a.test/x",
     "なぜ失敗？パスが違った。直した。次は3です。",
+    "なぜ失敗したのでしょうか。パスが違いました。",
+    "ボタンを「選んでください」に直しました。次は3です。",
+    "3を続けます。少々お待ちください。",
+    "Now going to step 3: does the cache evict? Let me check that next.",
+    "Is the cache stale? I'll look at the keys now.",
+    "캐시가 비워지나요? 확인해 볼게요.",
+    "What changed?\n\n### Parser\nIt reads tabs.\n\n### CLI\nIt has a flag.",
+    "What's next?\n\n**Step 3** The cache.\n\n**Step 4** The docs.",
+    "Does it work?\n\n```\nok 1\n```\n\nYes.\n\nStep 3 is next.",
+    "앱을 다시 시작해 주세요.\n\n```\nnpm start\n```\n\n남은 3단계는 이어서 할게요.\n\n2단계는 끝났어요.",
+    "Renamed the test to `does it work?`",
+    "Here is what I do next:\n\n- step 3",
   ];
   // Three plan reminders a request, so each text has a request of its own.
   for (const [i, text] of waits.entries()) {

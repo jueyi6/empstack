@@ -490,6 +490,12 @@ const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 const QUESTION = /(?:[?؟][)\]*_"'”’!~…]*(?:<\/\w+>)*(?=\s|$|\p{Extended_Pictographic})|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/u;
 // "Why did it fail? The path was wrong." asks nobody. A question about the person, or about what to do, does.
 const RHETORICAL = /(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|should|shall|can i|may i)\b|(?:볼|할|드릴|갈|고칠|찾을)까|셨|시나|시는|세요))[^.!?？\n]*(?:\bwhy\b|\bwhat(?:'?s next| was| caused| went| remains)\b|왜|원인|남은)[^.!?？\n]*[?？]\s+(?![^?？]*(?:\bi need\b|알아야|필요))[^?？\s][^?？]*$/i;
+// "Does the cache evict? Let me check that next." asks nobody either.
+const SELF_ANSWERED = new RegExp(
+  String.raw`(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|should|shall|want|can i|may i)\b|[볼할릴갈칠을]까|셨|시겠|세요))[^.!?？\n]*[?？]["')*_]*\s+` +
+    String.raw`(?:(?:(?:so|now|then|next),? )?(?:let me|let's|i(?:'ll| will|'m going to| am going to)) (?:\w+ ){0,2}?(?:check|look|see|find|test|try|verify|measure|read|dig|investigate|trace)\b|[^.?？\n]{0,60}(?:확인|살펴|찾아|알아|조사|측정)[^.?？\n]{0,8}(?:볼게|보겠|봅니다|할게|하겠|합니다))[^?？]*$`,
+  "i",
+);
 // Words that ask for an answer. A bare "…해 주세요" asks for one only where the reply ends on it, or where what comes next waits
 // for it: "Restart the app. I go on with step 3" waits for nothing.
 const DO = String.raw`(?<!(?:기다려|참고해?|양해해?|이해해?|유의해?|주의해?)\s?)(?:주세요|주십시오|주시기 바랍니다|부탁(?:드려요|드립니다|해요))`;
@@ -500,13 +506,18 @@ const REQUEST = new RegExp(
     String.raw`[할갈볼쓸을]지\s?(?:알려|골라|정해|말해)\s?줘요`,
     String.raw`(?:붙여|보내|보여|적어|공유해)\s?주[세시십]`,
     String.raw`(?:답|답변|회신|선택|결정|확인|승인|말씀|의견)[을만]?\s?(?:좀\s?)?(?:주[세시십면]|부탁|바람|바랍니다)`,
-    String.raw`(?:답|답변|회신)[을만]?\s?기다|(?:할|볼|갈|드릴)까요?[\s.!~)*_]*$|教えて(?:ください|下さい)|请(?:告诉|选择|确认|回复)`,
+    String.raw`(?:답|답변|회신)[을만]?\s?기다|(?:할|볼|갈|드릴)까요?[\s.!~)*_]*(?:[:：][ \t]*(?:\n|$)|$)|请(?:告诉|选择|确认|回复)`,
+    String.raw`(?:^|[。！？!?\n])(?![^。！？!?\n]*(?:なぜ|どうして|原因|何が))[^。！？!?\n]*(?:ます|ました|です|でしょう|ましょう|ません)か(?:。[^。]*)?。?[\s*_)]*$`,
+    String.raw`(?:教えて|選んで|決めて|答えて|知らせて|選択して|指定して|返信して|回答して|お知らせ|お選び)(?:ください|下さい|いただけ)`,
+    String.raw`(?:て|で|[おご][^\s。]{1,6})(?<!待って|にして|注意して|お待ち|ご了承|ご注意)(?:ください|下さい)[。！!\s*_)]*$`,
     String.raw`${DO}[\s.!~…)*_]{0,40}$`,
     String.raw`${DO}[.!)*_\s]{1,40}[^.\n]{0,80}(?:(?:면|야|[^이\s]\s?[후뒤]에?)\s${GO_ON}|면\s?(?:됩니다|돼요|된다|됨))`,
     String.raw`주(?:시면|셔야)\s${GO_ON}`,
-    String.raw`\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide|approve|allow|grant)|waiting (?:for|on) you(?:r answer| to)?|it'?s up to you|please [^.\n]*\bthen i(?:'ll)?)\b`,
+    String.raw`\b(?:let me know|please (?:choose|pick|confirm|decide|tell|reply|send|provide|approve|allow|grant)|waiting (?:for|on) you(?:r answer| to)?|it'?s up to you|please [^.\n]{0,200}\bthen i(?:'ll)?)\b`,
     String.raw`(?:^|[.!?:;,\n*_(—–-]\s*|\b(?:please|and|just|then|or|so|you|you to)\s+)tell me (?:which|whether|what|where|when|if|how)\b`,
-    String.raw`(?:^|[.!?\n*_]\s*)(?:(?:reply|answer|respond) with|(?:pick|choose) (?:one|either|between)|(?:which|what) (?:should|do you|would you)\b[^.\n]*:\s*$)`,
+    String.raw`(?:^|[.!?\n*_]\s*)(?:(?:reply|answer|respond) with|(?:pick|choose) (?:one|either|between))`,
+    String.raw`(?:^|[.!?\n*_]\s*)(?:(?:which|what|where|when|how)\b[^.:\n]{0,60}? )?(?:should|shall|do|would) (?:i|we|you)\b[^.\n]*:[ \t*_]*(?:\n|$)`,
+    String.raw`\bplease (?!note)[^.\n]{0,200}[.:]\s{1,40}(?=[^.\n]{0,80}\bi(?:'ll| will| can)? (?:go on|continue|carry on|start|finish|proceed|resume)\b)[^.\n]{0,80}\b(?:once|when|after|as soon as)\b`,
     String.raw`\bi (?:still )?need your (?:approval|answer|decision|choice|confirmation|permission|go-ahead|input)\b`,
     String.raw`\byour (?:call|choice|decision)(?=\s*(?:[.,:;!–—-]|$)|\s+(?:whether|which|to make)\b)`,
   ].join("|"),
@@ -514,18 +525,57 @@ const REQUEST = new RegExp(
 );
 // Text a reply quotes, such as a label it changed.
 const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|(?<![\p{L}\p{N}])['‘][^'’\n]*['’]/gu;
-const NOT_SAID = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+const BLOCK = /```[\s\S]*?(?:```|$)/g;
+const INLINE = /`[^`\n]*`/g;
+// "Should I use `foo?`": the mark in the code ends the question.
+const ASKS_IN_CODE = /((?:^|[.!?\n]\s*)[*_]*(?:should|shall|can i|may i|do you|would you|want|which|what about|how about)\b[^.!?\n`]{0,200}(?:`[^`\n]*`[^.!?\n`]{0,200}){0,5}?)`[^`\n]*[?？]`(?=[\s*_)]*(?:\n|$))/gi;
 // The sources a reply ends on: their line or heading, and the list or links under it.
 const SOURCES = /(?:^|\n)[ \t#>*_-]*(?:sources|출처)[*_]*(?:[ \t]*[:：].*|[ \t]*)(?:\n[ \t]*(?:(?:[-*•]|\d+[.)])[ \t].*|(?:\[|<?https?:).*)?)*$/i;
 const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s|[*_]*(?:(?:option|옵션)\s*[A-Z\d]|[A-Z\d]안)[*_]*\s*[:：(—–-])/i;
 
-// Whether a reply asks the person in its last two paragraphs, its sources and the options it lists aside.
+// A question only the person can answer.
+const TO_PERSON = /(?:\b(?:you|your|should|shall|can i|may i|which (?:one|way|option))\b|[볼할릴갈쓸]까|시겠|세요|실래|어느|どちら|どれ|ますか|でしょうか|哪|吗)/i;
+// The question or the line with a colon that a paragraph ends on, "" where it ends on something else.
+function lastAsked(paragraph) {
+  let end = paragraph.length;
+  while (")]*_ ".includes(paragraph[end - 1] ?? "x")) end--;
+  if (!"?？:：。".includes(paragraph[end - 1] ?? "x")) return "";
+  let start = end - 1;
+  while (start > 0 && !".!?？。\n".includes(paragraph[start - 1])) start--;
+  return paragraph.slice(start, end);
+}
+const LABEL = /^(?:#{1,6}\s|\*\*[^*\n]+\*\*|__[^_\n]+__)/;
+const isTitle = (p) => /^#{1,6}\s.*$/.test(p);
+
+// Leaves out the options that follow a question as headings or as paragraphs with a bold name, each with its text.
+function withoutOptions(paragraphs) {
+  const at = paragraphs.findLastIndex((p) => TO_PERSON.test(lastAsked(p)) && !RHETORICAL.test(`${p} x`));
+  if (at < 0) return paragraphs;
+  let end = at;
+  let count = 0;
+  for (let i = at + 1; i < paragraphs.length && i <= end + 2; i++) {
+    if (!LABEL.test(paragraphs[i])) continue;
+    count++;
+    end = isTitle(paragraphs[i]) ? i + 1 : i;
+  }
+  return count > 1 ? [...paragraphs.slice(0, at + 1), ...paragraphs.slice(end + 1)] : paragraphs;
+}
+
+const CODE_MARK = "\0";
+// Whether a reply asks the person in its last two paragraphs, its sources and the options it lists aside. What it asks above a block of code,
+// such as a command to run, may have two paragraphs after it.
 function asksPerson(text) {
   const isSaid = (line) => !OPTION.test(line) || QUESTION.test(line.trimEnd());
-  const paragraphs = text.replace(NOT_SAID, " ").trimEnd().replace(SOURCES, "").split(/\n\s*\n/).map((p) => p.split("\n").filter(isSaid).join("\n").trim());
-  const last = paragraphs.filter(Boolean).slice(-2);
-  const isAsked = (p) => QUESTION.test(p) && !RHETORICAL.test(p);
-  return last.some(isAsked) || REQUEST.test(last.join("\n\n").replace(QUOTED, " "));
+  const said = text.replace(BLOCK, `\n\n${CODE_MARK}\n\n`).replace(ASKS_IN_CODE, "$1?").replace(INLINE, " ").trimEnd().replace(SOURCES, "");
+  const all = said.split(/\n\s*\n/).map((p) => p.split("\n").filter(isSaid).join("\n").trim()).filter(Boolean);
+  const paragraphs = withoutOptions(all.filter((p) => p !== CODE_MARK));
+  const last = paragraphs.slice(-2);
+  const above = paragraphs.at(-3);
+  const isAsked = (p) => QUESTION.test(p) && !RHETORICAL.test(p) && !SELF_ANSWERED.test(p);
+  if (last.some(isAsked)) return true;
+  const isAboveCode = above !== undefined && all[all.lastIndexOf(above) + 1] === CODE_MARK;
+  if (isAboveCode && /[?？]$/.test(lastAsked(above)) && TO_PERSON.test(lastAsked(above))) return true;
+  return REQUEST.test((isAboveCode ? [above, ...last] : last).join("\n\n").replace(QUOTED, " "));
 }
 
 // A turn that ends on a question waits for the person's answer. One that started or messaged a nested session waits
