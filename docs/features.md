@@ -293,11 +293,11 @@ Gemini:
 
 ### Delegation approval
 
-By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, the first subagent waits for your yes after the plan. A dialog names the model that subagent will run on, and a model you pick there holds for reviewers too. Agents that a workflow (the `Workflow` tool) starts do not ask.
+By default the lead states its delegation plan in one sentence and spawns. With `subagent approval: on` in the switchboard, in a session that opened the `empstack` skill, the first subagent waits for your yes after the plan. A dialog names the model that subagent will run on, and a model you pick there holds for reviewers too. Agents that a workflow (the `Workflow` tool) starts do not ask.
 
 ### Spawn guard
 
-By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that. In a session that uses the empstack skill, a subagent that may start none does not get the `Agent` tool at all, which saves about 3,600 characters in each of its requests.
+By default only autopilot's PR owners may start agents of their own. The `nested subagents` setting changes that. Both hold only in a session that opened the `empstack` skill. There, a subagent that may start none does not get the `Agent` tool at all, which saves about 3,600 characters in each of its requests.
 
 ### File collisions
 

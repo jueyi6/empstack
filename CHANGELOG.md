@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The steps for removing empstack say to press `forbid` beside `nested sessions start sessions` first. Without it, the sentence that lets auto mode start sessions stays in `settings.json`. They also say that secret masking ends with empstack.
+- The docs, setup and the note at session start say that `subagent approval` and `nested subagents` hold only in a session that opened the `empstack` skill, and that `mode` is read with it.
+
 ## 0.15.51.32 (2026-12-26)
 
 ### Fixed
