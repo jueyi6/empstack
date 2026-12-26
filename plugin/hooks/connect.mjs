@@ -50,6 +50,9 @@ async function npm(args, limit) {
   return { text: said[0].trim(), failure: code === 0 ? undefined : (said[1].split("\n").find((line) => line.trim())?.trim() ?? code) };
 }
 
+// npm can end well without the platform's part of Codex, which leaves a `codex` that does not start.
+const runs = (codex) => new Promise((resolve) => spawn(codex, ["--version"], { stdio: "ignore", timeout: ANSWERS_MS, windowsHide: true }).on("error", () => resolve(false)).on("close", (code) => resolve(code === 0))).catch(() => false);
+
 // Into a folder of empstack's own, since npm's shared one can need an administrator. The sign-in is Codex's, so a Codex installed later has it too.
 // With a `limit` the registry is asked for the newest version first, so that a person with a Codex that works waits no longer than that for one that never answers.
 async function install(limit) {
@@ -59,7 +62,7 @@ async function install(limit) {
   await mkdir(home, { recursive: true });
   const newest = limit === undefined ? {} : await npm(["view", "@openai/codex@latest", "version"], limit);
   const mine = await readFile(join(home, "node_modules", "@openai", "codex", "package.json"), "utf8").then((text) => JSON.parse(text).version).catch(() => undefined);
-  const isNewest = before !== undefined && mine !== undefined && newest.text === mine;
+  const isNewest = before !== undefined && mine !== undefined && newest.text === mine && (await runs(program));
   const { failure } = newest.failure || isNewest ? newest : await npm(["install", "--prefix", home, "--no-audit", "--no-fund", ...(before ? ["--fetch-retries=1"] : []), "@openai/codex@latest"]);
   const installed = failure === undefined ? await find() : undefined;
   if (!installed) throw new Error(`Codex could not be ${before ? "updated" : "installed"}: ${failure ?? "npm left no program"}`);
