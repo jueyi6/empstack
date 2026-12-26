@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `watch-pr` no longer calls a PR READY in the gap between two CI jobs where one waits for the other, or a minute into a commit whose CI is slow to start although the PR had CI before. READY now comes a minute after the last change of the checks, and after five minutes where the PR had CI and the new commit shows none.
 - The steps for removing empstack say to press `forbid` beside `nested sessions start sessions` first. Without it, the sentence that lets auto mode start sessions stays in `settings.json`. They also say that secret masking ends with empstack.
 - The docs, setup and the note at session start say that `subagent approval` and `nested subagents` hold only in a session that opened the `empstack` skill, and that `mode` is read with it.
 
