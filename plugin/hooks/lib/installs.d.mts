@@ -11,4 +11,4 @@ export type InstallIo = {
 }
 export function mayInstall(command: string): boolean
 export function installsIn(command: string, cwd: string, home: string, isPowerShell?: boolean): Install[]
-export function malwareInstalled(installs: Install[], io: InstallIo, home: string): Promise<{ malware: Malware[]; unread: string[]; unasked: string[]; isAllOwn: boolean; error?: unknown }>
+export function malwareInstalled(installs: Install[], io: InstallIo, home: string): Promise<{ malware: Malware[]; unread: string[]; unasked: string[]; isAllOwn: boolean; isWslUnread: boolean; error?: unknown }>

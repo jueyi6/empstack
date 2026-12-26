@@ -54,7 +54,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   const registries = asker($, ANSWER_MS, REGISTRIES_MS)
   const osv = asker($, ANSWER_MS, REGISTRIES_MS + ANSWER_MS)
   const settings = await settingsIn($)
-  const { malware, unread, unasked, isAllOwn, error } = await malwareInstalled(installs, {
+  const { malware, unread, unasked, isAllOwn, isWslUnread, error } = await malwareInstalled(installs, {
     // A lock file can be larger than one read gives.
     bytes: async (path: string) => {
       const stat = await $.fs.stat(path).catch(() => undefined)
@@ -72,6 +72,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
     return installDenial(malware)
   }
   if (isAllOwn) $.ui.toast(words.installOwn)
+  if (isWslUnread) $.ui.toast(words.installWsl)
   if (unread.length) $.ui.toast(words.installUnread(unread.join(', ')))
   if (unasked.length) $.ui.toast(words.installUnasked(unasked))
 }

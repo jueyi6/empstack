@@ -249,6 +249,7 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
     [`pip config set global.index-url ${PYPI_URL} && pip install pay`],
     ["pip3 install pay", { "/etc/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
     [". .venv/bin/activate && pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["uv run pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
     ["pip install pay", { "/envs/a/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }, { VIRTUAL_ENV: "/envs/a" }],
     [`UV_INDEX_URL=${PYPI_URL} uv pip install pay`],
     ["uv add pay", {}, { UV_INDEX: `pypi=https://pypi.org/simple acme=${PYPI_URL}` }],
@@ -756,4 +757,45 @@ test("an install behind a variable set from a substitution, or behind a program 
   ])
     assert.deepEqual(named(command), ["npm chalk"], command);
   for (const command of ['X="$(npm root -g)/npm" i chalk', "tmux kill-session -t npm", "flock 9; echo npm i chalk", 'git commit -m "$(date)/npm" i chalk', "tmux new -d -s npm; tmux ls"]) assert.deepEqual(named(command), [], command);
+});
+
+test("an install that another program starts is seen", () => {
+  for (const [command, want, isPowerShell] of [
+    ["uv run pip install rich", ["PyPI rich"]],
+    ["uv run --with x -q pip install rich", ["PyPI x", "PyPI rich"]],
+    ["uv run -m pip install rich", ["PyPI rich"]],
+    ["uv run python -m pip install rich", ["PyPI rich"]],
+    ["poetry run pip install rich", ["PyPI rich"]],
+    ["pipenv run pip install rich", ["PyPI rich"]],
+    ["conda run -n env --no-capture-output pip install rich", ["PyPI rich"]],
+    ["uv run bash -c 'npm i chalk'", ["npm chalk"]],
+    ["npx npm i chalk", ["npm npm", "npm chalk"]],
+    ["npx -y pnpm@9 add chalk", ["npm pnpm 9", "npm chalk"]],
+    ["npx --package=yarn yarn add chalk", ["npm yarn", "npm chalk"]],
+    ["npx -p yarn -c 'yarn add chalk'", ["npm chalk", "npm yarn"]],
+    ["npm exec -- pnpm add chalk", ["npm pnpm", "npm chalk"]],
+    ["wsl npm i chalk", ["npm chalk"]],
+    ["wsl -d Ubuntu -e bash -lc 'npm i chalk'", ["npm chalk"]],
+    ["P=chalk; npx pnpm add $P", ["npm pnpm", "npm chalk"]],
+    ["npx pnpm install && npm ci", ["npm pnpm", "project /repo", "project /repo"]],
+    ["poetry -C web run npm ci; npm ci", ["project /repo/web", "project /repo"]],
+    ["Start-Process npm.cmd -ArgumentList 'i','chalk'", ["npm chalk"], true],
+    ["Start-Process -FilePath npm -ArgumentList @('i', 'chalk') -Wait -NoNewWindow", ["npm chalk"], true],
+    ["Start-Process npm -ArgumentList 'ci' -WorkingDirectory web; npm ci", ["project /repo/web", "project /repo"], true],
+    ["Start-Process cmd -ArgumentList '/c npm i chalk'", ["npm chalk"], true],
+  ])
+    assert.deepEqual(named(command, isPowerShell), want, command);
+  for (const command of ["uv run pytest pip install rich", "poetry run python a.py pip install rich", "npx -y cowsay npm i chalk", "conda install pip", "uv run --with x pytest", "wsl ls npm"])
+    assert.deepEqual(named(command).filter((one) => /rich|chalk|project/.test(one)), [], command);
+});
+
+test("a package installed inside WSL is told to nobody, unless the project's lock says that it is public", async () => {
+  const w = world();
+  const { isWslUnread, isAllOwn } = await looked("wsl npm i acme-pay@1.0.0; wsl bash -c 'pip install acme-pay'", w);
+  assert.deepEqual([isWslUnread, isAllOwn, w.asked], [true, false, []]);
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/evil-wsl": { version: "1.0.0", resolved: "https://registry.npmjs.org/evil-wsl/-/evil-wsl-1.0.0.tgz" }, "node_modules/acme-pay": { version: "1.0.0" } } });
+  const locked = world({ files: { "/repo/package.json": "{}", "/repo/package-lock.json": lock }, malware: { "evil-wsl@1.0.0": "MAL-1" } });
+  assert.deepEqual(await found("wsl npm ci", locked), ["evil-wsl@1.0.0 MAL-1"]);
+  assert.deepEqual(locked.asked, [["npm evil-wsl@1.0.0"]]);
+  assert.equal((await looked("npm i chalk", world())).isWslUnread, false);
 });
