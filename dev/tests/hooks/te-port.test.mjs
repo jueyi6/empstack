@@ -163,6 +163,8 @@ test("a pass says nothing of tests that it did not run, or ran in another way", 
     ["pytest -m slow", "pytest"], ["ruby -Itest test/b_test.rb", "ruby -Itest test/b_test.rb -n test_reads"], ["pytest tests/ab", "pytest tests/a"], ["npm run test:e2e", "npm run test"], ["yarn workspace web test", "yarn test"], ["pnpm --filter web test", "pnpm test"], ["npx playwright test", "npm test"],
     ["cd packages/b && npx jest b", "cd packages/a && npx jest"],
   ]) assert.equal(alternate(red, green), "nudge", `${red}, ${green}`);
+  // Red alone and green in the suite with no edit in between: the test leans on the others.
+  assert.equal(alternate("npx jest src/b.test.js", "npx jest", []), "nudge");
   const install = Array.from({ length: 9 }, () => [edit("package.json"), failed("npm install foo", "npm error code E404"), ran("npm install", "up to date")]).flat();
   assert.equal(decisions(install).found[0]?.action, "nudge");
 });

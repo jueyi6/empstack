@@ -110,8 +110,9 @@ function progress(st, place, { how, n }) {
   st.fails_left[place] = { ...fewest, [how]: Math.min(n, fewest[how] ?? n) };
 }
 
-// The failed run `key`, named as the run `ran` in its folder when a pass of that covers it.
-const coveredAs = (st, key, ran, covers) => (covers.some((name) => st.fail_reach[key]?.includes(name)) ? key.replace(/^[^/]*/, ran) : key);
+// The failed run `key`, named as the run `ran` in its folder when a pass of that covers it. With no edit since a failure, a part that is red alone
+// leans on the other tests.
+const coveredAs = (st, key, ran, covers) => (!st.since && covers.some((name) => st.fail_reach[key]?.includes(name)) ? key.replace(/^[^/]*/, ran) : key);
 
 // Adds one call to the state. `wrote` names the files its shell command wrote. `change` is "edit", or "undo" when the call only put files back.
 export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass, covers, within }, wrote, change) {

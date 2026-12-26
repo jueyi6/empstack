@@ -258,7 +258,7 @@ class SpiralState:
         the output's own markers decide. empstack: `work` names what a command ran and `folder`
         where, if its `cd` says, from the innermost folder out; once it passes, or fewer failures are left than ever before,
         the failures it had are over and count no more. So they are when a wider run passes (one of its `covers` is `within` the
-        failed one's), but not when files were only put back (`change` is "undo", for an edit "edit")."""
+        failed one's) after an edit, but not when files were only put back (`change` is "undo", for an edit "edit")."""
         self.turns += 1
         ran = _digest(work) if work else ""  # empstack
         place = "/".join([ran] + [_digest(part) for part in folder.split("/")]) if ran and folder else ran  # empstack
@@ -267,7 +267,8 @@ class SpiralState:
         elif change and self.since == "failed":  # empstack
             self.since = "undone"  # empstack
         if ran and failed is False and self.since != "undone":  # empstack: `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any
-            passed = {_digest(name) for name in covers}  # empstack
+            # With no edit since a failure, a part that is red alone leans on the other tests.
+            passed = set() if self.since else {_digest(name) for name in covers}  # empstack
             for key in list(self.fail_runs):  # empstack
                 known, slash, where = key.partition("/")  # empstack
                 at = (ran if passed.intersection(self.fail_reach.get(key, ())) else known) + slash + where  # empstack
