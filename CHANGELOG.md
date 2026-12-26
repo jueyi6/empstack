@@ -24,6 +24,7 @@
 - A test run that Claude pipes into `tee`, `grep` or another filter shows its output while it runs, about a second behind. It showed nothing until the end, so a slow run in the background looked hung.
 - In a command that also pipes a test run, `command -v pytest`, `type -p` and `which` give the path of the installed program. They gave the bare name, so `[ -x "$(command -v pytest)" ]` said an installed pytest was missing.
 - Code that Claude writes with a shell heredoc gets its bug review in more spellings: `cat >| file`, `/bin/cat >`, a path with `$PWD` or a variable the same command set, or one quoted in part. It counted as no code.
+- The bug review and `simplify` are asked for by what a request left in its files. Lines taken back with `git checkout`, `git stash`, `sed -i` or a script started a review of an empty diff. A heredoc whose command then failed, such as a write with its failing test in one call, counted as no code, and one over a file that was there counted every line of it.
 
 ## 0.15.51.32 (2026-12-26)
 

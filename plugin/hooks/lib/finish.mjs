@@ -5,7 +5,7 @@ import { HEAD as LANGUAGE_HEAD, MINIMUM, REPLY_LETTERS, asksOtherLanguage, share
 import { readLanguage } from "./language-names.mjs";
 import { agentFile, isNotification, isPrompt, opensTurn, readLines, startedBySession, textOf, toolUses } from "./lines.mjs";
 import { repoRoot, scan, unvisitedUses } from "./reach.mjs";
-import { folded, within } from "./paths.mjs";
+import { folded, parent, within } from "./paths.mjs";
 import { PLAN_TOOLS } from "./plan.mjs";
 import { addedText, isThrowaway } from "./prose.mjs";
 import { facts, readDoc, saveFact } from "./session.mjs";
@@ -156,7 +156,7 @@ function* heredocWrites(command, cwd) {
     const cat = CAT.exec(line);
     const [, how, path] = TEE_TO.exec(line) ?? (cat && REDIRECT.exec(line.slice(cat.index + cat[0].length))) ?? [];
     const file = path && shellPath(alone, index + before.length, path, cwd);
-    if (file) yield { index, file, added: text, isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
+    if (file) yield { index, file, added: text, isWhole: !how?.startsWith(">>") && !how?.startsWith("-a"), isBlind: true };
   }
 }
 
@@ -197,7 +197,8 @@ function* moves(command, cwd) {
   }
 }
 
-// What each call wrote or moved, in order: the lines it added and took out, or with `isWhole` the file's whole text. Of a call that failed, only its moves, as `mv a b && npm test` may have moved.
+// What each call wrote or moved, in order: the lines it added and took out, or with `isWhole` the file's whole text. `isBlind`: over what, if anything, is not known.
+// A shell command that failed may have written and moved before that, so what is there in the end tells.
 function* changes(lines, cwd) {
   const { results } = scan(lines);
   const cwds = new Map();
@@ -211,11 +212,11 @@ function* changes(lines, cwd) {
   for (const { id, name, input } of toolUses(lines)) {
     const result = results.get(id);
     if (!result) continue;
-    const { failed, original } = result;
+    const { failed, ran, original } = result;
     if (name === "Bash" || name === "PowerShell") {
       const command = String(input?.command ?? "");
       const from = cwds.get(id) ?? cwd;
-      const found = [...(failed || name !== "Bash" ? [] : heredocWrites(command, from)), ...moves(command, from)];
+      const found = [...((failed && !ran) || name !== "Bash" ? [] : heredocWrites(command, from)), ...moves(command, from)];
       for (const change of found.sort((a, b) => a.index - b.index)) yield { ...change, at: times.get(id), failed };
     } else if (!failed) yield { at: times.get(id), file: String(input?.file_path ?? ""), added: addedText(name, input, original), removed: removedText(name, input, original), isWhole: name === "Write" && typeof original !== "string" };
   }
@@ -252,10 +253,10 @@ async function countCode(transcripts, cwd, io) {
       await applyMove(byFile, change, io);
       continue;
     }
-    const { file, added, removed, isWhole } = change;
+    const { file, added, removed, isWhole, isBlind } = change;
     if (!CODE.test(file) || THROWAWAY.test(file)) continue;
     const seen = byFile.get(folded(file));
-    const at = seen && !isWhole ? seen : { file: seen?.file ?? file, n: 0, added: new Map() };
+    const at = seen && !isWhole ? seen : { file: seen?.file ?? file, n: 0, added: new Map(), isBlind };
     for (const line of linesOf(removed)) {
       const n = at.added.get(line);
       if (!n) continue;
@@ -275,6 +276,44 @@ async function countCode(transcripts, cwd, io) {
 const total = (byFile) => [...byFile.values()].reduce((sum, f) => sum + f.n, 0);
 const IN_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?=[\\/])/;
 
+const wordsOf = (text) => text.replace(/[^\p{L}\p{N}_]+/gu, "");
+
+// How many of the lines a request added to a file are in `text`, what the file holds now, and were not in `before`. Compared by their words
+// alone, wherever a formatter broke the lines; those without any, such as `}`, count in proportion,
+// and so do those past the first thousand or so, each of which may take a search through the whole file.
+function linesLeft(added, text, before) {
+  const old = Map.groupBy(linesOf(before), (line) => line);
+  const now = wordsOf(text);
+  const step = Math.ceil(added.size / 1000);
+  let [all, worded, kept] = [0, 0, 0];
+  let i = 0;
+  for (const [line, times] of added) {
+    const n = Math.max(0, times - (old.get(line)?.length ?? 0));
+    all += n;
+    const words = i++ % step ? "" : wordsOf(line);
+    if (!words) continue;
+    worded += n;
+    if (now.includes(words)) kept += n;
+  }
+  return worded ? Math.round((all * kept) / worded) : all;
+}
+
+// Whether a commit was made and another branch checked out after it, which takes the lines out of the files but not out of the work.
+function wentToBranch(transcripts) {
+  const commands = transcripts.flatMap((lines) => [...toolUses(lines)].filter((u) => u.name === "Bash" || u.name === "PowerShell").map((u) => String(u.input?.command ?? ""))).join("\n");
+  const commit = /\bgit\b[^\n;&|]{0,200}?\scommit\b/.exec(commands);
+  return Boolean(commit) && /\bgit\b[^\n;&|]{0,200}?\s(?:checkout|switch)\s+(?!--\s)/.test(commands.slice(commit.index));
+}
+
+const GIT_MS = 2000;
+// A file's text in the commit that was checked out when the request began, "" for one that was not in it.
+async function textBefore(file, since, io) {
+  const dir = parent(file);
+  const at = Date.parse(since) ? `HEAD@{${since.replace(/\.\d+Z$/, "Z")}}` : "HEAD";
+  const shown = await io.git(["-C", dir, "show", `${at}:./${file.slice(dir.length).replace(/^[\\/]/, "")}`], GIT_MS);
+  return shown?.status === 0 ? shown.stdout : "";
+}
+
 // The code this request leaves behind in the project, by file. The project is the checkout, since the shell may stand in a subfolder.
 // A file that is gone does not count; one from a worktree merged and removed counts as the project's.
 async function codeLeft(transcripts, input, io) {
@@ -282,11 +321,17 @@ async function codeLeft(transcripts, input, io) {
   const left = new Map();
   if (total(byFile) < BUG_REVIEW_LINES) return { root: input.cwd, byFile: left };
   const root = (await repoRoot(input.cwd, new Map(), io)) ?? input.cwd;
-  for (const { file, n } of byFile.values()) {
-    if (!within(input.cwd, file) && (!within(root, file) || isThrowaway(file))) continue;
-    let at = file;
-    if (n && !(await io.exists(at))) at = file.replace(IN_WORKTREE, "");
-    if (!n || !(await io.exists(at))) continue;
+  const isOnBranch = wentToBranch(transcripts);
+  const found = await Promise.all(
+    [...byFile.values()].map(async ({ file, n, added, isBlind }) => {
+      if (!n || (!within(input.cwd, file) && (!within(root, file) || isThrowaway(file)))) return undefined;
+      const at = (await io.exists(file)) ? file : file.replace(IN_WORKTREE, "");
+      if (!(await io.exists(at))) return undefined;
+      const text = at === file && !isOnBranch ? await io.read(file) : undefined;
+      return { at, n: text === undefined ? n : linesLeft(added, text, isBlind ? await textBefore(file, transcripts[0][0]?.timestamp, io) : "") };
+    }),
+  );
+  for (const { at, n } of found.filter((f) => f?.n)) {
     const seen = left.get(folded(at));
     left.set(folded(at), { file: seen?.file ?? at, n: (seen?.n ?? 0) + n });
   }
@@ -567,8 +612,14 @@ export async function stop(input, io) {
   }
   if (simplifyLeft || bugReviewLeft) {
     const agents = await readAgents(input, lines, start, io);
-    const code = async (check) => {
+    const counted = new Map();
+    const code = (check) => {
       const { start, reviewed } = from(check);
+      const key = `${start} ${reviewed}`;
+      if (!counted.has(key)) counted.set(key, count(start, reviewed));
+      return counted.get(key);
+    };
+    const count = async (start, reviewed) => {
       const lead = own.slice(start);
       const transcripts = [lead, ...agents.map((a) => (start ? since(a.lines, a.launched < Date.parse(reviewed) ? reviewed : lead[0]?.timestamp) : a.lines))];
       const { root, byFile } = await codeLeft(transcripts, input, io);

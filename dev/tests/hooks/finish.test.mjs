@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
 import { boundary, call, events, lab } from "./run.mjs";
 
@@ -786,6 +787,82 @@ test("Stop: a file written, deleted and written again counts once", () => {
   const file = "/home/u/lab/src/a.ts";
   assert.equal(stop([write(file, 15), bash(`rm ${file}`, "/home/u/lab"), write(file, 15)]), undefined);
   assert.match(stop([write(file, 15), write(file, 30, { original: code(15) })]) ?? "", /added 30 lines of code/);
+});
+
+// A checkout on disk, whose files are `files`, and what its calls leave there.
+const HEREDOC = (n, file = "src/a.ts") => `cat > ${file} <<'EOF'\n${code(n)}\nEOF`;
+function checkout(files = { "src/a.ts": "run();\n" }) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-checkout-")).replaceAll("\\", "/");
+  const put = (name, text) => {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  };
+  let env = { GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" };
+  const git = (...args) => assert.equal(spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...args], { env: { ...process.env, ...env } }).status, 0, args.join(" "));
+  for (const [name, text] of Object.entries(files)) put(name, text);
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "start");
+  env = {};
+  const edit = (old_string, new_string, name = "src/a.ts") => {
+    put(name, readFileSync(join(dir, name), "utf8").replace(old_string, () => new_string));
+    return ran(call("Edit", { file_path: `${dir}/${name}`, old_string, new_string }));
+  };
+  return { dir, put, git, edit, sh: (command, outcome) => bash(command, dir, outcome) };
+}
+const reviewed = (lines, dir) => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  return /added (\d+) lines of code/.exec(stop(lines, { cwd: dir }) ?? "")?.[1];
+};
+
+test("Stop: lines that were taken back, by whatever means, are not reviewed", () => {
+  for (const command of ["git checkout -- src/a.ts", "git stash", "sed -i '/const v/d' src/a.ts", "node undo.mjs"]) {
+    const { dir, put, edit, sh } = checkout();
+    const lines = [edit("run();", `run();\n${code(60)}`)];
+    assert.equal(reviewed(lines, dir), "60");
+    put("src/a.ts", "run();\n");
+    assert.equal(reviewed([...lines, sh(command)], dir), undefined, command);
+  }
+  const { dir, put, edit } = checkout();
+  const lines = [edit("run();", `run();\n${code(60)}`)];
+  put("src/a.ts", `run();\n${code(25)}\n`);
+  assert.equal(reviewed(lines, dir), "25");
+});
+
+test("Stop: lines that a formatter wrote anew, or that went to a commit on another branch, are reviewed", () => {
+  const { dir, put, edit, sh } = checkout();
+  const calls = Array.from({ length: 30 }, (_, i) => `  const { a${i}, b${i} } = await load('file${i}', { deep: true })`).join("\n");
+  const lines = [edit("run();", `async function all() {\n${calls}\n}\nrun();`)];
+  put("src/a.ts", readFileSync(join(dir, "src/a.ts"), "utf8").replaceAll("'", '"').replace(/await load\((.*), \{ deep: true \}\)/g, "await load(\n    $1,\n    { deep: true },\n  );").replaceAll("\n", "\r\n"));
+  assert.equal(reviewed(lines, dir), "32");
+  put("src/a.ts", "run();\n");
+  assert.equal(reviewed([...lines, sh("git switch -c feat && git commit -qam feat && gh pr create --fill && git switch main")], dir), "32");
+  assert.equal(reviewed([...lines, sh("git commit -qam feat"), sh("git checkout main")], dir), "32");
+  assert.equal(reviewed([...lines, sh("git checkout -- src/a.ts; git commit -qam docs")], dir), undefined);
+});
+
+test("Stop: a heredoc whose call then failed counts by what it left in the file", () => {
+  const { dir, put, sh } = checkout();
+  const lines = [sh(`${HEREDOC(30)}\nnode --test`, { error: "Exit code 1\nnot ok 1 - adds" })];
+  assert.equal(reviewed(lines, dir), undefined, "the shell never came to the write");
+  put("src/a.ts", `${code(30)}\n`);
+  assert.equal(reviewed(lines, dir), "30");
+  assert.equal(reviewed([sh(HEREDOC(30), { error: "Permission to use Bash has been denied." })], dir), undefined);
+});
+
+test("Stop: a heredoc over a file that was there counts the lines it changed", () => {
+  const { dir, put, git, sh } = checkout({ "src/a.ts": `${code(300)}\n` });
+  const at = (lines) => [{ ...kickoff("Build it."), promptId: "p1", timestamp: "2026-02-01T00:00:00.000Z" }, ...lines];
+  const write = (text) => {
+    put("src/a.ts", `${text}\n`);
+    return at([sh(`cat > src/a.ts <<'EOF'\n${text}\nEOF`)]);
+  };
+  assert.equal(reviewed(write(code(300).replace("v7 = 7", "v7 = 8")), dir), undefined);
+  const more = write(`${code(300)}\n${code(25).replaceAll("v", "z")}`);
+  assert.equal(reviewed(more, dir), "25");
+  git("commit", "-qam", "more");
+  assert.equal(reviewed(more, dir), "25", "committed in the request");
 });
 
 test("Stop: a prompt typed over the end of a turn is a request of its own, with checks of its own", () => {
