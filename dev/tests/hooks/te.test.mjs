@@ -120,8 +120,14 @@ test("a config.json that cannot be read as JSON turns TokenEconomizer off and sa
   assert.deepEqual([JSON.parse(show()).enabled, JSON.parse(show()).warnings.length], [false, 1]);
   writeFileSync(file, '{"toolprune": "off", "loopguard": "off",,}');
   assert.match(await told(env, repo, "s-3"), /not valid JSON/);
+  // Every command that tells of a setting says why none holds.
+  const says = (...args) => teRun({ env, repo }, ...args).stdout;
+  for (const args of [["microskills"], ["doctor"], ["config", "set", "loopguard=off"]]) assert.match(says(...args), /config\.json: cannot be read as JSON, so TokenEconomizer is off/, args.join(" "));
+  assert.doesNotMatch(says("microskills"), /microskills=on/);
+  assert.doesNotMatch(says("config", "set", "loopguard=off"), /applies from the next/);
   // Korean text as Notepad saved it in cp949: the keys still read.
   writeFileSync(file, Buffer.concat([Buffer.from('{"toolprune": "off", "history_import": false, "paid_model": "'), Buffer.from([0xb0, 0xa1]), Buffer.from('"}')]));
+  assert.match(says("config", "set", "--global", "loopguard=off"), /rejected: .*config\.json is not saved as UTF-8/);
   assert.doesNotMatch(await told(env, repo, "s-4"), /not valid JSON/);
   assert.deepEqual([JSON.parse(show()).enabled, JSON.parse(show()).toolprune.toolprune], [true, "off"]);
   writeFileSync(file, "");

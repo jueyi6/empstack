@@ -445,6 +445,8 @@ def _read_to_edit(path):
         return {}
     except OSError as e:
         raise ValueError(f"cannot read {path}: {e}")
+    except UnicodeDecodeError:
+        raise ValueError(f"{path} is not saved as UTF-8: save it so, then run this again")
     if not text.strip():
         return {}
     try:

@@ -331,9 +331,10 @@ def cmd_microskills(args):
     ctx = _ctx(args)
     inj = ctx.store.read("injection.json") or {}
     if ctx.config.microskills == "off":
-        print(f"micro-skills is off here (the default). `config set microskills=on` turns it on: "
-              f"facts are then learned from finished sessions, and a model proposes more every "
-              f"{ctx.config.microskills_propose_every} sessions, through this agent")
+        # empstack: a broken file turns it off too, and `on` is the setting that costs.
+        print("\n".join(_unread(ctx.config)) or
+              "micro-skills is off here. `/empstack:te-config set microskills=envfacts` turns it "
+              "on: facts are then learned from finished sessions, without model calls")
         if not inj:
             return 0
     text = inj.get("rendered") or ""
@@ -794,6 +795,11 @@ def _config_view(cfg):
     }
 
 
+def _unread(cfg):
+    """empstack: the config files that cannot be read, which turn everything off."""
+    return [w for w in cfg.warnings if "cannot be read as JSON" in w]
+
+
 def cmd_config(args):
     ctx = _ctx(args)
     if args.action == "show":
@@ -830,7 +836,8 @@ def cmd_config(args):
     print(f"{path}: {json.dumps(cur, sort_keys=True)}")
     cleanup.drop_window(ctx.root)                      # empstack: what the switched-off part keeps
     caps = {canonical(k) for k in updates} & {"microskills_max_facts", "microskills_max_tokens"}
-    print("applies from the next hook call" + ("; a new fact-size cap applies once the next "
+    print("\n".join(_unread(_ctx(args).config)) or           # empstack
+          "applies from the next hook call" + ("; a new fact-size cap applies once the next "
                                                "session has been folded" if caps else ""))
     if {canonical(k) for k in updates} & {"microskills", "loopguard", "droid_sidecall"} and sidecall.resume(
             ctx.host.name, ctx.root):
@@ -1108,6 +1115,8 @@ def cmd_doctor(args):
     print("agents      " + (', '.join(agents) or 'none of antigravity (agy), claude, codex, '
                              'copilot, droid, dsh, grok, hermes, opencode, pi on PATH'))
     ctx = _ctx(args)          # the per-agent lines below read the settings in effect
+    for warning in ctx.config.warnings:                # empstack
+        print(f"config      {warning}")
     for h in agents:
         pause = sidecall.paused(h, root)
         if pause:

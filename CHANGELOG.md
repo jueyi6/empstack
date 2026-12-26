@@ -58,6 +58,7 @@
 - The sidebar shows the tokens of a `claude -p` run whose prompt is very long, holds a variable or follows a redirection, and no longer shows a run as ended while it goes on or the runs of the conversation before a `/clear`.
 - Long command output folds on the next minor versions of Sonnet and Haiku too; a model the API refuses it on falls back to plain requests, as before.
 - The subagent approval box names the model and effort an agent file sets for itself, where it said "your model".
+- With a `config.json` that cannot be read, `te-microskills`, `te-config set` and `te doctor` say that TokenEconomizer is off for it, and `te-microskills` no longer advises the setting that makes paid calls.
 
 ## 0.15.51.31 (2026-12-25)
 
