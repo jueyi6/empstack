@@ -149,12 +149,20 @@ function pipPackages(program, words, rest, values) {
   return { packages: adds.test(verb) && next ? [next, ...others].flatMap(pipPackage) : [] };
 }
 
-// Deno marks a package of npm's as `npm:chalk@5/path`, and takes any of them for a script to run.
+// Deno marks a package of npm's as `npm:chalk@5/path`, and takes any of them for a script to run. What `add`, `install` and `x` name with no mark is
+// npm's too, but `install -g` also takes a file.
+const DENO_VALUES = list("-n --name --root -c --config --import-map --cert --location --seed -L --log-level --os --arch --min-dep-age");
 function denoInstall(program, words) {
-  const { rest } = split(words, NPM_VALUES, new Set(), ([verb, name]) => /^npm:/.test(verb) || (/^(run|x)$/.test(verb) && name !== undefined));
-  const isAdd = /^(add|install|i)$/.test(rest[0]);
-  const packages = rest.flatMap((word) => npmPackage(/^npm:\/?((?:@[^/]+\/)?[^/]+)/.exec(word)?.[1] ?? ""));
-  return { program, packages, isRun: !isAdd };
+  const { rest, values } = split(words, DENO_VALUES, list("-p --package"), ([verb, name]) => /^npm:/.test(verb) || (/^(run|x)$/.test(verb) && name !== undefined));
+  const [verb, ...others] = rest;
+  if (/^(remove|rm|uninstall|info|why|doc)$/.test(verb)) return { program, packages: [] };
+  const isAdd = /^(add|install|i)$/.test(verb);
+  const has = (option) => words.some((word) => option.test(word));
+  const isBare = (word) => !word.includes(":") && !(has(/^(-g|--global)$/) && /\.[cm]?[jt]sx?$/.test(word));
+  const extra = verb === "x" ? values.map(({ value }) => value) : [];
+  const bare = verb === "x" ? (extra.length ? extra : others.map((word) => word.replace(/^((?:@[^/]+\/)?[^/]+)\/.*/, "$1"))) : isAdd && !has(/^(--jsr|-e|--entrypoint)$/) ? others : [];
+  const marked = rest.map((word) => /^(?:[^:]+@)?npm:\/?((?:@[^/]+\/)?[^/]+)/.exec(word)?.[1] ?? "");
+  return { program, packages: [...marked, ...bare.filter(isBare)].flatMap(npmPackage), isRun: !isAdd };
 }
 
 // A program's name, for `npx pnpm@9` too.

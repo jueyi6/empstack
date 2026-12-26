@@ -835,6 +835,23 @@ test("what Pipenv, PDM and Deno install is seen", async () => {
     ["pdm run install requests", []],
     ["deno run -A main.ts npm:chalk", []],
     ["deno task install", []],
+    // A bare name is npm's since Deno 2.8.
+    ["deno add chalk@5.6.1 jsr:@std/path", ["npm chalk 5.6.1"]],
+    ["deno add chart.js", ["npm chart.js"]],
+    ["deno add c@npm:chalk", ["npm chalk"]],
+    ["deno install -g --name say cowsay", ["npm cowsay"]],
+    ["deno x -A cowsay hi", ["npm cowsay"]],
+    ["deno x typescript@5/tsc", ["npm typescript 5"]],
+    ["deno x -p typescript tsc", ["npm typescript"]],
+    ["deno add --jsr @std/path", []],
+    ["deno install", []],
+    ["deno install --entrypoint main.ts", []],
+    ["deno install -g -A main.ts", []],
+    ["deno install -g ./src/main.ts", []],
+    ["deno install -g -n serve https://deno.land/std/file_server.ts", []],
+    ["deno remove npm:chalk", []],
+    ["deno uninstall -g npm:chalk", []],
+    ["deno info npm:chalk", []],
   ])
     assert.deepEqual(named(command), want, command);
   const pipfile = JSON.stringify({ _meta: { sources: [{ name: "pypi", url: "https://pypi.org/simple" }, { name: "acme", url: PYPI_URL }] }, default: { "evil-py": { index: "pypi", version: "==1.0.0" }, own: { index: "acme", version: "==2.0.0" }, local: { path: "." } }, develop: {} });
