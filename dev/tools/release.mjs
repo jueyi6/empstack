@@ -14,6 +14,7 @@
 //       in that workflow: fast-forwards GitHub's main to the PR's head, tags it v<version> and deletes every release
 //       branch whose commits that took in: the PR's own, and any earlier release's still there. A draft PR does not land:
 //       that holds a release after "pr". Marked ready again, it lands by a rerun of the ship workflow or by "ship".
+//       A head that is not the commit that set the version does not land either: the module test, which CI cannot run, never saw it.
 //   node dev/tools/release.mjs ship
 //       by hand, for a release the workflow cannot land, such as one that changes a workflow: lands it from
 //       local main, then confirms that local main, origin/main, GitHub's main, the installed copy and the tag
@@ -31,6 +32,7 @@ const MANIFEST = "plugin/.claude-plugin/plugin.json";
 const CHANGELOG = "CHANGELOG.md";
 const MARKETPLACE = "empstack";
 const PLUGIN = `empstack@${MARKETPLACE}`;
+const NOT_THE_RELEASE_COMMIT = `does not set a new version in ${MANIFEST}; run "prepare" after the last change`;
 const PASSED = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
 
 // pstack's version after a port, then <pstack>.1, .2 for releases of empstack's own changes.
@@ -92,10 +94,11 @@ export function blockers(view, sha) {
   ];
 }
 
-// What keeps the ship workflow from landing `sha`: also a branch not named for the version it sets, and a
-// change under .github/workflows, which GitHub takes from no workflow's token.
-export function landBlockers({ version, branch, workflows }, view, sha) {
+// What keeps the ship workflow from landing `sha`: also a branch not named for its version, a commit after the
+// one that set it, and a change under .github/workflows, which GitHub takes from no workflow's token.
+export function landBlockers({ version, branch, workflows, setsVersion }, view, sha) {
   return [
+    ...(setsVersion ? [] : [`its head ${NOT_THE_RELEASE_COMMIT}`]),
     ...(branch === `release/${version}` ? [] : [`${branch} is not release/${version}`]),
     ...workflows.map((f) => `the release changes ${f}, which the workflow's token may not push; run node dev/tools/release.mjs ship`),
     ...blockers(view, sha),
@@ -157,6 +160,9 @@ function claude(args, after = "") {
 }
 
 const read = (path) => readFileSync(join(root, path), "utf8");
+const versionAt = (rev) => JSON.parse(run("git", ["show", `${rev}:${MANIFEST}`])).version;
+// False too for a merge that brings the release commit in: a parent has the version already.
+const setsVersion = (rev, version) => run("git", ["rev-parse", `${rev}^@`]).split("\n").every((parent) => versionAt(parent) !== version);
 const today = () => {
   const d = new Date();
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
@@ -174,7 +180,7 @@ function onMain() {
 function release() {
   onMain();
   const version = JSON.parse(read(MANIFEST)).version;
-  if (JSON.parse(run("git", ["show", `HEAD~1:${MANIFEST}`])).version === version) stop(`HEAD does not set a new version in ${MANIFEST}; run "prepare" after the last change`);
+  if (!setsVersion("HEAD", version)) stop(`HEAD ${NOT_THE_RELEASE_COMMIT}`);
   run("git", ["fetch", "origin"]);
   if (spawnSync("git", ["merge-base", "--is-ancestor", "origin/main", "HEAD"], { cwd: root }).status !== 0)
     stop("origin/main has commits HEAD lacks; take them in under the release commit and prepare again");
@@ -303,12 +309,12 @@ function ship() {
 function land(sha, branch) {
   if (!sha || !branch) stop("land takes the PR's head commit and branch");
   const repo = repoOf(run("git", ["remote", "get-url", "origin"]));
-  const version = JSON.parse(run("git", ["show", `${sha}:${MANIFEST}`])).version;
+  const version = versionAt(sha);
   const view = JSON.parse(run("gh", ["pr", "view", branch, "--repo", repo, "--json", VIEW]));
   // A re-run of the checks after the release landed.
   if (view.state === "MERGED" && view.headRefOid === sha) return console.log(`${view.url} has landed already`);
   const workflows = run("git", ["diff", "--name-only", "refs/remotes/origin/main", sha, "--", ".github/workflows"]).split("\n").filter(Boolean);
-  const problems = landBlockers({ version, branch, workflows }, view, sha);
+  const problems = landBlockers({ version, branch, workflows, setsVersion: setsVersion(sha, version) }, view, sha);
   if (problems.length) stop(`${view.url}: ${problems.join(", ")}`);
   confirm(publish(repo, version, sha), version, sha);
   drop(repo, sha);

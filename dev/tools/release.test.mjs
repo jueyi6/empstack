@@ -91,7 +91,7 @@ test("a tag on GitHub names its commit, peeled when the tag is annotated", () =>
 test("the ship workflow lands a release branch named for its version, unless the release changes a workflow", () => {
   const green = [{ __typename: "CheckRun", name: "ubuntu", status: "COMPLETED", conclusion: "SUCCESS" }];
   const view = { url: "u", state: "OPEN", headRefOid: "abc1234567", statusCheckRollup: green };
-  const release = { version: "1.2.3", branch: "release/1.2.3", workflows: [] };
+  const release = { version: "1.2.3", branch: "release/1.2.3", workflows: [], setsVersion: true };
   assert.deepEqual(landBlockers(release, view, "abc1234567"), []);
   assert.deepEqual(landBlockers({ ...release, branch: "release/1.2.4" }, view, "abc1234567"), ["release/1.2.4 is not release/1.2.3"]);
   assert.deepEqual(landBlockers({ ...release, workflows: [".github/workflows/check.yml"] }, view, "abc1234567"), [
@@ -270,6 +270,25 @@ test("a draft PR is held, and lands once it is ready", () => {
     assert.deepEqual([held.status, held.stderr.trim(), main() === sha], [1, "release: u: the PR is a draft", false]);
     const landed = release(["land", sha, "release/0.1.0.1"], { ...view, isDraft: false });
     assert.deepEqual([landed.status, landed.stderr, main() === sha], [0, "", true]);
+  });
+});
+
+test("a commit on top of the release commit does not land, merged or not: the module test of prepare never saw it", () => {
+  for (const merged of [false, true]) releaseRepo(({ put, git, release }) => {
+    release(["prepare"]);
+    put("plugin/hooks/running.ts", "// a fix after prepare\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "fix");
+    if (merged) {
+      git("branch", "fix");
+      git("reset", "-q", "--hard", "HEAD~2");
+      git("merge", "-q", "--no-ff", "-m", "merge", "fix");
+    }
+    const sha = git("rev-parse", "HEAD");
+    const view = { url: "u", state: "OPEN", isDraft: false, headRefOid: sha, statusCheckRollup: green };
+    const main = () => git("ls-remote", "origin", "refs/heads/main").split("\t")[0];
+    const held = release(["land", sha, "release/0.1.0.1"], view);
+    assert.deepEqual([held.status, held.stderr.trim(), main() === sha], [1, 'release: u: its head does not set a new version in plugin/.claude-plugin/plugin.json; run "prepare" after the last change', false]);
   });
 });
 
