@@ -279,6 +279,7 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
     ["uv add pay --default-index https://pypi.org/simple", { "/repo/uv.toml": `extra-index-url = ["${PYPI_URL}"]\n` }],
     [`uv add pay --default-index https://pypi.org/simple --index acme=${PYPI_URL}`],
     [`uv pip install pay --extra-index-url ${PYPI_URL}`],
+    [`uv add pay --index my.index=${PYPI_URL}`],
     ["uv add pay --config-file ci.toml", { "/repo/ci.toml": `index-url = "${PYPI_URL}"\n` }],
     ["uv add pay", { "/repo/pyproject.toml": `[tool.uv.sources.pay]\nindex = "acme"\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
     [`poetry source add acme ${PYPI_URL} && poetry add pay`],
@@ -492,7 +493,7 @@ test("a member of a workspace is found by every pattern npm knows, and its name 
     const w = world({ files, ranges: { "added@^1": "1.0.0" }, malware: { "added@1.0.0": "MAL-1" } });
     return [await found(command, w), w.asked.flat().filter((one) => /\bui\b/.test(one))];
   };
-  for (const patterns of [["packages/web", "packages/u?"], ["packages/[uw]*"], ["packages/[!a-t]*"], ["packages/@(web|ui)"], ["packages/+(web|ui)"], ["/packages/*"], ["packages/**"], [null, 5, "packages/*"]])
+  for (const patterns of [["packages/web", "packages/u?"], ["packages/[uw]*"], ["packages/[!a-t]*"], ["packages/[^a-t]*"], ["packages/@(web|ui)"], ["packages/+(web|ui)"], ["/packages/*"], ["packages/**"], [null, 5, "packages/*"]])
     assert.deepEqual(await asked("npm install", repo(patterns)), [["added@1.0.0 MAL-1"], []], JSON.stringify(patterns));
   const torn = { "/repo/packages/ui/package.json": '{\n<<<<<<< HEAD\n  "name": "ui",\n=======\n  "name": "ui",\n  "version": "2.0.0",\n>>>>>>> x\n}' };
   assert.deepEqual(await asked("npm install", repo(["packages/*"], torn)), [["added@1.0.0 MAL-1"], []], "a manifest in the middle of a merge");

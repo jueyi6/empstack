@@ -12,7 +12,7 @@ export function readToml(text) {
     while (take(/\s+/y) || take(/#[^\n]*/y));
   };
   const fail = () => {
-    throw new SyntaxError(`line not read at ${at}`);
+    throw new SyntaxError();
   };
 
   function string() {
@@ -55,7 +55,7 @@ export function readToml(text) {
   function tableAt(from, keys) {
     let table = from;
     for (const key of keys) {
-      if (!Object.hasOwn(table, key)) Object.defineProperty(table, key, { value: {}, enumerable: true, writable: true });
+      if (!Object.hasOwn(table, key)) set(table, key, {});
       table = Array.isArray(table[key]) ? table[key].at(-1) : table[key];
       if (typeof table !== "object") fail();
     }

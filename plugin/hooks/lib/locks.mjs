@@ -1,6 +1,6 @@
-// The project a bare install works on, and the releases its lock file pins. Read as plain text: the hooks ship with no YAML or TOML reader.
-import { fits, isGlob, isNamed } from "./globs.mjs";
+// The project a bare install works on, and the releases its lock file pins. Read as plain text.
 import { spread } from "./shell-commands.mjs";
+import { matchesGlob } from "./te/py.mjs";
 
 export function* upward(dir) {
   for (let at = dir; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) yield at;
@@ -124,8 +124,22 @@ const tidied = (patterns) =>
     .flatMap(spread)
     .map((pattern) => pattern.replace(/^(!?)(?:\.?\/)+/, "$1").replace(/\/+$/, ""));
 
+const isGlob = (part) => /[*?[]/.test(part);
+const isNamed = (name, part) => matchesGlob(name, part.replaceAll("[^", "[!"));
+
+// Whether a folder's parts fit a pattern's, where `**` stands for any number of them.
+function fits(pattern, parts) {
+  let [at, star, from] = [0, -1, 0];
+  for (let i = 0; i < parts.length; ) {
+    if (at < pattern.length && pattern[at] === "**") [star, from] = [at++, i];
+    else if (at < pattern.length && isNamed(parts[i], pattern[at])) [at, i] = [at + 1, i + 1];
+    else if (star >= 0) [at, i] = [star + 1, ++from];
+    else return false;
+  }
+  return pattern.slice(at).every((part) => part === "**");
+}
 function isCovered(folder, patterns) {
-  const matches = (pattern) => fits(pattern.split("/"), folder.split("/"), (part) => part === "**", (part, name) => isNamed(name, part));
+  const matches = (pattern) => fits(pattern.split("/"), folder.split("/"));
   return patterns.some((p) => !p.startsWith("!") && matches(p)) && !patterns.some((p) => p.startsWith("!") && matches(p.slice(1)));
 }
 

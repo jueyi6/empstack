@@ -11,7 +11,7 @@ export const pypiName = (name) => name.toLowerCase().replace(/[-_.]+/g, "-");
 
 const ownFirst = (urls) => urls.find((url) => !isPublic(url)) ?? urls[0];
 // `name=address` is uv's, and its variables can hold several.
-const addressIn = (value) => ownFirst(value.trim().split(/\s+/).map((one) => one.replace(/^[\w.-]+=(?=\w+:)/, "")));
+export const addressIn = (value) => ownFirst(value.trim().split(/\s+/).map((one) => one.replace(/^[\w.-]+=(?=\w+:)/, "")));
 const every = (url) => (typeof url === "string" && url ? [["", url]] : []);
 
 // Each reader gives pairs of a scope and an address, with "" for every other name and `=name` for one package. The first of a scope counts.

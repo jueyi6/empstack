@@ -1,9 +1,9 @@
 // Which loose skills a shell command runs a file of, read without running it.
-import { fits as follows } from "./globs.mjs";
 import { upward } from "./locks.mjs";
 import { claudeDir as claudeDirOf } from "./paths.mjs";
 import { fromPowerShell, programOf, splitFindExpression, spread, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
+import { matchesGlob } from "./te/py.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 // `synced/<ids>/` holds the skills of the person's claude.ai account, which Claude Code itself keeps there.
@@ -54,7 +54,8 @@ const ACTS = {
   node: /\b(?:require|import|eval|Function|constructor|dlopen|binding|getBuiltinModule|Worker)\b/,
   python: /\bimport\b|\b(?:__import__|__builtins__|__loader__|exec\w*|eval|system|popen|p?o?s?i?x?_?spawn\w*|fork\w*|startfile|getattr)\b|(?<!\bre\.)\bcompile\b|\bsys\.path\b|\bmodules\b/,
 };
-const languageOf = (program) => (program === "node" ? "node" : /^(?:python[\d.]*|pythonw|py)$/.test(program) ? "python" : undefined);
+const PYTHON = /^(?:python[\d.]*|pythonw|py)$/;
+const languageOf = (program) => (program === "node" ? "node" : PYTHON.test(program) ? "python" : undefined);
 // In a skill's folder (`isThere`) Python loads a module of any name from there first.
 function isReading(program, code, isThere) {
   const language = languageOf(program);
@@ -76,7 +77,6 @@ const LOOKERS = list(
 const LOADED_BY = /^(?:-c|-r|--(?:config|require|import|loader|rulesdir|plugin|resolve-plugins|settings)\b)/;
 const isWord = (arg) => arg && !/^-|^\d*</.test(arg);
 // Of an interpreter's options, those that take the next word and those that take none. Behind any other the script cannot be told.
-const PYTHON = /^(?:python[\d.]*|pythonw|py)$/;
 const OPTIONS = [
   [SHELL, /^[-+][a-z]*[oO]$|^--(?:rcfile|init-file)$/, /^[-+][a-z]+$|^--(?:login|posix|norc|noprofile)$/],
   [PYTHON, /^-[A-Za-z]*[XW]$/, /^-[bBdEiIOPqsSuvx]+$|^-\d[\d.]*$/],
@@ -121,7 +121,7 @@ function toolAt(program, args) {
   }
   if (!SHELL.test(program) && !INTERPRETER.test(program)) return -1;
   const script = scriptAt(program, args);
-  if (/m$/.test(args[script]) && args[script].startsWith("-")) return looker(script + 1);
+  if (args[script]?.startsWith("-")) return looker(script + 1);
   if (/^(?:bun|deno)$/.test(program) && /^(?:run|test|task|eval|repl|serve|bench)$/.test(args[script])) return args[script] === "run" ? scriptAt(program, args, script + 1) : -1;
   return script;
 }
@@ -207,7 +207,7 @@ export function fits(name, pattern, isFile = false) {
 }
 function matched(pattern) {
   const tokens = pattern.replace(/\$(?:\{[^}]*\}|\w+)/g, "*").replace(/\[[^\]]*\]/g, "?").toLowerCase();
-  return (name) => follows([...tokens], [...name.toLowerCase()], (token) => token === "*", (token, letter) => token === "?" || token === letter);
+  return (name) => matchesGlob(name.toLowerCase(), tokens);
 }
 
 // Where a skill's folder can lie too when it is not at `path`, as after `cd "$(git rev-parse --show-toplevel)"`: in `cwd` and the folders above.
@@ -329,16 +329,16 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
   function copied(sources, to, skills, program = "") {
     for (const file of to) if (!HOME_NAME.test(file) && variableOf(file)) unknown.add(variableOf(file));
     const here = absolute(".", from, home);
+    const files = sources.flatMap(spread).map((source) => ({ source, name: source.replace(/\/+$/, "").split("/").at(-1) }));
     for (const folder of to.flatMap((file) => spread(pathOf(file)))) {
       // A copy into the folder the command stands in, or one above it, is known by its own name alone. From above, the folder itself stays as it was.
       const isAround = `${here}/`.startsWith(`${folder}/`);
       const except = here === folder ? undefined : here;
-      for (const source of isAround ? sources.flatMap(spread) : []) {
-        const name = source.replace(/\/+$/, "").split("/").at(-1);
+      for (const { source, name } of isAround ? files : []) {
         if (name === "." || /^\*+$/.test(name) || /^(?:x|robo)copy$/.test(program) || (program === "rsync" && source.endsWith("/"))) loose.push({ folder, except, skills });
         else if (/[*?[]/.test(name)) loose.push({ folder, except, name: matched(name), skills });
       }
-      for (const at of [...(isAround ? [] : [folder]), ...sources.flatMap(spread).map((source) => `${folder}/${source.replace(/\/+$/, "").split("/").at(-1)}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
+      for (const at of [...(isAround ? [] : [folder]), ...files.map(({ name }) => `${folder}/${name}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
     }
   }
 
@@ -608,7 +608,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
         taken = body.slice(head.length + 1, close);
         body = body.slice(close + 1);
       }
-      define(start[2], words(takes(taken) + shellOf(body).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/")));
+      define(start[2], words(takes(taken) + shellOf(body)));
       out += text.slice(last, start.index) + start[1];
       starts.lastIndex = last = end + 1;
     }
@@ -702,7 +702,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
 
   const text = spelledOut(isPowerShell ? joined(whole) : whole, claudeDir);
   // A `\` before a letter parts a Windows path; bash's own escapes stand before other characters.
-  scan((isPowerShell ? shellOf(withoutFunctions(text)) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
+  scan(isPowerShell ? shellOf(withoutFunctions(text)) : text.replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
   // What `trap` or a name put together calls. Reading one can define more.
   for (const body of bodies) {
     if (body.isRead) continue;

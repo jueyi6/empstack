@@ -2,7 +2,7 @@
 import { membersNear, namesIn, projectAt, upward } from "./locks.mjs";
 import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
-import { isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
+import { addressIn, isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
 import { fromPowerShell, programOf, shellCommands, spread, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { spelledOut } from "./skill-runs.mjs";
@@ -109,7 +109,7 @@ function pipInstall(program, words) {
   const at = values.find(({ option }) => /^(-C|--(directory|project))$/.test(option))?.value;
   // pip asks PyPI itself for what it asks an extra index for. uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
   const isIndex = ({ option }) => /^(-i|--source|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
-  const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : value.replace(/^[\w-]+=(?=\w+:)/, "")]).reverse();
+  const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : addressIn(value)]).reverse();
   return { program, registries, variables: named(values, "--config-file", "uv_config_file"), at, ...pipPackages(program, words, rest, values) };
 }
 
@@ -177,12 +177,13 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
   const outer = [];
   const pushed = [];
   const text = spelledOut(command);
+  const script = isPowerShell ? fromPowerShell(text) : text;
   const made = [];
-  const venv = VENV.exec(isPowerShell ? fromPowerShell(text) : text)?.[1];
+  const venv = VENV.exec(script)?.[1];
   // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
   const names = new Map();
   const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
-  for (const given of shellCommands(isPowerShell ? fromPowerShell(text) : text, READING)) {
+  for (const given of shellCommands(script, READING)) {
     const [, name, from] = /^(?:for (\w+)|\$(\w+)) in /.exec(given.slice(0, 4).join(" ")) ?? [];
     if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).join(",").slice(0, 2000)},}`);
     const words = MOVES.test(programOf(given[0])) ? given : given.flatMap((word, i) => (FOLDERS.test(given[i - 1]) ? [word] : filled(word)));
@@ -337,7 +338,11 @@ const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}
 
 // The releases among these installs that OSV calls malware, the files whose versions could not be told, and the packages a list gave no answer on,
 // with the first error. `isAllOwn` says that every package comes from a registry of the person's own, so none was looked up.
-export async function malwareInstalled(installs, io, home) {
+export async function malwareInstalled(installs, given, home) {
+  // The same manifests are asked for several times.
+  const reads = new Map();
+  const bytes = (path) => reads.get(path) ?? reads.set(path, given.bytes(path)).get(path);
+  const io = { ...given, bytes };
   const wanted = new Map();
   const unread = new Set();
   let hasOwn = false;

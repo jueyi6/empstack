@@ -143,8 +143,9 @@ export function words(command, level = 0) {
         const inside = isRead && level < MAX_LEVELS && /\$\(|`/.test(body) ? words(body, level + 1) : undefined;
         scripts.push(inside?.plain ?? body);
         // One left open would take in the lines below the heredoc.
-        if (inside?.isClosed) for (const word of inside) run.push(word);
-        if (inside?.isClosed) run.push({ op: "\n" });
+        if (inside?.plain === undefined) continue;
+        for (const word of inside) run.push(word);
+        run.push({ op: "\n" });
       }
       end();
       out.push({ op: "\n", bodies, scripts });
@@ -162,10 +163,7 @@ export function words(command, level = 0) {
     }
   }
   end();
-  if (level) {
-    out.isClosed = open.length === 1;
-    if (out.isClosed) out.plain = plain + command.slice(last);
-  }
+  if (level && open.length === 1) out.plain = plain + command.slice(last);
   return out;
 }
 
