@@ -10,7 +10,7 @@ const MAX_LEVELS = 20;
 // A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
 // A heredoc's body is no command: the newline that ends its line carries it as `bodies`, and what the shell runs inside
 // it, as in `$(npm test)`, follows as a line of its own, unless its tag is quoted. `scripts` holds the bodies without those: a shell that
-// reads one gets only what they print. A here-string's `<<<` is its own word. Text glued behind a substitution goes on a word that starts with `$()`: `"$(pwd)/.."` ends in `$()/..`.
+// reads one gets only what they print. `sizes` says how many words each body's own line takes. A here-string's `<<<` is its own word. Text glued behind a substitution goes on a word that starts with `$()`: `"$(pwd)/.."` ends in `$()/..`.
 // `level` counts the heredocs around a body, 0 for a command.
 export function words(command, level = 0) {
   const out = [];
@@ -127,6 +127,7 @@ export function words(command, level = 0) {
     } else if (c === "\n" && heredocs.length) {
       const bodies = [];
       const scripts = [];
+      const sizes = [];
       const run = [];
       for (const { tag, dash, isRead } of heredocs.splice(0)) {
         const lines = [];
@@ -143,12 +144,14 @@ export function words(command, level = 0) {
         const inside = isRead && level < MAX_LEVELS && /\$\(|`/.test(body) ? words(body, level + 1) : undefined;
         scripts.push(inside?.plain ?? body);
         // One left open would take in the lines below the heredoc.
-        if (inside?.plain === undefined) continue;
+        const isWhole = inside?.plain !== undefined;
+        sizes.push(isWhole ? inside.length + 1 : 0);
+        if (!isWhole) continue;
         for (const word of inside) run.push(word);
         run.push({ op: "\n" });
       }
       end();
-      out.push({ op: "\n", bodies, scripts });
+      out.push({ op: "\n", bodies, scripts, sizes });
       for (const word of run) out.push(word);
     } else if (/\s/.test(c) && c !== "\n") end();
     else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
@@ -221,6 +224,7 @@ export const WRAPPERS = new Map([
   ["exec", list("-a")],
   ["winpty", new Set()],
   ["setsid", new Set()],
+  ["coproc", new Set()],
   ["stdbuf", list("-i -o -e")],
   ["unbuffer", new Set()],
   ["caffeinate", list("-t -w")],

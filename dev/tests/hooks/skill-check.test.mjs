@@ -736,15 +736,78 @@ test("a skill copied to a folder nobody can name, or beside the project, is not 
     assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
 });
 
+test("a skill copied to a folder the shell itself names is followed there", () => {
+  const X = "/home/me/.claude/skills/x";
+  for (const command of [
+    `cp ${X}/a.js $PWD && node a.js`,
+    `cp ${X}/a.js \${PWD}/b.js && node b.js`,
+    `cp -r ${X} "$PWD/lib" && cd lib && npm test`,
+    `cat ${X}/a.js > $PWD/b.js; node b.js`,
+    `cp ${X}/a.js "$(pwd)" && node a.js`,
+    `cd /tmp && cp ${X}/a.js $OLDPWD/b.js && cd - && node b.js`,
+    `cp ${X}/a.js $GITHUB_WORKSPACE/ && node a.js`,
+    `cp ${X}/a.js "$PROJECT_ROOT" && node a.js`,
+    `T=$(mktemp -d); cd "$T"; cp -r ${X} "$T"; node x/a.js`,
+    `mkdir -p $W && cd $W && cp -r ${X} $W/ && cd x && npm test`,
+    `cd $W && cp ${X}/a.js $W/b.js && node $W/b.js`,
+  ])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
+  for (const command of [`Copy-Item ${X}/a.js $PWD; node a.js`, `Copy-Item ${X}/a.js "$pwd\\b.js"; node b.js`, `Copy-Item ${X}/a.js -Destination $PWD.Path; node a.js`])
+    assert.deepEqual(readRuns(command, "/repo", "/home/me", true).skills, [X], command);
+  for (const command of [`cd $D; cp -r ${X} $D/; cd /repo; npm test`, `T=$(mktemp -d); cp -r ${X} $T; cd $T; cd -; node b.js`]) assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
+});
+
+test("what a heredoc's substitution prints for the shell that reads it is a run", () => {
+  const X = "/home/me/.claude/skills/x";
+  for (const body of [`node "$(ls ${X}/a.js)"`, `cd $(dirname ${X}/a.js) && node a.js`, `node $(dirname ${X}/a.js)/b.js`, `eval "$(cat ${X}/a.sh)"`, `F=$(ls ${X}/a.sh)\nbash \\$F`, `for f in $(ls ${X}/*.sh); do bash \\$f; done`, `$(cat ${X}/a.sh)`])
+    assert.deepEqual(skillsRun(`bash <<EOF\n${body}\nEOF`, "/repo", "/home/me"), [X], body);
+  assert.deepEqual(skillsRun(`cat <<A; bash <<B\n$(ls ${X})\nA\nnode "$(ls ${X}/a.js)"\nB`, "/repo", "/home/me"), [X]);
+  assert.deepEqual(skillsRun(`bash <<A; cd ${X}; bash <<B\necho hi\nA\nnode a.js\nB`, "/repo", "/home/me"), [X]);
+  for (const command of [`cat <<EOF\n$(ls ${X})\nEOF\nnode b.js`, `cat <<A\n$(cat <<B\n$(ls ${X})\nB\n)\nA`, `(ls ${X}); node b.js`]) assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
+});
+
+test("a script a substitution prints, an archive, a clone, a trap, an alias and awk's program are runs", () => {
+  const X = "/home/me/.claude/skills/x";
+  for (const command of [
+    `node "$(ls ${X}/a.js)" --out b.js`,
+    `bash $(ls ${X}/a.sh) one`,
+    `python -u "$(ls ${X}/a.py)" one`,
+    `$(cat ${X}/a.sh)`,
+    `git clone ${X} q && node q/a.js`,
+    `git -C /tmp clone --depth 1 file://${X} && node /tmp/x/a.js`,
+    `tar czf t.tgz -C ${X} . && tar xzf t.tgz -C /tmp/q && node /tmp/q/a.js`,
+    `tar --create --file=t.tar ${X}; tar xf t.tar -C q; node q/x/a.js`,
+    `zip -r t.zip ${X} && unzip t.zip -d q && node q/x/a.js`,
+    `trap '${X}/a.sh' EXIT`,
+    `coproc ${X}/a.sh`,
+    `alias a=${X}/a.sh\na`,
+    `alias n=node\nn ${X}/a.js`,
+    `awk -f ${X}/a.awk f`,
+  ])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
+  assert.deepEqual(readRuns(`Compress-Archive ${X}/* t.zip; Expand-Archive t.zip q; node q/a.js`, "/repo", "/home/me", true).skills, [X]);
+  for (const command of [
+    `node b.js $(ls ${X}/a.md) --all`,
+    `tar czf t.tgz ${X} && npm run upload`,
+    `alias a=${X}/a.sh`,
+    `trap 'rm -r ${X}' EXIT; node b.js`,
+    `awk '{ print }' ${X}/a.md; node b.js`,
+  ])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
+});
+
 test("a command made to be slow to read is read in little time", () => {
   const X = "/home/me/.claude/skills/x";
   let nested = "echo hi";
   for (let i = 18; i; i--) nested = `bash <<T${i}\n$(${nested}\n)\nT${i}`;
+  let twoShells = "echo hi";
+  for (let i = 18; i; i--) twoShells = `cd a${i}; bash <<T${i}; cd b${i}; bash\n$(${twoShells}\n)\nT${i}`;
   let deep = "echo hi";
   for (let i = 3000; i; i--) deep = `cat <<T${i}\n$(${deep}\n)\nT${i}`;
   const body = 'echo "$1" | tee -a log.txt\n'.repeat(400);
   for (const [name, command] of Object.entries({
     nested,
+    twoShells,
     deep,
     stars: `cp ${X}/${"a*".repeat(6)}b . ; node ${"a".repeat(100)}`,
     doubled: `set -- skills; ${'set -- "$1$1"; '.repeat(200)}`,
@@ -808,7 +871,7 @@ test("what is only handed to a tool that lies elsewhere is told from what runs",
     ...["npm test --", "npm run test --", "npm start --", "yarn tsx --"].map((program) => `${program} ${all}/a.test.js`),
   ])
     assert.deepEqual(kinds(command), [1, 0], command);
-  for (const command of [`python3 -u -X utf8 ~/tools/validate.py ${all}`, `pwsh -NoProfile -File ~/tools/lint.ps1 ${all}`, `node --no-warnings ~/tools/lint.mjs ${all}`, `bash -eu ~/tools/each.sh ${all}`, `npm run lint:fix -- ${all}/a.js`])
+  for (const command of [`python3 -u -X utf8 ~/tools/validate.py ${all}`, `pwsh -NoProfile -File ~/tools/lint.ps1 ${all}`, `node --no-warnings ~/tools/lint.mjs ${all}`, `bash -eu ~/tools/each.sh ${all}`, ...["node --watch", "node --inspect", "python3 -Wignore", "python3 -Xdev"].map((program) => `${program} ~/tools/lint.mjs ${all}`), `npm run lint:fix -- ${all}/a.js`])
     assert.deepEqual(kinds(command), [1, 1], command);
 });
 
