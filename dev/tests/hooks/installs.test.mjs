@@ -845,3 +845,36 @@ test("what Pipenv, PDM and Deno install is seen", async () => {
     assert.equal(w.asked.flat().some((q) => /own|local/.test(q)), false, command);
   }
 });
+
+test("the words of a list set in the command are the packages it stands for", () => {
+  for (const [command, want] of [
+    ['PKGS=(chalk debug@4.0.0); npm i "${PKGS[@]}"', ["npm chalk", "npm debug 4.0.0"]],
+    ['PKGS=(chalk); PKGS+=("ms"); npm i ${PKGS[*]} -D', ["npm chalk", "npm ms"]],
+    ['PKGS=(\n  chalk # colors\n  ms\n)\nfor p in "${PKGS[@]}"; do npm i $p; done', ["npm chalk", "npm ms"]],
+    ['PKGS=(chalk); echo "${PKGS[@]}"', []],
+  ])
+    assert.deepEqual(named(command), want, command);
+});
+
+test("a folder that a substitution names is found, or said to be unread", async () => {
+  const lock = (name) => JSON.stringify({ lockfileVersion: 3, packages: { [`node_modules/${name}`]: { version: "1.0.0" } } });
+  const files = { "/repo/.git": "", "/repo/package.json": "{}", "/repo/package-lock.json": lock("evil-root"), "/repo/web/package.json": "{}", "/repo/web/package-lock.json": lock("evil-web") };
+  const at = async (command, cwd = "/repo") => {
+    const { malware, unread } = await malwareInstalled(installsIn(command, cwd, "/home/me"), world({ files, malware: { "evil-root@1.0.0": "MAL-1", "evil-web@1.0.0": "MAL-2" } }).io, "/home/me");
+    return [...malware.map(({ name }) => name), ...unread];
+  };
+  for (const [command, want, cwd] of [
+    ['cd "$(git rev-parse --show-toplevel)/web" && npm ci', "evil-web"],
+    ["cd $(git rev-parse --show-toplevel) && npm ci", "evil-root", "/repo/web"],
+    ['ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT/web" && npm ci', "evil-web", "/repo/docs"],
+    ['npm --prefix "$(git rev-parse --show-toplevel)/web" ci', "evil-web"],
+    ['cd "$(pwd)/web" && npm ci', "evil-web"],
+    ['cd "$(dirname "$0")/web" && npm ci', "/repo/$(...)/web"],
+    ['cd "$(cat place)" && npm ci', "/repo/$(...)"],
+    ["cd $(cat place) && npm ci", "/repo/$(...)"],
+    ['npm --prefix "$(cat place)" ci', "/repo/$(...)"],
+    ["cd web && npm ci && cd - && echo", "evil-web"],
+    ["npm ci", "evil-root"],
+  ])
+    assert.deepEqual(await at(command, cwd), [want], command);
+});

@@ -3,7 +3,7 @@ import { membersNear, namesIn, projectAt, upward } from "./locks.mjs";
 import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
 import { addressIn, ELSEWHERE, isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
-import { commandsOf, fromPowerShell, plainLists, programOf, shellCommands, spread, START_PROCESS, started, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, plainLists, programOf, shellCommands, spread, START_PROCESS, started, withoutRedirections, words as wordsOf, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { spelledOut } from "./skill-runs.mjs";
 import { list } from "./te/shell-edits.mjs";
@@ -244,6 +244,19 @@ function loggedIn(argv) {
   return [{ program, isProject: false, scope: scope ? `@${scope.replace(/^@/, "")}` : "", url: ELSEWHERE }];
 }
 
+// Stands for the root of the repository, which only the disk tells.
+const TOP = "/$GIT_TOP";
+// The folders a command asks for by a substitution, by what is known of them: `$(pwd)` is where it stands. What another one prints is a folder of no
+// name, `$()`, which an unquoted `cd $(...)` would leave no word for.
+const placed = (text) =>
+  text
+    .replace(/\$\(\s*pwd\s*\)|`pwd`/g, ".")
+    .replace(/\b(cd|pushd)[ \t]+(?=\$\(|`)/g, '$1 ""');
+const withTop = (text) => text.replace(/\$\(\s*git rev-parse --show-toplevel\s*(?:2>\s*\/dev\/null\s*)?\)(?!["']?\/\.\.)/g, () => TOP);
+
+// The words that a list set in the command holds: `PKGS=(a b)`.
+const LISTED = /(?:^|[\s;&|(])(\w+)(\+?)=\(([^()]*)\)/g;
+
 const MOVES = /^(cd|pushd|sl|(set|push)-location)$/;
 const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 
@@ -257,16 +270,22 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
   let dir = absolute(cwd, cwd, home);
   const outer = [];
   const pushed = [];
-  const text = spelledOut(command);
-  const script = isPowerShell ? fromPowerShell(plainLists(text)) : text;
+  const text = spelledOut(isPowerShell ? command : withTop(command));
+  const script = isPowerShell ? fromPowerShell(plainLists(text)) : placed(text);
   const made = [];
   const venv = VENV.exec(script)?.[1];
   // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
   const names = new Map();
-  const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
-  for (const { given, isInWsl, isInVenv } of withStarted(shellCommands(script, READING), isTheirs)) {
+  const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)(?:\[[@*]\])?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  for (const [, name, more, items] of isPowerShell ? [] : script.matchAll(LISTED)) {
+    const listed = wordsOf(items).filter((word) => typeof word === "string" && word).join(",");
+    names.set(name, `{${`${more ? (names.get(name)?.slice(1, -1) ?? "") : ""}${listed}`.slice(0, 2000)},}`);
+  }
+  for (const { given: raw, isInWsl, isInVenv } of withStarted(shellCommands(script, READING), isTheirs)) {
+    // `"$(x)/web"` leaves an empty word before `$()/web`.
+    const given = raw.filter((word, i) => word || !raw[i + 1]?.startsWith("$()"));
     const [, name, from] = /^(?:for (\w+)|\$(\w+)) in /.exec(given.slice(0, 4).join(" ")) ?? [];
-    if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).join(",").slice(0, 2000)},}`);
+    if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).flatMap(filled).filter(Boolean).join(",").slice(0, 2000)},}`);
     const words = MOVES.test(programOf(given[0])) ? given : given.flatMap((word, i) => (FOLDERS.test(given[i - 1]) ? [word] : filled(word)));
     if (words[0] === "(") outer.push(dir);
     if (words[0] === ")") dir = outer.pop() ?? dir;
@@ -277,7 +296,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
       if (moves.startsWith("push")) pushed.push(dir);
       // cmd's `cd /d` changes the drive too.
       const to = argv.slice(1).find((word, i, all) => !word.startsWith("-") && !(all.length > 1 && /^\/d$/i.test(word)));
-      if (to) dir = absolute(to, dir, home);
+      if (to !== undefined) dir = absolute(to || "$()", dir, home);
       continue;
     }
     if (/^pop(d|-location)$/.test(moves)) {
@@ -295,10 +314,10 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     if (!program) continue;
     made.push(...settingsOf(program, rest));
     const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
-    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at ? absolute(at, dir, home) : dir, venv: venv || isInVenv ? absolute(venv || ".venv", dir, home) : undefined, isProject, isRun, isInWsl, packages });
+    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), venv: venv || isInVenv ? absolute(venv || ".venv", dir, home) : undefined, isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
-  return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables } })), made };
+  return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables }, from: absolute(cwd, cwd, home) })), made };
 }
 
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
@@ -357,7 +376,7 @@ function isOutrun(one, versions, { program, recorded, ranges }) {
 // a lock pins, so only exact versions are then left to look up.
 async function projectPackages({ dir, program, isUpdate, isNewest, packages: named }, io) {
   // A folder in a variable is known to the shell alone.
-  if (dir.includes("$")) return { packages: named, unread: dir };
+  if (dir.includes("$")) return { packages: named, unread: dir.replaceAll("$()", "$(...)") };
   const { file, manifests, isCut, lock, lockText, releases, members } = (await projectAt(dir, program, io)) ?? {};
   if (!file) return { packages: named };
   const isPython = !file.endsWith(".json");
@@ -426,6 +445,13 @@ async function versionOf({ ecosystem, name, spec, isLocked }, io) {
   return (await answer(io.fetchJson, `https://data.jsdelivr.com/v1/packages/npm/${name}/resolved?specifier=${encodeURIComponent(spec)}`))?.version ?? undefined;
 }
 
+// The folder of an install, with the root of the repository around the session's folder filled in.
+async function folderOf({ dir, from }, io) {
+  if (dir !== TOP && !dir.startsWith(`${TOP}/`)) return dir;
+  for (const at of upward(from)) if (await io.exists(`${at}/.git`)) return at + dir.slice(TOP.length);
+  return dir;
+}
+
 const cleared = new Map();
 const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}`;
 
@@ -441,7 +467,8 @@ export async function malwareInstalled(installs, given, home) {
   const unread = new Set();
   let hasOwn = false;
   let isWslUnread = false;
-  for (const install of installs) {
+  for (const given of installs) {
+    const install = { ...given, dir: await folderOf(given, io) };
     const { dir, isProject, isRun, isGlobal, isInWsl, program } = install;
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);
