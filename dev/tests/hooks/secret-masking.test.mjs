@@ -642,11 +642,11 @@ test("model requests are known by their address, on Bedrock and Vertex too", () 
 // The guard on what the agent writes.
 const RULES = "/c/empstack/secret-masking.txt";
 const SWITCHES = "/c/empstack/switches.md";
-function gate(input, { text = "*.ini\npassword=\n", yes = false, isUnreadable = false, files = {} } = {}) {
+function gate(input, { text = "*.ini\npassword=\n", yes = false, isUnreadable = false, files = {}, cwd } = {}) {
   const asked = [];
   const read = async (path) => (path.toLowerCase() !== RULES ? files[path] : isUnreadable ? null : text);
-  const io = { read, ask: async (what) => (asked.push(what), yes) };
-  return guard(input, { rulesFiles: [RULES], switchesFile: SWITCHES, rules: parseRules(text), whole: (path) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }) }, io).then((out) => ({ ...out, asked: asked.length }));
+  const io = { read, ask: async (what) => (asked.push(what), yes), cwd: async () => cwd };
+  return guard(input, { rulesFiles: [RULES], switchesFile: SWITCHES, rules: parseRules(text), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, io).then((out) => ({ ...out, asked: asked.length }));
 }
 
 test("the mask is not written over a real value", async () => {
@@ -744,4 +744,66 @@ test("no spelling, line ending, shell or switch takes a rule away unasked", asyn
     ["mcp__desktop-commander__start_process", { command: `echo 'secret masking: off' > ${SWITCHES}` }],
   ]) assert.match((await gate({ tool_name, tool_input })).deny ?? "", /Edit/, JSON.stringify(tool_input));
   for (const command of ["grep 'secret masking' ~/.claude/empstack/switches.md", "echo 'bug review: off' >> ~/.claude/empstack/switches.md", "cp ~/.claude/empstack/switches.md /tmp/backup.md"]) assert.equal((await gate({ tool_name: "Bash", tool_input: { command } })).deny, undefined, command);
+});
+
+test("the list and the switchboard are not taken away with their folder, by a pattern, or by a reader that writes", async () => {
+  const files = { [SWITCHES]: "secret masking: on\n" };
+  const run = async (command, tool_name = "Bash", more = {}) => (await gate({ tool_name, tool_input: { command } }, { files, ...more })).deny;
+  for (const command of [
+    "rm -rf ~/empstack",
+    "rm -rf /c/empstack/",
+    "rm -rf ~/emp*",
+    "rm -rf ~",
+    "rm -rf /c",
+    "mv ~/empstack /tmp/x",
+    "mv -t /tmp ~/empstack",
+    "cd ~/empstack && rm *",
+    "cd ~ && rm -r empstack",
+    "D=~/empstack; rm -rf $D",
+    "sudo rm -rf $HOME/empstack",
+    "bash -c 'rm -rf ~/empstack'",
+    "rm ~/empstack/*.txt",
+    "rm ~/empstack/switches.md",
+    "mv ~/empstack/{switches,language}.md /tmp",
+    "find ~/empstack -type f -delete",
+    "find ~/empstack -name '*.txt' -exec rm {} +",
+    "ls -d ~/empstack/* | xargs rm",
+    "sed -n 'w /c/empstack/secret-masking.txt' new.txt",
+    "sed 's/a/b/gw ~/empstack/secret-masking.txt' new.txt",
+    "sed -n 'w /c/empstack/switches.md' new.md",
+    "sed -n 'w/c/empstack/secret-masking.txt' new.txt",
+    "git diff --output=/c/empstack/secret-masking.txt",
+    "git diff --output /c/empstack/switches.md",
+  ])
+    assert.match((await run(command)) ?? "", /\[empstack\]/, command);
+  assert.ok(await run("rm *", "Bash", { cwd: "/c/empstack" }), "in the folder an earlier `cd` went to");
+  for (const command of ["Remove-Item -Recurse -Force $HOME\\empstack", "Move-Item ~/empstack C:/x", "Rename-Item -Path ~/empstack -NewName old", "Get-ChildItem ~/empstack | Remove-Item", "cmd /c rd /s /q /c/empstack"]) assert.ok(await run(command, "PowerShell"), command);
+  for (const [tool_name, tool_input] of [["mcp__filesystem__move_file", { source: "/c/empstack", destination: "/tmp/x" }], ["mcp__fs__delete_directory", { path: "/c/empstack" }], ["mcp__desktop-commander__execute_command", { command: "rm -rf /c/empstack" }]]) assert.ok((await gate({ tool_name, tool_input }, { files })).deny, tool_name);
+  for (const command of [
+    "ls -la ~/empstack",
+    "cat ~/empstack/*",
+    "cp -r ~/empstack /tmp/backup",
+    "sed -n '1,5p' ~/empstack/switches.md",
+    "sed -n 1p ~/w/empstack/secret-masking.txt",
+    "git diff --output=/tmp/a.patch",
+    "rm -rf node_modules dist",
+    "rm -rf ~/empstack/cache ~/other",
+    "rm -rf ~/*.log",
+    "mv new.json ~/empstack/",
+    "rm ~/empstack/*.json",
+    "cd ~/empstack && ls; cd /w && rm *",
+    "(cd ~/empstack && ls); rm *",
+    "find ~/empstack -name '*.log' -delete",
+    "find ~ -maxdepth 1 -type f -delete",
+    "find ~ -type d -empty -delete",
+    "find . -name node_modules -exec rm -rf {} +",
+    "git ls-files -d | xargs rm",
+    "echo rm -rf ~/empstack",
+    "git commit -m 'rm -rf ~/empstack'",
+  ])
+    assert.equal(await run(command), undefined, command);
+  assert.equal(await run("Remove-Item ~/empstack/* -Include *.log", "PowerShell"), undefined);
+  assert.equal(await run("rm -rf ~/empstack", "Bash", { files: {}, text: "" }), undefined, "no rules, no guard");
+  assert.equal(await run("rm ~/empstack/switches.md", "Bash", { files: {} }), undefined, "a file that is not there");
+  assert.equal((await gate({ tool_name: "mcp__filesystem__move_file", tool_input: { source: "/tmp/x.json", destination: "/c/empstack/x.json" } }, { files })).deny, undefined);
 });

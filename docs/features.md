@@ -112,7 +112,7 @@ What it does not do:
 - Text in UTF-8, UTF-16 and Korean Windows' CP949 is covered, and the cells of an `.xlsx`, except dates, which Excel keeps as numbers. PDFs, `.xls`, `.docx`, databases and images other than one Claude reads directly are not.
 - A multi-line value cut off before its closing quote is hidden by an item rule only to the end of its line.
 - Values are kept in memory only. Resume a session after a listed file was changed or deleted, and the old value in its history is not known. Nor is an old value that only git still holds, as `git log -p` prints it.
-- Taking a rule away or turning masking off asks you where Claude edits the file; another tool or a shell command that names the list or the switch is refused. A program that hides the name is not stopped. A list that disappears in a session keeps hiding until that session ends; where the app has restarted the session since, its requests are held back until the list is there again, if only empty. Rules that leave a list in any other way, as when `git checkout` puts back an older one, stop hiding, and a message says so.
+- Taking a rule away or turning masking off asks you where Claude edits the file; another tool or a shell command that names the list or the switch, or removes or moves the folder they lie in, is refused. A program that hides the name is not stopped. A list that disappears in a session keeps hiding until that session ends; where the app has restarted the session since, its requests are held back until the list is there again, if only empty. Rules that leave a list in any other way, as when `git checkout` puts back an older one, stop hiding, and a message says so.
 - Your screen and the transcript on your computer show the real values.
 
 ## Saving tokens

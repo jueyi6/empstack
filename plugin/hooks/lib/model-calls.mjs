@@ -31,27 +31,27 @@ const FLAG_COMMAND = /^-(c|com(m(a(nd?)?)?)?)$/i;
 const CMD_COMMAND = /^\/{1,2}[ck]$/i;
 
 // Every command of a text, also those another command runs: find -exec, cmd /c, Start-Process, and the script given to powershell or pwsh -Command.
-function* commandsIn(text, powershell) {
-  for (const argv of shellCommands(powershell ? fromPowerShell(plainLists(text)) : text)) yield* opened(argv);
+export function* commandsIn(text, powershell, options) {
+  for (const argv of shellCommands(powershell ? fromPowerShell(plainLists(text)) : text, options)) yield* opened(argv, options);
 }
 
-function* opened(argv) {
+function* opened(argv, options) {
   yield argv;
   const program = programOf(argv[0]);
   const after = (flag) => argv.slice(argv.findIndex((a) => flag.test(a)) + 1 || argv.length);
-  if (program === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* openedAll(commandsOf(exec));
-  if (POWERSHELL.test(program)) yield* commandsIn(after(FLAG_COMMAND).join(" "), true);
+  if (program === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* openedAll(commandsOf(exec, [], options), options);
+  if (POWERSHELL.test(program)) yield* commandsIn(after(FLAG_COMMAND).join(" "), true, options);
   if (program === "cmd") {
     const words = after(CMD_COMMAND);
-    if (words.length === 1) yield* commandsIn(words[0].replace(/\\/g, "/"), false);
-    else yield* openedAll(commandsOf(words));
+    if (words.length === 1) yield* commandsIn(words[0].replace(/\\/g, "/"), false, options);
+    else yield* openedAll(commandsOf(words, [], options), options);
   }
   const inner = START_PROCESS.test(program) && started(argv.slice(1));
-  if (inner) yield* opened(inner);
+  if (inner) yield* opened(inner, options);
 }
 
-function* openedAll(commands) {
-  for (const argv of commands) yield* opened(argv);
+function* openedAll(commands, options) {
+  for (const argv of commands) yield* opened(argv, options);
 }
 
 const valueOf = (args, flag) => {
