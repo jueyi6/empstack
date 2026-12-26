@@ -537,6 +537,18 @@ test("a piped run whose reader left keeps its exit code through a TMOUT, and one
   }
 });
 
+test("under set -x the printing of a piped run adds no trace of its own", () => {
+  const { env } = programs({ pytest: "echo one; sleep 2.5; echo two; exit 3" });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    // In zsh the last part of a pipe runs in the shell itself, which must go on tracing.
+    const r = sh("trap 'echo bye' EXIT; set -x; pytest 2>&1 | grep -v return; pytest > >(tail -1); sleep 1; : still", shell, env);
+    assert.equal(r.stdout.split("\n").filter((l) => /\bcat\b|\bread\b|\bprintf \S+ \d|__es_(?:left|then|now)/.test(l)).join("\n"), "", shell);
+    assert.match(r.stdout, /^one$[\s\S]*^two$[\s\S]*^bye\n$/m, shell);
+    assert.equal(r.stdout.match(/^bye$/gm).length, 1, shell);
+    assert.match(r.stderr, /: still/, shell);
+  }
+});
+
 test("a piped run ends with its runner, though a server it left behind still holds its output", () => {
   const { env } = programs({ pytest: "sleep 20 2>/dev/null & echo done" });
   const began = Date.now();

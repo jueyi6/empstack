@@ -12,7 +12,9 @@ if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
 fi
 
 # Prints a run's file, on fd 3, as it grows: each `cat` goes on where the last one stopped. The run's exit code comes on stdin when it is over.
-__empstack_follow() {
+__empstack_follow() (
+  # Its trace would come into the output each second. A subshell, as zsh runs the last part of a pipe in the shell itself.
+  { set +x; } 2>/dev/null
   while :; do
     __es_rc=
     __es_left=0
@@ -27,8 +29,8 @@ __empstack_follow() {
   # A `read` would end after the person's TMOUT.
   [ -n "$__es_rc" ] || __es_rc=$(cat)
   cat <&3 2>/dev/null || :
-  return "${__es_rc:-143}"
-}
+  exit "${__es_rc:-143}"
+)
 
 __empstack_test() {
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
@@ -51,6 +53,7 @@ __empstack_test() {
   if [ /dev/stdout -ef /dev/stderr ]; then __es_both=1; fi
   {
     if [ -n "$__es_both" ]; then command "$@" >|"$__es_f" 2>&1 || __es_rc=$?; else command "$@" >|"$__es_f" || __es_rc=$?; fi
+    { set +x; } 2>/dev/null
     printf '%s\n' "$__es_rc" >"$__es_f.rc"
     printf '%s\n' "$__es_rc"
   } | __empstack_follow 3<"$__es_f" || __es_rc=$?
