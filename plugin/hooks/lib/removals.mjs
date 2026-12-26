@@ -1,7 +1,7 @@
 // The files a shell command removes or moves away, read without running it: by their own name, a folder above them or a pattern.
 import { commandsIn } from "./model-calls.mjs";
 import { folded } from "./paths.mjs";
-import { isPiped, programOf, spread, withoutRedirections } from "./shell-commands.mjs";
+import { commandsOf, isPiped, programOf, spread, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { spelledOut } from "./skill-runs.mjs";
 import { matchesGlob } from "./te/py.mjs";
 import { list } from "./te/shell-edits.mjs";
@@ -83,6 +83,16 @@ function printed(program, argv, plain, isPowerShell) {
   return plain.length ? plain.map((word) => ({ word, isFile: !has("d") })) : [{ word: "*", isFound: has("[aA]") }];
 }
 
+// The commands of a text, each with whether WSL runs it, where `~` and `/` are folders of its own. A project's folder and `/mnt/c` are the same there.
+function* commandsAround(text, isPowerShell) {
+  const wrappers = new Map([...WRAPPERS].filter(([word]) => word !== "wsl"));
+  for (const words of commandsIn(text, isPowerShell, { hasSubshells: true, wrappers })) {
+    if (programOf(words[0]) !== "wsl") yield { words };
+    else for (const inner of commandsOf(words, [], { hasSubshells: true })) yield { words: inner, isInWsl: true };
+  }
+}
+const IN_WSL = /^(?:~|\/(?!mnt\/))/;
+
 // Which of `files` the command takes away. `whole` gives a path in full, from a folder.
 export function takenAway(command, isPowerShell, { files, whole, cwd }) {
   if (!NAMED.test(command)) return [];
@@ -97,7 +107,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
   // The words that a loop's variable stands for.
   const loops = new Map();
   const filled = (word) => [...loops].reduce((all, [name, items]) => all.flatMap((one) => (new RegExp(`\\$(?:${name}\\b|\\{${name}\\})`).test(one) ? items.map((item) => one.replace(new RegExp(`\\$(?:${name}\\b|\\{${name}\\})`, "g"), () => item)) : [one])), [word]).slice(0, 100);
-  for (const words of commandsIn(spelledOut(command), isPowerShell, { hasSubshells: true })) {
+  for (const { words, isInWsl } of commandsAround(spelledOut(command), isPowerShell)) {
     if (words[0] === "(") outer.push(from);
     if (words[0] === ")" && outer.length) from = outer.pop();
     const argv = withoutRedirections(words);
@@ -135,7 +145,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
     for (const { word, ...how } of targets)
       for (const one of spread(word)) {
         const path = folded(whole(one, from));
-        if (path.includes("$")) continue;
+        if (path.includes("$") || (isInWsl && IN_WSL.test(one))) continue;
         for (const [i, file] of parts.entries()) if (covers(path.split("/"), file, how)) taken.add(files[i]);
       }
     if (!isTaker && !(PASSES.test(program) && isPiped(words))) before = printed(isFind || program !== "find" ? program : "", argv, plain, isPowerShell);

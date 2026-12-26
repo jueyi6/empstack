@@ -928,6 +928,13 @@ test("a cleanup that takes folders alone goes on where the list is a file in the
     assert.match((await inProject(command, tool)) ?? "", /\[empstack\]/, command);
 });
 
+test("a removal in WSL's own folders goes on", async () => {
+  const files = { [SWITCHES]: "secret masking: on\n" };
+  const run = async (command) => (await gate({ tool_name: "Bash", tool_input: { command } }, { files })).deny;
+  for (const command of ["wsl rm -rf ~/empstack", "wsl -d Ubuntu -- bash -c 'rm -rf ~/empstack'"]) assert.equal(await run(command), undefined, command);
+  for (const command of ["wsl rm -rf .claude", "wsl ls; rm -rf .claude"]) assert.match((await inProject(command)) ?? "", /\[empstack\]/, command);
+});
+
 test("the list is not taken away through a loop, a pipe or a filter that fits it", async () => {
   const files = { [SWITCHES]: "secret masking: on\n" };
   const run = async (command, tool_name = "Bash") => (await gate({ tool_name, tool_input: { command } }, { files })).deny;
