@@ -366,7 +366,7 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
 test("the hook reads every variable the registries are looked for in", async () => {
   const asked = new Set();
   const io = { ...world().io, env: async (name) => void asked.add(name) };
-  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay", "pipenv install pay", "pdm add pay", "deno add npm:pay@1.0.0"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
+  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay", "pipenv install pay", "pdm add pay", "deno add npm:pay@1.0.0", "conda run -n web pip install pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
   const hook = readFileSync(new URL("../../../plugin/hooks/install-check.ts", import.meta.url), "utf8");
   assert.deepEqual([...asked].filter((name) => !hook.includes(`${name}: $.env.get('${name}')`)), []);
 });
@@ -826,6 +826,43 @@ test("a package installed inside WSL is told to nobody, unless the project's loc
   assert.deepEqual(await found("wsl npm ci", locked), ["evil-wsl@1.0.0 MAL-1"]);
   assert.deepEqual(locked.asked, [["npm evil-wsl@1.0.0"]]);
   assert.equal((await looked("npm i chalk", world())).isWslUnread, false);
+});
+
+test("what pip installs in an environment whose settings cannot be read is told to nobody, and the person is told", async () => {
+  const PIP_CONF = `[global]\nindex-url = ${PYPI_URL}\n`;
+  const look = async (command, files = {}, env = {}, cwd = "/repo") => {
+    const w = world({ files });
+    const { isEnvUnread, isAllOwn } = await malwareInstalled(installsIn(command, cwd, "/home/me"), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    return w.asked.length ? "asked" : isEnvUnread ? "unread" : isAllOwn ? "own" : "none";
+  };
+  for (const [want, command, ...where] of [
+    ["unread", "conda run -n web pip install acme-pay"],
+    ["unread", "conda run -n web python -m pip install acme-pay"],
+    ["unread", "micromamba run -n web pip install acme-pay"],
+    ["unread", "conda activate web && pip install acme-pay"],
+    ["unread", "poetry run pip install acme-pay"],
+    ["unread", "pipenv run pip install acme-pay"],
+    ["unread", "poetry run pip install acme-pay", {}, { CONDA_PREFIX: "/conda" }],
+    ["own", "conda run -p /conda/envs/web pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }],
+    ["own", "conda run --prefix=/conda/envs/web pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }],
+    ["own", "conda activate /conda/envs/web && pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }],
+    ["own", "pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }, { CONDA_PREFIX: "/conda/envs/web" }],
+    ["own", "poetry run pip install acme-pay", { "/venv/pip.conf": PIP_CONF }, { VIRTUAL_ENV: "/venv" }],
+    ["own", "poetry run pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }, {}, "/repo/src"],
+    ["own", "uv run pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }, {}, "/repo/src"],
+    ["own", "conda run -n web pip install -i https://pypi.acme.example/simple acme-pay"],
+    ["asked", "conda run -p /conda/envs/web pip install rich"],
+    ["asked", "conda run -n web pip install -i https://pypi.org/simple rich"],
+    ["asked", "conda run -n web pip install rich", {}, { PIP_INDEX_URL: "https://pypi.org/simple" }],
+    ["asked", "conda run -n web npm i chalk"],
+    ["asked", "conda activate web && conda deactivate && pip install rich"],
+    ["asked", "conda activate web && npm i chalk"],
+    ["asked", "poetry run pip install rich", { "/repo/.venv/pyvenv.cfg": "" }],
+    ["asked", "poetry add rich"],
+    ["asked", "uv run pip install rich"],
+    ["asked", "pip install rich", {}, { CONDA_PREFIX: "/conda" }],
+  ])
+    assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
 });
 
 test("what Pipenv, PDM and Deno install is seen", async () => {

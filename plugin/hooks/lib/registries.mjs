@@ -197,14 +197,16 @@ async function foldersOf(program, { dir, isGlobal }, io) {
 // The registries set for an install, by scope. `registries`, `variables` and `made` are what its command says: in its options, in its
 // environment, and in settings it made before. `resolved` gives the full path of a file.
 export async function registriesFor(install, resolved, io) {
-  const { registries = [], variables: given = {}, made = [], venv } = install;
+  const { registries = [], variables: given = {}, made = [], venv, environment } = install;
   const program = familyOf(install.program);
   const env = async (name) => given[name.toLowerCase()] || (await io.env?.(name)) || undefined;
   const read = async (path, reader) => {
     const bytes = await io.bytes(resolved(path));
     return bytes ? reader(new TextDecoder().decode(bytes).replace(/\r\n?/g, "\n")) : [];
   };
-  const [folders, active] = await Promise.all([foldersOf(program, install, io), venv ?? (program === "pip" ? env("VIRTUAL_ENV") : undefined)]);
+  const folders = await foldersOf(program, install, io);
+  const ours = environment?.isOurs ? [...upward(install.dir)].map((at) => `${at}/.venv`) : [];
+  const venvs = venv ? [venv] : [...ours, ...(program === "pip" ? await Promise.all(["VIRTUAL_ENV", "CONDA_PREFIX"].map(env)) : [])].filter(Boolean);
   const inPlace = async (place) => {
     if (place.isSwitch) return isTrue((await env(place.name)) ?? "") ? every(ELSEWHERE) : [];
     // A mirror that stands in for PyPI's address alone, so a public one leaves the other sources as they are.
@@ -212,7 +214,7 @@ export async function registriesFor(install, resolved, io) {
     if (place.name) return every(addressIn((await env(place.name)) ?? ""));
     if (place.program) return made.filter((one) => one.program === place.program && one.isProject === place.isProject).map(({ scope, url }) => [scope, url]).reverse();
     if (place.file) return (await Promise.all(folders.map((at) => read(`${at}/${place.file}`, place.reader)))).flat();
-    if (place.venvFile) return active ? read(`${active}/${place.venvFile}`, place.reader) : [];
+    if (place.venvFile) return (await Promise.all(venvs.map((at) => read(`${at}/${place.venvFile}`, place.reader)))).flat();
     const named = (await Promise.all((place.names ?? []).map(env))).find(Boolean);
     const path = named ?? place.path;
     const moved = path?.startsWith(CONFIG) && (await env("XDG_CONFIG_HOME"));

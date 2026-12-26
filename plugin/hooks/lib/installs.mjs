@@ -231,17 +231,39 @@ function startedBy(argv) {
   return {};
 }
 
-// Each command with where it runs, inside WSL or in the project's virtual environment, and after it the one it starts, which a subshell holds where
+// The Python environment that a program starts others in: `at` is its folder where the command tells it, `isOurs` stands for the project's `.venv`, and
+// `isHidden` for one whose folder only the program knows, as Poetry's and Pipenv's are where the project has no `.venv`.
+function environmentOf(argv) {
+  const program = toolOf(argv[0]);
+  if (/^(?:uv|rye)$/.test(program)) return { isOurs: true };
+  if (/^(?:poetry|pipenv|pdm)$/.test(program)) return { isOurs: true, isHidden: true };
+  if (/^(?:hatch|pixi)$/.test(program)) return { isHidden: true };
+  if (!CONDA.test(program)) return undefined;
+  const at = argv.findIndex((word) => /^(?:-p$|--prefix(?:=|$))/.test(word));
+  return inConda(at < 0 ? undefined : (argv[at].split("=")[1] ?? argv[at + 1]), at >= 0);
+}
+const CONDA = /^(?:conda|mamba|micromamba)$/;
+const inConda = (where, isFolder = /[\\/]/.test(where ?? "")) => (isFolder && where ? { at: where } : { isHidden: true });
+// Whether pip there may have settings of its own that nobody can read here, and nothing that goes before them names a registry.
+async function isUnreadable({ program, environment, venv, registries, variables, dir }, io) {
+  if (program !== "pip" || venv || !environment?.isHidden || registries.length || variables.pip_index_url || (await io.env?.("PIP_INDEX_URL"))) return false;
+  if (!environment.isOurs) return true;
+  if (await io.env?.("VIRTUAL_ENV")) return false;
+  for (const at of upward(dir)) if (await io.exists(`${at}/.venv`)) return false;
+  return true;
+}
+
+// Each command with where it runs, inside WSL or in a Python environment, and after it the one it starts, which a subshell holds where
 // that runs in a folder of its own.
 const MAX_STARTED = 10;
-function* withStarted(commands, isInWsl = false, isInVenv = false, depth = 0) {
+function* withStarted(commands, isInWsl = false, environment, depth = 0) {
   for (const argv of commands) {
-    yield { given: argv, isInWsl, isInVenv };
+    yield { given: argv, isInWsl, environment };
     const { words = [], dir } = startedBy(argv);
     if (!words.length || depth === MAX_STARTED) continue;
-    if (dir) for (const given of [["("], ["cd", dir]]) yield { given, isInWsl, isInVenv };
-    yield* withStarted(commandsOf(words, [], READING), isInWsl || programOf(argv[0]) === "wsl", isInVenv || /^(?:uv|poetry|pipenv|pdm)$/.test(toolOf(argv[0])), depth + 1);
-    if (dir) yield { given: [")"], isInWsl, isInVenv };
+    if (dir) for (const given of [["("], ["cd", dir]]) yield { given, isInWsl, environment };
+    yield* withStarted(commandsOf(words, [], READING), isInWsl || programOf(argv[0]) === "wsl", environmentOf(argv) ?? environment, depth + 1);
+    if (dir) yield { given: [")"], isInWsl, environment };
   }
 }
 
@@ -275,7 +297,7 @@ const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 export const installsIn = (...given) => readInstalls(...given).installs;
 
 // The same, with the registries that the command has set by its end.
-function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false) {
+function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false, around = undefined) {
   if (!mayInstall(command)) return { installs: [], made: [] };
   const installs = [];
   let dir = absolute(cwd, cwd, home);
@@ -285,6 +307,8 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
   const script = isPowerShell ? fromPowerShell(plainLists(text)) : placed(text);
   const made = [];
   const venv = VENV.exec(script)?.[1];
+  // The environment that `conda activate` went to.
+  let activated = around;
   // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
   const names = new Map();
   const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)(?:\[[@*]\])?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
@@ -292,7 +316,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     const listed = wordsOf(items).filter((word) => typeof word === "string" && word).join(",");
     names.set(name, `{${`${more ? (names.get(name)?.slice(1, -1) ?? "") : ""}${listed}`.slice(0, 2000)},}`);
   }
-  for (const { given: raw, isInWsl, isInVenv } of withStarted(shellCommands(script, READING), isTheirs)) {
+  for (const { given: raw, isInWsl, environment = activated } of withStarted(shellCommands(script, READING), isTheirs)) {
     // `"$(x)/web"` leaves an empty word before `$()/web`.
     const given = raw.filter((word, i) => word || !raw[i + 1]?.startsWith("$()"));
     const [, name, from] = /^(?:for (\w+)|\$(\w+)) in /.exec(given.slice(0, 4).join(" ")) ?? [];
@@ -315,9 +339,10 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
       dir = pushed.pop() ?? dir;
       continue;
     }
+    if (CONDA.test(moves) || moves === "source") activated = argv[1] === "activate" ? inConda(argv[2]) : argv[1] === "deactivate" ? undefined : activated;
     const inner = handedOn(argv);
     if (inner) {
-      const read = readInstalls(inner.text, dir, home, inner.isPowerShell, isInWsl);
+      const read = readInstalls(inner.text, dir, home, inner.isPowerShell, isInWsl, environment);
       installs.push(...read.installs.map((install) => ({ ...install, made: [...made, ...install.made] })));
       made.push(...read.made);
     }
@@ -326,7 +351,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     if (!program) continue;
     made.push(...settingsOf(program, rest));
     const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
-    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), venv: venv || isInVenv ? absolute(venv || ".venv", dir, home) : undefined, isProject, isRun, isInWsl, packages });
+    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), environment, venv: venv || environment?.at ? absolute(venv || environment.at, dir, home) : undefined, isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
   return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables }, from: absolute(cwd, cwd, home) })), made };
@@ -469,7 +494,7 @@ const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}
 
 // The releases among these installs that OSV calls malware, the files whose versions could not be told, and the packages a list gave no answer on,
 // with the first error. `isAllOwn` says that every package comes from a registry of the person's own, so none was looked up,
-// and `isWslUnread` that some were not since they are installed inside WSL.
+// `isWslUnread` that some were not since they are installed inside WSL, and `isEnvUnread` since pip's settings in the environment cannot be read.
 export async function malwareInstalled(installs, given, home) {
   // The same manifests are asked for several times.
   const reads = new Map();
@@ -479,6 +504,7 @@ export async function malwareInstalled(installs, given, home) {
   const unread = new Set();
   let hasOwn = false;
   let isWslUnread = false;
+  let isEnvUnread = false;
   for (const given of installs) {
     const install = { ...given, dir: await folderOf(given, io) };
     const { dir, isProject, isRun, isGlobal, isInWsl, program } = install;
@@ -490,11 +516,13 @@ export async function malwareInstalled(installs, given, home) {
     const packages = found.packages.filter(({ name }) => !members.includes(name));
     if (!packages.length) continue;
     const registries = await registriesFor(install, (path) => absolute(path, dir, home), io);
+    const isHidden = await isUnreadable(install, io);
     for (const one of packages) {
       if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
       if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;
       // The settings in the home folder there are out of reach, and can name a registry of the person's own.
       else if (isInWsl && !one.url) isWslUnread = true;
+      else if (isHidden && !one.url) isEnvUnread = true;
       else wanted.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
     }
   }
@@ -522,5 +550,5 @@ export async function malwareInstalled(installs, given, home) {
       }, noAnswer(part.map(({ name, version }) => `${name}@${version}`))),
     ),
   );
-  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size, isWslUnread };
+  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size, isWslUnread, isEnvUnread };
 }
