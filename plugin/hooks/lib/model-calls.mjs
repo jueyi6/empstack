@@ -10,6 +10,8 @@ const PROMPT = /^$|\s|^\$(?![@*])/;
 const TAKES_VALUE = new Set(
   "--model --effort --fallback-model --permission-mode --add-dir --allowedTools --allowed-tools --disallowedTools --disallowed-tools --tools --mcp-config --settings --system-prompt --append-system-prompt --max-turns --max-budget-usd --output-format --input-format --session-id --agent --agents --plugin-dir --name -n --resume -r --json-schema --setting-sources --system-prompt-file --append-system-prompt-file --autocompact --betas --debug-file --file --from-pr --permission-prompts --plugin-url --worktree -w".split(" "),
 );
+// Those of them that take every word up to the next option.
+const TAKES_VALUES = new Set("--add-dir --allowedTools --allowed-tools --betas --disallowedTools --disallowed-tools --file --mcp-config --tools".split(" "));
 // The options of a call without their values, and its free words, of which the first is the prompt.
 function split(args) {
   const options = [];
@@ -17,7 +19,9 @@ function split(args) {
   for (let i = 0; i < args.length; i++) {
     const isOption = args[i].startsWith("-");
     (isOption ? options : free).push(args[i]);
-    if (isOption && TAKES_VALUE.has(args[i])) i++;
+    if (!isOption || !TAKES_VALUE.has(args[i])) continue;
+    const isMany = TAKES_VALUES.has(args[i++]);
+    while (isMany && i + 1 < args.length && !args[i + 1].startsWith("-")) i++;
   }
   return { options, free };
 }

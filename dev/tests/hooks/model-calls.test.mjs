@@ -226,6 +226,8 @@ test("a call whose options stand in a variable goes through, and a variable that
     'claude -p "$PROMPT" <<< "$TEXT"',
     'P="- fix it"; claude -p "$P"',
     'claude -p "$PROMPT" --resume "$ID"',
+    'claude -p "$PROMPT" --allowedTools Read Grep',
+    'claude -p "$PROMPT" --add-dir a b --mcp-config x.json y.json',
     'claude -p "hi" --json-schema "$SCHEMA"',
     'F="--model haiku --effort low"; claude -p $F "hi"; claude -p "hi"',
   ])
