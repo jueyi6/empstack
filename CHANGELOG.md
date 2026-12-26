@@ -24,6 +24,7 @@
 - The loop guard notices a command with `| tail` behind it that keeps failing the same way, for docker, vite, webpack, eslint, maven, gradle, cmake, make, psql, pip, npm, curl, Java, PHP and Ruby too. It counted no failure there, so twenty repeats passed unseen.
 - The loop guard counts fixing a red suite, or one kind of compiler error, step by step as progress: fewer failures left than ever before clears the ones before. And tests that pass in one folder no longer clear the failures of the same command in another (`cd packages/a && npm test`).
 - Learned facts keep only the host of an address in a command. A package index that takes its token as a part of the path left the token in every new session.
+- Skill security check: `python -mpip install` and `python -Impip install` are looked up when no other package manager stands on the line. They ran unread.
 
 ## 0.15.51.31 (2026-12-25)
 

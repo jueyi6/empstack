@@ -8,7 +8,7 @@ import { spelledOut, spread } from "./skill-runs.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
-const MANAGERS = /\b(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
+const MANAGERS = /(?:\b|-\w*m)(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
 // npx and bunx install what follows them, so here they are commands of their own.
 const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
@@ -130,8 +130,11 @@ function installOf(argv) {
   if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1));
   if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program, argv.slice(1));
   if (!/^(python[\d.]*|py)$/.test(program)) return undefined;
-  // `-m pip`, and `-mpip` as one word.
-  const words = argv.flatMap((word) => (/^-m./.test(word) ? ["-m", word.slice(2)] : [word]));
+  // `-m pip`, `-mpip` and `-Impip`.
+  const words = argv.flatMap((word) => {
+    const [, module] = /^-[bBdEiIOPqsSuvx]*m(.*)$/.exec(word) ?? [];
+    return module === undefined ? [word] : ["-m", ...(module ? [module] : [])];
+  });
   const module = words.indexOf("-m") + 1;
   return module && /^(pip|pipx|uv|poetry)$/.test(words[module]) ? pipInstall(words[module], words.slice(module + 1)) : undefined;
 }
