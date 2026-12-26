@@ -55,6 +55,7 @@
 - `nested sessions start sessions: forbid` holds also when `settings.json` has a comment or a stray comma, and leaves that file as it is where there is nothing to take out.
 - Past 95% of the plan's 5-hour or week limit, Claude hears it again after a compaction. It was told once, and the summary could leave it out while the window ran on for days.
 - `watch-pr` says at once that GitHub refuses it (HTTP 401 or 403), as in a Claude Code cloud session. It tried again for 12 minutes first. Its help says that READY needs a `--timeout` over 60 seconds.
+- The sidebar shows the tokens of a `claude -p` run whose prompt is very long, holds a variable or follows a redirection, and no longer shows a run as ended while it goes on or the runs of the conversation before a `/clear`.
 
 ## 0.15.51.31 (2026-12-25)
 

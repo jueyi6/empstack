@@ -1118,6 +1118,7 @@ test('a session a script starts with empstack off has a row too, while it runs a
   const transcript = (id: string, parent: string, prompt: string) =>
     disk.set(`/-repo-src/${id}.jsonl`, [
       { type: 'derived-from', v: 1, sessionId: id, sessions: [{ type: 'claude_code_session', id: parent, via: 'subprocess' }] },
+      { type: 'queue-operation', operation: 'dequeue', timestamp: new Date(clock.now()).toISOString() },
       { type: 'user', message: { role: 'user', content: prompt }, timestamp: new Date(clock.now()).toISOString() },
       { type: 'assistant', message: { model: 'claude-haiku-4-5', usage: { input_tokens: 0, cache_read_input_tokens: 7_000, cache_creation_input_tokens: 0, output_tokens: 0 } } },
     ].map(row => JSON.stringify(row)).join('\n') + '\n')
@@ -1153,6 +1154,24 @@ test('a session a script starts with empstack off has a row too, while it runs a
     transcript('H3', 'S9', 'Not of this session')
   })
   expect(await rows()).toEqual(['∨ claude -p 2 · 14k', '     Quick one', '     Hidden one'])
+  // Its prompt, a whole diff, is longer than the part of the transcript that is read.
+  await shell('b3', async () => {
+    await clock.advance(1_700)
+    transcript('H4', 'S1', `Long one\n${'한 줄 "x" \\ '.repeat(20_000)}`)
+  })
+  expect((await rows()).slice(0, 2)).toEqual(['∨ claude -p 3 · 21k', '     Long one'])
+  // One that starts right after a look at the running sessions, while another command ends, still runs.
+  await shell('b4', async () => {
+    await clock.advance(1_900)
+    live('H5')
+    transcript('H5', 'S1', 'Late one')
+  })
+  expect(JSON.parse(disk.get('/data/children/S1/H5.json') ?? '{}').end).toBeUndefined()
+  // After a /clear it is the old conversation's still.
+  await $.session.start({ ...START, source: 'clear', sessionId: 'S2' } as never)
+  disk.delete('/home/me/.claude/sessions/7.json')
+  await $.prompt.submit(typed('Go on'))
+  expect([...disk.keys()].filter(path => path.includes('/children/S2/'))).toEqual([])
 })
 
 test('a background command TaskStop ends, which sends no notification, stops its run and any its script left without an end', async ($, on) => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findRunTranscript, lastRequestTokens, projectFolder, runTranscript, transcriptTokens } from "../../../plugin/hooks/lib/run-tokens.mjs";
+import { findRunTranscript, startedBy, lastRequestTokens, projectFolder, runTranscript, transcriptTokens } from "../../../plugin/hooks/lib/run-tokens.mjs";
 import { nodeIo } from "./node-io.mjs";
 
 const ID = "0b5f3c2e-1234-4abc-8def-0123456789ab";
@@ -78,6 +78,18 @@ test("a run's transcript is the unclaimed one whose first user line starts with 
   assert.equal(await find({ prompt: "no such" }), undefined);
   assert.equal(await find({ prompt: undefined }), undefined);
   assert.equal(heads.size, 4, "each file's first line is read once");
+
+  const long = `Review this:\n${'+ "한 줄" \\ '.repeat(20_000)}`;
+  const [E, F] = ["e", "f"].map((c) => c.repeat(8) + "-1111-4111-8111-111111111111");
+  const queued = (at) => JSON.stringify({ type: "queue-operation", operation: "dequeue", timestamp: new Date(at).toISOString() });
+  put(E, queued(start + 300), user(`Judge this:${long}`, start + 300));
+  assert.equal(await find({ prompt: long.trim() }), undefined, "a long prompt of another run");
+  put(F, queued(start + 400), hook, user(long, start + 400));
+  assert.equal(await find({ prompt: long.trim() }), F, "a prompt longer than what is read of the transcript");
+
+  // Cut anywhere, inside an escape too, it is read up to there.
+  const paths = `${queued(start)}\n${user("C:\\users\\a \u0001한 ".repeat(40), start)}`;
+  for (let end = paths.length - 40; end < paths.length - 3; end++) assert.equal(startedBy(paths.slice(0, end))?.at, start, String(end));
 });
 
 test("a run that changed folder is found in another projects folder only when asked", async () => {

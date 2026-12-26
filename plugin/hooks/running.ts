@@ -256,7 +256,7 @@ export async function recordChild($: EngineInterface, prompt: string) {
 async function readChildren($: EngineInterface) {
   if (linked === undefined) return false
   const dir = recordsDir(await stateRoot($), linked)
-  let isChanged = false
+  const records: ChildRecord[] = []
   for (const { name, mtimeMs } of await $.fs.list(dir).catch(() => [])) {
     if (!name.endsWith('.json') || childFiles.get(name) === mtimeMs) continue
     // One half written is read again next time.
@@ -264,8 +264,11 @@ async function readChildren($: EngineInterface) {
     if (record === undefined) continue
     childFiles.set(name, mtimeMs)
     if (record.end === undefined && record.start < linkedAt && !live.has(record.session)) record.end = record.transcript ? await $.fs.stat(record.transcript).then(({ mtimeMs }) => mtimeMs, () => undefined) : undefined
-    isChanged = childRan(seen, record) || isChanged
+    records.push(record)
   }
+  // A call whose command gives no prompt takes the first of them.
+  let isChanged = false
+  for (const record of records.sort((a, b) => a.start - b.start)) isChanged = childRan(seen, record) || isChanged
   return isChanged
 }
 
@@ -359,6 +362,8 @@ async function recordMissed($: EngineInterface, since: number) {
   const folder = `${await projectsOf($)}/${projectFolder(await $.session.cwd())}`
   for (const { name, mtimeMs } of await $.fs.list(folder).catch(() => []))
     if (name.endsWith('.jsonl') && mtimeMs >= since) await recordOther($, name.slice(0, -'.jsonl'.length), `${folder}/${name}`)
+  // One that started since the last look at the running sessions still runs.
+  await readSessions($).catch(() => undefined)
   await endOthers($)
 }
 
@@ -435,6 +440,7 @@ export function forgetRunning(isRewind = false) {
   forgottenAt = Date.now()
   // A rewind takes back no work that runs.
   Object.assign(seen, unseen(), isRewind && { jobs: seen.jobs })
+  if (!isRewind) recorded.clear()
   shellTasks.clear()
   childFiles.clear()
 }

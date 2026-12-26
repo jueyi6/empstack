@@ -11,5 +11,5 @@ export declare function findRunTranscript(
   projects: string,
   cwd: string,
   run: { prompt?: string; start: number },
-  state: { taken: Set<string>; heads: Map<string, { prompt: string; at: number }>; scan: boolean },
+  state: { taken: Set<string>; heads: Map<string, { prompt: string; at: number; isCut?: boolean }>; scan: boolean },
 ): Promise<string | undefined>

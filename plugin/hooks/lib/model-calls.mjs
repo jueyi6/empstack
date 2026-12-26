@@ -133,11 +133,14 @@ export function runSession(tool, command) {
   return id !== undefined && UUID.test(id) ? id.toLowerCase() : undefined;
 }
 
-// The prompt the one model call of a command is given as an argument, or undefined where it comes from stdin or a variable.
+// The prompt the one model call of a command is given as an argument, or undefined where it comes from stdin or only the shell knows it whole:
+// a variable in it, or a substitution, which the parser leaves out.
 export function runPrompt(tool, command) {
   const calls = claudeCalls(tool, command);
   if (calls.length !== 1) return;
   const [{ args, words }] = calls;
-  const prompt = words[0].startsWith("-") ? split(args).free[0] : words[0];
-  return prompt === undefined || /^\$|^$/.test(prompt.trim()) ? undefined : prompt.trim();
+  const prompt = words[0].startsWith("-") ? split(withoutRedirections(args)).free[0] : words[0];
+  if (!prompt?.trim()) return;
+  const isWhole = !/[$`]/.test(command.replace(/\\[$`]/g, "")) || command.includes(`'${prompt}'`) || (!/[$`]/.test(prompt) && (command.includes(`"${prompt}"`) || command.split(/\s+/).includes(prompt)));
+  return isWhole ? prompt.trim() : undefined;
 }

@@ -15,6 +15,13 @@ test("runPrompt reads the prompt the one model call is given as an argument", ()
   assert.equal(runPrompt("Bash", `claude -r ${ID} -p hi`), "hi");
 });
 
+test("runPrompt is undefined where only the shell knows the whole prompt", () => {
+  for (const command of ['claude -p "Read $HOME/x.md and sum it up"', "claude -p --model haiku < prompt.md", "claude -p --model haiku <prompt.md > out.txt", 'claude -p "Sum $(cat f) up"', "claude -p \"Sum `cat f` up\""]) assert.equal(runPrompt("Bash", command), undefined, command);
+  assert.equal(runPrompt("Bash", "claude -p > out.txt 'fix it' --model haiku"), "fix it");
+  assert.equal(runPrompt("Bash", "cd $DIR && claude -p 'say $5' --model haiku"), "say $5");
+  assert.equal(runPrompt("Bash", 'claude -p "Review \\`a.mjs\\` and \\$HOME now"'), "Review `a.mjs` and $HOME now");
+});
+
 test("runPrompt is undefined where the prompt is not an argument or the call is not one", () => {
   for (const command of ["echo hi | claude -p --model haiku", "claude -p <<'EOF'\nhello\nEOF", 'claude -p "$PROMPT"', 'claude -p "$(cat f)"', 'claude -p "a" && claude -p "b"', "claude mcp list", "git status"])
     assert.equal(runPrompt("Bash", command), undefined, command);

@@ -1,3 +1,5 @@
+import { PROMPT_CHARS } from "./child-runs.mjs";
+
 // A `claude -p` run's tokens, as a subagent's: its latest request's input, cache reads and writes, and output. That last assistant line is near the
 // end of its transcript, so a tail is read and not the whole file.
 const TAIL = 512 * 1024;
@@ -59,9 +61,12 @@ export function startedBy(text) {
   return { ...first, parents, model: /"model":"(claude-[^"]+)"/.exec(text)?.[1] };
 }
 
-// The first user line of a transcript's head: its prompt and when it was written.
+// The first user line of a transcript's head: its prompt and when it was written. Of a prompt longer than the head, `isCut`, the start is there,
+// and the time is that of the line before.
 function firstPrompt(text) {
-  for (const line of text.split("\n")) {
+  const lines = text.split("\n");
+  const [, cut] = /^\{(?!.*?"isSidechain":true).*?"type":"user",(?:"timestamp":"[^"]*",)?"message":\{"role":"user","content":(?:\[\{"type":"text","text":)?"([^"\\]*(?:\\.[^"\\]*)*)/.exec(lines.at(-1)) ?? [];
+  for (const line of lines) {
     if (!line.includes('"user"')) continue;
     let row;
     try {
@@ -75,6 +80,16 @@ function firstPrompt(text) {
     const at = Date.parse(row.timestamp);
     if (prompt !== undefined && !Number.isNaN(at)) return { prompt: prompt.trim(), at };
   }
+  if (cut === undefined) return;
+  let prompt;
+  // Its end may be half an escape.
+  for (let off = 0; prompt === undefined && off < 6; off++)
+    try {
+      prompt = JSON.parse(`"${cut.slice(0, cut.length - off)}"`).replace(/\uFFFD+$/, "").trim();
+    } catch {}
+  if (prompt === undefined) return;
+  const at = Date.parse(text.match(/"timestamp":"[^"]+"/g)?.at(-1).slice('"timestamp":"'.length, -1));
+  if (prompt.length >= PROMPT_CHARS && !Number.isNaN(at)) return { prompt, at, isCut: true };
 }
 
 // The session id of the transcript a run wrote when the command did not name its session: of the files that changed since the run began, the earliest whose first
@@ -98,7 +113,7 @@ export async function findRunTranscript(io, projects, cwd, run, { taken, heads, 
         head = text === undefined ? undefined : firstPrompt(text);
         if (head !== undefined) heads.set(path, head);
       }
-      if (head !== undefined && head.at >= run.start - SLACK && head.prompt.startsWith(run.prompt) && (best === undefined || head.at < best.at)) best = { id, at: head.at };
+      if (head !== undefined && head.at >= run.start - SLACK && head.prompt.startsWith(head.isCut ? run.prompt.slice(0, head.prompt.length) : run.prompt) && (best === undefined || head.at < best.at)) best = { id, at: head.at };
     }
   }
   return best?.id;
