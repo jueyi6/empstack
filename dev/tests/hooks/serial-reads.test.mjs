@@ -161,6 +161,9 @@ test("read-only: the read tools, and shell commands that only read", () => {
     "wc -l $(git ls-files)",
     "gh pr view 12 --json title",
     "gh api repos/o/r/pulls",
+    "fd -e ts load",
+    "yq '.a' a.yml",
+    "git diff --output-indicator-new=x",
   ];
   for (const command of bash) assert.equal(isReadOnly("Bash", { command }), true, command);
   for (const command of ["Get-Content a.txt | Select-String load", "Get-ChildItem -Recurse -Filter *.ts", "$t = Get-Content a.txt; $t | Measure-Object -Line"])
@@ -188,6 +191,11 @@ test("not read-only: writes, runs, background shells and other tools", () => {
     "mkdir -p x && ls x",
     "ls $(rm -rf y)",
     "sort -o out.txt a.txt",
+    "tree -o out.txt",
+    "git diff --output=a.patch",
+    "git -C x log -p --output a.patch",
+    "yq -i '.a = 1' a.yml",
+    "fd -e tmp -x rm",
   ];
   for (const command of bash) assert.equal(isReadOnly("Bash", { command }), false, command);
   assert.equal(isReadOnly("Bash", { command: "cat a", run_in_background: true }), false);

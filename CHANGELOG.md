@@ -15,6 +15,7 @@
 - The install check knows Pipenv, PDM and Deno's npm packages: `pipenv install x`, `pdm add x`, `deno add npm:x`, and a bare `pipenv install` or `pdm install` by its lock file. None of these was looked up. A registry of your own in a `Pipfile`, PDM's settings or an `.npmrc` keeps its names in, as with the others.
 - The install check follows `cd "$(git rev-parse --show-toplevel)/web" && npm ci` to that folder, and reads the packages of a list (`PKGS=(a b); npm install "${PKGS[@]}"`). It judged the first by the session's own project and passed over the second. For a folder that another command prints, a note says that its versions were not looked up.
 - Skill security check: a skill's file is checked too when a command finds it first (`D=$(find ~/.claude/skills -name a.js | head -1); node "$D"`), starts it through `tmux`, `watch`, `flock`, `xvfb-run`, `env -S`, `wsl`, `Invoke-Item`, `rundll32` or `mshta`, writes the folder as a pattern (`.claude/ski*/x`), or hands it to Git (`git -c core.hooksPath=`). It ran unread. Of the skills that `find` searches, only those that hold such a file are reviewed, and looking files over still starts no review.
+- The hint about reading one file at a time no longer counts `git diff --output=`, `yq -i`, `tree -o` and `fd -x` as reading.
 
 ## 0.15.51.32 (2026-12-26)
 
