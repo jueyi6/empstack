@@ -174,6 +174,7 @@ const NESTED_STARTS =
 // Without this entry a list stands in for Claude Code's own.
 const BUILT_IN = '$defaults'
 export async function setNestedStarts($: EngineInterface, isAllowed: boolean) {
+  if (!isAllowed && settingsPath !== undefined && !(await textOf($, settingsPath))?.includes(NESTED_STARTS)) return undefined
   return editSettings($, [], settings => {
     const { allow, ...others } = (settings.autoMode ?? {}) as Record<string, unknown>
     if (allow !== undefined && !Array.isArray(allow)) throw new Error('autoMode.allow in settings.json is not a list')

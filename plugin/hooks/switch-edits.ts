@@ -97,9 +97,11 @@ export async function applyEdit($: EngineInterface, edit: SwitchEdit, value: str
     return undefined
   }
   // Auto mode first: a switch that says allow while auto mode still refuses is what the press is there to end.
-  if (edit.line === NESTED_STARTS_LINE) await setNestedStarts($, value === 'allow')
+  if (edit.line === NESTED_STARTS_LINE && value === 'allow') await setNestedStarts($, true)
   const isIdle = edit.line === 'mcp idle'
   await editBoard($, text => (isIdle && value === labels.untouched ? withoutLine(text, edit.line) : withLine(text, edit.line, value)))
+  // Forbid holds whatever settings.json is like.
+  if (edit.line === NESTED_STARTS_LINE && value !== 'allow') await setNestedStarts($, false)
   if (isIdle) {
     await syncDesktop($, board)
     takeDesktopNote()

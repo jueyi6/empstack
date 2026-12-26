@@ -5126,6 +5126,17 @@ test("a press on allow for nested sessions also tells auto mode, forbid takes on
   await ui.unmount()
 })
 
+for (const [what, settingsFile] of [['cannot be read', '{ // mine\n  "theme": "dark"\n}\n'], ['does not hold the entry', '{"permissions":{"allow":["Bash(ls)","Read"]}}']] as const)
+  test(`forbid for nested sessions holds with a settings.json that ${what}, and leaves it as it is`, async ($, on) => {
+    const world = engine(on, { language: '{"language":"English"}', switches: 'nested sessions start sessions: allow\n', settingsFile })
+    await $.session.start(START)
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    await ui.press({ key: 'set:nested sessions start sessions:forbid' })
+    expect(world.board()).toContain('nested sessions start sessions: forbid')
+    expect(world.files['settings.json']).toBe(settingsFile)
+    await ui.unmount()
+  })
+
 test("auto mode entries of the person's own stay through allow and forbid", async ($, on) => {
   const mine = { autoMode: { allow: ['Deploying to staging is allowed'] } }
   const world = engine(on, { language: '{"language":"English"}', switches: EDIT_BOARD, settingsFile: JSON.stringify(mine) })

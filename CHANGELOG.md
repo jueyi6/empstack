@@ -52,6 +52,7 @@
 - When two of empstack's checks fail at once, the log holds both. One entry was lost, so the message could name a failure the file did not show.
 - The guard on `claude -p` calls with no model also sees `claude -p "$PROMPT" --allowedTools Read Grep`. An option with several values made it take the prompt for hidden options.
 - The guards on `claude -p` and on installs, and the skill check, look into a script that a command writes with a heredoc and then runs, on one line or two.
+- `nested sessions start sessions: forbid` holds also when `settings.json` has a comment or a stray comma, and leaves that file as it is where there is nothing to take out.
 
 ## 0.15.51.31 (2026-12-25)
 
