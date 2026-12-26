@@ -215,3 +215,8 @@ test("a path that begins with a substitution is not the disk's root, whatever fo
   for (const command of ['grep -rn x "$(cat pattern)" /', "ls $(pwd) ; find / -name x"])
     assert.equal((await decision(command))?.permissionDecision, "deny", command);
 });
+
+test("a walk behind a variable set from a substitution, or behind a program that starts it, is refused", async () => {
+  for (const command of ['PATH="$(pwd)/bin:$PATH" find / -name x', "flock /tmp/l find / -name x", "watch 'find / -name x'"]) assert.equal((await decision(command))?.permissionDecision, "deny", command);
+  for (const command of ['PATH="$(pwd)/bin:$PATH" find . -name x', 'X="$(pwd)/" ls', "tmux new-session -d -s w -c / 'find . -name x'"]) assert.equal(await decision(command), undefined, command);
+});

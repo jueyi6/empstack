@@ -737,3 +737,23 @@ test("a version changed in package.json is looked up, not the one the lock still
   for (const spec of ["5.6.0", "^5.0.0", "~5.6.0", "^5", ">=5", "*", "latest", "5.x || 6.x", "5.6", "5", ">=5.0.0 <6", "5.1 - 5.6"]) assert.equal(await asked(spec), 0, spec);
   assert.equal(await asked("^0.2.4", "0.3.0"), 1);
 });
+
+test("an install behind a variable set from a substitution, or behind a program that starts it, is seen", () => {
+  for (const command of [
+    'PATH="$(pwd)/bin:$PATH" npm i chalk',
+    'X="$(pwd)/x" Y="a $(date) b" npm i chalk',
+    'X="$(a)$(b)/c" npm i chalk',
+    'env X="$(pwd)/x" npm i chalk',
+    "X=`pwd`/x npm i chalk",
+    "watch -n 5 npm i chalk",
+    "watch 'npm i chalk'",
+    "flock -n /tmp/l npm i chalk",
+    "flock /tmp/l -c 'npm i chalk'",
+    "xvfb-run -a npm i chalk",
+    'tmux new-session -d -s work "npm i chalk"',
+    "tmux send-keys -t work 'npm i chalk' Enter",
+    'env -S "npm i chalk"',
+  ])
+    assert.deepEqual(named(command), ["npm chalk"], command);
+  for (const command of ['X="$(npm root -g)/npm" i chalk', "tmux kill-session -t npm", "flock 9; echo npm i chalk", 'git commit -m "$(date)/npm" i chalk', "tmux new -d -s npm; tmux ls"]) assert.deepEqual(named(command), [], command);
+});

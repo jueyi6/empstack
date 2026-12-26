@@ -10,6 +10,7 @@
 - The loop guard counts a red suite fixed test by test as progress for mocha too when only the end of its output is shown (`| tail`). The count of failures is cut off there, so it now goes by the number of the last failure in the list.
 - The loop guard no longer calls test-first work stuck when the new test runs alone while it is red (`npx jest src/b.test.js | tail`) and the whole suite once it is green (`npx jest`). The pass of the whole suite, or of a folder that holds the test, now ends the failures of its part. After about 20 such bugs in one turn it was redirected.
 - The loop guard notices the loop of trying a change, seeing the same test fail, taking the change back with `git checkout -- <file>` or `git restore`, seeing green and trying again. Each green run wiped the count, so twenty rounds passed unseen.
+- The install check, the `claude -p` check and the root-scan guard see the command behind a variable set from a substitution (`PATH="$(pwd)/bin:$PATH" npm install x`), and behind `watch`, `flock`, `tmux`, `screen`, `xvfb-run` and `env -S`. It ran as if it were not there.
 
 ## 0.15.51.32 (2026-12-26)
 

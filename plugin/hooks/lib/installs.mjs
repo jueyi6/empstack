@@ -11,7 +11,7 @@ import { list } from "./te/shell-edits.mjs";
 const DAY = 86_400_000;
 const MANAGERS = /(?:\b|-\w*m)(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
 // npx and bunx install what follows them, so here they are commands of their own.
-const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
+const KEPT = new Map([...[...WRAPPERS].filter(([word]) => !/^(?:npx|bunx|wsl)$/.test(word)), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
 const READING = { wrappers: KEPT, hasSubshells: true };
 
