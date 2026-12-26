@@ -65,7 +65,10 @@ function* heredocs(command) {
   let index = 0;
   for (const line of command.split("\n")) {
     const word = line.trim();
-    if (/^[\w.-]+$/.test(word)) ends.set(word, [...(ends.get(word) ?? []), lines.length]);
+    if (/^[\w.-]+$/.test(word)) {
+      if (!ends.has(word)) ends.set(word, []);
+      ends.get(word).push(lines.length);
+    }
     lines.push({ line, index });
     index += line.length + 1;
   }
@@ -93,9 +96,9 @@ const ARGUMENT = new RegExp(String.raw`[ \t]+(?:#.*|(?:\d*|&)>>?(?:&\d|[ \t]*${W
 const VALUED = /^-(?:ErrorAction|EA|WarningAction|WA|Filter|Include|Exclude|Credential)$/i;
 
 // A command with its heredocs' text blanked out, as a `cd` in there moves no shell. Every other place stays where it was.
-function commandAlone(command) {
+function commandAlone(command, docs) {
   let text = "";
-  for (const { index, before, after, end } of heredocs(command)) text += command.slice(text.length, index) + (before + after).padEnd(end - index);
+  for (const { index, before, after, end } of docs) text += command.slice(text.length, index) + (before + after).padEnd(end - index);
   return text + command.slice(text.length);
 }
 
@@ -149,9 +152,8 @@ function shellPath(text, at, path, cwd) {
 }
 
 // The files a shell command wrote with `cat` or `tee` from a heredoc, the one shell write whose text the command holds.
-function* heredocWrites(command, cwd) {
-  const alone = commandAlone(command);
-  for (const { index, before, after, text } of heredocs(command)) {
+function* heredocWrites(docs, alone, cwd) {
+  for (const { index, before, after, text } of docs) {
     const line = before + after;
     const cat = CAT.exec(line);
     const [, how, path] = TEE_TO.exec(line) ?? (cat && REDIRECT.exec(line.slice(cat.index + cat[0].length))) ?? [];
@@ -185,8 +187,8 @@ function moveArguments(text, at) {
 }
 
 // The files and folders a shell command moved, each with where to. `isInto`: `to` is the folder that takes it.
-function* moves(command, cwd) {
-  const text = commandAlone(command).replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
+function* moves(alone, cwd) {
+  const text = alone.replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
   for (const m of text.matchAll(MOVE)) {
     const { paths, to } = moveArguments(text, m.index + m[0].length);
     const from = m[1] ? shellPath(text, m.index, m[1], cwd) : cwd;
@@ -217,7 +219,9 @@ function* changes(lines, cwd) {
     if (name === "Bash" || name === "PowerShell") {
       const command = String(input?.command ?? "");
       const from = cwds.get(id) ?? cwd;
-      const found = [...((failed && !ran) || name !== "Bash" ? [] : heredocWrites(command, from)), ...moves(command, from)];
+      const docs = [...heredocs(command)];
+      const alone = commandAlone(command, docs);
+      const found = [...((failed && !ran) || name !== "Bash" ? [] : heredocWrites(docs, alone, from)), ...moves(alone, from)];
       for (const change of found.sort((a, b) => a.index - b.index)) yield { ...change, at: times.get(id), failed };
     } else if (!failed) yield { at: times.get(id), file: String(input?.file_path ?? ""), added: addedText(name, input, original), removed: removedText(name, input, original), isWhole: name === "Write" && typeof original !== "string" };
   }

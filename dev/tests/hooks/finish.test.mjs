@@ -837,6 +837,14 @@ test("Stop: a heredoc full of C++'s `<<` takes no time to read, whatever its end
   }
 });
 
+test("Stop: a heredoc of data whose lines are alike takes no time to read", () => {
+  const { prompt, stop } = codeLab();
+  prompt("Build it.", "p1");
+  const start = Date.now();
+  assert.match(stop([bash(`cat > zeros.csv <<'EOF'\n${"0\n".repeat(20000)}EOF\n${HEREDOC(30)}`, "/home/u/lab")]) ?? "", /added 30 lines of code/);
+  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+});
+
 test("Stop: a file written, deleted and written again counts once", () => {
   const { prompt, stop } = codeLab();
   prompt("Build it.", "p1");
