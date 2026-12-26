@@ -1,5 +1,5 @@
 # Sourced before each Bash command: the SessionStart command in hooks.json adds it to CLAUDE_ENV_FILE.
-# A test run into a pipe writes its whole output to a file and then prints it, so
+# A test run into a pipe writes its whole output to a file, which is printed as it grows, so
 # a `| head`, `| tail` or `| grep` after it cuts only what is shown: the run is
 # not killed by the closed pipe, the file keeps everything, and the real exit
 # code is saved for the PostToolUse check (lib/test-runs.mjs) to report.
@@ -10,6 +10,23 @@ if [ -n "${EMPSTACK_AUTOCOMPACT_START-}" ]; then
   if [ "$EMPSTACK_AUTOCOMPACT_START" = unset ]; then unset CLAUDE_CODE_AUTO_COMPACT_WINDOW; else export CLAUDE_CODE_AUTO_COMPACT_WINDOW="$EMPSTACK_AUTOCOMPACT_START"; fi
   unset EMPSTACK_AUTOCOMPACT_START EMPSTACK_AUTOCOMPACT_BASE
 fi
+
+# Prints a run's file, on fd 3, as it grows: each `cat` goes on where the last one stopped. The run's exit code comes on stdin when it is over.
+__empstack_follow() {
+  while :; do
+    __es_rc=
+    __es_left=0
+    __es_then=${SECONDS-}
+    IFS= read -r -t 1 __es_rc 2>/dev/null || __es_left=$?
+    # Not a second went by: the run is over, or this shell (dash) has no `read -t` and prints at the end.
+    if [ "$__es_left" -le 128 ] && [ "${SECONDS-}" = "$__es_then" ] || [ -n "$__es_rc" ]; then break; fi
+    # A closed pipe: nobody reads on, but the run goes on to its end.
+    cat <&3 2>/dev/null || break
+  done
+  [ -n "$__es_rc" ] || IFS= read -r __es_rc || __es_rc=143
+  cat <&3 2>/dev/null || :
+  return "$__es_rc"
+}
 
 __empstack_test() {
   __es_d=$EMPSTACK_TEST_RUNS/${CLAUDE_CODE_SESSION_ID:-shared}
@@ -23,17 +40,25 @@ __empstack_test() {
   printf '%s\n' "$*" >"$__es_f.cmd"
   # Under `set -e` a bare failing line would end the shell before the output is printed; `>|` writes under noclobber too.
   __es_rc=0
-  if [ ! -p /dev/stdout ]; then command "$@" || __es_rc=$?
-  elif [ /dev/stdout -ef /dev/stderr ]; then command "$@" >|"$__es_f" 2>&1 || __es_rc=$?; else command "$@" >|"$__es_f" || __es_rc=$?; fi
-  printf '%s\n' "$__es_rc" >"$__es_f.rc"
-  [ ! -p /dev/stdout ] || cat "$__es_f" 2>/dev/null || :
+  if [ ! -p /dev/stdout ]; then
+    command "$@" || __es_rc=$?
+    printf '%s\n' "$__es_rc" >"$__es_f.rc"
+    return "$__es_rc"
+  fi
+  __es_both=
+  if [ /dev/stdout -ef /dev/stderr ]; then __es_both=1; fi
+  {
+    if [ -n "$__es_both" ]; then command "$@" >|"$__es_f" 2>&1 || __es_rc=$?; else command "$@" >|"$__es_f" || __es_rc=$?; fi
+    printf '%s\n' "$__es_rc" >"$__es_f.rc"
+    printf '%s\n' "$__es_rc"
+  } | __empstack_follow 3<"$__es_f" || __es_rc=$?
   return "$__es_rc"
 }
 
 __empstack_is_test() {
   __es_p=$1
   shift
-  # A watch run never ends, so its output would never be printed.
+  # A watch run never ends, so it has no result to keep.
   for __es_a in "$@"; do
     case $__es_a in --watch | --watch=true | --watchAll | --watchAll=true | test:watch | test:watch:* | test:*:watch) return 1 ;; esac
   done

@@ -505,6 +505,27 @@ test("a test run that no filter reads prints as it goes", () => {
   assert.equal(r.stdout, "first\n", r.stderr);
 });
 
+test("a piped run is printed while it still runs, whole, once and in order", () => {
+  const { env } = programs({ pytest: 'echo first; n=0; while [ ! -e "$GO" ] && [ $n -lt 80 ]; do sleep 0.1; n=$((n+1)); done; [ -e "$GO" ] && echo seen; i=0; while [ $i -lt 400 ]; do echo line $i; i=$((i+1)); done; exit 3' });
+  const whole = ["first", "seen", ...Array.from({ length: 400 }, (_, i) => `line ${i}`), ""].join("\n");
+  for (const shell of SHELLS.filter((name) => name !== "sh"))
+    for (const filter of ["tee log", "grep --line-buffered ''", "while IFS= read -r l; do printf '%s\\n' \"$l\"; done"]) {
+      // The command goes on only once its own first line has come through the filter.
+      const r = sh(`cd "$(mktemp -d)"; export GO="$PWD/go"; { pytest; echo "rc=$?" >&2; } | ${filter} | while IFS= read -r l; do : > go; printf '%s\\n' "$l"; done`, shell, env);
+      assert.equal(r.stdout, whole, `${shell}, ${filter}`);
+      assert.equal(r.stderr, "rc=3\n", `${shell}, ${filter}`);
+      assert.equal(readFileSync(join(r.runs, list(r.runs).find((n) => /^run-[^.]+$/.test(n))), "utf8"), whole);
+    }
+});
+
+test("a piped run ends with its runner, though a server it left behind still holds its output", () => {
+  const { env } = programs({ pytest: "sleep 20 2>/dev/null & echo done" });
+  const began = Date.now();
+  assert.equal(sh('pytest | tee "$(mktemp)"', "bash", env).stdout, "done\n");
+  const took = Date.now() - began;
+  assert.ok(took < 15000, `${took} ms`);
+});
+
 test("a watch run under a filter is not held back for its end", () => {
   const { env } = programs({ npm: "echo ran", npx: "echo ran" });
   const r = sh("npm run test:watch | cat; npm test -- --watch | cat; npx jest --watchAll | cat; npx jest --watchAll=false | cat", "bash", env);
