@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { removeLeftovers, sandbox } from "./sandbox.mjs";
 
 const inside = (dir, path) => path.toLowerCase().startsWith(dir.toLowerCase() + sep);
@@ -82,6 +83,22 @@ test("the folders of a run that is gone are removed, those of a live one and any
     const kept = [`empstack temp-${process.pid}-a1B2c3`, "empstack temp-a1B2c3", `other-${gone}-a1B2c3`].map(make);
     removeLeftovers(temp);
     assert.deepEqual([dead, kept].map((dirs) => dirs.map((dir) => existsSync(dir))), [[false, false, false], [true, true, true]]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("a test file run by hand leaves nothing in the temp folder", () => {
+  const temp = mkdtempSync(join(tmpdir(), "empstack-by-hand-"));
+  // `node --test` runs no file under another `node --test`.
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  try {
+    for (const file of ["../tests/hooks/model-calls.test.mjs", "../tests/hooks/te-launcher.test.mjs", "cue-report.test.mjs", "measure.test.mjs"]) {
+      const run = spawnSync(process.execPath, ["--test", fileURLToPath(new URL(file, import.meta.url))], { env: { ...env, TMPDIR: temp, TEMP: temp, TMP: temp }, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      const left = readdirSync(temp).filter((name) => name !== "node-compile-cache");
+      assert.equal(left.length, 0, `${file} left ${left.length}: ${left.slice(0, 3).join(", ")}`);
+    }
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

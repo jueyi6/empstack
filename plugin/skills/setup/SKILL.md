@@ -57,7 +57,7 @@ Ask all four in one `AskUserQuestion` call, one question each.
 **`subagent approval`: whether Claude asks before it starts subagents.**
 
 - `off`: Claude says in one sentence which subagents it will start and on which model, then starts them. The user can stop it at any time.
-- `on`: Claude shows that plan and waits for a yes before the first subagent, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions.
+- `on`: Claude shows that plan and waits for a yes before the first subagent, and asks again before it moves to a stronger model or adds a step. More control, and more interruptions. Tell the user that this and `nested subagents` hold only in a session that opened the `empstack` skill, which typing `/empstack:empstack` does.
 
 **`nested subagents`: whether a subagent may start subagents of its own.** A nested subagent never starts another one. **`nested sessions start sessions`** (`allow` or `forbid`) does the same for sessions: `forbid`, the default, refuses `start_session` in a session another session started; `allow` is [turned on in the sidebar](#recommend-nested-sessions). **`sessions start on any turn`** (`off` or `on`): the desktop app refuses Claude's `start_session` on a turn the user did not type, such as one a finished background task began. `on` has empstack send that start again, so an unattended session can go on to the next one. It is off because Claude then starts sessions, and spends usage, with nobody there.
 

@@ -14,7 +14,7 @@ Read the file you route to before you quote it, and trust it when it disagrees w
 - empstack has no planning mode. Asking for a plan runs [`grill`](../grill/SKILL.md); Decomposition then splits the settled work into tickets and publishes them without building them.
 - The model's skill listing, the only skills the Skill tool takes, shows `empstack:empstack`, plus `help` and `diagram` for questions outside a task, `prompt-overlay` for the person's own find-and-replace rules over the system prompt and tool descriptions, and `adaptive-autocompact` for a size the person asks for in words. The entry skill reads the rest from `skills/<name>/SKILL.md` when a step needs them, and offers the ones that are a task of their own, such as `create-verification-skill` or `correct`.
 - These start only when the user types them: `setup`, `language` (a hook also offers it when replies come back in English), the `te-*` commands, `recall`, `sharpen`, `no-prose` and `secret-masking`, which hides the files and values the person names from Claude.
-- Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on` the first spawn of each request opens a dialog: run as planned, move every spawn to Sonnet or Haiku, or refuse.
+- Before a task's first subagent the agent states its delegation plan in one sentence and spawns. With `subagent approval: on`, in a session that opened the `empstack` skill, the first spawn of each request opens a dialog: run as planned, move every spawn to Sonnet or Haiku, or refuse.
 
 ## Setup
 

@@ -14,9 +14,9 @@ The last three rows are TokenEconomizer's. They are neither in that file nor in 
 | --- | --- | --- |
 | `sidebar` | **`start`**, `off` | `off`: the sidebar opens only by `/empstack-sidebar`, and no usage is written down for `Totals`. |
 | `sidebar language` | **`auto`**, `english`, `korean` | `auto` follows Claude Code's `language` setting, else the reply language. |
-| `mode` | `solo`, `focused`, **`balanced`**, `swarm` | How much Claude hands to subagents. `solo`: none unless you ask, and steps that need an independent reviewer, the bug review included, are skipped. `focused`: large searches, reviews and independent checks. `balanced`: well-defined pieces of the coding too, while Claude plans and reviews. `swarm`: as much as splits up; fastest on large tasks with separate parts, and the most tokens. |
-| `subagent approval` | `on`, **`off`** | `on`: a dialog asks you before a request's first subagent. `off`: Claude says in a sentence what it starts, and starts it. |
-| `nested subagents` | **`autopilot`**, `on`, `off` | Which subagents may start their own: only autopilot's PR owners, any whose brief says so, or none. |
+| `mode` | `solo`, `focused`, **`balanced`**, `swarm` | How much Claude hands to subagents. `solo`: none unless you ask, and steps that need an independent reviewer, the bug review included, are skipped. `focused`: large searches, reviews and independent checks. `balanced`: well-defined pieces of the coding too, while Claude plans and reviews. `swarm`: as much as splits up; fastest on large tasks with separate parts, and the most tokens. Claude reads it with the `empstack` skill, so a session that has not opened the skill does not follow it, but for the bug review. |
+| `subagent approval` | `on`, **`off`** | `on`: a dialog asks you before a request's first subagent. `off`: Claude says in a sentence what it starts, and starts it. The dialog comes only in a session that opened the `empstack` skill; `/empstack:empstack` opens it. |
+| `nested subagents` | **`autopilot`**, `on`, `off` | Which subagents may start their own: only autopilot's PR owners, any whose brief says so, or none. Holds only in a session that opened the `empstack` skill. |
 | `nested sessions start sessions` | `allow`, **`forbid`** | `allow`: a session that another session started may start sessions. Press it in the sidebar, which also tells auto mode to allow that. `forbid`: it may not. |
 | `sessions start on any turn` | `on`, **`off`** | `on`: Claude may start sessions on turns you did not type (desktop app). `off`: the app refuses that. |
 | `autonomous scope` | **`goal`**, `nearby` | `nearby`: an unattended run also fixes what it finds in the code it works in, each in its own PR. `goal`: it only lists that. |
@@ -90,7 +90,7 @@ These use money or your plan without you asking each time. Each runs under your 
 
 | What | Model | About how often | How to turn it off |
 | --- | --- | --- | --- |
-| Subagents for your request | The one Claude picks, or the one a [model switch](#switches) names | As the work calls for; more in `swarm`, fewer in `focused` | `mode: solo`, or `subagent approval: on` to be asked first |
+| Subagents for your request | The one Claude picks, or the one a [model switch](#switches) names | As the work calls for; more in `swarm`, fewer in `focused` | `mode: solo`, or `subagent approval: on` to be asked first, both in a session that opened the `empstack` skill |
 | [Skill security check](features.md#skill-security-check) | Opus at medium effort, or what its switch names | Once for each new or changed skill: about $0.055 for an ordinary small one, by estimate $0.22 to $0.27 for one the size of `docx`, `xlsx` or `pptx`, and $1.1 to $1.5 for a very large one | `skill security check: off` |
 | [Bug review](features.md#finish-checks) | A subagent on the model Claude picks, or the one `bug reviewer` names | Once for a request that leaves 20 or more new lines of code, at times a second time; about $0.35 on Sonnet | `bug review: off` |
 | `simplify` reminder | One subagent, unless Claude says why it is not needed | Once for a request that adds 100 or more lines of code | No switch |

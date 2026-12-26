@@ -144,6 +144,41 @@ test("tests that pass in one folder say nothing of those that fail in another", 
   assert.equal(turn("cd packages/b && npm test", "npm test"), undefined);
 });
 
+// A new test runs alone while it is red, behind a filter that cuts its name off, and the whole suite once it is green.
+const RED = "Test Suites: 1 failed, 1 total\nTests:       1 failed, 19 passed, 20 total";
+const alternate = (red, green, between = [edit("b.js")]) => decisions(Array.from({ length: 9 }, () => [edit("b.test.js"), ran(`${red} 2>&1 | tail -4`, RED), ...between, ran(green, "Tests:       20 passed, 20 total")]).flat()).found[0]?.action;
+test("a whole suite that passes ends the failures of the part of it that ran alone", () => {
+  for (const [red, green] of [
+    ["npx jest src/b.test.js", "npx jest"], ["npx vitest run src/b.test.ts -t 'reads a file'", "npx vitest run | tail -5"], ["npm test -- src/b.test.js", "npm test"], ["pytest tests/unit/test_b.py::test_x -xvs", "pytest -q tests/"],
+    ["pytest tests/a/test_b.py tests/a/test_c.py", "pytest tests/a"], ["go test ./b -run TestX -v", "go test ./..."], ["go test ./b -run TestX", "go test ./b"], ["go test ./b/c", "go test ./b/..."], ["cargo test reads_a_file -- --nocapture", "cargo test"],
+    ["./gradlew test --tests 'a.B.reads a file'", "./gradlew test"], ["mvn -q test -Dtest=ATest", "mvn test"], ["dotnet test --filter Name=A", "dotnet test"], ["bundle exec rspec spec/b_spec.rb:4", "bundle exec rspec"],
+    ["cd packages/b && npx jest src/b.test.js", "cd /repo/packages/b && npx jest"], ["node --test b.test.mjs", "node --test"],
+    ["npx mocha --reporter dot test/b.js", "npx mocha"], ["pytest tests/test_b.py --tb short --maxfail 1 -n 4", "pytest -n auto"], ["go test ./b -run TestX -timeout 30s", "go test ./..."], ["npx vitest run src/b.test.ts --bail 1", "npx vitest --run"],
+  ]) assert.equal(alternate(red, green), undefined, `${red}, ${green}`);
+});
+
+test("a pass says nothing of tests that it did not run, or ran in another way", () => {
+  for (const [red, green] of [
+    ["npx jest b", "npx jest a"], ["npx jest a b", "npx jest a"], ["npx jest b", "npx jest -t reads"], ["npx jest --config e2e.js", "npx jest"], ["npx vitest run --coverage", "npx vitest run"], ["pytest --cov", "pytest"], ["go test -race ./...", "go test ./..."], ["go test ./b", "go test"], ["go test ./b/c", "go test ./b"],
+    ["pytest -m slow", "pytest"], ["ruby -Itest test/b_test.rb", "ruby -Itest test/b_test.rb -n test_reads"], ["pytest tests/ab", "pytest tests/a"], ["npm run test:e2e", "npm run test"], ["yarn workspace web test", "yarn test"], ["pnpm --filter web test", "pnpm test"], ["npx playwright test", "npm test"],
+    ["cd packages/b && npx jest b", "cd packages/a && npx jest"],
+  ]) assert.equal(alternate(red, green), "nudge", `${red}, ${green}`);
+  // Red alone and green in the suite with no edit in between: the test leans on the others.
+  assert.equal(alternate("npx jest src/b.test.js", "npx jest", []), "nudge");
+  const install = Array.from({ length: 9 }, () => [edit("package.json"), failed("npm install foo", "npm error code E404"), ran("npm install", "up to date")]).flat();
+  assert.equal(decisions(install).found[0]?.action, "nudge");
+});
+
+test("tests that are green again because the change was taken back do not end its failure", () => {
+  for (const undo of ["git checkout -- b.js", "git restore b.js", "git checkout b.js", "git checkout HEAD~1 b.js", "git checkout .", "git checkout -- .", "git restore .", "git restore src/", "git reset --hard", "git -C . reset -q --hard HEAD"]) {
+    assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran("npm test | tail -4", RED), ran(undo, "")]), "nudge", undo);
+    assert.equal(alternate("npm test", `${undo} && npm test`, [edit("b.js"), ran("npm test | tail -4", RED)]), "nudge", undo);
+    assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran(`npm test 2>&1 | tail -4; ${undo}`, RED)]), "nudge", `in one call, ${undo}`);
+    assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran(undo, "")]), undefined, `an edit, then ${undo}`);
+  }
+  for (const other of ["git checkout main", "git checkout -b src", "git reset HEAD~1"]) assert.equal(alternate("npm test", "npm test", [ran(other, "")]), undefined, other);
+});
+
 test("an output of blank lines is read in one go", () => {
   const start = process.cpuUsage();
   decisions([ran("npm run build | tail -99999", `a${"\n".repeat(60_000)}b`)]);
@@ -154,7 +189,9 @@ test("an output of blank lines is read in one go", () => {
 test("a run with fewer failures left than ever is no loop, though what is left reads the same", () => {
   const left = (n) => `E   assert 1 == 2\n${n} failed, ${20 - n} passed in 0.02s`;
   const errors = (n) => Array.from({ length: n }, (_, i) => `src/f${i}.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.`).join("\n");
-  for (const [command, print] of [["pytest | tail -5", left], ["npx tsc --noEmit", errors]]) {
+  // The count stands above what the filter leaves: only the number of the last failure tells.
+  const numbered = (n) => `  ${n}) a\n       moves the cursor:\n\n      AssertionError: expected 1 to equal 2`;
+  for (const [command, print] of [["pytest | tail -5", left], ["npx tsc --noEmit", errors], ["npx mocha | tail -5", numbered]]) {
     const turn = (count) => decisions(Array.from({ length: 9 }, (_, i) => [edit("a.py"), failed(command, print(count(i)))]).flat()).found[0]?.action;
     assert.equal(turn((i) => 19 - i), undefined, command);
     assert.equal(turn(() => 3), "nudge", command);

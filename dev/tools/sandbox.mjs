@@ -35,7 +35,10 @@ export function sandbox(base = process.env) {
   };
   // A TokenEconomizer process a test left running may still be writing, so a removal is retried.
   const gone = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  return { dir, temp, env, remove: () => (gone(dir), gone(temp)) };
+  // What the tests left in the temp folder. Not Node's shared compile cache, nor the folder of a dev/tests/temp.mjs
+  // that a process still held when its test file ended.
+  const left = () => readdirSync(temp).filter((name) => name !== "node-compile-cache" && !name.startsWith("empstack temp-"));
+  return { dir, temp, env, left, remove: () => (gone(dir), gone(temp)) };
 }
 
 const isAlive = (pid) => {

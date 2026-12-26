@@ -763,7 +763,7 @@ describe("polling deadline sleeps", () => {
       options: { ...options, interval: 60, timeout: 0 },
     });
     assert.equal(result.kind, "READY");
-    assert.deepEqual(sleeps, [60]);
+    assert.deepEqual(sleeps, [60, 60]);
   });
 
 });

@@ -208,7 +208,7 @@ test("Codex signs in on its own page, or with a code where the browser is on ano
 });
 
 // A signed-in Codex where empstack installs its own, and what `Connect` runs it with. `registry` stands for npm's.
-async function ownCodex(t, registry, runs = basename(process.execPath)) {
+async function ownCodex(t, registry, runs = basename(process.execPath), more = {}) {
   const folder = await codex(t, { account: { type: "chatgpt" } });
   const native = process.platform === "win32" ? join("@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe") : join(".bin", "codex");
   const modules = join(folder, "codex", "node_modules");
@@ -218,7 +218,7 @@ async function ownCodex(t, registry, runs = basename(process.execPath)) {
   }
   // This Node, under the folder Codex was installed in.
   await symlink(dirname(process.execPath), join(folder, "codex", "node"), "junction");
-  const env = { npm_config_registry: registry, npm_config_fetch_retry_mintimeout: "1", npm_config_cache: join(folder, "cache") };
+  const env = { npm_config_registry: registry, npm_config_fetch_retry_mintimeout: "1", npm_config_cache: join(folder, "cache"), ...more };
   return { folder, ...connecting(t, ["gpt", folder, join(folder, "codex", "node", runs)], { cwd: folder, env }) };
 }
 async function listening(t, server) {
@@ -236,10 +236,22 @@ test("Connect renews the Codex empstack installed, and goes on with the old one 
   assert.match(note, /^Codex could not be updated: npm error/);
 });
 
-test("Connect goes on with the Codex that is there where npm's registry never answers", async (t) => {
-  const { next } = await ownCodex(t, await listening(t, createServer(() => {})));
-  assert.deepEqual(await next(), { at: "installing" });
-  assert.deepEqual(await Promise.race([next(), new Promise((resolve) => setTimeout(resolve, 25_000, "still installing").unref())]), { done: true, note: "Codex could not be updated: npm's registry did not answer" });
+test("Connect goes on with the Codex that is there where npm's registry never answers, or stops halfway", async (t) => {
+  const answers = { never: () => {}, halfway: (req, res) => res.writeHead(200, { "content-type": "application/json", "content-length": "5000" }).write("{") };
+  await Promise.all(Object.entries(answers).map(async ([how, answer]) => {
+    const { next } = await ownCodex(t, await listening(t, createServer(answer)));
+    assert.deepEqual(await next(), { at: "installing" });
+    assert.deepEqual(await Promise.race([next(), new Promise((resolve) => setTimeout(resolve, 45_000, "still installing").unref())]), { done: true, note: "Codex could not be updated: npm's registry did not answer" }, how);
+  }));
+});
+
+// As on a busy computer, where npm can take longer to start than the registry is given to answer.
+test("Connect waits for an npm that starts slowly, and does not blame the registry", async (t) => {
+  const slow = join(await folderFor(t), "slow.cjs");
+  await writeFile(slow, `if (/[\\\\/]npm(-cli\\.js)?$/.test(process.argv[1] ?? "")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 11_000);`);
+  const registry = createServer((req, res) => res.setHeader("content-type", "application/json").end(JSON.stringify({ name: "@openai/codex", "dist-tags": { latest: "1.2.3" }, versions: { "1.2.3": { name: "@openai/codex", version: "1.2.3" } } })));
+  const { next } = await ownCodex(t, await listening(t, registry), undefined, { NODE_OPTIONS: `--require "${slow.replaceAll("\\", "/")}"` });
+  assert.deepEqual([await next(), await next()], [{ at: "installing" }, { done: true }]);
 });
 
 test("Connect installs nothing where the newest Codex is there already, and installs it again where that one does not run", async (t) => {

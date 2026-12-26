@@ -46,7 +46,9 @@ test("the packages each package manager's command installs", () => {
     ['eval "npm i chalk"', ["npm chalk"]],
     ["bun a chalk", ["npm chalk"]],
     ["ksh -c 'npm i chalk'", ["npm chalk"]],
-    ["for d in web api; do (cd $d && npm ci); npm --prefix $d ci; done", ["project /repo/$d", "project /repo/$d"]],
+    ["for d in web api; do (cd $d && npm ci); npm --prefix $d ci; done", ["project /repo/web", "project /repo/api", "project /repo/web", "project /repo/api"]],
+    ["for d in packages/*; do (cd $d && npm ci); done", ["project /repo/$d"]],
+    ["for d in web api; do cd $d/app-$X && npm ci; done", ["project /repo/$d/app-$X"]],
     ['cd "$DIR" && P=chalk && npm i "$P@5.6.1"', ["npm chalk 5.6.1"]],
     ["npm i chalk>log 2>&1", ["npm chalk"]],
     ["npm i chalk>>log", ["npm chalk"]],
@@ -249,6 +251,32 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
     [`pip config set global.index-url ${PYPI_URL} && pip install pay`],
     ["pip3 install pay", { "/etc/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
     [". .venv/bin/activate && pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["uv run pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["pipenv install pay", { "/repo/Pipfile": `[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    ["pipenv install pay --index acme", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    [`pipenv install pay --pypi-mirror ${PYPI_URL}`],
+    ["pipenv install pay", {}, { PIPENV_PYPI_MIRROR: PYPI_URL }],
+    ["pipenv upgrade pay", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n\n[packages]\npay = { version = "*", index = "acme" }\n` }],
+    ["pipenv install pay", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n\n[pipenv]\ninstall_search_all_sources = true\n` }],
+    ["pipenv install pay", { "/etc/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["pdm add pay", { "/repo/pyproject.toml": `[[tool.pdm.source]]\nname = "acme"\nurl = "${PYPI_URL}"\n` }],
+    ["pdm add pay", {}, { PDM_PYPI_URL: PYPI_URL }],
+    ["pdm add pay", { "/repo/pdm.toml": `[pypi]\nurl = "https://pypi.org/simple"\n\n[pypi.acme]\nurl = "${PYPI_URL}"\n` }],
+    ["pdm add pay", { "/home/me/.config/pdm/config.toml": `[pypi]\nurl = "${PYPI_URL}"\n` }],
+    [`pdm config pypi.url ${PYPI_URL} && pdm add pay`],
+    ["deno add npm:@acme/pay@1.0.0", { "/repo/.npmrc": `@acme:registry=${NPM_URL}\n` }],
+    ["deno run npm:pay@1.0.0", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
+    // Pipenv's mirror stands in for PyPI alone, and its lock's sources go before the Pipfile's.
+    ["pipenv install pay", { "/repo/Pipfile": `[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }, { PIPENV_PYPI_MIRROR: "https://mirrors.aliyun.com/pypi/simple/" }],
+    ["pipenv install pay --pypi-mirror https://mirrors.aliyun.com/pypi/simple/", { "/repo/Pipfile": `[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    ["pipenv install pay", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n`, "/repo/Pipfile.lock": JSON.stringify({ _meta: { sources: [{ name: "acme", url: PYPI_URL }] }, default: {} }) }],
+    ...["-c /etc/acme.toml", "--config /etc/acme.toml", "--config=/etc/acme.toml"].map((option) => [`pdm ${option} add pay`, { "/etc/acme.toml": `[pypi]\nurl = "${PYPI_URL}"\n` }]),
+    ...["/repo/.pdm.toml", "/Library/Application Support/pdm/config.toml", "/opt/homebrew/share/pdm/config.toml"].map((file) => ["pdm add pay", { [file]: `[pypi]\nurl = "${PYPI_URL}"\n` }]),
+    ["pdm add pay", { "/xdg/pdm/config.toml": `[pypi]\nurl = "${PYPI_URL}"\n` }, { XDG_CONFIG_HOME: "/xdg" }],
+    ["pip install pay", { "/xdg/pip/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }, { XDG_CONFIG_HOME: "/xdg" }],
+    // Deno reads the home folder's .npmrc whatever npm's variables say.
+    ["deno add pay@1.0.0", { "/home/me/.npmrc": `registry=${NPM_URL}\n`, "/etc/other": "" }, { NPM_CONFIG_USERCONFIG: "/etc/other" }],
+    ["deno add pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_URL}\n` }, { npm_config_registry: NPM_ORG }],
     ["pip install pay", { "/envs/a/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }, { VIRTUAL_ENV: "/envs/a" }],
     [`UV_INDEX_URL=${PYPI_URL} uv pip install pay`],
     ["uv add pay", {}, { UV_INDEX: `pypi=https://pypi.org/simple acme=${PYPI_URL}` }],
@@ -340,7 +368,7 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
 test("the hook reads every variable the registries are looked for in", async () => {
   const asked = new Set();
   const io = { ...world().io, env: async (name) => void asked.add(name) };
-  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
+  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay", "pipenv install pay", "pdm add pay", "deno add npm:pay@1.0.0", "conda run -n web pip install pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
   const hook = readFileSync(new URL("../../../plugin/hooks/install-check.ts", import.meta.url), "utf8");
   assert.deepEqual([...asked].filter((name) => !hook.includes(`${name}: $.env.get('${name}')`)), []);
 });
@@ -351,6 +379,9 @@ test("a registry that serves other packages, or another program, does not keep a
     ["yarn add ansis@5.6.1", { "/repo/.yarnrc.yml": `npmScopes:\n  acme:\n    npmRegistryServer: ${NPM_URL}\n` }],
     ["uv add kleur", { "/repo/pyproject.toml": `[tool.uv.sources]\npay = { index = "acme" }\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
     ["poetry add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\npriority = "supplemental"\n` }],
+    ["pipenv install kleur", { "/repo/Pipfile": `[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[[source]]\nurl = "${PYPI_URL}"\nname = "acme"\n` }],
+    ["pipenv install kleur", { "/repo/Pipfile": "", "/repo/Pipfile.lock": "<<<<<<< ours" }, { PIPENV_PYPI_MIRROR: "https://mirrors.aliyun.com/pypi/simple/" }],
+    ["pdm add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\n` }],
     ["npm i colors@5.6.1 --registry https://registry.npmjs.org", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
     ["pip install kleur", {}, { NPM_CONFIG_REGISTRY: NPM_URL, UV_INDEX_URL: PYPI_URL }],
     ["pip install kleur", { "/repo/.venv/pip.conf": `index-url = ${PYPI_URL}` }],
@@ -736,4 +767,268 @@ test("a version changed in package.json is looked up, not the one the lock still
   for (const spec of ["5.6.1", "=5.6.1", "v5.6.1", "^5.6.1", "~5.6.1", "^6", "6", "6.x", "~5.7", "^5.7", ">=6", ">5.6.0", ">=5.6.1 <6", "^4 || ^6", "5.7 - 6"]) assert.equal(await asked(spec), 1, spec);
   for (const spec of ["5.6.0", "^5.0.0", "~5.6.0", "^5", ">=5", "*", "latest", "5.x || 6.x", "5.6", "5", ">=5.0.0 <6", "5.1 - 5.6"]) assert.equal(await asked(spec), 0, spec);
   assert.equal(await asked("^0.2.4", "0.3.0"), 1);
+});
+
+test("an install behind a variable set from a substitution, or behind a program that starts it, is seen", () => {
+  for (const command of [
+    'PATH="$(pwd)/bin:$PATH" npm i chalk',
+    'X="$(pwd)/x" Y="a $(date) b" npm i chalk',
+    'X="$(a)$(b)/c" npm i chalk',
+    'env X="$(pwd)/x" npm i chalk',
+    "X=`pwd`/x npm i chalk",
+    "watch -n 5 npm i chalk",
+    "watch 'npm i chalk'",
+    "flock -n /tmp/l npm i chalk",
+    "flock /tmp/l -c 'npm i chalk'",
+    "xvfb-run -a npm i chalk",
+    'tmux new-session -d -s work "npm i chalk"',
+    "tmux send-keys -t work 'npm i chalk' Enter",
+    'env -S "npm i chalk"',
+    "env -S 'A=1 npm i chalk'",
+    "env -i --split-string 'A=1 B=2 npm i chalk'",
+    "env A='x y' npm i chalk",
+  ])
+    assert.deepEqual(named(command), ["npm chalk"], command);
+  for (const command of ['X="$(npm root -g)/npm" i chalk', "tmux kill-session -t npm", "flock 9; echo npm i chalk", 'git commit -m "$(date)/npm" i chalk', "tmux new -d -s npm; tmux ls"]) assert.deepEqual(named(command), [], command);
+});
+
+test("an install that another program starts is seen", () => {
+  for (const [command, want, isPowerShell] of [
+    ["uv run pip install rich", ["PyPI rich"]],
+    ["uv run --with x -q pip install rich", ["PyPI x", "PyPI rich"]],
+    ["uv run -m pip install rich", ["PyPI rich"]],
+    ["uv run python -m pip install rich", ["PyPI rich"]],
+    ["poetry run pip install rich", ["PyPI rich"]],
+    ["pipenv run pip install rich", ["PyPI rich"]],
+    ["conda run -n env --no-capture-output pip install rich", ["PyPI rich"]],
+    ["uv run bash -c 'npm i chalk'", ["npm chalk"]],
+    ["mise exec -- npm i chalk", ["npm chalk"]],
+    ["mise x node@20 -- npm i chalk", ["npm chalk"]],
+    ["mise exec node@20 pnpm@9 -- npm i chalk", ["npm chalk"]],
+    ["mise exec node@20 npm i chalk@5", ["npm chalk 5"]],
+    ["npx npm i chalk", ["npm npm", "npm chalk"]],
+    ["npx -y pnpm@9 add chalk", ["npm pnpm 9", "npm chalk"]],
+    ["npx --package=yarn yarn add chalk", ["npm yarn", "npm chalk"]],
+    ["npx -p yarn -c 'yarn add chalk'", ["npm chalk", "npm yarn"]],
+    ["npm exec -- pnpm add chalk", ["npm pnpm", "npm chalk"]],
+    ["wsl npm i chalk", ["npm chalk"]],
+    ["wsl -d Ubuntu -e bash -lc 'npm i chalk'", ["npm chalk"]],
+    ["P=chalk; npx pnpm add $P", ["npm pnpm", "npm chalk"]],
+    ["npx pnpm install && npm ci", ["npm pnpm", "project /repo", "project /repo"]],
+    ["poetry -C web run npm ci; npm ci", ["project /repo/web", "project /repo"]],
+    ["Start-Process npm.cmd -ArgumentList 'i','chalk'", ["npm chalk"], true],
+    ["Start-Process -FilePath npm -ArgumentList @('i', 'chalk') -Wait -NoNewWindow", ["npm chalk"], true],
+    ["Start-Process npm -ArgumentList 'ci' -WorkingDirectory web; npm ci", ["project /repo/web", "project /repo"], true],
+    ["Start-Process cmd -ArgumentList '/c npm i chalk'", ["npm chalk"], true],
+  ])
+    assert.deepEqual(named(command, isPowerShell), want, command);
+  for (const command of ["uv run pytest pip install rich", "poetry run python a.py pip install rich", "npx -y cowsay npm i chalk", "conda install pip", "uv run --with x pytest", "wsl ls npm"])
+    assert.deepEqual(named(command).filter((one) => /rich|chalk|project/.test(one)), [], command);
+});
+
+test("a package installed inside WSL is told to nobody, unless the project's lock says that it is public", async () => {
+  const w = world();
+  const { isWslUnread, isAllOwn } = await looked("wsl npm i acme-pay@1.0.0; wsl bash -c 'pip install acme-pay'", w);
+  assert.deepEqual([isWslUnread, isAllOwn, w.asked], [true, false, []]);
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/evil-wsl": { version: "1.0.0", resolved: "https://registry.npmjs.org/evil-wsl/-/evil-wsl-1.0.0.tgz" }, "node_modules/acme-pay": { version: "1.0.0" } } });
+  const locked = world({ files: { "/repo/package.json": "{}", "/repo/package-lock.json": lock }, malware: { "evil-wsl@1.0.0": "MAL-1" } });
+  assert.deepEqual(await found("wsl npm ci", locked), ["evil-wsl@1.0.0 MAL-1"]);
+  assert.deepEqual(locked.asked, [["npm evil-wsl@1.0.0"]]);
+  assert.equal((await looked("npm i chalk", world())).isWslUnread, false);
+  // One note is enough, and only one of them is true of all packages.
+  const mixed = await looked("npm i @acme/ui; wsl npm i acme-pay", world({ files: { "/repo/.npmrc": "@acme:registry=https://npm.acme.example/\n" } }));
+  assert.deepEqual([mixed.isWslUnread, mixed.isAllOwn], [true, false]);
+});
+
+test("what pip installs in an environment whose settings cannot be read is told to nobody, and the person is told", async () => {
+  const PIP_CONF = `[global]\nindex-url = ${PYPI_URL}\n`;
+  const look = async (command, files = {}, env = {}, cwd = "/repo") => {
+    const w = world({ files });
+    const { isEnvUnread, isAllOwn } = await malwareInstalled(installsIn(command, cwd, "/home/me"), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    return w.asked.length ? "asked" : isEnvUnread ? "unread" : isAllOwn ? "own" : "none";
+  };
+  for (const [want, command, ...where] of [
+    ["unread", "conda run -n web pip install acme-pay"],
+    ["unread", "conda run -n web python -m pip install acme-pay"],
+    ["unread", "micromamba run -n web pip install acme-pay"],
+    ["unread", "conda activate web && pip install acme-pay"],
+    ["unread", "poetry run pip install acme-pay"],
+    ["unread", "pipenv run pip install acme-pay"],
+    ["unread", "poetry run pip install acme-pay", {}, { CONDA_PREFIX: "/conda" }],
+    ["own", "conda run -p /conda/envs/web pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }],
+    ["own", "conda run --prefix=/conda/envs/web pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }],
+    ["own", "conda activate /conda/envs/web && pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }],
+    ["own", "pip install acme-pay", { "/conda/envs/web/pip.conf": PIP_CONF }, { CONDA_PREFIX: "/conda/envs/web" }],
+    ["own", "poetry run pip install acme-pay", { "/venv/pip.conf": PIP_CONF }, { VIRTUAL_ENV: "/venv" }],
+    ["own", "poetry run pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }, {}, "/repo/src"],
+    ["own", "uv run pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }, {}, "/repo/src"],
+    ["own", "conda run -n web pip install -i https://pypi.acme.example/simple acme-pay"],
+    ["asked", "conda run -p /conda/envs/web pip install rich"],
+    ["asked", "conda run -n web pip install -i https://pypi.org/simple rich"],
+    ["asked", "conda run -n web pip install rich", {}, { PIP_INDEX_URL: "https://pypi.org/simple" }],
+    ["asked", "conda run -n web npm i chalk"],
+    ["asked", "conda activate web && conda deactivate && pip install rich"],
+    ["asked", "conda activate web && npm i chalk"],
+    ["asked", "poetry run pip install rich", { "/repo/.venv/pyvenv.cfg": "" }],
+    ["asked", "poetry add rich"],
+    ["asked", "uv run pip install rich"],
+    ["asked", "pip install rich", {}, { CONDA_PREFIX: "/conda" }],
+  ])
+    assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
+});
+
+test("the settings of a conda environment are found by its name", async () => {
+  const PIP_CONF = `[global]\nindex-url = ${PYPI_URL}\n`;
+  const files = {
+    "/home/me/.conda/environments.txt": "/conda/envs/web\n/conda/envs/corp\n/data/envs/twice\n/conda/envs/twice\n",
+    "/conda/condabin/conda": "",
+    "/conda/envs/corp/pip.conf": PIP_CONF,
+    "/conda/envs/twice/pip.conf": PIP_CONF,
+  };
+  const look = async (command, env = {}, more = {}, isPowerShell = false) => {
+    const w = world({ files: { ...files, ...more } });
+    const { isEnvUnread, isAllOwn } = await malwareInstalled(installsIn(command, "/repo", "/home/me", isPowerShell), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    return w.asked.length ? "asked" : isEnvUnread ? "unread" : isAllOwn ? "own" : "none";
+  };
+  for (const [want, command, ...where] of [
+    ["asked", "conda activate web && pip install rich"],
+    ["asked", "conda run -n web pip install rich"],
+    ["asked", "conda run --name=web pip install rich"],
+    ["asked", "conda activate && pip install rich"],
+    ["asked", "conda activate base && pip install rich"],
+    ["asked", "source activate web && pip install rich"],
+    ["asked", "conda activate web; pip install rich", {}, {}, true],
+    ["own", "conda activate corp && pip install acme-pay"],
+    ["own", "conda run -n corp python -m pip install acme-pay"],
+    ["own", "conda activate twice && pip install acme-pay"],
+    ["own", "conda activate && pip install acme-pay", {}, { "/conda/pip.conf": PIP_CONF }],
+    ["unread", "conda activate gone && pip install acme-pay"],
+    // The one that is on already needs no list.
+    ["asked", "conda activate mine && pip install rich", { CONDA_PREFIX: "/else/envs/mine", CONDA_DEFAULT_ENV: "mine" }],
+    ["own", "conda activate mine && pip install acme-pay", { CONDA_PREFIX: "/else/envs/mine", CONDA_DEFAULT_ENV: "mine" }, { "/else/envs/mine/pip.conf": PIP_CONF }],
+    ["own", "conda run pip install acme-pay", { CONDA_PREFIX: "/else/envs/mine" }, { "/else/envs/mine/pip.conf": PIP_CONF }],
+    // conda writes Windows paths there.
+    ["own", "conda activate corp && pip install acme-pay", {}, { "/home/me/.conda/environments.txt": "C:\\conda\\envs\\corp\r\n", "C:/conda/envs/corp/pip.ini": PIP_CONF }],
+  ])
+    assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
+});
+
+test("pip's settings are read where the activation before it goes", async () => {
+  const PIP_CONF = `[global]\nindex-url = ${PYPI_URL}\n`;
+  const files = { "/home/me/.conda/environments.txt": "/conda/envs/web\n/conda/envs/corp\n", "/conda/envs/corp/pip.conf": PIP_CONF, "/conda/envs/web/python": "" };
+  const look = async (command, more = {}, isPowerShell = false) => {
+    const w = world({ files: { ...files, ...more } });
+    const { isEnvUnread, isAllOwn } = await malwareInstalled(installsIn(command, "/repo", "/home/me", isPowerShell), w.io, "/home/me");
+    return w.asked.length ? "asked" : isEnvUnread ? "unread" : isAllOwn ? "own" : "none";
+  };
+  const inVenv = { "/repo/.venv/pip.conf": PIP_CONF };
+  for (const [want, command, ...where] of [
+    ["own", "source /conda/bin/activate corp && pip install acme-pay"],
+    ["own", ". /conda/bin/activate corp; python -m pip install acme-pay"],
+    ["own", "source /conda/bin/activate && conda activate corp && pip install acme-pay"],
+    ["own", "source /conda/bin/activate && pip install acme-pay", { "/conda/pip.conf": PIP_CONF }],
+    ["own", "conda activate web && .venv/bin/pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }],
+    ["own", "source .venv/bin/activate && cd web && pip install acme-pay", { "/repo/.venv/pip.conf": PIP_CONF }],
+    ["own", "conda activate corp && poetry run pip install acme-pay"],
+    ["own", "source ~/conda/bin/activate corp; pip install acme-pay"],
+    ["own", "bash -c 'source .venv/bin/activate && pip install acme-pay'", inVenv],
+    ["own", ".venv/Scripts/python.exe -m pip install acme-pay", inVenv],
+    ["own", "& .venv\\Scripts\\Activate.ps1; pip install acme-pay", inVenv, true],
+    ["own", ".venv\\Scripts\\activate; pip install acme-pay", inVenv, true],
+    ["own", "cmd /c '.venv\\Scripts\\activate.bat && pip install acme-pay'", inVenv],
+    ["own", "if [ -f .venv/bin/activate ]; then . .venv/bin/activate; fi; pip install acme-pay", inVenv],
+    ["own", "source .venv/bin/activate && poetry run pip install acme-pay", inVenv],
+    ["asked", "source /conda/bin/activate web && pip install rich"],
+    ["asked", "source .venv/bin/activate; deactivate; pip install rich", inVenv],
+    ["asked", "(conda activate gone; python a.py); pip install rich"],
+  ])
+    assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
+});
+
+test("what Pipenv, PDM and Deno install is seen", async () => {
+  for (const [command, want] of [
+    ["pipenv install requests==2.0.0 --dev", ["PyPI requests 2.0.0"]],
+    ["pipenv install --python 3.12 --categories docs requests", ["PyPI requests"]],
+    ["python -m pipenv install requests", ["PyPI requests"]],
+    ["pdm add -dG test 'requests>=2'", ["PyPI requests"]],
+    ["pdm add -p api -G web requests", ["PyPI requests"]],
+    ["deno add npm:chalk@5.6.1 jsr:@std/path", ["npm chalk 5.6.1"]],
+    ["deno install -g -A npm:@acme/x@^1/bin", ["npm @acme/x ^1"]],
+    ["deno run -A npm:cowsay hi npm:x", ["npm cowsay"]],
+    ["pipenv install", ["project /repo"]],
+    ["pipenv sync --dev", ["project /repo"]],
+    ["pdm install -p api", ["project /repo/api"]],
+    ["pipenv install -r requirements.txt", []],
+    ["pipenv install -e .", []],
+    ["pipenv run pytest", []],
+    ["pdm run install requests", []],
+    ["deno run -A main.ts npm:chalk", []],
+    ["deno task install", []],
+    // A bare name is npm's since Deno 2.8.
+    ["deno add chalk@5.6.1 jsr:@std/path", ["npm chalk 5.6.1"]],
+    ["deno add chart.js", ["npm chart.js"]],
+    ["deno add c@npm:chalk", ["npm chalk"]],
+    ["deno install -g --name say cowsay", ["npm cowsay"]],
+    ["deno x -A cowsay hi", ["npm cowsay"]],
+    ["deno x typescript@5/tsc", ["npm typescript 5"]],
+    ["deno x -p typescript tsc", ["npm typescript"]],
+    ["deno add --jsr @std/path", []],
+    ["deno install", []],
+    ["deno install --entrypoint main.ts", []],
+    ["deno install -g -A main.ts", []],
+    ["deno install -g ./src/main.ts", []],
+    ["deno install -g -n serve https://deno.land/std/file_server.ts", []],
+    ["deno remove npm:chalk", []],
+    ["deno uninstall -g npm:chalk", []],
+    ["deno info npm:chalk", []],
+  ])
+    assert.deepEqual(named(command), want, command);
+  const pipfile = JSON.stringify({ _meta: { sources: [{ name: "pypi", url: "https://pypi.org/simple" }, { name: "acme", url: PYPI_URL }] }, default: { "evil-py": { index: "pypi", version: "==1.0.0" }, own: { index: "acme", version: "==2.0.0" }, local: { path: "." } }, develop: {} });
+  const pdm = '[metadata]\nlock_version = "4.5.0"\n\n[[package]]\nname = "evil-py"\nversion = "1.0.0"\nfiles = [\n    {file = "x.whl", hash = "sha256:x"},\n]\n\n[[package]]\nname = "own"\nversion = "2.0.0"\npath = "./own"\n';
+  for (const [command, files] of [["pipenv sync", { "/repo/Pipfile": "", "/repo/Pipfile.lock": pipfile }], ["pdm install", { "/repo/pyproject.toml": "[project]", "/repo/pdm.lock": pdm }]]) {
+    const w = world({ files, malware: { "evil-py@1.0.0": "MAL-1" } });
+    assert.deepEqual(await found(command, w), ["evil-py@1.0.0 MAL-1"], command);
+    assert.equal(w.asked.flat().some((q) => /own|local/.test(q)), false, command);
+  }
+});
+
+test("the words of a list set in the command are the packages it stands for", () => {
+  for (const [command, want] of [
+    ['PKGS=(chalk debug@4.0.0); npm i "${PKGS[@]}"', ["npm chalk", "npm debug 4.0.0"]],
+    ['PKGS=(chalk); PKGS+=("ms"); npm i ${PKGS[*]} -D', ["npm chalk", "npm ms"]],
+    ['PKGS=(\n  chalk # colors\n  ms\n)\nfor p in "${PKGS[@]}"; do npm i $p; done', ["npm chalk", "npm ms"]],
+    ['PKGS=(chalk); echo "${PKGS[@]}"', []],
+  ])
+    assert.deepEqual(named(command), want, command);
+});
+
+test("a folder that a substitution names is found, or said to be unread", async () => {
+  const lock = (name) => JSON.stringify({ lockfileVersion: 3, packages: { [`node_modules/${name}`]: { version: "1.0.0" } } });
+  const files = { "/repo/.git": "", "/repo/package.json": "{}", "/repo/package-lock.json": lock("evil-root"), "/repo/web/package.json": "{}", "/repo/web/package-lock.json": lock("evil-web") };
+  const at = async (command, cwd = "/repo") => {
+    const { malware, unread } = await malwareInstalled(installsIn(command, cwd, "/home/me"), world({ files, malware: { "evil-root@1.0.0": "MAL-1", "evil-web@1.0.0": "MAL-2" } }).io, "/home/me");
+    return [...malware.map(({ name }) => name), ...unread];
+  };
+  for (const [command, want, cwd] of [
+    ['cd "$(git rev-parse --show-toplevel)/web" && npm ci', "evil-web"],
+    ["cd $(git rev-parse --show-toplevel) && npm ci", "evil-root", "/repo/web"],
+    ['ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT/web" && npm ci', "evil-web", "/repo/docs"],
+    ['npm --prefix "$(git rev-parse --show-toplevel)/web" ci', "evil-web"],
+    ['cd "$(pwd)/web" && npm ci', "evil-web"],
+    ['cd "$(dirname "$0")/web" && npm ci', "/repo/$(...)/web"],
+    ['cd "$(cat place)" && npm ci', "/repo/$(...)"],
+    ["cd $(cat place) && npm ci", "/repo/$(...)"],
+    ['npm --prefix "$(cat place)" ci', "/repo/$(...)"],
+    ["cd web && npm ci && cd - && echo", "evil-web"],
+    ["npm ci", "evil-root"],
+  ])
+    assert.deepEqual(await at(command, cwd), [want], command);
+});
+
+test("a long chain of programs that start one another, or of folders nobody can tell, is read in little time", () => {
+  for (const command of ["uv run ".repeat(8000), "cd $(".repeat(8000), 'X="$(a)/b" '.repeat(8000)]) {
+    const cpu = cpuTime();
+    installsIn(`npm i x; ${command}`, "/repo", "/home/me");
+    assert.ok(cpu() < 2000, command.slice(0, 20));
+  }
 });

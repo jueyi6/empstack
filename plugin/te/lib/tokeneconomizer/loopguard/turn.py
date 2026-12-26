@@ -23,7 +23,7 @@ import time
 
 from ..trace import RTK_WORDS
 from .rules import DEFAULT_THRESHOLDS, assess_abort, is_stuck, nudge_text
-from .shell_edits import (_split_heredocs, fold_shell_edits, shell_edit_targets,
+from .shell_edits import (_split_heredocs, fold_shell_edits, restores_folder, shell_edit_targets,
                           shell_revert_targets)
 from .state import ERR_RE, TEST_RUN_RE, SpiralState, canon_tool
 
@@ -202,6 +202,40 @@ _CUTS_RE = re.compile(r"[;|&\n(){}]")  # empstack
 _CD_RE = re.compile(r"^\s*(?:cd|pushd)\s+(?:--\s+)?(\S.*)$")  # empstack
 _REDIRECT_RE = re.compile(r"\s*[\d&]?>{1,2}(?:&\d|\s*[^\s>]+)")  # empstack
 
+# empstack: `_reach` and its patterns: an option that picks tests by name, with its value; one with a value that changes
+# neither which tests run nor what they check; and such a one without a value. A coverage run is another one: it also fails below its threshold.
+_PICKS_RE = re.compile(  # empstack
+    r"\s(?:-[ktg]|-run|--grep|--tests|--filter|--testNamePattern|--test-name-pattern|--example|-Dtest)"  # empstack
+    r"(?:=|\s+)(?:\"[^\"]*\"|'[^']*'|\S+)")  # empstack
+_TUNES_RE = re.compile(  # empstack
+    r"\s(?:--(?:maxfail|reporter|tb|cov-report)|-timeout|(?:-n|--bail)(?=\s+(?:\d+|auto)(?!\S)))(?:=|\s+)\S+")  # empstack
+_SHOWS_RE = re.compile(  # empstack
+    r"^(?:-[qvsx]+|-count=1|--(?:(?:verbose|quiet|silent|nocapture|no-capture|no-header|colou?r|bail|ci|run|"  # empstack
+    r"runInBand|no-fail-fast|fail-?fast|no-cov|watch|watchAll)(?:=\S*)?)?)$")  # empstack
+
+
+def _reach(line):  # empstack: the function
+    """The test run `line`, as the names of what a pass of it covers and of the runs whose pass covers it: the same
+    runner and options over the same files, a folder above them, or all. A pass that picks tests by name covers none."""
+    runner = VERIFY_RE.match(line)
+    if not runner:
+        return [], []
+    word = re.compile(r"(\S*)(?:\s+run(?!\S))?").match(line, runner.end())
+    rest = _PICKS_RE.sub(" ", line[word.end():])
+    kept = [w for w in _TUNES_RE.sub(" ", rest).split() if not _SHOWS_RE.search(w)]
+    head = [w for w in line[:word.end(1)].split() if not _SHOWS_RE.search(w)]
+    name = " ".join(head + sorted(w for w in kept if w.startswith("-")))
+    named = [re.sub(r"^(?:\.?/)+|[\"']", "", w) for w in kept if not w.startswith("-")]
+    # `go test ./a` leaves out the packages under `a`, which `./a/...` runs.
+    narrow = head[0] in ("go", "bazel") and not any(p.endswith("...") for p in named)
+    paths = [re.sub(r"\.\.\.$", "", p).rstrip("/") for p in named or [""]]
+    paths = ["" if p == "." else p for p in paths]
+    above = [[""] + [p[:m.start()] for m in re.finditer(r"::|[/:]", p) if m.start()][:20] + ([p] if p else []) for p in paths]
+    within = [name + "\n" + p for p in above[0] if all(p in others for others in above)]
+    own = name + "\n" + ("only " if narrow else "") + paths[0]
+    one = len(paths) == 1
+    return [own] if one and rest == line[word.end():] else [], within + ([own] if one and narrow else [])
+
 
 def _inside_out(folder):  # empstack: the function
     """A folder's parts from the innermost out, joined by `/`, so that one spelling of it starts another: `pkg/a`,
@@ -220,7 +254,8 @@ def _inside_out(folder):  # empstack: the function
 
 def work_of(cmd):  # empstack: the function
     """What `cmd` ran, so that a pass is known for the same work that failed: its test runs, else its commands that do
-    work, without what filters or sends their output. And the folder a `cd` before each took it to."""
+    work, without what filters or sends their output. And the folder a `cd` before each took it to,
+    then what a pass of its test runs covers and whose pass covers it (`_reach`)."""
     stages, named = _pieces(cmd)[0], _pieces(cmd, lambda m: _CUTS_RE.sub("_", m.group(0)))[0]
     at = range(0, min(len(stages), len(named)), 2)
     tests = [i for i in at if VERIFY_RE.match(_as_run(stages[i])) and not _NOT_A_RUN_RE.search(stages[i])]
@@ -233,8 +268,10 @@ def work_of(cmd):  # empstack: the function
             folder = to if re.match(r"(?:[A-Za-z]:)?/|~|\$|-?$", to) or not folder else folder + "/" + to
         folders[i] = _inside_out(folder)
     where = list(dict.fromkeys(folders[i] for i in work if folders[i]))
-    return ("\n".join(" ".join(_REDIRECT_RE.sub("", _as_run(named[i])).split()) for i in work),
-            where[0] if len(where) == 1 else "\n".join(where).replace("/", "|"))
+    ran = [" ".join(_REDIRECT_RE.sub("", _as_run(named[i])).split()) for i in work]
+    reach = [_reach(line) for line in ran] if tests else []
+    return ("\n".join(ran), where[0] if len(where) == 1 else "\n".join(where).replace("/", "|"),
+            [name for covers, _ in reach for name in covers], reach[0][1] if len(reach) == 1 else [])
 
 
 _RANK = {"own": 0, "hidden": 1, "mixed": 2}
@@ -605,6 +642,7 @@ class TurnGuard:
         thr = thr or DEFAULT_THRESHOLDS
         cmd = (args or {}).get("command") if canon_tool(name) == "bash" else None
         shell_edits = shell_edit_targets(cmd) if cmd is not None else []
+        reverted = set()  # empstack
         if shell_edits:
             # A file put back with `git checkout --` or `git restore` is an edit only when this
             # turn edited it: putting back what a dev server keeps regenerating is not churn.
@@ -626,9 +664,11 @@ class TurnGuard:
             elif status == "hidden":
                 exit_code = None
         failed = None if exit_code is None else exit_code != 0
-        work = work_of(cmd) if cmd else ("", "")  # empstack
-        self.st.update(name, args or {}, result or "", failed, *work)  # empstack: work
-        self.whole.update(name, args or {}, result or "", failed, *work)  # empstack: work
+        work = work_of(cmd) if cmd else ("", "", (), ())  # empstack
+        edited = canon_tool(name) in _EDIT or any(b not in reverted for b in shell_edits)  # empstack
+        change = "edit" if edited else "undo" if shell_edits or restores_folder(cmd) else ""  # empstack
+        self.st.update(name, args or {}, result or "", failed, *work, change)  # empstack: work, change
+        self.whole.update(name, args or {}, result or "", failed, *work, change)  # empstack: work, change
         if verifies and not TEST_RUN_RE.search(cmd):
             # `SpiralState` counts the Python runners its thresholds were tuned on; the turn's
             # other test runs (`npx vitest`, `go test`) are verifications too, in what the

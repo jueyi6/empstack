@@ -113,6 +113,21 @@ describe("READY only when GitHub's merge state allows it", () => {
     assert.equal(pushed.code, 4, pushed.last);
   });
 
+  it("does not take the gap between two jobs, or a slow start of CI, for the end of the checks", async () => {
+    const build = (now: number) => ghCheck("build", now < 300 ? "IN_PROGRESS" : "SUCCESS");
+    const gap = await watch([...PRETTY, "--interval", "10"], (now) => ({ checks: now < 305 ? [build(now)] : [build(now), ghCheck("test", "FAILURE")] }));
+    assert.equal(gap.code, 4, gap.last);
+    const alone = await watch(PRETTY, (now) => ({ checks: [build(now)] }));
+    assert.deepEqual([alone.code, alone.now], [0, 360], alone.last);
+    // The PR had CI before, so a new commit without any gets five minutes.
+    for (const previousRollup of ["SUCCESS", "FAILURE", "PENDING"] as const) {
+      const slow = await watch(PRETTY, (now) => ({ previousRollup, ...(now < 90 ? { checks: [], rollup: null } : { checks: [ghCheck("test", "FAILURE")] }) }));
+      assert.equal(slow.code, 4, `${previousRollup} before: ${slow.last}`);
+    }
+    const never = await watch(PRETTY, () => ({ checks: [], rollup: null, previousRollup: "SUCCESS" }));
+    assert.deepEqual([never.code, never.now], [0, 300], never.last);
+  });
+
   it("says that no checks were reported instead of that none failed", async () => {
     const none = await watch(PRETTY, () => ({ checks: [], rollup: null }));
     assert.equal(none.code, 0);

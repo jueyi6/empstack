@@ -28,7 +28,14 @@ async function settingsIn($: EngineInterface) {
     PIP_NO_INDEX: $.env.get('PIP_NO_INDEX'),
     PIP_INDEX_URL: $.env.get('PIP_INDEX_URL'),
     PIP_CONFIG_FILE: $.env.get('PIP_CONFIG_FILE'),
+    PIPENV_PYPI_MIRROR: $.env.get('PIPENV_PYPI_MIRROR'),
+    PIPENV_PIPFILE: $.env.get('PIPENV_PIPFILE'),
+    PDM_PYPI_URL: $.env.get('PDM_PYPI_URL'),
+    PDM_CONFIG_FILE: $.env.get('PDM_CONFIG_FILE'),
     VIRTUAL_ENV: $.env.get('VIRTUAL_ENV'),
+    CONDA_PREFIX: $.env.get('CONDA_PREFIX'),
+    CONDA_DEFAULT_ENV: $.env.get('CONDA_DEFAULT_ENV'),
+    XDG_CONFIG_HOME: $.env.get('XDG_CONFIG_HOME'),
     UV_DEFAULT_INDEX: $.env.get('UV_DEFAULT_INDEX'),
     UV_INDEX: $.env.get('UV_INDEX'),
     UV_EXTRA_INDEX_URL: $.env.get('UV_EXTRA_INDEX_URL'),
@@ -54,7 +61,7 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
   const registries = asker($, ANSWER_MS, REGISTRIES_MS)
   const osv = asker($, ANSWER_MS, REGISTRIES_MS + ANSWER_MS)
   const settings = await settingsIn($)
-  const { malware, unread, unasked, isAllOwn, error } = await malwareInstalled(installs, {
+  const { malware, unread, unasked, isAllOwn, isWslUnread, isEnvUnread, error } = await malwareInstalled(installs, {
     // A lock file can be larger than one read gives.
     bytes: async (path: string) => {
       const stat = await $.fs.stat(path).catch(() => undefined)
@@ -72,6 +79,8 @@ export async function installRun($: EngineInterface, e: ToolCallInput) {
     return installDenial(malware)
   }
   if (isAllOwn) $.ui.toast(words.installOwn)
+  if (isWslUnread) $.ui.toast(words.installWsl)
+  if (isEnvUnread) $.ui.toast(words.installEnv)
   if (unread.length) $.ui.toast(words.installUnread(unread.join(', ')))
   if (unasked.length) $.ui.toast(words.installUnasked(unasked))
 }

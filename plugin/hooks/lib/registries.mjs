@@ -77,6 +77,31 @@ function inUv(settings = {}) {
 const isAsked = (priority) => !/^(supplemental|secondary|explicit)$/i.test(priority ?? "");
 const inPoetry = (text) => [readToml(text).tool?.poetry?.source ?? []].flat().filter(({ priority, secondary }) => isAsked(priority) && secondary !== true).flatMap(({ url }) => every(url));
 
+// Pipenv asks its first source alone, and another one for the packages that name it.
+function inPipfile(text) {
+  const { source = [], pipenv, ...groups } = readToml(text);
+  const listed = [source].flat();
+  const named = Object.values(groups).flatMap((group) => Object.entries(group ?? {})).filter(([, one]) => one?.index);
+  return [...named.map(([name, { index }]) => [`=${pypiName(name)}`, listed.find((one) => one?.name === index)?.url ?? ELSEWHERE]), ...every(ownFirst((pipenv?.install_search_all_sources === true ? listed : listed.slice(0, 1)).map((one) => one?.url)))];
+}
+
+// The sources a lock was made with go before the Pipfile's. A public one says nothing here, as the Pipfile may have changed since.
+function inPipfileLock(text) {
+  try {
+    return every(JSON.parse(text)._meta.sources[0].url).filter(([, url]) => !isPublic(url));
+  } catch {
+    return [];
+  }
+}
+
+// PDM asks all its sources.
+const inPdm = (text) => [readToml(text).tool?.pdm?.source ?? []].flat().flatMap((one) => every(one?.url));
+// `[pypi]` holds the address of PyPI's place, and `[pypi.<name>]` one asked beside it.
+function inPdmConfig(text) {
+  const { pypi = {} } = readToml(text);
+  return [pypi, ...Object.values(pypi)].flatMap((one) => every(one?.url));
+}
+
 // Where a program looks: a variable, the files of a project's folders, what the command itself has set with the program named, and the files of the
 // person and the computer, where `~` is the home folder and a variable can name another file.
 const variables = (...names) => names.map((name) => ({ name }));
@@ -94,6 +119,14 @@ const NPM_FAR = [
 ];
 const NPM_FILES = [set("npm", true), near(".npmrc", inNpmrc), ...NPM_FAR];
 const uvFile = (text) => inUv(readToml(text));
+const PIP = [
+  { name: "PIP_NO_INDEX", isSwitch: true },
+  ...variables("PIP_INDEX_URL"),
+  chosen(inPip, ["PIP_CONFIG_FILE"]),
+  set("pip"),
+  ...["pip.conf", "pip.ini"].map((file) => ({ venvFile: file, reader: inPip })),
+  ...far(inPip, "~/.config/pip/pip.conf", "~/.pip/pip.conf", "~/AppData/Roaming/pip/pip.ini", "~/pip/pip.ini", "~/Library/Application Support/pip/pip.conf", "/etc/pip.conf", "/etc/xdg/pip/pip.conf", "C:/ProgramData/pip/pip.ini"),
+];
 // The first place that sets a scope counts.
 const PLACES = {
   npm: [...NPM_VARIABLES, ...NPM_FILES],
@@ -119,14 +152,7 @@ const PLACES = {
     ...NPM_FILES,
   ],
   bun: [...variables("BUN_CONFIG_REGISTRY"), ...NPM_VARIABLES, near("bunfig.toml", inBunfig), ...far(inBunfig, "~/.bunfig.toml"), ...NPM_FILES],
-  pip: [
-    { name: "PIP_NO_INDEX", isSwitch: true },
-    ...variables("PIP_INDEX_URL"),
-    chosen(inPip, ["PIP_CONFIG_FILE"]),
-    set("pip"),
-    ...["pip.conf", "pip.ini"].map((file) => ({ venvFile: file, reader: inPip })),
-    ...far(inPip, "~/.config/pip/pip.conf", "~/.pip/pip.conf", "~/AppData/Roaming/pip/pip.ini", "~/pip/pip.ini", "~/Library/Application Support/pip/pip.conf", "/etc/pip.conf", "/etc/xdg/pip/pip.conf", "C:/ProgramData/pip/pip.ini"),
-  ],
+  pip: PIP,
   uv: [
     ...variables("UV_INDEX", "UV_EXTRA_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX_URL"),
     chosen(uvFile, ["UV_CONFIG_FILE"]),
@@ -135,8 +161,23 @@ const PLACES = {
     ...far(uvFile, "~/.config/uv/uv.toml", "~/AppData/Roaming/uv/uv.toml", "/etc/uv/uv.toml", "C:/ProgramData/uv/uv.toml"),
   ],
   poetry: [set("poetry"), near("pyproject.toml", inPoetry)],
+  pipenv: [{ name: "PIPENV_PYPI_MIRROR", isForPypi: true }, near("Pipfile.lock", inPipfileLock), chosen(inPipfile, ["PIPENV_PIPFILE"]), near("Pipfile", inPipfile), ...PIP],
+  pdm: [
+    ...variables("PDM_PYPI_URL"),
+    near("pyproject.toml", inPdm),
+    set("pdm"),
+    near("pdm.toml", inPdmConfig),
+    // Its name in older releases.
+    near(".pdm.toml", inPdmConfig),
+    chosen(inPdmConfig, ["PDM_CONFIG_FILE"], "~/.config/pdm/config.toml"),
+    ...far(inPdmConfig, "~/AppData/Local/pdm/pdm/config.toml", "~/Library/Application Support/pdm/config.toml", "/etc/xdg/pdm/config.toml", ...["/Library/Application Support", "/opt/homebrew/share", "/usr/local/share"].map((at) => `${at}/pdm/config.toml`), "C:/ProgramData/pdm/pdm/config.toml"),
+    ...PIP,
+  ],
+  // Deno reads npm's settings, but not each of them, so one of the person's own counts wherever it stands.
+  deno: [...NPM_VARIABLES, ...NPM_FILES, ...far(inNpmrc, "~/.npmrc")],
 };
 const FAMILIES = { npx: "npm", pnpx: "pnpm", bunx: "bun", pipx: "pip", uvx: "uv" };
+const CONFIG = "~/.config/";
 const familyOf = (program) => FAMILIES[program] ?? program;
 
 // npm reads the files of its project alone, at the root of a workspace. A `node_modules` marks a project for it too. The others also go by the files
@@ -156,27 +197,32 @@ async function foldersOf(program, { dir, isGlobal }, io) {
 // The registries set for an install, by scope. `registries`, `variables` and `made` are what its command says: in its options, in its
 // environment, and in settings it made before. `resolved` gives the full path of a file.
 export async function registriesFor(install, resolved, io) {
-  const { registries = [], variables: given = {}, made = [], venv } = install;
+  const { registries = [], variables: given = {}, made = [], venvs: known = [], environment } = install;
   const program = familyOf(install.program);
   const env = async (name) => given[name.toLowerCase()] || (await io.env?.(name)) || undefined;
   const read = async (path, reader) => {
     const bytes = await io.bytes(resolved(path));
     return bytes ? reader(new TextDecoder().decode(bytes).replace(/\r\n?/g, "\n")) : [];
   };
-  const [folders, active] = await Promise.all([foldersOf(program, install, io), venv ?? (program === "pip" ? env("VIRTUAL_ENV") : undefined)]);
+  const folders = await foldersOf(program, install, io);
+  const ours = environment?.isOurs ? [...upward(install.dir)].map((at) => `${at}/.venv`) : [];
+  const venvs = known.length ? known : [...ours, ...(program === "pip" ? await Promise.all(["VIRTUAL_ENV", "CONDA_PREFIX"].map(env)) : [])].filter(Boolean);
   const inPlace = async (place) => {
     if (place.isSwitch) return isTrue((await env(place.name)) ?? "") ? every(ELSEWHERE) : [];
+    // A mirror that stands in for PyPI's address alone, so a public one leaves the other sources as they are.
+    if (place.isForPypi) return every((await env(place.name)) ?? "").filter(([, url]) => !isPublic(url));
     if (place.name) return every(addressIn((await env(place.name)) ?? ""));
     if (place.program) return made.filter((one) => one.program === place.program && one.isProject === place.isProject).map(({ scope, url }) => [scope, url]).reverse();
     if (place.file) return (await Promise.all(folders.map((at) => read(`${at}/${place.file}`, place.reader)))).flat();
-    if (place.venvFile) return active ? read(`${active}/${place.venvFile}`, place.reader) : [];
+    if (place.venvFile) return (await Promise.all(venvs.map((at) => read(`${at}/${place.venvFile}`, place.reader)))).flat();
     const named = (await Promise.all((place.names ?? []).map(env))).find(Boolean);
     const path = named ?? place.path;
-    return path ? read(path, place.reader) : [];
+    const moved = path?.startsWith(CONFIG) && (await env("XDG_CONFIG_HOME"));
+    return path ? [...(moved ? await read(moved + path.slice(CONFIG.length - 1), place.reader) : []), ...(await read(path, place.reader))] : [];
   };
   const found = (await Promise.all((PLACES[program] ?? []).map(inPlace))).flat();
-  // uv asks every index in turn and the default one last, Poetry all its primary sources.
-  const isEach = program === "uv" || (program === "poetry" && !registries.length);
+  // uv asks every index in turn and the default one last, PDM all its sources, Poetry all its primary ones.
+  const isEach = /^(?:uv|pdm|deno)$/.test(program) || (program === "poetry" && !registries.length);
   const all = [...registries, ...found];
   const others = all.filter(([scope]) => !scope).map(([, url]) => url);
   return Object.fromEntries([...(isEach && others.length ? [["", ownFirst(others)]] : []), ...all].reverse());
@@ -215,6 +261,7 @@ export function settingsOf(program, words) {
     const priority = valueOf(words, "--priority") ?? valueOf(words, "-p");
     return verb === "source" && next === "add" && isAsked(priority) ? [{ program, isProject: false, scope: "", url: rest[1] || (/^pypi$/i.test(rest[0] ?? "") ? PYPI : ELSEWHERE) }] : [];
   }
+  if (program === "pdm") return verb === "config" && /^pypi\.(?:[\w-]+\.)?url$/.test(next) ? [{ program, isProject: false, scope: "", url: rest[0] || ELSEWHERE }] : [];
   const args = verb === "set" ? [next, ...rest] : /^(config|c)$/.test(verb) && next === "set" ? rest : [];
   const pairs = args[0]?.includes("=") ? args.map((one) => [one.slice(0, one.indexOf("=")), one.slice(one.indexOf("=") + 1)]) : [args];
   return pairs.flatMap(([key = "", url]) => {
