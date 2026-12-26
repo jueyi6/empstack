@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import "../tests/no-git-env.mjs";
 
 // A repository of `count` files at `root` that all call greet() from lib.mjs, committed. Gives their paths.
 export function buildRepo(root, count) {

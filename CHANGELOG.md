@@ -41,6 +41,7 @@
 - The red `cli update` line goes once no update runs any more: after a move to an npm, Homebrew or winget install, with updates turned off in Claude Code's settings, or with the program gone. It stayed for good, with an error about an install that was no longer used.
 - The worktree cleanup no longer calls a worktree `safe` while a rebase, `git am` or merge that stopped there holds edits in its git folder: such a row says `+unfinished` and is shown to the person first.
 - For maintainers: a release does not land with a commit on top of the one that set its version. CI cannot run the module test, and `prepare`, which insists on it, never saw such a commit.
+- For maintainers: `hook-bench`, `bench-reach` and their test, run by hand from `git rebase -x` or a git hook, leave the real repository alone. They committed into it and renamed its git user.
 
 ## 0.15.51.31 (2026-12-25)
 

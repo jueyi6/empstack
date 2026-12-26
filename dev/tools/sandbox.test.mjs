@@ -44,14 +44,14 @@ test("a git hook's variables, a signed-commit setting, a proxy and TokenEconomiz
   }
 });
 
-test("a test file run by hand from a git hook leaves the repository the hook runs in alone", () => {
+test("a test file or bench run by hand from a git hook leaves the repository the hook runs in alone", () => {
   const real = mkdtempSync(join(tmpdir(), "empstack-hook-"));
   const clean = { ...process.env };
   for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete clean[name];
   try {
     git(clean, "init", "-q", real);
     const config = readFileSync(join(real, ".git", "config"), "utf8");
-    for (const file of ["../tests/hooks/node-io.mjs", "../tests/no-git-env.mjs"]) {
+    for (const file of ["../tests/hooks/node-io.mjs", "../tests/no-git-env.mjs", "./long-session.mjs"]) {
       const code = `await import(${JSON.stringify(new URL(file, import.meta.url).href)}); (await import("node:child_process")).execFileSync("git", ["-C", ${JSON.stringify(tmpdir())}, "config", "--local", "user.name", "t"], { stdio: "ignore" });`;
       spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...clean, GIT_DIR: join(real, ".git") } });
       assert.equal(readFileSync(join(real, ".git", "config"), "utf8"), config, file);
