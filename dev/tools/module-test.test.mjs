@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import "../tests/temp.mjs";
 import { moduleTest, parts } from "./module-test.mjs";
 
 // A claude that answers --version and then takes far longer than the timeout to answer `plugin test`.
