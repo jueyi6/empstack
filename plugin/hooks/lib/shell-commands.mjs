@@ -276,6 +276,8 @@ export function unwrapped(argv, wrappers = WRAPPERS) {
     const wrapper = isOperandDue ? undefined : wrappers.get(programOf(argv[i]));
     if (wrapper) [takeValues, isOperandDue] = [wrapper, HAS_OPERAND.has(programOf(argv[i]))];
     else if (takeValues?.has(argv[i])) i++;
+    // The one text of `env -S 'A=1 npm test'`, which starts as an assignment does.
+    else if (/^(?:-\w*S|--split-string)$/.test(argv[i - 1] ?? "") && takeValues === wrappers.get("env") && /\s/.test(argv[i])) break;
     else if (/^$|^-|^\w+=|^\d+[smhd]?$/.test(argv[i])) continue;
     else if (isOperandDue) isOperandDue = false;
     else break;

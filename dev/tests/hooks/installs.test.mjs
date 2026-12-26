@@ -782,6 +782,9 @@ test("an install behind a variable set from a substitution, or behind a program 
     'tmux new-session -d -s work "npm i chalk"',
     "tmux send-keys -t work 'npm i chalk' Enter",
     'env -S "npm i chalk"',
+    "env -S 'A=1 npm i chalk'",
+    "env -i --split-string 'A=1 B=2 npm i chalk'",
+    "env A='x y' npm i chalk",
   ])
     assert.deepEqual(named(command), ["npm chalk"], command);
   for (const command of ['X="$(npm root -g)/npm" i chalk', "tmux kill-session -t npm", "flock 9; echo npm i chalk", 'git commit -m "$(date)/npm" i chalk', "tmux new -d -s npm; tmux ls"]) assert.deepEqual(named(command), [], command);
