@@ -31,7 +31,7 @@ Two lists count together:
 - Add the line with Edit, or Write where there is no file yet; the shell is refused. Adding needs no yes, taking a rule away asks the person. Either holds from the next request. A list that is deleted or moved away in a session keeps hiding until that session ends.
 - A rule names a file or an item, never the secret itself. A secret that is only in the chat has nothing to name: once saved in a listed file, it is hidden in the chat too.
 - An item rule hides less than a file rule, which takes the harmless values with it.
-- Add the rule before you open the file. `grep -rli password .` finds the file and `cut -d= -f1 .env` the item names without showing a value.
+- Add the rule before you open the file. `grep -rli password .` finds the file and `grep -oE '^[A-Za-z_0-9]+=' .env` the item names without showing a value.
 - A line starting with `#` is a note.
 
 ## What it does not do

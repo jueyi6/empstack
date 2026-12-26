@@ -8,6 +8,9 @@ type Files = {
 export declare const MARK: string
 export declare const RULES_NAME: string
 export declare const TEMPLATE: Record<'English' | 'Korean', string>
+export type Says = Record<'unknown' | 'yes' | 'no', string> &
+  Record<'ask' | 'gone' | 'listUnread' | 'listLost' | 'heldBack', (what: string) => string> & { everything(count: number): string; fewer(count: number, path: string): string }
+export declare const SAYS: Record<'English' | 'Korean', Says>
 type Where = { root: string; home?: string; isWindows: boolean }
 type Call = { tool_name: string; tool_input?: Record<string, any> }
 type Lists = { rulesFiles: string[]; whole: (path: string) => string }
@@ -16,7 +19,7 @@ export declare function isModelCall(url: string, init: unknown): boolean
 export declare function parseRules(text: string | undefined): Rules
 export declare function valuesOf(text: string, path?: string, places?: Set<string>, head?: string): { values: Set<string>; pairs: Map<string, string> }
 export declare function masker(fs: Files): {
-  troubles(): string[]
+  troubles(language?: 'English' | 'Korean'): string[]
   saw(call: { tool: string; tool_use_id?: string; [input: string]: unknown }): void
   mask(body: any, rules: Rules, where: Where): Promise<any>
 }
@@ -26,4 +29,5 @@ export declare function guard(
   input: Call,
   at: Lists & { switchesFile: string | undefined; rules: Rules },
   io: { read: Read; ask(what: string): Promise<boolean> },
+  says?: Says,
 ): Promise<{ deny: string } | undefined>

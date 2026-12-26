@@ -5,6 +5,7 @@ import { resolvePath } from "./identity.mjs";
 import { folded, inside, isAbsolute, parent } from "./paths.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
 import { isReadOnly } from "./serial-reads.mjs";
+import { shellCommands } from "./shell-commands.mjs";
 import { parseSwitches } from "./switchboard.mjs";
 
 export const MARK = "[MASKED by empstack]";
@@ -35,6 +36,50 @@ export const TEMPLATE = {
 # AI 에이전트에게: 필요한 만큼 묻지 말고 규칙을 추가하세요. 비밀 값 자체가 아니라 파일이나 항목 이름을 적으세요.
 # 규칙을 빼는 것은 사용자의 승인이 필요합니다.
 `,
+};
+
+// What the person reads, in the sidebar's language.
+export const SAYS = {
+  English: {
+    ask: (what) => `Claude wants to stop hiding ${what} from itself. Allow it?`,
+    everything: (count) => `everything (${count} rules)`,
+    unknown: "whatever the list holds, which cannot be read now",
+    yes: "Stop hiding",
+    no: "Keep hiding",
+    unread: (path) => `${path} could not be read, so what it holds is not hidden yet`,
+    large: (path) => `${path} is too large to hide: only a direct read of it is`,
+    noText: (path, kind) => `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`,
+    many: (path) => `${path} holds more values than can be hidden`,
+    partly: (path) => `${path} is in an encoding empstack does not know, so only its ASCII values are hidden`,
+    closed: (dir) => `${dir} could not be listed, so a hidden file in it is found once a command names it`,
+    folders: (dir) => `${dir} holds too many folders to look through; a hidden file deeper in is found once a command names it`,
+    noFile: (start) => `"${start}…" in ${RULES_NAME} names no file here, so it is hidden as a value itself. A rule names the file or item that holds the secret`,
+    fewer: (count, path) => `${count} ${count > 1 ? "rules are" : "rule is"} no longer in ${path}, so what ${count > 1 ? "they" : "it"} hid shows again`,
+    gone: (path) => `${path} is gone, so its rules hold until this session ends. To drop them now, make the file again, empty`,
+    listUnread: (path) => `${path} cannot be read`,
+    listLost: (path) => `${path} is gone and what it hid is not known any more: make the file again, empty if nothing is to be hidden`,
+    heldBack: (why) => `empstack held this request back: secret masking failed (${why}). "secret masking: off" in the sidebar sends it as it is.`,
+  },
+  Korean: {
+    ask: (what) => `Claude가 ${what} 가리기를 그만두려고 합니다. 허락할까요?`,
+    everything: (count) => `전체(규칙 ${count}개)`,
+    unknown: "지금 읽을 수 없는 목록의 모든 규칙",
+    yes: "그만 가리기",
+    no: "계속 가리기",
+    unread: (path) => `${path} 파일을 읽지 못해 안의 값을 아직 가리지 못합니다`,
+    large: (path) => `${path} 파일이 너무 커서 직접 읽을 때만 가립니다`,
+    noText: (path, kind) => `${path} 파일은 글이 아니어서 안의 값을 가리지 못합니다${kind ? `. 다른 ${kind} 파일도 같습니다` : ""}`,
+    many: (path) => `${path} 파일에 값이 너무 많아 가리지 못합니다`,
+    partly: (path) => `${path} 파일의 인코딩을 알 수 없어 ASCII로 된 값만 가립니다`,
+    closed: (dir) => `${dir} 폴더를 열지 못했습니다. 그 안의 가릴 파일은 명령에 이름이 나온 뒤부터 가립니다`,
+    folders: (dir) => `${dir} 안에 폴더가 너무 많아 다 찾아보지 못했습니다. 더 깊이 있는 가릴 파일은 명령에 이름이 나온 뒤부터 가립니다`,
+    noFile: (start) => `${RULES_NAME}의 "${start}…"은 여기 있는 파일 이름이 아니어서 그 값 자체를 가립니다. 규칙에는 비밀 값이 아니라 그 값이 든 파일이나 항목 이름을 적으세요`,
+    fewer: (count, path) => `${path}에서 규칙 ${count}개가 빠져, 그 규칙이 가리던 값이 다시 보입니다`,
+    gone: (path) => `${path} 파일이 없어졌지만 그 규칙은 이 세션이 끝날 때까지 지켜집니다. 지금 없애려면 빈 파일을 다시 만드세요`,
+    listUnread: (path) => `${path} 파일을 읽을 수 없습니다`,
+    listLost: (path) => `${path} 파일이 없어졌고 무엇을 가렸는지 더는 알 수 없습니다. 파일을 다시 만드세요. 가릴 것이 없으면 비워 두면 됩니다`,
+    heldBack: (why) => `empstack이 이 요청을 보내지 않았습니다. 비밀 가리기가 실패했습니다(${why}). 사이드바에서 "secret masking: off"를 고르면 그대로 보냅니다.`,
+  },
 };
 
 // `name=value`, as a line of an .env is pasted: its item and its value are meant. `C:\x` is a path.
@@ -407,17 +452,17 @@ export function masker(fs, limits = LIMITS) {
 
   const isGone = (error) => /\b(?:ENOENT|ENOTDIR)\b/.test(error?.message);
   async function load(path) {
-    const unread = `${path} could not be read, so what it holds is not hidden yet`;
+    const unread = ["unread", path];
     const stat = await fs.stat(path).catch((error) => void (isGone(error) || troubles.set(path, unread)));
     if (!stat || stat.kind === "dir") return;
     const stamp = `${stat.mtimeMs}:${stat.size}`;
     if (read.get(path) === stamp) return;
-    if (stat.size > limits.bytes) return void troubles.set(path, `${path} is too large to hide: only a direct read of it is`);
+    if (stat.size > limits.bytes) return void troubles.set(path, ["large", path]);
     const bytes = await fs.read(path, stat.size).catch(() => undefined);
     if (bytes === undefined) return void troubles.set(path, unread);
     const { texts, isPartly } = textsIn(bytes);
     const kind = /\.[^./]+$/.exec(path)?.[0].toLowerCase() ?? "";
-    if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
+    if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, ["noText", path, kind]);
     const found = { values: new Set(), pairs: new Map() };
     for (const [piece, head] of texts.flatMap((text) => piecesOf(text).map((piece) => [piece, /^\uFEFF*(.*)/.exec(text)[1]]))) {
       keep(found, valuesOf(piece, path, own, head));
@@ -429,10 +474,10 @@ export function masker(fs, limits = LIMITS) {
     for (const value of found.values) if (!hidden.values.has(value)) count++;
     if (count > limits.values) {
       refused.add(path);
-      return void troubles.set(path, `${path} holds more values than can be hidden`);
+      return void troubles.set(path, ["many", path]);
     }
     refused.delete(path);
-    if (isPartly) troubles.set(path, `${path} is in an encoding empstack does not know, so only its ASCII values are hidden`);
+    if (isPartly) troubles.set(path, ["partly", path]);
     else troubles.delete(path);
     if (!held.has(path)) held.set(path, { values: new Set(), pairs: new Map() });
     // A changed file's old values stay with the new.
@@ -472,7 +517,7 @@ export function masker(fs, limits = LIMITS) {
 
   // One folder stands for them all: a home folder holds many that are closed.
   const closed = (dir, error) => {
-    if (!isGone(error) && !troubles.has("closed")) troubles.set("closed", `${dir} could not be listed, so a hidden file in it is found once a command names it`);
+    if (!isGone(error) && !troubles.has("closed")) troubles.set("closed", ["closed", dir]);
     return [];
   };
   // A link counts as what it leads to.
@@ -501,7 +546,7 @@ export function masker(fs, limits = LIMITS) {
       if (isLinked) [level, linked] = [linked, []];
       isPastLinks ||= isLinked;
       if ((left -= level.length) < 0) {
-        troubles.set("", `${places[0]} holds too many folders to look through; a hidden file deeper in is found once a command names it`);
+        troubles.set("", ["folders", places[0]]);
         break;
       }
       const entries = (await Promise.all(level.map(list))).flat();
@@ -513,7 +558,7 @@ export function masker(fs, limits = LIMITS) {
     }
     for (const rule of lost) if (rule.includes("/") && (await fs.stat(inside(places[0], rule)).catch(() => undefined))) lost.delete(rule);
     for (const rule of lost) {
-      troubles.set(rule, `"${rule.slice(0, 3)}…" in ${RULES_NAME} names no file here, so it is hidden as a value itself. A rule names the file or item that holds the secret`);
+      troubles.set(rule, ["noFile", rule.slice(0, 3)]);
       if (keep(hidden, valuesOf(rule))) renewed();
     }
   }
@@ -706,7 +751,7 @@ export function masker(fs, limits = LIMITS) {
   // One request at a time: one that overtook another still reading a hidden file would go out with its values.
   let turn = Promise.resolve();
   return {
-    troubles: () => [...troubles.values()],
+    troubles: (language = "English") => [...troubles.values()].map(([what, ...of]) => SAYS[language][what](...of)),
     // Under message threads a request carries a result without its call.
     saw({ tool, tool_use_id, ...input }) {
       if (tool === "Read" && tool_use_id !== undefined && typeof input.file_path === "string") reads.set(tool_use_id, input.file_path);
@@ -757,7 +802,7 @@ export async function dropped(input, { rulesFiles, whole }, read) {
   const file = rulesFiles.find((one) => isSame(whole(one), path)) ?? (folded(path).endsWith(`/${RULES_NAME}`) ? path : undefined);
   if (file === undefined) return undefined;
   const before = await read(file);
-  if (before === null) return ["whatever the list holds, which cannot be read now"];
+  if (before === null) return [SAYS.English.unknown];
   const kept = new Set(parseRules(edited(input, before ?? "")).lines);
   return parseRules(before ?? "").lines.filter((line) => !kept.has(line));
 }
@@ -765,24 +810,35 @@ export async function dropped(input, { rulesFiles, whole }, read) {
 const isOff = (text) => parseSwitches(text ?? "").secretMasking === "off";
 const isWriter = (name) => EDIT_TOOLS.has(name) || SHELLS.has(name) || /^mcp__.*(?:write|edit|create|update|append|patch|save|insert|replace|move|rename|copy|delete|remove|exec|command|process|shell|terminal|script|_run)/i.test(name);
 
+// `git add` and `git commit` of the list, and a message that names it, change no rule. Nor does a program beside them that only prints.
+const GIT_SAVES = new Set(["add", "commit", "diff", "log", "push", "show", "status"]);
+const PRINTS = new Set(["cat", "cd", "echo", "grep", "head", "ls", "pwd", "tail", "wc"]);
+function isGitSave(command) {
+  const all = [...shellCommands(command.replace(/(?:\d|&)?>\s*\/dev\/null|\d>&\d/g, " "), { hasSubshells: true })].filter(([word]) => word !== "(" && word !== ")");
+  const isSave = ([program, ...rest]) => (program === "git" ? GIT_SAVES.has(rest[0] === "-C" ? rest[2] : rest[0]) : PRINTS.has(program));
+  return all.length > 0 && all.every((argv) => isSave(argv) && !argv.some((word) => /^(?:\d*|&)>/.test(word)));
+}
+
 // Refuses a call that would write the mask over the value behind it, and one that takes a rule away without the person's yes.
 // It stops an agent that takes the short way, not a program set on getting round it.
-export async function guard(input, { rulesFiles, switchesFile, rules, whole }, io) {
+export async function guard(input, { rulesFiles, switchesFile, rules, whole }, io, says = SAYS.English) {
   if (!rules.count) return;
   const { tool_name, tool_input: i = {} } = input;
-  if (isWriter(tool_name) && JSON.stringify(i).includes(MARK))
+  const isWriting = isWriter(tool_name) && !(SHELLS.has(tool_name) && isReadOnly(tool_name, i));
+  // A file that holds these very words, such as empstack's own docs, shows them unmasked.
+  if (isWriting && JSON.stringify(i).includes(MARK) && !(isEdit(input) && tool_name !== "Write" && (await io.read(whole(String(i.file_path ?? ""))))?.includes(MARK)))
     return { deny: `[empstack] "${MARK}" stands for a real value the person hides from you ("secret masking"). Written to a file it would replace the real value. Change only the other lines, with Edit and an old_string that leaves the masked part out, or ask the person to make this change.` };
   const command = SHELLS.has(tool_name) ? String(i.command ?? "") : isWriter(tool_name) && !isEdit(input) ? JSON.stringify(i) : "";
   const isWrite = !isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command);
-  if (isWrite && /secret-(?:masking\.txt|[\w-]*\*)/i.test(command))
+  if (isWrite && /secret-(?:masking\.txt|[\w-]*\*)/i.test(command) && !(SHELLS.has(tool_name) && isGitSave(command)))
     return { deny: `[empstack] ${RULES_NAME} lists what the person hides from you. Change it with Edit or Write, not from the shell or another tool.` };
   // A file put in its place may hold any line.
   if (isWrite && /switches\.md/i.test(command) && (/masking/i.test(command) || /\bs([/|#])[^a-z]*on[^a-z]*\1/i.test(command) || /\b(?:cp|mv|install|copy|move|(?:Copy|Move)-Item)\s[^\n;|&]*switches\.md["']?\s*(?:$|[\n;|&]|\s-)/i.test(command)))
     return { deny: "[empstack] Whether secret masking is on is the person's to say. Change its line in switches.md with Edit, which asks them." };
   const gone = await dropped(input, { rulesFiles, whole }, io.read);
-  if (gone?.length && !(await io.ask(gone.join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
+  if (gone?.length && !(await io.ask(gone.map((rule) => (rule === SAYS.English.unknown ? says.unknown : rule)).join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
   if (!isEdit(input) || switchesFile === undefined || !isSame(whole(switchesFile), whole(String(i.file_path ?? "")))) return;
   const before = (await io.read(switchesFile)) ?? "";
-  if (!isOff(before) && isOff(edited(input, before)) && !(await io.ask(`everything (${rules.count} rules)`)))
+  if (!isOff(before) && isOff(edited(input, before)) && !(await io.ask(says.everything(rules.count))))
     return { deny: "[empstack] The person did not agree to turn secret masking off. Leave its line as it is." };
 }

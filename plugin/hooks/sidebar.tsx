@@ -396,7 +396,7 @@ export const register = (on: Parameters<Register>[0]) => {
         ? []
         : [
             <Text key="extra-gap" dimColor> </Text>,
-            extra.edit ? field(extra.edit, false, lists) : extra.opens ? pressLink('open:rules', `[${extra.value}]`, () => openRules($, labels === LABELS.Korean ? 'Korean' : 'English')) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
+            extra.edit ? field(extra.edit, false, lists) : extra.opens ? pressLink('open:rules', `[${extra.value}]`, () => openRules($)) : <Text key="extra" bold color={extra.isWarning ? NOW : VALUE}>{extra.value}</Text>,
           ]
     // Under the row, so a narrow pane still holds the row on one line.
     const lists = (row: SwitchRow, indent: number) => {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
-import { MARK, TEMPLATE, guard, isModelCall, masker, parseRules, valuesOf, wholeOf } from "../../../plugin/hooks/lib/secret-masking.mjs";
+import { MARK, SAYS, TEMPLATE, guard, isModelCall, masker, parseRules, valuesOf, wholeOf } from "../../../plugin/hooks/lib/secret-masking.mjs";
 
 const SECRET = "hunter2-9fK3xQ";
 const INI = `[db]\nhost=db.example.com\nport=5432\npassword=${SECRET}\npin=4821\n`;
@@ -606,9 +606,9 @@ test("model requests are known by their address, on Bedrock and Vertex too", () 
 // The guard on what the agent writes.
 const RULES = "/c/empstack/secret-masking.txt";
 const SWITCHES = "/c/empstack/switches.md";
-function gate(input, { text = "*.ini\npassword=\n", yes = false, isUnreadable = false } = {}) {
+function gate(input, { text = "*.ini\npassword=\n", yes = false, isUnreadable = false, files = {} } = {}) {
   const asked = [];
-  const read = async (path) => (path.toLowerCase() !== RULES ? undefined : isUnreadable ? null : text);
+  const read = async (path) => (path.toLowerCase() !== RULES ? files[path] : isUnreadable ? null : text);
   const io = { read, ask: async (what) => (asked.push(what), yes) };
   return guard(input, { rulesFiles: [RULES], switchesFile: SWITCHES, rules: parseRules(text), whole: (path) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }) }, io).then((out) => ({ ...out, asked: asked.length }));
 }
@@ -626,6 +626,46 @@ test("the mask is not written over a real value", async () => {
   assert.equal((await gate({ tool_name: "Agent", tool_input: { prompt: `it shows ${MARK}` } })).deny, undefined);
   assert.equal((await gate({ tool_name: "Write", tool_input: { file_path: "/w/a", content: "ok" } })).deny, undefined);
   assert.equal((await gate({ tool_name: "Write", tool_input: { file_path: "/w/a", content: MARK } }, { text: "" })).deny, undefined, "no rules, no guard");
+});
+
+test("the list can be committed, and text that holds the mark itself read and edited", async () => {
+  const run = async (command, tool_name = "Bash") => (await gate({ tool_name, tool_input: { command } })).deny;
+  for (const command of [
+    "git add .claude/secret-masking.txt && git commit -m 'Hide the .env from Claude: secret-masking.txt' 2>&1",
+    "cd /w && git add -A .claude/secret-masking.txt; git status",
+    "git commit -q -F - <<'EOF'\nAdd secret-masking.txt\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nAdd secret-masking.txt\nEOF\n)\"",
+    "cat app.ts prod.env; git add .claude/secret-masking.txt && git status --short .claude | head -5; echo done",
+    `grep -rn '${MARK}' docs | head`,
+  ]) assert.equal(await run(command), undefined, command);
+  assert.equal(await run(`Select-String '${MARK}' docs/a.md`, "PowerShell"), undefined);
+  for (const command of [
+    "git add a && rm .claude/secret-masking.txt",
+    "git add a > .claude/secret-masking.txt",
+    "git add a; echo x>.claude/secret-masking.txt",
+    "git add a; cat b >>.claude/secret-masking.txt",
+    "git add a; echo x | tee .claude/secret-masking.txt",
+    "git commit -m x; python3 - <<'EOF'\nopen('.claude/secret-masking.txt','w')\nEOF",
+    "git rm .claude/secret-masking.txt",
+    "git commit -m \"$(rm .claude/secret-masking.txt)\"",
+    "git -c alias.add='!rm .claude/secret-masking.txt' add",
+  ]) assert.ok(await run(command), command);
+  // A file that holds the words itself, such as empstack's own docs, may hold them again.
+  const files = { "/w/docs.md": `It becomes ${MARK}.\r\nOld line\r\n`, "/w/a.ini": "password=x\n" };
+  const edit = async (file_path, old_string, new_string) => (await gate({ tool_name: "Edit", tool_input: { file_path, old_string, new_string } }, { files })).deny;
+  assert.equal(await edit("/w/docs.md", `becomes ${MARK}.`, `turns into ${MARK}.`), undefined);
+  assert.equal(await edit("/w/docs.md", "Old line", `shows ${MARK}`), undefined);
+  // Written whole, it would lose the values it shows masked.
+  assert.match((await gate({ tool_name: "Write", tool_input: { file_path: "/w/docs.md", content: `key=${MARK}` } }, { files })).deny, /real value/);
+  assert.match(await edit("/w/a.ini", `password=${MARK}`, `password=${MARK}\nuser=b`), /real value/);
+});
+
+test("what the person reads comes in the language of their sidebar", async () => {
+  const made = masker(disk({ "/w/a.docx": new Uint8Array([80, 75, 3, 4, 0, 0, 255, 254]) }));
+  await made.mask({ messages: [result("t", "x")] }, parseRules("*.docx"), OURS);
+  assert.match(made.troubles().join(), /^\/w\/a\.docx is not text/);
+  assert.match(made.troubles("Korean").join(), /^\/w\/a\.docx.*글이 아니/);
+  assert.deepEqual(Object.keys(SAYS.Korean).sort(), Object.keys(SAYS.English).sort());
 });
 
 test("the agent may add a rule; taking one away waits for the person", async () => {
