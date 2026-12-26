@@ -275,6 +275,30 @@ test("the bytecode of a plugin version that is gone goes, and nothing else", nee
 // A token as a package index takes it, in the path of its address.
 const INNER = "x7k2p9";
 
+test("of an address only the host is kept, however it is written, and one of this machine stays whole", needsPython, () => {
+  const hosts = (texts) => inPython("import json, sys\nfrom tokeneconomizer.microskills import distiller\nprint(json.dumps([distiller._hosts_alone(text) for text in json.load(sys.stdin)]))", texts);
+  const told = [
+    `https://$PYPI_HOST/${INNER}/simple`,
+    `https://\${PYPI_HOST}/${INNER}/simple`,
+    `https://nexus/${INNER}/`,
+    `https://build.internal/${INNER}/x`,
+    `http://10.0.0.1:80/${INNER}`,
+    `https://dl.acme.example/\${ORG}/${INNER}/simple`,
+    `https://dl.acme.example/a;${INNER}/b`,
+    `https://dl.acme.example/<org>/${INNER}`,
+    `{"dist":"https:\\/\\/dl.acme.example\\/${INNER}\\/x"}`,
+    `index=https%3A%2F%2Fdl.acme.example%2F${INNER}%2Fsimple`,
+    `//npm.acme.example/${INNER}/:always-auth=true`,
+    `http://localhost.acme.example/${INNER}`,
+  ];
+  const kept = hosts(told);
+  assert.deepEqual(kept.filter((text) => text.includes(INNER)), []);
+  assert.deepEqual([kept[1], kept[8]], ["https://\${PYPI_HOST}/…", '{"dist":"https:\\/\\/dl.acme.example/…"}']);
+  const whole = ["http://localhost:3000/a/b", "http://127.0.0.1:8080/x", "http://[::1]:3000/x", "file:///home/me/x.txt", "file://C:/me/x.txt", "src//lib/a.js", "// see lib/a.js", "bazel build //pkg/app:all", "git@github.com:acme/app.git", "https://dl.acme.example/."];
+  assert.deepEqual(hosts(whole), whole);
+  assert.deepEqual(hosts(["(see https://dl.acme.example/a/b), then https://a.example/x|sh"]), ["(see https://dl.acme.example/…), then https://a.example/…|sh"]);
+});
+
 // A stub proposer: the paid layer learns with no model call.
 const PROPOSED = `
 import json, os, sys

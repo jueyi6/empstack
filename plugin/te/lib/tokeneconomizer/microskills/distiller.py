@@ -30,7 +30,6 @@ from ..pricing import runner_effective_or_approx
 from ..trace import SHELL_TOOLS, call_cwds, tool_kind
 from ..trace.claude import CONVERSATION
 from .lifecycle import Forgetting, Lifecycle, edited_files, edited_pyfiles, write_json_atomic
-from .observe import safe_host   # empstack
 
 # ---- proposer cadence / caps / gates ---------------------------------------
 PROPOSE_EVERY  = 8      # one LLM proposer call per this many tasks (PrefixStage rebinds
@@ -119,13 +118,18 @@ def load_calls(fp):
 
 
 # empstack: of an address only the host stays, as a package index can take its token as a part of
-# the path. This machine's own addresses stay whole.
-_ADDRESS_RE = re.compile(r"(://(?:[^\s/@\"']*@)?([^\s/?#\"'`<>)\]},;]+))[/?#][^\s\"'`<>)\]},;]*[^\s\"'`<>)\]},;.:/]")
+# the path. A slash can be written `\/` or `%2F`, and `//npm.acme.example/` is an .npmrc's key. What
+# lies on this machine stays whole, and so does what ends the sentence around an address.
+_ADDRESS_RE = re.compile(
+    r"((?::\\?/\\?/|%3A%2F%2F|(?<![\w:/.\\)\]}])//(?=[\w-]+(?:\.[\w-]+)+[:/]))"
+    r"((?:\$\{[^\s{}]*\}|\[[0-9a-f:.]+\]|[^\s/?#\"'`<>()\[\]{},;|%\\])+))"
+    r"(?:\\?/|%2F|[?#])(?:(?!://)[^\s\"'`|])*(?!://)[^\s\"'`|<>()\[\]{},;.:/\\]", re.I)
+_HERE_RE = re.compile(r"(?:^|@)(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])(?::\d*)?$|^[a-z]:$", re.I)
 
 
 def _hosts_alone(text):          # empstack
     return _ADDRESS_RE.sub(
-        lambda m: f"{m.group(1)}/{redact.MASK}" if safe_host(m.group(2)) else m.group(0), text)
+        lambda m: m.group(0) if _HERE_RE.search(m.group(2)) else f"{m.group(1)}/{redact.MASK}", text)
 
 
 def bash_cmds(calls, roots=()):  # empstack: `roots`, whose paths are made relative
