@@ -19,7 +19,7 @@ Two stages. Stage 1: a call that failed 3 times with the same input, with no suc
 
 ### Root scans
 
-A shell command that walks a whole filesystem root (`find /`, `grep -r … /`, `rg … C:/`), in Bash or in a `bash -c` a PowerShell call starts, is refused, because on Windows it never finishes. A folder under the root, such as your home folder, passes.
+A shell command that walks a whole filesystem root (`find /`, `grep -r … /`, `rg … C:/`), in Bash or in a `bash -c` a PowerShell call starts, is refused, because on Windows it never finishes. A folder under the root, such as your home folder, passes, and so does the root inside WSL.
 
 ### Finish checks
 
