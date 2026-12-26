@@ -156,7 +156,8 @@ function* heredocWrites(command, cwd) {
     const cat = CAT.exec(line);
     const [, how, path] = TEE_TO.exec(line) ?? (cat && REDIRECT.exec(line.slice(cat.index + cat[0].length))) ?? [];
     const file = path && shellPath(alone, index + before.length, path, cwd);
-    if (file) yield { index, file, added: text, isWhole: !how?.startsWith(">>") && !how?.startsWith("-a"), isBlind: true };
+    const isWhole = !how?.startsWith(">>") && !how?.startsWith("-a");
+    if (file) yield { index, file, added: text, isWhole, isBlind: isWhole };
   }
 }
 

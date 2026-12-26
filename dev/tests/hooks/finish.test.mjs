@@ -926,6 +926,14 @@ test("Stop: a heredoc over a file that was there counts the lines it changed", (
   assert.equal(reviewed([...more, sh("git commit -qam more && git switch -c feat")], dir), "25", "with a branch after it");
 });
 
+test("Stop: lines that a heredoc appended all count, though the file held the same ones", () => {
+  for (const head of ["cat >> src/a.ts", "tee -a src/a.ts"]) {
+    const { dir, put, sh } = checkout({ "src/a.ts": `${code(30)}\n` });
+    put("src/a.ts", `${code(30)}\n${code(30)}\n`);
+    assert.equal(reviewed([sh(`${head} <<'EOF'\n${code(30)}\nEOF`)], dir), "30", head);
+  }
+});
+
 test("Stop: a heredoc in a request that made the first commit, or checked another branch out, counts by the commit from before the request", async () => {
   const at = (timestamp, ...lines) => [{ ...kickoff("Build it."), promptId: "p1", timestamp }, ...lines];
   const fresh = checkout();
