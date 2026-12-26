@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
@@ -918,6 +918,28 @@ test("Stop: a heredoc over a file that was there counts the lines it changed", (
   assert.equal(reviewed(more, dir), "25");
   git("commit", "-qam", "more");
   assert.equal(reviewed(more, dir), "25", "committed in the request");
+});
+
+test("Stop: a heredoc in a request that made the first commit, or checked another branch out, counts by the commit from before the request", async () => {
+  const at = (timestamp, ...lines) => [{ ...kickoff("Build it."), promptId: "p1", timestamp }, ...lines];
+  const fresh = checkout();
+  rmSync(join(fresh.dir, ".git"), { recursive: true, force: true });
+  fresh.put("src/a.ts", `${code(30)}\n`);
+  fresh.git("init", "-q");
+  fresh.git("add", "-A");
+  fresh.git("commit", "-qm", "first");
+  assert.equal(reviewed(at("2026-02-01T00:00:00.000Z", fresh.sh(HEREDOC(30))), fresh.dir), "30", "the first commit is the request's own");
+
+  const { dir, put, git, sh } = checkout();
+  git("checkout", "-qb", "other");
+  put("src/a.ts", `${code(30)}\n`);
+  git("commit", "-qam", "other");
+  git("checkout", "-q", "-");
+  const began = new Date().toISOString();
+  // git keeps times in whole seconds.
+  await new Promise((done) => setTimeout(done, 1100));
+  git("checkout", "-q", "other");
+  assert.equal(reviewed(at(began, sh("git checkout other"), sh(HEREDOC(30))), dir), undefined, "the file was so on that branch");
 });
 
 test("Stop: a request whose shell ended outside the checkout still has its code reviewed", () => {

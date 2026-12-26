@@ -306,12 +306,16 @@ function wentToBranch(transcripts) {
 }
 
 const GIT_MS = 2000;
-// A file's text in the commit that was checked out when the request began, "" for one that was not in it.
+// A file's text in the last commit from before the request, "" for one that was not in it. The reflog would not do: asked for a time before its first entry,
+// it gives that entry, which may be the request's own first commit.
 async function textBefore(file, since, io) {
   const dir = parent(file);
-  const at = Date.parse(since) ? `HEAD@{${since.replace(/\.\d+Z$/, "Z")}}` : "HEAD";
-  const shown = await io.git(["-C", dir, "show", `${at}:./${file.slice(dir.length).replace(/^[\\/]/, "")}`], GIT_MS);
-  return shown?.status === 0 ? shown.stdout : "";
+  const git = async (...args) => {
+    const done = await io.git(["-C", dir, ...args], GIT_MS);
+    return done?.status === 0 ? done.stdout : "";
+  };
+  const commit = (await git("rev-list", "-1", ...(Date.parse(since) ? [`--before=${since}`] : []), "HEAD")).trim();
+  return commit && git("show", `${commit}:./${file.slice(dir.length).replace(/^[\\/]/, "")}`);
 }
 
 // The repository a checkout belongs to: its own `.git`, or for a worktree, whose `.git` is a file, the one it was made from.
