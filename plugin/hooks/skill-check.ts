@@ -135,7 +135,7 @@ async function heldAt($: EngineInterface, name: string, at: string): Promise<Hel
   })
   if (found.color === 'none' || found.isAllowed) return
   const verdict = { ...found, isHeldBack: canAskOutside(found) && (await heldBack($)) !== undefined }
-  return { skill, verdict, stopped: (choice, said) => ({ choice, denial: denial(name, verdict, choice, said), told: told(name, verdict, choice, words, mainFile(skill)) }) }
+  return { skill, verdict, stopped: (choice, said) => ({ choice, denial: denial(name, verdict, choice, said, words), told: told(name, verdict, choice, words, mainFile(skill)) }) }
 }
 
 // Asks the person, and gives what stops the skill or undefined to let it run. Their yes gets it past a part that could not be checked, never past harm or a check that did not finish.

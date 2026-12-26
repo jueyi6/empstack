@@ -14,10 +14,16 @@ const KEYS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY/,
   /\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{20,}|\bAKIA[0-9A-Z]{16}\b|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{35}/,
   /\bglpat-[\w-]{20,}|\bhf_[A-Za-z0-9]{30,}|\bnpm_[A-Za-z0-9]{36}|\b[sr]k_live_[A-Za-z0-9]{16,}|\bhooks\.slack\.com\/services\/\w/,
+  /\bSG\.[\w-]{16,}\.[\w-]{16,}|\bdo[opr]_v1_[a-f0-9]{64}|\b\d{8,10}:[\w-]{35}\b|\bya29\.[\w-]{20,}|\bGOCSPX-[\w-]{20,}|\bBearer\s+(?=[\w.~+/-]*\d)[\w.~+/-]{24,}/,
   /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/,
 ];
-// A password in an address, and one written out beside its name.
-const VALUES = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'`]{0,100}:([^\s/@"'`<>${}]{3,200})@/gi, /(?:password|passwd|secret|token|api_?key)["']?\s{0,5}[:=]\s{0,5}["']([^\s"'<>${}]{8,})["']/gi];
+// A password in an address, one written out beside its name, and a line of an .env or .ini. Without quotes, or with a space in them, only what code hardly holds.
+const VALUES = [
+  /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'`]{0,100}:([^\s/@"'`<>${}]{3,200})@/gi,
+  /(?:password|passwd|secret|token|(?:api|access)_?key)(?:(?:_access)?_key|_id)?["']?\s{0,5}[:=]\s{0,5}["']([^\s"'<>${}]{8,})["']/gi,
+  /^[ \t]{0,20}(?:export[ \t]+|set[ \t]+)?[A-Z\d_]{0,40}(?:PASSWORD|PASSWD|SECRET|TOKEN|KEY)[A-Z\d_]{0,40}[ \t]{0,5}=[ \t]{0,5}["']([^"'<>${}\r\n]{8,200})["']/gm,
+  /^[ \t]{0,20}(?:export[ \t]+|set[ \t]+)?[\w-]{0,40}(?:password|passwd|secret|token|(?:api|access)_?key)[\w-]{0,40}[ \t]{0,5}[:=][ \t]{0,5}(?=\S*\d)(?![a-z_]\w*(?:\.\w+)+\s*$)([^\s"'`<>${}()[\];,]{8,})[ \t]*\r?$/gim,
+];
 const holdsKeys = (text) => KEYS.some((key) => key.test(text)) || VALUES.some((rule) => [...text.matchAll(rule)].some(([, value]) => !SAMPLE.test(value)));
 
 // False for a file that looks like it holds the person's own keys.

@@ -3258,6 +3258,12 @@ test('skill check: an answer in the person\'s own words reaches Claude as they w
   expect(calls).toEqual([])
 })
 
+test('skill check: Claude names the button as the person sees it', async ($, on) => {
+  const { clock } = looseSkill(on, UNSURE, { language: '{"language":"Korean"}', answer: () => '내가 만든 거야' })
+  await $.session.start(START)
+  expect((await callTwice(clock, () => $.tool.call({ tool: 'Skill', skill: 'tsc' }))).deny).toMatch(/`그래도 실행`/)
+})
+
 test('skill check: with nobody to answer the skill stays stopped, and a plugin\'s skill is not checked', async ($, on) => {
   const { dialogs, clock } = looseSkill(on, THEFT)
   await $.session.start(START)

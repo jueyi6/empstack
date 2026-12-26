@@ -123,8 +123,17 @@ test("a file that may hold the person's keys is not shared", () => {
     "database address": `postgres://me:${"hunter"}22@db.example.com/app`,
     password: `${"pass"}word = 'hunter22xyz'`,
     "API key": `"${"api"}_key": "${long}"`,
+    "shell export": `export ${"API"}_KEY=abcd1234efgh5678`,
+    "ini line": `${"pass"}word=Tr0ub4dor3`,
+    "AWS secret": `${"AWS_SECRET"}_ACCESS_KEY = "${long}"`,
+    "two words": `${"PASS"}WORD="two words here"`,
+    bearer: `Authorization: ${"Bear"}er ${"0f1e2d3c".repeat(4)}`,
+    SendGrid: `${"S"}G.${"aB3dE".repeat(5)}.${long}`,
+    DigitalOcean: `${"do"}p_v1_${"0a1b".repeat(16)}`,
+    Telegram: `${"123456"}7890:AA${"x1Y".repeat(11)}`,
+    "Google OAuth": `${"GOC"}SPX-${long}`,
   };
   for (const [kind, text] of Object.entries(keys)) assert.equal(isShareable({ path: "a.js", text: `x\n${text}\n` }), false, kind);
-  for (const text of ["postgres://user:password@localhost/db", "https://example.com:8080/a@b", 'password = "your-password-here"', 'token = "${TOKEN}"', "const token = readToken('config/path.json')", "npm_config_registry", "hf_hub_download(repo_id)", 'password: "<your password>"'])
+  for (const text of ["postgres://user:password@localhost/db", "https://example.com:8080/a@b", 'password = "your-password-here"', 'token = "${TOKEN}"', "const token = readToken('config/path.json')", "npm_config_registry", "hf_hub_download(repo_id)", 'password: "<your password>"', "token = tokens[0]", "password: string;", "api_key = settings.api_key2", 'password: "Enter your password"', "Authorization: Bearer YOUR_ACCESS_TOKEN_GOES_HERE", "secret = read_secret2()", "API_KEY=your-key-1234567"])
     assert.equal(isShareable({ path: "a.js", text }), true, text);
 });

@@ -2,6 +2,7 @@
 // A finding of the check's own names its reason in `why`; the reviewer's is a sentence in `what`.
 // A verdict is `black` (harm shown by a quote from the files), `gray` (something could not be followed; it says what and where) or `none`.
 // `none` means nothing was found, not that the skill is safe. `isChecked` is false where the review did not finish.
+import { textsIn } from "./file-text.mjs";
 import { MAX_OUT, unpack } from "./inflate.mjs";
 import { eachOf, oldHijack, reported } from "./osv.mjs";
 import { isPublic } from "./registries.mjs";
@@ -22,6 +23,7 @@ const INERT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|woff2?|ttf|otf|eot|mp[34]
 const DOC = /\.(md|mdx|markdown|txt|rst|adoc)$|(^|\/)(licen[cs]e|notice|authors|changelog|readme)[^/]*$/i;
 const DATA = /\.(json|jsonl|ya?ml|toml|lock|xml|xsd|css|html?|svg|csv|tsv|log|map|gitignore|npmignore|editorconfig)$/i;
 const SCRIPT = /\.(bat|cmd|ps1|psm1|vbs|ahk|sh|bash|zsh|py|rb|pl|php|lua|r|[cm]?[jt]sx?)$/i;
+const SETTINGS = /\.(ini|conf|cfg|properties|sql)$|(^|\/)(makefile|dockerfile|gemfile|procfile|justfile)$/i;
 // What Python wrote there itself, and writes again from the source when it is gone.
 const PYTHON_MADE = /(^|\/)__pycache__\/[^/]+\.pyc$/;
 const PACKAGE = /^(.*?node_modules\/(?:@[^/]+\/)?[^/]+)\/(?!.*node_modules\/)(.+)$/;
@@ -56,6 +58,12 @@ function textIn(bytes) {
 // A script or a page of text that is no clean UTF-8, such as a .bat in Windows' Korean code page. Its commands are ASCII
 // in every such encoding, so they read whole and the other letters come out as marks.
 const looseTextIn = (path, bytes) => ((SCRIPT.test(path) || DOC.test(path)) && !bytes.includes(0) ? new TextDecoder().decode(bytes) : undefined);
+// Data in Windows' Korean code page. A blob is not taken for it: every byte has to stand for a letter.
+function koreanIn(path, bytes) {
+  if (!(DATA.test(path) || SETTINGS.test(path)) || bytes.includes(0)) return undefined;
+  const { texts, isPartly } = textsIn(bytes);
+  return isPartly || /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(texts.at(-1) ?? "\0") ? undefined : texts.at(-1);
+}
 const LOOSE = "in an older encoding or with control characters, so some letters may be unreadable";
 
 function decoded(run) {
@@ -111,7 +119,7 @@ function kindOf({ path, bytes }) {
   if (path.endsWith(".pyc")) return { kind: "compiled" };
   if (isProgram(bytes)) return { kind: "program" };
   const clean = textIn(bytes);
-  const text = clean ?? looseTextIn(path, bytes);
+  const text = clean ?? looseTextIn(path, bytes) ?? koreanIn(path, bytes);
   if (text === undefined) return { kind: isPicture(path, bytes) ? "media" : INERT.test(path) ? "inert" : "unknown" };
   const acts = ACTS.test(text);
   return !DATA.test(path) || acts || path.endsWith("package.json") ? { kind: "read", text, isLoose: clean === undefined } : { kind: "plain" };
