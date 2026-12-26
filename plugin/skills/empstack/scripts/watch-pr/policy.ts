@@ -39,6 +39,9 @@ async function mergeAssessment(
       : (commits.find((commit) => commit.oid === facts.headRefOid)?.state ??
         null);
   return {
+    hadPreviousCi: commits.some(
+      (commit) => commit.oid !== facts.headRefOid && commit.state !== null
+    ),
     hadPreviousPassingCi: commits.some(
       (commit) => commit.oid !== facts.headRefOid && commit.state === "SUCCESS"
     ),
@@ -75,7 +78,7 @@ export function settleTracker(clock: WatchClock): Settled {
     const last = seen.get(key);
     const since = last?.state === state ? last.since : now;
     seen.set(key, { state, since });
-    return now - since >= (ci?.kind === "ci-none" && ci.hadPreviousPassingCi ? LATE_CI_SECONDS : SETTLE_SECONDS);
+    return now - since >= (ci?.kind === "ci-none" && ci.hadPreviousCi ? LATE_CI_SECONDS : SETTLE_SECONDS);
   };
 }
 export async function readSnapshot(args: {
@@ -142,6 +145,7 @@ export async function readSnapshot(args: {
       ci = {
         ...base,
         kind: "ci-none",
+        hadPreviousCi: merge.hadPreviousCi,
         all: [],
         failed: [],
         pending: [],

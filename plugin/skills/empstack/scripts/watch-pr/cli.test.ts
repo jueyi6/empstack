@@ -120,8 +120,10 @@ describe("READY only when GitHub's merge state allows it", () => {
     const alone = await watch(PRETTY, (now) => ({ checks: [build(now)] }));
     assert.deepEqual([alone.code, alone.now], [0, 360], alone.last);
     // The PR had CI before, so a new commit without any gets five minutes.
-    const slow = await watch(PRETTY, (now) => ({ previousRollup: "SUCCESS", ...(now < 90 ? { checks: [], rollup: null } : { checks: [ghCheck("test", "FAILURE")] }) }));
-    assert.equal(slow.code, 4, slow.last);
+    for (const previousRollup of ["SUCCESS", "FAILURE", "PENDING"] as const) {
+      const slow = await watch(PRETTY, (now) => ({ previousRollup, ...(now < 90 ? { checks: [], rollup: null } : { checks: [ghCheck("test", "FAILURE")] }) }));
+      assert.equal(slow.code, 4, `${previousRollup} before: ${slow.last}`);
+    }
     const never = await watch(PRETTY, () => ({ checks: [], rollup: null, previousRollup: "SUCCESS" }));
     assert.deepEqual([never.code, never.now], [0, 300], never.last);
   });

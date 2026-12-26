@@ -172,6 +172,8 @@ export type CiClean = CiBase & {
 /** GitHub reports no checks on the head commit. */
 export type CiNone = CiBase & {
   readonly kind: "ci-none";
+  /** An earlier commit of the PR has checks, passed or not. */
+  readonly hadPreviousCi: boolean;
   readonly all: readonly [];
   readonly failed: readonly [];
   readonly pending: readonly [];
