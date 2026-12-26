@@ -185,6 +185,8 @@ __empstack_begin() {
   # Those of the look-ups that the shell answers itself. bash's `which` is a program and sees no function.
   for __es_p in command type ${ZSH_VERSION:+which} ${ZSH_VERSION:+whence}; do
     if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
+    # A function would keep to itself what these set or declare.
+    case $__es_p:$1 in command:*'command . '* | command:*'command source '* | command:*'command set '* | command:*'command declare '* | command:*'command typeset '* | command:*'command local '*) continue ;; esac
     __es_ours="$__es_ours $__es_p"
     case $__es_p in
       command) eval 'command() { case ${1-} in -[vV]) __empstack_look command "$@" ;; *) builtin command "$@" ;; esac; }' ;;

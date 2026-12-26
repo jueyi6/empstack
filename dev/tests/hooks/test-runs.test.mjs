@@ -515,6 +515,20 @@ test("a piped run is printed by the real `cat` and `read`, whatever the person's
   }
 });
 
+test("beside a look-up, `command` still sets and declares for the shell itself", { skip: !SHELLS.includes("bash") }, () => {
+  const { env } = programs({ pytest: "echo ran" });
+  const file = `${mkdtempSync(join(tmpdir(), "empstack-work-")).replaceAll("\\", "/")}/e.sh`;
+  writeFileSync(file, 'declare -a LIST=(a b)\necho "given $*"\n');
+  for (const [line, says] of [
+    [`command . '${file}'; echo "\${LIST[1]}"`, "given \nb"],
+    [`command source '${file}' x; echo "\${LIST[1]}"`, "given x\nb"],
+    ['command set -- a b; echo "$#"', "2"],
+    ['command declare V=1; command typeset W=2; echo "$V$W"', "12"],
+    ['f() { command local v=in; echo "$v"; }; f', "in"],
+  ])
+    assert.equal(sh(`command -v pytest >/dev/null; ${line}; pytest | cat`, "bash", env).stdout, `${says}\nran\n`, line);
+});
+
 test("a test run that no filter reads prints as it goes", () => {
   const { env } = programs({ pytest: "echo first; sleep 3; echo last" });
   const r = sh(`f=$(mktemp); pytest >"$f" & n=0; while [ ! -s "$f" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done; cat "$f"; wait`, "bash", env);
