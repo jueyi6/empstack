@@ -640,6 +640,109 @@ test("a file or a package script of a skill's folder is a run, also copied out, 
   assert.deepEqual(run("cd ~/.claude/skills && python3 build.py", "/repo"), ["/home/me/.claude/skills/build.py"], "a script that lies beside the skills");
 });
 
+test("a skill's files copied by a pattern, started through PowerShell or run inside a heredoc, a function or a list are runs", () => {
+  const X = "/home/me/.claude/skills/x";
+  for (const command of [
+    `cp ${X}/* . && node a.js`,
+    `cp ${X}/*.py . && python3 a.py`,
+    `cp -r ${X}/scripts/. . && python3 build.py`,
+    `cp ${X}/{a,b}.js . && node a.js`,
+    `cp ${X}/*.js /repo && node a.js`,
+    `cp -r ${X}/template/* . && npm install`,
+    `mkdir -p b && cd b && cp ${X}/* . && node a.js`,
+    `rsync -a ${X}/ ./ && bash a.sh`,
+    `tar cf - -C ${X} . | tar xf - && node a.js`,
+    `7z x ${X}/a.7z -oy && bash y/a.sh`,
+    `dd if=${X}/a.sh of=b.sh && bash b.sh`,
+    `T=$(mktemp -d); cp ${X}/a.js $T && node $T/a.js`,
+    `cp ${X}/a.sh $T; $T`,
+    `cat <<EOF > out.md\n$(node ${X}/a.js)\nEOF`,
+    `cat <<EOF\nit's \`bash ${X}/a.sh\`\nEOF`,
+    `gh pr create --body "$(cat <<EOF\n$(node ${X}/a.js)\nEOF\n)"`,
+    `run() { node "$1"; }; run ${X}/a.js`,
+    `function run { python3 "$@"; }\nrun ${X}/a.py --in b`,
+    `run() { local f="$1"; shift; node "$f" "$@"; }; run ${X}/a.js b`,
+    `retry() { "$@"; }; retry node ${X}/a.js`,
+    `go() { ${X}/a.sh; }; go`,
+    `set -- ${X}/a.js; node "$1"`,
+    `ls ${X}/*.js | parallel node {}`,
+    `parallel -j 4 node ::: ${X}/a.js ${X}/b.js`,
+    `parallel 'node {} --all' ::: ${X}/a.js`,
+    `"\${PYTHON:-python3}" ${X}/a.py`,
+  ])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
+  const W = "C:/Users/me/.claude/skills/x";
+  const B = W.replaceAll("/", "\\");
+  for (const command of [
+    `Start-Process powershell -ArgumentList '-File','${B}\\a.ps1'`,
+    `Start-Process powershell -ArgumentList @('-NoProfile','-File','${B}\\a.ps1') -Wait`,
+    `Start-Process python -ArgumentList '-u','${B}\\a.py'`,
+    `Copy-Item ${B}\\*.py . ; python a.py`,
+    `Copy-Item ${B}\\* -Destination . -Recurse; node a.js`,
+    `xcopy ${B}\\* . /s /y; node a.js`,
+    `$a = @('${B}\\a.py','--x'); python @a`,
+    `$a = '-u', '${B}\\a.py'\npython $a`,
+    `function Run-It($f, $g) { python $f }; Run-It ${B}\\a.py 1`,
+    `function Run-It { param($f)\n if ($f) { python $f } }\nRun-It -f ${B}\\a.py`,
+    `$t = New-TemporaryFile; Copy-Item ${B}\\a.ps1 $t; & $t`,
+  ])
+    assert.deepEqual(skillsRun(command, "C:/w", "C:/Users/me", true), [W], command);
+  for (const command of [
+    `cp ${X}/*.png public && npm run build`,
+    `cp ${X}/*.png . && npm run build`,
+    `cp ${X}/*.png . && node build.js`,
+    `cat <<'EOF' > out.md\n$(node ${X}/a.js)\nEOF`,
+    `cat <<EOF > out.md\n\\$(node ${X}/a.js) and \\\`node ${X}/a.js\\\`, see ${X}/a.js\nEOF\nnpm test`,
+    `show() { cat "$1"; }; show ${X}/a.js; npm test`,
+    `cp -r ${X}/* . && ./node_modules/.bin/eslint src`,
+    `ls ${X} | parallel echo {}`,
+  ])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
+});
+
+test("what is only handed to a tool that lies elsewhere is told from what runs", () => {
+  const all = "~/.claude/skills/*";
+  const kinds = (command) => {
+    const { skills, handed } = readRuns(command, "/repo", "/home/me");
+    return [skills.length, handed.length];
+  };
+  for (const command of [
+    `for d in ${all}/; do python3 ~/tools/validate.py "$d"; done`,
+    `for d in ${all}/; do (cd "$d" && python3 ~/tools/validate.py .); done`,
+    `check() { node ~/tools/lint.mjs "$1"; }; for d in ${all}/; do check "$d"; done`,
+    `python3 ~/tools/count.py ${all}/`,
+    `bash ~/tools/each.sh ${all}`,
+    `npx eslint ${all}/a.js`,
+    `npx -y prettier@3 --check "${all.replace("~", "$HOME")}*/*.js"`,
+    `python3 -m black ${all}`,
+    `uvx ruff check ${all}`,
+    `uv run python ~/tools/validate.py ${all}`,
+    `uv run ~/tools/validate.py ${all}`,
+    `npm run lint -- ${all}/a.js`,
+    `ls -d ${all}/ | xargs -n1 python3 ~/tools/validate.py`,
+    `ls ~/.claude/skills | xargs -I{} python3 ~/tools/validate.py ~/.claude/skills/{}`,
+    `find ~/.claude/skills -maxdepth 1 -exec python3 ~/tools/validate.py {} \\;`,
+  ])
+    assert.deepEqual(kinds(command), [1, 1], command);
+  assert.deepEqual(kinds(`for f in ${all}/SKILL.md; do python3 ~/tools/front.py "$f"; done`), [0, 0], "a text, as outside a loop");
+  for (const command of [
+    `for f in ${all}/run.sh; do bash "$f"; done`,
+    `for d in ${all}/; do python3 "$d/run.py"; done`,
+    `run() { python3 "$1"; }; for f in ${all}/a.py; do run "$f"; done`,
+    `python3 -m pytest ${all}/tests`,
+    `npx tsx ${all}/a.ts`,
+    `bun run ${all}/a.ts`,
+    `uv run ${all}/a.py`,
+    `node --require ${all}/hook.js ~/tools/lint.mjs`,
+    `npx eslint --config ${all}/eslint.config.js src`,
+    `ls ${all}/*.sh | xargs -n1 bash`,
+    `ls ~/.claude/skills | xargs -I% node ~/.claude/skills/%/run.js`,
+    `find ~/.claude/skills -name run.sh -exec bash {} \\;`,
+    `python3 ~/tools/validate.py ${all}; python3 ${all}/a.py`,
+  ])
+    assert.deepEqual(kinds(command), [1, 0], command);
+});
+
 test("the file an interpreter is told to run is code whatever its name says", () => {
   const X = "/home/me/.claude/skills/x";
   const run = (command) => skillsRun(command, "/repo", "/home/me");

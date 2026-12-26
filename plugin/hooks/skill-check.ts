@@ -245,8 +245,11 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
   const [cwd, { home }, claudeDir] = await Promise.all([$.session.cwd(), placesOf($), configDir($)])
-  const { skills: runs, fresh } = readRuns(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)
+  const { skills: runs, handed, fresh } = readRuns(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)
+  // A tool that goes over several skills looks at them. Each would cost a review, and none of them runs.
+  const isSweep = handed.length > 0 && new Set((await Promise.all(handed.map(dir => skillsLike($, dir, cwd)))).flat()).size > 1
   for (const named of runs) {
+    if (isSweep && handed.includes(named)) continue
     const name = named.slice(named.lastIndexOf('/') + 1)
     if (fresh.includes(named)) return freshDenial(name)
     const skills = await skillsLike($, named, cwd)

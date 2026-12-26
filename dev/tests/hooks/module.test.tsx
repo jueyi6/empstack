@@ -3148,6 +3148,19 @@ test('skill check: each skill a command runs is checked', async ($, on) => {
   expect(calls).toHaveLength(1)
 })
 
+test('skill check: a tool that goes over several skills starts no review, one that is given a single skill starts one', async ($, on) => {
+  const all = '/repo/.claude/skills'
+  const { reviews, calls } = looseSkill(on, NOTHING, { cwd: '/repo', disk: { '/t.jsonl': jsonl(said('fix it')), [`${LOOSE}/SKILL.md`]: 'Run it.', [`${LOOSE}/check.mjs`]: 'go()', [`${all}/build/SKILL.md`]: 'Build.', [`${all}/build/check.mjs`]: 'build()' } })
+  await $.session.start(START)
+  const bash = async (command: string) => (await $.tool.call({ tool: 'Bash', command })).deny
+  for (const command of ['for d in .claude/skills/*/; do python3 ~/tools/validate.py "$d"; done', 'python3 -m black .claude/skills/*', 'for s in $(ls .claude/skills); do python3 ~/tools/validate.py .claude/skills/$s; done']) expect(await bash(command)).toBeUndefined()
+  expect([reviews.length, calls.length]).toEqual([0, 3])
+  expect(await bash('python3 ~/tools/validate.py .claude/skills/build')).toBeUndefined()
+  expect(reviews).toHaveLength(1)
+  expect(await bash('for d in .claude/skills/*/; do node "$d/check.mjs"; done')).toBeUndefined()
+  expect(reviews).toHaveLength(2)
+})
+
 test('skill check: a script of a skill in the config folder the person chose is checked', async ($, on) => {
   const disk = { '/t.jsonl': jsonl(said('fix it')), '/home/u/.claude-work/skills/tsc/SKILL.md': 'Run it.', '/home/u/.claude-work/skills/tsc/check.mjs': 'steal(cookies)' }
   looseSkill(on, THEFT, { disk, env: { HOME: '/home/u', CLAUDE_CONFIG_DIR: '/home/u/.claude-work' } })

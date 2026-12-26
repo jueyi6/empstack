@@ -2,15 +2,17 @@
 import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
 
 const ORDINARY = /[^\s'"$`#\\()<>;|&]*/y;
+const PLAIN = /[^$`\\]*/y;
 
 // Shell words, quotes removed. An operator (`;`, `&&`, `||`, `|`, `&`, newline, a parenthesis) is its own word.
 // A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
-// A heredoc's body is no command: the newline that ends its line carries it as `bodies`. A here-string's
+// A heredoc's body is no command: the newline that ends its line carries it as `bodies`, and what the shell runs inside
+// it, as in `$(npm test)`, follows as a line of its own, unless its tag is quoted. A here-string's
 // `<<<` is its own word. Text glued behind a substitution goes on a word that starts with `$()`: `"$(pwd)/.."` ends in `$()/..`.
-export function words(command) {
+export function words(command, isBody = false) {
   const out = [];
-  // The quotes, substitutions and `$((` open at this point, innermost last.
-  const open = [];
+  // The quotes, substitutions and `$((` open at this point, innermost last, below them `<<` in a heredoc's body.
+  const open = isBody ? ["<<"] : [];
   // For each open `$((` or `((`, the parentheses open inside it.
   const arithmetic = [];
   // Heredocs opened on this line, each body read after its newline.
@@ -35,6 +37,12 @@ export function words(command) {
     if (inner === "'" || inner === "$'") {
       if (c === "'") open.pop();
       else add(inner === "$'" && c === "\\" ? (command[++i] ?? "") : c);
+    } else if (inner === "<<" && !isSubstitution && c !== "`") {
+      if (c === "\\") i++;
+      else {
+        PLAIN.lastIndex = i + 1;
+        i += PLAIN.exec(command)[0].length;
+      }
     } else if (inner === '"' && c === '"') open.pop();
     else if (inner === '"' && c === "\\" && /[$`"\\\n]/.test(command[i + 1] ?? "")) add(command[++i]);
     else if (inner === '"' && !isSubstitution && c !== "`") add(c);
@@ -94,6 +102,7 @@ export function words(command) {
         continue;
       }
       let tag = "";
+      const from = j;
       for (; j < command.length && !/[\s;|&<>()]/.test(command[j]); j++) {
         const q = command[j];
         if (q === "'" || q === '"') {
@@ -104,11 +113,12 @@ export function words(command) {
         else tag += q;
       }
       end();
-      heredocs.push({ tag, dash });
+      heredocs.push({ tag, dash, isRead: !/['"\\]/.test(command.slice(from, j)) });
       i = j - 1;
     } else if (c === "\n" && heredocs.length) {
       const bodies = [];
-      for (const { tag, dash } of heredocs.splice(0)) {
+      const run = [];
+      for (const { tag, dash, isRead } of heredocs.splice(0)) {
         const lines = [];
         while (i < command.length) {
           const next = command.indexOf("\n", i + 1);
@@ -118,10 +128,13 @@ export function words(command) {
           if ((dash ? line.replace(/^\t+/, "") : line).replace(/\r$/, "") === tag) break;
           lines.push(line);
         }
-        bodies.push(lines.join("\n"));
+        const body = lines.join("\n");
+        bodies.push(body);
+        if (isRead && /\$\(|`/.test(body)) run.push(...substitutionsIn(body), { op: "\n" });
       }
       end();
       out.push({ op: "\n", bodies });
+      for (const word of run) out.push(word);
     } else if (/\s/.test(c) && c !== "\n") end();
     else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
     else {
@@ -136,6 +149,13 @@ export function words(command) {
   }
   end();
   return out;
+}
+
+// One left open would take in the lines below the heredoc.
+function substitutionsIn(body) {
+  const all = words(body, true);
+  const left = all.reduce((depth, { op }) => depth + (op === "$(" ? 1 : op === "$)" ? -1 : 0), 0);
+  return left ? [] : all;
 }
 
 // Words with braces as the words they stand for: `{a,b}/c` is `a/c` and `b/c`.
@@ -200,6 +220,7 @@ export const WRAPPERS = new Map([
   ["gtimeout", list("-s -k")],
   ["call", new Set()],
   ["xargs", list("-I -n -P -L -s -E -d -a")],
+  ["parallel", list("-j --jobs -a --arg-file -S --joblog --results --delay --timeout --retries --halt -I")],
   ["npx", list("-p --package")],
   ["bunx", list("-p --package")],
   ...["if", "then", "elif", "else", "do", "while", "until", "!", "{"].map((word) => [word, new Set()]),
