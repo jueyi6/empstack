@@ -9,7 +9,7 @@ import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNam
 import type { Skill, SkillIo, Verdict } from './lib/skill-check.mjs'
 import { canAskOutside, canRun, denial, freshDenial, question, told, unfinishedDenial, unnamedDenial, wordsIn } from './lib/skill-report.mjs'
 import type { Choice } from './lib/skill-report.mjs'
-import { elsewhere, fits, readRuns } from './lib/skill-runs.mjs'
+import { elsewhere, fits, holding, readRuns } from './lib/skill-runs.mjs'
 import { scan } from './lib/virustotal.mjs'
 import type { OutsideIo } from './lib/virustotal.mjs'
 import { board } from './switches'
@@ -245,14 +245,15 @@ export async function commandRun($: EngineInterface, e: ToolCallInput) {
   const { command } = e as { command?: unknown }
   if (typeof command !== 'string') return
   const [cwd, { home }, claudeDir] = await Promise.all([$.session.cwd(), placesOf($), configDir($)])
-  const { skills: runs, handed, fresh } = readRuns(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)
+  const { skills: runs, handed, fresh, sought } = readRuns(command, cwd, home ?? '', e.tool === 'PowerShell', claudeDir)
   // A tool that goes over several skills looks at them. Each would cost a review, and none of them runs.
   const isSweep = handed.length > 0 && new Set((await Promise.all(handed.map(dir => skillsLike($, dir, cwd)))).flat()).size > 1
   for (const named of runs) {
     if (isSweep && handed.includes(named)) continue
     const name = named.slice(named.lastIndexOf('/') + 1)
     if (fresh.includes(named)) return freshDenial(name)
-    const skills = await skillsLike($, named, cwd)
+    const like = await skillsLike($, named, cwd)
+    const skills = name === '*' && sought.length && like.length > 1 ? await holding(like, sought, dir => $.fs.list(dir).catch(() => [])) : like
     if (skills.length && !skills.includes(named) && name.includes('$')) return unnamedDenial(name)
     for (const dir of skills) {
       const denied = await refusal($, dir.slice(dir.lastIndexOf('/') + 1), dir)

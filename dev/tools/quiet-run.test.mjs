@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import "../tests/temp.mjs";
 import { quietRun } from "./quiet-run.mjs";
 
 // Without NODE_TEST_CONTEXT, which turns a nested `node --test` into a child that exits 0.

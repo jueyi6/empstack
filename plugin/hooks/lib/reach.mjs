@@ -78,7 +78,7 @@ function strings(value, out) {
   else if (value && typeof value === "object") for (const v of Object.values(value)) strings(v, out);
 }
 
-// tool_use id -> { failed, original }; `original` is the text a Write replaced, which Claude Code records on the result line.
+// tool_use id -> { failed, ran, original }; `ran`: a shell command that failed, but was not refused; `original` is the text a Write replaced, which Claude Code records on the result line.
 export function scan(lines) {
   const results = new Map();
   const texts = [];
@@ -88,8 +88,9 @@ export function scan(lines) {
     for (const b of content) {
       if (b?.type === "tool_use") strings(b.input, texts);
       else if (b?.type === "tool_result") {
-        results.set(b.tool_use_id, { failed: b.is_error === true, original: line.toolUseResult?.originalFile });
-        texts.push(textOf(b.content));
+        const text = textOf(b.content);
+        results.set(b.tool_use_id, { failed: b.is_error === true, ran: /^(?:Exit code \d|Command timed out)/.test(text), original: line.toolUseResult?.originalFile });
+        texts.push(text);
       }
     }
   }

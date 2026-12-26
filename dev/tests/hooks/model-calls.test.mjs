@@ -265,3 +265,10 @@ test("a call behind cmd, winpty or Start-Process is seen", async () => {
   assert.ok((await answer("cmd /c claude -p x --model opus --effort high")).context.endsWith(RULE));
   assert.ok((await answer("Start-Process claude '-p x --model opus --effort high'", lab(), "PowerShell")).context.endsWith(RULE));
 });
+
+test("a call behind a variable set from a substitution, or behind a program that starts it, is seen", async () => {
+  for (const command of ['PATH="$(pwd)/bin:$PATH" claude -p x', 'X="a $(date) b" claude -p x', "flock /tmp/l claude -p x", "tmux new-session -d -s c 'claude -p x'", "wsl -d Ubuntu claude -p x"]) {
+    assert.match((await denial(command)) ?? "", /names no `--model`/, command);
+    assert.equal(await denial(command.replace("claude -p x", "claude -p x --model haiku --effort low")), undefined, command);
+  }
+});

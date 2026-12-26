@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import "../temp.mjs";
 
 // Run by the path it reports: on Windows `python3` can be the Store stub, which exits 9009.
 export const pythonAt = ([cmd, ...args]) => {

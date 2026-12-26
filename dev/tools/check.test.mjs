@@ -146,10 +146,10 @@ function fakeClaude(dir) {
   return dir;
 }
 
-function gate(dir, bin, vars) {
+function gate(dir, bin, vars, args = ["--skip-node-tests"]) {
   // Its own temp folder, so the log of a real module test run stays as that run left it.
   const env = { ...process.env, TMPDIR: bin, TMP: bin, TEMP: bin, PATH: `${bin}${delimiter}${process.env.PATH}`, CI: "", EMPSTACK_REQUIRE_MODULE_TEST: "", FAKE_VERSION: "0", FAKE_CODE: "0", FAKE_STDERR: "", ...vars };
-  return spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), "--skip-node-tests"], { cwd: dir, env, encoding: "utf8" });
+  return spawnSync(process.execPath, [join(dir, "dev/tools/check.mjs"), ...args], { cwd: dir, env, encoding: "utf8" });
 }
 
 test("a check that could not run is named on the last line, and EMPSTACK_REQUIRE_MODULE_TEST=1 or CI fails it", () => {
@@ -185,13 +185,38 @@ test("a check that could not run is named on the last line, and EMPSTACK_REQUIRE
   }
 });
 
+const dropTests = (dir) => {
+  for (const file of git(dir, "ls-files", "-z", "*.test.mjs", "*.test.ts").split("\0")) if (file && !file.startsWith("plugin/te/")) rmSync(join(dir, file));
+};
+
+test("a passing test that leaves a folder in the temp folder fails the check, by the folder's name", () => {
+  const dir = copyTree();
+  const bin = fakeClaude(join(dir, "fake-bin"));
+  dropTests(dir);
+  const write = (body) => writeFileSync(join(dir, "leaves.test.mjs"), `import { mkdirSync, rmSync } from "node:fs";\nimport { tmpdir } from "node:os";\nimport { join } from "node:path";\nimport { test } from "node:test";\ntest("makes a folder", () => {\n  mkdirSync(join(tmpdir(), "left-behind"));\n${body}});\n`);
+  try {
+    // Under this file's own `node --test`, that of the check would run no file.
+    const check = () => gate(dir, bin, { NODE_TEST_CONTEXT: undefined }, []);
+    write("");
+    const left = check();
+    assert.match(left.stdout, /^✓ node --test: 1 pass, 0 fail$/m, left.stdout + left.stderr);
+    assert.equal(left.status, 1, left.stdout + left.stderr);
+    assert.match(left.stdout, /^tests left 1 in the temp folder: left-behind\b/m);
+    write('  rmSync(join(tmpdir(), "left-behind"), { recursive: true });\n');
+    const clean = check();
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 // Windows ends a process without a signal it could answer; there the next check removes the folders.
 test("a check that is stopped takes its temp folders and its tests with it", { skip: process.platform === "win32" }, async () => {
   const dir = copyTree();
   const temp = join(dir, "own-temp");
   mkdirSync(temp);
   const pids = join(dir, "test-pid");
-  for (const file of git(dir, "ls-files", "-z", "*.test.mjs", "*.test.ts").split("\0")) if (file && !file.startsWith("plugin/te/")) rmSync(join(dir, file));
+  dropTests(dir);
   writeFileSync(join(dir, "slow.test.mjs"), `import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\ntest("slow", async () => {\n  writeFileSync(${JSON.stringify(pids)}, String(process.pid));\n  await new Promise((done) => setTimeout(done, 60_000));\n});\n`);
   try {
     const { NODE_TEST_CONTEXT, ...env } = process.env;

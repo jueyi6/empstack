@@ -62,8 +62,9 @@ Every side call but Hermes's runs with `TE_SIDECALL=1`, which the plugin's hook 
 nothing": without it the nested agent would run this plugin's hooks and recurse. A call that
 returns no reply -- a CLI that is not signed in, say -- leaves one line in the plugin's
 errors.log, which `te doctor` shows. One that answered it is not signed in also pauses that
-host's side calls (`paused`): every later call would fail the same way, and Copilot's leave an
-empty session behind each time. Nothing here runs unless micro-skills is on (the proposer)
+host's side calls (`paused`): the next calls would fail the same way, and Copilot's leave an
+empty session behind each time. empstack: the pause lapses `RETRY_S` after the last refusal, so
+a sign-in needs no other step. Nothing here runs unless micro-skills is on (the proposer)
 or the loop guard is (the judge and the nudge writer).
 """
 import json
@@ -85,6 +86,7 @@ def _obj(v):
     return v if isinstance(v, dict) else {}
 
 TIMEOUT_S = 180
+RETRY_S = 3600          # empstack: how long one "not signed in" holds the calls back
 
 
 def _env():
@@ -117,7 +119,10 @@ def _noted(host, call):
     command, and `te doctor` prints this file's tail."""
     def run(prompt, model="agent"):
         try:
-            return call(prompt, model)
+            reply = call(prompt, model)
+            if reply[0]:
+                resume(host)    # empstack: it answered, so it is signed in again
+            return reply
         except subprocess.TimeoutExpired as e:
             _log(f"sidecall {host}: no reply (timed out after {e.timeout:g}s)\n")
             raise
@@ -147,8 +152,11 @@ def _no_reply(host, out):
         if _SIGNED_OUT_RE.search(stderr + (getattr(out, "stdout", "") or "")):
             path = _pause_path(host, root)
             os.makedirs(os.path.dirname(path), exist_ok=True)
+            # empstack: `at` stays the first refusal, which the notice and `te doctor` go by
+            now = time.time()
+            since = (_pause_file(host, root) or {}).get("at") or now
             with open(path, "w", encoding="utf-8") as fh:
-                json.dump({"at": time.time(), "reason": tail[-200:]}, fh)
+                json.dump({"at": since, "tried": now, "reason": tail[-200:]}, fh)
     except OSError:
         pass
 
@@ -158,15 +166,26 @@ def _pause_path(host, root=None):
     return os.path.join(root or state_root(), "hosts", host, "sidecall.json")
 
 
-def paused(host, root=None):
-    """The pause on this host's side calls ({"at", "reason"}) since its CLI said it is not
-    signed in, or None. `te config set` of `microskills` or `loopguard` lifts it (`resume`)."""
+def _pause_file(host, root=None):
     try:
         with open(_pause_path(host, root), encoding="utf-8") as fh:
             d = json.load(fh)
     except (OSError, ValueError):
         return None
-    return d if isinstance(d, dict) and d.get("at") else None
+    numbers = isinstance(d, dict) and all(isinstance(d.get(k) or 0, (int, float)) for k in ("at", "tried"))
+    return d if numbers and d.get("at") else None
+
+
+def paused(host, root=None):
+    """The pause on this host's side calls ({"at", "tried", "reason"}) since its CLI said it is
+    not signed in, or None. empstack: it lapses `RETRY_S` after the last refusal (`tried`), or when
+    that lies further ahead, from a clock since set back, so the next call due goes through; an
+    answer removes it, as `te config set` of `microskills` or `loopguard` does (`resume`)."""
+    import time
+    d = _pause_file(host, root)
+    if d is None or abs(time.time() - (d.get("tried") or d["at"])) >= RETRY_S:
+        return None
+    return d
 
 
 def resume(host, root=None):

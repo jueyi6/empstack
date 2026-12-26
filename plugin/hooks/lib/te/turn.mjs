@@ -1,7 +1,7 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
-import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
+import { list, restoresFolder, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
-import { CD, CUTS, DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PREFIX, PY_LAUNCHER, QUOTED, REDIRECT, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SPACE, VERIFY } from "./patterns.mjs";
+import { CD, CUTS, DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PICKS, PREFIX, PY_LAUNCHER, QUOTED, REDIRECT, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SHOWS, SPACE, TUNES, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
@@ -67,10 +67,33 @@ function insideOut(folder) {
   return parts.reverse().join("/");
 }
 
+const RUN_WORD = new RegExp(`^([^${SPACE}]*)(?:[${SPACE}]+run(?![^${SPACE}]))?`, "u");
+// The test run `line`, as the names of what a pass of it covers and of the runs whose pass covers it: the same runner and options over
+// the same files, a folder above them, or all. A pass that picks tests by name covers none.
+function reach(line) {
+  const runner = VERIFY.exec(line)?.[0];
+  if (runner === undefined) return { covers: [], within: [] };
+  const [withRun, tail] = RUN_WORD.exec(line.slice(runner.length));
+  const options = line.slice(runner.length + withRun.length);
+  const rest = options.replace(PICKS, " ");
+  const kept = words(rest.replace(TUNES, " ")).filter((word) => !SHOWS.test(word));
+  const head = words(runner + tail).filter((word) => !SHOWS.test(word));
+  const name = [...head, ...kept.filter((word) => word.startsWith("-")).sort()].join(" ");
+  const named = kept.filter((word) => !word.startsWith("-")).map((word) => word.replace(/^(?:\.?\/)+|["']/g, ""));
+  // `go test ./a` leaves out the packages under `a`, which `./a/...` runs.
+  const isNarrow = ["go", "bazel"].includes(head[0]) && !named.some((path) => path.endsWith("..."));
+  const paths = (named.length ? named : [""]).map((path) => path.replace(/\.\.\.$/, "").replace(/(?<!\/)\/+$/, "").replace(/^\.$/, ""));
+  const above = paths.map((path) => ["", ...[...path.matchAll(/::|[/:]/g)].filter((m) => m.index).slice(0, 20).map((m) => path.slice(0, m.index)), ...(path ? [path] : [])]);
+  const within = above[0].filter((path) => above.every((others) => others.includes(path))).map((path) => `${name}\n${path}`);
+  const own = `${name}\n${isNarrow ? "only " : ""}${paths[0]}`;
+  const isOne = paths.length === 1;
+  return { covers: isOne && rest === options ? [own] : [], within: isOne && isNarrow ? [...within, own] : within };
+}
+
 // What a command ran, so that a pass is known for the same work that failed: its test runs, else its commands that do work, without what filters or
-// sends their output. And the folder a `cd` before each took it to.
-function workOf(command) {
-  if (!strip(command)) return {};
+// sends their output. And the folder a `cd` before each took it to, then what a pass of its test runs covers and whose pass covers it (`reach`).
+export function workOf(command) {
+  if (!strip(command)) return { work: "", folder: "", covers: [], within: [] };
   const stages = pieces(command).pieces;
   const named = pieces(command, (quoted) => quoted.replace(CUTS, "_")).pieces;
   const at = stages.flatMap((_, i) => (i % 2 === 0 && i < named.length ? [i] : []));
@@ -87,9 +110,13 @@ function workOf(command) {
     folders.set(i, insideOut(folder));
   }
   const where = [...new Set(work.map((i) => folders.get(i)).filter(Boolean))];
+  const ran = work.map((i) => words(asRun(named[i]).replace(REDIRECT, "")).join(" "));
+  const runs = tests.length ? ran.map(reach) : [];
   return {
-    work: work.map((i) => words(asRun(named[i]).replace(REDIRECT, "")).join(" ")).join("\n"),
+    work: ran.join("\n"),
     folder: where.length === 1 ? where[0] : where.join("\n").replaceAll("/", "|"),
+    covers: runs.flatMap((run) => run.covers),
+    within: runs.length === 1 ? runs[0].within : [],
   };
 }
 
@@ -187,8 +214,10 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
   }
   const read = reading(call, code === undefined ? undefined : code !== 0, workOf(command));
   if (verifies) read.isTest = true;
-  count(g.st, read, wrote);
-  count(g.whole, read, wrote);
+  const isEdited = isEdit(tool) || wrote.some((file) => !reverted.has(file));
+  const change = isEdited ? "edit" : wrote.length || restoresFolder(command) ? "undo" : "";
+  count(g.st, read, wrote, change);
+  count(g.whole, read, wrote, change);
   g.cum_turns++;
 
   if (isEdit(tool) || wrote.length) g.edits++;

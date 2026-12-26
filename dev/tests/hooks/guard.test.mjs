@@ -13,7 +13,7 @@ function sessionStartWith(board, model) {
 }
 const noteWith = (board, model) => JSON.parse(sessionStartWith(board, model)).hookSpecificOutput.additionalContext;
 const NOTE = /^empstack is this user's engineering workflow: .*`grill\/SKILL\.md`.* the Skill `empstack:empstack`, which lists the rest\. Small, clear work needs none of them\. .*push back when you disagree.* Start `claude -p` at `--model haiku --effort low`\. .*$/;
-const APPROVAL = "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog";
+const APPROVAL = "subagent approval on, so show the delegation plan and spawn; with the empstack skill open, the first spawn of each request asks the person in a dialog";
 
 // The switchboard drops a `workflow:` line by its name, whatever its value.
 test("a leftover `workflow:` line gives the same session note as none", () => {

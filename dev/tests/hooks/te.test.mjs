@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { events, runGuard, runPreToolUse, testIo, writeTranscript } from "./run.mjs";
 import { needsTe, pythonAt, te, teFailure } from "./python.mjs";
+import { fakeClaude } from "../fake-claude.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { findGit, findShell } from "../../../plugin/hooks/lib/programs.mjs";
 import { preToolUse } from "../../../plugin/hooks/lib/pretool.mjs";
@@ -143,17 +144,18 @@ test("a repository's config.json that is not valid JSON turns TokenEconomizer of
   assert.match(await told(env, repo, "s-2"), /repos.*config\.json.*not valid JSON/);
 });
 
-test("the way out of paused model calls names a setting that is on, at the value it has", needsTe, async () => {
-  for (const [settings, says] of [[{ microskills: "envfacts+distiller", loopguard: "nudge" }, "loopguard=nudge"], [{ microskills: "envfacts+distiller", loopguard: "off" }, "microskills=envfacts+distiller"]]) {
+test("paused model calls ask for the sign-in alone, and say nothing once the pause has lapsed", needsTe, async () => {
+  // The last one is from when the clock was ahead.
+  for (const [ago, isShown] of [[7200, false], [60, true], [-7200, false]]) {
     const { env, repo } = lab();
     const home = env.TOKENECONOMIZER_HOME;
     mkdirSync(join(home, "hosts", "claude"), { recursive: true });
-    writeFileSync(join(home, "config.json"), JSON.stringify(settings));
-    writeFileSync(join(home, "hosts", "claude", "sidecall.json"), JSON.stringify({ at: 1, reason: "signed out" }));
-    const doctor = spawnSync("sh", [te, "--cwd", repo, "doctor"], { env: teEnv(env), encoding: "utf8" }).stdout;
-    for (const text of [await told(env, repo), ...(doctor.includes("paused since") ? [doctor] : [])]) {
-      assert.ok(text.includes(`te-config set ${says}\``) && text.includes("/login"), text);
-      assert.ok(!text.includes("=on"), text);
+    writeFileSync(join(home, "config.json"), JSON.stringify({ microskills: "envfacts+distiller" }));
+    writeFileSync(join(home, "hosts", "claude", "sidecall.json"), JSON.stringify({ at: Date.now() / 1000 - ago, reason: "signed out" }));
+    const doctor = spawnSync("sh", [te, "--cwd", repo, "doctor"], { env: fakeClaude("", teEnv(env)), encoding: "utf8" }).stdout;
+    for (const [text, says] of [[await told(env, repo), /are paused/], [doctor, /paused since/]]) {
+      assert.equal(says.test(text), isShown, `refused ${ago} s ago: ${text}`);
+      if (isShown) assert.ok(text.includes("/login") && !text.includes("config set"), text);
     }
   }
 });

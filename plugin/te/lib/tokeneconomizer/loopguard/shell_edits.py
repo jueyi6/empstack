@@ -291,13 +291,12 @@ def _git_args(tokens):
 
 
 def _restored(tokens):
-    """The paths a `git checkout -- <path>` or `git restore <path>` puts back; [] for any other
-    command."""
+    """The paths a `git checkout <path>` or `git restore <path>` puts back; [] for any other
+    command. empstack: without a `--` it can be a branch, which no turn has edited."""
     args = _git_args(tokens)
-    if len(args) < 2 or args[0] not in ("checkout", "restore"):
+    if args[:1] not in (["checkout"], ["restore"]):  # empstack
         return []
-    rest = (args[args.index("--") + 1:] if "--" in args
-            else args[1:] if args[0] == "restore" else [])
+    rest = args[args.index("--") + 1 if "--" in args else 1:]  # empstack
     return [t for t in rest if not t.startswith("-")]
 
 
@@ -360,7 +359,7 @@ def _bare(cmds):
 
 
 def shell_revert_targets(cmd):
-    """Basenames of the files a shell command puts back with `git checkout --` or `git
+    """Basenames of the files a shell command puts back with `git checkout` or `git
     restore`: `shell_edit_targets` counts them as written, which they are; the loop guard counts
     them as edits only for a file the turn edited."""
     if not isinstance(cmd, str) or not cmd.strip():
@@ -369,6 +368,15 @@ def shell_revert_targets(cmd):
     cmds, _ = _commands(shell)
     names = [basename(p) for tokens in _bare(cmds) for p in _restored(tokens) if _not_scratch(p)]
     return list(dict.fromkeys(n for n in names if n))
+
+
+def restores_folder(cmd):  # empstack: the function
+    """Whether `cmd` puts back every file of a folder: `git checkout .`, `git restore src/` or `git reset --hard`."""
+    if not isinstance(cmd, str) or not cmd.strip():
+        return False
+    cmds = _bare(_commands(_split_heredocs(cmd)[0])[0])
+    return any((args[:1] == ["reset"] and "--hard" in args) or any(p == "." or p.endswith("/") for p in _restored(tokens))
+               for tokens in cmds for args in [_git_args(tokens)])
 
 
 def shell_edit_targets(cmd):

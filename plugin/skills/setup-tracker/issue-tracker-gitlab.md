@@ -12,7 +12,7 @@ Issues and specs for this repo live as GitLab issues. Use the [`glab`](https://g
 - **Comment on an issue**: `glab issue note <number> --message "..."`. GitLab calls comments "notes".
 - **Apply / remove labels**: `glab issue update <number> --label "..."` / `--unlabel "..."`.
 - **Close**: `glab issue close <number>`. It takes no closing comment, so post the explanation first with `glab issue note <number> --message "..."`, then close.
-- **Merge requests**: GitLab calls PRs "merge requests": `glab mr create`, `glab mr view`, `glab mr note`, the same shape as `gh pr ...` with `mr` for `pr` and `note`/`--message` for `comment`/`--body`.
+- **Merge requests**: GitLab calls PRs "merge requests": `glab mr create`, `glab mr view`, `glab mr note create`, the same shape as `gh pr ...` with `mr` for `pr` and `note create --message` for `comment --body`.
 
 ## When a skill says "publish to the issue tracker"
 

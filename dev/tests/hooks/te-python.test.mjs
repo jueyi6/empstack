@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { needsPython, needsTe, python, te } from "./python.mjs";
+import { fakeClaude } from "../fake-claude.mjs";
 
 function lab() {
   const dir = mkdtempSync(join(tmpdir(), "empstack-te-py-"));
@@ -311,4 +312,57 @@ test("te.cmd hands its arguments on as they are, `!` included", { ...needsPython
   const cmd = fileURLToPath(new URL("../../../plugin/te/scripts/te.cmd", import.meta.url));
   const r = spawnSync("cmd.exe", ["/d", "/s", "/c", `""${cmd}" --cwd "${odd}" status"`], { env: { ...env, TE_PYTHON: python }, encoding: "utf8", windowsVerbatimArguments: true });
   assert.match(r.stdout, /he!llo wor!ld!/, r.stdout + r.stderr);
+});
+
+test("side calls paused by a signed-out claude go again an hour later, and an answer lifts the pause", needsPython, () => {
+  const box = lab();
+  const signedIn = join(box.dir, "signed-in");
+  const env = fakeClaude(
+    `import { existsSync } from "node:fs";
+const ok = existsSync(${JSON.stringify(signedIn)});
+process.stdout.write(JSON.stringify(ok ? { result: "ok" } : { is_error: true, result: "Not logged in. Please run /login" }));
+process.exitCode = ok ? 0 : 1;`,
+    box.env,
+  );
+  const r = pyIn(
+    { env },
+    `
+import json, sys
+from tokeneconomizer.plugin import sidecall
+from tokeneconomizer.plugin.config import load_config
+call = sidecall.runner_for("claude", load_config(sys.argv[1], sys.argv[1], {}))
+path = sidecall._pause_path("claude")
+
+def later(seconds):
+    with open(path) as fh:
+        d = json.load(fh)
+    d = {k: v - seconds if k in ("at", "tried") else v for k, v in d.items()}
+    with open(path, "w") as fh:
+        json.dump(d, fh)
+
+def paused():
+    return sidecall.paused("claude") is not None
+
+seen = {}
+call("hi")
+seen["a refusal pauses"] = paused()
+later(3500)
+seen["still within the hour"] = paused()
+later(100)
+seen["after the hour"] = not paused()
+first = json.load(open(path))["at"]
+call("hi")
+seen["refused again, and since the first"] = paused() and json.load(open(path))["at"] == first
+later(3600)
+open(sys.argv[2], "w").close()
+seen["answer"] = call("hi")[0]
+import os
+seen["file left"] = os.path.exists(path)
+print(json.dumps(seen))
+`,
+    box.home,
+    signedIn,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { "a refusal pauses": true, "still within the hour": true, "after the hour": true, "refused again, and since the first": true, answer: "ok", "file left": false });
 });

@@ -122,7 +122,9 @@ Options:
                               PowerShell needs quotes: '10,11,12'
   --interval <seconds>        poll interval (default: 60)
   --sweep-interval <seconds>  whole-stack sweep interval (default: 300)
-  --timeout <seconds>         deadline, 0 for none; READY needs over 60 (default: 3600)
+  --timeout <seconds>         deadline, 0 for none (default: 3600); READY needs
+                              60 from the last change of the checks, and 300
+                              without any where the PR had some before
   --max-query-errors <count>  consecutive query-error budget (default: 5)
   --status-only               print one status table and exit 0 (default: false)
   --allow-draft               do not treat a draft as a merge gate (default:

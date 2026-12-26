@@ -24,6 +24,7 @@ function git(args) {
   while (/^(?:-C|-c)$/.test(args[i])) i += 2;
   while (args[i]?.startsWith("-")) i++;
   const [sub, next] = [args[i], args[i + 1]];
+  if (args.some((a) => /^--output(?:=|$)/.test(a))) return false;
   if (GIT_READS.has(sub)) return true;
   if (sub === "branch") return args.slice(i + 1).every((a) => a.startsWith("-") && !BRANCH_WRITES.test(a));
   return Object.hasOwn(GIT_LISTS, sub) && GIT_LISTS[sub].includes(next);
@@ -50,7 +51,9 @@ function readsOnly(tokens) {
   if (!READERS.has(name)) return false;
   if (name === "find") return !args.some((a) => /^-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)$/.test(a));
   if (name === "sed") return !args.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a));
-  if (name === "sort") return !args.some((a) => /^-o|^--output/.test(a));
+  if (name === "yq") return !args.some((a) => /^-[a-zA-Z]*i|^--inplace/.test(a));
+  if (name === "fd") return !args.some((a) => /^-[xX]|^--exec/.test(a));
+  if (name === "sort" || name === "tree") return !args.some((a) => /^-o|^--output/.test(a));
   return true;
 }
 

@@ -1,10 +1,10 @@
 // loopguard/state.py and rules.py: the failure-loop signals of one run of tool calls, when they count as stuck, and the
 // redirect. A state is the plain object the session document stores.
-import { ERR, FAILED_SHAPE, FAILED_TEST, FAILS_LEFT, PASSED_LINE, SPACE, TEST_RUN, TOOK, VAGUE_LINE } from "./patterns.mjs";
+import { ERR, FAILED_SHAPE, FAILED_TEST, FAILS_LEFT, NUMBERED, PASSED_LINE, SPACE, TEST_RUN, TOOK, VAGUE_LINE } from "./patterns.mjs";
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
 import { commandLine, keys } from "./redact.mjs";
 
-export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {}, fails_left: {} });
+export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {}, fails_left: {}, fail_reach: {}, since: "" });
 
 const CANON = new Map(Object.entries({
   bash: "bash", shell: "bash", powershell: "bash", read: "view", view: "view", grep: "grep", glob: "glob", edit: "edit", multiedit: "edit",
@@ -42,10 +42,12 @@ function failureSignature(text) {
   return digestOf(strip(`${test}\n${failure}`.replace(VARYING, "")));
 }
 
-// How many failures are left: the runner's own count ("said"), else the lines that name one ("lines").
+// How many failures are left: the runner's own count ("said"), else the number of the last one in its list ("numbered"), else the lines that name one ("lines").
 function failsLeft(text) {
   const said = [...text.matchAll(FAILS_LEFT)].at(-1)?.[0];
   if (said) return { how: "said", n: Number(/[0-9]+/.exec(said)[0]) };
+  const listed = [...text.matchAll(NUMBERED)].at(-1)?.[0];
+  if (listed) return { how: "numbered", n: Number(/[0-9]+/.exec(listed)[0]) };
   return { how: "lines", n: lines(text).filter((line) => ERR.test(line) && !PASSED_LINE.test(line)).length };
 }
 
@@ -71,8 +73,9 @@ function editedBy(args) {
 }
 
 // What one finished call adds to a state. `failed` is undefined when the agent did not say, and then only a line with the shape of a failure counts:
-// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran, `folder` where, if its `cd` says, from the innermost folder out.
-export function reading({ tool, args, command, text }, failed, { work, folder } = {}) {
+// printed source, a passing test's name and a commit subject have the words too. `work` names what its command ran, `folder` where, if its `cd` says, from the innermost folder out,
+// `covers` and `within` what turn.mjs's `reach` says of it.
+export function reading({ tool, args, command, text }, failed, { work, folder, covers = [], within = [] } = {}) {
   const files = EDITS.has(tool) ? editedBy(args) : [];
   let action = tool;
   if (files.length) action = `edit ${files.join(", ")}`;
@@ -83,7 +86,7 @@ export function reading({ tool, args, command, text }, failed, { work, folder } 
   const isError = Boolean(text) && canFail && ERR.test(text);
   const ran = work && digestOf(work);
   const place = ran && folder ? [ran, ...folder.split("/").map(digestOf)].join("/") : ran;
-  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false };
+  return { files, action, isTest: Boolean(command) && TEST_RUN.test(command), isError, failure: isError ? failureSignature(text) : undefined, left: isError ? failsLeft(text) : undefined, ran, place, isPass: failed === false, covers: covers.map(digestOf), within: within.map(digestOf) };
 }
 
 // The failures the work had are over and count no more.
@@ -97,6 +100,7 @@ function settle(st, place) {
   }
   delete st.fail_runs[place];
   delete st.fails_left[place];
+  delete st.fail_reach[place];
 }
 
 // Fewer failures left than ever before: fixing them one by one is no loop, though what is left reads the same.
@@ -106,25 +110,42 @@ function progress(st, place, { how, n }) {
   st.fails_left[place] = { ...fewest, [how]: Math.min(n, fewest[how] ?? n) };
 }
 
-// Adds one call to the state. `wrote` names the files its shell command wrote.
-export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass }, wrote) {
+// The failed run `key`, named as the run `ran` in its folder when a pass of that covers it. With no edit since a failure, a part that is red alone
+// leans on the other tests.
+const coveredAs = (st, key, ran, covers) => (!st.since && covers.some((name) => st.fail_reach[key]?.includes(name)) ? key.replace(/^[^/]*/, ran) : key);
+
+// Adds one call to the state. `wrote` names the files its shell command wrote. `change` is "edit", or "undo" when the call only put files back.
+export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass, covers, within }, wrote, change) {
   st.turns++;
   // A turn left open by a version that kept none.
   st.fail_runs ??= {};
   st.fails_left ??= {};
-  // `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any.
-  if (ran && isPass) for (const key of Object.keys(st.fail_runs)) if (`${key}/`.startsWith(`${place}/`) || `${place}/`.startsWith(`${key}/`)) settle(st, key);
+  st.fail_reach ??= {};
+  st.since ??= "";
+  if (change === "edit") st.since = "";
+  else if (change && st.since === "failed") st.since = "undone";
+  // `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any. Tests that are green because the change was taken back fix nothing.
+  if (ran && isPass && st.since !== "undone") {
+    for (const key of Object.keys(st.fail_runs)) {
+      const at = coveredAs(st, key, ran, covers);
+      if (`${at}/`.startsWith(`${place}/`) || `${place}/`.startsWith(`${at}/`)) settle(st, key);
+    }
+  }
   for (const file of [...files, ...wrote]) {
     st.edit_order.push(file);
     add(st.edit_counts, file);
   }
   if (isTest) st.test_runs++;
-  if (isError && ran) progress(st, place, left);
+  if (isError && ran) {
+    progress(st, place, left);
+    st.since = change === "undo" ? "undone" : "failed";
+  }
   if (isError) st.error_outputs++;
   if (failure) {
     if (st.fail_sigs[failure]) st.repeated_fail_sigs++;
     add(st.fail_sigs, failure);
     if (ran) add((st.fail_runs[place] ??= {}), failure);
+    if (ran && within.length) st.fail_reach[place] = within;
   }
   const edits = wrote.length ? `  [edits ${wrote.slice(0, 4).join(", ")}${wrote.length > 4 ? ", ..." : ""}]` : "";
   st.recent = [...st.recent, `${String(st.turns).padStart(3)}: ${action}${failure ? `  [err#${failure}]` : ""}${edits}`].slice(-40);

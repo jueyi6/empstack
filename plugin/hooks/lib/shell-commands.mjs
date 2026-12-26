@@ -30,9 +30,12 @@ export function words(command, level = 0) {
     word = undefined;
     isGlued = false;
   };
+  // For each open substitution, whether it stands in a word that began before it.
+  const inWord = [];
   const op = (c) => {
+    if (c === "$(") inWord.push(word !== undefined || isGlued);
     end();
-    out.push({ op: c });
+    out.push(c === "$)" && inWord.pop() ? { op: c, isInWord: true } : { op: c });
     isGlued = c === "$)";
   };
   for (let i = 0; i < command.length; i++) {
@@ -182,6 +185,13 @@ export function spread(word) {
   return all;
 }
 
+// Whether `word` goes on with the value of the assignment before it: `X="$(pwd)/bin"` leaves `X=`, the substitution and `$()/bin`.
+export const isRestOfValue = (word, last, op) => op?.isInWord === true && word.startsWith("$()") && /^\w+=/.test(last ?? "");
+
+// The commands that read what the one before them prints.
+const PIPED = new WeakSet();
+export const isPiped = (argv) => PIPED.has(argv);
+
 // Each simple command's words, and the heredoc bodies of its line: `bash <<EOF; echo` and `cat <<EOF | bash`
 // both run the body. The words after a substitution go on with the command it stands in.
 // With `hasSubshells`, `(` and `)` come as commands of their own around what a subshell or a substitution runs.
@@ -189,19 +199,25 @@ function* simpleCommands(command, hasSubshells = false) {
   const interrupted = [];
   let line = [];
   let argv = [];
-  const endCommand = () => {
+  const endCommand = (op) => {
+    // A newline, a parenthesis and the `&` of `|&` behind a pipe leave it open, a second `|` makes it an `||`.
+    const isOpen = argv.length ? op === "|" : op === "|" ? !PIPED.has(argv) : /[\n(&]/.test(op) && PIPED.has(argv);
     if (argv.length) line.push(argv);
     argv = [];
+    if (isOpen) PIPED.add(argv);
   };
   const endLine = (bodies = []) => line.splice(0).map((words) => ({ argv: words, bodies }));
+  let last;
   for (const w of words(command)) {
-    if (typeof w === "string") argv.push(w);
+    const before = last;
+    last = w;
+    if (typeof w === "string") argv.push(isRestOfValue(w, argv.at(-1), before) ? argv.pop() + w : w);
     else if (w.op === "$(") {
       interrupted.push({ line, argv });
       line = hasSubshells ? [["("]] : [];
       argv = [];
     } else {
-      endCommand();
+      endCommand(w.op);
       if (hasSubshells && /[()]/.test(w.op)) line.push([w.op.at(-1)]);
       if (w.op === "$)") {
         yield* endLine();
@@ -234,20 +250,37 @@ export const WRAPPERS = new Map([
   ["call", new Set()],
   ["xargs", list("-I -n -P -L -s -E -d -a")],
   ["parallel", list("-j --jobs -a --arg-file -S --joblog --results --delay --timeout --retries --halt -I")],
+  ["env", list("-u -C --unset --chdir")],
+  ["watch", list("-n --interval")],
+  ["flock", list("-w --wait --timeout -E --conflict-exit-code")],
+  ["xvfb-run", list("-e --error-file -f --auth-file -n --server-num -p --xauth-protocol -s --server-args -w --wait")],
+  ["tmux", list("-S -L -f -c -e -F -n -s -t -x -y -l")],
+  ["screen", list("-S -dmS -c -t -T -p -h")],
+  ["wsl", list("-d --distribution -u --user --cd")],
   ["npx", list("-p --package")],
   ["bunx", list("-p --package")],
   ...["if", "then", "elif", "else", "do", "while", "until", "!", "{"].map((word) => [word, new Set()]),
 ]);
+// Wrappers with a word of their own before the command, a lock's file or tmux's verb.
+const HAS_OPERAND = new Set(["flock", "tmux"]);
+// Wrappers that take the command as one text too.
+const TAKES_TEXT = new Set(["env", "watch", "flock", "tmux", "screen"]);
+export const isText = (words, argv) => /\s/.test(argv[0] ?? "") && words.slice(0, words.length - argv.length).some((word) => TAKES_TEXT.has(programOf(word)));
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 
 export function unwrapped(argv, wrappers = WRAPPERS) {
   let takeValues;
+  let isOperandDue = false;
   let i = 0;
   for (; i < argv.length; i++) {
-    const wrapper = wrappers.get(programOf(argv[i]));
-    if (wrapper) takeValues = wrapper;
+    const wrapper = isOperandDue ? undefined : wrappers.get(programOf(argv[i]));
+    if (wrapper) [takeValues, isOperandDue] = [wrapper, HAS_OPERAND.has(programOf(argv[i]))];
     else if (takeValues?.has(argv[i])) i++;
-    else if (!/^$|^-|^\w+=|^\d+[smhd]?$/.test(argv[i])) break;
+    // The one text of `env -S 'A=1 npm test'`, which starts as an assignment does.
+    else if (/^(?:-\w*S|--split-string)$/.test(argv[i - 1] ?? "") && takeValues === wrappers.get("env") && /\s/.test(argv[i])) break;
+    else if (/^$|^-|^\w+=|^\d+[smhd]?$/.test(argv[i])) continue;
+    else if (isOperandDue) isOperandDue = false;
+    else break;
   }
   return argv.slice(i);
 }
@@ -268,12 +301,17 @@ function fileOf(argv) {
 export function* commandsOf(words, bodies = [], options = {}) {
   const argv = unwrapped(words, options.wrappers ?? WRAPPERS);
   if (!argv.length) return;
+  if (isText(words, argv)) {
+    for (const text of argv) if (/\s/.test(text)) yield* shellCommands(text, options);
+    return;
+  }
   if (SHELLS.has(programOf(argv[0]))) {
     // A shell runs the script after -c, or else its here-strings and the heredocs it reads, unless a file is its script: then they are that script's input.
     const script = argv.findIndex((a) => /^-[a-z]*c$/.test(a));
     const scripts = script > 0 ? argv.slice(script + 1, script + 2) : fileOf(argv) !== undefined ? [] : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
     for (const text of scripts) yield* shellCommands(text, options);
   }
+  if (isPiped(words)) PIPED.add(argv);
   yield argv;
 }
 
@@ -343,3 +381,23 @@ export const fromPowerShell = (text) =>
     .replace(/\$env:(\w+)\s*\+?=\s*(?=["'])/gi, (_, name) => `${name.toUpperCase()}=`)
     .replace(/\$[\w:]+\s*=(?!=)/g, "")
     .replace(/'[^']*'|"[^"]*"|\$\{[^}]*\}|\$?\(|[{}]/g, (m) => (m.endsWith("(") ? "$(" : m === "{" || m === "}" ? ";" : m));
+
+export const START_PROCESS = /^(start-process|saps|start)$/;
+const START_SWITCH = /^-(wait|nonewwindow|passthru|usenewenvironment|loaduserprofile|arg(s|umentlist))$/i;
+const START_VALUE = /^-(workingdirectory|windowstyle|verb|credential|environment|redirectstandard\w+)$/i;
+// The command Start-Process starts. It joins its argument list with spaces, so the program splits it anew, at quotes the list itself holds.
+export function started(words) {
+  const rest = [];
+  let program;
+  for (let i = 0; i < words.length; i++) {
+    if (/^-filepath$/i.test(words[i])) program = words[++i];
+    else if (START_VALUE.test(words[i])) i++;
+    else if (words[i] && !START_SWITCH.test(words[i])) rest.push(words[i]);
+  }
+  program ??= rest.shift();
+  const args = (rest.join(" ").match(/(?:"[^"]*"|[^\s,"])+/g) ?? []).map((arg) => arg.replaceAll('"', ""));
+  // A list in a variable is not known here.
+  return program ? [program, ...(args[0]?.startsWith("$") ? [] : args)] : undefined;
+}
+// Its list written as `@(...)`, without the parentheses.
+export const plainLists = (text) => text.replace(/(-arg\w*\s+)@\(([^()]*)\)/gi, (_, option, items) => option + items.replace(/\s+/g, " "));

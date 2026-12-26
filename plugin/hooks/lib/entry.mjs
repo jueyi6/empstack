@@ -47,10 +47,10 @@ export const slimMemory = ({ agent, autoMemoryEnabled, disableAutoMemory }) =>
 
 const DEFAULTS = parseSwitches("");
 
-// Subagent approval gates any spawn, empstack or not; other switches are read where they apply.
+// The plan is shown in any session, so approval is told in each; other switches are read where they apply.
 function settings({ approval }) {
   const set = [
-    approval === "on" && "subagent approval on, so show the delegation plan and spawn; the first spawn of each request asks the person in a dialog",
+    approval === "on" && "subagent approval on, so show the delegation plan and spawn; with the empstack skill open, the first spawn of each request asks the person in a dialog",
   ].filter(Boolean);
   return set.length ? ` empstack switches: ${set.join(", ")}.` : "";
 }
