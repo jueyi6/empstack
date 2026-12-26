@@ -565,6 +565,7 @@ const engine = (
     opens: () => opened.length,
     opened,
     logged,
+    errorLog: () => log,
     submitted,
     sets,
     variable: (name: string) => vars[name],
@@ -7475,6 +7476,19 @@ test('a check that fails is told once a session, with the file that says why, an
   await settled()
   expect(logged.filter(entry => entry.startsWith('PostToolUseFailure repeat: ')).length).toBeGreaterThan(0)
   expect(toasts).toEqual([expect.stringMatching(/^empstack skipped a check that failed \(PostToolUseFailure repeat\)\. Why: .*hook-errors\.log$/)])
+})
+
+test('two checks that fail at once are both written down', async ($, on) => {
+  // Held until both have asked for the log.
+  let release = () => {}
+  const until = new Promise<void>(done => (release = done))
+  const { errorLog } = engine(on, { env: { EMPSTACK_DEBUG: undefined }, unwritable: /[\\/]sessions[\\/]/, logs: [/./], held: { paths: /hook-errors\.log$/, until } })
+  await $.session.start(START)
+  await $.classic.UserPromptSubmit({ ...AT, prompt: 'Fix it', prompt_id: 'p1' } as never)
+  await settled()
+  release()
+  await settled()
+  for (const check of ['finish', 'route']) expect(errorLog()).toContain(`UserPromptSubmit ${check}`)
 })
 
 test('a failed check that cannot be written down either is told with its reason', async ($, on) => {

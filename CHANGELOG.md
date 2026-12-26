@@ -49,6 +49,7 @@
 - The loop guard lets a call that failed three times run again only after a message of yours, as the docs say. A subagent's report, a note on a pull request and another session's message did it too. Nor does a subagent's Korean report count as you writing Korean.
 - The checks at the end of a turn stay quick after a command that wrote C++ in a heredoc: 100 KB of `<<` lines took seconds. A heredoc with `\EOF` or an end word with a hyphen counts as written code too.
 - An English answer with an open step gets one clear note: write it again in your language. It was also told not to write the answer again.
+- When two of empstack's checks fail at once, the log holds both. One entry was lost, so the message could name a failure the file did not show.
 
 ## 0.15.51.31 (2026-12-25)
 

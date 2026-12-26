@@ -127,17 +127,21 @@ export async function stateRoot($: EngineInterface) {
 }
 
 const LOG_CHARS = 64 * 1024
+let logging: Promise<unknown> = Promise.resolve()
 // A check that fails is skipped and the work goes on, so the person is told, once a session.
 let isTold = false
 
 // Logs a swallowed failure; `isCheck` marks one that turned a check off.
 export function report($: EngineInterface, where: string, error: unknown, isCheck = false) {
-  void (async () => {
+  const written = logging.then(async () => {
     const file = paths.under(await stateRoot($), 'hook-errors.log')
     const before = await $.fs.read(file).catch(() => '')
     await $.fs.write(file, `${before.slice(-LOG_CHARS)}${new Date().toISOString()} ${where}\n${(error as Error)?.stack ?? error}\n\n`)
     return file
-  })()
+  })
+  // One after the other: two at once would each write over the other's entry.
+  logging = written.catch(() => undefined)
+  void written
     .catch(() => (error as Error)?.message ?? String(error))
     .then(why => {
       if (!isCheck || isTold) return
