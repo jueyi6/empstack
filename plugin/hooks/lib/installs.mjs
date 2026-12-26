@@ -380,7 +380,10 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     if (!program) continue;
     made.push(...settingsOf(program, rest));
     const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
-    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), environment, venvs: [folderAround(argv[0]) ?? environment?.at].filter(Boolean).map((folder) => absolute(folder, dir, home)), isProject, isRun, isInWsl, packages });
+    const where = at === undefined ? dir : absolute(at || "$()", dir, home);
+    // `for d in web api; do (cd $d && npm ci); done` runs in each folder, the empty one of `filled` aside. A pattern or a variable leaves it unread.
+    const each = where.includes("$") ? filled(where).filter((one) => !/\/(?:\/|$)/.test(one)) : [];
+    if (isProject || packages.length) for (const folder of each.length && !each.some((one) => /[*?$]/.test(one)) ? each : [where]) installs.push({ ...how, made: [...made], dir: folder, environment, venvs: [folderAround(argv[0]) ?? environment?.at].filter(Boolean).map((folder) => absolute(folder, dir, home)), isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
   return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables }, from: absolute(cwd, cwd, home) })), made };
