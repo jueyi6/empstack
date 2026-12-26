@@ -158,7 +158,7 @@ test("a whole suite that passes ends the failures of the part of it that ran alo
 
 test("a pass says nothing of tests that it did not run, or ran in another way", () => {
   for (const [red, green] of [
-    ["npx jest b", "npx jest a"], ["npx jest a b", "npx jest a"], ["npx jest b", "npx jest -t reads"], ["npx jest --config e2e.js", "npx jest"], ["go test -race ./...", "go test ./..."], ["go test ./b", "go test"], ["go test ./b/c", "go test ./b"],
+    ["npx jest b", "npx jest a"], ["npx jest a b", "npx jest a"], ["npx jest b", "npx jest -t reads"], ["npx jest --config e2e.js", "npx jest"], ["npx vitest run --coverage", "npx vitest run"], ["pytest --cov", "pytest"], ["go test -race ./...", "go test ./..."], ["go test ./b", "go test"], ["go test ./b/c", "go test ./b"],
     ["pytest -m slow", "pytest"], ["pytest tests/ab", "pytest tests/a"], ["npm run test:e2e", "npm run test"], ["yarn workspace web test", "yarn test"], ["pnpm --filter web test", "pnpm test"], ["npx playwright test", "npm test"],
     ["cd packages/b && npx jest b", "cd packages/a && npx jest"],
   ]) assert.equal(alternate(red, green), "nudge", `${red}, ${green}`);

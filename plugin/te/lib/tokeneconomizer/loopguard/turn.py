@@ -203,13 +203,13 @@ _CD_RE = re.compile(r"^\s*(?:cd|pushd)\s+(?:--\s+)?(\S.*)$")  # empstack
 _REDIRECT_RE = re.compile(r"\s*[\d&]?>{1,2}(?:&\d|\s*[^\s>]+)")  # empstack
 
 # empstack: `_reach` and its patterns: an option that picks tests by name, with its value; and one that changes neither
-# which tests run nor how.
+# which tests run nor how. A coverage run is another one: it also fails below its threshold.
 _PICKS_RE = re.compile(  # empstack
     r"\s(?:-[ktg]|-run|--grep|--tests|--filter|--testNamePattern|--test-name-pattern|--example|-Dtest)"  # empstack
     r"(?:=|\s+)(?:\"[^\"]*\"|'[^']*'|\S+)")  # empstack
 _SHOWS_RE = re.compile(  # empstack
-    r"^(?:-[qvsx]+|-count=1|--(?:(?:verbose|quiet|silent|nocapture|no-capture|no-header|colou?r|bail|ci|coverage|run|"  # empstack
-    r"runInBand|no-fail-fast|fail-?fast|maxfail|reporter|tb|cov|cov-report|no-cov|watch|watchAll)(?:=\S*)?)?)$")  # empstack
+    r"^(?:-[qvsx]+|-count=1|--(?:(?:verbose|quiet|silent|nocapture|no-capture|no-header|colou?r|bail|ci|run|"  # empstack
+    r"runInBand|no-fail-fast|fail-?fast|maxfail|reporter|tb|cov-report|no-cov|watch|watchAll)(?:=\S*)?)?)$")  # empstack
 
 
 def _reach(line):  # empstack: the function
