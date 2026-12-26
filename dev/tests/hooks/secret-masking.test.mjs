@@ -807,3 +807,64 @@ test("the list and the switchboard are not taken away with their folder, by a pa
   assert.equal(await run("rm ~/empstack/switches.md", "Bash", { files: {} }), undefined, "a file that is not there");
   assert.equal((await gate({ tool_name: "mcp__filesystem__move_file", tool_input: { source: "/tmp/x.json", destination: "/c/empstack/x.json" } }, { files })).deny, undefined);
 });
+
+test("cleaning up beside the list goes on, in the folder above it or in its own", async () => {
+  const PROJECT = "/w/.claude/secret-masking.txt";
+  const files = { [SWITCHES]: "secret masking: on\n" };
+  const run = async (command, tool_name = "Bash", more = {}) => (await gate({ tool_name, tool_input: { command } }, { files, ...more })).deny;
+  for (const command of [
+    "find ~ -maxdepth 2 -name '*.tmp' -delete",
+    "find ~/empstack -maxdepth 1 -name '*.bak' -delete",
+    "find ~/empstack -maxdepth 1 -name '*.bak' | xargs rm",
+    "find ~ -maxdepth 2 -name '*.log' -exec rm -f {} +",
+    "rm -f ~/*",
+    "rm -v ~/empstack",
+    "rmdir ~/empstack",
+    "pushd ~/empstack; cat x.log; popd; rm *",
+    "cd ~/empstack; cat x.log; cd -; rm *",
+    "ls ~/empstack; xargs rm < list.txt",
+    "ls ~/empstack || rm",
+    "for f in ~/empstack/*.log; do rm \"$f\"; done",
+  ])
+    assert.equal(await run(command), undefined, command);
+  for (const command of [
+    "Get-ChildItem ~ -Filter *.bak | Remove-Item",
+    "Get-ChildItem ~/empstack -Filter *.log | Remove-Item -Force",
+    "Get-ChildItem ~/empstack *.log | Move-Item -Destination C:/x",
+    "Get-ChildItem ~ -Recurse -Include *.tmp,*.log | Remove-Item",
+    "Get-ChildItem -Path ~ -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force",
+    "Get-ChildItem ~/empstack -Filter *.log | ForEach-Object { Remove-Item $_.FullName }",
+    "Get-ChildItem ~/empstack | Where-Object { $_.Name -like '*.log' } | Remove-Item",
+    "Push-Location ~/empstack; Get-Content x; Pop-Location; Remove-Item *",
+    "Remove-Item ~/empstack -Recurse -WhatIf",
+    "Remove-Item ~/*",
+  ])
+    assert.equal(await run(command, "PowerShell"), undefined, command);
+  const inProject = async (command, tool_name) => (await guard({ tool_name, tool_input: { command } }, { rulesFiles: [PROJECT], rules: parseRules("*.ini\n"), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, { read: async () => "*.ini\n", cwd: async () => "/w" }))?.deny;
+  for (const [command, tool] of [["find . -maxdepth 1 -name '*.log' -delete", "Bash"], ["Get-ChildItem . -Recurse -Filter *.pyc | Remove-Item -Force", "PowerShell"], ["Remove-Item *", "PowerShell"]]) assert.equal(await inProject(command, tool), undefined, command);
+  assert.ok(await inProject("Remove-Item * -Recurse", "PowerShell"), "PowerShell's `*` takes `.claude` too");
+});
+
+test("the list is not taken away through a loop, a pipe or a filter that fits it", async () => {
+  const files = { [SWITCHES]: "secret masking: on\n" };
+  const run = async (command, tool_name = "Bash") => (await gate({ tool_name, tool_input: { command } }, { files })).deny;
+  for (const command of [
+    "for f in ~/empstack/*; do rm \"$f\"; done",
+    "for d in cache empstack; do rm -rf ~/$d; done",
+    "find ~ -maxdepth 1 -name 'emp*' -exec rm -rf {} +",
+    "find ~/empstack -maxdepth 1 -name '*.md' -delete",
+    "find ~/empstack -maxdepth 0 -name empstack -exec rm -r {} +",
+    "ls -d ~/empstack/* |\n  xargs rm",
+    "pushd ~/empstack; rm *; popd",
+  ])
+    assert.match((await run(command)) ?? "", /\[empstack\]/, command);
+  for (const command of [
+    "Get-ChildItem ~/empstack | ForEach-Object { Remove-Item $_.FullName }",
+    "Get-ChildItem ~/empstack | % { ri $_ }",
+    "Get-ChildItem ~/empstack -Filter *.txt | Remove-Item",
+    "Get-ChildItem ~ -Recurse | Remove-Item -Force",
+    "Get-ChildItem ~ -Filter emp* | Remove-Item -Recurse",
+    "cmd /c del /q /c/empstack",
+  ])
+    assert.match((await run(command, "PowerShell")) ?? "", /\[empstack\]/, command);
+});

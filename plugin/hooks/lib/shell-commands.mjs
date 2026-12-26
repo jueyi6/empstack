@@ -188,6 +188,10 @@ export function spread(word) {
 // Whether `word` goes on with the value of the assignment before it: `X="$(pwd)/bin"` leaves `X=`, the substitution and `$()/bin`.
 export const isRestOfValue = (word, last, op) => op?.isInWord === true && word.startsWith("$()") && /^\w+=/.test(last ?? "");
 
+// The commands that read what the one before them prints.
+const PIPED = new WeakSet();
+export const isPiped = (argv) => PIPED.has(argv);
+
 // Each simple command's words, and the heredoc bodies of its line: `bash <<EOF; echo` and `cat <<EOF | bash`
 // both run the body. The words after a substitution go on with the command it stands in.
 // With `hasSubshells`, `(` and `)` come as commands of their own around what a subshell or a substitution runs.
@@ -195,9 +199,12 @@ function* simpleCommands(command, hasSubshells = false) {
   const interrupted = [];
   let line = [];
   let argv = [];
-  const endCommand = () => {
+  const endCommand = (op) => {
+    // A newline, a parenthesis and the `&` of `|&` behind a pipe leave it open, a second `|` makes it an `||`.
+    const isOpen = argv.length ? op === "|" : op === "|" ? !PIPED.has(argv) : /[\n(&]/.test(op) && PIPED.has(argv);
     if (argv.length) line.push(argv);
     argv = [];
+    if (isOpen) PIPED.add(argv);
   };
   const endLine = (bodies = []) => line.splice(0).map((words) => ({ argv: words, bodies }));
   let last;
@@ -210,7 +217,7 @@ function* simpleCommands(command, hasSubshells = false) {
       line = hasSubshells ? [["("]] : [];
       argv = [];
     } else {
-      endCommand();
+      endCommand(w.op);
       if (hasSubshells && /[()]/.test(w.op)) line.push([w.op.at(-1)]);
       if (w.op === "$)") {
         yield* endLine();
@@ -302,6 +309,7 @@ export function* commandsOf(words, bodies = [], options = {}) {
     const scripts = script > 0 ? argv.slice(script + 1, script + 2) : fileOf(argv) !== undefined ? [] : [...argv.filter((_, i) => argv[i - 1] === "<<<"), ...bodies];
     for (const text of scripts) yield* shellCommands(text, options);
   }
+  if (isPiped(words)) PIPED.add(argv);
   yield argv;
 }
 

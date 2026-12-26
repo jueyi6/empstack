@@ -898,7 +898,7 @@ async function takenBy({ tool_name, tool_input: i = {} }, { rulesFiles, switches
   const isShell = SHELLS.has(tool_name);
   // A tool that moves or deletes a path is read as the command for it.
   const paths = /move|rename|delete|remove/i.test(tool_name) ? Object.entries(i).filter(([key]) => !/dest|target|new/i.test(key)).flatMap(([, value]) => [value].flat()).filter((value) => typeof value === "string" && !value.includes("'")) : [];
-  const command = typeof i.command === "string" ? i.command : paths.length ? `rm ${paths.map((path) => `'${path}'`).join(" ")}` : undefined;
+  const command = typeof i.command === "string" ? i.command : paths.length ? `rm -r ${paths.map((path) => `'${path}'`).join(" ")}` : undefined;
   if (command === undefined || !(isShell || isWriter(tool_name))) return undefined;
   for (const file of takenAway(command, tool_name === "PowerShell", { files, whole, cwd: isShell ? await io.cwd?.() : undefined })) {
     const text = await io.read(file);
