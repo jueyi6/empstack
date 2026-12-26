@@ -197,7 +197,7 @@ async function foldersOf(program, { dir, isGlobal }, io) {
 // The registries set for an install, by scope. `registries`, `variables` and `made` are what its command says: in its options, in its
 // environment, and in settings it made before. `resolved` gives the full path of a file.
 export async function registriesFor(install, resolved, io) {
-  const { registries = [], variables: given = {}, made = [], venv, environment } = install;
+  const { registries = [], variables: given = {}, made = [], venvs: known = [], environment } = install;
   const program = familyOf(install.program);
   const env = async (name) => given[name.toLowerCase()] || (await io.env?.(name)) || undefined;
   const read = async (path, reader) => {
@@ -206,7 +206,7 @@ export async function registriesFor(install, resolved, io) {
   };
   const folders = await foldersOf(program, install, io);
   const ours = environment?.isOurs ? [...upward(install.dir)].map((at) => `${at}/.venv`) : [];
-  const venvs = venv ? [venv] : [...ours, ...(program === "pip" ? await Promise.all(["VIRTUAL_ENV", "CONDA_PREFIX"].map(env)) : [])].filter(Boolean);
+  const venvs = known.length ? known : [...ours, ...(program === "pip" ? await Promise.all(["VIRTUAL_ENV", "CONDA_PREFIX"].map(env)) : [])].filter(Boolean);
   const inPlace = async (place) => {
     if (place.isSwitch) return isTrue((await env(place.name)) ?? "") ? every(ELSEWHERE) : [];
     // A mirror that stands in for PyPI's address alone, so a public one leaves the other sources as they are.

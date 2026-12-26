@@ -872,6 +872,42 @@ test("what pip installs in an environment whose settings cannot be read is told 
     assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
 });
 
+test("the settings of a conda environment are found by its name", async () => {
+  const PIP_CONF = `[global]\nindex-url = ${PYPI_URL}\n`;
+  const files = {
+    "/home/me/.conda/environments.txt": "/conda/envs/web\n/conda/envs/corp\n/data/envs/twice\n/conda/envs/twice\n",
+    "/conda/condabin/conda": "",
+    "/conda/envs/corp/pip.conf": PIP_CONF,
+    "/conda/envs/twice/pip.conf": PIP_CONF,
+  };
+  const look = async (command, env = {}, more = {}, isPowerShell = false) => {
+    const w = world({ files: { ...files, ...more } });
+    const { isEnvUnread, isAllOwn } = await malwareInstalled(installsIn(command, "/repo", "/home/me", isPowerShell), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    return w.asked.length ? "asked" : isEnvUnread ? "unread" : isAllOwn ? "own" : "none";
+  };
+  for (const [want, command, ...where] of [
+    ["asked", "conda activate web && pip install rich"],
+    ["asked", "conda run -n web pip install rich"],
+    ["asked", "conda run --name=web pip install rich"],
+    ["asked", "conda activate && pip install rich"],
+    ["asked", "conda activate base && pip install rich"],
+    ["asked", "source activate web && pip install rich"],
+    ["asked", "conda activate web; pip install rich", {}, {}, true],
+    ["own", "conda activate corp && pip install acme-pay"],
+    ["own", "conda run -n corp python -m pip install acme-pay"],
+    ["own", "conda activate twice && pip install acme-pay"],
+    ["own", "conda activate && pip install acme-pay", {}, { "/conda/pip.conf": PIP_CONF }],
+    ["unread", "conda activate gone && pip install acme-pay"],
+    // The one that is on already needs no list.
+    ["asked", "conda activate mine && pip install rich", { CONDA_PREFIX: "/else/envs/mine", CONDA_DEFAULT_ENV: "mine" }],
+    ["own", "conda activate mine && pip install acme-pay", { CONDA_PREFIX: "/else/envs/mine", CONDA_DEFAULT_ENV: "mine" }, { "/else/envs/mine/pip.conf": PIP_CONF }],
+    ["own", "conda run pip install acme-pay", { CONDA_PREFIX: "/else/envs/mine" }, { "/else/envs/mine/pip.conf": PIP_CONF }],
+    // conda writes Windows paths there.
+    ["own", "conda activate corp && pip install acme-pay", {}, { "/home/me/.conda/environments.txt": "C:\\conda\\envs\\corp\r\n", "C:/conda/envs/corp/pip.ini": PIP_CONF }],
+  ])
+    assert.equal(await look(command, ...where), want, `${command} ${JSON.stringify(where)}`);
+});
+
 test("what Pipenv, PDM and Deno install is seen", async () => {
   for (const [command, want] of [
     ["pipenv install requests==2.0.0 --dev", ["PyPI requests 2.0.0"]],

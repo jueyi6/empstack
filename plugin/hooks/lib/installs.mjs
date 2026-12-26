@@ -234,21 +234,35 @@ function startedBy(argv) {
 }
 
 // The Python environment that a program starts others in: `at` is its folder where the command tells it, `isOurs` stands for the project's `.venv`, and
-// `isHidden` for one whose folder only the program knows, as Poetry's and Pipenv's are where the project has no `.venv`.
+// `isHidden` for one whose folder only the program knows, as Poetry's and Pipenv's are where the project has no `.venv`. `conda` is the name of one of conda's.
 function environmentOf(argv) {
   const program = toolOf(argv[0]);
   if (/^(?:uv|rye)$/.test(program)) return { isOurs: true };
   if (/^(?:poetry|pipenv|pdm)$/.test(program)) return { isOurs: true, isHidden: true };
   if (/^(?:hatch|pixi)$/.test(program)) return { isHidden: true };
   if (!CONDA.test(program)) return undefined;
-  const at = argv.findIndex((word) => /^(?:-p$|--prefix(?:=|$))/.test(word));
-  return inConda(at < 0 ? undefined : (argv[at].split("=")[1] ?? argv[at + 1]), at >= 0);
+  const at = argv.findIndex((word) => /^(?:-[np]$|--(?:name|prefix)(?:=|$))/.test(word));
+  return inConda(at < 0 ? "" : (argv[at].split("=")[1] ?? argv[at + 1]), /^(?:-p|--p)/.test(argv[at]));
 }
 const CONDA = /^(?:conda|mamba|micromamba)$/;
-const inConda = (where, isFolder = /[\\/]/.test(where ?? "")) => (isFolder && where ? { at: where } : { isHidden: true });
+const inConda = (where, isFolder = /[\\/]/.test(where ?? "")) => (isFolder && where ? { at: where } : { isHidden: true, conda: where });
+
+// The folders that an environment of conda's can be, by its name: the one that is on, or of that name in the list that conda and mamba keep of all
+// they made. `base` is conda's own folder, and no name stands for the one that is on.
+async function condaFolders(name, io, home) {
+  const [on, nameOfOn] = await Promise.all(["CONDA_PREFIX", "CONDA_DEFAULT_ENV"].map((variable) => io.env?.(variable)));
+  const nameIn = (folder) => folder.split(/[\\/]/).at(-1);
+  if (on && (!name || name === (nameOfOn ?? nameIn(on)))) return [on];
+  const listed = new TextDecoder().decode((await io.bytes(`${home}/.conda/environments.txt`)) ?? new Uint8Array()).split("\n").map((line) => line.trim().replace(/\\/g, "/")).filter(Boolean);
+  if (name && name !== "base") return listed.filter((folder) => nameIn(folder) === name);
+  const roots = [...new Set(listed.map((folder) => folder.replace(/\/envs\/[^/]+$/, "")))];
+  const areRoots = await Promise.all(roots.map((folder) => io.exists(`${folder}/condabin`)));
+  return roots.filter((_, i) => areRoots[i]);
+}
+
 // Whether pip there may have settings of its own that nobody can read here, and nothing that goes before them names a registry.
-async function isUnreadable({ program, environment, venv, registries, variables, dir }, io) {
-  if (program !== "pip" || venv || !environment?.isHidden || registries.length || variables.pip_index_url || (await io.env?.("PIP_INDEX_URL"))) return false;
+async function isUnreadable({ program, environment, venvs, registries, variables, dir }, io) {
+  if (program !== "pip" || venvs.length || !environment?.isHidden || registries.length || variables.pip_index_url || (await io.env?.("PIP_INDEX_URL"))) return false;
   if (!environment.isOurs) return true;
   if (await io.env?.("VIRTUAL_ENV")) return false;
   for (const at of upward(dir)) if (await io.exists(`${at}/.venv`)) return false;
@@ -341,7 +355,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
       dir = pushed.pop() ?? dir;
       continue;
     }
-    if (CONDA.test(moves) || moves === "source") activated = argv[1] === "activate" ? inConda(argv[2]) : argv[1] === "deactivate" ? undefined : activated;
+    if (CONDA.test(moves) || moves === "source") activated = argv[1] === "activate" ? inConda(argv[2] ?? "base") : argv[1] === "deactivate" ? undefined : activated;
     const inner = handedOn(argv);
     if (inner) {
       const read = readInstalls(inner.text, dir, home, inner.isPowerShell, isInWsl, environment);
@@ -353,7 +367,7 @@ function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false
     if (!program) continue;
     made.push(...settingsOf(program, rest));
     const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
-    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), environment, venv: venv || environment?.at ? absolute(venv || environment.at, dir, home) : undefined, isProject, isRun, isInWsl, packages });
+    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at === undefined ? dir : absolute(at || "$()", dir, home), environment, venvs: [venv || environment?.at].filter(Boolean).map((folder) => absolute(folder, dir, home)), isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
   return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables }, from: absolute(cwd, cwd, home) })), made };
@@ -508,7 +522,9 @@ export async function malwareInstalled(installs, given, home) {
   let isWslUnread = false;
   let isEnvUnread = false;
   for (const given of installs) {
-    const install = { ...given, dir: await folderOf(given, io) };
+    const { conda } = given.environment ?? {};
+    const venvs = conda === undefined || given.venvs.length ? given.venvs : await condaFolders(conda, io, home);
+    const install = { ...given, venvs, dir: await folderOf(given, io) };
     const { dir, isProject, isRun, isGlobal, isInWsl, program } = install;
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);

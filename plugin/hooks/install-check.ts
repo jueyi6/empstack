@@ -34,6 +34,7 @@ async function settingsIn($: EngineInterface) {
     PDM_CONFIG_FILE: $.env.get('PDM_CONFIG_FILE'),
     VIRTUAL_ENV: $.env.get('VIRTUAL_ENV'),
     CONDA_PREFIX: $.env.get('CONDA_PREFIX'),
+    CONDA_DEFAULT_ENV: $.env.get('CONDA_DEFAULT_ENV'),
     XDG_CONFIG_HOME: $.env.get('XDG_CONFIG_HOME'),
     UV_DEFAULT_INDEX: $.env.get('UV_DEFAULT_INDEX'),
     UV_INDEX: $.env.get('UV_INDEX'),
