@@ -116,6 +116,7 @@ const KNOWN = {
   "tests/test_live_safety.py::test_a_symlinked_settings_directory_is_refused[claude-.claude]": OWN_LIST,
   "tests/test_live_safety.py::test_a_symlinked_settings_file_is_refused_and_its_target_untouched": OWN_LIST,
   "tests/test_status_explain.py::test_applied_rules_belong_to_the_selected_checkout[True]": "`te status` calls it a list recorded as applied, no deny rules",
+  "tests/test_live_hooks.py::test_micro_skills_is_off_by_default_and_learns_nothing": COMMANDS,
   "tests/test_live_hooks.py::test_with_propose_unused_tools_are_proposed_but_nothing_changes_until_applied": COMMANDS,
   "tests/test_live_repos.py::test_a_session_start_says_once_what_carrying_state_over_moved": COMMANDS,
   "tests/test_live_repos.py::test_te_repos_says_which_checkouts_tool_pruning_left_tools_out_of": COMMANDS,
