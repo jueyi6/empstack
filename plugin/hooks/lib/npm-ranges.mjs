@@ -32,8 +32,12 @@ export function isInRange(version, range) {
   const own = version.split(/[-+]/)[0].split(".").map(Number);
   let isRead = true;
   const fits = range.split("||").some((all) => {
-    const spaced = all.trim().replace(/(\S+)\s+-\s+(\S+)/g, ">=$1 <=$2").replace(/([\^~<>=])\s+/g, "$1");
-    return spaced.split(/\s+/).every((comparator) => {
+    const words = all.trim().split(/\s+/);
+    return words.every((word, i) => {
+      // `1.2 - 3`, and a sign that stands apart from its version.
+      if (word === "-" || (i + 1 < words.length && /^[\^~<>=]+$/.test(word))) return true;
+      const before = words[i - 1] ?? "";
+      const comparator = words[i + 1] === "-" ? `>=${word}` : before === "-" ? `<=${word}` : /^[\^~<>=]+$/.test(before) ? before + word : word;
       const [low, high] = bounds(comparator) ?? [];
       if (!low) isRead = false;
       return low && !isBelow(own, low) && isBelow(own, high);

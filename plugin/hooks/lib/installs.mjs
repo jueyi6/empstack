@@ -1,5 +1,5 @@
 // The registry packages a shell command would install, read without running it, and which of them are reported as malware.
-import { projectAt, upward } from "./locks.mjs";
+import { membersNear, namesIn, projectAt, upward } from "./locks.mjs";
 import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
 import { isOwn, isPublic, pypiName, registriesFor, registriesIn } from "./registries.mjs";
@@ -199,7 +199,7 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
 
 // What the manifests of a project ask for, each with the name and range as written, less what a member of the workspace itself is.
-function asksFor(manifests) {
+function asksFor(manifests, members) {
   const read = manifests.flatMap((manifest) => {
     try {
       return [JSON.parse(manifest) ?? {}];
@@ -207,7 +207,7 @@ function asksFor(manifests) {
       return [];
     }
   });
-  const neighbours = new Set(read.map(({ name }) => name));
+  const neighbours = new Set([...members, ...manifests.flatMap(namesIn)]);
   const asked = new Map();
   for (const { dependencies, devDependencies, optionalDependencies } of read)
     for (const [name, spec] of Object.entries({ ...dependencies, ...devDependencies, ...optionalDependencies }))
@@ -246,18 +246,20 @@ function isOutrun(one, versions, { program, lockText, ranges }) {
 async function projectPackages({ dir, program, isUpdate, isNewest, packages: named }, io) {
   // A folder in a variable is known to the shell alone.
   if (dir.includes("$")) return { packages: named, unread: dir };
-  const { file, manifests, isCut, lock, lockText, releases } = (await projectAt(dir, program, io)) ?? {};
+  const { file, manifests, isCut, lock, lockText, releases, members } = (await projectAt(dir, program, io)) ?? {};
   if (!file) return { packages: named };
   const isPython = file.endsWith(".toml");
   if (isPython && (isUpdate || !releases)) return { packages: [], unread: lock ?? file };
-  const asked = isPython ? [] : asksFor(manifests);
+  const pinned = new Map();
+  for (const { name, version } of releases ?? []) pinned.set(name, [...(pinned.get(name) ?? []), String(version)]);
+  // A name can be that of a member which was not looked at, unless the lock names the members or pins it.
+  const isKnown = ({ name }) => !isCut || members.length > 0 || pinned.has(name);
+  const asked = isPython ? [] : asksFor(manifests, members).filter(isKnown);
   const unread = isCut ? file : undefined;
   const newest = (one) => (isNewest ? { ...one, spec: "" } : one);
   if (isUpdate) return { packages: named.length ? named.map((one) => (one.spec ? one : newest(asked.find(({ name }) => name === one.name) ?? one))) : asked.map(newest), unread };
   if (!lock) return { packages: asked, unread };
   if (!releases) return { packages: asked.filter(({ spec }) => EXACT.test(spec)), unread: lock };
-  const pinned = new Map();
-  for (const { name, version } of releases) pinned.set(name, [...(pinned.get(name) ?? []), String(version)]);
   const locked = releases.map(({ name, version, url }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version, url, isLocked: true }));
   // A name that the lock takes from the person's own registry stays with it at any version.
   const own = new Map(releases.filter(({ url }) => url && !isPublic(url)).map(({ name, url }) => [name, url]));
@@ -318,19 +320,22 @@ const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}
 // The releases among these installs that OSV calls malware, the files whose versions could not be told, and the packages a list gave no answer on,
 // with the first error. `isAllOwn` says that every package comes from a registry of the person's own, so none was looked up.
 export async function malwareInstalled(installs, io, home) {
-  const packages = new Map();
+  const wanted = new Map();
   const unread = new Set();
   let hasOwn = false;
   for (const install of installs) {
-    const { dir, isProject, isRun } = install;
+    const { dir, isProject, isRun, isGlobal, program } = install;
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);
-    if (!found.packages.length) continue;
+    // `npm install ui -w web` takes the `ui` that lies beside `web`.
+    const members = install.packages.length && !isRun && !isGlobal && /^(p?npm|yarn|bun)$/.test(program) ? await membersNear(dir, program, io) : [];
+    const packages = found.packages.filter(({ name }) => !members.includes(name));
+    if (!packages.length) continue;
     const registries = { ...(await registriesFor(install.program, [...upward(dir)], home, io)), ...install.registries };
-    for (const one of found.packages) {
+    for (const one of packages) {
       if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
       if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;
-      else packages.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
+      else wanted.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
     }
   }
   const unasked = [];
@@ -340,7 +345,7 @@ export async function malwareInstalled(installs, io, home) {
     error ??= reason;
   };
   const releases = new Map();
-  await eachOf(packages.values(), (one) =>
+  await eachOf(wanted.values(), (one) =>
     versionOf(one, io).then((version) => {
       const release = { ecosystem: one.ecosystem, name: one.name, version };
       if (version && !(Date.now() - cleared.get(keyOf(release)) < DAY)) releases.set(keyOf(release), release);
@@ -357,5 +362,5 @@ export async function malwareInstalled(installs, io, home) {
       }, noAnswer(part.map(({ name, version }) => `${name}@${version}`))),
     ),
   );
-  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !packages.size };
+  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size };
 }

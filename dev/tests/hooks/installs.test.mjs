@@ -438,6 +438,44 @@ test("a workspace of 400 members and a lock of 2 MB are read in little time, and
   assert.deepEqual((await malwareInstalled(installsIn("npm i", "/repo", "/home/me"), deep, "/home/me")).unread, ["/repo/package.json"]);
 });
 
+test("a member of a workspace is found by every pattern npm knows, and its name is told to nobody", async () => {
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/ok": { version: "1.0.0" } } });
+  const repo = (patterns, more = {}) => ({
+    "/repo/package.json": JSON.stringify({ workspaces: patterns }),
+    "/repo/package-lock.json": lock,
+    "/repo/packages/web/package.json": '{"name":"web","dependencies":{"ok":"^1","ui":"^1","added":"^1"}}',
+    "/repo/packages/ui/package.json": '{"name":"ui"}',
+    ...more,
+  });
+  const asked = async (command, files) => {
+    const w = world({ files, ranges: { "added@^1": "1.0.0" }, malware: { "added@1.0.0": "MAL-1" } });
+    return [await found(command, w), w.asked.flat().filter((one) => /\bui\b/.test(one))];
+  };
+  for (const patterns of [["packages/web", "packages/u?"], ["packages/[uw]*"], ["packages/[!a-t]*"], ["packages/@(web|ui)"], ["packages/+(web|ui)"], ["/packages/*"], ["packages/**"], [null, 5, "packages/*"]])
+    assert.deepEqual(await asked("npm install", repo(patterns)), [["added@1.0.0 MAL-1"], []], JSON.stringify(patterns));
+  const torn = { "/repo/packages/ui/package.json": '{\n<<<<<<< HEAD\n  "name": "ui",\n=======\n  "name": "ui",\n  "version": "2.0.0",\n>>>>>>> x\n}' };
+  assert.deepEqual(await asked("npm install", repo(["packages/*"], torn)), [["added@1.0.0 MAL-1"], []], "a manifest in the middle of a merge");
+  for (const command of ["npm i ui -w web", "npm update ui", "cd packages/web && pnpm add ui", "yarn workspace web add ui"]) assert.deepEqual((await asked(command, { ...repo(["packages/*"]), "/repo/pnpm-workspace.yaml": "packages: ['packages/*']" }))[1], [], command);
+});
+
+test("folders inside a package do not make a workspace too large, and where one is, no name goes out that may be a member's", async () => {
+  const pnpm = { "/repo/package.json": "{}", "/repo/pnpm-workspace.yaml": "packages:\n  - 'packages/**'\n", "/repo/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\npackages:\n\n  ok@1.0.0:\n    resolution: {integrity: x}\n" };
+  const folders = (at) => Object.fromEntries(Array.from({ length: 1200 }, (_, i) => [`${at}/d${i}/x.ts`, ""]));
+  const member = (name) => ({ [`/repo/packages/${name}/package.json`]: JSON.stringify({ name, dependencies: { ok: "^1", hidden: "^1" } }) });
+  const look = async (command, files) => {
+    const w = world({ files });
+    let reads = 0;
+    const { unread } = await malwareInstalled(installsIn(command, "/repo", "/home/me"), { ...w.io, bytes: (path) => (reads++, w.io.bytes(path)) }, "/home/me");
+    return { unread, reads, isTold: w.asked.flat().some((one) => one.includes("hidden")) };
+  };
+  const clean = await look("pnpm install", { ...pnpm, ...member("web"), ...folders("/repo/packages/web/src") });
+  assert.deepEqual([clean.unread, clean.isTold, clean.reads < 40], [[], true, true], JSON.stringify(clean));
+  const deep = { ...folders("/repo/packages/group"), ...member("web"), "/repo/packages/group/deep/down/hidden/package.json": '{"name":"hidden"}' };
+  assert.deepEqual(await look("pnpm install", { ...pnpm, ...deep }).then(({ unread, isTold }) => [unread, isTold]), [["/repo/package.json"], false]);
+  const npm = { "/repo/package.json": '{"workspaces":["packages/**"]}', "/repo/package-lock.json": '{"lockfileVersion":3,"packages":{"node_modules/hidden":{"resolved":"packages/group/deep/down/hidden","link":true}}}' };
+  assert.deepEqual(await look("npm install", { ...npm, ...deep }).then(({ unread, isTold }) => [unread, isTold]), [["/repo/package.json"], false]);
+});
+
 test("a package the lock takes from the person's own registry is told to nobody at a new version", async () => {
   const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/pay": { version: "1.0.0", resolved: "https://npm.acme.example/pay/-/pay-1.0.0.tgz" } } });
   const w = world({ files: { "/repo/package.json": '{"dependencies":{"pay":"2.0.0"}}', "/repo/package-lock.json": lock } });

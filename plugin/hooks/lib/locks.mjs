@@ -6,13 +6,13 @@ export function* upward(dir) {
 }
 
 // Each reader gives a release as `{ name, version, url }`, with the address it comes from where the lock names one, or undefined for a format it
-// does not know. What no registry serves (a folder, a repository) is left out.
+// does not know. What no registry serves (a folder, a repository) is left out. npm's names the members of a workspace too, each with `isMember`.
 function npmLock(text) {
   const { packages, dependencies, lockfileVersion = 1 } = JSON.parse(text);
   if (packages)
     return Object.entries(packages)
-      .filter(([path, p]) => path.includes("node_modules/") && p.version && !p.link)
-      .map(([path, p]) => ({ name: p.name ?? path.split("node_modules/").at(-1), version: p.version, url: p.resolved }));
+      .filter(([path, p]) => path.includes("node_modules/") && (p.version || p.link))
+      .map(([path, p]) => ({ name: p.name ?? path.split("node_modules/").at(-1), version: p.version, url: p.resolved, ...(p.link && { isMember: true }) }));
   if (lockfileVersion !== 1) return undefined;
   const all = (deps = {}) =>
     Object.entries(deps).flatMap(([key, p]) => {
@@ -115,37 +115,78 @@ function listedIn(yaml) {
   return [...items.matchAll(/^\s*-\s*['"]?([^'"#\s]+)/gm)].map(([, pattern]) => pattern);
 }
 
-const tidied = (patterns) => patterns.flatMap(spread).map((pattern) => pattern.replace(/^(!?)(?:\.\/)+/, "$1").replace(/\/+$/, ""));
-const patternOf = (part) => new RegExp(`^${part.replace(/[.+^${}()|[\]\\?]/g, "\\$&").replace(/\*\*\/?|\*/g, (stars) => (stars === "*" ? "[^/]*" : ".*"))}$`);
+// `@(a|b)` is `{a,b}`, and the other groups are read as `*`.
+const tidied = (patterns) =>
+  patterns
+    .filter((pattern) => typeof pattern === "string")
+    .map((pattern) => pattern.replace(/@\(([^()]*)\)/g, (_, names) => (names.includes("|") ? `{${names.replaceAll("|", ",")}}` : names)).replace(/[?*+!@]\([^()]*\)/g, "*"))
+    .flatMap(spread)
+    .map((pattern) => pattern.replace(/^(!?)(?:\.?\/)+/, "$1").replace(/\/+$/, ""));
+
+// Whether a list of parts fits a pattern that is a list itself, where a part that `isStar` names stands for any number of them.
+function fits(pattern, parts, isStar, isSame) {
+  let [at, star, from] = [0, -1, 0];
+  for (let i = 0; i < parts.length; ) {
+    if (at < pattern.length && isStar(pattern[at])) [star, from] = [at++, i];
+    else if (at < pattern.length && isSame(pattern[at], parts[i])) [at, i] = [at + 1, i + 1];
+    else if (star >= 0) [at, i] = [star + 1, ++from];
+    else return false;
+  }
+  return pattern.slice(at).every(isStar);
+}
+const isGlob = (part) => /[*?[]/.test(part);
+// `[a-z]` and `[!a-z]` stand for one letter.
+function isLetter(token, letter) {
+  if (token === "?") return true;
+  if (token.length < 3) return token === letter;
+  const [, not, set] = /^\[([!^]?)(.+)\]$/s.exec(token);
+  const isIn = [...set.matchAll(/(.)-(.)|(.)/gs)].some(([, low, high, one]) => (low ? low <= letter && letter <= high : one === letter));
+  return isIn !== Boolean(not);
+}
+const isNamed = (name, part) => (isGlob(part) ? fits(part.match(/\[[!^]?[^\]]+\]|[\s\S]/g), [...name], (token) => token === "*", isLetter) : name === part);
 
 function isCovered(folder, patterns) {
-  const matches = (pattern) => patternOf(pattern).test(folder);
+  const matches = (pattern) => fits(pattern.split("/"), folder.split("/"), (part) => part === "**", (part, name) => isNamed(name, part));
   return patterns.some((p) => !p.startsWith("!") && matches(p)) && !patterns.some((p) => p.startsWith("!") && matches(p.slice(1)));
 }
 
+// 1,000 folders take the engine 1.4 s.
 const MAX_LISTED = 1000;
+const MAX_INSIDE = 200;
 
-// The folders of a workspace's members, looked up on the disk, and whether there were too many to look at.
+// The folders of a workspace's members, looked up on the disk level by level, and whether there were too many to look at. A package seldom
+// holds another one, so fewer folders are looked at inside packages, and leaving some out there does not call the list cut.
 async function memberFolders(root, patterns, io) {
   const found = new Set();
-  let listed = 0;
-  const foldersIn = async (at) => {
-    if (++listed > MAX_LISTED) return [];
-    const entries = await io.entries(root + at);
-    return entries.filter(({ name, kind }) => kind === "dir" && name !== "node_modules" && !name.startsWith(".")).map(({ name }) => `${at}/${name}`);
-  };
-  const go = async (at, [part, ...rest]) => {
+  const seen = new Set();
+  let [listed, inside] = [0, 0];
+  let isCut = false;
+  const step = async ({ at, parts: [part, ...rest], isInside }) => {
     if (part === undefined) {
       if (at && isCovered(at.slice(1), patterns)) found.add(at);
-    } else if (part === "**") {
-      await Promise.all([go(at, rest), foldersIn(at).then((all) => Promise.all(all.map((one) => go(one, [part, ...rest]))))]);
-    } else if (part.includes("*")) {
-      const pattern = patternOf(part);
-      await foldersIn(at).then((all) => Promise.all(all.filter((one) => pattern.test(one.slice(at.length + 1))).map((one) => go(one, rest))));
-    } else await go(part === "." ? at : `${at}/${part}`, rest);
+      return [];
+    }
+    if (part === ".") return [{ at, parts: rest, isInside }];
+    if (!isGlob(part)) return [{ at: `${at}/${part}`, parts: rest, isInside }];
+    if (isInside ? ++inside > MAX_INSIDE : ++listed > MAX_LISTED) {
+      isCut ||= !isInside;
+      return [];
+    }
+    const entries = await io.entries(root + at);
+    const folders = entries.filter(({ name, kind }) => kind === "dir" && name !== "node_modules" && !name.startsWith(".")).map(({ name }) => name);
+    if (part !== "**") return folders.filter((name) => isNamed(name, part)).map((name) => ({ at: `${at}/${name}`, parts: rest, isInside }));
+    const isPackage = at !== "" && entries.some(({ name }) => name === "package.json");
+    return [...(rest.length || isPackage ? [{ at, parts: rest, isInside }] : []), ...folders.map((name) => ({ at: `${at}/${name}`, parts: [part, ...rest], isInside: isInside || isPackage }))];
   };
-  await Promise.all(patterns.filter((p) => !p.startsWith("!")).map((p) => go("", p.split("/"))));
-  return { folders: [...found].map((at) => root + at), isCut: listed > MAX_LISTED };
+  let level = patterns.filter((p) => !p.startsWith("!")).map((p) => ({ at: "", parts: p.split("/"), isInside: false }));
+  while (level.length) {
+    const fresh = level.filter(({ at, parts }) => {
+      const key = `${at}\n${parts.join("/")}`;
+      return !seen.has(key) && seen.add(key);
+    });
+    level = (await Promise.all(fresh.map(step))).flat();
+  }
+  return { folders: [...found].map((at) => root + at), isCut };
 }
 
 // The patterns of the folders under `root` that its workspace takes in, or undefined where it is none.
@@ -157,16 +198,16 @@ async function membersOf(root, program, read) {
   return Array.isArray(patterns) ? tidied(patterns) : undefined;
 }
 
-// The project that an install in `dir` works on: the path and text of its manifest, and where there is a lock file, its path and the releases it
-// pins, or no releases where it cannot be read. A workspace's lock lies at its root, and an npm install there takes what every member asks for:
-// `manifests` holds the texts of all their manifests, and `isCut` says that some were left out.
-export async function projectAt(dir, program, io) {
-  const read = async (path) => {
-    const bytes = await io.bytes(path);
-    return bytes && new TextDecoder().decode(bytes);
-  };
+const readerOf = (io) => async (path) => {
+  const bytes = await io.bytes(path);
+  return bytes && new TextDecoder().decode(bytes);
+};
+const isPython = (program) => program === "uv" || program === "poetry";
+
+// The nearest project above `dir`: the text of its manifest, its folders from the root of its workspace down, and the workspace's patterns.
+async function projectNear(dir, program, read) {
   for (const at of upward(dir)) {
-    const file = `${at}/${program === "uv" || program === "poetry" ? "pyproject.toml" : "package.json"}`;
+    const file = `${at}/${isPython(program) ? "pyproject.toml" : "package.json"}`;
     const manifest = await read(file);
     if (manifest === undefined) continue;
     const folders = [at];
@@ -177,17 +218,51 @@ export async function projectAt(dir, program, io) {
       folders.unshift(root);
       patterns = members;
     }
-    const isNpm = file.endsWith(".json");
-    const members = isNpm && patterns?.length ? await memberFolders(folders[0], patterns, io) : { folders: [], isCut: false };
-    const manifests = isNpm ? (await Promise.all([...new Set([...folders, ...members.folders])].map((folder) => read(`${folder}/package.json`)))).filter(Boolean) : [];
-    const project = { file, manifests, isCut: members.isCut };
-    for (const folder of folders)
-      for (const name of TAKEN[program]) {
-        const text = await read(`${folder}/${name}`);
-        // An empty yarn.lock only marks a project's root.
-        if (text?.trim()) return { ...project, lock: `${folder}/${name}`, lockText: text, releases: releasesIn(name, text) };
-      }
-    return project;
+    return { file, folders, patterns };
   }
   return undefined;
+}
+
+// The folders a project's settings lie in, from the root of its workspace down.
+export const projectFolders = async (dir, program, io) => (await projectNear(dir, program, readerOf(io)))?.folders ?? [dir];
+
+// The texts of all manifests of an npm workspace, or of the one project, and whether some were left out.
+async function manifestsOf({ folders, patterns }, io) {
+  const members = patterns?.length ? await memberFolders(folders[0], patterns, io) : { folders: [], isCut: false };
+  const texts = await Promise.all([...new Set([...folders, ...members.folders])].map((folder) => readerOf(io)(`${folder}/package.json`)));
+  return { manifests: texts.filter(Boolean), isCut: members.isCut };
+}
+
+// What a manifest calls itself. One left in the middle of a merge can hold several names.
+export function namesIn(manifest) {
+  try {
+    return [JSON.parse(manifest)?.name];
+  } catch {
+    return [...manifest.matchAll(/"name"\s*:\s*"([^"]+)"/g)].map(([, name]) => name);
+  }
+}
+
+// The names of the packages that lie in the same npm workspace as `dir`, or none where it is in no workspace.
+export async function membersNear(dir, program, io) {
+  const project = await projectNear(dir, program, readerOf(io));
+  return project?.patterns?.length ? (await manifestsOf(project, io)).manifests.flatMap(namesIn) : [];
+}
+
+// The project that an install in `dir` works on: the path of its manifest, and where there is a lock file, its path and the releases it pins, or no
+// releases where it cannot be read. A workspace's lock lies at its root, and an npm install there takes what every member asks for: `manifests` holds
+// the texts of all their manifests, `isCut` says that some were left out, and `members` holds the names that the lock knows them by.
+export async function projectAt(dir, program, io) {
+  const read = readerOf(io);
+  const near = await projectNear(dir, program, read);
+  if (!near) return undefined;
+  const project = { file: near.file, members: [], ...(isPython(program) ? { manifests: [], isCut: false } : await manifestsOf(near, io)) };
+  for (const folder of near.folders)
+    for (const name of TAKEN[program]) {
+      const text = await read(`${folder}/${name}`);
+      // An empty yarn.lock only marks a project's root.
+      if (!text?.trim()) continue;
+      const releases = releasesIn(name, text);
+      return { ...project, lock: `${folder}/${name}`, lockText: text, releases: releases?.filter((one) => !one.isMember), members: releases?.filter((one) => one.isMember).map((one) => one.name) ?? [] };
+    }
+  return project;
 }
