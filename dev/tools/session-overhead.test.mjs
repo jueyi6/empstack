@@ -26,6 +26,7 @@ test("each text empstack injects today is its own, by the names cues.mjs gives",
   const texts = {
     "session-note": NOTE,
     meter: `${meterNote(45_000, 267_000)}.`,
+    "plan-use": "Plan use: 83% of the 5-hour limit, resets in 2 h.",
     "compact-trust": "Actual tool results outrank plans or claims in the summary.",
     "repo-map": "# Repository map\nRanked key files and symbols",
     nudge: "Process check (automated): so far you've made 5 edits",

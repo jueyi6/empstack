@@ -68,6 +68,7 @@ export const CUES = [
   { id: "session-note", is: SESSION_NOTE, names: indexed, used: any(skill("empstack:empstack"), opensAny), act: "a file the note names opened, or Skill empstack:empstack called by the model" },
   { id: "pick-model", is: /^Start `claude -p` at /, used: isHaiku, act: "a `claude` command on Haiku", weak: "most sessions start no `claude` command" },
   { id: "memory-note", is: /^Persistent memory: /, names: (t) => [/`([^`]+)`/.exec(t)?.[1]], used: (act, s) => EDITS.has(act.name) && namesAny(act, s), act: "a write in the memory folder", weak: "few sessions learn something worth saving" },
+  { id: "plan-use", is: /^Plan use: / },
   { id: "switches-set", is: /^empstack switches: / },
   { id: "facts", is: /^# repo operating manual \(/, names: quoted, used: namesAny, act: "a tool call with a path or command the facts quote", weak: "the model may know it from the repository" },
   { id: "repo-map", is: /^# Repository map\n/, names: (t) => [...t.matchAll(/[\w./-]+\.\w{1,5}\b/g)].map((m) => m[0]), used: namesAny, act: "a tool call with a file the map lists", weak: "the model may find it by search" },
