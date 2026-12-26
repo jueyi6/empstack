@@ -1,4 +1,5 @@
 // Which loose skills a shell command runs a file of, read without running it.
+import { fits as follows } from "./globs.mjs";
 import { upward } from "./locks.mjs";
 import { claudeDir as claudeDirOf } from "./paths.mjs";
 import { fromPowerShell, programOf, splitFindExpression, spread, unwrapped, words, WRAPPERS } from "./shell-commands.mjs";
@@ -74,6 +75,32 @@ const LOOKERS = list(
 );
 const LOADED_BY = /^(?:-c|-r|--(?:config|require|import|loader|rulesdir|plugin|resolve-plugins|settings)\b)/;
 const isWord = (arg) => arg && !/^-|^\d*</.test(arg);
+// Of an interpreter's options, those that take the next word and those that take none. Behind any other the script cannot be told.
+const PYTHON = /^(?:python[\d.]*|pythonw|py)$/;
+const OPTIONS = [
+  [SHELL, /^[-+][a-z]*[oO]$|^--(?:rcfile|init-file)$/, /^[-+][a-z]+$|^--(?:login|posix|norc|noprofile)$/],
+  [PYTHON, /^-[A-Za-z]*[XW]$/, /^-[bBdEiIOPqsSuvx]+$|^-\d[\d.]*$/],
+  [/^node$/, /^-[rC]$|^--(?:require|import|env-file|env-file-if-exists|loader|experimental-loader|conditions|title)$/, /^--(?:no-[\w-]+|enable-source-maps|trace-[\w-]+|experimental-[\w-]+|expose-gc)$/],
+  [/^(?:bun|deno)$/, /^-[rc]$|^--(?:preload|env-file|cwd|config|import-map|filter)$/, /^-A$|^--(?:bun|silent|smol|hot|watch|no-[\w-]+|allow-[\w-]+)$/],
+  [/^(?:pwsh|powershell)$/, /^-(?:ep|ex\w*|w\w*|inputformat|outputformat|version|configurationname)$/i, /^-(?:f|file|nop\w*|noni\w*|nol\w*|noe\w*|sta|mta|login)$/i],
+  [/^perl$/, /^-I$/, /^-[wWtTnpl]+$/],
+  [/^ruby$/, /^-[rIC]$/, /^-[wWnpl]+$/],
+  [/^php$/, /^-[dc]$/, /^-[fqn]$/],
+];
+// Where an interpreter's script stands, or its `-m`. -1 where that is not known.
+function scriptAt(program, args, from = 0) {
+  const [, takes, plain] = OPTIONS.find(([name]) => name.test(program)) ?? [];
+  for (let i = from; i < args.length; i++) {
+    const arg = args[i];
+    if (PYTHON.test(program) && /^-[bBdEiIOPqsSuvx]*m$/.test(arg)) return i;
+    if (isWord(arg)) return /^\$(?:\{\w+\}|\w+)$/.test(arg) ? -1 : i;
+    if (takes?.test(arg)) i++;
+    else if (!plain?.test(arg) && !/^--[\w-]+=/.test(arg)) return -1;
+  }
+  return -1;
+}
+// A script of the project's that is named for looking files over.
+const LOOKS = /(?:^|[:_-])(?:lint|format|fmt|prettier|eslint|stylelint|biome|spell\w*|markdownlint)(?:$|[:_-])/i;
 
 // Where a program's own script or tool stands among its words, when what follows is only handed to it. -1 where a file named there may be run.
 function toolAt(program, args) {
@@ -84,7 +111,7 @@ function toolAt(program, args) {
   if (at < 0 || word.startsWith("$()") || /[{*]/.test(word)) return -1;
   if (/^(?:npx|bunx|pnpx|uvx)$/.test(program)) return looker(at);
   if (/^(?:npm|pnpm|yarn|bun)$/.test(program) && /^(?:exec|x|dlx)$/.test(word)) return looker(next(at + 1));
-  if (/^(?:npm|pnpm|yarn)$/.test(program)) return args.indexOf("--", at);
+  if (/^(?:npm|pnpm|yarn)$/.test(program)) return LOOKS.test(/^run(?:-script)?$/.test(word) ? (args[next(at + 1)] ?? "") : word) ? args.indexOf("--", at) : -1;
   if (program === "uv") {
     const script = word === "run" ? next(at + 1) : -1;
     if (script < 0) return -1;
@@ -93,9 +120,10 @@ function toolAt(program, args) {
     return inner >= 0 ? script + 1 + inner : /\.py$/.test(own) ? script : looker(script);
   }
   if (!SHELL.test(program) && !INTERPRETER.test(program)) return -1;
-  if (args[at - 1] === "-m") return looker(at);
-  if (/^(?:bun|deno)$/.test(program) && /^(?:run|test|task|eval|repl|serve|bench)$/.test(word)) return word === "run" ? next(at + 1) : -1;
-  return at;
+  const script = scriptAt(program, args);
+  if (/m$/.test(args[script]) && args[script].startsWith("-")) return looker(script + 1);
+  if (/^(?:bun|deno)$/.test(program) && /^(?:run|test|task|eval|repl|serve|bench)$/.test(args[script])) return args[script] === "run" ? scriptAt(program, args, script + 1) : -1;
+  return script;
 }
 // npx and bunx run what follows them, so here they are programs of their own.
 const WRAPPED = new Map([...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"));
@@ -175,11 +203,11 @@ const piecesOf = (word) =>
 // Whether a folder's name, or a script's beside the skills, can be what a pattern or an unresolved variable in `pattern` stands for.
 export function fits(name, pattern, isFile = false) {
   if (name.startsWith(".") || name === "synced" || (isFile && (!pattern.includes(".") || TEXT.test(name)))) return false;
-  return matched(pattern).test(name);
+  return matched(pattern)(name);
 }
 function matched(pattern) {
-  const source = pattern.replace(/\$(?:\{[^}]*\}|\w+)/g, "*").replace(/[\\^$.|+(){}[\]]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".").replace(/\\\[!?(.*?)\\\]/g, ".");
-  return new RegExp(`^${source}$`, "i");
+  const tokens = pattern.replace(/\$(?:\{[^}]*\}|\w+)/g, "*").replace(/\[[^\]]*\]/g, "?").toLowerCase();
+  return (name) => follows([...tokens], [...name.toLowerCase()], (token) => token === "*", (token, letter) => token === "?" || token === letter);
 }
 
 // Where a skill's folder can lie too when it is not at `path`, as after `cd "$(git rev-parse --show-toplevel)"`: in `cwd` and the folders above.
@@ -193,6 +221,24 @@ function valueOf(args, short, long) {
   const at = args.findIndex((arg) => arg.startsWith(short) || arg === long || arg.startsWith(`${long}=`));
   if (at < 0) return undefined;
   return args[at] === short || args[at] === long ? args[at + 1] : args[at].slice(args[at].startsWith("--") ? long.length + 1 : short.length);
+}
+
+// Where the parenthesis or brace that opens at `from` in a PowerShell text closes, or the text's end.
+function closing(text, from) {
+  const pieces = /"(?:[^"`]|`[\s\S])*"|'[^']*'|`[\s\S]|<#[\s\S]*?#>|(?<=[\s;(){}])#[^\n]*|[(){}]/g;
+  pieces.lastIndex = from;
+  let depth = 0;
+  for (let piece; (piece = pieces.exec(text)); ) {
+    if (/^[({]$/.test(piece[0])) depth++;
+    else if (/^[)}]$/.test(piece[0]) && !--depth) return piece.index;
+  }
+  return text.length;
+}
+// The names a PowerShell function gives its arguments: `[Parameter(Mandatory)][string]$f, $n = 1`.
+function takes(list) {
+  let plain = list;
+  for (let i = 0; i < 4; i++) plain = plain.replace(/\([^()]*\)|\{[^{}]*\}/g, "");
+  return [...plain.matchAll(/(?:^|,)[^,$]*\$(\w+)/g)].map(([, name], i) => `${name}=$${i + 1}\n`).join("");
 }
 
 // The folder an archive is opened in; undefined where it is packed or listed.
@@ -238,15 +284,22 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
   const loose = [];
   // The shell functions by name, each as its words, and the words that `$@` stands for.
   const functions = new Map();
+  const bodies = [];
+  // The variables nobody resolved whose folder something was copied to. Such a folder is one of its own, `/$NAME`.
+  const unknown = new Set();
   let depth = 0;
-  let calls = 0;
+  let entered = 0;
   let positional = [];
   let from = cwd;
   let before = cwd;
   const pushed = [];
 
-  const filled = (word) => (names.size ? word.replace(/\$(?:\{(\w+)(?:\[[^\]]*\]|%[^{}]*)?\}|(\w+|[@*]))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
-  const pathOf = (word) => gathered(spread(word).map((one) => absolute(HOME_NAME.test(one) ? one : one.replace(UNKNOWN_ROOT, "."), from, home)));
+  // A value made of itself again and again is left as it is written.
+  const kept = (text, word) => (text.length > Math.max(20_000, word.length) ? word : text);
+  const filled = (word) => (names.size && word.includes("$") ? kept(word.replace(/\$(?:\{(\w+)(?:\[[^\]]*\]|%[^{}]*)?\}|(\w+|[@*]))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as), word) : word);
+  const variableOf = (word) => /^\$\{?(\w+)\}?(?=\/|$)/.exec(word)?.[1];
+  const rooted = (one) => (HOME_NAME.test(one) ? one : unknown.has(variableOf(one)) ? `/${one.replace(/^\$\{(\w+)\}/, "$$$1")}` : one.replace(UNKNOWN_ROOT, "."));
+  const pathOf = (word) => gathered(spread(word).map((one) => absolute(rooted(one), from, home)));
   const skillsAt = (path) => spread(path).flatMap(skillAt);
   const skillAt = (path) => {
     const own = SKILL_FOLDER.exec(path)?.[1];
@@ -254,7 +307,8 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
     const [theirs] = (path.toLowerCase().startsWith(chosen.toLowerCase()) && CHOSEN.exec(path.slice(chosen.length))) || [];
     if (theirs) return [path.slice(0, chosen.length) + theirs];
     if (copies.size) for (let at = path; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) if (copies.has(at)) return copies.get(at);
-    return loose.filter(({ folder, name }) => (path === folder ? !name : path.startsWith(`${folder}/`) && !/^\/(?:node_modules|\.venv|venv)\//.test(path.slice(folder.length)) && (!name || name.test(path.slice(folder.length + 1).split("/")[0])))).flatMap(({ skills }) => skills);
+    const isUnder = (folder) => path === folder || path.startsWith(`${folder}/`);
+    return loose.filter(({ folder, name, except }) => !(except && isUnder(except)) && (path === folder ? !name : path.startsWith(`${folder}/`) && !/^\/(?:node_modules|\.venv|venv)\//.test(path.slice(folder.length)) && (!name || name(path.slice(folder.length + 1).split("/")[0])))).flatMap(({ skills }) => skills);
   };
   const skillsIn = (word) =>
     copies.size || loose.length || /skills/i.test(word) || /skills/i.test(from)
@@ -272,18 +326,19 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
     }
   };
 
-  function copied(sources, to, skills, isRsync = false) {
-    // `$T/a.js` is looked for in the folder the command stands in, so a copy to `$T` alone is noted there too.
-    const files = to.flatMap((file) => (/^\$(?:\w+|\{\w+\})$/.test(file) ? [file, `${file}/`] : [file]));
-    for (const path of files.flatMap((file) => spread(pathOf(file)))) {
-      // A copy into the folder the command stands in is known by its own name alone.
-      const isAround = `${absolute(".", from, home)}/`.startsWith(`${path}/`);
+  function copied(sources, to, skills, program = "") {
+    for (const file of to) if (!HOME_NAME.test(file) && variableOf(file)) unknown.add(variableOf(file));
+    const here = absolute(".", from, home);
+    for (const folder of to.flatMap((file) => spread(pathOf(file)))) {
+      // A copy into the folder the command stands in, or one above it, is known by its own name alone. From above, the folder itself stays as it was.
+      const isAround = `${here}/`.startsWith(`${folder}/`);
+      const except = here === folder ? undefined : here;
       for (const source of isAround ? sources.flatMap(spread) : []) {
         const name = source.replace(/\/+$/, "").split("/").at(-1);
-        if (name === "." || /^\*+$/.test(name) || (isRsync && source.endsWith("/"))) loose.push({ folder: path, skills });
-        else if (/[*?[]/.test(name)) loose.push({ folder: path, name: matched(name), skills });
+        if (name === "." || /^\*+$/.test(name) || /^(?:x|robo)copy$/.test(program) || (program === "rsync" && source.endsWith("/"))) loose.push({ folder, except, skills });
+        else if (/[*?[]/.test(name)) loose.push({ folder, except, name: matched(name), skills });
       }
-      for (const at of [...(isAround ? [] : [path]), ...sources.flatMap(spread).map((source) => `${path}/${source.replace(/\/+$/, "").split("/").at(-1)}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
+      for (const at of [...(isAround ? [] : [folder]), ...sources.flatMap(spread).map((source) => `${folder}/${source.replace(/\/+$/, "").split("/").at(-1)}`)]) copies.set(at, [...(copies.get(at) ?? []), ...skills].slice(0, 100));
     }
   }
 
@@ -325,7 +380,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
 
   // What `$1`, `$2` and `$@` stand for from here on.
   function bind(words) {
-    positional = words;
+    positional = words.slice(0, 1000);
     for (let i = 1; i < 10; i++) if (words[i - 1] === undefined) names.delete(String(i));
       else names.set(String(i), words[i - 1]);
     for (const all of ["@", "*", "args"]) if (words.length) names.set(all, gathered(words.slice(0, 100)));
@@ -366,11 +421,14 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
       args.forEach((arg, i) => (args[i] = arg === mark ? each : arg.replaceAll(mark, "*")));
     }
     const body = functions.get(first.toLowerCase());
-    if (body && depth < 5 && calls++ < 200) {
+    // A function called in many places is read each time, up to a limit.
+    if (body && depth < 5 && entered + body.words.length < 50_000) {
+      entered += body.words.length + 20;
+      body.isRead = true;
       const kept = positional;
       bind(isPowerShell ? args.filter((arg) => !arg.startsWith("-")) : args);
       depth++;
-      scanWords(body);
+      scanWords(body.words);
       depth--;
       bind(kept);
       return named;
@@ -405,7 +463,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
     }
     if (/^(?:read|mapfile|readarray)$/.test(program) && (fed.length || inner.length)) for (const name of plain) names.set(name, gathered([...fed, ...inner].slice(0, 100)));
     const into = program === "cp" ? valueOf(args, "-t", "--target-directory") : undefined;
-    if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.filter((arg) => arg !== (into ?? plain.at(-1))), [into ?? plain.at(-1)], named, program === "rsync");
+    if (COPIES.has(program) && named.length && plain.length > 1) copied(plain.filter((arg) => arg !== (into ?? plain.at(-1))), [into ?? plain.at(-1)], named, program);
     const opened = openedIn(program, args);
     if (opened && (named.length || fed.length)) copies.set(pathOf(opened), [...named, ...fed]);
     brought(program, args, { to, into, opened, plain });
@@ -485,14 +543,14 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
   const reads = (code, skills) => skills.length && copied([], piecesOf(` ${code}`).filter((piece) => /[./]\w/.test(piece) && !piece.startsWith("-")).slice(0, 200), skills);
 
   // The text a heredoc carries, for the commands on its line that run it or write it to a file.
-  function bodyOf(line, body) {
+  function bodyOf(line, body, script) {
     for (const { to, from: at, isShell, isFed, program } of line) {
       if (!isFed && !to.length) continue;
       const kept = from;
       from = at;
       const skills = [...new Set(piecesOf(` ${body}`).filter((piece) => to.length || !TEXT.test(piece)).flatMap(skillsIn))];
       if (to.length && skills.length) copied([], to, skills);
-      if (isFed && isShell) scan(body);
+      if (isFed && isShell) scan(script);
       else if (isFed) {
         const here = skillsAt(absolute(".", from, home));
         if (isReading(program, body, here.length > 0)) reads(body, skills);
@@ -529,21 +587,39 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
 
   // PowerShell's functions are noted and taken out, since their braces are gone once the text is read as a shell's.
   function withoutFunctions(text) {
-    const starts = /(^|[;\n{}][ \t]*)function\s+([\w-]+)\s*(?:\(([^()]*)\)\s*)?\{(?:\s*param\s*\(([^()]*)\))?/gi;
+    const starts = /(^|[;\n{}][ \t]*)function\s+(?:\w+:)?([\w-]+)\s*(?=[({])/gi;
     let out = "";
     let last = 0;
     for (let start; (start = starts.exec(text)); ) {
-      let depth = 1;
-      let end = starts.lastIndex;
-      for (; end < text.length && depth; end++) depth += text[end] === "{" ? 1 : text[end] === "}" ? -1 : 0;
-      if (depth) break;
-      const takes = [...(start[3] ?? start[4] ?? "").matchAll(/\$(\w+)/g)].map(([, name], i) => `${name}=$${i + 1}\n`).join("");
-      functions.set(start[2].toLowerCase(), words(takes + shellOf(text.slice(starts.lastIndex, end - 1)).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/")));
+      let at = starts.lastIndex;
+      let taken = "";
+      if (text[at] === "(") {
+        const end = closing(text, at);
+        taken = text.slice(at + 1, end);
+        at = end + 1 + /^\s*/.exec(text.slice(end + 1, end + 200))[0].length;
+      }
+      if (text[at] !== "{") continue;
+      const end = closing(text, at);
+      if (end >= text.length) break;
+      let body = text.slice(at + 1, end);
+      const [head] = /^\s*(?:\[[^\]\n]*\]\s*)*param\s*(?=\()/i.exec(body) ?? [];
+      if (head) {
+        const close = closing(body, head.length);
+        taken = body.slice(head.length + 1, close);
+        body = body.slice(close + 1);
+      }
+      define(start[2], words(takes(taken) + shellOf(body).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/")));
       out += text.slice(last, start.index) + start[1];
-      starts.lastIndex = last = end;
+      starts.lastIndex = last = end + 1;
     }
     return out + text.slice(last);
   }
+
+  const define = (name, words) => {
+    const body = { words, from, isRead: false };
+    functions.set(name.toLowerCase(), body);
+    bodies.push(body);
+  };
 
   // `name() { ... }` or `function name { ... }` at `i`: its name, the words between the braces and where they end.
   function functionAt(tokens, i) {
@@ -599,7 +675,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
       const next = tokens[i + 1];
       const defined = typeof word === "string" && !at.given.length && !at.list ? functionAt(tokens, i) : undefined;
       if (defined) {
-        functions.set(defined.name.toLowerCase(), defined.body);
+        define(defined.name, defined.body);
         i = defined.end;
       } else if (typeof word === "string") at.given.push(word);
       // `2>&1` and `&> file` are no operators.
@@ -616,7 +692,7 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
         const isAfterPipe = tokens[i - 1]?.op === "|";
         if (word.op === "|" && !isAfterPipe && next?.op !== "|") at.fed = at.piped;
         else if (!isAfterPipe || word.op === "|") at.fed = [];
-        if (word.op === "\n") for (const body of word.bodies ?? []) bodyOf(at.line, body);
+        if (word.op === "\n") for (const [i, body] of (word.bodies ?? []).entries()) bodyOf(at.line, body, word.scripts[i]);
         if (word.op === "\n") at.line = [];
       }
     }
@@ -627,5 +703,11 @@ export function readRuns(whole, cwd, home, isPowerShell = false, claudeDir = cla
   const text = spelledOut(isPowerShell ? joined(whole) : whole, claudeDir);
   // A `\` before a letter parts a Windows path; bash's own escapes stand before other characters.
   scan((isPowerShell ? shellOf(withoutFunctions(text)) : text).replace(/\\(?=[^\s"'`$;&|()<>\\])/g, "/"));
+  // What `trap` or a name put together calls. Reading one can define more.
+  for (const body of bodies) {
+    if (body.isRead) continue;
+    from = body.from;
+    scanWords(body.words);
+  }
   return { skills: [...found], handed: [...handed], fresh: [...fresh] };
 }

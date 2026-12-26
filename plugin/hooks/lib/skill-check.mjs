@@ -351,8 +351,10 @@ async function reviewed({ name, isFile, language = "English", model = "opus", ef
 // Nobody can tell a cache Python left here from one that somebody put there and that differs from its source, so it is
 // cleared at every use. What cannot be removed is given back.
 async function clearPythonCache(dir, caches, io) {
-  const isGone = await Promise.all(caches.map((path) => io.remove(`${dir}/${path}`).then(() => true, () => false)));
-  return caches.filter((_, i) => !isGone[i]);
+  const left = [];
+  // A virtual environment can hold tens of thousands.
+  await eachOf(caches, (path) => io.remove(`${dir}/${path}`).catch(() => left.push(path)));
+  return left;
 }
 
 const folderKey = async (dir) => `folder-${hex(await sha256(utf8.encode(dir)))}`;

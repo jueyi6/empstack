@@ -3,16 +3,21 @@ import { WRAPPERS as TAKE_VALUES, list } from "./te/shell-edits.mjs";
 
 const ORDINARY = /[^\s'"$`#\\()<>;|&]*/y;
 const PLAIN = /[^$`\\]*/y;
+// Heredocs inside the substitutions of heredocs, read this deep.
+const MAX_LEVELS = 20;
 
 // Shell words, quotes removed. An operator (`;`, `&&`, `||`, `|`, `&`, newline, a parenthesis) is its own word.
 // A substitution, even inside double quotes, opens as `$(` and closes as `$)`, whichever way it is written.
 // A heredoc's body is no command: the newline that ends its line carries it as `bodies`, and what the shell runs inside
-// it, as in `$(npm test)`, follows as a line of its own, unless its tag is quoted. A here-string's
-// `<<<` is its own word. Text glued behind a substitution goes on a word that starts with `$()`: `"$(pwd)/.."` ends in `$()/..`.
-export function words(command, isBody = false) {
+// it, as in `$(npm test)`, follows as a line of its own, unless its tag is quoted. `scripts` holds the bodies without those: a shell that
+// reads one gets only what they print. A here-string's `<<<` is its own word. Text glued behind a substitution goes on a word that starts with `$()`: `"$(pwd)/.."` ends in `$()/..`.
+// `level` counts the heredocs around a body, 0 for a command.
+export function words(command, level = 0) {
   const out = [];
+  // A body without its substitutions, whose first one still open begins at `cut`.
+  let [plain, last, cut] = ["", 0, 0];
   // The quotes, substitutions and `$((` open at this point, innermost last, below them `<<` in a heredoc's body.
-  const open = isBody ? ["<<"] : [];
+  const open = level ? ["<<"] : [];
   // For each open `$((` or `((`, the parentheses open inside it.
   const arithmetic = [];
   // Heredocs opened on this line, each body read after its newline.
@@ -80,16 +85,20 @@ export function words(command, isBody = false) {
       i += 2;
     } else if (isSubstitution || c === "(") {
       const opener = isSubstitution || command[i - 1] === "<" || command[i - 1] === ">" ? "$(" : "(";
+      if (inner === "<<") cut = i;
       if (isSubstitution) i++;
       open.push(opener);
       op(opener);
     } else if (c === ")") {
       if (inner === "(" || inner === "$(") open.pop();
       op(inner === "$(" ? "$)" : c);
+      if (inner === "$(" && open.at(-1) === "<<") [plain, last] = [plain + command.slice(last, cut), i + 1];
     } else if (c === "`") {
+      if (inner === "<<") cut = i;
       if (inner === "`") open.pop();
       else open.push("`");
       op(inner === "`" ? "$)" : "$(");
+      if (inner === "`" && open.at(-1) === "<<") [plain, last] = [plain + command.slice(last, cut), i + 1];
     } else if (c === "<" && command[i + 1] === "<" && inner !== "((") {
       // `<<TAG`, `<<-TAG`, `<<'TAG'`. Any other `<<` opens no heredoc, so the lines after it stay scanned.
       let j = i + 2;
@@ -117,6 +126,7 @@ export function words(command, isBody = false) {
       i = j - 1;
     } else if (c === "\n" && heredocs.length) {
       const bodies = [];
+      const scripts = [];
       const run = [];
       for (const { tag, dash, isRead } of heredocs.splice(0)) {
         const lines = [];
@@ -130,10 +140,14 @@ export function words(command, isBody = false) {
         }
         const body = lines.join("\n");
         bodies.push(body);
-        if (isRead && /\$\(|`/.test(body)) run.push(...substitutionsIn(body), { op: "\n" });
+        const inside = isRead && level < MAX_LEVELS && /\$\(|`/.test(body) ? words(body, level + 1) : undefined;
+        scripts.push(inside?.plain ?? body);
+        // One left open would take in the lines below the heredoc.
+        if (inside?.isClosed) for (const word of inside) run.push(word);
+        if (inside?.isClosed) run.push({ op: "\n" });
       }
       end();
-      out.push({ op: "\n", bodies });
+      out.push({ op: "\n", bodies, scripts });
       for (const word of run) out.push(word);
     } else if (/\s/.test(c) && c !== "\n") end();
     else if (c === "\n" || c === ";" || c === "|" || c === "&") op(c);
@@ -148,14 +162,11 @@ export function words(command, isBody = false) {
     }
   }
   end();
+  if (level) {
+    out.isClosed = open.length === 1;
+    if (out.isClosed) out.plain = plain + command.slice(last);
+  }
   return out;
-}
-
-// One left open would take in the lines below the heredoc.
-function substitutionsIn(body) {
-  const all = words(body, true);
-  const left = all.reduce((depth, { op }) => depth + (op === "$(" ? 1 : op === "$)" ? -1 : 0), 0);
-  return left ? [] : all;
 }
 
 // Words with braces as the words they stand for: `{a,b}/c` is `a/c` and `b/c`.
@@ -194,7 +205,7 @@ function* simpleCommands(command, hasSubshells = false) {
       if (w.op === "$)") {
         yield* endLine();
         ({ line, argv } = interrupted.pop());
-      } else if (w.op === "\n") yield* endLine(w.bodies);
+      } else if (w.op === "\n") yield* endLine(w.scripts);
     }
   }
   for (;;) {

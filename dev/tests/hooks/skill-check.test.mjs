@@ -8,6 +8,7 @@ import { inflate, unpack } from "../../../plugin/hooks/lib/inflate.mjs";
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
 import { readRuns, skillsRun } from "../../../plugin/hooks/lib/skill-runs.mjs";
 import { canAskOutside, canRun, denial, question, told, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
+import { shellCommands } from "../../../plugin/hooks/lib/shell-commands.mjs";
 
 const DIR = "/home/me/.claude/skills/typescript-config-check";
 const bytes = (value) => new Uint8Array(typeof value === "string" ? Buffer.from(value) : value);
@@ -700,6 +701,66 @@ test("a skill's files copied by a pattern, started through PowerShell or run ins
     assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [], command);
 });
 
+test("a function's body is read where no call of it was recognised", () => {
+  const X = "/home/me/.claude/skills/x";
+  const chain = Array.from({ length: 8 }, (_, i) => `f${i}() { f${i + 1}; }; `).join("");
+  for (const command of [`cleanup() { bash ${X}/stop.sh; }; trap cleanup EXIT; npm test`, `run_a() { node ${X}/a.js; }; for t in a b; do run_$t; done`, `cmd_go() { node ${X}/a.js; }; "cmd_$1"`, `${chain}f8() { node ${X}/a.js; }; f0`])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
+  for (const command of [`function Run { python ${X}/a.py }; Set-Alias r Run; r`, `function Run { python ${X}/a.py }; Start-Job -ScriptBlock \${function:Run}`, `function Run {\n Write-Host "}" # }\n python ${X}/a.py\n}\nRun`, `function Run { param([Parameter(Mandatory)][string]$f) python $f }; Run ${X}/a.py`, `function Run {\n [CmdletBinding()]\n param(\n  [Parameter(Mandatory = $true, Position = 0)] [string] $f,\n  $n = $(Get-Date)\n )\n python $f\n}\nRun ${X}/a.py 3`])
+    assert.deepEqual(readRuns(command, "/repo", "/home/me", true).skills, [X], command);
+  assert.deepEqual(skillsRun(`usage() { echo "see ${X}/a.js"; }; npm test`, "/repo", "/home/me"), []);
+});
+
+test("a skill copied to a folder nobody can name, or beside the project, is not what the project runs", () => {
+  const X = "/home/me/.claude/skills/x";
+  for (const command of [
+    `T=$(mktemp -d); cp -r ${X}/. $T; npm test`,
+    `cp -r ${X}/* "$BUILD_DIR"; pytest`,
+    `for d in ~/.claude/skills/*/; do cp -r $d $DEST; done; npm test`,
+    `cp -r ~/.claude/skills/* "$DEST" && docker compose up`,
+    `cp ${X}/* ..; npm test`,
+    `cp -r ${X}/* ~/; node app.js`,
+  ])
+    assert.deepEqual(skillsRun(command, "/home/me/app", "/home/me"), [], command);
+  assert.deepEqual(readRuns(`Copy-Item ${X}/* -Destination $backup -Recurse; npm test`, "/repo", "/home/me", true).skills, []);
+  for (const command of [
+    `T=$(mktemp -d); cp ${X}/a.js $T; node $T/a.js`,
+    `cp -r ${X}/. "$T/"; cd "$T" && npm test`,
+    `cp ${X}/a.js \${OUT}; node \${OUT}`,
+    `cp -r ${X}/* "$T"; bash $T/deep/run.sh`,
+    `cp ${X}/* ..; node ../a.js`,
+    `cp ${X}/* ..; cd .. && node a.js`,
+    `xcopy ${X} . /E; python a.py`,
+    `robocopy ${X} . /E; python a.py`,
+  ])
+    assert.deepEqual(skillsRun(command, "/repo", "/home/me"), [X], command);
+});
+
+test("a command made to be slow to read is read in little time", () => {
+  const X = "/home/me/.claude/skills/x";
+  let nested = "echo hi";
+  for (let i = 18; i; i--) nested = `bash <<T${i}\n$(${nested}\n)\nT${i}`;
+  let deep = "echo hi";
+  for (let i = 3000; i; i--) deep = `cat <<T${i}\n$(${deep}\n)\nT${i}`;
+  const body = 'echo "$1" | tee -a log.txt\n'.repeat(400);
+  for (const [name, command] of Object.entries({
+    nested,
+    deep,
+    stars: `cp ${X}/${"a*".repeat(6)}b . ; node ${"a".repeat(100)}`,
+    doubled: `set -- skills; ${'set -- "$1$1"; '.repeat(200)}`,
+    recursion: 'f() { f "$@" "$@"; f "$@" "$@"; }; f skills a',
+    calls: `f() {\n${body}}\n${"f skills\n".repeat(190)}`,
+  })) {
+    const start = performance.now();
+    skillsRun(`ls skills; ${command}`, "/repo", "/home/me");
+    [...shellCommands(command)];
+    assert.ok(performance.now() - start < 2000, `${name}: ${Math.round(performance.now() - start)} ms`);
+  }
+  // What stands in a nested heredoc is still seen.
+  assert.deepEqual(skillsRun(`bash <<A\necho $(bash <<B\nnode ${X}/a.js\nB\n)\nA`, "/repo", "/home/me"), [X]);
+  assert.deepEqual(skillsRun(`bash <<A\nnode ${X}/a.js $(date)\nA`, "/repo", "/home/me"), [X]);
+});
+
 test("what is only handed to a tool that lies elsewhere is told from what runs", () => {
   const all = "~/.claude/skills/*";
   const kinds = (command) => {
@@ -739,8 +800,16 @@ test("what is only handed to a tool that lies elsewhere is told from what runs",
     `ls ~/.claude/skills | xargs -I% node ~/.claude/skills/%/run.js`,
     `find ~/.claude/skills -name run.sh -exec bash {} \\;`,
     `python3 ~/tools/validate.py ${all}; python3 ${all}/a.py`,
+    // An option's own value is no tool.
+    `for f in ${all}/*.ps1; do pwsh -ExecutionPolicy Bypass -File "$f"; done`,
+    `for f in ${all}/a.sh; do bash -euo pipefail "$f"; done`,
+    ...["python3 -X utf8", "python3 -W ignore", "python3 $OPTS", "node -r dotenv/config", "node --import tsx", "node --env-file .env", "node -C dev", "perl -I lib", "ruby -r json", "php -d k=v", "bun --env-file .env", "bun --cwd p", "node --test ~/t/z.test.js"].map((program) => `for f in ${all}/a; do ${program} "$f"; done`),
+    // A script of the project's that is no linter can run what it is given.
+    ...["npm test --", "npm run test --", "npm start --", "yarn tsx --"].map((program) => `${program} ${all}/a.test.js`),
   ])
     assert.deepEqual(kinds(command), [1, 0], command);
+  for (const command of [`python3 -u -X utf8 ~/tools/validate.py ${all}`, `pwsh -NoProfile -File ~/tools/lint.ps1 ${all}`, `node --no-warnings ~/tools/lint.mjs ${all}`, `bash -eu ~/tools/each.sh ${all}`, `npm run lint:fix -- ${all}/a.js`])
+    assert.deepEqual(kinds(command), [1, 1], command);
 });
 
 test("the file an interpreter is told to run is code whatever its name says", () => {
