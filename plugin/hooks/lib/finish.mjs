@@ -81,8 +81,9 @@ function* heredocs(command) {
     }
   }
 }
-const WORD = String.raw`("[^"\n]+"|'[^'\n]+'|[^\s;|&<>()"']+)`;
-const CAT_TO = new RegExp(String.raw`(?:^|[\s;&|(])cat\s(?:.*?[^\d&>])??(>>?)\s*${WORD}`);
+const WORD = String.raw`((?:"[^"\n]*"|'[^'\n]*'|[^\s;|&<>()"'])+)`;
+const CAT = /(?:^|[\s;&|(])(?:\\|\/[\w./-]*\/)?cat(?=\s)/;
+const REDIRECT = new RegExp(String.raw`(?<![\d&>])(>>|>\|?)\s*${WORD}`);
 const TEE_TO = new RegExp(String.raw`(?:^|[\s;&|(])tee\s+(-a\s+)?${WORD}`);
 const CD = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)[ \t]*(?:cd|pushd|Set-Location)[ \t]+(?:--[ \t]+)?${WORD}`, "gi");
 const MOVE = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)[ \t]*(?:(?:sudo|command)[ \t]+)?(?:git[ \t]+(?:-C[ \t]+${WORD}[ \t]+)?mv|mv|move|Move-Item)(?=[ \t])`, "gi");
@@ -90,22 +91,71 @@ const MOVE = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\b)[ \t]*(?:
 const ARGUMENT = new RegExp(String.raw`[ \t]+(?:#.*|(?:\d*|&)>>?(?:&\d|[ \t]*${WORD})|${WORD})`, "gy");
 // Move-Item's parameters that take a value which is no path.
 const VALUED = /^-(?:ErrorAction|EA|WarningAction|WA|Filter|Include|Exclude|Credential)$/i;
-const bare = (word) => word.replace(/^(["'])(.*)\1$/, "$2");
 
-// A path as a shell command spells it, seen from the folder of the last `cd` before `at`. Undefined where the shell fills part of it in.
-function shellPath(command, at, path, cwd) {
-  const cd = [...command.slice(0, at).matchAll(CD)].at(-1)?.[1] ?? ".";
-  if (/[$`~]/.test(path + cd)) return undefined;
+// A command with its heredocs' text blanked out, as a `cd` in there moves no shell. Every other place stays where it was.
+function commandAlone(command) {
+  let text = "";
+  for (const { index, before, after, end } of heredocs(command)) text += command.slice(text.length, index) + (before + after).padEnd(end - index);
+  return text + command.slice(text.length);
+}
+
+const SET = new RegExp(String.raw`(?<![^\s;&|({])([A-Za-z_]\w*)=(${WORD}?)`, "g");
+// Every `cd` and `NAME=value` of a command, kept for the next path of the same one.
+let parsed = { text: "", cds: [], sets: [] };
+const partsOf = (text) => (parsed = parsed.text === text ? parsed : { text, cds: [...text.matchAll(CD)], sets: [...text.matchAll(SET)] });
+
+const NESTED = 3;
+// The folder of the last `cd` before `at`.
+function folderAt(text, at, cwd, depth) {
+  const cd = partsOf(text).cds.findLast((m) => m.index < at);
+  if (!cd) return cwd;
+  const to = wordAt(text, cd.index, cd[1], cwd, depth);
+  return to === undefined ? undefined : fromFolder(cwd, to);
+}
+
+// What a word stands for at that place, with `$PWD` and the variables that the command itself set before. Undefined where the shell fills part of it in from elsewhere.
+function wordAt(text, at, word, cwd, depth = 0) {
+  if (depth > NESTED || word.startsWith("~")) return undefined;
+  let value = "";
+  for (const [part, literal, inDoubles] of word.matchAll(/'([^']*)'|"([^"]*)"|[^"']+/g)) {
+    if (literal !== undefined) {
+      value += literal;
+      continue;
+    }
+    const plain = inDoubles ?? part;
+    if (/`|\$(?!\{\w+\}|[A-Za-z_])/.test(plain)) return undefined;
+    let isKnown = true;
+    value += plain.replace(/\$(?:\{(\w+)\}|(\w+))/g, (_, braced, name = braced) => {
+      const set = partsOf(text).sets.findLast((m) => m.index < at && m[1] === name);
+      const found = set ? wordAt(text, set.index, set[2], cwd, depth + 1) : name === "PWD" ? folderAt(text, at, cwd, depth + 1) : undefined;
+      isKnown &&= found !== undefined;
+      return found;
+    });
+    if (!isKnown) return undefined;
+  }
+  return value;
+}
+
+function fromFolder(cwd, path) {
   const drive = (p) => (/^[A-Za-z]:/.test(cwd) ? p.replace(/^\/([A-Za-z])(?=\/)/, "$1:") : p);
-  return drive(resolvePath(drive(resolvePath(cwd, bare(cd))), bare(path)));
+  return drive(resolvePath(cwd, drive(path)));
+}
+
+// A path as a shell command spells it, seen from the folder it stands in there.
+function shellPath(text, at, path, cwd) {
+  const folder = folderAt(text, at, cwd);
+  const word = folder && wordAt(text, at, path, cwd);
+  return word ? fromFolder(folder, word) : undefined;
 }
 
 // The files a shell command wrote with `cat` or `tee` from a heredoc, the one shell write whose text the command holds.
 function* heredocWrites(command, cwd) {
+  const alone = commandAlone(command);
   for (const { index, before, after, text } of heredocs(command)) {
     const line = before + after;
-    const [, how, path] = TEE_TO.exec(line) ?? CAT_TO.exec(line) ?? [];
-    const file = path && shellPath(command, index + before.length, path, cwd);
+    const cat = CAT.exec(line);
+    const [, how, path] = TEE_TO.exec(line) ?? (cat && REDIRECT.exec(line.slice(cat.index + cat[0].length))) ?? [];
+    const file = path && shellPath(alone, index + before.length, path, cwd);
     if (file) yield { index, file, added: text, isWhole: !how?.startsWith(">>") && !how?.startsWith("-a") };
   }
 }
@@ -135,9 +185,7 @@ function moveArguments(text, at) {
 
 // The files and folders a shell command moved, each with where to. `isInto`: `to` is the folder that takes it.
 function* moves(command, cwd) {
-  let bare = "";
-  for (const { index, before, after, end } of heredocs(command)) bare += command.slice(bare.length, index) + (before + after).padEnd(end - index);
-  const text = (bare + command.slice(bare.length)).replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
+  const text = commandAlone(command).replace(/[\\`]\r?\n/g, (all) => " ".repeat(all.length));
   for (const m of text.matchAll(MOVE)) {
     const { paths, to } = moveArguments(text, m.index + m[0].length);
     const from = m[1] ? shellPath(text, m.index, m[1], cwd) : cwd;

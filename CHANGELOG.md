@@ -23,6 +23,7 @@
 - Repo tooling: a test file run by hand (`node --test <file>`) deletes the temporary folders it made, and `check.mjs` fails when a test leaves any. One file left up to 198, and a developer's temp folder held 41,000 of them, 16.7 GB.
 - A test run that Claude pipes into `tee`, `grep` or another filter shows its output while it runs, about a second behind. It showed nothing until the end, so a slow run in the background looked hung.
 - In a command that also pipes a test run, `command -v pytest`, `type -p` and `which` give the path of the installed program. They gave the bare name, so `[ -x "$(command -v pytest)" ]` said an installed pytest was missing.
+- Code that Claude writes with a shell heredoc gets its bug review in more spellings: `cat >| file`, `/bin/cat >`, a path with `$PWD` or a variable the same command set, or one quoted in part. It counted as no code.
 
 ## 0.15.51.32 (2026-12-26)
 

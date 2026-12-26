@@ -741,10 +741,26 @@ test("Stop: code a shell heredoc wrote counts, whichever way its path is given",
     ["cd /home/u/lab/src && cat >> a.ts << \"EOF\"", "/home/u/lab"],
     ["mkdir -p src\ntee src/a.ts > /dev/null <<-EOF", "/home/u/lab"],
     ["cat > src/a.ts <<\\EOF", "/home/u/lab"],
+    ["cat >| src/a.ts <<EOF", "/home/u/lab"],
+    ["/bin/cat > src/a.ts <<EOF", "/home/u/lab"],
+    ["command cat > src/a.ts <<EOF", "/home/u/lab"],
+    ["cat > \"$PWD/src/a.ts\" <<EOF", "/home/u/lab"],
+    ["cd /home/u/lab/src; cat > ${PWD}/a.ts <<EOF", "/home/u"],
+    ["cd $PWD/src && tee a.ts <<EOF", "/home/u/lab"],
+    ["D=src; cat > $D/a.ts <<EOF", "/home/u/lab"],
+    ["export ROOT=/home/u/lab D='src'\nF=\"$ROOT/$D/a.ts\"\ncat > \"$F\" <<EOF", "/home/u"],
+    ["ROOT=/home/u/lab; cat > \"$ROOT\"/src/a.ts <<EOF", "/home/u"],
+    ["cat > \"src/it's/../a.ts\" <<EOF", "/home/u/lab"],
+    ["D=gone; D=src\ncd \"$D\"\ncat > a.ts <<EOF", "/home/u/lab"],
+    ["cat > run.sh <<'X'\ncd /elsewhere\nD=other\nX\nD=src/\ncat > ${D}a.ts <<EOF", "/home/u/lab"],
   ].entries()) {
     prompt("Build it.", `p${i}`);
     assert.match(stop([bash(`${head}\n${code(30)}\nEOF\nnode --test`, cwd)]) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/, head);
   }
+  prompt("Look.", "q0");
+  // A part the command does not tell, and quotes that keep the `$`.
+  for (const head of ["cat > $OTHER/src/a.ts <<EOF", "D=$(mktemp -d); cat > $D/src/a.ts <<EOF", "D=src; cat > '$D/a.ts' <<EOF", "D=src; cat > ${D:-x}/a.ts <<EOF", "P=src; P=$P/$P; cat > $P/a.ts <<EOF"])
+    assert.doesNotMatch(stop([bash(`${head}\n${code(30)}\nEOF`, "/home/u/lab")]) ?? "", /- src\/a\.ts/, head);
   prompt("Look.", "q1");
   assert.equal(stop([bash(`cat > src/a.ts <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab", { error: "Permission denied" })]), undefined);
   assert.equal(stop([bash(`cat > /tmp/probe.mjs <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab")]), undefined);
@@ -814,6 +830,7 @@ test("Stop: code in a file that a shell command then moved counts where it is no
     ["pushd gone && mv a.ts ../src/b.ts", "src/b.ts"],
     ["mv -t src/lib gone/a.ts", "src/lib/a.ts"],
     ["mv gone/{a,x}.ts src/lib", "src/lib/a.ts"],
+    ["D=\"$PWD/gone\"; mv \"$D\"/a.ts 'src'/b.ts", "src/b.ts"],
     ["mv gone/ src/moved/", "src/moved/a.ts"],
     ["mv gone/a.ts src/v1.2", "src/v1.2/a.ts"],
   ].entries()) {
