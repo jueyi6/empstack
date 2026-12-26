@@ -283,12 +283,13 @@ const IN_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?=[\\/])/;
 
 const wordsOf = (text) => text.replace(/[^\p{L}\p{N}_]+/gu, "");
 
-// How many of the lines a request added to a file are in `text`, what the file holds now, and were not in `before`. Without `text` they are all taken to be there. Compared by their words
+const LONG_FILE = 1_000_000;
+// How many of the lines a request added to a file are in `text`, what the file holds now, and were not in `before`. Without `text`, or in one too long to search, they are all taken to be there. Compared by their words
 // alone, wherever a formatter broke the lines; those without any, such as `}`, count in proportion,
 // and so do those past the first thousand or so, each of which may take a search through the whole file.
 function linesLeft(added, text, before = []) {
   const old = Map.groupBy(before, (line) => line);
-  const now = text === undefined ? undefined : wordsOf(text);
+  const now = text === undefined || text.length > LONG_FILE ? undefined : wordsOf(text);
   const step = Math.ceil(added.size / 1000);
   let [all, worded, kept] = [0, 0, 0];
   let i = 0;

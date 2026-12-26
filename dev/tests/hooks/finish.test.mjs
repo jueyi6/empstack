@@ -892,6 +892,9 @@ test("Stop: lines that were taken back, by whatever means, are not reviewed", ()
   const lines = [edit("run();", `run();\n${code(60)}`)];
   put("src/a.ts", `run();\n${code(25)}\n`);
   assert.equal(reviewed(lines, dir), "25");
+  // Looking lines up in a file of several MB takes seconds, so there all of them count.
+  put("src/a.ts", "run();\n".repeat(200_000));
+  assert.equal(reviewed(lines, dir), "60");
 });
 
 test("Stop: lines that a formatter wrote anew, or that went to a commit on another branch, are reviewed", () => {
