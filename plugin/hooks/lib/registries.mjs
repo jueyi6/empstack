@@ -7,6 +7,9 @@ const PUBLIC = /^(registry\.(npmjs\.org|yarnpkg\.com|npmmirror\.com)|pypi\.org|p
 export const isPublic = (url) => PUBLIC.test(/^https?:\/\/(?:[^/@]*@)?([^/:]+)/i.exec(url)?.[1] ?? "");
 export const PYPI = "https://pypi.org/simple";
 
+// Stands for the address where a package comes from no public registry and the address itself is not known.
+export const ELSEWHERE = "elsewhere";
+
 export const pypiName = (name) => name.toLowerCase().replace(/[-_.]+/g, "-");
 
 const ownFirst = (urls) => urls.find((url) => !isPublic(url)) ?? urls[0];
@@ -19,16 +22,19 @@ const every = (url) => (typeof url === "string" && url ? [["", url]] : []);
 const inNpmrc = (text) => [...text.matchAll(/^[ \t]*(?:(@[^:\s]+):)?registry[ \t]*=[ \t]*["']?([^\s"']+)/gm)].map(([, scope = "", url]) => [scope, url]).reverse();
 const inOldYarnrc = (text) => [...text.matchAll(/^[ \t]*"?(?:(@[^:\s"]+):)?registry"?[ \t]+"?([^\s"]+)/gm)].map(([, scope = "", url]) => [scope, url]);
 
-// What stands under [install] goes before [global].
+// What stands under [install] goes before [global]. A value can stand on the indented line below its name.
 function inPip(text) {
   const urls = {};
+  const isOff = {};
   let section = "global";
-  for (const [, header, url] of text.matchAll(/^[ \t]*(?:\[([^\]\n]*)\]|index[-_]url[ \t]*[=:][ \t]*(\S+))/gm)) {
+  for (const [, header, url, none] of text.matchAll(/^[ \t]*(?:\[([^\]\n]*)\]|index[-_]url[ \t]*[=:](?:[ \t]*\n(?=[ \t\n]))*[ \t]*(\S+)|no[-_]index[ \t]*[=:][ \t]*(\w+))/gm)) {
     if (url) urls[section] = url;
+    else if (none) isOff[section] = isTrue(none);
     else section = header;
   }
-  return every(urls.install ?? urls.global);
+  return every((isOff.install ?? isOff.global) ? ELSEWHERE : (urls.install ?? urls.global));
 }
+const isTrue = (value) => /^(?:1|true|yes|y|on|t)$/i.test(value);
 
 // The indented lines under a key at the left edge of a YAML text.
 const under = (text, key) => new RegExp(`^${key}:[ \\t]*(?:#.*)?\\n((?:(?:[ \\t]+.*|[ \\t]*#.*|)\\n)*)`, "m").exec(`${text}\n`)?.[1] ?? "";
@@ -36,7 +42,7 @@ const under = (text, key) => new RegExp(`^${key}:[ \\t]*(?:#.*)?\\n((?:(?:[ \\t]
 function inYarnrc(text) {
   const found = every(/^npmRegistryServer:[ \t]*["']?([^\s"']+)/m.exec(text)?.[1]);
   const [, inline = ""] = /^npmScopes:[ \t]*\{(.*)/m.exec(text) ?? [];
-  for (const [, scope, url] of inline.matchAll(/([\w.-]+)["']?:[ \t]*\{[^{}]*npmRegistryServer["']?:[ \t]*["']?([^\s"',}]+)/g)) found.push([`@${scope}`, url]);
+  for (const [, scope, url] of inline.matchAll(/(?<![\w.-])([\w.-]+)["']?:[ \t]*\{[^{}]*npmRegistryServer["']?:[ \t]*["']?([^\s"',}]+)/g)) found.push([`@${scope}`, url]);
   let depth;
   let scope;
   for (const line of under(text, "npmScopes").split("\n")) {
@@ -58,11 +64,12 @@ function inBunfig(text) {
   return [...every(urlOf(registry)), ...Object.entries(scopes ?? {}).map(([scope, one]) => [`@${scope.replace(/^@/, "")}`, String(urlOf(one))])];
 }
 
-// An index marked `explicit` serves only the packages that name it.
+// An index marked `explicit` serves only the packages that name it. A source without an index is a folder, a repository or a member of the workspace.
 function inUv(settings = {}) {
   const listed = [settings.index ?? []].flat();
-  const chosen = Object.entries(settings.sources ?? {}).flatMap(([name, source]) => [source].flat().map((one) => [`=${pypiName(name)}`, listed.find((index) => index?.name === one?.index)?.url]));
+  const chosen = Object.entries(settings.sources ?? {}).flatMap(([name, source]) => [source].flat().map((one) => [`=${pypiName(name)}`, one?.index ? listed.find((index) => index?.name === one.index)?.url : ELSEWHERE]));
   const open = [settings, settings.pip ?? {}].flatMap((table) => [table["extra-index-url"] ?? [], table["index-url"] ?? []].flat());
+  if (settings["no-index"] === true) open.push(ELSEWHERE);
   return [...chosen.filter(([, url]) => url), ...listed.filter((index) => index?.explicit !== true).flatMap((index) => every(index?.url)), ...open.flatMap(every)];
 }
 
@@ -82,6 +89,7 @@ const NPM_VARIABLES = variables("npm_config_registry", "NPM_CONFIG_REGISTRY");
 const NPM_FAR = [
   set("npm"),
   chosen(inNpmrc, ["npm_config_userconfig", "NPM_CONFIG_USERCONFIG"], "~/.npmrc"),
+  chosen(inNpmrc, ["npm_config_globalconfig", "NPM_CONFIG_GLOBALCONFIG"]),
   ...far(inNpmrc, "~/AppData/Roaming/npm/etc/npmrc", "/etc/npmrc", "/usr/local/etc/npmrc", "/opt/homebrew/etc/npmrc"),
 ];
 const NPM_FILES = [set("npm", true), near(".npmrc", inNpmrc), ...NPM_FAR];
@@ -112,6 +120,7 @@ const PLACES = {
   ],
   bun: [...variables("BUN_CONFIG_REGISTRY"), ...NPM_VARIABLES, near("bunfig.toml", inBunfig), ...far(inBunfig, "~/.bunfig.toml"), ...NPM_FILES],
   pip: [
+    { name: "PIP_NO_INDEX", isSwitch: true },
     ...variables("PIP_INDEX_URL"),
     chosen(inPip, ["PIP_CONFIG_FILE"]),
     set("pip"),
@@ -130,10 +139,16 @@ const PLACES = {
 const FAMILIES = { npx: "npm", pnpx: "pnpm", bunx: "bun", pipx: "pip", uvx: "uv" };
 const familyOf = (program) => FAMILIES[program] ?? program;
 
-// npm reads the files of its project alone, at the root of a workspace. The others also go by those of the folders between.
+// npm reads the files of its project alone, at the root of a workspace. A `node_modules` marks a project for it too. The others also go by the files
+// of the folders between.
 async function foldersOf(program, { dir, isGlobal }, io) {
   if (!/^(p?npm|bun)$/.test(program)) return [...upward(dir)];
   if (program === "npm" && isGlobal) return [];
+  if (program === "npm")
+    for (const at of upward(dir)) {
+      if (await io.exists(`${at}/package.json`)) break;
+      if (await io.exists(`${at}/node_modules`)) return [at];
+    }
   const folders = await projectFolders(dir, program, io);
   return program === "npm" ? folders.slice(0, 1) : [...new Set([dir, ...folders.toReversed()])];
 }
@@ -150,6 +165,7 @@ export async function registriesFor(install, resolved, io) {
   };
   const [folders, active] = await Promise.all([foldersOf(program, install, io), venv ?? (program === "pip" ? env("VIRTUAL_ENV") : undefined)]);
   const inPlace = async (place) => {
+    if (place.isSwitch) return isTrue((await env(place.name)) ?? "") ? every(ELSEWHERE) : [];
     if (place.name) return every(addressIn((await env(place.name)) ?? ""));
     if (place.program) return made.filter((one) => one.program === place.program && one.isProject === place.isProject).map(({ scope, url }) => [scope, url]).reverse();
     if (place.file) return (await Promise.all(folders.map((at) => read(`${at}/${place.file}`, place.reader)))).flat();
@@ -167,34 +183,55 @@ export async function registriesFor(install, resolved, io) {
 }
 
 const VARIABLES = [...new Set(Object.values(PLACES).flat().flatMap(({ name, names = [] }) => [name ?? [], names].flat()).map((name) => name.toLowerCase()))];
-const ASSIGNED = new RegExp(`(?:^|[\\s;&|("'])(?:\\$env:)?(${VARIABLES.join("|")})["']?\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"';&|)]+))`, "gi");
+const NAME = `(${VARIABLES.join("|")})`;
+// A shell's own `NAME= npm i x` leaves the variable empty.
+const ASSIGNED = new RegExp(`(?:^|[\\s;&|("'])(?:\\$env:${NAME}\\s*=\\s*|${NAME}["']?=)(?:"([^"]*)"|'([^']*)'|([^\\s"';&|)]+))`, "gi");
 
 // The variables above that a command sets, by name in small letters.
 export function variablesIn(command) {
   const found = {};
-  for (const [, name, ...values] of command.matchAll(ASSIGNED)) {
+  for (const [, theirs, name, ...values] of command.matchAll(ASSIGNED)) {
     const value = values.find((one) => one !== undefined);
-    const key = name.toLowerCase();
+    const key = (theirs ?? name).toLowerCase();
     // Set for two commands, each to its own, the person's own registry counts for both.
     if (value && !(found[key] && !isPublic(found[key]))) found[key] = value;
   }
   return found;
 }
 
-// The registries that `npm config set`, `poetry source add` and the like set, each with its scope.
+const valueOf = (words, option) => words.find((word) => word.startsWith(`${option}=`))?.slice(option.length + 1) ?? words[words.indexOf(option) + 1 || words.length];
+
+// The registries that `npm config set`, `poetry source add` and the like set, each with its scope. An address that only the shell knows, as in
+// `registry $(cat url)`, counts as the person's own.
 export function settingsOf(program, words) {
   const isProject = /(^| )(-L|--location)[ =]project( |$)/.test(words.join(" "));
-  const [verb, next, ...rest] = words.filter((word, i) => !word.startsWith("-") && !/^(--location|-L|--priority|-p)$/.test(words[i - 1] ?? ""));
+  const [verb, next, ...rest] = words.filter((word, i) => !word.startsWith("-") && !/^(--(location|priority|userconfig|globalconfig|prefix|cwd|scope|registry)|-[LpC])$/.test(words[i - 1] ?? ""));
+  // `npm login --scope=@acme --registry=<url>` ties the scope to that registry.
+  if (/^(login|adduser)$/.test(verb)) {
+    const [scope, url] = ["--scope", "--registry"].map((option) => valueOf(words, option));
+    return scope && url ? [{ program, isProject: false, scope: `@${scope.replace(/^@/, "")}`, url }] : [];
+  }
   if (program === "poetry") {
-    const priority = words.find((word, i) => /^(--priority|-p)$/.test(words[i - 1] ?? "")) ?? words.find((word) => word.startsWith("--priority="))?.slice(11);
-    return verb === "source" && next === "add" && isAsked(priority) ? every(rest[1]).map(([scope, url]) => ({ program, isProject: false, scope, url })) : [];
+    const priority = valueOf(words, "--priority") ?? valueOf(words, "-p");
+    return verb === "source" && next === "add" && isAsked(priority) ? [{ program, isProject: false, scope: "", url: rest[1] || (/^pypi$/i.test(rest[0] ?? "") ? PYPI : ELSEWHERE) }] : [];
   }
   const args = verb === "set" ? [next, ...rest] : /^(config|c)$/.test(verb) && next === "set" ? rest : [];
-  const pairs = args.length > 1 && !args[0].includes("=") ? [args] : args.map((one) => [one?.slice(0, one.indexOf("=")), one?.slice(one.indexOf("=") + 1)]);
+  const pairs = args[0]?.includes("=") ? args.map((one) => [one.slice(0, one.indexOf("=")), one.slice(one.indexOf("=") + 1)]) : [args];
   return pairs.flatMap(([key = "", url]) => {
+    const scopes = /^npmScopes(?:(?:\.|\[["']?)([\w-]+)["']?\]?)?$/.exec(key);
+    if (scopes) return scopesIn(url, scopes[1]).map(([scope, address]) => ({ program, isProject, scope, url: address }));
     const [match, scope, inYaml] = /^(?:(@[\w.-]+):)?registry$|^(?:npmScopes(?:\.|\[["']?)([\w.-]+?)["']?\]?\.)?npmRegistryServer$|^(?:global|install|site|user)\.index[-_]url$/.exec(key) ?? [];
-    return match && url ? [{ program, isProject, scope: scope ?? (inYaml ? `@${inYaml}` : ""), url }] : [];
+    return match ? [{ program, isProject, scope: scope ?? (inYaml ? `@${inYaml}` : ""), url: url || ELSEWHERE }] : [];
   });
+}
+// Yarn's `config set npmScopes --json '{"acme":{"npmRegistryServer":"..."}}'`, or the same for the one scope named.
+function scopesIn(json, name) {
+  try {
+    const value = JSON.parse(json);
+    return Object.entries(name ? { [name]: value } : value).flatMap(([scope, one]) => (one?.npmRegistryServer ? [[`@${scope}`, String(one.npmRegistryServer)]] : []));
+  } catch {
+    return [];
+  }
 }
 
 export function isOwn(name, registries) {

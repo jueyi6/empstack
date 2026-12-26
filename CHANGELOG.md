@@ -34,6 +34,7 @@
 - TokenEconomizer: with `microskills=on`, what is kept of past sessions holds only the host of an address too, since a package index can take its token in the path. What was kept before is cleaned once.
 - Skill security check: a PowerShell function with a `param(...)` block that holds attributes, and `xcopy` or `robocopy` of a skill into the current folder, are followed to what they run.
 - The skill check also stops a skill's script that a substitution prints (`node "$(ls …)" --flag`), that comes out of an archive or a `git clone` made in the same command, or that `trap`, `coproc`, an alias or `awk -f` starts. A run behind `node --watch` or `python -Wignore` that only hands a skill to a tool of your own is no longer held as the skill's own.
+- Skill security check: private package names stay private too when the registry is set by `npm login --scope`, `aws codeartifact login`, `yarn config set npmScopes --json`, `--globalconfig`, `--reg=`, `pip install -i<url>` or `-Ui <url>`, and with `--no-index`, which asks nobody. So do those of a uv workspace's own members (`uv add ui`). An emptied variable (`npm_config_registry= npm i x`) no longer keeps a public package from being looked up.
 
 ## 0.15.51.31 (2026-12-25)
 

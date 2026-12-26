@@ -1,6 +1,7 @@
 // The project a bare install works on, and the releases its lock file pins. Read as plain text.
 import { spread } from "./shell-commands.mjs";
 import { matchesGlob } from "./te/py.mjs";
+import { readToml } from "./toml.mjs";
 
 export function* upward(dir) {
   for (let at = dir; at; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) yield at;
@@ -125,7 +126,8 @@ const tidied = (patterns) =>
     .map((pattern) => pattern.replace(/^(!?)(?:\.?\/)+/, "$1").replace(/\/+$/, ""));
 
 const isGlob = (part) => /[*?[]/.test(part);
-const isNamed = (name, part) => matchesGlob(name, part.replaceAll("[^", "[!"));
+// No folder has a name that long.
+const isNamed = (name, part) => part.length <= 1000 && matchesGlob(name, part.replaceAll("[^", "[!"));
 
 // Whether a folder's parts fit a pattern's, where `**` stands for any number of them.
 function fits(pattern, parts) {
@@ -138,9 +140,16 @@ function fits(pattern, parts) {
   }
   return pattern.slice(at).every((part) => part === "**");
 }
-function isCovered(folder, patterns) {
-  const matches = (pattern) => fits(pattern.split("/"), folder.split("/"));
-  return patterns.some((p) => !p.startsWith("!") && matches(p)) && !patterns.some((p) => p.startsWith("!") && matches(p.slice(1)));
+// Tells whether these patterns take a folder in.
+function coveredBy(patterns) {
+  const reader = (all) => {
+    const plain = new Set(all.filter((p) => !isGlob(p)));
+    const globs = all.filter(isGlob).map((p) => p.split("/"));
+    return (folder) => plain.has(folder) || globs.some((parts) => fits(parts, folder.split("/")));
+  };
+  const isIn = reader(patterns.filter((p) => !p.startsWith("!")));
+  const isOut = reader(patterns.filter((p) => p.startsWith("!")).map((p) => p.slice(1)));
+  return (folder) => isIn(folder) && !isOut(folder);
 }
 
 // 1,000 folders take the engine 1.4 s.
@@ -152,11 +161,12 @@ const MAX_INSIDE = 200;
 async function memberFolders(root, patterns, io) {
   const found = new Set();
   const seen = new Set();
+  const isCovered = coveredBy(patterns);
   let [listed, inside] = [0, 0];
   let isCut = false;
   const step = async ({ at, parts: [part, ...rest], isInside }) => {
     if (part === undefined) {
-      if (at && isCovered(at.slice(1), patterns)) found.add(at);
+      if (at && isCovered(at.slice(1))) found.add(at);
       return [];
     }
     if (part === ".") return [{ at, parts: rest, isInside }];
@@ -207,7 +217,7 @@ async function projectNear(dir, program, read) {
     let patterns = await membersOf(at, program, read);
     for (const root of upward(at.slice(0, Math.max(0, at.lastIndexOf("/"))))) {
       const members = await membersOf(root, program, read);
-      if (!members || !isCovered(at.slice(root.length + 1), members)) continue;
+      if (!members || !coveredBy(members)(at.slice(root.length + 1))) continue;
       folders.unshift(root);
       patterns = members;
     }
@@ -237,7 +247,16 @@ export function namesIn(manifest) {
 
 // The names of the packages that lie in the same npm workspace as `dir`, or none where it is in no workspace.
 export async function membersNear(dir, program, io) {
-  const project = await projectNear(dir, program, readerOf(io));
+  const read = readerOf(io);
+  const project = await projectNear(dir, program, read);
+  if (program === "uv") {
+    if (!project?.patterns) return [];
+    const [root] = project.folders;
+    const tables = async (at) => readToml((await read(`${at}/pyproject.toml`)) ?? "");
+    const { members = [], exclude = [] } = (await tables(root)).tool?.uv?.workspace ?? {};
+    const { folders } = await memberFolders(root, tidied([...members, ...[exclude].flat().map((pattern) => `!${pattern}`)]), io);
+    return (await Promise.all([root, ...folders].map(tables))).map(({ project: own }) => own?.name).filter((name) => typeof name === "string");
+  }
   return project?.patterns?.length ? (await manifestsOf(project, io)).manifests.flatMap(namesIn) : [];
 }
 

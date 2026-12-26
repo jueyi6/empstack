@@ -139,7 +139,7 @@ function world({ files = {}, latest = {}, ranges = {}, malware = {}, isDown = {}
       return [...new Map(paths.map(([name, ...rest]) => [name, { name, kind: rest.length ? "dir" : "file" }])).values()];
     },
     bytes: async (path) => (path in files ? Buffer.from(files[path]) : undefined),
-    exists: async (path) => path in files,
+    exists: async (path) => path in files || Object.keys(files).some((file) => file.startsWith(`${path}/`)),
     fetchJson: async (url, body) => {
       asked.push(body ? body.queries.map((q) => `${q.package.ecosystem} ${q.package.name}@${q.version}`) : url);
       if (Object.keys(isDown).some((host) => url.includes(host))) throw new Error("offline");
@@ -283,6 +283,43 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
     ["uv add pay --config-file ci.toml", { "/repo/ci.toml": `index-url = "${PYPI_URL}"\n` }],
     ["uv add pay", { "/repo/pyproject.toml": `[tool.uv.sources.pay]\nindex = "acme"\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
     [`poetry source add acme ${PYPI_URL} && poetry add pay`],
+    // An address that only the shell knows.
+    ...["registry $(cat url)", 'registry "$(cat url)"', "registry=$(cat url)", 'registry "$(cat url)/npm/"', "registry $REGISTRY"].map((set) => [`npm config set ${set} && npm i pay@1.0.0`]),
+    ["npm config set @acme:registry $(cat url) && npm i @acme/pay@1.0.0"],
+    ["yarn config set npmRegistryServer $(cat url) && yarn add pay@1.0.0"],
+    ["pip config set global.index-url $(cat url) && pip install pay"],
+    ["poetry source add acme $(cat url) && poetry add pay"],
+    ["aws codeartifact login --tool npm --domain d --repository r && npm i pay@1.0.0"],
+    ["aws codeartifact login --tool npm --namespace acme --domain d --repository r && npm i @acme/pay@1.0.0"],
+    // Set in the text that another shell runs.
+    [`cmd /c "npm config set registry ${NPM_URL}" && npm i pay@1.0.0`],
+    [`powershell -Command "npm config set registry ${NPM_URL}"; npm i pay@1.0.0`, {}, {}, true],
+    [`pwsh -c "npm config set registry ${NPM_URL}" && npm i pay@1.0.0`],
+    [`eval "npm config set registry ${NPM_URL}" && npm i pay@1.0.0`],
+    ["pip install pay", { "/etc/pip.conf": `[global]\nindex-url =\n    ${PYPI_URL}\n` }],
+    ["pip install pay", { "/etc/pip.conf": `[global]\nindex-url =  \n\n  ${PYPI_URL}\n` }],
+    ["npm i pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_URL}`, "/repo/node_modules/x/package.json": "{}" }, {}, false, "/repo/sub"],
+    ["yarn add @acme/pay@1.0.0", { "/repo/.yarnrc.yml": `npmScopes: {open: {npmPublishAccess: public}, acme: {npmRegistryServer: "${NPM_URL}"}}\n` }],
+    [`npm i pay@1.0.0 --reg=${NPM_URL}`],
+    ["npm i pay@1.0.0 --globalconfig ./ci.npmrc", { "/repo/ci.npmrc": `registry=${NPM_URL}` }],
+    ["npm i pay@1.0.0", { "/work/npmrc": `registry=${NPM_URL}` }, { NPM_CONFIG_GLOBALCONFIG: "/work/npmrc" }],
+    [`npm login --scope=@acme --registry=${NPM_URL} && npm i @acme/pay@1.0.0`],
+    [`npm --userconfig ./ci config set registry ${NPM_URL} && npm i pay@1.0.0 --userconfig ./ci`],
+    [`yarn config set npmScopes --json '{"acme":{"npmRegistryServer":"${NPM_URL}"}}' && yarn add @acme/pay@1.0.0`],
+    [`yarn config set npmScopes.acme --json '{"npmRegistryServer":"${NPM_URL}"}' && yarn add @acme/pay@1.0.0`],
+    ...[`-i${PYPI_URL}`, `-Ui ${PYPI_URL}`, `--pypi-url ${PYPI_URL}`, "--no-index --find-links ./wheels"].map((option) => [`pip install ${option} pay`]),
+    ["uv pip install --no-index --find-links ./wheels pay"],
+    ["pip install pay", {}, { PIP_NO_INDEX: "1" }],
+    ["pip install pay", { "/etc/pip.conf": "[global]\nno-index = true\nfind-links = /wheels\n" }],
+    ["uv add pay", { "/repo/uv.toml": "no-index = true\n" }],
+    ["uv add ui", { "/repo/pyproject.toml": `[tool.uv.sources]\nui = { path = "../ui" }\n\n[[tool.uv.index]]\nurl = "https://pypi.org/simple"\n` }],
+    // The order of the places.
+    ["pnpm add pay@1.0.0", { "/repo/pnpm-workspace.yaml": `registries:\n  default: ${NPM_URL}\n` }, { NPM_CONFIG_REGISTRY: NPM_ORG }],
+    ["bun add pay@1.0.0", { "/repo/bunfig.toml": `install.registry = "${NPM_ORG}"\n` }, { NPM_CONFIG_REGISTRY: NPM_URL }],
+    ...["AppData/Local/pnpm/config", "Library/Preferences/pnpm"].map((at) => ["pnpm add pay@1.0.0", { [`/home/me/${at}/rc`]: `registry=${NPM_URL}\n` }]),
+    ["poetry add --source acme pay", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "pypi-mirror"\nurl = "https://pypi.org/simple"\npriority = "primary"\n` }],
+    [`NPM_CONFIG_REGISTRY=${NPM_URL} npm i pay@1.0.0; NPM_CONFIG_REGISTRY=${NPM_ORG} npm i pay@1.0.0`],
+    ["uv add pay", { "/repo/uv.toml": `[[index]]\nurl = "${PYPI_URL}"\n\n[x y]\nindex = "https://pypi.org/simple"\n` }],
   ]) {
     const w = world({ files });
     const { isAllOwn } = await malwareInstalled(installsIn(command, cwd, "/home/me", isPowerShell), { ...w.io, env: async (name) => env[name] }, "/home/me");
@@ -311,6 +348,13 @@ test("a registry that serves other packages, or another program, does not keep a
     ["cd web && npm i colors@5.6.3", { "/repo/web/package.json": "{}", "/repo/.npmrc": `registry=${NPM_URL}` }],
     ["cd web && bun add colors@5.6.4", { "/repo/web/package.json": "{}", "/repo/bunfig.toml": `install.registry = "${NPM_URL}"` }],
     [`poetry source add --priority=supplemental acme ${PYPI_URL} && poetry add kleur`, {}],
+    ["poetry source add --priority=primary pypi && poetry add kleur", {}],
+    ["poetry add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\nsecondary = true\n` }],
+    ["npm_config_registry= npm i colors@5.6.5", {}],
+    ["UV_INDEX_URL= uv pip install kleur", {}],
+    ["pip install kleur", { "/etc/pip.conf": "[global]\nno-index = false\n" }, { PIP_NO_INDEX: "0" }],
+    ["uv add kleur", { "/repo/pyproject.toml": `[tool.uv.sources]\nui = { workspace = true }\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
+    ["cd web && npm i colors@5.6.6", { "/repo/web/node_modules/x/package.json": "{}", "/repo/.npmrc": `registry=${NPM_URL}`, "/repo/package.json": "{}" }],
   ]) {
     const w = world({ files });
     await malwareInstalled(installsIn(command, "/repo", "/home/me"), { ...w.io, env: async (name) => env[name] }, "/home/me");
@@ -518,6 +562,46 @@ test("folders inside a package do not make a workspace too large, and where one 
   assert.deepEqual(await look("npm install", { ...npm, ...deep }).then(({ unread, isTold }) => [unread, isTold]), [["/repo/package.json"], false]);
 });
 
+test("a member of a uv workspace is told to nobody", async () => {
+  const files = {
+    "/repo/pyproject.toml": '[project]\nname = "root"\n\n[tool.uv.workspace]\nmembers = ["packages/*"]\nexclude = ["packages/old"]\n',
+    "/repo/packages/ui/pyproject.toml": '[project]\nname = "Acme.UI"\n',
+    "/repo/packages/old/pyproject.toml": '[project]\nname = "old-pay"\n',
+  };
+  for (const cwd of ["/repo", "/repo/packages/ui"]) {
+    const w = world({ files });
+    await malwareInstalled(installsIn("uv add acme-ui root", cwd, "/home/me"), w.io, "/home/me");
+    assert.deepEqual(w.asked, [], cwd);
+  }
+  const w = world({ files });
+  await looked("uv add old-pay", w);
+  assert.equal(w.asked.length, 1, "one that the workspace leaves out is no member");
+});
+
+test("a range that pnpm's or Bun's lock was made for is not asked for again", async () => {
+  const asks = async (command, files) => {
+    const w = world({ files, latest: { "tag-dep": "2.0.0" } });
+    await looked(command, w);
+    return w.asked.flat().some((one) => one.startsWith("https"));
+  };
+  const manifest = (range) => ({ "/repo/package.json": JSON.stringify({ dependencies: { "tag-dep": range } }) });
+  const pnpm = { "/repo/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      tag-dep:\n        specifier: next\n        version: 1.0.0\n\npackages:\n\n  tag-dep@1.0.0:\n    resolution: {integrity: x}\n" };
+  const bun = { "/repo/bun.lock": '{\n  "lockfileVersion": 1,\n  "workspaces": {\n    "": {\n      "dependencies": {\n        "tag-dep": "next",\n      },\n    },\n  },\n  "packages": {\n    "tag-dep": ["tag-dep@1.0.0", "", {}, "x"],\n  }\n}\n' };
+  for (const [command, lock] of [["pnpm install", pnpm], ["bun install", bun]]) {
+    assert.equal(await asks(command, { ...manifest("next"), ...lock }), false, command);
+    assert.equal(await asks(command, { ...manifest("beta"), ...lock }), true, command);
+  }
+});
+
+test("a workspace's walk passes by installed packages and hidden folders, and ends inside a package", async () => {
+  const listed = [];
+  const files = { "/repo/package.json": '{"workspaces":["packages/**"]}', "/repo/packages/web/package.json": '{"name":"web"}', "/repo/packages/node_modules/a/package.json": "{}", "/repo/packages/.cache/b/package.json": "{}", ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`/repo/packages/web/src/d${i}/x.ts`, ""])) };
+  const w = world({ files });
+  await malwareInstalled(installsIn("npm i web", "/repo", "/home/me"), { ...w.io, entries: (at) => (listed.push(at), w.io.entries(at)) }, "/home/me");
+  assert.deepEqual([w.asked, listed.filter((at) => /node_modules|\.cache/.test(at))], [[], []]);
+  assert.ok(listed.length < 250, `${listed.length} folders listed`);
+});
+
 test("a repository made to be slow to read is read in little time", async () => {
   const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/a": { version: "1.0.0" } } });
   const start = performance.now();
@@ -527,6 +611,10 @@ test("a repository made to be slow to read is read in little time", async () => 
     ["npm i x@1.0.0", { "/repo/.npmrc": "\n".repeat(50_000) }],
     ["uv add x", { "/repo/pyproject.toml": `[tool.uv]${"\n".repeat(50_000)}${"[".repeat(50_000)}` }],
     ["poetry add x", { "/repo/pyproject.toml": `[[tool.poetry.source]]${"\n".repeat(50_000)}` }],
+    ["yarn add x@1.0.0", { "/repo/.yarnrc.yml": `npmScopes: {${"a".repeat(100_000)}` }],
+    ["npm i", { "/repo/package.json": JSON.stringify({ workspaces: [`packages/${"[!".repeat(30_000)}`] }), "/repo/packages/a/package.json": "{}" }],
+    ["npm i", { "/repo/package.json": JSON.stringify({ workspaces: Array.from({ length: 4000 }, (_, i) => `p/${i}`) }), ...Object.fromEntries(Array.from({ length: 4000 }, (_, i) => [`/repo/p/${i}/package.json`, "{}"])) }],
+    ["pnpm i", { "/repo/package.json": JSON.stringify({ dependencies: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`n${i}`, "a"])) }), "/repo/pnpm-lock.yaml": `lockfileVersion: '9.0'\n\npackages:\n\n${Array.from({ length: 30 }, (_, i) => `  n${i}@1.0.0:\n    resolution: {integrity: x}\n`).join("")}#${"a".repeat(2_000_000)}` }],
   ])
     await looked(command, world({ files }));
   assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`);

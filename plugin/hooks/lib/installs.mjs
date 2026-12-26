@@ -2,7 +2,7 @@
 import { membersNear, namesIn, projectAt, upward } from "./locks.mjs";
 import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
-import { addressIn, isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
+import { addressIn, ELSEWHERE, isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
 import { fromPowerShell, programOf, shellCommands, spread, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { spelledOut } from "./skill-runs.mjs";
@@ -18,7 +18,7 @@ const READING = { wrappers: KEPT, hasSubshells: true };
 const NPM_VALUES = list("--prefix -C --dir --cwd --registry --tag -w --workspace -F --filter --omit --include --only --loglevel --cache --userconfig --globalconfig --install-strategy --location --depth --before --min-release-age --otp --script-shell --node-options -c --call --backend --linker --reporter --cpu --os --libc --store-dir --virtual-store-dir --network-concurrency --modules-folder --cache-folder --mutex");
 // In pnpm `-w` is a flag, the workspace root.
 const PNPM_VALUES = new Set([...NPM_VALUES].filter((option) => option !== "-w"));
-const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
+const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --pypi-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
 const NPM_ADD = list("install i in ins inst insta add install-test it");
 const NPM_CLEAN = list("ci clean-install ic install-clean install-ci-test cit");
 const UPDATES = { npm: list("update up upgrade udpate"), pnpm: list("update up upgrade"), yarn: list("upgrade up"), bun: list("update") };
@@ -32,7 +32,9 @@ function split(words, takeValues, wanted, isDone) {
   const values = [];
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
-    const [, option, inline] = /^(--?[^=]+)(?:=(.*))?$/s.exec(word) ?? [];
+    // pip's and uv's `-i<url>`, also behind flags as in `-Ui <url>`.
+    const [, glued] = (takeValues === PIP_VALUES && /^-[UqvI]*i(.*)$/s.exec(word)) || [];
+    const [, option, inline] = glued === undefined ? (/^(--?[^=]+)(?:=(.*))?$/s.exec(word) ?? []) : ["", "-i", glued || undefined];
     if (word === "--") {
       rest.push(...words.slice(i + 1));
       break;
@@ -41,6 +43,7 @@ function split(words, takeValues, wanted, isDone) {
       rest.push(word);
       if (isDone(rest)) break;
     }
+    else if (option === "--no-index") values.push({ option, value: ELSEWHERE });
     else if (wanted.has(option) || option.endsWith(":registry")) values.push({ option, value: inline ?? words[++i] ?? "" });
     else if (inline === undefined && takeValues.has(option)) i++;
   }
@@ -71,16 +74,25 @@ function pipPackage(word) {
 // `create vite` installs create-vite, `create @acme` @acme/create and `create @acme/app` @acme/create-app.
 const creator = (word) => word.replace(/^(@[^/@]+)(?:\/([^@]+))?/, (_, scope, name) => `${scope}/create${name ? `-${name}` : ""}`).replace(/^(?!@)/, "create-");
 
-function npmInstall(program, words) {
+// npm takes a long option by its beginning too, as long as no other begins so.
+const CUT_SHORT = [["--registry", 5], ["--userconfig", 7], ["--globalconfig", 9]];
+const inFull = (word) => {
+  const [option, ...rest] = word.split("=");
+  const [full = option] = CUT_SHORT.find(([name, least]) => option.length >= least && name.startsWith(option)) ?? [];
+  return [full, ...rest].join("=");
+};
+
+function npmInstall(program, given) {
+  const words = /^np[mx]$/.test(program) ? given.map(inFull) : given;
   const isRunner = /^(npx|pnpx|bunx)$/.test(program);
   // npm itself reads options after the program's name too.
   const isDone = ([verb, name]) => isRunner || (program !== "npm" && RUNS.has(verb) && name !== undefined);
-  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package --registry --userconfig"), isDone);
+  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package --registry --userconfig --globalconfig"), isDone);
   const extra = values.filter(({ option }) => option === "-p" || option === "--package").flatMap(({ value }) => npmPackage(value));
   const at = values.find(({ option }) => /^(--prefix|-C|--dir|--cwd)$/.test(option))?.value;
   // `--@acme:registry=` sets one scope's.
   const registries = values.filter(({ option }) => option.endsWith("registry")).map(({ option, value }) => [/^--(@[^:]+):/.exec(option)?.[1] ?? "", value]).reverse();
-  const variables = named(values, "--userconfig", "npm_config_userconfig");
+  const variables = { ...named(values, "--userconfig", "npm_config_userconfig"), ...named(values, "--globalconfig", "npm_config_globalconfig") };
   const isGlobal = words.some((word) => word === "-g" || word === "--global");
   return { program, registries, variables, isGlobal, at, ...npmPackages(program, words, rest, { extra, isRunner, isGlobal }) };
 }
@@ -105,10 +117,10 @@ function npmPackages(program, words, rest, { extra, isRunner, isGlobal }) {
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --extra-index-url --default-index --index --source --config-file`), isDone);
+  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --pypi-url --extra-index-url --default-index --index --source --config-file`), isDone);
   const at = values.find(({ option }) => /^(-C|--(directory|project))$/.test(option))?.value;
   // pip asks PyPI itself for what it asks an extra index for. uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
-  const isIndex = ({ option }) => /^(-i|--source|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
+  const isIndex = ({ option }) => /^(-i|--source|--pypi-url|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
   const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : addressIn(value)]).reverse();
   return { program, registries, variables: named(values, "--config-file", "uv_config_file"), at, ...pipPackages(program, words, rest, values) };
 }
@@ -166,12 +178,22 @@ function handedOn(argv) {
 // The virtual environment that a command starts something of, whose folder can hold settings for pip.
 const VENV = /(?:^|[\s"'=;&|(])([^\s"';&|()=]*)\/(?:bin|Scripts)\/(?:activate|python|pip)/i;
 
+// `aws codeartifact login --tool npm --namespace @acme` writes the person's own registry into the settings of the tool.
+function loggedIn(argv) {
+  if (argv[1] !== "codeartifact" || argv[2] !== "login") return [];
+  const [program, scope] = ["--tool", "--namespace"].map((option) => argv[argv.indexOf(option, 3) + 1 || argv.length]);
+  return [{ program, isProject: false, scope: scope ? `@${scope.replace(/^@/, "")}` : "", url: ELSEWHERE }];
+}
+
 const MOVES = /^(cd|pushd|sl|(set|push)-location)$/;
 const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 
 // Each install in the command: the packages it names, or the project whose own list it takes, and the folder it runs in.
-export function installsIn(command, cwd, home, isPowerShell = false) {
-  if (!mayInstall(command)) return [];
+export const installsIn = (...given) => readInstalls(...given).installs;
+
+// The same, with the registries that the command has set by its end.
+function readInstalls(command, cwd, home, isPowerShell = false) {
+  if (!mayInstall(command)) return { installs: [], made: [] };
   const installs = [];
   let dir = absolute(cwd, cwd, home);
   const outer = [];
@@ -204,7 +226,12 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
       continue;
     }
     const inner = handedOn(argv);
-    if (inner) installs.push(...installsIn(inner.text, dir, home, inner.isPowerShell).map((install) => ({ ...install, made: [...made, ...install.made] })));
+    if (inner) {
+      const read = readInstalls(inner.text, dir, home, inner.isPowerShell);
+      installs.push(...read.installs.map((install) => ({ ...install, made: [...made, ...install.made] })));
+      made.push(...read.made);
+    }
+    if (moves === "aws") made.push(...loggedIn(argv));
     const [program, rest] = managerIn(argv) ?? [];
     if (!program) continue;
     made.push(...settingsOf(program, rest));
@@ -212,7 +239,7 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
     if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at ? absolute(at, dir, home) : dir, venv: venv && absolute(venv, dir, home), isProject, isRun, packages });
   }
   const variables = variablesIn(text);
-  return installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables } }));
+  return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables } })), made };
 }
 
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
@@ -235,13 +262,20 @@ function asksFor(manifests, members) {
   return [...asked.values()];
 }
 
-const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-// Whether pnpm's or Bun's lock was made for this very range, which stands behind the name there. The range is looked for, since a name stands in many places.
-function isRecorded({ as, range }, lockText) {
-  const name = new RegExp(`(?:^|[\\s"'])${escaped(as)}["']?:\\s*(?:specifier:\\s*)?["']?$`);
-  for (let at = lockText.indexOf(range); at >= 0; at = lockText.indexOf(range, at + 1)) if (name.test(lockText.slice(Math.max(0, at - as.length - 60), at))) return true;
-  return false;
+// The ranges pnpm's or Bun's lock was made for, each as `name@range`: `name: range` on one line, or `specifier: range` on the line below the name.
+function rangesIn(lockText) {
+  const found = new Set();
+  const unquoted = (text) => text.replace(/^["']|["']$/g, "");
+  let above = "";
+  for (const line of lockText.split("\n")) {
+    if (line.length > 1000) continue;
+    const text = line.trim().replace(/,$/, "");
+    const [, name, range] = /^("[^"]+"|'[^']+'|[^\s"':]+):(?:\s+(\S.*))?$/.exec(text) ?? [];
+    if (!name) continue;
+    if (range) found.add(`${name === "specifier" ? above : unquoted(name)}@${unquoted(range)}`);
+    else above = unquoted(name);
+  }
+  return found;
 }
 
 // The ranges Yarn's lock was made for, each as `name@range`.
@@ -249,14 +283,14 @@ const yarnRanges = (lockText) =>
   new Set([...lockText.matchAll(/^(?!#)(\S.*):\r?$/gm)].flatMap(([, line]) => line.replace(/"/g, "").split(/,\s*/)).map((one) => one.replace(/(?<=.@)npm:/, "")));
 
 // Whether a lock that pins `versions` cannot serve what is asked, so that the install takes another release.
-function isOutrun(one, versions, { program, lockText, ranges }) {
+function isOutrun(one, versions, { program, recorded, ranges }) {
   // Yarn finds a range it has not written down anew, though a version it holds would do.
   if (ranges) return !ranges.has(`${one.as}@${one.range.replace(/^npm:/, "")}`);
   if (EXACT.test(one.spec)) return !versions.includes(one.spec.replace(/^v/, ""));
   const fits = versions.map((version) => isInRange(version, one.spec));
   if (fits.includes(true)) return false;
   // npm keeps the locked release for a tag such as `latest`, the others ask again.
-  return !fits.includes(undefined) || (program !== "npm" && !isRecorded(one, lockText));
+  return !fits.includes(undefined) || (program !== "npm" && !recorded.has(`${one.as}@${one.range}`));
 }
 
 // What a bare install or an update brings: the releases the lock file pins and what package.json asks for beyond them, or, as an update passes the
@@ -282,7 +316,7 @@ async function projectPackages({ dir, program, isUpdate, isNewest, packages: nam
   const locked = releases.map(({ name, version, url }) => ({ ecosystem: isPython ? "PyPI" : "npm", name, spec: version, url, isLocked: true }));
   // A name that the lock takes from the person's own registry stays with it at any version.
   const own = new Map(releases.filter(({ url }) => url && !isPublic(url)).map(({ name, url }) => [name, url]));
-  const how = { program, lockText, ranges: program === "yarn" ? yarnRanges(lockText) : undefined };
+  const how = { program, recorded: /^(?:pnpm|bun)$/.test(program) ? rangesIn(lockText) : undefined, ranges: program === "yarn" ? yarnRanges(lockText) : undefined };
   const beyond = asked.filter((one) => !pinned.has(one.name) || isOutrun(one, pinned.get(one.name), how));
   return { packages: [...locked, ...beyond.map((one) => ({ ...one, url: own.get(one.name) }))], unread };
 }
@@ -351,7 +385,8 @@ export async function malwareInstalled(installs, given, home) {
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);
     // `npm install ui -w web` takes the `ui` that lies beside `web`.
-    const members = install.packages.length && !isRun && !isGlobal && /^(p?npm|yarn|bun)$/.test(program) ? await membersNear(dir, program, io) : [];
+    const near = install.packages.length && !isRun && !isGlobal && /^(p?npm|yarn|bun|uv)$/.test(program) ? await membersNear(dir, program, io) : [];
+    const members = program === "uv" ? near.map(pypiName) : near;
     const packages = found.packages.filter(({ name }) => !members.includes(name));
     if (!packages.length) continue;
     const registries = await registriesFor(install, (path) => absolute(path, dir, home), io);
