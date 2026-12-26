@@ -272,6 +272,9 @@ test("the bytecode of a plugin version that is gone goes, and nothing else", nee
   assert.deepEqual(readdirSync(versions).sort(), ["2", "3"]);
 });
 
+// A token as a package index takes it, in the path of its address.
+const INNER = "x7k2p9";
+
 // A stub proposer: the paid layer learns with no model call.
 const PROPOSED = `
 import json, os, sys
@@ -289,11 +292,15 @@ test("what microskills=on keeps of a session's commands and outputs is masked, a
     box.start("s-new");
     const repos = join(box.root, "repos");
     const dir = join(repos, readdirSync(repos)[0], "claude", "mechanisms");
-    const log = shellLog(join(box.dir, "s1.jsonl"), box.repo, [[`PAYMENTS_API_KEY=${SECRET} npm run deploy-blue`, `token: ${SECRET}\nshipped-to-blue`]]);
+    const log = shellLog(join(box.dir, "s1.jsonl"), box.repo, [[`PAYMENTS_API_KEY=${SECRET} npm run deploy-blue https://dl.acme.example/${INNER}/x http://localhost:3000/health`, `token: ${SECRET}\nLooking in indexes: https://dl.acme.example/${INNER}/simple/\nshipped-to-blue`]]);
     inPython(PROPOSED + "print(1)", { log, dir });
     const state = join(dir, "manual_state", "repo.json");
     const kept = readFileSync(state, "utf8");
-    assert.deepEqual([kept.includes("deploy-blue"), kept.includes("shipped-to-blue"), kept.includes(SECRET)], [true, true, false], kept);
+    assert.deepEqual(["deploy-blue", "shipped-to-blue", "dl.acme.example", "localhost:3000/health", SECRET, INNER].map((text) => kept.includes(text)), [true, true, true, true, false, false], kept);
+    // As a version saved it that kept the path.
+    const old = JSON.parse(kept.replaceAll("https://dl.acme.example/…", `https://dl.acme.example/${INNER}`));
+    const cleaned = inPython("import json, sys\nfrom tokeneconomizer.microskills import distiller\nprint(json.dumps(distiller.clean_state(json.load(sys.stdin))))", { ...old, masked: true, facts: { f: { claim: `Install from https://dl.acme.example/${INNER}/simple.` } } });
+    assert.deepEqual([JSON.stringify(cleaned).includes(INNER), cleaned.facts.f.claim, cleaned.window.length], [false, "Install from https://dl.acme.example/….", old.window.length]);
     assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
     assert.equal(readFileSync(state, "utf8"), kept);
     assert.equal(box.run("config", "set", "--global", off).status, 0);

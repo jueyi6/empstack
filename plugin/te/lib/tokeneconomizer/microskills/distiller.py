@@ -30,6 +30,7 @@ from ..pricing import runner_effective_or_approx
 from ..trace import SHELL_TOOLS, call_cwds, tool_kind
 from ..trace.claude import CONVERSATION
 from .lifecycle import Forgetting, Lifecycle, edited_files, edited_pyfiles, write_json_atomic
+from .observe import safe_host   # empstack
 
 # ---- proposer cadence / caps / gates ---------------------------------------
 PROPOSE_EVERY  = 8      # one LLM proposer call per this many tasks (PrefixStage rebinds
@@ -117,6 +118,16 @@ def load_calls(fp):
     return [(tool_kind(uses[t][0]), uses[t][1], res.get(t, "")) for t in order]
 
 
+# empstack: of an address only the host stays, as a package index can take its token as a part of
+# the path. This machine's own addresses stay whole.
+_ADDRESS_RE = re.compile(r"(://(?:[^\s/@\"']*@)?([^\s/?#\"'`<>)\]},;]+))[/?#][^\s\"'`<>)\]},;]*[^\s\"'`<>)\]},;.:/]")
+
+
+def _hosts_alone(text):          # empstack
+    return _ADDRESS_RE.sub(
+        lambda m: f"{m.group(1)}/{redact.MASK}" if safe_host(m.group(2)) else m.group(0), text)
+
+
 def bash_cmds(calls, roots=()):  # empstack: `roots`, whose paths are made relative
     near = (lambda t: _relative(t or "", roots)) if roots else (lambda t: t)  # empstack
     out = []
@@ -124,8 +135,8 @@ def bash_cmds(calls, roots=()):  # empstack: `roots`, whose paths are made relat
         if tool in SHELL_TOOLS:
             # empstack: the window of these is saved, and shown to a model.
             # empstack: relative first, as the masking can take a folder's name for a key
-            out.append((redact.command(near(args.get("command") or args.get("cmd") or "")),  # empstack
-                        redact.text(near(res))))  # empstack
+            cmd = redact.command(near(args.get("command") or args.get("cmd") or ""))  # empstack
+            out.append((_hosts_alone(cmd), _hosts_alone(redact.text(near(res)))))     # empstack
     return out
 
 
@@ -700,7 +711,10 @@ def _reparse_cmds(dg):
     return [(c, out if i == 0 else "") for i, c in enumerate(cmds)]
 
 
-# ---- empstack: a `manual_state` document saved before commands were masked --------------
+# ---- empstack: a `manual_state` document saved before commands or addresses were masked --
+MASKED = 2
+
+
 def _clean_texts(value, key=""):
     if key in ("id", "iid", "cite", "evidence", "life", "name"):
         return value
@@ -708,16 +722,19 @@ def _clean_texts(value, key=""):
         return {k: _clean_texts(v, k) for k, v in value.items()}
     if isinstance(value, list):
         return [_clean_texts(v) for v in value]
-    return redact.text(value) if isinstance(value, str) else value
+    return _hosts_alone(redact.text(value)) if isinstance(value, str) else value
 
 
 def clean_state(doc):
-    """Mask the values in the facts, and drop the raw sessions they were proposed from."""
-    if doc.get("masked"):
+    """Mask the values in the facts, and drop the raw sessions they were proposed from where
+    those were saved as typed."""
+    if doc.get("masked") == MASKED:
         return doc
     for key in ("facts", "forgotten", "extractors"):
         doc[key] = {k: _clean_texts(v) for k, v in (doc.get(key) or {}).items()}
-    doc.update(window=[], raw_cmds=[], masked=True)
+    for key in ("window", "raw_cmds"):
+        doc[key] = _clean_texts(doc.get(key) or []) if doc.get("masked") else []
+    doc["masked"] = MASKED
     return doc
 
 
@@ -1050,7 +1067,7 @@ class Distiller(Forgetting):
             "extractors": {k: e.to_dict() for k, e in self.extractors.items()},
             "facts": {k: f.to_dict() for k, f in self.facts.items()},
             "forgotten": self.forgotten,
-            "masked": True,             # empstack: see clean_state
+            "masked": MASKED,           # empstack: see clean_state
             "window": window,
             "raw_cmds": [[c for c, _ in cmds] for cmds in self.raw_window[-WINDOW:]]})
 

@@ -31,6 +31,7 @@
 - Skill security check: a skill's file is checked again before it runs when it was copied by a pattern (`cp <skill>/* .`), started with `Start-Process`, or run inside a heredoc, a shell function, `parallel` or a PowerShell list. And a tool that goes over several skills, such as a linter or a validator in a loop, no longer starts a paid review of each: it reads them and runs none.
 - Skill security check: `npm install ui -w web`, `npm update ui` and `yarn workspace web add ui` no longer ask a public registry for a `ui` that lies in the same workspace.
 - Skill security check: where two registries are set, the names of private packages go by the one that the package manager itself takes, such as the last line of an `.npmrc`, `bunfig.toml` before `.npmrc`, or an index of uv besides its default one. The public one of the two got them. Settings in `pip config --user set`, `npm c set`, `poetry source add` and `--userconfig` count too, and an `.npmrc` above the project or beside `npm install -g` no longer keeps a public package from being looked up.
+- TokenEconomizer: with `microskills=on`, what is kept of past sessions holds only the host of an address too, since a package index can take its token in the path. What was kept before is cleaned once.
 
 ## 0.15.51.31 (2026-12-25)
 
