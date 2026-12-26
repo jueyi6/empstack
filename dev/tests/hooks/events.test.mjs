@@ -235,6 +235,19 @@ test("a checkout under one Python calls no other is started for upkeep, after wh
   assert.deepEqual(started.map(({ args, cwd, log, isSaved }) => [args, cwd, log.split("/").at(-1), isSaved]), [[["upkeep", "--session", "s-up"], at.repo, "upkeep.log", true]]);
 });
 
+test("switched off, upkeep starts where an older version was the last to clean what is stored, and only there", async () => {
+  for (const [version, starts] of [[undefined, 1], [1, 1], [2, 0]]) {
+    const at = lab({ enabled: false }, {});
+    mkdirSync(join(at.dir, "te", "repos"), { recursive: true });
+    if (version) writeFileSync(join(at.dir, "te", "masked.json"), JSON.stringify({ version }));
+    const started = [];
+    const io = { ...testIo(at.env), report: (where, error) => assert.fail(`${where}: ${error}`) };
+    io.te = { ...io.te, start: async (args) => started.push(args[0]) };
+    await handle({ ...events.SessionStart, session_id: newId(), cwd: at.repo, transcript_path: "" }, io);
+    assert.equal(started.length, starts, `version ${version}`);
+  }
+});
+
 // A lab whose session is pinned by hand, so no Python runs.
 function pinned(usual, config = {}) {
   const at = lab(config, {});

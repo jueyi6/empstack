@@ -83,9 +83,10 @@ async function arrive(input, io) {
 
 // The command that does what a session start can leave for later: bin/te, the index, the import of earlier sessions, and sessions not folded yet.
 const upkeep = (input, shown = []) => ["upkeep", "--session", input.session_id, ...shown.flatMap((notice) => ["--shown", notice])];
-// Switched off, TokenEconomizer still has what an earlier version stored, values typed into commands among it; `te upkeep` takes those out once.
+// Switched off, TokenEconomizer still has what an earlier version stored, values typed into commands among it; `te upkeep` takes those out once per `VERSION` of cleanup.py.
+const CLEANED = 2;
 async function cleanWhileOff(input, io, home) {
-  if (home === undefined || (await io.exists(`${home}/masked.json`)) || !(await io.exists(`${home}/repos`))) return;
+  if (home === undefined || json(await io.read(`${home}/masked.json`))?.version >= CLEANED || !(await io.exists(`${home}/repos`))) return;
   await io.later(() => io.te.start(upkeep(input), input.cwd, `${home}/upkeep.log`));
 }
 // Says that a settings file is broken, once per content of it.

@@ -78,6 +78,7 @@ const LEAKS = {
   "a variable exported": { calls: [["npm test", ASKED, true], [`export PAYMENTS_API_KEY='${SECRET}' && npm test`, "3 passed"]], says: /`PAYMENTS_API_KEY`/ },
   "a login in a URL": { calls: [[`curl https://me:${SECRET}@api.example.com/x`, "curl: (7) Failed to connect to api.example.com port 443: Connection refused", true]] },
   "a launcher's option": { calls: [["pytest", "pytest: command not found", true], [`uv run --index=https://me:${SECRET}@pypi.example.com/simple pytest`, "3 passed"]] },
+  "a token in an address's path": { calls: [["pytest", "pytest: command not found", true], [`uv run --index https://dl.example.com/${SECRET}/acme/simple pytest`, "3 passed"]], says: /`uv run --index https:\/\/dl\.example\.com\/… pytest …`/ },
   "a launcher's option and its next word": { calls: [["pytest", "pytest: command not found", true], [`uv run --index https://me:${SECRET}@pypi.example.com/simple pytest`, "3 passed"]] },
 };
 for (const [name, { calls, says }] of Object.entries(LEAKS)) {
@@ -123,6 +124,22 @@ test("values an earlier version stored are taken out of every state file once, a
     assert.equal(box.run("upkeep", "--session", "s-new").status, 0);
     if (config.enabled === false) assert.equal(files(join(box.root, "repos")), cleaned);
   }
+});
+
+test("an address with a token in its path, stored after that first cleaning, is taken out too", needsTe, () => {
+  const box = lab();
+  const host = oldRoot(box);
+  box.start("s-new");
+  const form = `uv run --index https://dl.example.com/${SECRET}/simple pytest`;
+  const state = join(host, "mechanisms", "envfacts_state", "repo.json");
+  const life = { key: "form", high: false, drift: true, state: "ACTIVE", confirms: [[0, []], [1, []], [2, []]], contradicts: [], fire_num: 4, fire_den: 4, promoted_at: 0, retired_at: null };
+  const fact = { id: "form_repair:run_tests:pytest", family: "form_repair", params: { intent: "run_tests", a: "pytest", b_counts: { [form]: 3 }, b_fails: {} }, life };
+  writeFileSync(state, JSON.stringify({ repo: "repo", now: 4, vocab: "generic", facts: { [fact.id]: fact }, forgotten: {} }));
+  writeFileSync(join(host, "injection.json"), JSON.stringify({ rendered: `Facts:\n- \`${form}\`\n`, rendered_ids: [fact.id], masked: true }));
+  writeFileSync(join(box.root, "masked.json"), JSON.stringify({ version: 1 }));
+  box.start("s-next");
+  assert.ok(!files(box.root).includes(SECRET), files(box.root));
+  assert.match(readFileSync(state, "utf8"), /dl\.example\.com/);
 });
 
 test("a block an earlier version rendered is given to no session", needsTe, () => {

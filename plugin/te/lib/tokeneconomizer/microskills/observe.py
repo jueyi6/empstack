@@ -301,12 +301,19 @@ def _tokens(seg):
 
 # empstack: what a fact keeps of a command line. A form is written down as it was typed, and a
 # launcher's option can carry a credential (`uv run --index=https://user:pw@host`): only the
-# values of options that name a package, a group, an environment or a path stay.
+# values of options that name a package, a group, an environment or a path stay. Of an address
+# only the host does: a package index can take its token as a part of the path.
+_ADDRESS_RE = re.compile(r"://(.*@)?([^/?#]*)(.*)", re.S)
 _FORM_OPTION_RE = re.compile(r"(--?[A-Za-z][\w-]*|[A-Za-z_]\w*)=(.*)")
 _NAMING_OPTIONS = frozenset({
     "--with", "--with-editable", "--with-requirements", "--extra", "--group", "--only-group",
     "--no-group", "--python", "--package", "--project", "--directory", "--env-file",
     "--pyproject", "--environment", "--platform", "--manifest-path", "--workspace", "--script"})
+
+
+def _host_alone(m):
+    login, host, rest = m.groups()
+    return f"://{MASK + '@' if login else ''}{host}{'/' + MASK if rest.strip('/') else rest}"
 
 
 def safe_form(form):
@@ -316,9 +323,7 @@ def safe_form(form):
         m = _FORM_OPTION_RE.fullmatch(word)
         if m and m.group(1) not in _NAMING_OPTIONS:
             word = f"{m.group(1)}={MASK}"
-        elif "://" in word:
-            word = re.sub(r"[?#].*", "", re.sub(r"://.*@", f"://{MASK}@", word))
-        out.append(word)
+        out.append(_ADDRESS_RE.sub(_host_alone, word))
     return " ".join(out)
 
 

@@ -1,6 +1,6 @@
 # empstack: this whole file.
 """What `te upkeep` clears out of the state root: values that versions up to 0.15.51.28 stored as
-people typed them, and files nothing reads any more."""
+people typed them and up to 0.15.51.31 in the path of an address, and files nothing reads any more."""
 import glob
 import json
 import os
@@ -16,7 +16,7 @@ from .config import _is_broken, load_config
 from .store import Store
 
 MARK = "masked.json"
-VERSION = 1
+VERSION = 2
 
 
 def _each(root, *parts):
@@ -38,7 +38,7 @@ def _rewrite(path, change):
 
 
 def _injection(doc):
-    if doc.get("masked"):
+    if doc.get("masked") and "://" not in (doc.get("rendered") or ""):
         return doc
     # The next fold renders the block again, from the cleaned facts.
     return dict({k: v for k, v in doc.items() if k != "facts"},
