@@ -12,7 +12,7 @@ import { WRAPPERS, fromPowerShell, programOf, shellCommands, splitFindExpression
 export const MIN = 2000;
 export const BETA = "mid-conversation-system-clear-at-2026-08-21";
 // Models that take system messages inside `messages`; Claude Sonnet 5 does not.
-const MODELS = /claude-(opus-5|opus-4-8|fable-5|mythos-5|sonnet-5-[56]|haiku-5-5)/;
+const MODELS = /claude-(opus-5|opus-4-8|fable-5|mythos-5|sonnet-5-[5-9]|haiku-5-[5-9])/;
 export const supports = (model) => typeof model === "string" && MODELS.test(model);
 
 // The full text goes in a system message, which the model trusts above the person's words, so only output made on this
