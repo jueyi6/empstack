@@ -7,9 +7,11 @@
 # `safe` means removing the worktree loses nothing: DIRTY is exactly `clean`.
 # `git worktree remove` deletes ignored files too, so an ignored file that is
 # not build output shows as `+ignored:N`, and a submodule commit no remote holds
-# as `+submodule-commits:N`. A file marked `skip-worktree` or `assume-unchanged`
-# shows as `+hidden:N`, since git status leaves its edits out. A `git status`
-# that fails, or a folder that is not the worktree's own root, shows `unknown`.
+# as `+submodule-commits:N`. A rebase, `git am` or merge that stopped keeps edits
+# and patches in the git folder, which goes too: `+unfinished`. A file marked
+# `skip-worktree` or `assume-unchanged` shows as `+hidden:N`, since git status
+# leaves its edits out. A `git status` that fails, or a folder that is not the
+# worktree's own root, shows `unknown`.
 # NOTE shows `locked` and `prunable`.
 # A PR column of `?` means the PR lookup failed; `-` means the branch has no PR.
 #
@@ -119,6 +121,12 @@ count_hidden() {
 	done
 	echo "$n"
 }
+# True when a rebase, a `git am`, or a merge that set edits aside stopped in this git folder.
+# A reftable repository has no file for MERGE_AUTOSTASH, so git is asked for it.
+unfinished() {
+	[ -d "$1/rebase-merge" ] || [ -d "$1/rebase-apply" ] \
+		|| git --git-dir="$1" rev-parse --verify --quiet MERGE_AUTOSTASH >/dev/null 2>&1
+}
 projects="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 main_transcripts="$projects/$(slug "$main_wt")"
 now=$(date +%s)
@@ -187,15 +195,18 @@ END { print c + 0 }')
 	fi
 	# A submodule's own git folder lives under the worktree's git folder and goes
 	# with it. A commit there that no remote has is lost on removal.
-	subs=0
+	subs=0; stopped=no
 	gd=$([ "$own" = yes ] && git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)
+	[ -n "$gd" ] && unfinished "$gd" && stopped=yes
 	if [ -n "$gd" ] && [ -d "$gd/modules" ]; then
 		while IFS= read -r objs; do
 			if ! lost=$(git --git-dir="${objs%/objects}" rev-list -n1 --all --not --remotes 2>/dev/null) || [ -n "$lost" ]; then
 				subs=$((subs + 1)); fi
+			unfinished "${objs%/objects}" && stopped=yes
 		done < <(find "$gd/modules" -type d -name objects -prune -print 2>/dev/null)
 	fi
 	[ "$subs" -gt 0 ] && dirty="$dirty+submodule-commits:$subs"
+	[ "$stopped" = yes ] && dirty="$dirty+unfinished"
 
 	if [ "$own" = no ]; then branch=""; else
 		branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null || echo ""); fi
@@ -240,9 +251,10 @@ END { print c + 0 }')
 	case "$dirty" in wip:*) bucket=hold-wip ;; *)
 		case "$pr" in */open|*/draft) bucket=hold-open-pr ;; *)
 			if [ "$recent" = yes ]; then bucket=verify-recent-chat
-			# Untracked scratch, ignored files, .empstack/ files and submodule commits go
-			# with the worktree, so only a clean one is safe. Git refuses to remove a
-			# locked worktree, and an unreadable one is not known to be clean.
+			# Untracked scratch, ignored files, .empstack/ files, submodule commits and what
+			# a stopped rebase holds go with the worktree, so only a clean one is safe.
+			# Git refuses to remove a locked worktree, and an unreadable one is not known
+			# to be clean.
 			elif [ "$dirty" = clean ] && [ "$landed" = yes ] && [ "$locked" = - ]; then bucket=safe
 			else bucket=review; fi ;;
 		esac ;;

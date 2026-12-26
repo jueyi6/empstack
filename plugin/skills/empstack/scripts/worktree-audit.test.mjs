@@ -137,11 +137,11 @@ test("buckets and PR states come out without jq, and chats are read from CLAUDE_
 
 // A repo with one worktree `wt` on main's own commit, so it counts as merged and,
 // with nothing else in it, is safe. `ghBody` is what the fake gh prints; null fails it.
-function fixture({ ghBody = "[]", gitignore = "node_modules/\n.env\n" } = {}) {
+function fixture({ ghBody = "[]", gitignore = "node_modules/\n.env\n", init = [] } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), "wt audit 상태-"));
   const main = join(tmp, "main");
   mkdirSync(main);
-  git(main, "init", "-q", "-b", "main");
+  git(main, "init", "-q", "-b", "main", ...init);
   writeFileSync(join(main, "a.txt"), "a\n");
   writeFileSync(join(main, ".gitignore"), gitignore);
   git(main, "add", ".");
@@ -257,6 +257,63 @@ test("a submodule commit that exists only in the worktree blocks safe", { skip: 
     const r = f.rows().wt;
     assert.equal(r.bucket, "review");
     assert.match(r.dirty, /submodule/);
+  } finally { f.done(); }
+});
+
+// Conflicts the worktree's commit with main's, starts `start` on an uncommitted edit of b.txt, and settles the conflict on
+// what HEAD holds without finishing: git status shows nothing, and the edit is in the git folder alone.
+function stopped(f, ...start) {
+  writeFileSync(join(f.main, "b.txt"), "b\n");
+  git(f.main, "add", "b.txt");
+  git(f.main, "commit", "-q", "-m", "b");
+  git(f.wt, "merge", "-q", "--ff-only", "main");
+  for (const dir of [f.main, f.wt]) {
+    writeFileSync(join(dir, "a.txt"), `${dir === f.main ? "main" : "feat"}\n`);
+    git(dir, "commit", "-qam", "a");
+  }
+  writeFileSync(join(f.wt, "b.txt"), "my edit\n");
+  assert.throws(() => git(f.wt, ...start, "main"), /Command failed/);
+  git(f.wt, "checkout", "-q", "HEAD", "--", "a.txt");
+  assert.equal(git(f.wt, "status", "--porcelain"), "");
+}
+
+test("a rebase that stopped and never went on blocks safe: its git folder holds the edits it put aside", { skip: !bash && "no Git Bash" }, () => {
+  for (const backend of ["--merge", "--apply"]) {
+    const f = fixture();
+    try {
+      stopped(f, "rebase", backend, "--autostash");
+      const r = f.rows().wt;
+      assert.deepEqual([r.dirty, r.bucket], ["clean+unfinished", "review"], backend);
+    } finally { f.done(); }
+  }
+});
+
+test("a merge that stopped blocks safe while it holds the edits it put aside", { skip: !bash && "no Git Bash" }, () => {
+  // A reftable repository keeps MERGE_AUTOSTASH in no file. Git before 2.45 has no such format.
+  const reftable = ["--ref-format=reftable"];
+  const probe = mkdtempSync(join(tmpdir(), "wt audit ref-"));
+  const known = spawnSync("git", ["init", "-q", ...reftable, probe]).status === 0;
+  rmSync(probe, { recursive: true, force: true });
+  for (const init of known ? [[], reftable] : [[]]) {
+    const f = fixture({ init });
+    try {
+      stopped(f, "merge", "--autostash");
+      // The base holds this commit too, as after a push.
+      const r = f.rows({ base: "feat" }).wt;
+      assert.deepEqual([r.dirty, r.bucket], ["clean+unfinished", "review"], init[0]);
+    } finally { f.done(); }
+  }
+});
+
+test("a submodule whose rebase stopped blocks safe too", { skip: !bash && "no Git Bash" }, () => {
+  const f = fixture();
+  try {
+    const modules = join(git(f.wt, "rev-parse", "--absolute-git-dir").trim(), "modules");
+    git(f.main, "init", "-q", "--bare", join(modules, "lib"));
+    assert.equal(f.rows().wt.dirty, "clean");
+    mkdirSync(join(modules, "lib", "rebase-merge"));
+    const r = f.rows().wt;
+    assert.deepEqual([r.dirty, r.bucket], ["clean+unfinished", "review"]);
   } finally { f.done(); }
 });
 

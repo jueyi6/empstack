@@ -39,6 +39,7 @@
 - Sidebar: `claude -p` and `Background` rows stay for a session opened again days later; they went after two days. A subagent that another one started stands indented only right under that one: with the list folded, or under another step, it stood under whichever row was above it. And a nested session that finished while this session was closed shows as done, not as stopped.
 - `Connect` for GPT goes on with the Codex empstack installed when npm's registry does not answer within 10 seconds, and downloads nothing when that Codex is the newest. On a network that swallows the request it could wait up to about ten minutes before the sign-in.
 - The red `cli update` line goes once no update runs any more: after a move to an npm, Homebrew or winget install, with updates turned off in Claude Code's settings, or with the program gone. It stayed for good, with an error about an install that was no longer used.
+- The worktree cleanup no longer calls a worktree `safe` while a rebase, `git am` or merge that stopped there holds edits in its git folder: such a row says `+unfinished` and is shown to the person first.
 
 ## 0.15.51.31 (2026-12-25)
 
