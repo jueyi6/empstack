@@ -18,14 +18,16 @@ __empstack_follow() {
     __es_left=0
     __es_then=${SECONDS-}
     IFS= read -r -t 1 __es_rc 2>/dev/null || __es_left=$?
-    # Not a second went by: the run is over, or this shell (dash) has no `read -t` and prints at the end.
-    if [ "$__es_left" -le 128 ] && [ "${SECONDS-}" = "$__es_then" ] || [ -n "$__es_rc" ]; then break; fi
+    __es_now=${SECONDS-}
+    # Not a second went by: the run is over, or this shell (dash) has no `read -t` and prints at the end. zsh may count parts of one.
+    if [ "$__es_left" -le 128 ] && [ "${__es_now%%.*}" = "${__es_then%%.*}" ] || [ -n "$__es_rc" ]; then break; fi
     # A closed pipe: nobody reads on, but the run goes on to its end.
     cat <&3 2>/dev/null || break
   done
-  [ -n "$__es_rc" ] || IFS= read -r __es_rc || __es_rc=143
+  # A `read` would end after the person's TMOUT.
+  [ -n "$__es_rc" ] || __es_rc=$(cat)
   cat <&3 2>/dev/null || :
-  return "$__es_rc"
+  return "${__es_rc:-143}"
 }
 
 __empstack_test() {

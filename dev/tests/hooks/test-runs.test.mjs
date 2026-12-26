@@ -183,7 +183,7 @@ function sh(cmd, shell = "bash", extra = {}) {
   const { NODE_TEST_CONTEXT, ...base } = process.env;
   const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
-  const r = spawnSync(shell, ["-c", `. "${data}/env.sh"; ${cmd}`], { encoding: "utf8", env });
+  const r = spawnSync(shell, ["-c", `. "${data}/env.sh"; ${cmd}`], { encoding: "utf8", env, timeout: 60_000 });
   return { ...r, runs: `${data}/test-runs/${SESSION}` };
 }
 
@@ -524,6 +524,17 @@ test("a piped run is printed while it still runs, whole, once and in order", () 
       assert.equal(r.stderr, "rc=3\n", `${shell}, ${filter}`);
       assert.equal(readFileSync(join(r.runs, list(r.runs).find((n) => /^run-[^.]+$/.test(n))), "utf8"), whole);
     }
+});
+
+test("a piped run whose reader left keeps its exit code through a TMOUT, and one whose shell was killed ends", () => {
+  const { env } = programs({ pytest: 'echo one; [ -z "$DIES" ] || { sleep 1; kill -9 $PPID; exit; }; i=0; while [ $i -lt 8 ]; do echo $i; sleep 0.3; i=$((i+1)); done; sleep 3; echo end' });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    assert.equal(sh('export TMOUT=1; pytest | head -1; echo "${PIPESTATUS[0]-}${pipestatus[1]-}"', shell, env).stdout, "one\n0\n", shell);
+    for (const before of ["typeset -F SECONDS", "set -u; unset SECONDS"].filter((line) => shell === "zsh" || !line.startsWith("typeset"))) {
+      const r = sh(`${before}; pytest | cat; echo "\${PIPESTATUS[0]-}\${pipestatus[1]-}"`, shell, { ...env, DIES: "1" });
+      assert.deepEqual([r.stdout, r.signal], ["one\n143\n", null], `${shell}, ${before}`);
+    }
+  }
 });
 
 test("a piped run ends with its runner, though a server it left behind still holds its output", () => {
