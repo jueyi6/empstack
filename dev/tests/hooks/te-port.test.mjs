@@ -153,13 +153,14 @@ test("a whole suite that passes ends the failures of the part of it that ran alo
     ["pytest tests/a/test_b.py tests/a/test_c.py", "pytest tests/a"], ["go test ./b -run TestX -v", "go test ./..."], ["go test ./b -run TestX", "go test ./b"], ["go test ./b/c", "go test ./b/..."], ["cargo test reads_a_file -- --nocapture", "cargo test"],
     ["./gradlew test --tests 'a.B.reads a file'", "./gradlew test"], ["mvn -q test -Dtest=ATest", "mvn test"], ["dotnet test --filter Name=A", "dotnet test"], ["bundle exec rspec spec/b_spec.rb:4", "bundle exec rspec"],
     ["cd packages/b && npx jest src/b.test.js", "cd /repo/packages/b && npx jest"], ["node --test b.test.mjs", "node --test"],
+    ["npx mocha --reporter dot test/b.js", "npx mocha"], ["pytest tests/test_b.py --tb short --maxfail 1 -n 4", "pytest -n auto"], ["go test ./b -run TestX -timeout 30s", "go test ./..."], ["npx vitest run src/b.test.ts --bail 1", "npx vitest --run"],
   ]) assert.equal(alternate(red, green), undefined, `${red}, ${green}`);
 });
 
 test("a pass says nothing of tests that it did not run, or ran in another way", () => {
   for (const [red, green] of [
     ["npx jest b", "npx jest a"], ["npx jest a b", "npx jest a"], ["npx jest b", "npx jest -t reads"], ["npx jest --config e2e.js", "npx jest"], ["npx vitest run --coverage", "npx vitest run"], ["pytest --cov", "pytest"], ["go test -race ./...", "go test ./..."], ["go test ./b", "go test"], ["go test ./b/c", "go test ./b"],
-    ["pytest -m slow", "pytest"], ["pytest tests/ab", "pytest tests/a"], ["npm run test:e2e", "npm run test"], ["yarn workspace web test", "yarn test"], ["pnpm --filter web test", "pnpm test"], ["npx playwright test", "npm test"],
+    ["pytest -m slow", "pytest"], ["ruby -Itest test/b_test.rb", "ruby -Itest test/b_test.rb -n test_reads"], ["pytest tests/ab", "pytest tests/a"], ["npm run test:e2e", "npm run test"], ["yarn workspace web test", "yarn test"], ["pnpm --filter web test", "pnpm test"], ["npx playwright test", "npm test"],
     ["cd packages/b && npx jest b", "cd packages/a && npx jest"],
   ]) assert.equal(alternate(red, green), "nudge", `${red}, ${green}`);
   const install = Array.from({ length: 9 }, () => [edit("package.json"), failed("npm install foo", "npm error code E404"), ran("npm install", "up to date")]).flat();

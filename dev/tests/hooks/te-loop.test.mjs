@@ -75,7 +75,7 @@ WORK.push(...WRITES.map(([text]) => text));
 // Test runs that pick files, folders or tests by name.
 const PARTS = [
   "npx jest src/a.test.js -t 'reads a file'", "npx vitest run ./src/ --reporter=dot", "pytest tests/a/test_b.py::T::test_x -xvs", "pytest tests/a/x.py tests/a/y.py -k \"a or b\"", "pytest -m slow tests", "go test ./...", "go test ./a/b -run TestX -count=1", "go test -race ./a/...", "go test .", "bazel test //a/b:c",
-  "bazel test //a/...", "cargo nextest run a_b -- --nocapture", "./gradlew test --tests=a.B", "mvn -q test -Dtest=ATest", "dotnet test --filter A=b x.csproj", "npm run test:unit -- src//a/ /", "npx mocha -g x --bail", "pytest a && npx jest b",
+  "bazel test //a/...", "cargo nextest run a_b -- --nocapture", "./gradlew test --tests=a.B", "mvn -q test -Dtest=ATest", "dotnet test --filter A=b x.csproj", "npm run test:unit -- src//a/ /", "npx mocha -g x --bail", "pytest a && npx jest b", "npx vitest --run --bail 1 src", "npx mocha --reporter dot test/a.js", "pytest -n auto --tb short -n 4 a", "ruby -Itest test/user_test.rb -n test_a", "go test -timeout 30s ./a", "npx mocha --bail test/1.js",
 ];
 const JOINS = [" && ", " | ", " || ", "; ", "\n", " |& ", " & ", " 2>&1 | "];
 const TAILS = ["", "", "", " 2>&1 | tail -20", " | head", " || true", "; echo $?", " > out.txt", " && git diff", "\n"];

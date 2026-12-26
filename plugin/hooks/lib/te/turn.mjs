@@ -1,7 +1,7 @@
 // loopguard/turn.py: the loop guard for one prompt-turn. A turn is the plain object the session document stores.
 import { list, shellEditTargets, shellRevertTargets, splitHeredocs, SED_IN_PLACE, SEDS } from "./shell-edits.mjs";
 import { assess, count, digest, isEdit, isStuck, nudgeText, reading, snapshot, spiral, timesEdited } from "./spiral.mjs";
-import { CD, CUTS, DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PICKS, PREFIX, PY_LAUNCHER, QUOTED, REDIRECT, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SHOWS, SPACE, VERIFY } from "./patterns.mjs";
+import { CD, CUTS, DOTNET_NO_TESTS, DRIVE, ERR, EXE, NOT_A_RUN, PICKS, PREFIX, PY_LAUNCHER, QUOTED, REDIRECT, REPORT, RUN_FAILED, RUN_PASSED, SEPARATOR, SHOWS, SPACE, TUNES, VERIFY } from "./patterns.mjs";
 import { baseName, fixed, shellWords, strip, words } from "./py.mjs";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
@@ -67,16 +67,17 @@ function insideOut(folder) {
   return parts.reverse().join("/");
 }
 
-const RUN_WORD = new RegExp(`^[^${SPACE}]*(?:[${SPACE}]+run(?![^${SPACE}]))?`, "u");
+const RUN_WORD = new RegExp(`^([^${SPACE}]*)(?:[${SPACE}]+run(?![^${SPACE}]))?`, "u");
 // The test run `line`, as the names of what a pass of it covers and of the runs whose pass covers it: the same runner and options over
 // the same files, a folder above them, or all. A pass that picks tests by name covers none.
 function reach(line) {
   const runner = VERIFY.exec(line)?.[0];
   if (runner === undefined) return { covers: [], within: [] };
-  const end = runner.length + RUN_WORD.exec(line.slice(runner.length))[0].length;
-  const rest = line.slice(end).replace(PICKS, " ");
-  const kept = words(rest).filter((word) => !SHOWS.test(word));
-  const head = words(line.slice(0, end)).filter((word) => !SHOWS.test(word));
+  const [withRun, tail] = RUN_WORD.exec(line.slice(runner.length));
+  const options = line.slice(runner.length + withRun.length);
+  const rest = options.replace(PICKS, " ");
+  const kept = words(rest.replace(TUNES, " ")).filter((word) => !SHOWS.test(word));
+  const head = words(runner + tail).filter((word) => !SHOWS.test(word));
   const name = [...head, ...kept.filter((word) => word.startsWith("-")).sort()].join(" ");
   const named = kept.filter((word) => !word.startsWith("-")).map((word) => word.replace(/^(?:\.?\/)+|["']/g, ""));
   // `go test ./a` leaves out the packages under `a`, which `./a/...` runs.
@@ -86,7 +87,7 @@ function reach(line) {
   const within = above[0].filter((path) => above.every((others) => others.includes(path))).map((path) => `${name}\n${path}`);
   const own = `${name}\n${isNarrow ? "only " : ""}${paths[0]}`;
   const isOne = paths.length === 1;
-  return { covers: isOne && rest === line.slice(end) ? [own] : [], within: isOne && isNarrow ? [...within, own] : within };
+  return { covers: isOne && rest === options ? [own] : [], within: isOne && isNarrow ? [...within, own] : within };
 }
 
 // What a command ran, so that a pass is known for the same work that failed: its test runs, else its commands that do work, without what filters or

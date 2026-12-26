@@ -202,14 +202,16 @@ _CUTS_RE = re.compile(r"[;|&\n(){}]")  # empstack
 _CD_RE = re.compile(r"^\s*(?:cd|pushd)\s+(?:--\s+)?(\S.*)$")  # empstack
 _REDIRECT_RE = re.compile(r"\s*[\d&]?>{1,2}(?:&\d|\s*[^\s>]+)")  # empstack
 
-# empstack: `_reach` and its patterns: an option that picks tests by name, with its value; and one that changes neither
-# which tests run nor how. A coverage run is another one: it also fails below its threshold.
+# empstack: `_reach` and its patterns: an option that picks tests by name, with its value; one with a value that changes
+# neither which tests run nor what they check; and such a one without a value. A coverage run is another one: it also fails below its threshold.
 _PICKS_RE = re.compile(  # empstack
     r"\s(?:-[ktg]|-run|--grep|--tests|--filter|--testNamePattern|--test-name-pattern|--example|-Dtest)"  # empstack
     r"(?:=|\s+)(?:\"[^\"]*\"|'[^']*'|\S+)")  # empstack
+_TUNES_RE = re.compile(  # empstack
+    r"\s(?:--(?:maxfail|reporter|tb|cov-report)|-timeout|(?:-n|--bail)(?=\s+(?:\d+|auto)(?!\S)))(?:=|\s+)\S+")  # empstack
 _SHOWS_RE = re.compile(  # empstack
     r"^(?:-[qvsx]+|-count=1|--(?:(?:verbose|quiet|silent|nocapture|no-capture|no-header|colou?r|bail|ci|run|"  # empstack
-    r"runInBand|no-fail-fast|fail-?fast|maxfail|reporter|tb|cov-report|no-cov|watch|watchAll)(?:=\S*)?)?)$")  # empstack
+    r"runInBand|no-fail-fast|fail-?fast|no-cov|watch|watchAll)(?:=\S*)?)?)$")  # empstack
 
 
 def _reach(line):  # empstack: the function
@@ -218,10 +220,10 @@ def _reach(line):  # empstack: the function
     runner = VERIFY_RE.match(line)
     if not runner:
         return [], []
-    end = re.compile(r"\S*(?:\s+run(?!\S))?").match(line, runner.end()).end()
-    rest = _PICKS_RE.sub(" ", line[end:])
-    kept = [w for w in rest.split() if not _SHOWS_RE.search(w)]
-    head = [w for w in line[:end].split() if not _SHOWS_RE.search(w)]
+    word = re.compile(r"(\S*)(?:\s+run(?!\S))?").match(line, runner.end())
+    rest = _PICKS_RE.sub(" ", line[word.end():])
+    kept = [w for w in _TUNES_RE.sub(" ", rest).split() if not _SHOWS_RE.search(w)]
+    head = [w for w in line[:word.end(1)].split() if not _SHOWS_RE.search(w)]
     name = " ".join(head + sorted(w for w in kept if w.startswith("-")))
     named = [re.sub(r"^(?:\.?/)+|[\"']", "", w) for w in kept if not w.startswith("-")]
     # `go test ./a` leaves out the packages under `a`, which `./a/...` runs.
@@ -232,7 +234,7 @@ def _reach(line):  # empstack: the function
     within = [name + "\n" + p for p in above[0] if all(p in others for others in above)]
     own = name + "\n" + ("only " if narrow else "") + paths[0]
     one = len(paths) == 1
-    return [own] if one and rest == line[end:] else [], within + ([own] if one and narrow else [])
+    return [own] if one and rest == line[word.end():] else [], within + ([own] if one and narrow else [])
 
 
 def _inside_out(folder):  # empstack: the function
