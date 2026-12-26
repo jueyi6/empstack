@@ -14,6 +14,9 @@ const TAKES_FOLDERS = { sh: /^-(?:[a-z]*r|-r)/i, PowerShell: /^-r/i };
 const CMD_SWITCH = /^\/{1,2}[a-z]$/i;
 const CHANGES_FOLDER = /^(?:cd|pushd|popd|sl|chdir|(?:set|push|pop)-location)$/;
 const LISTERS = /^(?:get-childitem|gci|dir|ls)$/;
+const NAMERS = /^(?:echo|printf|write-output|get-item|gi|resolve-path)$/;
+// These hand on what they are given. Which files any other filter lets through is not known.
+const PASSES = /^(?:sort|sort-object|tee|tee-object|uniq|cat)$/;
 const EACH = /^(?:foreach-object|foreach|%)$/;
 // What a command is handed in place of a name: xargs' and find's `{}`, and PowerShell's `$_`.
 const HANDED = /^(?:\{\}|\$(?:_|PSItem)(?:\.(?:FullName|PSPath|Name))?)$/i;
@@ -64,6 +67,17 @@ function listedBy(argv) {
   }).map((word) => ({ word, isFound: true }));
 }
 
+// What a command prints that names files: find, ls, Get-ChildItem, and echo with its words.
+function printed(program, argv, plain, isPowerShell) {
+  if (program === "find") return foundBy(argv.slice(1));
+  if (NAMERS.test(program)) return plain.map((word) => ({ word }));
+  if (!LISTERS.test(program)) return [];
+  if (isPowerShell) return listedBy(argv);
+  // Of a folder, ls prints bare names, which stand for something only in that folder itself.
+  const has = (letter) => argv.some((arg) => new RegExp(`^-\\w*${letter}`).test(arg));
+  return plain.length ? plain.map((word) => ({ word, isFile: !has("d") })) : [{ word: "*", isFound: has("[aA]") }];
+}
+
 // Which of `files` the command takes away. `whole` gives a path in full, from a folder.
 export function takenAway(command, isPowerShell, { files, whole, cwd }) {
   if (!NAMED.test(command)) return [];
@@ -73,7 +87,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
   const outer = [];
   let last = cwd;
   const pushed = [];
-  // What the command before named, which a pipe or `{}` hands on.
+  // What the command before printed, which a pipe or `{}` hands on.
   let before = [];
   // The words that a loop's variable stands for.
   const loops = new Map();
@@ -102,9 +116,9 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
     }
     const isMove = MOVERS.has(program);
     const isFind = program === "find" && !(isPowerShell && args.some((arg) => /^\//.test(arg)));
-    const found = isFind ? foundBy(args) : [];
-    let targets = isFind && args.includes("-delete") ? found : [];
-    if ((isMove || REMOVERS.has(program)) && !(isPowerShell && args.some((arg) => /^-(?:whatif|wi)$/i.test(arg)))) {
+    let targets = isFind && args.includes("-delete") ? foundBy(args) : [];
+    const isTaker = isMove || REMOVERS.has(program);
+    if (isTaker && !(isPowerShell && args.some((arg) => /^-(?:whatif|wi)$/i.test(arg)))) {
       const named = isMove && plain.length > 1 && !args.some((arg) => DESTINATION.test(arg)) ? plain.slice(0, -1) : plain;
       // PowerShell's own way to take only some files of a folder.
       const only = args.find((_, i) => /^-(?:include|filter)$/i.test(args[i - 1] ?? ""));
@@ -118,7 +132,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
         if (path.includes("$")) continue;
         for (const [i, file] of parts.entries()) if (covers(path.split("/"), file, { isFound: isFound || isPowerShell, isFile }) && !(only && !matchesGlob(file.at(-1), only.toLowerCase()))) taken.add(files[i]);
       }
-    before = isFind ? found : isPowerShell && LISTERS.test(program) ? listedBy(argv) : plain.flatMap((word) => [{ word }, { word: `${word}/*` }]);
+    if (!isTaker && !(PASSES.test(program) && isPiped(words))) before = printed(isFind || program !== "find" ? program : "", argv, plain, isPowerShell);
   }
   return [...taken];
 }

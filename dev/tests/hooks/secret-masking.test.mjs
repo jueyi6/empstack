@@ -809,7 +809,6 @@ test("the list and the switchboard are not taken away with their folder, by a pa
 });
 
 test("cleaning up beside the list goes on, in the folder above it or in its own", async () => {
-  const PROJECT = "/w/.claude/secret-masking.txt";
   const files = { [SWITCHES]: "secret masking: on\n" };
   const run = async (command, tool_name = "Bash", more = {}) => (await gate({ tool_name, tool_input: { command } }, { files, ...more })).deny;
   for (const command of [
@@ -840,9 +839,35 @@ test("cleaning up beside the list goes on, in the folder above it or in its own"
     "Remove-Item ~/*",
   ])
     assert.equal(await run(command, "PowerShell"), undefined, command);
-  const inProject = async (command, tool_name) => (await guard({ tool_name, tool_input: { command } }, { rulesFiles: [PROJECT], rules: parseRules("*.ini\n"), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, { read: async () => "*.ini\n", cwd: async () => "/w" }))?.deny;
   for (const [command, tool] of [["find . -maxdepth 1 -name '*.log' -delete", "Bash"], ["Get-ChildItem . -Recurse -Filter *.pyc | Remove-Item -Force", "PowerShell"], ["Remove-Item *", "PowerShell"]]) assert.equal(await inProject(command, tool), undefined, command);
   assert.ok(await inProject("Remove-Item * -Recurse", "PowerShell"), "PowerShell's `*` takes `.claude` too");
+});
+
+// A project's list, seen from the project's own folder.
+const inProject = async (command, tool_name = "Bash") =>
+  (await guard({ tool_name, tool_input: { command } }, { rulesFiles: ["/w/.claude/secret-masking.txt"], rules: parseRules("*.ini\n"), whole: (path, from) => wholeOf(path, { root: "/w", home: "/c", isWindows: false }, from) }, { read: async () => "*.ini\n", cwd: async () => "/w" }))?.deny;
+
+test("a cleanup goes on behind a filter, whose words are no files", async () => {
+  for (const [command, tool] of [
+    ["ls -A | grep -v .claude | xargs rm -rf"],
+    ["ls -A | grep -v .claude | xargs -I{} mv {} ../old/"],
+    ["find . -maxdepth 1 | grep -v .claude | xargs rm -rf"],
+    ["git ls-files -o | grep -v .claude | xargs rm -f"],
+    ["find .claude -type f -exec grep -q TODO {} \\; -exec rm {} \\;"],
+    ["ls /tmp/x | xargs rm -rf"],
+    ["Get-ChildItem -Force | Where-Object Name -ne .claude | Remove-Item -Recurse -Force", "PowerShell"],
+    ["Get-ChildItem .claude | Select-Object -First 1 | Remove-Item", "PowerShell"],
+  ])
+    assert.equal(await inProject(command, tool), undefined, command);
+  for (const [command, tool] of [
+    ["find .claude -type f | sort | xargs rm"],
+    ["ls -d .claude/* | sort | tee gone.txt | xargs rm"],
+    ["echo .claude | xargs rm -rf"],
+    ["cd .claude && ls | xargs rm"],
+    ["Get-ChildItem .claude | Sort-Object | Remove-Item", "PowerShell"],
+    ["Get-Item .claude | Remove-Item -Recurse", "PowerShell"],
+  ])
+    assert.match((await inProject(command, tool)) ?? "", /\[empstack\]/, command);
 });
 
 test("the list is not taken away through a loop, a pipe or a filter that fits it", async () => {
