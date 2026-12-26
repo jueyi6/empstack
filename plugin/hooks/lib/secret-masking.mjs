@@ -16,7 +16,7 @@ export const TEMPLATE = {
 #   a file or folder    hides every value in it        *.extension    folder/    path/to/file
 #   an item's name=     hides that item's value        name=
 #
-# A value under 5 characters or a plain word, such as debug, is hidden beside its name (mode=debug), not alone.
+# A value under 5 characters, a plain word or a common setting, such as debug, is hidden beside its name (mode=debug), not alone.
 # This hides what Claude sees. It does not stop a command from sending a value somewhere.
 # Or have Claude add the rule: /empstack:secret-masking <what to hide>
 #
@@ -28,7 +28,7 @@ export const TEMPLATE = {
 #   파일이나 폴더     안의 값을 전부 가림        *.확장자    폴더/    경로/파일
 #   항목 이름=        그 항목의 값만 가림        이름=
 #
-# 5자보다 짧은 값과 debug 같은 흔한 단어는 이름과 함께 나올 때(mode=debug)만 가려지고, 혼자 나오면 안 가려집니다.
+# 5자보다 짧은 값과 debug 같은 흔한 단어나 설정은 이름과 함께 나올 때(mode=debug)만 가려지고, 혼자 나오면 안 가려집니다.
 # Claude가 보는 것만 가립니다. 명령이 값을 다른 곳으로 보내는 것은 막지 못합니다.
 # Claude에게 맡기려면: /empstack:secret-masking <가릴 것>
 #
@@ -102,6 +102,21 @@ const SHORTEST = 5;
 const COMMON = new Set(["localhost", "127.0.0.1", "0.0.0.0", "utf-8"]);
 // Any code holds such a value: hidden wherever it stands, it would leave the model nothing to work with.
 const isPlain = (value) => value.length <= 11 && (/[^\x00-\x7f]/.test(value) ? value.length < 3 : value.length < SHORTEST || COMMON.has(value.toLowerCase()) || /^(?:[a-z]{1,11}|[A-Z]{1,11}|[A-Z][a-z]{1,10})$/.test(value));
+// So does a setting: a number of up to five digits, a version, a region, a time zone, a locale, a model's name, an address on this machine without a login. A table's cells are data, not settings.
+const SETTING = new RegExp(
+  [
+    String.raw`\d{5}`,
+    String.raw`v?\d{1,3}(?:\.\d{1,3}){1,2}`,
+    String.raw`[a-z]{2,12}-(?:gov-)?(?:north|south|east|west|central){1,2}-?\d{1,2}(?:-?[a-z])?`,
+    String.raw`(?:Africa|America|Asia|Atlantic|Australia|Etc|Europe|Indian|Pacific)/[A-Za-z_]{2,20}(?:/[A-Za-z_]{2,20})?`,
+    String.raw`[a-z]{2}[-_][A-Z]{2}(?:\.UTF-?8)?`,
+    String.raw`(?:claude|gemini|gpt)-[a-z\d.-]{1,40}`,
+    String.raw`(?:[a-z]{2,12}://)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d{1,5})?(?:/[a-z\d_-]{1,16}){0,4}/?`,
+  ].map((one) => `^${one}$`).join("|"),
+);
+// Files whose `#` or `//` line is a note, and the lines of code that hold nothing of their own.
+const CODED = /(?:^|\/)\.env[^/]*$|\.(?:env|ini|toml|ya?ml|conf|cfg|properties|[cm]?[jt]sx?|py|rb|php|go|java|kt|cs|rs|swift|sh|ps1)$/i;
+const BOILERPLATE = /^\s*(?:#(?!!?\/)|\/\/|<\?php\s*$|(?:import|from|package|using|namespace|use|require|export default|def|class|function|async function)\b)/;
 const PAIR = /^(\s*(?:export\s+|set\s+|-\s+)?(?:(["'])[^"'=:\s][^"'=:]*\2\s*|[^"'=:\s][^"'=:]*)(?:=|:(?=\s|["'[{]|$))\s*)(.*)$/i;
 const SECTION = /^\s*\[[^\]"'=,]*\]\s*$/;
 const isBare = (text) => /^[\s{}[\](),;|>]*$/.test(text);
@@ -125,24 +140,26 @@ const WORDS = /[^\s,;"'`<>{}[\]()|=]+/g;
 const isKeyLike = (word) => !isPlain(word) && ((/\d/.test(word) && !/^\d+[.:)]$/.test(word)) || /[a-z][A-Z]/.test(word) || word.length >= 16);
 
 // Every value a file holds: what a line gives a name, the whole line where it names nothing, a table's cells, each leaf of JSON, and any word that looks like a key.
-// `pairs` holds the plain ones by name.
-export function valuesOf(raw, path = "") {
+// `pairs` holds the plain ones by name. `places` holds the session's folder, the home folder and the names in their paths: hidden, they would leave the model no path.
+export function valuesOf(raw, path = "", places = new Set()) {
   const text = raw.replace(/^\uFEFF+/, "");
   const values = new Set();
   const pairs = new Map();
   // The engine runs this without a JIT, so what a big table repeats takes the short way out.
   const seen = new Set();
+  const isTable = /\.(?:csv|tsv)$/i.test(path);
+  const isShown = (value) => isPlain(value) || (!isTable && SETTING.test(value)) || places.has(value.toLowerCase());
   const add = (written) => {
     if (seen.has(written)) return;
     seen.add(written);
     const value = unquoted(written);
-    if (isBare(value) || isPlain(value)) return;
+    if (isBare(value) || isShown(value)) return;
     values.add(value);
     // As a program prints it inside JSON.
     if (/["\\\x00-\x1f]/.test(value)) values.add(JSON.stringify(value).slice(1, -1));
     // A key kept on one line: a program prints its lines. One `\n` alone may be a Windows path's.
     if (value.includes("\n") || (value.includes("\\n") && /-----BEGIN.*\\n|^(?!(?:[a-z]:)?\\).*\\n.*\\n/i.test(value))) for (const line of value.split(/\r?\n|(?:\\+r)?\\+n/)) add(line);
-    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part)) values.add(part);
+    if (value.includes("://")) for (const [, login] of value.matchAll(/:\/\/([^\s/@]+)@/g)) for (const part of [login, login.slice(login.indexOf(":") + 1)]) if (!isPlain(part) && !places.has(part.toLowerCase())) values.add(part);
   };
   const json = (part) => {
     try {
@@ -162,24 +179,24 @@ export function valuesOf(raw, path = "") {
     for (const { 0: word, index } of part.matchAll(WORDS)) {
       // One before a separator is a name.
       SEPARATED.lastIndex = index + word.length;
-      if (SEPARATED.test(part)) continue;
+      if (SEPARATED.test(part) || isShown(word)) continue;
       for (const key of [word, word.slice(word.lastIndexOf(":") + 1)]) if (isKeyLike(key)) add(key);
     }
   };
   const isJson = /^\s*[{[]/.test(text) && json(text);
-  const isTable = /\.(?:csv|tsv)$/i.test(path);
+  const isCoded = CODED.test(path);
   for (const line of text.split(/\r?\n/)) {
     if (SECTION.test(line)) continue;
     let long = 0;
     if (!isTable)
       for (const { 1: name, 2: separator, index } of line.matchAll(NAMED)) {
-        // What stands inside a long value goes with it.
+        // What stands inside a long value or a setting goes with it.
         if (index < long) continue;
         VALUE.lastIndex = index + name.length + separator.length;
         const value = VALUE.exec(line)?.[0];
         if (value === undefined || isBare(value) || value.startsWith("//")) continue;
-        if (value.length > 2000) long = index + name.length + separator.length + value.length;
-        if (isPlain(value)) pairs.set(nameOf(name), (pairs.get(nameOf(name)) ?? new Set()).add(value));
+        if (value.length > 2000 || isShown(value)) long = index + name.length + separator.length + value.length;
+        if (isShown(value)) pairs.set(nameOf(name), (pairs.get(nameOf(name)) ?? new Set()).add(value));
         else add(value);
       }
     if (isJson || (/^\s*[{[]/.test(line) && json(line))) continue;
@@ -189,7 +206,7 @@ export function valuesOf(raw, path = "") {
       add(rest);
       // A note after the value is not part of it.
       add(rest.replace(/(?<!\s)\s+[#;].*$/, ""));
-    } else {
+    } else if (!isCoded || !BOILERPLATE.test(line)) {
       add(line);
       if (line.trimStart().startsWith("-")) add(line.replace(/^\s*-\s+/, ""));
     }
@@ -235,6 +252,9 @@ const maskedFile = (text) =>
     return number + (isBare(value) ? line : name + MARK) + end;
   });
 
+// Code that says where a value comes from, or its type, holds none.
+const REFERENCE = /^(?:(?:process\.env|import\.meta\.env|os\.environ|os\.getenv)\b|req(?:uest)?\.[a-z]|str(?:ing)?\s*(?:[;,)|=}[/#]|$))/;
+
 // Where the value that starts at `at` ends, and what to put in its place.
 function valueEnd(text, at, isLine, isEscaped) {
   const line = /[^\r\n]*/y;
@@ -265,6 +285,7 @@ function valueEnd(text, at, isLine, isEscaped) {
     if (!block) return undefined;
     return { to: at + rest.length + block.length, shown: `${rest}\n${indent.replace(/^\s*\d+(?:\t|→)/, "")}${/^\r?\n([ \t]*)/.exec(block)?.[1] || first}${MARK}` };
   }
+  if (REFERENCE.test(rest)) return undefined;
   const [value] = (isEscaped ? /^(?:(?!\\[nrt])[^"])*/ : isLine ? /^.*/ : /^[^\s,;&"'(){}[\]\\]*/).exec(rest);
   return value.trim() === "" || value.startsWith(MARK) ? undefined : { to: at + value.trimEnd().length, shown: MARK };
 }
@@ -359,6 +380,7 @@ export function masker(fs, limits = LIMITS) {
   let calls = [];
   let walked = { key: "", at: 0, took: 0 };
   let compiled = { key: "" };
+  let own;
 
   const isGone = (error) => /\b(?:ENOENT|ENOTDIR)\b/.test(error?.message);
   async function load(path) {
@@ -375,7 +397,7 @@ export function masker(fs, limits = LIMITS) {
     if (!texts.length && !troubles.has(`no text ${kind}`)) troubles.set(`no text ${kind}`, `${path} is not text, so what it and other ${kind || "such"} files hold is not hidden`);
     const found = { values: new Set(), pairs: new Map() };
     for (const piece of texts.flatMap(piecesOf)) {
-      keep(found, valuesOf(piece, path));
+      keep(found, valuesOf(piece, path, own));
       // The engine cuts a hook that runs 40 s with nothing asked of it.
       await fs.stat(path).catch(() => undefined);
     }
@@ -553,6 +575,7 @@ export function masker(fs, limits = LIMITS) {
     if (compiled.key === key) return compiled;
     shownAs = new Map();
     searched.clear();
+    own = new Set([where.root, where.home].filter(Boolean).flatMap((path) => [folded(path), ...folded(path).split("/")]));
     compiled = { key, files: rules.files, ...matcher(rules.files, where, await topOf(where)), items: itemMasker(rules.items) };
     release(compiled, rules);
     return compiled;

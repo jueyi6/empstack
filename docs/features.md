@@ -108,7 +108,7 @@ A `deny` rule for file reads covers the Read tool and the shell commands Claude 
 What it does not do:
 
 - It hides what the model sees. A command can still send a value elsewhere, and encoded or split values are not recognized.
-- A value under 5 characters, or a plain word such as `debug`, is hidden beside its name (`mode=debug`) and in a direct read of the file, not where it stands alone.
+- Some values are hidden beside their name (`mode=debug`) and in a direct read of the file, not where they stand alone, as hiding them everywhere would leave Claude no code or path to work with: a value under 5 characters, a plain word such as `debug`, a number of five digits, a version, a region, a time zone, a model's name, a `localhost` address, a name in the path of the project or the home folder.
 - Text in UTF-8, UTF-16 and Korean Windows' CP949 is covered, and the cells of an `.xlsx`, except dates, which Excel keeps as numbers. PDFs, `.xls`, `.docx`, databases and images other than one Claude reads directly are not.
 - A multi-line value cut off before its closing quote is hidden by an item rule only to the end of its line.
 - Values are kept in memory only. Resume a session after a listed file was changed or deleted, and the old value in its history is not known. Nor is an old value that only git still holds, as `git log -p` prints it.

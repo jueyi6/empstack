@@ -36,6 +36,6 @@ Two lists count together:
 
 ## What it does not do
 
-- A value of under 5 characters or a plain word is hidden beside its name, not alone. Of files that are no plain text, only the cells of an `.xlsx` are covered (its dates are not) and a direct read of an image: not `.xls`, `.docx`, PDFs or databases.
+- A value of under 5 characters, a plain word, a common setting (a version, a region, a `localhost` address) or a part of the project's path is hidden beside its name, not alone. Of files that are no plain text, only the cells of an `.xlsx` are covered (its dates are not) and a direct read of an image: not `.xls`, `.docx`, PDFs or databases.
 - It hides what you see; it does not stop a command from sending a value elsewhere.
 - A call that writes `[MASKED by empstack]` into a file is refused, as it would replace the real value: edit the lines around it. Do not get around the mask by encoding or splitting a value; if the task needs to see it, tell the person.

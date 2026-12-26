@@ -42,6 +42,7 @@
 - The worktree cleanup no longer calls a worktree `safe` while a rebase, `git am` or merge that stopped there holds edits in its git folder: such a row says `+unfinished` and is shown to the person first.
 - For maintainers: a release does not land with a commit on top of the one that set its version. CI cannot run the module test, and `prepare`, which insists on it, never saw such a commit.
 - For maintainers: `hook-bench`, `bench-reach` and their test, run by hand from `git rebase -x` or a git hook, leave the real repository alone. They committed into it and renamed its git user.
+- Secret masking: a listed `.env`, settings file or code file no longer hides what any code holds, wherever it stands: a five-digit number, a version, a region, a time zone, a `localhost` address, an import line, or a name in the path of your project or home folder. Such a value is hidden beside its name. Claude could neither read nor edit those lines, and with a `DB_USER` like your account name it could open no file. An item rule such as `password=` leaves `password: string` and `req.body.password` alone.
 
 ## 0.15.51.31 (2026-12-25)
 

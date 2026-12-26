@@ -14,7 +14,7 @@ type Lists = { rulesFiles: string[]; whole: (path: string) => string }
 export declare function wholeOf(path: string, where: Where): string
 export declare function isModelCall(url: string, init: unknown): boolean
 export declare function parseRules(text: string | undefined): Rules
-export declare function valuesOf(text: string, path?: string): { values: Set<string>; pairs: Map<string, string> }
+export declare function valuesOf(text: string, path?: string, places?: Set<string>): { values: Set<string>; pairs: Map<string, string> }
 export declare function masker(fs: Files): {
   troubles(): string[]
   saw(call: { tool: string; tool_use_id?: string; [input: string]: unknown }): void

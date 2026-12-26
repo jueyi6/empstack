@@ -106,6 +106,32 @@ test("a short value or a plain word is hidden beside its name and in a direct re
   assert.equal(JSON.stringify(await sent("*.ini", files, [result("t", plain)])).includes(plain), true);
 });
 
+test("settings any code holds, code lines and the session's own path stay readable, and are hidden beside their name", async () => {
+  const env = "# Database\nREGION=ap-northeast-2\nZONE=us-central1-a\nAPI=http://localhost:3000/api\nTTL=86400\nVERSION=1.2.3\nTZ=Asia/Seoul\nLANG=ko_KR.UTF-8\nMODEL=gpt-4o-mini\nDB_USER=dev0123\nSHOP=my-shop2\n# old: 010-1234-5678\nHOST=203.0.113.5\nPIN=48213377\nDAY=1990-01-01\n";
+  const code = 'import os\nfrom kit import run\nTOKEN = "correct horse battery"\nkey = """\nhorse battery staple\n"""\n';
+  const text = '/home/dev0123/my-shop2/src/a.ts\n# Database\nnew S3("ap-northeast-2") us-central1-a\nfetch("http://localhost:3000/api")\nconst day = 86400\n"typescript": "1.2.3"\n"Asia/Seoul" ko_KR.UTF-8 gpt-4o-mini\nimport os\nfrom kit import run';
+  const files = { "/home/dev0123/my-shop2/.env": env, "/home/dev0123/my-shop2/settings.py": code };
+  const run = async (said) => {
+    const body = { messages: [{ role: "user", content: said }] };
+    return ((await masker(disk(files)).mask(body, parseRules(".env\nsettings.py"), { root: "/home/dev0123/my-shop2", home: "/home/dev0123", isWindows: false })) ?? body).messages[0].content;
+  };
+  assert.equal(await run(text), text);
+  assert.equal(await run("REGION=ap-northeast-2 TTL=86400 DB_USER=dev0123"), `REGION=${MARK} TTL=${MARK} DB_USER=${MARK}`);
+  for (const secret of ["203.0.113.5", "48213377", "1990-01-01", "010-1234-5678", "correct horse battery", "horse battery staple"]) assert.equal(await run(secret), MARK, secret);
+});
+
+test("a table's number and a login on localhost are hidden wherever they stand", async () => {
+  const files = { "/w/c.csv": "name,zip\nKim,48213\n", "/w/.env": "DB=postgres://root:hunter22@localhost:5432/db\n" };
+  assert.equal(JSON.stringify(await sent("*.csv\n.env", files, [{ role: "user", content: "48213 postgres://root:hunter22@localhost:5432/db hunter22" }])).includes("48213"), false);
+  assert.doesNotMatch(JSON.stringify(await sent("*.csv\n.env", files, [{ role: "user", content: "postgres://root:hunter22@localhost:5432/db hunter22" }])), /hunter22/);
+});
+
+test("an item rule leaves code that only refers to a value", async () => {
+  const code = "const password = req.body.password;\npassword: string;\ninterface A { password: string }\npassword: string[] // all\npassword = process.env.DB_PASSWORD\npassword = os.environ['X']";
+  assert.equal((await sent("password=", {}, [{ role: "user", content: code }])).messages[0].content, code);
+  assert.equal((await sent("password=", {}, [{ role: "user", content: "password=req7body\npassword: stringent9" }])).messages[0].content, `password=${MARK}\npassword: ${MARK}`);
+});
+
 test("a read whose call is not in the request is still known by its id", async () => {
   const made = masker(disk({ "/w/a.ini": INI }));
   made.saw({ tool: "Read", tool_use_id: "t", file_path: "/w/a.ini" });
@@ -170,13 +196,13 @@ test("values: JSON leaves, quoted and exported ones, whole lines, cells and a UR
 });
 
 test("a rule taken away shows its values again, and keeps what the other rules hide, a changed key's old value too", async () => {
-  const fs = disk({ "/w/a.ini": "region=ap-northeast-2\nshared=Zx9-kQ7v", "/w/.env": `KEY=${SECRET}\nS=Zx9-kQ7v` });
+  const fs = disk({ "/w/a.ini": "note=kim-minsu-77\nshared=Zx9-kQ7v", "/w/.env": `KEY=${SECRET}\nS=Zx9-kQ7v` });
   const made = masker(fs);
-  const text = `ap-northeast-2 ${SECRET} Zx9-kQ7v`;
+  const text = `kim-minsu-77 ${SECRET} Zx9-kQ7v`;
   const ask = async (rules) => ((await made.mask({ messages: [result("t", text)] }, parseRules(rules), OURS))?.messages[0].content[0].content ?? text);
   assert.equal(await ask("a.ini\n.env"), `${MARK} ${MARK} ${MARK}`);
   fs.files["/w/.env"] = "KEY=another-Key-1\nS=Zx9-kQ7v";
-  assert.equal(await ask(".env"), `ap-northeast-2 ${MARK} ${MARK}`);
+  assert.equal(await ask(".env"), `kim-minsu-77 ${MARK} ${MARK}`);
   assert.equal(await ask("password="), text);
 });
 
