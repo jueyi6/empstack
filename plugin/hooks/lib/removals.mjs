@@ -52,34 +52,35 @@ function foundBy(args) {
   return (starts.length ? starts : ["."]).flatMap((start) => levels.map((level) => ({ word: start + level, only, isFound: true, isFile, isFolder })));
 }
 
-// PowerShell's words that are no option and no option's value, and its options that say which files go by their names.
-function chosenBy(argv) {
-  const found = { plain: [], only: [], except: [], isDeep: argv.some((word) => /^-(?:r|s$|depth)/i.test(word)) };
-  let into = found.plain;
-  for (const word of argv.slice(1)) {
-    if (!word.startsWith("-")) into.push(word);
-    into = !word.startsWith("-") ? found.plain : /^-(?:fi$|filt|i$|in$|inc)/i.test(word) ? found.only : /^-ex/i.test(word) ? found.except : /^-(?:dest|newname|depth|ea$|erroraction|attributes)/i.test(word) ? [] : found.plain;
+// The words that are no option and no option's value, and what PowerShell's options say of the names that go.
+const VALUED = /^-(?:dest|newname|depth|ea$|erroraction|attributes)/i;
+function chosenBy(args, isPowerShell) {
+  const [plain, only, except] = [[], [], []];
+  const listFor = (option) => (!isPowerShell ? (DESTINATION.test(option) ? [] : plain) : /^-(?:fi$|filt|i$|in$|inc)/i.test(option) ? only : /^-ex/i.test(option) ? except : VALUED.test(option) ? [] : plain);
+  let into = plain;
+  for (const word of args.filter(Boolean)) {
+    if (!word.startsWith("-")) into.push(...(into === plain ? [word] : word.split(",")));
+    into = word.startsWith("-") ? listFor(word) : plain;
   }
-  const split = (words) => words.flatMap((word) => word.split(",")).filter(Boolean);
-  return { ...found, only: split(found.only), except: split(found.except) };
+  return { plain, only, except, isDeep: isPowerShell && args.some((word) => /^-(?:r|s$|depth)/i.test(word)) };
 }
 
 // What Get-ChildItem hands on: a file it is given, and what lies in a folder.
-function listedBy(argv) {
-  const { plain: [folders = ".", filter = []], only, except, isDeep } = chosenBy(argv);
-  const has = (option) => argv.some((word) => option.test(word));
+function listedBy(args) {
+  const { plain: [folders = ".", filter = []], only, except, isDeep } = chosenBy(args, true);
+  const has = (option) => args.some((word) => option.test(word));
   const how = { only: only.concat(filter), except, isFound: true, isFile: has(/^-file$/i), isFolder: has(/^-(?:directory|ad)$/i) };
   return folders.split(",").flatMap((folder) => [{ ...how, word: folder, isFile: true }, { ...how, word: `${folder}/*${isDeep ? "/**" : ""}` }]);
 }
 
 // What a command prints that names files: find, ls, Get-ChildItem, and echo with its words.
-function printed(program, argv, plain, isPowerShell) {
-  if (program === "find") return foundBy(argv.slice(1));
+function printed(program, args, plain, isPowerShell) {
+  if (program === "find") return foundBy(args);
   if (NAMERS.test(program)) return plain.map((word) => ({ word }));
   if (!LISTERS.test(program)) return [];
-  if (isPowerShell) return listedBy(argv);
+  if (isPowerShell) return listedBy(args);
   // Of a folder, ls prints bare names, which stand for something only in that folder itself.
-  const has = (letter) => argv.some((arg) => new RegExp(`^-\\w*${letter}`).test(arg));
+  const has = (letter) => args.some((arg) => new RegExp(`^-\\w*${letter}`).test(arg));
   return plain.length ? plain.map((word) => ({ word, isFile: !has("d") })) : [{ word: "*", isFound: has("[aA]") }];
 }
 
@@ -106,7 +107,11 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
   let before = [];
   // The words that a loop's variable stands for.
   const loops = new Map();
-  const filled = (word) => [...loops].reduce((all, [name, items]) => all.flatMap((one) => (new RegExp(`\\$(?:${name}\\b|\\{${name}\\})`).test(one) ? items.map((item) => one.replace(new RegExp(`\\$(?:${name}\\b|\\{${name}\\})`, "g"), () => item)) : [one])), [word]).slice(0, 100);
+  const filled = (word) =>
+    [...loops].reduce((all, [name, items]) => {
+      const itself = new RegExp(`\\$(?:${name}\\b|\\{${name}\\})`);
+      return all.flatMap((one) => (itself.test(one) ? items.map((item) => one.split(itself).join(item)) : [one]));
+    }, [word]).slice(0, 100);
   for (const { words, isInWsl } of commandsAround(spelledOut(command), isPowerShell)) {
     if (words[0] === "(") outer.push(from);
     if (words[0] === ")" && outer.length) from = outer.pop();
@@ -120,9 +125,9 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
     // An empty word is what a substitution prints, as in `[ "$(basename "$f")" = a.log ]`.
     if (ASKS.test(program) && !/^-[defr]$/.test(argv[1])) for (const name of loops.keys()) if (argv.some((word) => !word || new RegExp(`\\$\\{?${name}\\b`).test(word))) loops.delete(name);
     if (EACH.test(program) && isPiped(words)) continue;
-    const args = argv.slice(1).flatMap((arg) => (isPowerShell ? arg.split(",") : loops.size ? filled(arg) : [arg]));
-    const { only = [], except = [], isDeep = false, ...chosen } = isPowerShell ? chosenBy(argv) : {};
-    let plain = chosen.plain?.flatMap((arg) => arg.split(",")).filter(Boolean) ?? args.filter((arg, i) => arg && !arg.startsWith("-") && !DESTINATION.test(args[i - 1] ?? ""));
+    const args = argv.slice(1).flatMap(filled);
+    const { only, except, isDeep, plain: given } = chosenBy(args, isPowerShell);
+    let plain = isPowerShell ? given.flatMap((word) => word.split(",")).filter(Boolean) : given;
     // cmd's `/s`, which is a folder where nothing else is named, and to rm and mv always.
     const unswitched = plain.filter((arg) => !CMD_SWITCH.test(arg));
     if (unswitched.length && !/^(?:rm|mv)$/.test(program)) plain = unswitched;
@@ -133,8 +138,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
       continue;
     }
     const isMove = MOVERS.has(program);
-    const isFind = program === "find" && !(isPowerShell && args.some((arg) => /^\//.test(arg)));
-    let targets = isFind && args.includes("-delete") ? foundBy(args) : [];
+    let targets = program === "find" && args.includes("-delete") ? foundBy(args) : [];
     const isTaker = isMove || REMOVERS.has(program);
     if (isTaker && !(isPowerShell && args.some((arg) => /^-(?:whatif|wi)$/i.test(arg)))) {
       const named = isMove && plain.length > 1 && !args.some((arg) => DESTINATION.test(arg)) ? plain.slice(0, -1) : plain;
@@ -148,7 +152,7 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
         if (path.includes("$") || (isInWsl && IN_WSL.test(one))) continue;
         for (const [i, file] of parts.entries()) if (covers(path.split("/"), file, how)) taken.add(files[i]);
       }
-    if (!isTaker && !(PASSES.test(program) && isPiped(words))) before = printed(isFind || program !== "find" ? program : "", argv, plain, isPowerShell);
+    if (!isTaker && !(PASSES.test(program) && isPiped(words))) before = printed(program, args, plain, isPowerShell);
   }
   return [...taken];
 }
