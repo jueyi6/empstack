@@ -507,6 +507,14 @@ test("a function or an alias of the person's own profile keeps its name", () => 
   assert.equal(once().stdout, "lazy node\naliased\n");
 });
 
+test("a piped run is printed by the real `cat` and `read`, whatever the person's profile made of them", () => {
+  const { dir } = programs({ pytest: "echo one; sleep 1.5; echo two; exit 3" });
+  for (const profile of ["alias cat='cat -n'", "cat() { echo '# cat'; command cat \"$@\"; }", "alias read=false"]) {
+    const { once } = withPath(`shopt -s expand_aliases\nPATH=$(cd '${dir}' && pwd):$PATH\n${profile}`, 'pytest | tail -5; echo "rc=${PIPESTATUS[0]}"');
+    assert.equal(once().stdout, "one\ntwo\nrc=3\n", profile);
+  }
+});
+
 test("a test run that no filter reads prints as it goes", () => {
   const { env } = programs({ pytest: "echo first; sleep 3; echo last" });
   const r = sh(`f=$(mktemp); pytest >"$f" & n=0; while [ ! -s "$f" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done; cat "$f"; wait`, "bash", env);
