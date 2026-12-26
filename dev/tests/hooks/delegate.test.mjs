@@ -350,9 +350,9 @@ test("approval on with a dialog: a model picked in the dialog holds over the one
 });
 
 test("approval on with a dialog: it names the model and effort the switchboard gives the spawn", async () => {
-  const first = async (pin, tool_input = {}) => {
+  const first = async (pin, tool_input = {}, cwd) => {
     const { asked, opts } = dialog((options) => options[0]);
-    await spawn(p1, opts({ board: `${ON.board}${pin}\n`, extra: { tool_input: { prompt: "x", model: "opus", effort: "high", ...tool_input } } }));
+    await spawn(p1, opts({ board: `${ON.board}${pin}\n`, extra: { ...(cwd && { cwd }), tool_input: { prompt: "x", model: "opus", effort: "high", ...tool_input } } }));
     return /\nFirst: (.*)$/.exec(asked[0].question)[1];
   };
   assert.equal(await first("default: sonnet low"), "general-purpose (sonnet low)");
@@ -363,6 +363,12 @@ test("approval on with a dialog: it names the model and effort the switchboard g
   assert.equal(await first("verifier: sonnet low", { prompt: "Goal: check.\nSwitch: verifier\n" }), "general-purpose (sonnet low)");
   assert.equal(await first("default: sonnet low", { subagent_type: "fork" }), "fork (your model)");
   assert.equal(await first("default: inherit", { subagent_type: "empstack:gpt" }), "empstack:gpt (gpt high)");
+  const cwd = mkdtempSync(join(tmpdir(), "empstack-agents-"));
+  mkdirSync(join(cwd, ".claude", "agents"), { recursive: true });
+  writeFileSync(join(cwd, ".claude", "agents", "doc.md"), "---\nname: doc-writer\nmodel: haiku\neffort: low\n---\nWrite docs.\n");
+  assert.equal(await first("default: inherit", { subagent_type: "doc-writer" }, cwd), "doc-writer (haiku low)", "the type's own");
+  assert.equal(await first("default: auto", { subagent_type: "doc-writer", model: undefined, effort: undefined }, cwd), "doc-writer (haiku low)");
+  assert.equal(await first("default: auto", { subagent_type: "doc-writer", model: "opus" }, cwd), "doc-writer (opus high)");
 });
 
 test("approval on with a dialog that answers nothing: the spawn waits for a typed yes, and keeps its model", async () => {

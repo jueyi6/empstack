@@ -57,6 +57,7 @@
 - `watch-pr` says at once that GitHub refuses it (HTTP 401 or 403), as in a Claude Code cloud session. It tried again for 12 minutes first. Its help says that READY needs a `--timeout` over 60 seconds.
 - The sidebar shows the tokens of a `claude -p` run whose prompt is very long, holds a variable or follows a redirection, and no longer shows a run as ended while it goes on or the runs of the conversation before a `/clear`.
 - Long command output folds on the next minor versions of Sonnet and Haiku too; a model the API refuses it on falls back to plain requests, as before.
+- The subagent approval box names the model and effort an agent file sets for itself, where it said "your model".
 
 ## 0.15.51.31 (2026-12-25)
 

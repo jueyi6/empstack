@@ -176,10 +176,16 @@ function runsOn(board, { subagent_type, prompt, model, effort }) {
   return seat.model === "auto" ? { model, effort } : {};
 }
 
+// Where neither the call nor a switch names them, the type's own file may.
+async function ownModel({ model, effort }, type, cwd, io) {
+  const own = model || type === "fork" ? undefined : await definition(type, cwd, io);
+  return { model: model ?? (own?.model === "inherit" ? undefined : own?.model), effort: effort ?? own?.effort };
+}
+
 async function ask(input, board, io) {
   const words = WORDS[(await readLanguage(io))?.name === "Korean" ? "ko" : "en"];
   const { subagent_type, description } = input.tool_input ?? {};
-  const { model, effort } = runsOn(board, input.tool_input ?? {});
+  const { model, effort } = await ownModel(runsOn(board, input.tool_input ?? {}), subagent_type, input.cwd, io);
   const first = `${subagent_type ?? "general-purpose"} (${[model ?? words.own, effort].filter(Boolean).join(" ")})${description ? `: ${description}` : ""}`;
   const picked = await io.ask(`${words.question}\n${words.first}: ${first}`, words.header, words.options);
   // No answer at all is what a dialog that was dismissed returns; `approval` treats a throw as that.
@@ -215,24 +221,31 @@ function approval(input, prompt, board, io) {
 // Claude Code 2.1.332's built-in types that name no model or `inherit`. An omitted type is general-purpose.
 const INHERITING = new Set(["general-purpose", "claude", "Explore", "Plan", undefined]);
 
-// Whether a spawn of `type` with no `model` runs on the caller's model: true, false, or undefined when its definition cannot be read.
-async function inheritsModel(type, cwd, io) {
-  if (type === "fork") return false;
-  const ownModel = (text) => {
+// The model and effort the file of `type` names; undefined when no file is found or its `model` cannot be read.
+async function definition(type, cwd, io) {
+  const named = (text) => {
     if (text === undefined) return undefined;
     const { fields, unreadable } = readAgentFile(text);
-    return unreadable.includes("model") ? undefined : !fields.model || fields.model === "inherit";
+    return unreadable.includes("model") ? undefined : { model: fields.model || undefined, effort: fields.effort };
   };
-  if (typeof type === "string" && type.startsWith("empstack:")) return ownModel(await io.read(inPlugin(io, `agents/${type.slice(9)}.md`)));
-  if (typeof type === "string" && type.includes(":")) return undefined;
+  if (typeof type !== "string") return;
+  if (type.startsWith("empstack:")) return named(await io.read(inPlugin(io, `agents/${type.slice(9)}.md`)));
+  if (type.includes(":")) return;
   const home = await io.claudeDir();
   for (const dir of [cwd && `${cwd}/.claude/agents`, home && `${home}/agents`].filter(Boolean)) {
     for (const name of (await io.list(dir)).map((entry) => entry.name).filter((n) => n.endsWith(".md"))) {
       const text = await io.read(`${dir}/${name}`);
-      if (text !== undefined && readAgentFile(text).fields.name?.toLowerCase() === type?.toLowerCase()) return ownModel(text);
+      if (text !== undefined && readAgentFile(text).fields.name?.toLowerCase() === type.toLowerCase()) return named(text) ?? { isUnreadable: true };
     }
   }
-  return INHERITING.has(type) || undefined;
+}
+
+// Whether a spawn of `type` with no `model` runs on the caller's model: true, false, or undefined when its definition cannot be read.
+async function inheritsModel(type, cwd, io) {
+  if (type === "fork") return false;
+  const own = await definition(type, cwd, io);
+  if (own === undefined) return INHERITING.has(type) || undefined;
+  return own.isUnreadable ? undefined : own.model === undefined || own.model === "inherit";
 }
 
 const REVIEWS = new Set(["verifier", "bug reviewer", "interrogate reviewers", "arena cross-judge", "trail reviewer"]);
