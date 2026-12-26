@@ -55,6 +55,13 @@ export const isAppEvent = (text) => APP_EVENT.test(text);
 
 export const isNotification = (text) => text.trimStart().startsWith("<task-notification>");
 
+// Claude Code opens a subagent's report with this mark, at the start of a line or after its own words, and indents the report.
+const HAND_BACK = /^(?:Another Claude session sent a message[^\n]*:\s*)?(?:<[^<>\n]*>\s*)*\[Subagent hand-back\]/m;
+export const isHandBack = (text) => text.includes("[Subagent hand-back]") && HAND_BACK.test(text);
+const RELAYED = new RegExp(`${REMINDERS}(?:<task-notification>|Another Claude session sent a message|The \\S+ plugin sent a message:)`);
+// A prompt the person did not write: a report, a note, or another session's message.
+export const isRelayed = (text) => isAppEvent(text) || isHandBack(text) || RELAYED.test(text);
+
 // The app opens a session another one started with one of these headers.
 const STARTED_BY_SESSION = new RegExp(`${REMINDERS}(?:Background|Task) \\(from the session that started this one\\):`);
 export async function startedBySession(io, transcriptPath) {

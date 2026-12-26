@@ -2,15 +2,12 @@
 import { HEAD, LANGUAGES, MINIMUM, REPLY_LETTERS, detect, share } from "./language.mjs";
 import { agentKey } from "./identity.mjs";
 import { okDoc } from "./layout.mjs";
-import { isAppEvent, isNotification, readLines } from "./lines.mjs";
+import { isAppEvent, isHandBack, isNotification, isRelayed, readLines } from "./lines.mjs";
 import { under } from "./paths.mjs";
 import { merge, runChecks } from "./result.mjs";
 import { hasFacts, readDoc, saveDoc } from "./session.mjs";
 import { settingLines } from "./switchboard.mjs";
 import { replies } from "./transcript.mjs";
-
-// Claude Code opens a subagent's report with this mark, at the start of a line or after its own words, and indents the report.
-const HAND_BACK = /^(?:Another Claude session sent a message[^\n]*:\s*)?(?:<[^<>\n]*>\s*)*\[Subagent hand-back\]/m;
 
 async function entry(input, io) {
   const skill = /^\s*\/empstack:([\w-]+)/.exec(input.prompt ?? "")?.[1];
@@ -23,7 +20,7 @@ async function finish(input, io) {
   const prompt = String(input.prompt ?? "");
   if (input.agent_id || isNotification(prompt)) return;
   // `request`: the one whose running work the turn still waits for.
-  const before = isAppEvent(prompt) || HAND_BACK.test(prompt) ? await readDoc(input, io, "cycle") : undefined;
+  const before = isAppEvent(prompt) || isHandBack(prompt) ? await readDoc(input, io, "cycle") : undefined;
   await saveDoc(input, io, "cycle", { id: input.prompt_id || "none", ...(before && { request: before.request ?? before.id }) });
 }
 
@@ -34,7 +31,7 @@ export async function turnStart(input, io) {
 
 // The person's word may follow a fix the session cannot see, such as Docker started, so it lifts the repeat-failure guard as a success does (posttool.mjs).
 async function repeat(input, io) {
-  if (input.agent_id || isNotification(String(input.prompt ?? "")) || !(await hasFacts(input, io, "fail"))) return;
+  if (input.agent_id || isRelayed(String(input.prompt ?? "")) || !(await hasFacts(input, io, "fail"))) return;
   const doc = okDoc(agentKey(input));
   await saveDoc(input, io, doc, { at: Date.now(), n: ((await readDoc(input, io, doc))?.n ?? 0) + 1 });
 }
@@ -66,7 +63,7 @@ const relevant = (raw) => raw.includes('"type":"text"') || (raw.includes('"type"
 async function language(input, io) {
   if (input.agent_id) return;
   const prompt = String(input.prompt ?? "");
-  if (isNotification(prompt) || (await io.exists(await io.languageFile()))) return;
+  if (isRelayed(prompt) || (await io.exists(await io.languageFile()))) return;
   const written = detect(prompt);
   if (written.letters < PROMPT_LETTERS || written.ratio < PROMPT_SHARE) return;
   if (await readDoc(input, io, "language-offer")) return;

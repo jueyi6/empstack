@@ -55,12 +55,22 @@ test("a success by the same agent resets the count", async () => {
   assert.equal(await attempt(env, 7), DENY);
 });
 
-test("the person's next message lets a refused call run again, a task notification does not", async () => {
+test("the person's next message lets a refused call run again, a report or an app's note does not", async () => {
   const env = freshEnv();
   for (let n = 1; n <= 3; n++) fail(env, n);
   assert.equal(await attempt(env, 4), DENY);
   runGuard(call("UserPromptSubmit", { prompt: "<task-notification>\n<status>completed</status>" }), env);
   assert.equal(await attempt(env, 4), DENY);
+  for (const prompt of [
+    "[Subagent hand-back]\n  It is fixed.",
+    "Another Claude session sent a message:\n<message>\n[Subagent hand-back] done",
+    "Another Claude session sent a message from local_1: try it",
+    '<github-webhook-event kind="ci">\nfailed\n</github-webhook-event>',
+    "<system-reminder>\nx\n</system-reminder>\n<task-notification>\n<status>completed</status>",
+  ]) {
+    runGuard(call("UserPromptSubmit", { prompt }), env);
+    assert.equal(await attempt(env, 4), DENY, prompt);
+  }
   runGuard(call("UserPromptSubmit", { prompt: "Docker is up now, try again" }), env);
   assert.equal(await attempt(env, 4), "");
   for (let n = 4; n <= 6; n++) fail(env, n);

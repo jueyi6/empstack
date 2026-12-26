@@ -46,6 +46,7 @@
 - Secret masking also hides a listed value that a program prints in another form: Korean as `\uae40` in JSON, a password as `%40` in an address or the other way round, a long key that a PowerShell table cuts with `...`, a coloured one, `--password=…`; and a short value of a CSV beside its column's name, or beside `db_password` where the file says `dbPassword`.
 - Secret masking: Claude can commit your project's `secret-masking.txt`, and search and edit files that hold the words `[MASKED by empstack]` themselves. Both were refused. The question before a rule goes, and every message, come in the language of the sidebar.
 - Skill security check: a CSV, `.ini`, web page or Makefile that Korean Windows wrote is read as text and no longer stops the skill. `Send to VirusTotal` keeps back files with keys written the ways of an `.env` or `.ini`, a `Bearer` line, and tokens of SendGrid, DigitalOcean, Telegram and Google. And Claude names the button as your sidebar's language shows it.
+- The loop guard lets a call that failed three times run again only after a message of yours, as the docs say. A subagent's report, a note on a pull request and another session's message did it too. Nor does a subagent's Korean report count as you writing Korean.
 
 ## 0.15.51.31 (2026-12-25)
 
