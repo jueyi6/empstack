@@ -8,14 +8,17 @@ export const engineIn = (agent) => /^claude-code_(\d+)-(\d+)-(\d+)/.exec(agent ?
 
 const isNewer = (a, b) => a.localeCompare(b, "en", { numeric: true }) > 0;
 
-// Whether this session should start `claude update`: in the app, for a native install whose own updater the person left
-// on, once a day and as soon as the app has a newer Claude Code than at the last try. `config` is ~/.claude.json; `last`
-// is when an update last started, and `tried` the app's version (`engine`) then.
-export function isDue({ entrypoint, config, settingsEnv, env, last, now, engine, tried }) {
+// Whether sessions here start `claude update`: in the app, for a native install whose own updater the person left on. `config` is ~/.claude.json.
+export function isUpdated({ entrypoint, config, settingsEnv, env }) {
   if (entrypoint !== "claude-desktop" || config?.installMethod !== "native") return false;
   if (config.autoUpdates === false && !config.autoUpdatesProtectedForNative) return false;
   if (["DISABLE_AUTOUPDATER", "DISABLE_UPDATES"].some((name) => isSet(settingsEnv?.[name]))) return false;
-  if (["DISABLE_UPDATES", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"].some((name) => isSet(env[name]))) return false;
+  return !["DISABLE_UPDATES", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"].some((name) => isSet(env[name]));
+}
+
+// Whether it is time for one: once a day, and as soon as the app has a newer Claude Code than at the last try. `last` is when an update last
+// started, and `tried` the app's version (`engine`) then.
+export function isDue({ last, now, engine, tried }) {
   if (engine && (!tried || isNewer(engine, tried))) return true;
   return last === undefined || now - last >= DAY_MS;
 }

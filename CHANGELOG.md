@@ -38,6 +38,7 @@
 - Totals corrects the days that an earlier version counted twice and at old prices, because it was opened during a session's first turn. They kept the wrong amount for good. And a session still running an older empstack no longer replaces the history of `Totals` with only what is on disk now.
 - Sidebar: `claude -p` and `Background` rows stay for a session opened again days later; they went after two days. A subagent that another one started stands indented only right under that one: with the list folded, or under another step, it stood under whichever row was above it. And a nested session that finished while this session was closed shows as done, not as stopped.
 - `Connect` for GPT goes on with the Codex empstack installed when npm's registry does not answer within 10 seconds, and downloads nothing when that Codex is the newest. On a network that swallows the request it could wait up to about ten minutes before the sign-in.
+- The red `cli update` line goes once no update runs any more: after a move to an npm, Homebrew or winget install, with updates turned off in Claude Code's settings, or with the program gone. It stayed for good, with an error about an install that was no longer used.
 
 ## 0.15.51.31 (2026-12-25)
 

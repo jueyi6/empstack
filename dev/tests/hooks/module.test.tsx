@@ -6226,6 +6226,31 @@ test('cli update: a try that failed shows on its row with the last line it wrote
   await ui.unmount()
 })
 
+test('cli update: a try that failed goes from its row once no update runs any more: another install, updates turned off, or the program gone', async ($, on) => {
+  const FAILED = { '/data/cli-update.log': 'Error: EACCES: permission denied\nexit 1\n' }
+  const settings: { env: Record<string, string> } = { env: {} }
+  const { disk } = engine(on, { env: APP, language: '{"language":"English"}', settings, disk: { ...NATIVE, ...FAILED } })
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const isShown = async () => {
+    await $.prompt.submit(typed('hi'))
+    return (await ui.find({ type: 'Text', text: /claude update failed/ })) !== undefined
+  }
+  disk.set('/data/cli-update.log', FAILED['/data/cli-update.log'])
+  const undo = async (change: () => void, back: () => void) => {
+    change()
+    const shown = await isShown()
+    back()
+    return [shown, await isShown()]
+  }
+  expect(await isShown()).toBe(true)
+  expect(await undo(() => disk.set('/home/me/.claude.json', '{"installMethod":"winget"}'), () => disk.set('/home/me/.claude.json', NATIVE['/home/me/.claude.json']))).toEqual([false, true])
+  expect(await undo(() => (settings.env = { DISABLE_AUTOUPDATER: '1' }), () => (settings.env = {}))).toEqual([false, true])
+  expect(await undo(() => disk.delete(CLI), () => disk.set(CLI, ''))).toEqual([false, true])
+  await ui.unmount()
+})
+
 for (const [name, world] of Object.entries({
   'with `cli update: off`': { env: APP, switches: 'cli update: off\n', disk: NATIVE },
   'in a terminal session': { env: { CLAUDE_CODE_ENTRYPOINT: 'cli' }, disk: NATIVE },
