@@ -199,22 +199,52 @@ test("Codex signs in on its own page, or with a code where the browser is on ano
   assert.deepEqual([await far.next(), await far.next()], [{ at: "browser", url: "https://code", code: "AB-12" }, { done: true }]);
 });
 
-test("Connect renews the Codex empstack installed, and goes on with the old one where that fails", async (t) => {
+// A signed-in Codex where empstack installs its own, and what `Connect` runs it with. `registry` stands for npm's.
+async function ownCodex(t, registry) {
   const folder = await codex(t, { account: { type: "chatgpt" } });
   const native = process.platform === "win32" ? join("@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin", "codex.exe") : join(".bin", "codex");
-  const installed = join(folder, "codex", "node_modules", native);
-  await mkdir(dirname(installed), { recursive: true });
-  await writeFile(installed, "");
+  const modules = join(folder, "codex", "node_modules");
+  for (const [file, text] of [[native, ""], [join("@openai", "codex", "package.json"), '{"version":"1.2.3"}']]) {
+    await mkdir(dirname(join(modules, file)), { recursive: true });
+    await writeFile(join(modules, file), text);
+  }
   // This Node, under the folder Codex was installed in.
   await symlink(dirname(process.execPath), join(folder, "codex", "node"), "junction");
-  const program = join(folder, "codex", "node", basename(process.execPath));
-  // A registry where nothing listens.
-  const env = { npm_config_registry: "http://127.0.0.1:9/", npm_config_fetch_retry_mintimeout: "1", npm_config_cache: join(folder, "cache") };
-  const { next } = connecting(t, ["gpt", folder, program], { cwd: folder, env });
+  const env = { npm_config_registry: registry, npm_config_fetch_retry_mintimeout: "1", npm_config_cache: join(folder, "cache") };
+  return { folder, ...connecting(t, ["gpt", folder, join(folder, "codex", "node", basename(process.execPath))], { cwd: folder, env }) };
+}
+async function listening(t, server) {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => (server.closeAllConnections?.(), server.close()));
+  return `http://127.0.0.1:${server.address().port}/`;
+}
+
+test("Connect renews the Codex empstack installed, and goes on with the old one where that fails", async (t) => {
+  // Nothing listens there.
+  const { next } = await ownCodex(t, "http://127.0.0.1:9/");
   assert.deepEqual(await next(), { at: "installing" });
   const { done, note } = await next();
   assert.equal(done, true);
   assert.match(note, /^Codex could not be updated: npm error/);
+});
+
+test("Connect goes on with the Codex that is there where npm's registry never answers", async (t) => {
+  const { next } = await ownCodex(t, await listening(t, createServer(() => {})));
+  assert.deepEqual(await next(), { at: "installing" });
+  assert.deepEqual(await Promise.race([next(), new Promise((resolve) => setTimeout(resolve, 25_000, "still installing").unref())]), { done: true, note: "Codex could not be updated: npm's registry did not answer" });
+});
+
+test("Connect installs nothing where the newest Codex is there already", async (t) => {
+  const asked = [];
+  const registry = createServer((req, res) => {
+    asked.push(decodeURIComponent(req.url));
+    res.setHeader("content-type", "application/json").end(JSON.stringify({ name: "@openai/codex", "dist-tags": { latest: "1.2.3" }, versions: { "1.2.3": { name: "@openai/codex", version: "1.2.3", dist: { tarball: `http://${req.headers.host}/codex.tgz` } } } }));
+  });
+  const { folder, next } = await ownCodex(t, await listening(t, registry));
+  assert.deepEqual([await next(), await next()], [{ at: "installing" }, { done: true }]);
+  assert.deepEqual(asked, ["/@openai/codex"]);
+  // The weekly renewal counts from here.
+  assert.equal(await readFile(join(folder, "codex", "renewed"), "utf8"), "");
 });
 
 test("a Codex that is signed in connects at once, and a sign-in that fails says why", async (t) => {

@@ -23,6 +23,7 @@ const KEY_PAGE = "https://aistudio.google.com/apikey";
 const ACTIVATES_MS = 75_000;
 const ASKS_EVERY_MS = 5_000;
 const GIVES_UP_MS = 20 * 60_000;
+const ANSWERS_MS = 10_000;
 
 const [company, folder, program] = process.argv.slice(2);
 const stops = [];
@@ -31,30 +32,40 @@ const leave = () => {
   process.exit();
 };
 const finish = (line) => say(line, leave);
-const JOBS = { gpt, gemini, forget: () => dropKey(folder), update: install };
+const JOBS = { gpt, gemini, forget: () => dropKey(folder), update: () => install() };
 // Only a person at the sidebar gives input; the other two end once they are done.
 const typed = company !== "gpt" && company !== "gemini" ? undefined : createInterface({ input: process.stdin }).on("close", leave);
 setTimeout(() => finish({ reason: "nothing came back from the browser" }), GIVES_UP_MS).unref();
 
+async function npm(args, limit) {
+  const here = dirname(process.execPath);
+  const script = [join(here, "node_modules", "npm", "bin", "npm-cli.js"), join(here, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")].find(existsSync);
+  const options = { cwd: join(folder, "codex"), stdio: ["ignore", "pipe", "pipe"], timeout: limit, windowsHide: true };
+  const all = [...args, "--loglevel=error", "--no-update-notifier"];
+  const child = script ? spawn(process.execPath, [script, ...all], options) : spawn("npm", all, options);
+  stops.push(() => child.kill());
+  const said = ["", ""];
+  [child.stdout, child.stderr].forEach((stream, i) => stream.setEncoding("utf8").on("data", (piece) => (said[i] += piece)));
+  const code = await new Promise((resolve) => child.on("error", () => resolve("npm is not there")).on("close", (code) => resolve(code ?? "npm's registry did not answer")));
+  return { text: said[0].trim(), failure: code === 0 ? undefined : (said[1].split("\n").find((line) => line.trim())?.trim() ?? code) };
+}
+
 // Into a folder of empstack's own, since npm's shared one can need an administrator. The sign-in is Codex's, so a Codex installed later has it too.
-async function install() {
+// With a `limit` the registry is asked for the newest version first, so that a person with a Codex that works waits no longer than that for one that never answers.
+async function install(limit) {
   const home = join(folder, "codex");
   const find = () => codexIn({ windows: process.platform === "win32", folder: home, exists: existsSync });
-  const isUpdate = Boolean(await find());
+  const before = await find();
   await mkdir(home, { recursive: true });
-  const here = dirname(process.execPath);
-  const npm = [join(here, "node_modules", "npm", "bin", "npm-cli.js"), join(here, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")].find(existsSync);
-  const args = ["install", "--prefix", home, "--no-audit", "--no-fund", "--loglevel=error", ...(isUpdate ? ["--fetch-retries=1"] : []), "@openai/codex@latest"];
-  const child = npm ? spawn(process.execPath, [npm, ...args], { cwd: home, stdio: ["ignore", "ignore", "pipe"], windowsHide: true }) : spawn("npm", args, { cwd: home, stdio: ["ignore", "ignore", "pipe"] });
-  stops.push(() => child.kill());
-  let said = "";
-  child.stderr.setEncoding("utf8").on("data", (piece) => (said += piece));
-  const code = await new Promise((resolve) => child.on("error", () => resolve("npm is not there")).on("close", resolve));
-  const installed = code === 0 ? await find() : undefined;
-  if (!installed) throw new Error(`Codex could not be ${isUpdate ? "updated" : "installed"}: ${said.split("\n").find((line) => line.trim())?.trim() ?? code}`);
+  const newest = limit === undefined ? {} : await npm(["view", "@openai/codex@latest", "version"], limit);
+  const mine = await readFile(join(home, "node_modules", "@openai", "codex", "package.json"), "utf8").then((text) => JSON.parse(text).version).catch(() => undefined);
+  const isNewest = before !== undefined && mine !== undefined && newest.text === mine;
+  const { failure } = newest.failure || isNewest ? newest : await npm(["install", "--prefix", home, "--no-audit", "--no-fund", ...(before ? ["--fetch-retries=1"] : []), "@openai/codex@latest"]);
+  const installed = failure === undefined ? await find() : undefined;
+  if (!installed) throw new Error(`Codex could not be ${before ? "updated" : "installed"}: ${failure ?? "npm left no program"}`);
   // The last try's time (guests.ts).
   await writeFile(join(home, "renewed"), "");
-  return installed;
+  return isNewest ? program : installed;
 }
 
 async function gpt() {
@@ -63,7 +74,7 @@ async function gpt() {
   if (!program || isOurs(program, folder)) {
     say({ at: "installing" });
     try {
-      here = await install();
+      here = await install(program && ANSWERS_MS);
     } catch (error) {
       if (!program) throw error;
       note = error.message;
