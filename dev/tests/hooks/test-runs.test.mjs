@@ -670,7 +670,7 @@ for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for
       const all = { ...process.env, ...env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
       spawnSync("bash", ["-c", HOOK], { env: all });
       const r = started(shell, wrap, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd: data, env: all });
-      assert.match(r.stderr.trim(), look.startsWith("[") ? /^installed$/ : new RegExp(`${dir.split("/").pop()}/pytest\\)?$`), look);
+      assert.match(r.stderr.trim(), look.startsWith("[") ? /^installed$/ : new RegExp(`${dir.split("/").pop()}/pytest[')]?$`), look); // Ubuntu's zsh quotes a path with a space
       assert.match((await testRuns(bash(command, r.stdout), testIo({ EMPSTACK_STATE_DIR: data })))?.context ?? "", /^\[empstack\] `pytest` exit 1/, `${look}: the run is still told`);
     }
   });
