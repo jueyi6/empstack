@@ -209,10 +209,11 @@ test("the names of an install from another registry go nowhere, and the person i
 });
 
 const NPM_URL = "https://npm.acme.example/npm/";
+const NPM_ORG = "https://registry.npmjs.org/";
 const PYPI_URL = "https://pypi.acme.example/simple";
 test("a name from a registry of the person's own is told to nobody, whichever way that registry is set", async () => {
   const lock = { "/repo/package.json": "{}", "/repo/pnpm-lock.yaml": "lockfileVersion: '9.0'\n\npackages:\n\n  '@acme/pay@1.0.0':\n    resolution: {integrity: x}\n" };
-  for (const [command, files = {}, env = {}, isPowerShell = false] of [
+  for (const [command, files = {}, env = {}, isPowerShell = false, cwd = "/repo"] of [
     ["npm i pay@1.0.0", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
     ["npm i pay@1.0.0", { "/work/npmrc": `registry=${NPM_URL}` }, { NPM_CONFIG_USERCONFIG: "/work/npmrc" }],
     [`NPM_CONFIG_REGISTRY=${NPM_URL} npm i pay@1.0.0`],
@@ -246,9 +247,44 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
     ["uvx pay", { "/home/me/.config/uv/uv.toml": `index-url = "${PYPI_URL}"\n` }],
     ["uv pip install pay", { "/repo/uv.toml": `[[index]]\nurl = "${PYPI_URL}"\n` }],
     ["poetry add pay", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\npriority = "primary"\n` }],
+    // Where two are set, the one that the program goes by.
+    ["npm i pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_ORG}\nregistry=${NPM_URL}\n` }],
+    ["npm i pay@1.0.0 --userconfig ./ci.npmrc", { "/repo/ci.npmrc": `registry=${NPM_URL}` }],
+    ["NPM_CONFIG_USERCONFIG=ci.npmrc npm i pay@1.0.0", { "/repo/ci.npmrc": `registry=${NPM_URL}`, "/home/me/.npmrc": `registry=${NPM_ORG}` }],
+    ["npm i pay@1.0.0", { "/repo/package.json": '{"workspaces":["web"]}', "/repo/.npmrc": `registry=${NPM_URL}`, "/repo/web/package.json": "{}", "/repo/web/.npmrc": `registry=${NPM_ORG}` }, {}, false, "/repo/web"],
+    [`npm config set registry ${NPM_URL} && npm i pay@1.0.0 && npm config set registry ${NPM_ORG}`],
+    [`npm config set registry ${NPM_ORG} && npm i pay@1.0.0`, { "/repo/.npmrc": `registry=${NPM_URL}` }],
+    [`npm c set registry ${NPM_URL} && npm i pay@1.0.0`],
+    [`npm config --global set registry ${NPM_URL} && npm i pay@1.0.0`],
+    [`npm.cmd config set registry ${NPM_URL}; npm.cmd i pay@1.0.0`, {}, {}, true],
+    [`npm config set //npm.acme.example/:_authToken=$T registry=${NPM_URL} && npm i pay@1.0.0`],
+    [`pnpm config set registry ${NPM_URL} && pnpx pay@1.0.0`],
+    ["pnpm add pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_ORG}`, "/repo/pnpm-workspace.yaml": `registries:\n  default: ${NPM_URL}\n` }],
+    [`yarn config set npmScopes.acme.npmRegistryServer ${NPM_URL} && yarn add @acme/pay@1.0.0`],
+    [`yarn config set 'npmScopes["acme"].npmRegistryServer' ${NPM_URL} && yarn add @acme/pay@1.0.0`],
+    ["yarn add @acme/pay@1.0.0", { "/repo/.yarnrc.yml": `npmScopes: {acme: {npmRegistryServer: "${NPM_URL}"}}\n` }],
+    ...[".yarnrc.yml", ".yarnrc"].flatMap((file) => ["/repo", "/home/me"].map((at) => ["yarn add pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_ORG}`, [`${at}/${file}`]: file === ".yarnrc" ? `registry "${NPM_URL}"\n` : `npmRegistryServer: ${NPM_URL}\n` }])),
+    ["bun add pay@1.0.0", {}, { BUN_CONFIG_REGISTRY: NPM_URL, NPM_CONFIG_REGISTRY: NPM_ORG }],
+    ["bun add pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_ORG}`, "/repo/bunfig.toml": `[install.registry]\nurl = "${NPM_URL}"\ntoken = "x"\n` }],
+    ["bun add pay@1.0.0", { "/repo/.npmrc": `registry=${NPM_ORG}`, "/home/me/.bunfig.toml": `install.registry = "${NPM_URL}"\n` }],
+    ["bun add @acme/pay@1.0.0", { "/repo/bunfig.toml": `[install.scopes.acme]\nurl = "${NPM_URL}"\n` }],
+    [`pip config --user set global.index-url ${PYPI_URL} && pip install pay`],
+    ["PIP_CONFIG_FILE=ci.conf pip install pay", { "/repo/ci.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    ["pip install pay", { "/etc/pip.conf": `[global]\nindex-url = https://pypi.org/simple\n\n[install]\nindex-url = ${PYPI_URL}\n` }],
+    [".venv/bin/python -m pip install pay", { "/repo/.venv/pip.conf": `[global]\nindex-url = ${PYPI_URL}\n` }],
+    // uv asks every other index before the default one.
+    ["uv add pay", {}, { UV_DEFAULT_INDEX: "https://pypi.org/simple", UV_INDEX: PYPI_URL }],
+    ["uv add pay", {}, { UV_EXTRA_INDEX_URL: PYPI_URL }],
+    ["uv add pay", { "/repo/pyproject.toml": `[tool.uv]\nindex = [\n  # ours\n  { name = "acme", url = "${PYPI_URL}" },\n]\n` }, { UV_DEFAULT_INDEX: "https://pypi.org/simple" }],
+    ["uv add pay --default-index https://pypi.org/simple", { "/repo/uv.toml": `extra-index-url = ["${PYPI_URL}"]\n` }],
+    [`uv add pay --default-index https://pypi.org/simple --index acme=${PYPI_URL}`],
+    [`uv pip install pay --extra-index-url ${PYPI_URL}`],
+    ["uv add pay --config-file ci.toml", { "/repo/ci.toml": `index-url = "${PYPI_URL}"\n` }],
+    ["uv add pay", { "/repo/pyproject.toml": `[tool.uv.sources.pay]\nindex = "acme"\n\n[[tool.uv.index]]\nname = "acme"\nurl = "${PYPI_URL}"\nexplicit = true\n` }],
+    [`poetry source add acme ${PYPI_URL} && poetry add pay`],
   ]) {
     const w = world({ files });
-    const { isAllOwn } = await malwareInstalled(installsIn(command, "/repo", "/home/me", isPowerShell), { ...w.io, env: async (name) => env[name] }, "/home/me");
+    const { isAllOwn } = await malwareInstalled(installsIn(command, cwd, "/home/me", isPowerShell), { ...w.io, env: async (name) => env[name] }, "/home/me");
     assert.deepEqual([w.asked, isAllOwn], [[], true], `${command} ${JSON.stringify(files)}`);
   }
 });
@@ -256,7 +292,7 @@ test("a name from a registry of the person's own is told to nobody, whichever wa
 test("the hook reads every variable the registries are looked for in", async () => {
   const asked = new Set();
   const io = { ...world().io, env: async (name) => void asked.add(name) };
-  for (const command of ["npm i pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
+  for (const command of ["npm i pay@1.0.0", "pnpm add pay@1.0.0", "yarn add pay@1.0.0", "bun add pay@1.0.0", "pip install pay", "uv add pay"]) await malwareInstalled(installsIn(command, "/repo", "/home/me"), io, "/home/me");
   const hook = readFileSync(new URL("../../../plugin/hooks/install-check.ts", import.meta.url), "utf8");
   assert.deepEqual([...asked].filter((name) => !hook.includes(`${name}: $.env.get('${name}')`)), []);
 });
@@ -269,6 +305,11 @@ test("a registry that serves other packages, or another program, does not keep a
     ["poetry add kleur", { "/repo/pyproject.toml": `[[tool.poetry.source]]\nname = "acme"\nurl = "${PYPI_URL}"\npriority = "supplemental"\n` }],
     ["npm i colors@5.6.1 --registry https://registry.npmjs.org", {}, { NPM_CONFIG_REGISTRY: NPM_URL }],
     ["pip install kleur", {}, { NPM_CONFIG_REGISTRY: NPM_URL, UV_INDEX_URL: PYPI_URL }],
+    ["pip install kleur", { "/repo/.venv/pip.conf": `index-url = ${PYPI_URL}` }],
+    ["npm i -g colors@5.6.2", { "/repo/.npmrc": `registry=${NPM_URL}` }],
+    ["cd web && npm i colors@5.6.3", { "/repo/web/package.json": "{}", "/repo/.npmrc": `registry=${NPM_URL}` }],
+    ["cd web && bun add colors@5.6.4", { "/repo/web/package.json": "{}", "/repo/bunfig.toml": `install.registry = "${NPM_URL}"` }],
+    [`poetry source add --priority=supplemental acme ${PYPI_URL} && poetry add kleur`, {}],
   ]) {
     const w = world({ files });
     await malwareInstalled(installsIn(command, "/repo", "/home/me"), { ...w.io, env: async (name) => env[name] }, "/home/me");
@@ -474,6 +515,20 @@ test("folders inside a package do not make a workspace too large, and where one 
   assert.deepEqual(await look("pnpm install", { ...pnpm, ...deep }).then(({ unread, isTold }) => [unread, isTold]), [["/repo/package.json"], false]);
   const npm = { "/repo/package.json": '{"workspaces":["packages/**"]}', "/repo/package-lock.json": '{"lockfileVersion":3,"packages":{"node_modules/hidden":{"resolved":"packages/group/deep/down/hidden","link":true}}}' };
   assert.deepEqual(await look("npm install", { ...npm, ...deep }).then(({ unread, isTold }) => [unread, isTold]), [["/repo/package.json"], false]);
+});
+
+test("a repository made to be slow to read is read in little time", async () => {
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/a": { version: "1.0.0" } } });
+  const start = performance.now();
+  for (const [command, files] of [
+    ["npm i", { "/repo/package.json": JSON.stringify({ dependencies: { a: `${"1".repeat(50_000)} x` } }), "/repo/package-lock.json": lock }],
+    ["npm i", { "/repo/package.json": JSON.stringify({ workspaces: [`packages/${"*a".repeat(12)}b`] }), [`/repo/packages/${"a".repeat(40)}/x`]: "" }],
+    ["npm i x@1.0.0", { "/repo/.npmrc": "\n".repeat(50_000) }],
+    ["uv add x", { "/repo/pyproject.toml": `[tool.uv]${"\n".repeat(50_000)}${"[".repeat(50_000)}` }],
+    ["poetry add x", { "/repo/pyproject.toml": `[[tool.poetry.source]]${"\n".repeat(50_000)}` }],
+  ])
+    await looked(command, world({ files }));
+  assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`);
 });
 
 test("a package the lock takes from the person's own registry is told to nobody at a new version", async () => {

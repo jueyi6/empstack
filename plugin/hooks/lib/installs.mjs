@@ -2,7 +2,7 @@
 import { membersNear, namesIn, projectAt, upward } from "./locks.mjs";
 import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
-import { isOwn, isPublic, pypiName, registriesFor, registriesIn } from "./registries.mjs";
+import { isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
 import { fromPowerShell, programOf, shellCommands, spread, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { spelledOut } from "./skill-runs.mjs";
@@ -47,6 +47,12 @@ function split(words, takeValues, wanted, isDone) {
   return { rest, values };
 }
 
+// The last value of an option that stands for a variable.
+function named(values, wanted, variable) {
+  const value = values.findLast(({ option }) => option === wanted)?.value;
+  return value ? { [variable]: value } : {};
+}
+
 function npmPackage(word) {
   const [, name, spec = ""] = /^((?:@[a-z\d~-][\w.~-]*\/)?[a-z\d~-][\w.~-]*)(?:@(.*))?$/is.exec(word) ?? [];
   if (spec.startsWith("npm:")) return npmPackage(spec.slice(4));
@@ -69,15 +75,17 @@ function npmInstall(program, words) {
   const isRunner = /^(npx|pnpx|bunx)$/.test(program);
   // npm itself reads options after the program's name too.
   const isDone = ([verb, name]) => isRunner || (program !== "npm" && RUNS.has(verb) && name !== undefined);
-  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package --registry"), isDone);
+  const { rest, values } = split(words, program === "pnpm" ? PNPM_VALUES : NPM_VALUES, list("--prefix -C --dir --cwd -p --package --registry --userconfig"), isDone);
   const extra = values.filter(({ option }) => option === "-p" || option === "--package").flatMap(({ value }) => npmPackage(value));
   const at = values.find(({ option }) => /^(--prefix|-C|--dir|--cwd)$/.test(option))?.value;
   // `--@acme:registry=` sets one scope's.
-  const registries = Object.fromEntries(values.filter(({ option }) => option.endsWith("registry")).map(({ option, value }) => [/^--(@[^:]+):/.exec(option)?.[1] ?? "", value]));
-  return { program, registries, at, ...npmPackages(program, words, rest, extra, isRunner) };
+  const registries = values.filter(({ option }) => option.endsWith("registry")).map(({ option, value }) => [/^--(@[^:]+):/.exec(option)?.[1] ?? "", value]).reverse();
+  const variables = named(values, "--userconfig", "npm_config_userconfig");
+  const isGlobal = words.some((word) => word === "-g" || word === "--global");
+  return { program, registries, variables, isGlobal, at, ...npmPackages(program, words, rest, { extra, isRunner, isGlobal }) };
 }
 
-function npmPackages(program, words, rest, extra, isRunner) {
+function npmPackages(program, words, rest, { extra, isRunner, isGlobal }) {
   const [verb, ...args] = program !== "yarn" ? rest : rest[0] === "global" ? rest.slice(1) : rest[0] === "workspace" ? rest.slice(2) : rest;
   // pnpm's exec only runs what the project has.
   if (isRunner || (RUNS.has(verb) && !(verb === "exec" && program !== "npm"))) {
@@ -88,7 +96,7 @@ function npmPackages(program, words, rest, extra, isRunner) {
   if (verb === undefined ? program === "yarn" && !words.some((w) => /^(-v|-h|--version|--help)$/.test(w)) : NPM_CLEAN.has(verb) || (NPM_ADD.has(verb) && !args.length)) return { packages: [], isProject: true };
   if (UPDATES[program]?.has(verb) || (program === "npm" && verb === "audit" && args[0] === "fix")) {
     const packages = verb === "audit" ? [] : args.flatMap(npmPackage);
-    if (words.some((word) => word === "-g" || word === "--global")) return { packages };
+    if (isGlobal) return { packages };
     // Berry's `yarn up` does not keep to the ranges.
     return { packages, isProject: true, isUpdate: true, isNewest: (program === "yarn" && verb === "up") || words.some((word) => word === "--latest" || word === "-L") };
   }
@@ -97,12 +105,12 @@ function npmPackages(program, words, rest, extra, isRunner) {
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --default-index --index --source`), isDone);
+  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --extra-index-url --default-index --index --source --config-file`), isDone);
   const at = values.find(({ option }) => /^(-C|--(directory|project))$/.test(option))?.value;
-  const index = values.find(({ option }) => /^(-i|--source|--.*index.*)$/.test(option))?.value;
-  // uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
-  const registries = index === undefined || /^pypi$/i.test(index) ? {} : { "": index.replace(/^[\w-]+=/, "") };
-  return { program, registries, at, ...pipPackages(program, words, rest, values) };
+  // pip asks PyPI itself for what it asks an extra index for. uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
+  const isIndex = ({ option }) => /^(-i|--source|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
+  const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : value.replace(/^[\w-]+=(?=\w+:)/, "")]).reverse();
+  return { program, registries, variables: named(values, "--config-file", "uv_config_file"), at, ...pipPackages(program, words, rest, values) };
 }
 
 function pipPackages(program, words, rest, values) {
@@ -126,10 +134,11 @@ function pipPackages(program, words, rest, values) {
   return { packages: verb === (program === "poetry" ? "add" : "install") && next ? [next, ...others].flatMap(pipPackage) : [] };
 }
 
-function installOf(argv) {
+// The package manager that a command calls, and the words after its name.
+function managerIn(argv) {
   const program = programOf(argv[0]).replace(/\.(cmd|ps1)$/, "");
-  if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return npmInstall(program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1));
-  if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return pipInstall(program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1));
+  if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return [program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1)];
+  if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return [program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1)];
   if (!/^(python[\d.]*|py)$/.test(program)) return undefined;
   // `-m pip`, `-mpip` and `-Impip`.
   const words = argv.flatMap((word) => {
@@ -137,7 +146,7 @@ function installOf(argv) {
     return module === undefined ? [word] : ["-m", ...(module ? [module] : [])];
   });
   const module = words.indexOf("-m") + 1;
-  return module && /^(pip|pipx|uv|poetry)$/.test(words[module]) ? pipInstall(words[module], words.slice(module + 1)) : undefined;
+  return module && /^(pip|pipx|uv|poetry)$/.test(words[module]) ? [words[module], words.slice(module + 1)] : undefined;
 }
 
 export const mayInstall = (command) => MANAGERS.test(command);
@@ -154,6 +163,9 @@ function handedOn(argv) {
   return { text: program !== "cmd" ? text : text.replace(/\\/g, "/"), isPowerShell };
 }
 
+// The virtual environment that a command starts something of, whose folder can hold settings for pip.
+const VENV = /(?:^|[\s"'=;&|(])([^\s"';&|()=]*)\/(?:bin|Scripts)\/(?:activate|python|pip)/i;
+
 const MOVES = /^(cd|pushd|sl|(set|push)-location)$/;
 const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 
@@ -165,6 +177,8 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
   const outer = [];
   const pushed = [];
   const text = spelledOut(command);
+  const made = [];
+  const venv = VENV.exec(isPowerShell ? fromPowerShell(text) : text)?.[1];
   // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
   const names = new Map();
   const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
@@ -189,11 +203,15 @@ export function installsIn(command, cwd, home, isPowerShell = false) {
       continue;
     }
     const inner = handedOn(argv);
-    if (inner) installs.push(...installsIn(inner.text, dir, home, inner.isPowerShell));
-    const { packages, isProject = false, isRun = false, at, ...how } = installOf(argv) ?? { packages: [] };
-    if (isProject || packages.length) installs.push({ program: "", ...how, dir: at ? absolute(at, dir, home) : dir, isProject, isRun, packages });
+    if (inner) installs.push(...installsIn(inner.text, dir, home, inner.isPowerShell).map((install) => ({ ...install, made: [...made, ...install.made] })));
+    const [program, rest] = managerIn(argv) ?? [];
+    if (!program) continue;
+    made.push(...settingsOf(program, rest));
+    const { packages, isProject = false, isRun = false, at, ...how } = (/^pip|^uv|^poetry$/.test(program) ? pipInstall : npmInstall)(program, rest);
+    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at ? absolute(at, dir, home) : dir, venv: venv && absolute(venv, dir, home), isProject, isRun, packages });
   }
-  return installs.map((install) => ({ ...install, registries: { ...registriesIn(text, install.program), ...install.registries } }));
+  const variables = variablesIn(text);
+  return installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables } }));
 }
 
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
@@ -331,7 +349,7 @@ export async function malwareInstalled(installs, io, home) {
     const members = install.packages.length && !isRun && !isGlobal && /^(p?npm|yarn|bun)$/.test(program) ? await membersNear(dir, program, io) : [];
     const packages = found.packages.filter(({ name }) => !members.includes(name));
     if (!packages.length) continue;
-    const registries = { ...(await registriesFor(install.program, [...upward(dir)], home, io)), ...install.registries };
+    const registries = await registriesFor(install, (path) => absolute(path, dir, home), io);
     for (const one of packages) {
       if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
       if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;

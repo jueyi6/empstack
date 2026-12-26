@@ -18,6 +18,8 @@ async function settingsIn($: EngineInterface) {
     NPM_CONFIG_REGISTRY: $.env.get('NPM_CONFIG_REGISTRY'),
     npm_config_userconfig: $.env.get('npm_config_userconfig'),
     NPM_CONFIG_USERCONFIG: $.env.get('NPM_CONFIG_USERCONFIG'),
+    pnpm_config_registry: $.env.get('pnpm_config_registry'),
+    PNPM_CONFIG_REGISTRY: $.env.get('PNPM_CONFIG_REGISTRY'),
     YARN_NPM_REGISTRY_SERVER: $.env.get('YARN_NPM_REGISTRY_SERVER'),
     YARN_REGISTRY: $.env.get('YARN_REGISTRY'),
     BUN_CONFIG_REGISTRY: $.env.get('BUN_CONFIG_REGISTRY'),
@@ -26,6 +28,7 @@ async function settingsIn($: EngineInterface) {
     VIRTUAL_ENV: $.env.get('VIRTUAL_ENV'),
     UV_DEFAULT_INDEX: $.env.get('UV_DEFAULT_INDEX'),
     UV_INDEX: $.env.get('UV_INDEX'),
+    UV_EXTRA_INDEX_URL: $.env.get('UV_EXTRA_INDEX_URL'),
     UV_INDEX_URL: $.env.get('UV_INDEX_URL'),
     UV_CONFIG_FILE: $.env.get('UV_CONFIG_FILE'),
   }
