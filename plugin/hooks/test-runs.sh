@@ -116,10 +116,16 @@ __empstack_timeout() {
   if [ -n "$__es_at" ] && __empstack_from "$__es_at" "$@"; then __empstack_test timeout "$@"; else command timeout "$@"; fi
 }
 
+# A look-up of a name finds the program behind a runner's function: `$(command -v pytest)` is its path.
+__empstack_look() (
+  eval "unset -f $__es_ours"
+  "$@"
+)
+
 __es_cwd=$PWD
 
 # A function in place of a program changes more than its output: `kill $!` ends the shell around it and leaves the
-# server, and `command -v node` prints no path. So a command that sends no test run to a pipe or a file, or that ends what
+# server. So a command that sends no test run to a pipe or a file, or that ends what
 # it started, gets none. A shell that does not tell its command (sh) gets them all.
 __empstack_begin() {
   case $1 in
@@ -160,12 +166,24 @@ __empstack_begin() {
     1*) ;;
     *activate* | *PATH=* | *'source '* | *'. '* | *nvm* | *fnm* | *mise* | *asdf* | *conda* | *direnv*) __es_env=" $1 " ;;
   esac
+  __es_ours=
   for __es_p in node pytest python python3 py npm pnpm yarn npx bunx bun go cargo timeout; do
     case $__es_have in *" $__es_p "*) ;; *) case $__es_env in *[!A-Za-z0-9_./-]"$__es_p"[!A-Za-z0-9_./=-]*) ;; *) continue ;; esac ;; esac
     if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
+    __es_ours="$__es_ours $__es_p"
     case $__es_p in
       timeout) eval 'timeout() { __empstack_timeout "$@"; }' ;;
       *) eval "$__es_p() { __empstack_wrap $__es_p \"\$@\"; }" ;;
+    esac
+  done
+  if [ -z "$__es_look" ] || [ -z "$__es_ours" ]; then return 0; fi
+  # Those of the look-ups that the shell answers itself. bash's `which` is a program and sees no function.
+  for __es_p in command type ${ZSH_VERSION:+which} ${ZSH_VERSION:+whence}; do
+    if typeset -f "$__es_p" >/dev/null 2>&1 || alias "$__es_p" >/dev/null 2>&1; then continue; fi
+    __es_ours="$__es_ours $__es_p"
+    case $__es_p in
+      command) eval 'command() { case ${1-} in -[vV]) __empstack_look command "$@" ;; *) builtin command "$@" ;; esac; }' ;;
+      *) eval "$__es_p() { __empstack_look $__es_p \"\$@\"; }" ;;
     esac
   done
 }

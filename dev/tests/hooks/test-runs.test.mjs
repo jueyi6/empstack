@@ -493,6 +493,14 @@ test("command -v finds only the runners that are installed, and one installed la
   assert.equal(once().stdout, "pnpm\ncargo\nreal cargo\nrc=0\n");
 });
 
+test("beside a look-up, `command` still runs a program, and a runner that is not installed is still missing", () => {
+  const { env } = programs({ pytest: "echo ran $*; exit 3" });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    const r = started(shell, WRAPS.grouped, "command -v no-such-test; echo $?; command pytest a 'b c'; echo $?; command -V pytest | grep -c function; pytest x | cat", `export EMPSTACK_TEST_RUNS='${mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/")}'\n. '${PLUGIN}/hooks/test-runs.sh'`, { env: { ...process.env, ...env, TMPDIR: tmpdir().replaceAll("\\", "/") } });
+    assert.deepEqual([r.stdout, r.stderr], ["1\nran a b c\n3\n0\nran x\n", ""], shell);
+  }
+});
+
 test("a function or an alias of the person's own profile keeps its name", () => {
   const { dir } = programs({ node: "echo real node", npm: "echo real npm" });
   const { once } = withPath(`shopt -s expand_aliases\nPATH=$(cd '${dir}' && pwd):$PATH\nnode() { echo lazy node; }\nalias npm='echo aliased'`, "node\nnpm");
@@ -605,7 +613,21 @@ for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for
   });
 
   test(`a piped test run is still recorded beside the word skill, and as npm t (${shell}, ${form})`, () => {
-    for (const command of ["type node | cat # test the skill", "type npm | cat; : npm t | cat"]) assert.match(seen(command).out, /function/, command);
+    for (const command of ["typeset -f node | cat # test the skill", "typeset -f npm | cat; : npm t | cat"]) assert.match(seen(command).out, /__empstack_wrap/, command);
+  });
+
+  test(`a command that pipes a test run still looks up the program behind each runner (${shell}, ${form})`, async () => {
+    const looks = ['[ -x "$(command -v pytest)" ] && echo installed', "command -v pytest", "type pytest", "which pytest", shell === "bash" ? "type -p pytest" : "whence -p pytest", "for p in pytest; do command -v $p; done"];
+    for (const look of looks) {
+      const command = `${look} >&2; pytest | tail -1`;
+      const { env, dir } = programs({ pytest: "echo 1 failed in 0.1s; exit 1" });
+      const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+      const all = { ...process.env, ...env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
+      spawnSync("bash", ["-c", HOOK], { env: all });
+      const r = started(shell, wrap, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd: data, env: all });
+      assert.match(r.stderr.trim(), look.startsWith("[") ? /^installed$/ : new RegExp(`${dir.split("/").pop()}/pytest\\)?$`), look);
+      assert.match((await testRuns(bash(command, r.stdout), testIo({ EMPSTACK_STATE_DIR: data })))?.context ?? "", /^\[empstack\] `pytest` exit 1/, `${look}: the run is still told`);
+    }
   });
 
   test(`a command that pipes no test run finds the runners as they are (${shell}, ${form})`, () => {
