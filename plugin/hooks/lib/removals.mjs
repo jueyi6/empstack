@@ -17,6 +17,8 @@ const LISTERS = /^(?:get-childitem|gci|dir|ls)$/;
 const NAMERS = /^(?:echo|printf|write-output|get-item|gi|resolve-path)$/;
 // These hand on what they are given. Which files any other filter lets through is not known.
 const PASSES = /^(?:sort|sort-object|tee|tee-object|uniq|cat)$/;
+// Asked about a loop's file, they pick which ones the loop takes. That the file is there picks none out.
+const ASKS = /^(?:\[\[?|test|case|grep)$/;
 const EACH = /^(?:foreach-object|foreach|%)$/;
 // What a command is handed in place of a name: xargs' and find's `{}`, and PowerShell's `$_`.
 const HANDED = /^(?:\{\}|\$(?:_|PSItem)(?:\.(?:FullName|PSPath|Name))?)$/i;
@@ -102,6 +104,8 @@ export function takenAway(command, isPowerShell, { files, whole, cwd }) {
       continue;
     }
     const program = programOf(argv[0]);
+    // An empty word is what a substitution prints, as in `[ "$(basename "$f")" = a.log ]`.
+    if (ASKS.test(program) && !/^-[defr]$/.test(argv[1])) for (const name of loops.keys()) if (argv.some((word) => !word || new RegExp(`\\$\\{?${name}\\b`).test(word))) loops.delete(name);
     if (EACH.test(program) && isPiped(words)) continue;
     const args = argv.slice(1).flatMap((arg) => (isPowerShell ? arg.split(",") : loops.size ? filled(arg) : [arg]));
     const { only = [], except = [], isDeep = false, ...chosen } = isPowerShell ? chosenBy(argv) : {};

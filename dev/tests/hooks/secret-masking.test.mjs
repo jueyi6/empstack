@@ -894,6 +894,20 @@ test("PowerShell's -Include, -Filter and -Exclude tell what is taken", async () 
     assert.match((await inProject(command, "PowerShell")) ?? "", /\[empstack\]/, command);
 });
 
+test("a loop that asks which of its files to remove goes on", async () => {
+  for (const command of [
+    'for f in .claude/*; do [[ $f == *.log ]] && rm "$f"; done',
+    'for f in .claude/*; do if [ ! -s "$f" ]; then rm "$f"; fi; done',
+    "for f in .claude/*; do case $f in *.log) rm $f;; esac; done",
+    'for f in * .*; do [ "$f" = .claude ] || rm -rf "$f"; done',
+    'for f in .claude/*; do [ "$(basename "$f")" = a.log ] && rm "$f"; done',
+    'for f in .claude/*; do if grep -q TODO "$f"; then rm "$f"; fi; done',
+  ])
+    assert.equal(await inProject(command), undefined, command);
+  for (const command of ['for f in .claude/*; do [ -f "$f" ] && rm "$f"; done', 'for f in .claude/*; do if [ -e "${f}" ]; then rm "${f}"; fi; done', 'for f in .claude/*; do [ "$x" = 1 ] && rm "$f"; done'])
+    assert.match((await inProject(command)) ?? "", /\[empstack\]/, command);
+});
+
 test("the list is not taken away through a loop, a pipe or a filter that fits it", async () => {
   const files = { [SWITCHES]: "secret masking: on\n" };
   const run = async (command, tool_name = "Bash") => (await gate({ tool_name, tool_input: { command } }, { files })).deny;
