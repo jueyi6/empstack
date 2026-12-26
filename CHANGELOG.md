@@ -53,6 +53,7 @@
 - The guard on `claude -p` calls with no model also sees `claude -p "$PROMPT" --allowedTools Read Grep`. An option with several values made it take the prompt for hidden options.
 - The guards on `claude -p` and on installs, and the skill check, look into a script that a command writes with a heredoc and then runs, on one line or two.
 - `nested sessions start sessions: forbid` holds also when `settings.json` has a comment or a stray comma, and leaves that file as it is where there is nothing to take out.
+- Past 95% of the plan's 5-hour or week limit, Claude hears it again after a compaction. It was told once, and the summary could leave it out while the window ran on for days.
 
 ## 0.15.51.31 (2026-12-25)
 

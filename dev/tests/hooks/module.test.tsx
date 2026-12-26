@@ -6545,6 +6545,7 @@ test("the sidebar shows the Claude plan's two windows and until when the prompt 
 test("Claude hears once per limit window that the plan's 5-hour or week use passed 80%, at a prompt or a finished plan step", async ($, on) => {
   const planUse: NonNullable<World['planUse']> = {}
   const { submitted, clock } = engine(on, { switches: 'adaptive autocompact: off\n', planUse })
+  on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }] }))
   on('tool.call', { tool: 'TodoWrite' }, () => ({ result: '' }) as never)
   await $.session.start(START)
   const at = (ms: number) => new Date(clock.now() + ms)
@@ -6573,6 +6574,10 @@ test("Claude hears once per limit window that the plan's 5-hour or week use pass
   uses(95, 79)
   expect(await said()).toEqual([`Plan use: 95% of the 5-hour limit, resets ${time(soon)}.`])
   uses(99, 79)
+  expect(await said()).toBeUndefined()
+  // The summary of a compaction may leave the line out.
+  await $.session.compact({ trigger: 'auto', messages: SAID_HI })
+  expect(await said()).toEqual([`Plan use: 99% of the 5-hour limit, resets ${time(soon)}.`])
   expect(await said()).toBeUndefined()
   // A run nobody types into hears it as a step of its plan is done.
   uses(95, 81)

@@ -21,7 +21,7 @@ import { withShape } from './lib/summary.mjs'
 import { isHeadless } from './lib/te/config.mjs'
 import { isMessages } from './lib/tool-output-fold.mjs'
 import { calledTool, newTurn, planned, resumed, skillKey, spawned } from './panel'
-import { limitNote } from './plan-limits'
+import { forgetLimits, limitNote } from './plan-limits'
 import { register as pretool } from './pretool'
 import { register as pruning } from './pruning'
 import { isModelCall } from './lib/secret-masking.mjs'
@@ -438,6 +438,7 @@ export const register: Register = (on, options) => {
     if (result.skip === undefined && e.trigger !== 'precompute' && isMain(e)) {
       endedWith = undefined
       remeasured()
+      forgetLimits()
       redrawn($, await compacted($))
     }
     return result

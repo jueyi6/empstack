@@ -209,7 +209,7 @@ TokenEconomizer 명령: `/empstack:te-status`, `te-config`, `te-toolprune`, `te-
 
 기본은 켜짐이고 `adaptive autocompact: off`로 끕니다. 리드는 프롬프트마다, 그리고 플레이북을 읽은 뒤와 작업 목록의 단계를 마친 뒤에 `Context: 120k tokens in use, auto-compacts at 267k.` 미터기(쓰는 토큰과 자동 압축 지점)를 봅니다. 프롬프트 옆에는 직전 턴과 대화 전체에 든 것도 붙습니다: `Last turn: 14 model requests, 1.9M tokens processed (re-read cache included), about $1.32, 9 min. This conversation so far: 23 turns, about $41, 3 h 10 min of work.` 서브에이전트는 포함하고 `claude -p` 실행은 뺍니다. 비용은 `/cost`에 나오는 Claude Code의 추정치입니다. 압축 지점의 75%를 넘으면 크기를 올릴 조건을 덧붙입니다. 남은 일이 짧고, 파일에서 다시 읽을 수 없이 대화에만 있는 세부가 필요할 때만 올립니다. 미터기는 Claude Code가 실제로 압축하는 지점을 보여 주며, 자동 압축 크기보다 약 33k 앞입니다. 크기가 300k면 267k에서 압축합니다. 크기는 Claude Code가 알려 주는 값을 쓰고, 모델이 처음 답하기 전까지는 settings의 `autoCompactWindow`에서 읽습니다(`modelSettings`에 모델별 값이 있으면 그 값이 먼저).
 
-요금제의 5시간·주간 한도를 80% 넘게 쓰면, 그리고 95%를 넘기면 다시, 한도 구간마다 한 번씩 `Plan use: 83% of the 5-hour limit, resets 19:00.` 한 줄을 Claude에게 알립니다. 프롬프트 옆이나 플레이북을 읽은 뒤, 작업 목록의 단계를 마친 뒤에 붙고, adaptive autocompact를 꺼도 나옵니다.
+요금제의 5시간·주간 한도를 80% 넘게 쓰면, 그리고 95%를 넘기면 다시, 한도 구간마다 한 번씩(95%부터는 압축한 뒤에도 다시) `Plan use: 83% of the 5-hour limit, resets 19:00.` 한 줄을 Claude에게 알립니다. 프롬프트 옆이나 플레이북을 읽은 뒤, 작업 목록의 단계를 마친 뒤에 붙고, adaptive autocompact를 꺼도 나옵니다.
 
 리드는 adaptive autocompact가 켜져 있을 때만 목록에 오르는 도구 `mcp__empstack__adaptive-autocompact`를 받습니다. 입력은 `compact`(요약에 남길 것), `next`(압축 뒤 바로 시작할 요청), `autocompact`(사용자가 요청한 크기, `400k` 또는 `default`. `once`를 함께 주면 다음 압축까지만), `raise`(리드가 스스로 하는 이동)입니다. 도구 설명은 요청이 앞선 대화를 이어받지 않으면 크기와 상관없이 먼저 압축하라고 알려 줍니다.
 
