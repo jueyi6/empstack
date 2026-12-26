@@ -490,10 +490,13 @@ const WAKES = new Set(["CronCreate", "ScheduleWakeup"]);
 const QUESTION = /(?:[?؟][)\]*_"'”’!~…]*(?:<\/\w+>)*(?=\s|$|\p{Extended_Pictographic})|？)(?:(?![.!?]\s|。[\s\S])[\s\S])*$/u;
 // "Why did it fail? The path was wrong." asks nobody. A question about the person, or about what to do, does.
 const RHETORICAL = /(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|should|shall|can i|may i)\b|(?:볼|할|드릴|갈|고칠|찾을)까|셨|시나|시는|세요))[^.!?？\n]*(?:\bwhy\b|\bwhat(?:'?s next| was| caused| went| remains)\b|왜|원인|남은)[^.!?？\n]*[?？]\s+(?![^?？]*(?:\bi need\b|알아야|필요))[^?？\s][^?？]*$/i;
-// "Does the cache evict? Let me check that next." asks nobody either.
+// "Does the cache evict? Let me check that next." asks nobody either. Only a look taken right away counts, at a question about no choice, leave or person:
+// a question taken for answered sends Claude on without the answer.
 const SELF_ANSWERED = new RegExp(
-  String.raw`(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|should|shall|want|can i|may i)\b|[볼할릴갈칠을]까|셨|시겠|세요))[^.!?？\n]*[?？]["')*_]*\s+` +
-    String.raw`(?:(?:(?:so|now|then|next),? )?(?:let me|let's|i(?:'ll| will|'m going to| am going to)) (?:\w+ ){0,2}?(?:check|look|see|find|test|try|verify|measure|read|dig|investigate|trace)\b|[^.?？\n]{0,60}(?:확인|살펴|찾아|알아|조사|측정)[^.?？\n]{0,8}(?:볼게|보겠|봅니다|할게|하겠|합니다))[^?？]*$`,
+  String.raw`(?:^|[.!?？\n])(?![^.!?？\n]*(?:\b(?:you|your|we|should|shall|want|may|can i|ok|okay|fine|ready|prefer\w*|objections?)\b|[볼할릴갈칠을될]까|셨|시겠|세요|[도면]\s?[되될괜좋]|괜찮|좋[은을]|원하|いい|良い|よい|よろし|どちら|どれ|どの|しますか|めますか))[^.!?？\n]*[?？]["')*_]*\s*` +
+    String.raw`(?:(?:(?:so|now|then|next),? )?(?:let me|let's|(?:now|next),? i(?:'ll| will|'m going to| am going to)) (?:\w+ ){0,2}?(?:check|look|see|find|test|try|verify|measure|read|dig|investigate|trace)\b(?![^?？]*\b(?:you|your|while|meanwhile|meantime|until|before|after|once|if)\b)` +
+    String.raw`|(?:이제|지금|바로|직접|한번)?\s?(?:[^\s.?？]+[을를]\s)?(?:확인|살펴|찾아|알아|조사|측정)[^.?？\n]{0,3}(?:볼게|보겠)|(?:이제|지금)\s[^.?？\n]{0,30}(?:확인|조사|측정)(?:할게|하겠|합니다)` +
+    String.raw`|(?:では|今から|次に)?、?(?:[^\s。?？]{1,20}を)?(?:確認|調べ|見て|測)[^。?？\n]{0,3}(?:みます|します|ます))[^?？]*$`,
   "i",
 );
 // Words that ask for an answer. A bare "…해 주세요" asks for one only where the reply ends on it, or where what comes next waits
