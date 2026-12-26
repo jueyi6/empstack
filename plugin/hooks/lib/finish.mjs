@@ -569,7 +569,7 @@ const QUOTED = /"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|(?<![\
 const BLOCK = /```[\s\S]*?(?:```|$)/g;
 const INLINE = /`[^`\n]*`/g;
 // "Should I use `foo?`": the mark in the code ends the question.
-const ASKS_IN_CODE = /((?:^|[.!?\n]\s*)[*_]*(?:should|shall|can i|may i|do you|would you|want|which|what about|how about)\b[^.!?\n`]{0,200}(?:`[^`\n]*`[^.!?\n`]{0,200}){0,5}?)`[^`\n]*[?？]`(?=[\s*_)]*(?:\n|$))/gi;
+const ASKS_IN_CODE = /((?:^|[.!?\n][ \t]*)[*_]*(?:should|shall|can i|may i|do you|would you|want|which|what about|how about)\b[^.!?\n`]{0,200}(?:`[^`\n]*`[^.!?\n`]{0,200}){0,5}?)`[^`\n]*[?？]`(?=[\s*_)]*(?:\n|$))/gi;
 // The sources a reply ends on: their line or heading, and the list or links under it.
 const SOURCES = /(?:^|\n)[ \t#>*_-]*(?:sources|출처)[*_]*(?:[ \t]*[:：].*|[ \t]*)(?:\n[ \t]*(?:(?:[-*•]|\d+[.)])[ \t].*|(?:\[|<?https?:).*)?)*$/i;
 const OPTION = /^\s*(?:\||(?:[-*•]|\d+[.)]|[A-Za-z][.)])\s|[*_]*(?:(?:option|옵션)\s*[A-Z\d]|[A-Z\d]안)[*_]*\s*[:：(—–-])/i;

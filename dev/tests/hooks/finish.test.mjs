@@ -596,7 +596,7 @@ test("Stop: tasks an interrupted request left are not sent back, unless this req
 
 test("Stop: a long line without a break takes no time to read for a question", () => {
   const { prompt, stop } = lab();
-  for (const [i, word] of ["should `a` ", "please run ", "which one ", "ますか。", "# a\n\n"].entries()) {
+  for (const [i, word] of ["should `a` ", "please run ", "which one ", "ますか。", "# a\n\n", "\n\n\n"].entries()) {
     prompt("Do the thing.", `p${i}`);
     const text = word.repeat(15000);
     const start = Date.now();
