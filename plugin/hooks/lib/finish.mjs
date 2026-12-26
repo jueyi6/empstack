@@ -352,7 +352,9 @@ async function linesBefore(files, since, rootOf, io) {
 async function repositoryOf(root, io) {
   const own = inside(root, ".git");
   const linked = /^gitdir:\s*(.+?)[\\/]worktrees[\\/][^\\/\n]+\s*$/.exec((await io.read(own)) ?? "")?.[1];
-  return folded(linked ? resolvePath(root, linked) : own);
+  const at = linked ? resolvePath(root, linked) : own;
+  // git writes the real path, where the session may stand in a link or in Windows' short names.
+  return folded((await io.realPath(at)) ?? at);
 }
 
 // What this request works on: the checkouts that its shell stands in now, maybe in a subfolder, and that the session began in, with their other

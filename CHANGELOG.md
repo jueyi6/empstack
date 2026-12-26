@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.51.33 (2026-12-27)
+## Unreleased
 
 ### Fixed
 
@@ -24,7 +24,7 @@
 - In a command that also pipes a test run, `command -v pytest`, `type -p` and `which` give the path of the installed program. They gave the bare name, so `[ -x "$(command -v pytest)" ]` said an installed pytest was missing.
 - Code that Claude writes with a shell heredoc gets its bug review in more spellings: `cat >| file`, `/bin/cat >`, a path with `$PWD` or a variable the same command set, or one quoted in part. It counted as no code.
 - The bug review and `simplify` are asked for by what a request left in its files. Lines taken back with `git checkout`, `git stash`, `sed -i` or a script started a review of an empty diff. A heredoc whose command then failed, such as a write with its failing test in one call, counted as no code, and one over a file that was there counted every line of it.
-- Code in the project gets its bug review when the shell ended the request in another folder, such as one under `/tmp`, and so does code in a worktree beside the checkout. Both ended with no review.
+- Code in the project gets its bug review when the shell ended the request in another folder, such as one under `/tmp`, and so does code in a worktree beside the checkout, also when the session opened the checkout through a link. Both ended with no review.
 - Claude waits for your answer, in place of being sent back to its plan, after more questions: options under headings or bold names, a list after "Which one do you want:", a request with a block of code and two paragraphs under it, a question in Japanese, and "Should I use `foo?`". One that Claude goes on to answer itself ("does the cache evict? Let me check that next.") sends it back.
 
 ### From upstream

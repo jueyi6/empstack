@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
@@ -1015,6 +1015,10 @@ test("Stop: code in another worktree of the checkout is reviewed, and that of an
   assert.ok(added(dir, tree).includes(`added 30 lines of code to:\n- ${dir}/src/b.ts\n`));
   assert.match(added(tree, join(tree, "src")), /added 30 lines of code to:\n- src\/b\.ts\n/);
   assert.equal(added(other, dir), "");
+  // git writes real paths; the session may stand in the checkout through a link, or in Windows' short names.
+  const link = `${dir}-link`;
+  symlinkSync(dir, link, "junction");
+  assert.ok(added(tree, link).includes(`added 30 lines of code to:\n- ${tree}/src/b.ts\n`), "through a link");
 });
 
 test("Stop: a prompt typed over the end of a turn is a request of its own, with checks of its own", () => {
