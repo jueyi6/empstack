@@ -224,6 +224,8 @@ function startedBy(argv) {
     // In pnpm `-w` is a flag.
     else if (START_VALUES.has(word) && !(program === "pnpm" && word === "-w")) i++;
     else if (/^$|^-/.test(word)) continue;
+    // mise's tools: `mise x node@20 -- npm ci`.
+    else if (!isVerbDue && program === "mise" && (/@/.test(word) || argv.includes("--", i))) continue;
     else if (!isVerbDue) return { words: argv.slice(i), dir };
     else if (verb.test(word)) isVerbDue = false;
     else return {};
