@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClaude } from "../tests/fake-claude.mjs";
+import "../tests/temp.mjs";
 import { count, estimate, hookCommands, hookContext, modelReads, parseSet, root, signed, table } from "./measure.mjs";
 
 test("parseSet reads the names of a Set literal, comments dropped and identifiers looked up", () => {

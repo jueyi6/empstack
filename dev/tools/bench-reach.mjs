@@ -33,7 +33,7 @@ const root = join(work, "repo");
 
 function hooksAt(rev) {
   const dir = join(work, `hooks-${rev.replace(/[^\w.-]/g, "_")}`);
-  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks", "dev/tests/hooks/node-io.mjs", "dev/tests/no-git-env.mjs"], { encoding: "utf8" });
+  const list = execFileSync("git", ["-C", here, "ls-tree", "-r", "--name-only", rev, "--", "plugin/hooks", "dev/tests/hooks/node-io.mjs", "dev/tests/no-git-env.mjs", "dev/tests/temp.mjs"], { encoding: "utf8" });
   for (const path of list.split("\n").filter((p) => p)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), execFileSync("git", ["-C", here, "show", `${rev}:${path}`]));

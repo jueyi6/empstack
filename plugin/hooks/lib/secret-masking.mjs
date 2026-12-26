@@ -4,6 +4,7 @@ import { textsIn } from "./file-text.mjs";
 import { resolvePath } from "./identity.mjs";
 import { folded, inside, isAbsolute, parent } from "./paths.mjs";
 import { EDIT_TOOLS } from "./same-file.mjs";
+import { takenAway } from "./removals.mjs";
 import { isReadOnly } from "./serial-reads.mjs";
 import { shellCommands } from "./shell-commands.mjs";
 import { parseSwitches } from "./switchboard.mjs";
@@ -881,8 +882,29 @@ const GIT_SAVES = new Set(["add", "commit", "diff", "log", "push", "show", "stat
 const PRINTS = new Set(["cat", "cd", "echo", "grep", "head", "ls", "pwd", "tail", "wc"]);
 function isGitSave(command) {
   const all = [...shellCommands(command.replace(/(?:\d|&)?>\s*\/dev\/null|\d>&\d/g, " "), { hasSubshells: true })].filter(([word]) => word !== "(" && word !== ")");
-  const isSave = ([program, ...rest]) => (program === "git" ? GIT_SAVES.has(rest[0] === "-C" ? rest[2] : rest[0]) : PRINTS.has(program));
+  const isSave = ([program, ...rest]) => (program === "git" ? !rest.some((word, i) => /^--output(?:=|$)/.test(word) && /\$|secret|switches/i.test(word === "--output" ? (rest[i + 1] ?? "$") : word)) && GIT_SAVES.has(rest[0] === "-C" ? rest[2] : rest[0]) : PRINTS.has(program));
   return all.length > 0 && all.every((argv) => isSave(argv) && !argv.some((word) => /^(?:\d*|[&*])<?>/.test(word)));
+}
+
+// `sed 'w file'`, `s/a/b/w file` and Git's `--output=file` write one of the two files, though both programs count as readers.
+const WRITTEN = `["']?[^\\s"';|&]*(?:secret-[\\w*-]|switches\\.md)`;
+const OUTPUT = new RegExp(`(?:^|[\\s"'])--output[=\\s]\\s*${WRITTEN}`, "i");
+const SED_WRITES = new RegExp(`(?:(?:^|[^\\w$-])[\\dgpiIMe$]*w\\s+|["'][\\d,$]*w(?=[/~$.]))${WRITTEN}`, "i");
+const writesInto = (command) => OUTPUT.test(command) || SED_WRITES.test(/\bg?sed\b[^]*/.exec(command)?.[0] ?? "");
+
+// The list or the switchboard, with something in it, that a call takes away together with its folder.
+async function takenBy({ tool_name, tool_input: i = {} }, { rulesFiles, switchesFile, whole }, io) {
+  const files = [...rulesFiles, ...(switchesFile === undefined ? [] : [switchesFile])];
+  const isShell = SHELLS.has(tool_name);
+  // A tool that moves or deletes a path is read as the command for it.
+  const paths = /move|rename|delete|remove/i.test(tool_name) ? Object.entries(i).filter(([key]) => !/dest|target|new/i.test(key)).flatMap(([, value]) => [value].flat()).filter((value) => typeof value === "string" && !value.includes("'")) : [];
+  const command = typeof i.command === "string" ? i.command : paths.length ? `rm -r ${paths.map((path) => `'${path}'`).join(" ")}` : undefined;
+  if (command === undefined || !(isShell || isWriter(tool_name))) return undefined;
+  for (const file of takenAway(command, tool_name === "PowerShell", { files, whole, cwd: isShell ? await io.cwd?.() : undefined })) {
+    const text = await io.read(file);
+    if (text === null || (file === switchesFile ? text : parseRules(text).count)) return file;
+  }
+  return undefined;
 }
 
 // Refuses a call that would write the mask over the value behind it, and one that takes a rule away without the person's yes.
@@ -895,12 +917,15 @@ export async function guard(input, { rulesFiles, switchesFile, rules, whole }, i
   if (isWriting && JSON.stringify(i).includes(MARK) && !(isEdit(input) && tool_name !== "Write" && (await io.read(whole(String(i.file_path ?? ""))))?.includes(MARK)))
     return { deny: `[empstack] "${MARK}" stands for a real value the person hides from you ("secret masking"). Written to a file it would replace the real value. Change only the other lines, with Edit and an old_string that leaves the masked part out, or ask the person to make this change.` };
   const command = SHELLS.has(tool_name) ? String(i.command ?? "") : isWriter(tool_name) && !isEdit(input) ? JSON.stringify(i) : "";
-  const isWrite = !isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command);
+  const isWrite = !isReadOnly(tool_name, i) || /["'][^"']*>[^"']*["']/.test(command) || writesInto(command);
   if (isWrite && /secret-(?:masking\.txt|[\w-]*\*)/i.test(command) && !(SHELLS.has(tool_name) && isGitSave(command)))
     return { deny: `[empstack] ${RULES_NAME} lists what the person hides from you. Change it with Edit or Write, not from the shell or another tool.` };
   // A file put in its place may hold any line.
-  if (isWrite && /switches\.md/i.test(command) && (/masking/i.test(command) || /\bs([/|#])[^a-z]*on[^a-z]*\1/i.test(command) || /\b(?:cp|mv|install|copy|move|(?:Copy|Move)-Item)\s[^\n;|&]*switches\.md["']?\s*(?:$|[\n;|&]|\s-)/i.test(command)))
+  if (isWrite && /switches\.md/i.test(command) && (writesInto(command) || /masking/i.test(command) || /\bs([/|#])[^a-z]*on[^a-z]*\1/i.test(command) || /\b(?:cp|mv|install|copy|move|(?:Copy|Move)-Item)\s[^\n;|&]*switches\.md["']?\s*(?:$|[\n;|&]|\s-)/i.test(command)))
     return { deny: "[empstack] Whether secret masking is on is the person's to say. Change its line in switches.md with Edit, which asks them." };
+  const taken = isWrite && !isEdit(input) ? await takenBy(input, { rulesFiles, switchesFile, whole }, io) : undefined;
+  if (taken !== undefined)
+    return { deny: `[empstack] This takes away ${taken}, where the person keeps ${taken === switchesFile ? "empstack's switches" : "what they hide from you"}. Leave that file where it is and name the others one by one, or ask the person to do this themselves.` };
   const gone = await dropped(input, { rulesFiles, whole }, io.read);
   if (gone?.length && !(await io.ask(gone.map((rule) => (rule === SAYS.English.unknown ? says.unknown : rule)).join(", ")))) return { deny: `[empstack] The person did not agree to stop hiding ${gone.join(", ")}. Leave these rules as they are.` };
   if (!isEdit(input) || switchesFile === undefined || !isSame(whole(switchesFile), whole(String(i.file_path ?? "")))) return;

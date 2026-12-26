@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import "../tests/temp.mjs";
 import { ENOUGH, SESSIONS, summarize, verdicts } from "./cue-report.mjs";
 
 const tool = fileURLToPath(new URL("cue-report.mjs", import.meta.url));

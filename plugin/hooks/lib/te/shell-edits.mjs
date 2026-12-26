@@ -175,11 +175,11 @@ function gitArgs(tokens) {
   return tokens.slice(i);
 }
 
-// The paths `git checkout -- <path>` or `git restore <path>` puts back.
+// The paths `git checkout <path>` or `git restore <path>` puts back. Without a `--` it can be a branch, which no turn has edited.
 function restored(tokens) {
   const args = gitArgs(tokens);
-  if (args.length < 2 || !["checkout", "restore"].includes(args[0])) return [];
-  const rest = args.includes("--") ? args.slice(args.indexOf("--") + 1) : args[0] === "restore" ? args.slice(1) : [];
+  if (!["checkout", "restore"].includes(args[0])) return [];
+  const rest = args.slice(args.includes("--") ? args.indexOf("--") + 1 : 1);
   return rest.filter((t) => !t.startsWith("-"));
 }
 
@@ -228,6 +228,13 @@ const unique = (names) => [...new Set(names.filter(Boolean))];
 export function shellRevertTargets(command) {
   const [simple] = commands(splitHeredocs(command)[0]);
   return unique(bareCommands(simple).flatMap(restored).filter(notScratch).map(baseName));
+}
+
+// Whether a command puts back every file of a folder: `git checkout .`, `git restore src/` or `git reset --hard`.
+export function restoresFolder(command) {
+  const [simple] = commands(splitHeredocs(command)[0]);
+  const resetsAll = ([name, ...args]) => name === "reset" && args.includes("--hard");
+  return bareCommands(simple).some((tokens) => resetsAll(gitArgs(tokens)) || restored(tokens).some((path) => path === "." || path.endsWith("/")));
 }
 
 export function shellEditTargets(command) {

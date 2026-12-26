@@ -217,7 +217,8 @@ empstack이 해 둔 설정 일부는 제거한 뒤에도 남고, 그중에는 em
 1. `mcp idle`을 한 번이라도 썼다면 사이드바에서 `off`로 바꾸고, 그 줄에 `(데스크톱 앱 재시작 필요)`가 나오면 Claude 데스크톱 앱을 다시 시작합니다. 그러면 데스크톱 앱의 MCP 서버가 원래대로 직접 실행됩니다. `손대지 않음`으로는 되돌아가지 않습니다. 서버가 계속 `~/.claude/empstack` 안의 파일을 거치므로, 그 폴더를 지우면 하나도 켜지지 않습니다.
 2. GPT나 Gemini를 연결했다면 `/model sonnet`으로 Claude 모델로 돌아간 뒤 각각 `연결 해제`를 누릅니다. `/model` 목록에서 그 모델들이 빠지고, 보관하던 Gemini 키도 지워집니다.
 3. 자동 압축 크기를 저장했다면 그 줄을 `auto`로 바꿉니다. 그러지 않으면 `~/.claude/settings.json`의 `modelSettings`에 남습니다.
-4. setup에서 `empstack:slim`을 메인 에이전트로 정했다면 `~/.claude/settings.json`에서 `"agent": "empstack:slim"` 줄을 지웁니다.
+4. `nested sessions start sessions`에서 `allow`를 한 번이라도 눌렀다면 `forbid`를 누릅니다. 그러면 empstack이 `~/.claude/settings.json`의 `autoMode.allow`에 넣은 문장이 빠집니다. 그대로 두면 제거한 뒤에도 자동 모드가 Claude의 세션 시작을 허락합니다.
+5. setup에서 `empstack:slim`을 메인 에이전트로 정했다면 `~/.claude/settings.json`에서 `"agent": "empstack:slim"` 줄을 지웁니다.
 
 그다음 실행합니다.
 
@@ -228,7 +229,7 @@ claude plugin marketplace remove empstack
 
 이제 다음은 지워도 됩니다.
 
-- `~/.claude/empstack`: 스위치, 직접 쓴 오버레이 규칙, MCP 프록시. 1번을 마친 뒤에만 지우세요.
+- `~/.claude/empstack`: 스위치, 직접 쓴 오버레이 규칙, 비밀 가리기 목록, MCP 프록시. 1번을 마친 뒤에만 지우세요. empstack을 제거하면 목록에 적은 것도 더는 가려지지 않습니다.
 - `~/.tokeneconomizer`: TokenEconomizer가 저장소마다 배운 내용.
 - 프로젝트의 `.empstack/`: 임시 파일. 아직 필요한 계획이 있는지 먼저 확인하세요.
 

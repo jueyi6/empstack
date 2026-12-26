@@ -14,9 +14,9 @@
 | --- | --- | --- |
 | `sidebar` | **`start`**, `off` | `off`: 사이드바가 `/empstack-sidebar`로만 열리고, `전체 통계`에 쓸 사용량도 적지 않습니다. |
 | `sidebar language` | **`auto`**, `english`, `korean` | `auto`는 Claude Code의 `language` 설정을, 없으면 답변 언어를 따릅니다. |
-| `mode` | `solo`, `focused`, **`balanced`**, `swarm` | Claude가 서브에이전트에게 맡기는 양입니다. `solo`: 부탁할 때만 맡기고, 버그 리뷰처럼 독립된 검토자가 필요한 단계는 건너뜁니다. `focused`: 큰 검색, 리뷰, 독립 점검만 맡깁니다. `balanced`: 범위가 분명한 코딩도 맡기고, Claude는 계획과 검토를 합니다. `swarm`: 나눌 수 있는 만큼 나눠 맡깁니다. 따로 할 수 있는 큰 작업에서 가장 빠르고, 토큰을 가장 많이 씁니다. |
-| `subagent approval` | `on`, **`off`** | `on`: 요청마다 첫 서브에이전트를 띄우기 전에 창으로 묻습니다. `off`: 무엇을 띄울지 한 문장으로 말하고 바로 띄웁니다. |
-| `nested subagents` | **`autopilot`**, `on`, `off` | 서브에이전트를 더 띄울 수 있는 서브에이전트입니다. autopilot의 PR 담당만, 지시문이 허락한 모두, 아무도 없음 순입니다. |
+| `mode` | `solo`, `focused`, **`balanced`**, `swarm` | Claude가 서브에이전트에게 맡기는 양입니다. `solo`: 부탁할 때만 맡기고, 버그 리뷰처럼 독립된 검토자가 필요한 단계는 건너뜁니다. `focused`: 큰 검색, 리뷰, 독립 점검만 맡깁니다. `balanced`: 범위가 분명한 코딩도 맡기고, Claude는 계획과 검토를 합니다. `swarm`: 나눌 수 있는 만큼 나눠 맡깁니다. 따로 할 수 있는 큰 작업에서 가장 빠르고, 토큰을 가장 많이 씁니다. Claude는 `empstack` 스킬과 함께 이 설정을 읽으므로, 스킬을 열지 않은 세션에서는 버그 리뷰를 건너뛰는 것 말고는 따르지 않습니다. |
+| `subagent approval` | `on`, **`off`** | `on`: 요청마다 첫 서브에이전트를 띄우기 전에 창으로 묻습니다. `off`: 무엇을 띄울지 한 문장으로 말하고 바로 띄웁니다. 창은 `empstack` 스킬을 연 세션에서만 뜹니다. `/empstack:empstack`으로 열 수 있습니다. |
+| `nested subagents` | **`autopilot`**, `on`, `off` | 서브에이전트를 더 띄울 수 있는 서브에이전트입니다. autopilot의 PR 담당만, 지시문이 허락한 모두, 아무도 없음 순입니다. `empstack` 스킬을 연 세션에서만 적용됩니다. |
 | `nested sessions start sessions` | `allow`, **`forbid`** | `allow`: 다른 세션이 띄운 세션도 세션을 띄울 수 있습니다. 사이드바에서 누르면 자동 모드에도 허용해 둡니다. `forbid`: 띄울 수 없습니다. |
 | `sessions start on any turn` | `on`, **`off`** | `on`: 사용자가 직접 입력하지 않은 턴에도 Claude가 세션을 띄울 수 있습니다(데스크톱 앱). `off`: 앱이 거부합니다. |
 | `autonomous scope` | **`goal`**, `nearby` | `nearby`: 무인 실행이 작업하는 코드에서 찾은 다른 문제도 각각 따로 PR로 고칩니다. `goal`: 목록에만 적습니다. |
@@ -90,7 +90,7 @@ empstack은 사용 통계를 보내지 않습니다. Claude Code가 원래 Anthr
 
 | 무엇 | 모델 | 얼마나 자주 | 끄는 방법 |
 | --- | --- | --- | --- |
-| 요청한 일을 맡는 서브에이전트 | Claude가 고른 모델이나 [모델 스위치](#스위치)에 적은 모델 | 일에 따라 다름. `swarm`이면 더 많고 `focused`면 적음 | `mode: solo`. 먼저 묻게 하려면 `subagent approval: on` |
+| 요청한 일을 맡는 서브에이전트 | Claude가 고른 모델이나 [모델 스위치](#스위치)에 적은 모델 | 일에 따라 다름. `swarm`이면 더 많고 `focused`면 적음 | `mode: solo`. 먼저 묻게 하려면 `subagent approval: on`. 둘 다 `empstack` 스킬을 연 세션에서만 적용됨 |
 | [스킬 보안 검사](features.ko.md#스킬-보안-검사) | Opus medium, 또는 스위치에 적은 모델 | 새 스킬이나 바뀐 스킬마다 한 번. 평범한 작은 스킬은 약 $0.055, 추정으로 `docx`, `xlsx`, `pptx`만 한 스킬은 약 $0.22~0.27, 아주 큰 스킬은 $1.1~1.5 | `skill security check: off` |
 | [버그 리뷰](features.ko.md#마무리-점검) | Claude가 고른 모델이나 `bug reviewer`에 적은 모델로 도는 서브에이전트 | 새 코드를 20줄 이상 남긴 요청마다 한 번, 가끔 두 번. Sonnet으로 약 $0.35 | `bug review: off` |
 | `simplify` 알림 | 서브에이전트 하나. Claude가 필요 없는 이유를 말하면 띄우지 않습니다. | 코드를 100줄 이상 더한 요청마다 한 번 | 스위치 없음 |

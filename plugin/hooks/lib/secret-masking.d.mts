@@ -13,8 +13,8 @@ export type Says = Record<'unknown' | 'yes' | 'no', string> &
 export declare const SAYS: Record<'English' | 'Korean', Says>
 type Where = { root: string; home?: string; isWindows: boolean }
 type Call = { tool_name: string; tool_input?: Record<string, any> }
-type Lists = { rulesFiles: string[]; whole: (path: string) => string }
-export declare function wholeOf(path: string, where: Where): string
+type Lists = { rulesFiles: string[]; whole: (path: string, cwd?: string) => string }
+export declare function wholeOf(path: string, where: Where, cwd?: string): string
 export declare function isModelCall(url: string, init: unknown): boolean
 export declare function parseRules(text: string | undefined): Rules
 export declare function valuesOf(text: string, path?: string, places?: Set<string>, head?: string): { values: Set<string>; pairs: Map<string, string> }
@@ -28,6 +28,6 @@ export declare function dropped(input: Call, at: Lists, read: Read): Promise<str
 export declare function guard(
   input: Call,
   at: Lists & { switchesFile: string | undefined; rules: Rules },
-  io: { read: Read; ask(what: string): Promise<boolean> },
+  io: { read: Read; ask(what: string): Promise<boolean>; cwd?(): Promise<string | undefined> },
   says?: Says,
 ): Promise<{ deny: string } | undefined>

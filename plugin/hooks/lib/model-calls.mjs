@@ -1,4 +1,4 @@
-import { commandsOf, fromPowerShell, programOf, shellCommands, splitFindExpression, withoutRedirections } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, plainLists, programOf, shellCommands, splitFindExpression, START_PROCESS, started, withoutRedirections } from "./shell-commands.mjs";
 
 const CLAUDE = /^(claude(-code(@.+)?)?(\.cmd|\.ps1)?|\$\{?(env:)?claude_code_execpath\}?)$/;
 const STARTS = /^(-[a-z]*p[a-z]*|--print|--bg|--background)$/;
@@ -30,47 +30,28 @@ const FLAG_COMMAND = /^-(c|com(m(a(nd?)?)?)?)$/i;
 // Git Bash turns `/c` into a path, so it is written `//c` there.
 const CMD_COMMAND = /^\/{1,2}[ck]$/i;
 
-const START_PROCESS = /^(start-process|saps|start)$/;
-const START_SWITCH = /^-(wait|nonewwindow|passthru|usenewenvironment|loaduserprofile|arg(s|umentlist))$/i;
-const START_VALUE = /^-(workingdirectory|windowstyle|verb|credential|environment|redirectstandard\w+)$/i;
-// The command Start-Process starts. It joins its argument list with spaces, so the program splits it anew, at quotes the list itself holds.
-function started(words) {
-  const rest = [];
-  let program;
-  for (let i = 0; i < words.length; i++) {
-    if (/^-filepath$/i.test(words[i])) program = words[++i];
-    else if (START_VALUE.test(words[i])) i++;
-    else if (words[i] && !START_SWITCH.test(words[i])) rest.push(words[i]);
-  }
-  program ??= rest.shift();
-  const args = (rest.join(" ").match(/(?:"[^"]*"|[^\s,"])+/g) ?? []).map((arg) => arg.replaceAll('"', ""));
-  // A list in a variable is not known here.
-  return program ? [program, ...(args[0]?.startsWith("$") ? [] : args)] : undefined;
-}
-const plainLists = (text) => text.replace(/(-arg\w*\s+)@\(([^()]*)\)/gi, (_, option, items) => option + items.replace(/\s+/g, " "));
-
 // Every command of a text, also those another command runs: find -exec, cmd /c, Start-Process, and the script given to powershell or pwsh -Command.
-function* commandsIn(text, powershell) {
-  for (const argv of shellCommands(powershell ? fromPowerShell(plainLists(text)) : text)) yield* opened(argv);
+export function* commandsIn(text, powershell, options) {
+  for (const argv of shellCommands(powershell ? fromPowerShell(plainLists(text)) : text, options)) yield* opened(argv, options);
 }
 
-function* opened(argv) {
+function* opened(argv, options) {
   yield argv;
   const program = programOf(argv[0]);
   const after = (flag) => argv.slice(argv.findIndex((a) => flag.test(a)) + 1 || argv.length);
-  if (program === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* openedAll(commandsOf(exec));
-  if (POWERSHELL.test(program)) yield* commandsIn(after(FLAG_COMMAND).join(" "), true);
+  if (program === "find") for (const exec of splitFindExpression(argv.slice(1)).execs) yield* openedAll(commandsOf(exec, [], options), options);
+  if (POWERSHELL.test(program)) yield* commandsIn(after(FLAG_COMMAND).join(" "), true, options);
   if (program === "cmd") {
     const words = after(CMD_COMMAND);
-    if (words.length === 1) yield* commandsIn(words[0].replace(/\\/g, "/"), false);
-    else yield* openedAll(commandsOf(words));
+    if (words.length === 1) yield* commandsIn(words[0].replace(/\\/g, "/"), false, options);
+    else yield* openedAll(commandsOf(words, [], options), options);
   }
   const inner = START_PROCESS.test(program) && started(argv.slice(1));
-  if (inner) yield* opened(inner);
+  if (inner) yield* opened(inner, options);
 }
 
-function* openedAll(commands) {
-  for (const argv of commands) yield* opened(argv);
+function* openedAll(commands, options) {
+  for (const argv of commands) yield* opened(argv, options);
 }
 
 const valueOf = (args, flag) => {

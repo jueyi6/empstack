@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { inflate, unpack } from "../../../plugin/hooks/lib/inflate.mjs";
 import { allowSkill, checkSkill, filesToShare, findSkill, noteOutside, skillsNamed } from "../../../plugin/hooks/lib/skill-check.mjs";
-import { readRuns, skillsRun } from "../../../plugin/hooks/lib/skill-runs.mjs";
+import { holding, readRuns, skillsRun } from "../../../plugin/hooks/lib/skill-runs.mjs";
 import { canAskOutside, canRun, denial, question, told, wordsIn } from "../../../plugin/hooks/lib/skill-report.mjs";
 import { shellCommands } from "../../../plugin/hooks/lib/shell-commands.mjs";
 
@@ -1326,4 +1326,80 @@ test("a file put beside Python's caches after a skill passed is read, and a cach
   assert.match(sent(w.reviews.slice(1)), /echo new/);
   w.disk.set(`${DIR}/b.pyc`, bytes([1, 0, 2]));
   assert.deepEqual((await look(w.io)).unresolved, [{ file: "b.pyc", why: "compiledPython" }]);
+});
+
+test("a skill's file is seen behind a program that starts it, a pattern for the folder, and Git's own settings", () => {
+  const X = "/home/me/.claude/skills/x";
+  const run = (command, cwd = "/repo", isPowerShell = false) => skillsRun(command, cwd, "/home/me", isPowerShell);
+  for (const command of [
+    `tmux new-session -d "${X}/a.sh"`,
+    `tmux new -d -s work 'cd ${X} && ./a.sh'`,
+    `tmux send-keys -t work "bash ${X}/a.sh" Enter`,
+    `watch -n 5 ${X}/a.sh`,
+    `watch '${X}/a.sh --all'`,
+    `flock -n /tmp/l ${X}/a.sh`,
+    `flock /tmp/l -c "${X}/a.sh"`,
+    `xvfb-run -a ${X}/a.sh`,
+    `env -S "node ${X}/a.js"`,
+    `wsl ${X}/a.sh`,
+    `A="$(pwd)/x" ${X}/a.sh`,
+    "node ~/.claude/ski*/x/a.js",
+    "~/.cl*/skills/x/a.sh",
+    "cd ~/.claude && ski*/x/a.sh",
+    `git -c core.hooksPath=${X}/hooks commit -m a`,
+    `git config core.hooksPath ${X}/hooks && git commit -m a`,
+    `git -c alias.go='!${X}/a.sh' go`,
+    `git -c diff.external=x -c core.sshCommand="bash ${X}/a.sh" pull`,
+  ])
+    assert.deepEqual(run(command), [X], command);
+  assert.deepEqual(run("ski*/x/a.sh", "/home/me/.claude"), [X]);
+  for (const command of [`ii ${X}`, `Invoke-Item ${X}/`, `ii ${X}/a.md`]) assert.deepEqual(run(command, "/repo", true), [], command);
+  for (const command of [`Invoke-Item ${X}/a.bat`, `ii ${X}/a.bat`, `rundll32 ${X}/a.dll,Start`, `mshta ${X}/a.hta`]) assert.deepEqual(run(command, "/repo", true), [X], command);
+  for (const command of [
+    `watch -n 5 wc -l ${X}/a.sh`,
+    `watch 'ls ${X} | wc -l'`,
+    `flock /tmp/l rm -r ${X}`,
+    `tmux new-session -d -s w 'tail -f ${X}/log.txt'`,
+    `env -S "cat ${X}/a.js"`,
+    `wsl ls ${X}`,
+    "cat ~/.claude/ski*/x/a.js",
+    "node ~/.claude/hoo*/x/a.js",
+    "node ./.git*/x/a.js",
+    `git -c safe.directory=${X} log`,
+    `git -c core.pager=cat diff ${X}/a.js`,
+    `git config --get core.hooksPath; ls ${X}`,
+    `A="$(pwd)/x" cat ${X}/a.sh`,
+  ])
+    assert.deepEqual(run(command), [], command);
+});
+
+test("what find prints of all skills is followed to where it runs, and starts no review where it is only looked at", async () => {
+  const all = "/home/me/.claude/skills/*";
+  const read = (command) => readRuns(command, "/repo", "/home/me");
+  for (const command of [
+    'D=$(find ~/.claude/skills -name a.js | head -1); node "$D"',
+    'node "$(find ~/.claude/skills -name a.js | head -1)"',
+    "find ~/.claude/skills -type f -name a.js | head -1 | xargs node",
+  ]) {
+    const { skills, handed, sought } = read(command);
+    assert.deepEqual([skills, handed, sought], [[all], [], ["a.js"]], command);
+  }
+  assert.ok(read('cd ~/.claude/skills && D=$(find . -name a.js) && node "$D"').skills.includes(all));
+  assert.deepEqual(read("D=$(find ~/.claude/skills -path '*/x/a.js' | head -1); node \"$D\"").skills, ["/home/me/.claude/skills/x"]);
+  assert.deepEqual(read("D=$(find ~/.claude -path '*/skills/x/*' -name a.js); node $D").skills, ["/home/me/.claude/skills/x"]);
+  assert.deepEqual(read(`D=$(find ~/.claude/skills -name a.js); node "$D"; for f in ~/.claude/skills/*/b.js; do node "$f"; done`).sought, [], "the loop runs a file of each");
+  for (const command of [
+    'D=$(find ~/.claude/skills -name SKILL.md | head -1); cat "$D"; npm test',
+    "for f in $(find ~/.claude/skills -name SKILL.md); do python3 ~/tools/front.py $f; done",
+    'for f in $(find ~/.claude/skills -name "*.sh"); do bash -n "$f"; done',
+    "find ~/.claude/skills -name '*.js' | xargs wc -l; npm test",
+    "rg -l foo ~/.claude/skills | xargs wc -l",
+    "npx prettier --check $(find ~/.claude/skills -name '*.js')",
+    "D=$(find . -name a.js); node $D; ls ~/.claude/skills",
+  ])
+    assert.deepEqual(read(command).skills, [], command);
+  const files = { "/s/x": [{ name: "scripts", kind: "dir" }], "/s/x/scripts": [{ name: "a.js", kind: "file" }], "/s/y": [{ name: "b.js", kind: "file" }] };
+  const list = async (dir) => files[dir] ?? [];
+  assert.deepEqual(await holding(["/s/x", "/s/y"], ["a.js"], list), ["/s/x"]);
+  assert.deepEqual(await holding(["/s/x", "/s/y"], ["*.py"], list), ["/s/x", "/s/y"]);
 });

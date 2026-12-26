@@ -2,7 +2,10 @@
 // Git Bash's `/` holds /proc/registry, and a stopped call leaves find.exe running,
 // opening registry handles until the kernel pool fills RAM.
 // The PowerShell tool is guarded for the shells it starts, not for its own commands: its `/` is the drive root, with no /proc.
-import { commandsOf, fromPowerShell, programOf, scriptOf, shellCommands, splitFindExpression } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, programOf, scriptOf, shellCommands, splitFindExpression, WRAPPERS } from "./shell-commands.mjs";
+
+// What WSL starts walks Linux's own root, which has no registry.
+const READING = { wrappers: new Map([...WRAPPERS].filter(([word]) => word !== "wsl")) };
 
 // `/`, `/proc`, `/proc/registry…`, `/mnt`, `/cygdrive` and a drive root (`/c`, `/mnt/c`, `/cygdrive/c`, `C:`, `C:/`), as `normalized` writes them.
 const ROOT = /^(\/|\/proc|\/proc\/registry(32|64)?(\/.*)?|\/(mnt|cygdrive)|(\/(mnt|cygdrive))?\/[A-Za-z]|[A-Za-z]:\/?)$/;
@@ -111,7 +114,7 @@ function walkedRoot(argv) {
   // find runs each -exec command on every entry it finds, `{}` in any word standing for the entry.
   for (const exec of walker.execs?.(args) ?? [])
     for (const path of paths) {
-      const inExec = firstRoot(commandsOf(exec.map((w) => w.replaceAll("{}", () => path))));
+      const inExec = firstRoot(commandsOf(exec.map((w) => w.replaceAll("{}", () => path)), [], READING));
       if (inExec !== undefined) return inExec;
     }
 }
@@ -127,10 +130,10 @@ function firstRoot(commands) {
 // only the scripts it hands to a Git Bash shell are.
 export function rootScan(command, { powershell = false } = {}) {
   if (typeof command !== "string") return;
-  if (!powershell) return firstRoot(shellCommands(command));
-  for (const argv of shellCommands(fromPowerShell(command))) {
+  if (!powershell) return firstRoot(shellCommands(command, READING));
+  for (const argv of shellCommands(fromPowerShell(command), READING)) {
     const script = scriptOf(argv);
-    const root = script === undefined ? undefined : firstRoot(shellCommands(script));
+    const root = script === undefined ? undefined : firstRoot(shellCommands(script, READING));
     if (root !== undefined) return root;
   }
 }

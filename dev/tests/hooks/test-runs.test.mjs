@@ -183,7 +183,7 @@ function sh(cmd, shell = "bash", extra = {}) {
   const { NODE_TEST_CONTEXT, ...base } = process.env;
   const env = { ...base, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", ...extra };
   spawnSync("bash", ["-c", HOOK], { env });
-  const r = spawnSync(shell, ["-c", `. "${data}/env.sh"; ${cmd}`], { encoding: "utf8", env });
+  const r = spawnSync(shell, ["-c", `. "${data}/env.sh"; ${cmd}`], { encoding: "utf8", env, timeout: 60_000 });
   return { ...r, runs: `${data}/test-runs/${SESSION}` };
 }
 
@@ -493,16 +493,90 @@ test("command -v finds only the runners that are installed, and one installed la
   assert.equal(once().stdout, "pnpm\ncargo\nreal cargo\nrc=0\n");
 });
 
+test("beside a look-up, `command` still runs a program, and a runner that is not installed is still missing", () => {
+  const { env } = programs({ pytest: "echo ran $*; exit 3" });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    const r = started(shell, WRAPS.grouped, "command -v no-such-test; echo $?; command pytest a 'b c'; echo $?; command -V pytest | grep -c function; pytest x | cat", `export EMPSTACK_TEST_RUNS='${mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/")}'\n. '${PLUGIN}/hooks/test-runs.sh'`, { env: { ...process.env, ...env, TMPDIR: tmpdir().replaceAll("\\", "/") } });
+    assert.deepEqual([r.stdout, r.stderr], ["1\nran a b c\n3\n0\nran x\n", ""], shell);
+  }
+});
+
 test("a function or an alias of the person's own profile keeps its name", () => {
   const { dir } = programs({ node: "echo real node", npm: "echo real npm" });
   const { once } = withPath(`shopt -s expand_aliases\nPATH=$(cd '${dir}' && pwd):$PATH\nnode() { echo lazy node; }\nalias npm='echo aliased'`, "node\nnpm");
   assert.equal(once().stdout, "lazy node\naliased\n");
 });
 
+test("a piped run is printed by the real `cat` and `read`, whatever the person's profile made of them", () => {
+  const { dir } = programs({ pytest: "echo one; sleep 1.5; echo two; exit 3" });
+  for (const profile of ["alias cat='cat -n'", "cat() { echo '# cat'; command cat \"$@\"; }", "alias read=false"]) {
+    const { once } = withPath(`shopt -s expand_aliases\nPATH=$(cd '${dir}' && pwd):$PATH\n${profile}`, 'pytest | tail -5; echo "rc=${PIPESTATUS[0]}"');
+    assert.equal(once().stdout, "one\ntwo\nrc=3\n", profile);
+  }
+});
+
+test("beside a look-up, `command` still sets and declares for the shell itself", { skip: !SHELLS.includes("bash") }, () => {
+  const { env } = programs({ pytest: "echo ran" });
+  const file = `${mkdtempSync(join(tmpdir(), "empstack-work-")).replaceAll("\\", "/")}/e.sh`;
+  writeFileSync(file, 'declare -a LIST=(a b)\necho "given $*"\n');
+  for (const [line, says] of [
+    [`command . '${file}'; echo "\${LIST[1]}"`, "given \nb"],
+    [`command source '${file}' x; echo "\${LIST[1]}"`, "given x\nb"],
+    ['command set -- a b; echo "$#"', "2"],
+    ['command declare V=1; command typeset W=2; echo "$V$W"', "12"],
+    ['f() { command local v=in; echo "$v"; }; f', "in"],
+  ])
+    assert.equal(sh(`command -v pytest >/dev/null; ${line}; pytest | cat`, "bash", env).stdout, `${says}\nran\n`, line);
+});
+
 test("a test run that no filter reads prints as it goes", () => {
   const { env } = programs({ pytest: "echo first; sleep 3; echo last" });
   const r = sh(`f=$(mktemp); pytest >"$f" & n=0; while [ ! -s "$f" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done; cat "$f"; wait`, "bash", env);
   assert.equal(r.stdout, "first\n", r.stderr);
+});
+
+test("a piped run is printed while it still runs, whole, once and in order", () => {
+  const { env } = programs({ pytest: 'echo first; n=0; while [ ! -e "$GO" ] && [ $n -lt 80 ]; do sleep 0.1; n=$((n+1)); done; [ -e "$GO" ] && echo seen; i=0; while [ $i -lt 400 ]; do echo line $i; i=$((i+1)); done; exit 3' });
+  const whole = ["first", "seen", ...Array.from({ length: 400 }, (_, i) => `line ${i}`), ""].join("\n");
+  for (const shell of SHELLS.filter((name) => name !== "sh"))
+    for (const filter of ["tee log", "grep --line-buffered ''", "while IFS= read -r l; do printf '%s\\n' \"$l\"; done"]) {
+      // The command goes on only once its own first line has come through the filter.
+      const r = sh(`cd "$(mktemp -d)"; export GO="$PWD/go"; { pytest; echo "rc=$?" >&2; } | ${filter} | while IFS= read -r l; do : > go; printf '%s\\n' "$l"; done`, shell, env);
+      assert.equal(r.stdout, whole, `${shell}, ${filter}`);
+      assert.equal(r.stderr, "rc=3\n", `${shell}, ${filter}`);
+      assert.equal(readFileSync(join(r.runs, list(r.runs).find((n) => /^run-[^.]+$/.test(n))), "utf8"), whole);
+    }
+});
+
+test("a piped run whose reader left keeps its exit code through a TMOUT, and one whose shell was killed ends", () => {
+  const { env } = programs({ pytest: 'echo one; [ -z "$DIES" ] || { sleep 1; kill -9 $PPID; exit; }; i=0; while [ $i -lt 8 ]; do echo $i; sleep 0.3; i=$((i+1)); done; sleep 3; echo end' });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    assert.equal(sh('export TMOUT=1; pytest | head -1; echo "${PIPESTATUS[0]-}${pipestatus[1]-}"', shell, env).stdout, "one\n0\n", shell);
+    for (const before of ["typeset -F SECONDS", "set -u; unset SECONDS"].filter((line) => shell === "zsh" || !line.startsWith("typeset"))) {
+      const r = sh(`${before}; pytest | cat; echo "\${PIPESTATUS[0]-}\${pipestatus[1]-}"`, shell, { ...env, DIES: "1" });
+      assert.deepEqual([r.stdout, r.signal], ["one\n143\n", null], `${shell}, ${before}`);
+    }
+  }
+});
+
+test("under set -x the printing of a piped run adds no trace of its own", () => {
+  const { env } = programs({ pytest: "echo one; sleep 2.5; echo two; exit 3" });
+  for (const shell of SHELLS.filter((name) => name !== "sh")) {
+    // In zsh the last part of a pipe runs in the shell itself, which must go on tracing.
+    const r = sh("trap 'echo bye' EXIT; set -x; pytest 2>&1 | grep -v return; pytest > >(tail -1); sleep 1; : still", shell, env);
+    assert.equal(r.stdout.split("\n").filter((l) => /\bcat\b|\bread\b|\bprintf \S+ \d|__es_(?:left|then|now)/.test(l)).join("\n"), "", shell);
+    assert.match(r.stdout, /^one$[\s\S]*^two$[\s\S]*^bye\n$/m, shell);
+    assert.equal(r.stdout.match(/^bye$/gm).length, 1, shell);
+    assert.match(r.stderr, /: still/, shell);
+  }
+});
+
+test("a piped run ends with its runner, though a server it left behind still holds its output", () => {
+  const { env } = programs({ pytest: "sleep 20 2>/dev/null & echo done" });
+  const began = Date.now();
+  assert.equal(sh('pytest | tee "$(mktemp)"', "bash", env).stdout, "done\n");
+  const took = Date.now() - began;
+  assert.ok(took < 15000, `${took} ms`);
 });
 
 test("a watch run under a filter is not held back for its end", () => {
@@ -584,7 +658,21 @@ for (const shell of ["bash", "zsh"].filter((name) => SHELLS.includes(name))) for
   });
 
   test(`a piped test run is still recorded beside the word skill, and as npm t (${shell}, ${form})`, () => {
-    for (const command of ["type node | cat # test the skill", "type npm | cat; : npm t | cat"]) assert.match(seen(command).out, /function/, command);
+    for (const command of ["typeset -f node | cat # test the skill", "typeset -f npm | cat; : npm t | cat"]) assert.match(seen(command).out, /__empstack_wrap/, command);
+  });
+
+  test(`a command that pipes a test run still looks up the program behind each runner (${shell}, ${form})`, async () => {
+    const looks = ['[ -x "$(command -v pytest)" ] && echo installed', "command -v pytest", "type pytest", "which pytest", shell === "bash" ? "type -p pytest" : "whence -p pytest", "for p in pytest; do command -v $p; done"];
+    for (const look of looks) {
+      const command = `${look} >&2; pytest | tail -1`;
+      const { env, dir } = programs({ pytest: "echo 1 failed in 0.1s; exit 1" });
+      const data = mkdtempSync(join(tmpdir(), "empstack-data-")).replaceAll("\\", "/");
+      const all = { ...process.env, ...env, CLAUDE_ENV_FILE: `${data}/env.sh`, CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: PLUGIN, CLAUDE_CODE_SESSION_ID: SESSION, EMPSTACK_STATE_DIR: "", TMPDIR: data };
+      spawnSync("bash", ["-c", HOOK], { env: all });
+      const r = started(shell, wrap, command, readFileSync(`${data}/env.sh`, "utf8").trim(), { cwd: data, env: all });
+      assert.match(r.stderr.trim(), look.startsWith("[") ? /^installed$/ : new RegExp(`${dir.split("/").pop()}/pytest\\)?$`), look);
+      assert.match((await testRuns(bash(command, r.stdout), testIo({ EMPSTACK_STATE_DIR: data })))?.context ?? "", /^\[empstack\] `pytest` exit 1/, `${look}: the run is still told`);
+    }
   });
 
   test(`a command that pipes no test run finds the runners as they are (${shell}, ${form})`, () => {

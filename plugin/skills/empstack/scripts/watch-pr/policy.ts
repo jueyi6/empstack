@@ -39,6 +39,9 @@ async function mergeAssessment(
       : (commits.find((commit) => commit.oid === facts.headRefOid)?.state ??
         null);
   return {
+    hadPreviousCi: commits.some(
+      (commit) => commit.oid !== facts.headRefOid && commit.state !== null
+    ),
     hadPreviousPassingCi: commits.some(
       (commit) => commit.oid !== facts.headRefOid && commit.state === "SUCCESS"
     ),
@@ -55,20 +58,27 @@ const AUTOMATION_TOKENS = [
   "review automation",
 ] as const;
 // GitHub attaches a push's checks one by one: a CLA bot answers in seconds,
-// before Actions has started. So what a commit shows counts only this long
-// after the first read of that commit, no checks at all included.
+// before Actions has started, and a job another one `needs` comes only once
+// that is done. So a commit's checks count only this long after they were
+// first read as they are now, no checks at all included.
 const SETTLE_SECONDS = 60;
-/** Answers whether a PR's head commit was first read SETTLE_SECONDS ago. */
+// No checks on a commit of a PR that had CI before: more likely late than none.
+const LATE_CI_SECONDS = 300;
+/** Answers whether a PR's checks have stood as they are for long enough. */
 export type Settled = (row: T.PrSnapshot) => boolean;
 export function settleTracker(clock: WatchClock): Settled {
-  const firstSeen = new Map<string, number>();
+  const seen = new Map<string, { state: string; since: number }>();
   return (row) => {
     const { owner, repo, number } = row.context;
-    const key = `${owner}/${repo}#${number}@${row.facts.headRefOid}`;
+    const key = `${owner}/${repo}#${number}`;
+    const ci = row.kind === "open" ? row.ci : null;
+    const checks = (ci?.all ?? []).map((check) => JSON.stringify([check.name, check.kind])).sort();
+    const state = [row.facts.headRefOid, ...checks].join("\n");
     const now = clock.now();
-    const first = firstSeen.get(key) ?? now;
-    firstSeen.set(key, first);
-    return now - first >= SETTLE_SECONDS;
+    const last = seen.get(key);
+    const since = last?.state === state ? last.since : now;
+    seen.set(key, { state, since });
+    return now - since >= (ci?.kind === "ci-none" && ci.hadPreviousCi ? LATE_CI_SECONDS : SETTLE_SECONDS);
   };
 }
 export async function readSnapshot(args: {
@@ -135,6 +145,7 @@ export async function readSnapshot(args: {
       ci = {
         ...base,
         kind: "ci-none",
+        hadPreviousCi: merge.hadPreviousCi,
         all: [],
         failed: [],
         pending: [],

@@ -151,7 +151,7 @@ export const refusal = (error: unknown) => ({
 
 async function listsOf($: EngineInterface) {
   const [{ home, isWindows }, files, root] = await Promise.all([placesOf($), rulesFiles($), rootOf($).catch(() => '/')])
-  return { rulesFiles: files, whole: (path: string) => wholeOf(path, { root, home, isWindows }) }
+  return { rulesFiles: files, whole: (path: string, cwd?: string) => wholeOf(path, { root, home, isWindows }, cwd) }
 }
 
 export async function guarded($: EngineInterface, e: ToolCallInput) {
@@ -163,7 +163,7 @@ export async function guarded($: EngineInterface, e: ToolCallInput) {
   }
   const { tool, ...tool_input } = e
   const [lists, switches] = await Promise.all([listsOf($), switchesFile($)])
-  return guard({ tool_name: tool, tool_input }, { ...lists, switchesFile: switches, rules }, { read: path => listText($, path), ask }, says())
+  return guard({ tool_name: tool, tool_input }, { ...lists, switchesFile: switches, rules }, { read: path => listText($, path), ask, cwd: () => $.session.cwd().catch(() => undefined) }, says())
 }
 
 // Whether a call only adds rules to one of the two lists that count, which the agent may do without a yes. They are under .claude, where Claude Code asks for every edit.

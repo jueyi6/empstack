@@ -217,7 +217,8 @@ Some of what empstack set up stays after an uninstall, and part of it can only b
 1. If you ever used `mcp idle`, set it to `off` in the sidebar, wait until its row says `(restart the desktop app)`, and restart the Claude desktop app. This points your desktop MCP servers at themselves again. `untouched` does not: it leaves them pointing at a file in `~/.claude/empstack`, and once that folder is deleted none of them starts.
 2. If GPT or Gemini is connected, go back to a Claude model with `/model sonnet`, then press `disconnect` beside each. This takes their rows out of the `/model` list and deletes a kept Gemini key.
 3. If you saved autocompact sizes, set those rows to `auto`, or they stay in `~/.claude/settings.json` under `modelSettings`.
-4. If setup made `empstack:slim` your main agent, remove the `"agent": "empstack:slim"` line from `~/.claude/settings.json`.
+4. If you ever pressed `allow` beside `nested sessions start sessions`, press `forbid`. This takes empstack's sentence out of `autoMode.allow` in `~/.claude/settings.json`, which otherwise goes on telling auto mode to let Claude start sessions.
+5. If setup made `empstack:slim` your main agent, remove the `"agent": "empstack:slim"` line from `~/.claude/settings.json`.
 
 Then run:
 
@@ -228,7 +229,7 @@ claude plugin marketplace remove empstack
 
 After that you may delete:
 
-- `~/.claude/empstack`: your switches, your overlay rules and the MCP proxy. Only after step 1.
+- `~/.claude/empstack`: your switches, your overlay rules, your secret masking list and the MCP proxy. Only after step 1. Without empstack nothing on that list is hidden any more.
 - `~/.tokeneconomizer`: what TokenEconomizer learned about your repositories.
 - `.empstack/` in your projects: throwaway files. Look for a plan you still want first.
 

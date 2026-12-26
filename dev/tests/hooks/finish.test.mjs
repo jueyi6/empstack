@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { workerBrief } from "../../../plugin/hooks/lib/contract.mjs";
-import { boundary, call, events, lab } from "./run.mjs";
+import { stop as stopCheck } from "../../../plugin/hooks/lib/finish.mjs";
+import { boundary, call, events, lab, testIo, writeTranscript } from "./run.mjs";
 
 const said = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const kickoff = (text) => ({ type: "user", message: { role: "user", content: text } });
@@ -592,6 +594,17 @@ test("Stop: tasks an interrupted request left are not sent back, unless this req
   assert.match(stop([...before, moved("1", "completed"), said("Wrote it.")]), /open items:\n- Run it \(pending\)\n/);
 });
 
+test("Stop: a long line without a break takes no time to read for a question", () => {
+  const { prompt, stop } = lab();
+  for (const [i, word] of ["should `a` ", "please run ", "which one ", "ますか。", "# a\n\n", "\n\n\n"].entries()) {
+    prompt("Do the thing.", `p${i}`);
+    const text = word.repeat(15000);
+    const start = Date.now();
+    stop([plan("completed", "in_progress", "pending"), said(text)], { last_assistant_message: text });
+    assert.ok(Date.now() - start < 3000, `${word}: ${Date.now() - start} ms`);
+  }
+});
+
 test("Stop: a turn that ends by asking the person waits with its plan open, wherever the question stands in its closing lines", () => {
   const { prompt, stop } = lab();
   const ends = (text) => stop([plan("completed", "in_progress", "pending"), said(text)], { last_assistant_message: text });
@@ -645,6 +658,36 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     "진행할까요?~",
     "请选择 A 或 B。",
     "진행할까요?😊",
+    "Which one do you want:\n\n- A\n- B",
+    "Which database do you want me to use:\n- Postgres\n- SQLite\n\nI would take SQLite.",
+    "Should I:\n\n1. drop the table\n2. keep it",
+    "어느 쪽으로 할까요:\n\n- A\n- B",
+    "어느 쪽으로 할까요?\n\n**A안** 빠르지만 위험해요. 되돌리기 어려워요.\n\n**B안** 느리지만 안전해요.\n\n추천은 B안이에요.",
+    "어느 쪽으로 할까요?\n\n### A안\n빠름. 위험.\n\n### B안\n느림. 안전.",
+    "Which way should I go?\n\n## Keep the queue\n\nIt works today. It is slow.\n\n## Drop the queue\n\nIt is fast. It needs a week.\n\nI would keep it.",
+    "이 명령을 직접 실행해 주세요.\n\n```\nsudo systemctl restart x\n```\n\n끝나면 이어서 할게요.\n\n그동안 2단계는 열어 둘게요.",
+    "Please run this:\n\n```\nsudo systemctl restart x\n```\n\nI'll continue once it is done.\n\nStep 2 stays open until then.",
+    "Should I run this for you?\n\n```\nrm -r build\n```\n\nIt takes the old files away.\n\nThey come back with the next build.",
+    "どちらにしますか。\n\n1. A\n2. B",
+    "どちらにしますか。\n\n- A\n- B\n\nおすすめはAです。",
+    "このまま進めてもよろしいでしょうか。",
+    "どちらか選んでください。",
+    "決まりましたらお知らせください。",
+    "このコマンドを実行してください。",
+    "Should I use `foo?`",
+    "Two names fit. Do you want `foo` or **`bar?`**",
+    "Is the cache on in your setup? Let me check the rest meanwhile.",
+    "Is it fine to push to main? I will check CI after that.",
+    "OK to drop the table? I'll verify the backup first.",
+    "OK to drop the table? Let me check the backup now.",
+    "Any preference between A and B? I'll look at the tests in the meantime.",
+    "Which one is better? Let me test the rest while the build runs.",
+    "What name do they use for the package? I'll look at the rest now.",
+    "이 폴더를 지워도 되나요? 지우기 전에 백업은 확인하겠습니다.",
+    "이 폴더를 지워도 되나요? 이제 백업을 확인해 볼게요.",
+    "배포는 언제가 좋은가요? 그동안 로그를 확인하겠습니다.",
+    "このまま進めていいですか？今からログを確認します。",
+    "どちらにしますか？ログを確認してみます。",
     "어느 걸로 할까요?\n\n**A안**: 빨라요.\n\n**B안**: 안전해요.\n\n**C안**: 싸요.",
   ];
   const goesOn = [
@@ -673,6 +716,20 @@ test("Stop: a turn that ends by asking the person waits with its plan open, wher
     "Step 3 is next.\n\nSources: https://a.test/what?",
     "Why did it fail? The path was wrong. Step 3 is next.\n\nSources: https://a.test/x",
     "なぜ失敗？パスが違った。直した。次は3です。",
+    "なぜ失敗したのでしょうか。パスが違いました。",
+    "ボタンを「選んでください」に直しました。次は3です。",
+    "3を続けます。少々お待ちください。",
+    "Now going to step 3: does the cache evict? Let me check that next.",
+    "Is the cache stale? Now I'll look at the keys.",
+    "캐시가 비워지나요? 확인해 볼게요.",
+    "캐시가 비워지나요? 이제 코드를 확인하겠습니다.",
+    "キャッシュは消えるのでしょうか？確認してみます。",
+    "What changed?\n\n### Parser\nIt reads tabs.\n\n### CLI\nIt has a flag.",
+    "What's next?\n\n**Step 3** The cache.\n\n**Step 4** The docs.",
+    "Does it work?\n\n```\nok 1\n```\n\nYes.\n\nStep 3 is next.",
+    "앱을 다시 시작해 주세요.\n\n```\nnpm start\n```\n\n남은 3단계는 이어서 할게요.\n\n2단계는 끝났어요.",
+    "Renamed the test to `does it work?`",
+    "Here is what I do next:\n\n- step 3",
   ];
   // Three plan reminders a request, so each text has a request of its own.
   for (const [i, text] of waits.entries()) {
@@ -741,10 +798,26 @@ test("Stop: code a shell heredoc wrote counts, whichever way its path is given",
     ["cd /home/u/lab/src && cat >> a.ts << \"EOF\"", "/home/u/lab"],
     ["mkdir -p src\ntee src/a.ts > /dev/null <<-EOF", "/home/u/lab"],
     ["cat > src/a.ts <<\\EOF", "/home/u/lab"],
+    ["cat >| src/a.ts <<EOF", "/home/u/lab"],
+    ["/bin/cat > src/a.ts <<EOF", "/home/u/lab"],
+    ["command cat > src/a.ts <<EOF", "/home/u/lab"],
+    ["cat > \"$PWD/src/a.ts\" <<EOF", "/home/u/lab"],
+    ["cd /home/u/lab/src; cat > ${PWD}/a.ts <<EOF", "/home/u"],
+    ["cd $PWD/src && tee a.ts <<EOF", "/home/u/lab"],
+    ["D=src; cat > $D/a.ts <<EOF", "/home/u/lab"],
+    ["export ROOT=/home/u/lab D='src'\nF=\"$ROOT/$D/a.ts\"\ncat > \"$F\" <<EOF", "/home/u"],
+    ["ROOT=/home/u/lab; cat > \"$ROOT\"/src/a.ts <<EOF", "/home/u"],
+    ["cat > \"src/it's/../a.ts\" <<EOF", "/home/u/lab"],
+    ["D=gone; D=src\ncd \"$D\"\ncat > a.ts <<EOF", "/home/u/lab"],
+    ["cat > run.sh <<'X'\ncd /elsewhere\nD=other\nX\nD=src/\ncat > ${D}a.ts <<EOF", "/home/u/lab"],
   ].entries()) {
     prompt("Build it.", `p${i}`);
     assert.match(stop([bash(`${head}\n${code(30)}\nEOF\nnode --test`, cwd)]) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/, head);
   }
+  prompt("Look.", "q0");
+  // A part the command does not tell, and quotes that keep the `$`.
+  for (const head of ["cat > $OTHER/src/a.ts <<EOF", "D=$(mktemp -d); cat > $D/src/a.ts <<EOF", "D=src; cat > '$D/a.ts' <<EOF", "D=src; cat > ${D:-x}/a.ts <<EOF", "P=src; P=$P/$P; cat > $P/a.ts <<EOF"])
+    assert.doesNotMatch(stop([bash(`${head}\n${code(30)}\nEOF`, "/home/u/lab")]) ?? "", /- src\/a\.ts/, head);
   prompt("Look.", "q1");
   assert.equal(stop([bash(`cat > src/a.ts <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab", { error: "Permission denied" })]), undefined);
   assert.equal(stop([bash(`cat > /tmp/probe.mjs <<'EOF'\n${code(30)}\nEOF`, "/home/u/lab")]), undefined);
@@ -764,12 +837,184 @@ test("Stop: a heredoc full of C++'s `<<` takes no time to read, whatever its end
   }
 });
 
+test("Stop: a heredoc of data whose lines are alike takes no time to read", () => {
+  const { prompt, stop } = codeLab();
+  prompt("Build it.", "p1");
+  const start = Date.now();
+  assert.match(stop([bash(`cat > zeros.csv <<'EOF'\n${"0\n".repeat(20000)}EOF\n${HEREDOC(30)}`, "/home/u/lab")]) ?? "", /added 30 lines of code/);
+  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+});
+
 test("Stop: a file written, deleted and written again counts once", () => {
   const { prompt, stop } = codeLab();
   prompt("Build it.", "p1");
   const file = "/home/u/lab/src/a.ts";
   assert.equal(stop([write(file, 15), bash(`rm ${file}`, "/home/u/lab"), write(file, 15)]), undefined);
   assert.match(stop([write(file, 15), write(file, 30, { original: code(15) })]) ?? "", /added 30 lines of code/);
+});
+
+// A checkout on disk, whose files are `files`, and what its calls leave there.
+const HEREDOC = (n, file = "src/a.ts") => `cat > ${file} <<'EOF'\n${code(n)}\nEOF`;
+function checkout(files = { "src/a.ts": "run();\n" }) {
+  const dir = mkdtempSync(join(tmpdir(), "empstack-checkout-")).replaceAll("\\", "/");
+  const put = (name, text) => {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  };
+  let env = { GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" };
+  const git = (...args) => assert.equal(spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...args], { env: { ...process.env, ...env } }).status, 0, args.join(" "));
+  for (const [name, text] of Object.entries(files)) put(name, text);
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "start");
+  env = {};
+  const edit = (old_string, new_string, name = "src/a.ts") => {
+    put(name, readFileSync(join(dir, name), "utf8").replace(old_string, () => new_string));
+    return ran(call("Edit", { file_path: `${dir}/${name}`, old_string, new_string }));
+  };
+  return { dir, put, git, edit, sh: (command, outcome) => bash(command, dir, outcome) };
+}
+const reviewed = (lines, dir) => {
+  const { prompt, stop } = lab();
+  prompt("Build it.", "p1");
+  return /added (\d+) lines of code/.exec(stop(lines, { cwd: dir }) ?? "")?.[1];
+};
+
+test("Stop: lines that were taken back, by whatever means, are not reviewed", () => {
+  for (const command of ["git checkout -- src/a.ts", "git stash", "sed -i '/const v/d' src/a.ts", "node undo.mjs"]) {
+    const { dir, put, edit, sh } = checkout();
+    const lines = [edit("run();", `run();\n${code(60)}`)];
+    assert.equal(reviewed(lines, dir), "60");
+    put("src/a.ts", "run();\n");
+    assert.equal(reviewed([...lines, sh(command)], dir), undefined, command);
+  }
+  const { dir, put, edit } = checkout();
+  const lines = [edit("run();", `run();\n${code(60)}`)];
+  put("src/a.ts", `run();\n${code(25)}\n`);
+  assert.equal(reviewed(lines, dir), "25");
+  // Looking lines up in a file of several MB takes seconds, so there all of them count.
+  put("src/a.ts", "run();\n".repeat(200_000));
+  assert.equal(reviewed(lines, dir), "60");
+});
+
+test("Stop: lines that a formatter wrote anew, or that went to a commit on another branch, are reviewed", () => {
+  const { dir, put, edit, sh } = checkout();
+  const calls = Array.from({ length: 30 }, (_, i) => `  const { a${i}, b${i} } = await load('file${i}', { deep: true })`).join("\n");
+  const lines = [edit("run();", `async function all() {\n${calls}\n}\nrun();`)];
+  put("src/a.ts", readFileSync(join(dir, "src/a.ts"), "utf8").replaceAll("'", '"').replace(/await load\((.*), \{ deep: true \}\)/g, "await load(\n    $1,\n    { deep: true },\n  );").replaceAll("\n", "\r\n"));
+  assert.equal(reviewed(lines, dir), "32");
+  put("src/a.ts", "run();\n");
+  assert.equal(reviewed([...lines, sh("git switch -c feat && git commit -qam feat && gh pr create --fill && git switch main")], dir), "32");
+  assert.equal(reviewed([...lines, sh("git commit -qam feat"), sh("git checkout main")], dir), "32");
+  assert.equal(reviewed([...lines, sh("git checkout -- src/a.ts; git commit -qam docs")], dir), undefined);
+  for (const command of ["git commit -qam 'Fix checkout flow'", "git commit -qam 'Add a switch for x'", "git commit -qam docs; git checkout src/a.ts", "git commit -qam docs; git checkout .", "git commit -qam docs; git checkout HEAD~1 -- src"])
+    assert.equal(reviewed([...lines, sh(command)], dir), undefined, command);
+  for (const command of ["git commit -qam x; git checkout -b feat/a.b", "git -C . -c user.name=t commit -qam x && git -C \"$PWD\" switch -", "git --no-pager commit -qam x\ngit checkout main"])
+    assert.equal(reviewed([...lines, sh(command)], dir), "32", command);
+});
+
+test("Stop: a heredoc whose call then failed counts by what it left in the file", () => {
+  const { dir, put, sh } = checkout();
+  const lines = [sh(`${HEREDOC(30)}\nnode --test`, { error: "Exit code 1\nnot ok 1 - adds" })];
+  assert.equal(reviewed(lines, dir), undefined, "the shell never came to the write");
+  put("src/a.ts", `${code(30)}\n`);
+  assert.equal(reviewed(lines, dir), "30");
+  assert.equal(reviewed([sh(HEREDOC(30), { error: "Permission to use Bash has been denied." })], dir), undefined);
+});
+
+test("Stop: a heredoc over a file that was there counts the lines it changed", () => {
+  const { dir, put, git, sh } = checkout({ "src/a.ts": `${code(300)}\n` });
+  const at = (lines) => [{ ...kickoff("Build it."), promptId: "p1", timestamp: "2026-02-01T00:00:00.000Z" }, ...lines];
+  const write = (text) => {
+    put("src/a.ts", `${text}\n`);
+    return at([sh(`cat > src/a.ts <<'EOF'\n${text}\nEOF`)]);
+  };
+  assert.equal(reviewed(write(code(300).replace("v7 = 7", "v7 = 8")), dir), undefined);
+  const more = write(`${code(300)}\n${code(25).replaceAll("v", "z")}`);
+  assert.equal(reviewed(more, dir), "25");
+  git("commit", "-qam", "more");
+  assert.equal(reviewed(more, dir), "25", "committed in the request");
+  assert.equal(reviewed([...more, sh("git commit -qam more && git switch -c feat")], dir), "25", "with a branch after it");
+});
+
+test("Stop: lines that a heredoc appended all count, though the file held the same ones", () => {
+  for (const head of ["cat >> src/a.ts", "tee -a src/a.ts"]) {
+    const { dir, put, sh } = checkout({ "src/a.ts": `${code(30)}\n` });
+    put("src/a.ts", `${code(30)}\n${code(30)}\n`);
+    assert.equal(reviewed([sh(`${head} <<'EOF'\n${code(30)}\nEOF`)], dir), "30", head);
+  }
+});
+
+test("Stop: a heredoc in a request that made the first commit, or checked another branch out, counts by the commit from before the request", async () => {
+  const at = (timestamp, ...lines) => [{ ...kickoff("Build it."), promptId: "p1", timestamp }, ...lines];
+  const fresh = checkout();
+  rmSync(join(fresh.dir, ".git"), { recursive: true, force: true });
+  fresh.put("src/a.ts", `${code(30)}\n`);
+  fresh.git("init", "-q");
+  fresh.git("add", "-A");
+  fresh.git("commit", "-qm", "first");
+  assert.equal(reviewed(at("2026-02-01T00:00:00.000Z", fresh.sh(HEREDOC(30))), fresh.dir), "30", "the first commit is the request's own");
+
+  const { dir, put, git, sh } = checkout();
+  git("checkout", "-qb", "other");
+  put("src/a.ts", `${code(30)}\n`);
+  git("commit", "-qam", "other");
+  git("checkout", "-q", "-");
+  const began = new Date().toISOString();
+  // git keeps times in whole seconds.
+  await new Promise((done) => setTimeout(done, 1100));
+  git("checkout", "-q", "other");
+  assert.equal(reviewed(at(began, sh("git checkout other"), sh(HEREDOC(30))), dir), undefined, "the file was so on that branch");
+});
+
+test("Stop: heredocs over many files take a few git calls, and count in full when git does not answer", async () => {
+  const names = ["src/한글 이름.ts", "src/a[1].ts", ...Array.from({ length: 118 }, (_, i) => `src/f${i}.ts`)];
+  const { dir, put, sh } = checkout(Object.fromEntries(names.map((name) => [name, `${code(30)}\n`])));
+  put(names[0], `${code(30)}\n${code(25).replaceAll("v", "z")}\n`);
+  const lines = [{ ...kickoff("Build it."), promptId: "p1", timestamp: "2026-02-01T00:00:00.000Z" }, ...names.map((name, i) => sh(`cat > '${name}' <<'EOF'\n${code(30)}\n${i ? "" : `${code(25).replaceAll("v", "z")}\n`}EOF`)).flat()];
+  const ask = async (git) => {
+    const state = mkdtempSync(join(tmpdir(), "empstack-state-"));
+    const io = testIo({ ...process.env, EMPSTACK_STATE_DIR: state, EMPSTACK_SWITCHES_FILE: join(state, "none.md"), CLAUDE_CODE_SESSION_ATTENDED: "1" });
+    const waits = [];
+    const transcript_path = writeTranscript(join(state, "t.jsonl"), lines);
+    const sent = await stopCheck({ session_id: "s", cwd: dir, transcript_path }, { ...io, git: (args, ms) => (waits.push(ms), git(args, ms, io)) });
+    return { n: /added (\d+) lines of code/.exec(sent?.context ?? "")?.[1], waits };
+  };
+  const answered = await ask((args, ms, io) => io.git(args, ms));
+  assert.equal(answered.n, "25");
+  assert.ok(answered.waits.length < 10, `${answered.waits.length} git calls`);
+  const silent = await ask((args, ms) => new Promise((done) => setTimeout(done, Math.min(ms, 50))));
+  assert.equal(silent.n, String(30 * names.length + 25));
+  assert.ok(silent.waits.reduce((sum, ms) => sum + ms, 0) < 10_000, `${silent.waits}`);
+});
+
+test("Stop: a request whose shell ended outside the checkout still has its code reviewed", () => {
+  const { prompt, stop } = codeLab();
+  const began = { ...kickoff("Build it."), promptId: "p1", cwd: "/home/u/lab" };
+  const review = (file, extra) => stop([began, write(file, 30)], extra);
+  prompt("Build it.", "p1");
+  assert.match(review("/home/u/lab/src/a.ts", { cwd: "/tmp/probe" }) ?? "", /added 30 lines of code to:\n- src\/a\.ts\n/);
+  prompt("Build it.", "p2");
+  assert.equal(review("/home/u/other/src/a.ts", { cwd: "/tmp/probe" }), undefined);
+  // A session that began in the home folder does not make all of it the project.
+  assert.equal(stop([{ ...began, cwd: "/home/u" }, write("/home/u/tools/src/a.ts", 30)], { cwd: "/home/u/lab" }), undefined);
+});
+
+test("Stop: code in another worktree of the checkout is reviewed, and that of another repository is not", () => {
+  const { dir, git } = checkout();
+  const tree = `${dir}-wt`;
+  git("worktree", "add", "-q", tree);
+  const other = checkout().dir;
+  const added = (into, cwd) => {
+    writeFileSync(join(into, "src/b.ts"), `${code(30)}\n`);
+    const { prompt, stop } = lab();
+    prompt("Build it.", "p1");
+    return stop([write(`${into}/src/b.ts`, 30)], { cwd }) ?? "";
+  };
+  assert.ok(added(tree, dir).includes(`added 30 lines of code to:\n- ${tree}/src/b.ts\n`));
+  assert.ok(added(dir, tree).includes(`added 30 lines of code to:\n- ${dir}/src/b.ts\n`));
+  assert.match(added(tree, join(tree, "src")), /added 30 lines of code to:\n- src\/b\.ts\n/);
+  assert.equal(added(other, dir), "");
 });
 
 test("Stop: a prompt typed over the end of a turn is a request of its own, with checks of its own", () => {
@@ -814,6 +1059,7 @@ test("Stop: code in a file that a shell command then moved counts where it is no
     ["pushd gone && mv a.ts ../src/b.ts", "src/b.ts"],
     ["mv -t src/lib gone/a.ts", "src/lib/a.ts"],
     ["mv gone/{a,x}.ts src/lib", "src/lib/a.ts"],
+    ["D=\"$PWD/gone\"; mv \"$D\"/a.ts 'src'/b.ts", "src/b.ts"],
     ["mv gone/ src/moved/", "src/moved/a.ts"],
     ["mv gone/a.ts src/v1.2", "src/v1.2/a.ts"],
   ].entries()) {

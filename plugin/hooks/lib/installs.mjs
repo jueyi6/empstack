@@ -3,22 +3,22 @@ import { membersNear, namesIn, projectAt, upward } from "./locks.mjs";
 import { isInRange } from "./npm-ranges.mjs";
 import { eachOf, inBatches, reported } from "./osv.mjs";
 import { addressIn, ELSEWHERE, isOwn, isPublic, PYPI, pypiName, registriesFor, settingsOf, variablesIn } from "./registries.mjs";
-import { fromPowerShell, programOf, shellCommands, spread, withoutRedirections, WRAPPERS } from "./shell-commands.mjs";
+import { commandsOf, fromPowerShell, plainLists, programOf, shellCommands, spread, START_PROCESS, started, withoutRedirections, words as wordsOf, WRAPPERS } from "./shell-commands.mjs";
 import { absolute } from "./skill-check.mjs";
 import { spelledOut } from "./skill-runs.mjs";
 import { list } from "./te/shell-edits.mjs";
 
 const DAY = 86_400_000;
-const MANAGERS = /(?:\b|-\w*m)(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|uvx?|poetry)\b/;
+const MANAGERS = /(?:\b|-\w*m)(?:npm|npx|pnpm|pnpx|yarn|bunx?|pip[\d.]*|pipx|pipenv|uvx?|poetry|pdm|deno)\b/;
 // npx and bunx install what follows them, so here they are commands of their own.
-const KEPT = new Map([...[...WRAPPERS].filter(([word]) => word !== "npx" && word !== "bunx"), ["corepack", new Set()]]);
+const KEPT = new Map([...[...WRAPPERS].filter(([word]) => !/^(?:npx|bunx|wsl)$/.test(word)), ["corepack", new Set()]]);
 // `(cd web && npm ci)` moves only what is inside, so subshells are told apart.
 const READING = { wrappers: KEPT, hasSubshells: true };
 
 const NPM_VALUES = list("--prefix -C --dir --cwd --registry --tag -w --workspace -F --filter --omit --include --only --loglevel --cache --userconfig --globalconfig --install-strategy --location --depth --before --min-release-age --otp --script-shell --node-options -c --call --backend --linker --reporter --cpu --os --libc --store-dir --virtual-store-dir --network-concurrency --modules-folder --cache-folder --mutex");
 // In pnpm `-w` is a flag, the workspace root.
 const PNPM_VALUES = new Set([...NPM_VALUES].filter((option) => option !== "-w"));
-const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --pypi-url --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --branch --tag --rev --marker -m --package --source");
+const PIP_VALUES = list("--prerelease --resolution --index-strategy --link-mode --python-preference --python-platform --exclude-newer --refresh-package --reinstall-package --keyring-provider --config-setting --config-file -r --requirement -c --constraint -e --editable -t --target -i --index-url --pypi-url --pypi-mirror --extra-index-url --index --default-index -f --find-links --python -p --prefix --root --src --platform --python-version --implementation --abi --only-binary --no-binary --progress-bar --report --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --upgrade-package --upgrade-strategy -P -E --extras --group -G --optional --extra --project --directory --suffix --pip-args --with-requirements --with-editable --env-file --categories --lockfile -L --venv --skip -k -dG --branch --tag --rev --marker -m --package --source");
 const NPM_ADD = list("install i in ins inst insta add install-test it");
 const NPM_CLEAN = list("ci clean-install ic install-clean install-ci-test cit");
 const UPDATES = { npm: list("update up upgrade udpate"), pnpm: list("update up upgrade"), yarn: list("upgrade up"), bun: list("update") };
@@ -117,12 +117,14 @@ function npmPackages(program, words, rest, { extra, isRunner, isGlobal }) {
 
 function pipInstall(program, words) {
   const isDone = ([verb, next, name]) => program === "uvx" || (verb === "run" && next !== undefined) || (program === "uv" && verb === "tool" && next === "run" && name !== undefined);
-  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${program === "poetry" ? "-C" : ""} -i --index-url --pypi-url --extra-index-url --default-index --index --source --config-file`), isDone);
-  const at = values.find(({ option }) => /^(-C|--(directory|project))$/.test(option))?.value;
+  const { rest, values } = split(words, PIP_VALUES, list(`--from --with --spec --directory --project ${{ poetry: "-C", pdm: "-p -c --config" }[program] ?? ""} -i --index-url --pypi-url --pypi-mirror --extra-index-url --default-index --index --source --config-file`), isDone);
+  const at = values.find(({ option }) => /^(-C|-p|--(directory|project))$/.test(option))?.value;
   // pip asks PyPI itself for what it asks an extra index for. uv takes `name=address`, and Poetry the name of a source that pyproject.toml describes.
   const isIndex = ({ option }) => /^(-i|--source|--pypi-url|--.*index.*)$/.test(option) && !(option === "--extra-index-url" && !program.startsWith("uv"));
   const registries = values.filter(isIndex).map(({ value }) => ["", /^pypi$/i.test(value) ? PYPI : addressIn(value)]).reverse();
-  return { program, registries, variables: named(values, "--config-file", "uv_config_file"), at, ...pipPackages(program, words, rest, values) };
+  const config = values.findLast(({ option }) => option === "-c" || option === "--config")?.value;
+  const variables = { ...named(values, "--config-file", "uv_config_file"), ...named(values, "--pypi-mirror", "pipenv_pypi_mirror"), ...(config && { pdm_config_file: config }) };
+  return { program, registries, variables, at, ...pipPackages(program, words, rest, values) };
 }
 
 function pipPackages(program, words, rest, values) {
@@ -133,6 +135,8 @@ function pipPackages(program, words, rest, values) {
   const run = (word) => [...asked, ...(isFrom || !word ? [] : pipPackage(word))];
   if (program === "uv" ? verb === "sync" : program === "poetry" && /^(install|sync|update)$/.test(verb))
     return { packages: [], isProject: true, isUpdate: verb === "update" || (program === "uv" && words.some((word) => word === "-U" || word === "--upgrade")) };
+  if ((program === "pdm" && /^(install|sync|update)$/.test(verb) && !next) || (program === "pipenv" && /^(install|sync|update)$/.test(verb) && !next && !words.some((word) => /^(-r|-e|--requirements|--editable)/.test(word))))
+    return { packages: [], isProject: true, isUpdate: verb === "update" };
   if (program === "uvx") return { packages: run(verb) };
   if (program === "uv") {
     if (verb === "tool" && next === "run") return { packages: run(others[0]) };
@@ -143,14 +147,34 @@ function pipPackages(program, words, rest, values) {
   if (program === "pipx" && verb === "run") return { packages: run(next) };
   if (program === "pipx" && verb === "inject") return { packages: others.flatMap(pipPackage) };
   if (program === "pipx" && verb === "upgrade" && next) return { packages: pipPackage(next) };
-  return { packages: verb === (program === "poetry" ? "add" : "install") && next ? [next, ...others].flatMap(pipPackage) : [] };
+  const adds = { poetry: /^add$/, pdm: /^(add|update)$/, pipenv: /^(install|update|upgrade)$/ }[program] ?? /^install$/;
+  return { packages: adds.test(verb) && next ? [next, ...others].flatMap(pipPackage) : [] };
 }
+
+// Deno marks a package of npm's as `npm:chalk@5/path`, and takes any of them for a script to run. What `add`, `install` and `x` name with no mark is
+// npm's too, but `install -g` also takes a file.
+const DENO_VALUES = list("-n --name --root -c --config --import-map --cert --location --seed -L --log-level --os --arch --min-dep-age");
+function denoInstall(program, words) {
+  const { rest, values } = split(words, DENO_VALUES, list("-p --package"), ([verb, name]) => /^npm:/.test(verb) || (/^(run|x)$/.test(verb) && name !== undefined));
+  const [verb, ...others] = rest;
+  if (/^(remove|rm|uninstall|info|why|doc)$/.test(verb)) return { program, packages: [] };
+  const isAdd = /^(add|install|i)$/.test(verb);
+  const has = (option) => words.some((word) => option.test(word));
+  const isBare = (word) => !word.includes(":") && !(has(/^(-g|--global)$/) && /\.[cm]?[jt]sx?$/.test(word));
+  const extra = verb === "x" ? values.map(({ value }) => value) : [];
+  const bare = verb === "x" ? (extra.length ? extra : others.map((word) => word.replace(/^((?:@[^/]+\/)?[^/]+)\/.*/, "$1"))) : isAdd && !has(/^(--jsr|-e|--entrypoint)$/) ? others : [];
+  const marked = rest.map((word) => /^(?:[^:]+@)?npm:\/?((?:@[^/]+\/)?[^/]+)/.exec(word)?.[1] ?? "");
+  return { program, packages: [...marked, ...bare.filter(isBare)].flatMap(npmPackage), isRun: !isAdd };
+}
+
+// A program's name, for `npx pnpm@9` too.
+const toolOf = (word) => programOf(word).replace(/\.(cmd|ps1|bat)$/, "").replace(/(?<=\w)@[\w.^~-]+$/, "");
 
 // The package manager that a command calls, and the words after its name.
 function managerIn(argv) {
-  const program = programOf(argv[0]).replace(/\.(cmd|ps1)$/, "");
+  const program = toolOf(argv[0]);
   if (/^(npm|npx|pnpm|pnpx|yarn|bun|bunx)$/.test(program)) return [program, program === "bun" && argv[1] === "a" ? ["add", ...argv.slice(2)] : argv.slice(1)];
-  if (/^(pip[\d.]*|pipx|uv|uvx|poetry)$/.test(program)) return [program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1)];
+  if (/^(pip[\d.]*|pipx|pipenv|uv|uvx|poetry|pdm|deno)$/.test(program)) return [program.replace(/^pip[\d.]*$/, "pip"), argv.slice(1)];
   if (!/^(python[\d.]*|py)$/.test(program)) return undefined;
   // `-m pip`, `-mpip` and `-Impip`.
   const words = argv.flatMap((word) => {
@@ -158,7 +182,7 @@ function managerIn(argv) {
     return module === undefined ? [word] : ["-m", ...(module ? [module] : [])];
   });
   const module = words.indexOf("-m") + 1;
-  return module && /^(pip|pipx|uv|poetry)$/.test(words[module]) ? [words[module], words.slice(module + 1)] : undefined;
+  return module && /^(pip|pipx|pipenv|uv|poetry|pdm)$/.test(words[module]) ? [words[module], words.slice(module + 1)] : undefined;
 }
 
 export const mayInstall = (command) => MANAGERS.test(command);
@@ -166,17 +190,113 @@ export const mayInstall = (command) => MANAGERS.test(command);
 // The command text that another shell is given here, and whether it is PowerShell's. shellCommands itself opens what sh, bash and zsh get.
 function handedOn(argv) {
   const program = programOf(argv[0]);
-  const isPowerShell = program !== "cmd" && program !== "eval";
+  const isPowerShell = !/^(?:cmd|eval|npx)$/.test(program);
   // Git Bash turns `/c` into a path, so it is written `//c` there.
-  const flag = { cmd: /^\/{1,2}[ck]$/i, powershell: /^-co?m?m?a?n?d?$/i, pwsh: /^-co?m?m?a?n?d?$/i }[program];
+  const flag = { npx: /^(?:-c|--call)$/, cmd: /^\/{1,2}[ck]$/i, powershell: /^-co?m?m?a?n?d?$/i, pwsh: /^-co?m?m?a?n?d?$/i }[program];
   const at = /^(eval|iex|invoke-expression)$/.test(program) ? 0 : flag ? argv.findIndex((word) => flag.test(word)) : -1;
   if (at < 0) return undefined;
   const text = argv.slice(at + 1).join(" ");
   return { text: program !== "cmd" ? text : text.replace(/\\/g, "/"), isPowerShell };
 }
 
-// The virtual environment that a command starts something of, whose folder can hold settings for pip.
-const VENV = /(?:^|[\s"'=;&|(])([^\s"';&|()=]*)\/(?:bin|Scripts)\/(?:activate|python|pip)/i;
+// Programs that start another one named behind them, some behind a verb, and their options that take the next word.
+const STARTERS = [
+  [/^(?:npx|pnpx|bunx|uvx|wsl)$/],
+  [/^(?:uv|poetry|pipenv|pdm|hatch|rye|pixi|conda|mamba|micromamba|volta|pipx)$/, /^run$/],
+  [/^(?:npm|pnpm|yarn|bun|mise)$/, /^(?:exec|x|dlx)$/],
+];
+const START_VALUES = list("-n --name -p --prefix --package --python --with --with-editable --with-requirements --from --spec --extra --group --only-group --no-group --index --default-index --index-url --extra-index-url -i --env-file --project -w --workspace -F --filter -d --distribution -u --user --registry --cache --userconfig");
+const START_FOLDER = /^(?:-C|--cd|--cwd|--dir|--directory|-workingdirectory)$/i;
+
+// The words of the command that another one starts, and the folder it is started in where the options name one.
+function startedBy(argv) {
+  const program = toolOf(argv[0]);
+  if (START_PROCESS.test(program)) return { words: started(argv.slice(1)), dir: argv.find((_, i) => /^-workingdirectory$/i.test(argv[i - 1] ?? "")) };
+  const [name, verb] = STARTERS.find(([one]) => one.test(program)) ?? [];
+  if (!name) return {};
+  let isVerbDue = verb !== undefined;
+  let dir;
+  for (let i = 1; i < argv.length; i++) {
+    const word = argv[i];
+    if (START_FOLDER.test(word)) dir = argv[++i];
+    else if (word === "--" && !isVerbDue) return { words: argv.slice(i + 1), dir };
+    else if (program === "uv" && !isVerbDue && /^(?:-m|--module)$/.test(word)) return { words: ["python", "-m", ...argv.slice(i + 1)], dir };
+    // In pnpm `-w` is a flag.
+    else if (START_VALUES.has(word) && !(program === "pnpm" && word === "-w")) i++;
+    else if (/^$|^-/.test(word)) continue;
+    // mise's tools: `mise x node@20 -- npm ci`.
+    else if (!isVerbDue && program === "mise" && (/@/.test(word) || argv.includes("--", i))) continue;
+    else if (!isVerbDue) return { words: argv.slice(i), dir };
+    else if (verb.test(word)) isVerbDue = false;
+    else return {};
+  }
+  return {};
+}
+
+// The Python environment that a program starts others in: `at` is its folder where the command tells it, `isOurs` stands for the project's `.venv`, and
+// `isHidden` for one whose folder only the program knows, as Poetry's and Pipenv's are where the project has no `.venv`. `conda` is the name of one of conda's.
+function environmentOf(argv) {
+  const program = toolOf(argv[0]);
+  if (/^(?:uv|rye)$/.test(program)) return { isOurs: true };
+  if (/^(?:poetry|pipenv|pdm)$/.test(program)) return { isOurs: true, isHidden: true };
+  if (/^(?:hatch|pixi)$/.test(program)) return { isHidden: true };
+  if (!CONDA.test(program)) return undefined;
+  const at = argv.findIndex((word) => /^(?:-[np]$|--(?:name|prefix)(?:=|$))/.test(word));
+  return inConda(at < 0 ? "" : (argv[at].split("=")[1] ?? argv[at + 1]), /^(?:-p|--p)/.test(argv[at]));
+}
+const CONDA = /^(?:conda|mamba|micromamba)$/;
+const inConda = (where, isFolder = /[\\/]/.test(where ?? "")) => (isFolder && where ? { at: where } : { isHidden: true, conda: where });
+
+// The folders that an environment of conda's can be, by its name: the one that is on, or of that name in the list that conda and mamba keep of all
+// they made. `base` is conda's own folder, and no name stands for the one that is on.
+async function condaFolders(name, io, home) {
+  const [on, nameOfOn] = await Promise.all(["CONDA_PREFIX", "CONDA_DEFAULT_ENV"].map((variable) => io.env?.(variable)));
+  const nameIn = (folder) => folder.split(/[\\/]/).at(-1);
+  if (on && (!name || name === (nameOfOn ?? nameIn(on)))) return [on];
+  const listed = new TextDecoder().decode((await io.bytes(`${home}/.conda/environments.txt`)) ?? new Uint8Array()).split("\n").map((line) => line.trim().replace(/\\/g, "/")).filter(Boolean);
+  if (name && name !== "base") return listed.filter((folder) => nameIn(folder) === name);
+  const roots = [...new Set(listed.map((folder) => folder.replace(/\/envs\/[^/]+$/, "")))];
+  const areRoots = await Promise.all(roots.map((folder) => io.exists(`${folder}/condabin`)));
+  return roots.filter((_, i) => areRoots[i]);
+}
+
+// Whether pip there may have settings of its own that nobody can read here, and nothing that goes before them names a registry.
+async function isUnreadable({ program, environment, venvs, registries, variables, dir }, io) {
+  if (program !== "pip" || venvs.length || !environment?.isHidden || registries.length || variables.pip_index_url || (await io.env?.("PIP_INDEX_URL"))) return false;
+  if (!environment.isOurs) return true;
+  if (await io.env?.("VIRTUAL_ENV")) return false;
+  for (const at of upward(dir)) if (await io.exists(`${at}/.venv`)) return false;
+  return true;
+}
+
+// Each command with where it runs, inside WSL or in a Python environment, and after it the one it starts, which a subshell holds where
+// that runs in a folder of its own.
+const MAX_STARTED = 10;
+function* withStarted(commands, isInWsl = false, environment, depth = 0) {
+  for (const argv of commands) {
+    yield { given: argv, isInWsl, environment };
+    const { words = [], dir } = startedBy(argv);
+    if (!words.length || depth === MAX_STARTED) continue;
+    if (dir) for (const given of [["("], ["cd", dir]]) yield { given, isInWsl, environment };
+    yield* withStarted(commandsOf(words, [], READING), isInWsl || programOf(argv[0]) === "wsl", environmentOf(argv) ?? environment, depth + 1);
+    if (dir) yield { given: [")"], isInWsl, environment };
+  }
+}
+
+// The folder of an environment whose own program this is. It can hold settings for pip.
+const folderAround = (path) => /^(?:(.*)\/)?(?:bin|Scripts)\/[^/]+$/i.exec(path)?.slice(1).map((folder) => folder ?? ".")[0];
+
+// The environment that is on after a command, by the one before it: `source .venv/bin/activate` and `conda activate web` go to another,
+// and `source ~/miniconda3/bin/activate web` goes to one of conda's.
+function activatedBy(argv, before) {
+  const [first, second = ""] = argv;
+  if (first === "deactivate" || (second === "deactivate" && (CONDA.test(programOf(first)) || first === "source"))) return undefined;
+  const at = CONDA.test(programOf(first)) || /^(?:source|\.|call)$/.test(first) ? 1 : 0;
+  if (!/(?:^|\/)activate(?:\.\w+)?$/i.test(argv[at] ?? "")) return before;
+  const name = argv.slice(at + 1).find((word) => !word.startsWith("-"));
+  const folder = folderAround(argv[at]);
+  return name || !folder ? inConda(name ?? "base") : { at: folder };
+}
 
 // `aws codeartifact login --tool npm --namespace @acme` writes the person's own registry into the settings of the tool.
 function loggedIn(argv) {
@@ -185,6 +305,19 @@ function loggedIn(argv) {
   return [{ program, isProject: false, scope: scope ? `@${scope.replace(/^@/, "")}` : "", url: ELSEWHERE }];
 }
 
+// Stands for the root of the repository, which only the disk tells.
+const TOP = "/$GIT_TOP";
+// The folders a command asks for by a substitution, by what is known of them: `$(pwd)` is where it stands. What another one prints is a folder of no
+// name, `$()`, which an unquoted `cd $(...)` would leave no word for.
+const placed = (text) =>
+  text
+    .replace(/\$\(\s*pwd\s*\)|`pwd`/g, ".")
+    .replace(/\b(cd|pushd)[ \t]+(?=\$\(|`)/g, '$1 ""');
+const withTop = (text) => text.replace(/\$\(\s*git rev-parse --show-toplevel\s*(?:2>\s*\/dev\/null\s*)?\)(?!["']?\/\.\.)/g, () => TOP);
+
+// The words that a list set in the command holds: `PKGS=(a b)`.
+const LISTED = /(?:^|[\s;&|(])(\w+)(\+?)=\(([^()]*)\)/g;
+
 const MOVES = /^(cd|pushd|sl|(set|push)-location)$/;
 const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 
@@ -192,25 +325,31 @@ const FOLDERS = /^(--prefix|-C|--dir|--cwd|--directory|--project)$/;
 export const installsIn = (...given) => readInstalls(...given).installs;
 
 // The same, with the registries that the command has set by its end.
-function readInstalls(command, cwd, home, isPowerShell = false) {
+function readInstalls(command, cwd, home, isPowerShell = false, isTheirs = false, around = undefined) {
   if (!mayInstall(command)) return { installs: [], made: [] };
   const installs = [];
   let dir = absolute(cwd, cwd, home);
   const outer = [];
   const pushed = [];
-  const text = spelledOut(command);
-  const script = isPowerShell ? fromPowerShell(text) : text;
+  const text = spelledOut(isPowerShell ? command : withTop(command));
+  const script = isPowerShell ? fromPowerShell(plainLists(text)) : placed(text);
   const made = [];
-  const venv = VENV.exec(script)?.[1];
+  let activated = around;
   // What a loop's variable stands for, all of it at once. A folder stays as it is written, and is named as unread.
   const names = new Map();
-  const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
-  for (const given of shellCommands(script, READING)) {
+  const filled = (word) => spread(names.size ? word.replace(/\$(?:\{(\w+)(?:\[[@*]\])?\}|(\w+))/g, (as, braced, bare) => names.get(braced ?? bare) ?? as) : word);
+  for (const [, name, more, items] of isPowerShell ? [] : script.matchAll(LISTED)) {
+    const listed = wordsOf(items).filter((word) => typeof word === "string" && word).join(",");
+    names.set(name, `{${`${more ? (names.get(name)?.slice(1, -1) ?? "") : ""}${listed}`.slice(0, 2000)},}`);
+  }
+  for (const { given: raw, isInWsl, environment: within } of withStarted(shellCommands(script, READING), isTheirs)) {
+    // `"$(x)/web"` leaves an empty word before `$()/web`.
+    const given = raw.filter((word, i) => word || !raw[i + 1]?.startsWith("$()"));
     const [, name, from] = /^(?:for (\w+)|\$(\w+)) in /.exec(given.slice(0, 4).join(" ")) ?? [];
-    if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).join(",").slice(0, 2000)},}`);
+    if (name ?? from) names.set(name ?? from, `{${given.slice(name ? 3 : 2).flatMap(filled).filter(Boolean).join(",").slice(0, 2000)},}`);
     const words = MOVES.test(programOf(given[0])) ? given : given.flatMap((word, i) => (FOLDERS.test(given[i - 1]) ? [word] : filled(word)));
-    if (words[0] === "(") outer.push(dir);
-    if (words[0] === ")") dir = outer.pop() ?? dir;
+    if (words[0] === "(") outer.push([dir, activated]);
+    if (words[0] === ")" && outer.length) [dir, activated] = outer.pop();
     const argv = withoutRedirections(words);
     if (!argv.length) continue;
     const moves = programOf(argv[0]);
@@ -219,15 +358,20 @@ function readInstalls(command, cwd, home, isPowerShell = false) {
       // cmd's `cd /d` changes the drive too.
       const to = argv.slice(1).find((word, i, all) => !word.startsWith("-") && !(all.length > 1 && /^\/d$/i.test(word)));
       if (to) dir = absolute(to, dir, home);
+      else if (to === "" && !dir.endsWith("/$()")) dir += "/$()";
       continue;
     }
     if (/^pop(d|-location)$/.test(moves)) {
       dir = pushed.pop() ?? dir;
       continue;
     }
+    activated = activatedBy(argv, activated);
+    if (activated?.at) activated = { ...activated, at: absolute(activated.at, dir, home) };
+    // Poetry, Pipenv and PDM take the environment that is on.
+    const environment = within?.isOurs && within.isHidden ? { ...activated, ...within } : (within ?? activated);
     const inner = handedOn(argv);
     if (inner) {
-      const read = readInstalls(inner.text, dir, home, inner.isPowerShell);
+      const read = readInstalls(inner.text, dir, home, inner.isPowerShell, isInWsl, environment);
       installs.push(...read.installs.map((install) => ({ ...install, made: [...made, ...install.made] })));
       made.push(...read.made);
     }
@@ -235,11 +379,14 @@ function readInstalls(command, cwd, home, isPowerShell = false) {
     const [program, rest] = managerIn(argv) ?? [];
     if (!program) continue;
     made.push(...settingsOf(program, rest));
-    const { packages, isProject = false, isRun = false, at, ...how } = (/^pip|^uv|^poetry$/.test(program) ? pipInstall : npmInstall)(program, rest);
-    if (isProject || packages.length) installs.push({ ...how, made: [...made], dir: at ? absolute(at, dir, home) : dir, venv: venv && absolute(venv, dir, home), isProject, isRun, packages });
+    const { packages, isProject = false, isRun = false, at, ...how } = (program === "deno" ? denoInstall : /^pip|^uv|^poetry$|^pdm$/.test(program) ? pipInstall : npmInstall)(program, rest);
+    const where = at === undefined ? dir : absolute(at || "$()", dir, home);
+    // `for d in web api; do (cd $d && npm ci); done` runs in each folder, the empty one of `filled` aside. A pattern or a variable leaves it unread.
+    const each = where.includes("$") ? filled(where).filter((one) => !/\/(?:\/|$)/.test(one)) : [];
+    if (isProject || packages.length) for (const folder of each.length && !each.some((one) => /[*?$]/.test(one)) ? each : [where]) installs.push({ ...how, made: [...made], dir: folder, environment, venvs: [folderAround(argv[0]) ?? environment?.at].filter(Boolean).map((folder) => absolute(folder, dir, home)), isProject, isRun, isInWsl, packages });
   }
   const variables = variablesIn(text);
-  return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables } })), made };
+  return { installs: installs.map((install) => ({ ...install, variables: { ...variables, ...install.variables }, from: absolute(cwd, cwd, home) })), made };
 }
 
 const EXACT = /^v?\d+\.\d+\.\d+[\w.+-]*$/;
@@ -298,10 +445,10 @@ function isOutrun(one, versions, { program, recorded, ranges }) {
 // a lock pins, so only exact versions are then left to look up.
 async function projectPackages({ dir, program, isUpdate, isNewest, packages: named }, io) {
   // A folder in a variable is known to the shell alone.
-  if (dir.includes("$")) return { packages: named, unread: dir };
+  if (dir.includes("$")) return { packages: named, unread: dir.replaceAll("$()", "$(...)") };
   const { file, manifests, isCut, lock, lockText, releases, members } = (await projectAt(dir, program, io)) ?? {};
   if (!file) return { packages: named };
-  const isPython = file.endsWith(".toml");
+  const isPython = !file.endsWith(".json");
   if (isPython && (isUpdate || !releases)) return { packages: [], unread: lock ?? file };
   const pinned = new Map();
   for (const { name, version } of releases ?? []) pinned.set(name, [...(pinned.get(name) ?? []), String(version)]);
@@ -367,11 +514,19 @@ async function versionOf({ ecosystem, name, spec, isLocked }, io) {
   return (await answer(io.fetchJson, `https://data.jsdelivr.com/v1/packages/npm/${name}/resolved?specifier=${encodeURIComponent(spec)}`))?.version ?? undefined;
 }
 
+// The folder of an install, with the root of the repository around the session's folder filled in.
+async function folderOf({ dir, from }, io) {
+  if (dir !== TOP && !dir.startsWith(`${TOP}/`)) return dir;
+  for (const at of upward(from)) if (await io.exists(`${at}/.git`)) return at + dir.slice(TOP.length);
+  return dir;
+}
+
 const cleared = new Map();
 const keyOf = ({ ecosystem, name, version }) => `${ecosystem} ${name}@${version}`;
 
 // The releases among these installs that OSV calls malware, the files whose versions could not be told, and the packages a list gave no answer on,
-// with the first error. `isAllOwn` says that every package comes from a registry of the person's own, so none was looked up.
+// with the first error. `isAllOwn` says that every package comes from a registry of the person's own, so none was looked up,
+// `isWslUnread` that some were not since they are installed inside WSL, and `isEnvUnread` since pip's settings in the environment cannot be read.
 export async function malwareInstalled(installs, given, home) {
   // The same manifests are asked for several times.
   const reads = new Map();
@@ -380,8 +535,13 @@ export async function malwareInstalled(installs, given, home) {
   const wanted = new Map();
   const unread = new Set();
   let hasOwn = false;
-  for (const install of installs) {
-    const { dir, isProject, isRun, isGlobal, program } = install;
+  let isWslUnread = false;
+  let isEnvUnread = false;
+  for (const given of installs) {
+    const { conda } = given.environment ?? {};
+    const venvs = conda === undefined || given.venvs.length ? given.venvs : await condaFolders(conda, io, home);
+    const install = { ...given, venvs, dir: await folderOf(given, io) };
+    const { dir, isProject, isRun, isGlobal, isInWsl, program } = install;
     const found = isProject ? await projectPackages(install, io) : install;
     if (found.unread) unread.add(found.unread);
     // `npm install ui -w web` takes the `ui` that lies beside `web`.
@@ -390,9 +550,13 @@ export async function malwareInstalled(installs, given, home) {
     const packages = found.packages.filter(({ name }) => !members.includes(name));
     if (!packages.length) continue;
     const registries = await registriesFor(install, (path) => absolute(path, dir, home), io);
+    const isHidden = await isUnreadable(install, io);
     for (const one of packages) {
       if (isRun && !one.spec && (await isInProject(one.name, dir, io))) continue;
       if (one.url ? !isPublic(one.url) : isOwn(one.name, registries)) hasOwn = true;
+      // The settings in the home folder there are out of reach, and can name a registry of the person's own.
+      else if (isInWsl && !one.url) isWslUnread = true;
+      else if (isHidden && !one.url) isEnvUnread = true;
       else wanted.set(`${one.ecosystem} ${one.name}@${one.spec}`, one);
     }
   }
@@ -420,5 +584,5 @@ export async function malwareInstalled(installs, given, home) {
       }, noAnswer(part.map(({ name, version }) => `${name}@${version}`))),
     ),
   );
-  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size };
+  return { malware, unread: [...unread], unasked, error, isAllOwn: hasOwn && !wanted.size && !isWslUnread && !isEnvUnread, isWslUnread, isEnvUnread };
 }
