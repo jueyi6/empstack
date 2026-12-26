@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, runGuard, runGuardAsync, testIo, writeTranscript } from "./run.mjs";
+import { call, events, runGuard, runGuardAsync, testIo, writeTranscript } from "./run.mjs";
 import { postToolUse } from "../../../plugin/hooks/lib/posttool.mjs";
 import { asksOtherLanguage, detect, findLanguage, share } from "../../../plugin/hooks/lib/language.mjs";
 
@@ -266,6 +266,25 @@ test("UserPromptSubmit: a Korean prompt after an English reply gets the offer, o
     `[empstack language] The user writes in Korean, but your last reply was in English. Answer in Korean now. In this reply, offer once, in Korean, to turn on empstack's check that sends a reply written in English back to be rewritten in Korean, in every session. On their yes, read ${SKILL} and follow it with Korean.`,
   );
   assert.equal(prompt("이 훅이 무엇을 하는지 다시 설명해 줘", "p3", englishBefore), undefined);
+});
+
+test("UserPromptSubmit: a subagent's report in Korean is not the person writing Korean", () => {
+  const { prompt } = lab();
+  assert.equal(prompt("[Subagent hand-back]\n  훅을 고치고 테스트도 모두 돌려 보았습니다", "p1", [typed("Fix it."), said(ENGLISH)]), undefined);
+});
+
+test("Stop: an English answer with an open step is asked for again in Korean, and not told to stay unwritten", () => {
+  const { set, prompt, stop } = lab();
+  const plan = call("TodoWrite", { todos: [{ content: "step 1", status: "in_progress", activeForm: "x" }] });
+  prompt("훅을 고쳐 줘", "p1");
+  assert.match(stop(ENGLISH, {}, [typed("고쳐 줘"), plan]) ?? "", /step 1[\s\S]*do not write your answer again/);
+  set("Korean");
+  prompt("훅을 고쳐 줘", "p2");
+  const sent = stop(ENGLISH, {}, [typed("고쳐 줘"), plan]) ?? "";
+  assert.match(sent, /step 1[\s\S]*Write the same content again in Korean/);
+  assert.doesNotMatch(sent, /do not write your answer again/);
+  prompt("훅을 고쳐 줘", "p3");
+  assert.match(stop(KOREAN, {}, [typed("고쳐 줘"), plan]) ?? "", /do not write your answer again/);
 });
 
 test("UserPromptSubmit: the offer reads the reply before the new prompt, whether or not the prompt is logged yet", () => {

@@ -530,7 +530,8 @@ export async function stop(input, io) {
   }
   if (!Object.keys(checks).length) return;
   const last = printed ? PRINTED : (await startedBySession(io, input.transcript_path)) && TO_STARTER;
-  if (checks.plan && !last) checks.plan += DONE;
+  // An answer in the wrong language is asked for again.
+  if (checks.plan && !last && !(await otherLanguage(input, io))) checks.plan += DONE;
   const sent = await sendBack(input, io, b, "main", checks, [...toolUses(own)].at(-1)?.id);
   return last ? { context: `${sent.context}\n\n${last}` } : sent;
 }
@@ -542,11 +543,11 @@ function currentReply(input, lines) {
   return last && !text.trimEnd().endsWith(last) ? `${text}\n${last}` : text;
 }
 
-export async function replyLanguage(input, io) {
+// The language the person set and how much of the reply is in it, where the reply is in another one.
+async function otherLanguage(input, io) {
   const language = await readLanguage(io);
   if (!language) return;
-  const { cycle, request } = await readCycle(input, io);
-  if ((await facts(input, io, "language", cycle)).length) return;
+  const { request } = await readCycle(input, io);
   const lines = await recentLines(input, io);
   if (leadWaits(input, lines, cycleStart(lines, request))) return;
   const { letters, ratio } = share(currentReply(input, lines), language);
@@ -556,6 +557,14 @@ export async function replyLanguage(input, io) {
   if (answer.letters >= REPLY_LETTERS && answer.ratio >= MINIMUM) return;
   if (lines.slice(cycleStart(lines, request)).some((l) => isPrompt(l) && asksOtherLanguage(textOf(l.message?.content), language))) return;
   if (await isPrinted(io)) return;
+  return { language, ratio };
+}
+
+export async function replyLanguage(input, io) {
+  const { cycle } = await readCycle(input, io);
+  if ((await facts(input, io, "language", cycle)).length) return;
+  const { language, ratio } = (await otherLanguage(input, io)) ?? {};
+  if (!language) return;
   await saveFact(input, io, "language", cycle, "rewrite", { ratio });
   return {
     context: `${LANGUAGE_HEAD} Your reply was ${Math.floor(ratio * 100)}% ${language.name}. Write the same content again in ${language.name}, with no apology or preface. Keep code, commands, identifiers, paths, URLs and quoted text as they are. If the user asked for this text in another language, end the turn instead.`,
