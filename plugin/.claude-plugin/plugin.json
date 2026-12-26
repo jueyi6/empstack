@@ -1,6 +1,6 @@
 {
   "name": "empstack",
-  "version": "0.15.51.34",
+  "version": "0.15.51.35",
   "description": "One install for Claude Code: pstack's playbooks, Matt Pocock's planning skills, Microsoft's TokenEconomizer and empstack's own hooks, merged into one token-lean workflow. GPT and Gemini models too, through your own accounts.",
   "author": {
     "name": "jueyi6"
