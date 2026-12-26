@@ -213,8 +213,10 @@ export function fold(g, call, { limits: { envelope, thr }, judge, nudges = 1, no
   }
   const read = reading(call, code === undefined ? undefined : code !== 0, workOf(command));
   if (verifies) read.isTest = true;
-  count(g.st, read, wrote);
-  count(g.whole, read, wrote);
+  const isEdited = isEdit(tool) || wrote.some((file) => !reverted.has(file));
+  const change = isEdited ? "edit" : wrote.length ? "undo" : "";
+  count(g.st, read, wrote, change);
+  count(g.whole, read, wrote, change);
   g.cum_turns++;
 
   if (isEdit(tool) || wrote.length) g.edits++;

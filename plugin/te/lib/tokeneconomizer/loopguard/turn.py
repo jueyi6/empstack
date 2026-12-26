@@ -640,6 +640,7 @@ class TurnGuard:
         thr = thr or DEFAULT_THRESHOLDS
         cmd = (args or {}).get("command") if canon_tool(name) == "bash" else None
         shell_edits = shell_edit_targets(cmd) if cmd is not None else []
+        reverted = set()  # empstack
         if shell_edits:
             # A file put back with `git checkout --` or `git restore` is an edit only when this
             # turn edited it: putting back what a dev server keeps regenerating is not churn.
@@ -662,8 +663,10 @@ class TurnGuard:
                 exit_code = None
         failed = None if exit_code is None else exit_code != 0
         work = work_of(cmd) if cmd else ("", "", (), ())  # empstack
-        self.st.update(name, args or {}, result or "", failed, *work)  # empstack: work
-        self.whole.update(name, args or {}, result or "", failed, *work)  # empstack: work
+        edited = canon_tool(name) in _EDIT or any(b not in reverted for b in shell_edits)  # empstack
+        change = "edit" if edited else "undo" if shell_edits else ""  # empstack
+        self.st.update(name, args or {}, result or "", failed, *work, change)  # empstack: work, change
+        self.whole.update(name, args or {}, result or "", failed, *work, change)  # empstack: work, change
         if verifies and not TEST_RUN_RE.search(cmd):
             # `SpiralState` counts the Python runners its thresholds were tuned on; the turn's
             # other test runs (`npx vitest`, `go test`) are verifications too, in what the

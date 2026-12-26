@@ -203,7 +203,7 @@ class SpiralState:
     per event so it can run live."""
     __slots__ = ("turns", "edit_counts", "edit_order", "error_outputs",
                  "test_runs", "fail_sigs", "repeated_fail_sigs", "recent", "fail_runs", "fails_left",
-                 "fail_reach")  # empstack: the last three
+                 "fail_reach", "since")  # empstack: the last four
 
     def __init__(self):
         self.turns = 0
@@ -218,6 +218,7 @@ class SpiralState:
         self.fail_runs = {}          # empstack: what ran, hashed -> {failure signature: count}
         self.fails_left = {}         # empstack: what ran, hashed -> the fewest failures it had, by how they were counted
         self.fail_reach = {}         # empstack: what ran, hashed -> the test runs whose pass covers it, hashed
+        self.since = ""              # empstack: "failed" from a failure to the next edit, "undone" once a file was put back in it
 
     # ---- derived signals ----
     @property
@@ -249,7 +250,7 @@ class SpiralState:
                 del self.fail_sigs[sig]
 
     def update(self, tool_name, args, result_text, failed=None, work="", folder="",
-               covers=(), within=()):  # empstack: from work on
+               covers=(), within=(), change=""):  # empstack: from work on
         """Fold one completed tool call into the state. `failed` is what the agent reported
         about the call -- True for a non-zero exit or a tool error, False for success, None when
         it did not say -- and decides whether its output can be a failing one: a call known to
@@ -257,11 +258,15 @@ class SpiralState:
         the output's own markers decide. empstack: `work` names what a command ran and `folder`
         where, if its `cd` says, from the innermost folder out; once it passes, or fewer failures are left than ever before,
         the failures it had are over and count no more. So they are when a wider run passes (one of its `covers` is `within` the
-        failed one's)."""
+        failed one's), but not when files were only put back (`change` is "undo", for an edit "edit")."""
         self.turns += 1
         ran = _digest(work) if work else ""  # empstack
         place = "/".join([ran] + [_digest(part) for part in folder.split("/")]) if ran and folder else ran  # empstack
-        if ran and failed is False:  # empstack: `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any
+        if change == "edit":  # empstack
+            self.since = ""  # empstack
+        elif change and self.since == "failed":  # empstack
+            self.since = "undone"  # empstack
+        if ran and failed is False and self.since != "undone":  # empstack: `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any
             passed = {_digest(name) for name in covers}  # empstack
             for key in list(self.fail_runs):  # empstack
                 known, slash, where = key.partition("/")  # empstack
@@ -299,6 +304,7 @@ class SpiralState:
             can_fail = False  # empstack
         if result_text and can_fail and ERR_RE.search(result_text):
             if ran:  # empstack: the block
+                self.since = "failed"
                 how, n = _fails_left(result_text)
                 fewest = self.fails_left.get(place, {})
                 if n < fewest.get(how, 0):

@@ -166,6 +166,14 @@ test("a pass says nothing of tests that it did not run, or ran in another way", 
   assert.equal(decisions(install).found[0]?.action, "nudge");
 });
 
+test("tests that are green again because the change was taken back do not end its failure", () => {
+  for (const undo of ["git checkout -- b.js", "git restore b.js"]) {
+    assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran("npm test | tail -4", RED), ran(undo, "")]), "nudge", undo);
+    assert.equal(alternate("npm test", `${undo} && npm test`, [edit("b.js"), ran("npm test | tail -4", RED)]), "nudge", undo);
+    assert.equal(alternate("npm test", "npm test", [edit("b.js"), ran(undo, "")]), undefined, `an edit, then ${undo}`);
+  }
+});
+
 test("an output of blank lines is read in one go", () => {
   const start = process.cpuUsage();
   decisions([ran("npm run build | tail -99999", `a${"\n".repeat(60_000)}b`)]);

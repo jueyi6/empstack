@@ -4,7 +4,7 @@ import { ERR, FAILED_SHAPE, FAILED_TEST, FAILS_LEFT, NUMBERED, PASSED_LINE, SPAC
 import { baseName, clip, fixed, lines, matchesGlob, round, strip } from "./py.mjs";
 import { commandLine, keys } from "./redact.mjs";
 
-export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {}, fails_left: {}, fail_reach: {} });
+export const spiral = () => ({ turns: 0, edit_counts: {}, edit_order: [], error_outputs: 0, test_runs: 0, fail_sigs: {}, repeated_fail_sigs: 0, recent: [], fail_runs: {}, fails_left: {}, fail_reach: {}, since: "" });
 
 const CANON = new Map(Object.entries({
   bash: "bash", shell: "bash", powershell: "bash", read: "view", view: "view", grep: "grep", glob: "glob", edit: "edit", multiedit: "edit",
@@ -113,15 +113,18 @@ function progress(st, place, { how, n }) {
 // The failed run `key`, named as the run `ran` in its folder when a pass of that covers it.
 const coveredAs = (st, key, ran, covers) => (covers.some((name) => st.fail_reach[key]?.includes(name)) ? key.replace(/^[^/]*/, ran) : key);
 
-// Adds one call to the state. `wrote` names the files its shell command wrote.
-export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass, covers, within }, wrote) {
+// Adds one call to the state. `wrote` names the files its shell command wrote. `change` is "edit", or "undo" when the call only put files back.
+export function count(st, { files, action, isTest, isError, failure, left, ran, place, isPass, covers, within }, wrote, change) {
   st.turns++;
   // A turn left open by a version that kept none.
   st.fail_runs ??= {};
   st.fails_left ??= {};
   st.fail_reach ??= {};
-  // `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any.
-  if (ran && isPass) {
+  st.since ??= "";
+  if (change === "edit") st.since = "";
+  else if (change && st.since === "failed") st.since = "undone";
+  // `cd b` and `cd /r/b` may be one folder, and a pass without a `cd` stand in any. Tests that are green because the change was taken back fix nothing.
+  if (ran && isPass && st.since !== "undone") {
     for (const key of Object.keys(st.fail_runs)) {
       const at = coveredAs(st, key, ran, covers);
       if (`${at}/`.startsWith(`${place}/`) || `${place}/`.startsWith(`${at}/`)) settle(st, key);
@@ -132,7 +135,10 @@ export function count(st, { files, action, isTest, isError, failure, left, ran, 
     add(st.edit_counts, file);
   }
   if (isTest) st.test_runs++;
-  if (isError && ran) progress(st, place, left);
+  if (isError && ran) {
+    progress(st, place, left);
+    st.since = "failed";
+  }
   if (isError) st.error_outputs++;
   if (failure) {
     if (st.fail_sigs[failure]) st.repeated_fail_sigs++;
